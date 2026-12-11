@@ -20,6 +20,7 @@ import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
 import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
 import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
+import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined';
 import GppMaybeOutlinedIcon from '@mui/icons-material/GppMaybeOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
@@ -86,6 +87,8 @@ const KIND_ICONS: Record<string, SvgIconComponent> = {
     dev_project_update: IntegrationInstructionsOutlinedIcon,
     dev_project_reminder: PendingActionsOutlinedIcon,
     workflow_alert: BoltOutlinedIcon,
+    approval_request: FactCheckOutlinedIcon,
+    approval_decision: FactCheckOutlinedIcon,
 };
 
 /** Modules whose notifications' icon tile takes the module's tint; others stay neutral. */

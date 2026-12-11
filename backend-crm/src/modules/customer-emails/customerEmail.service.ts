@@ -1,3 +1,4 @@
+import { assertApproved } from '../approvals/approval.engine.js';
 import { randomUUID } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
 import { logger } from '../../config/logger.js';
@@ -223,6 +224,8 @@ export const customerEmailService = {
         const cc = uniqueAddresses(input.cc).filter((a) => !toSet.has(a));
 
         const data = await mergeFieldsService.dataFor(module, recordId, user);
+        // A quotation that needs approval isn't emailed to the customer before it has it (AUT-03).
+        if (module === 'quotations') await assertApproved(module, recordId);
         const blocked = blockedRecipients(module, data, [...to, ...cc]);
         if (blocked.length > 0) throw HttpError.badRequest(`${blocked.join(', ')} ${blocked.length > 1 ? 'have' : 'has'} opted out of emails. Remove ${blocked.length > 1 ? 'them' : 'it'} to send.`, [{ path: ['to'], message: 'Opted out of emails.' }]);
 

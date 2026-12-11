@@ -1,3 +1,4 @@
+import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
@@ -584,6 +585,7 @@ export const organizationService = {
             const existing = await tx.organization.findFirst({ where: { id, isDeleted: false }, include });
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'organizations', 'edit');
+            await assertNotAwaitingApproval(tx, 'organizations', [id]);
             // Inactive organizations are locked unless the role opens the admin panel (organization.lock.ts).
             assertOrganizationEditable(user, existing);
 
@@ -651,6 +653,7 @@ export const organizationService = {
             const existing = await tx.organization.findFirst({ where: { id, isDeleted: false }, select: OWNER_SELECT });
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'organizations', 'delete');
+            await assertNotAwaitingApproval(tx, 'organizations', [id]);
             await tx.organization.update({ where: { id }, data: softDeleteData(user) });
             await auditService.record(tx, { entityType: 'Organization', entityId: id, action: 'DELETE', changedBy: user.username });
         });
@@ -678,6 +681,7 @@ export const organizationService = {
             await lockRecords(tx, 'organization', ids);
             const live = await tx.organization.findMany({ where: { id: { in: ids }, isDeleted: false }, select: { id: true, ...OWNER_SELECT } });
             for (const row of live) assertRecordAccess(user, row, 'organizations', 'delete');
+            await assertNotAwaitingApproval(tx, 'organizations', live.map((row) => row.id));
             const liveIds = live.map((row) => row.id);
             if (liveIds.length > 0) {
                 await tx.organization.updateMany({ where: { id: { in: liveIds } }, data: softDeleteData(user) });

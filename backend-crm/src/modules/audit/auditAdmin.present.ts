@@ -206,6 +206,7 @@ const MODULE_LABELS: Record<string, string> = {
     'system-health': 'System Health',
     'auto-assignment': 'Auto-assignment',
     workflows: 'Workflows',
+    approvals: 'Approvals',
     'report-schedules': 'Scheduled Reports',
     jobs: 'Jobs Monitor',
 };

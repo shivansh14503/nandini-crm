@@ -1,0 +1,473 @@
+import { StatusCodes } from 'http-status-codes';
+import { logger } from '../../config/logger.js';
+import { prisma, type TransactionClient } from '../../config/prisma.js';
+import type { ApprovalRequest } from '../../generated/prisma/client.js';
+import { auditService } from '../../services/audit.service.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { HttpError } from '../../utils/httpError.js';
+import { isUniqueViolation } from '../../utils/prismaErrors.js';
+import { businessCalendar } from '../business-hours/businessHours.service.js';
+import { businessMinutesBetween } from '../business-hours/businessTime.js';
+import { conditionRecord, recordValue } from '../conditions/conditionFields.js';
+import { businessConditionContext } from '../conditions/conditions.validator.js';
+import { evaluateConditions } from '../conditions/core/conditions.js';
+import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
+import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
+import { recordLabel } from '../mass-actions/massAction.runner.js';
+import { notify, type NotificationInput } from '../notifications/notification.producer.js';
+import type { RecordEvent, RecordEventHandler } from '../record-events/recordEvents.handlers.js';
+import { normalizeRole, SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
+import { hasAdminArea } from '../shared/accessControl.js';
+import { acquireLocks, runInTransaction } from '../shared/transactions.js';
+import { APPROVALS_ENTITY_MODULE, APPROVAL_USER, isApprovalModule, MAX_STEP_APPROVERS, SWEEP_BATCH, type ApprovalModule, type RequestStatus, type TaskSource } from './approval.constants.js';
+import { approvalRecord, fingerprintOf, gateState, matchedReasons, stepOutcome, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
+import { openKeyOf } from './approval.lock.js';
+import { activeProcesses, approvalConditionFields, parseSteps, toProcessDef, type ApprovalProcessRow } from './approval.processes.js';
+import { alreadyClosed, closeRequest } from './approval.requests.js';
+import { loadApprovals } from './approval.setting.js';
+
+/**
+ * The approvals engine (AUT-03). A record of an approval module needs approval when approvals are on and the first
+ * active process whose entry conditions hold has not approved the record's present values. The request is made after
+ * the save by the record events worker (or at once by a gated action that comes first), runs step by step, and ends
+ * approved, rejected, recalled or cancelled. While it is pending the record is locked (approval.lock.ts).
+ */
+
+/** Reads records with full access; the audit `changedBy` of what the engine does by itself. */
+const ACTOR: AuthUser = { id: 0, username: APPROVAL_USER, role: SUPER_ADMIN_ROLE };
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const cap = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
+
+async function loadRecord(module: ApprovalModule, id: string): Promise<Record<string, unknown> | null> {
+    try {
+        return (await MASS_RUNTIME[module].service.getById(id, ACTOR)) as Record<string, unknown>;
+    } catch (err) {
+        if (err instanceof HttpError && err.statusCode === StatusCodes.NOT_FOUND) return null;
+        throw err;
+    }
+}
+
+// ── Where a record stands ────────────────────────────────────────────────────
+
+export interface ApprovalStanding {
+    /** Approvals are switched on. */
+    enabled: boolean;
+    state: GateState;
+    /** The request the state comes from (pending, or the last one for the record's present values). */
+    request: ApprovalRequest | null;
+    /** The process that applies to the record now (null: none, or a request is pending). */
+    process: ApprovalProcessDef | null;
+}
+
+const OPEN = (enabled: boolean): ApprovalStanding => ({ enabled, state: 'open', request: null, process: null });
+
+export interface StandingOptions {
+    /** Make the request when one is needed. */
+    create?: boolean;
+    /** Ask again although the last request for these values was rejected or recalled ("Send for approval"). */
+    force?: boolean;
+    /** Who asks, when it isn't the person who last saved the record. */
+    submitter?: string;
+}
+
+/** Days-since figures move by themselves: they never make an approval stale. */
+const DRIFTING_FIELDS: ReadonlySet<string> = new Set(['ageDays', 'unmodifiedDays']);
+const steadyValue = (record: unknown, key: string): unknown => (DRIFTING_FIELDS.has(key) ? null : recordValue(record, key));
+
+/** Where the record stands with approvals; with `create`, the request it needs is made on the way. */
+export async function approvalStanding(module: ApprovalModule, entityId: string, options: StandingOptions = {}): Promise<ApprovalStanding> {
+    const settings = await loadApprovals();
+    if (!settings.enabled) return OPEN(false);
+    const pending = await prisma.approvalRequest.findUnique({ where: { openKey: openKeyOf(module, entityId) } });
+    if (pending) return { enabled: true, state: 'pending', request: pending, process: null };
+    const processes = await activeProcesses(prisma, module);
+    if (processes.length === 0) return OPEN(true);
+    const raw = await loadRecord(module, entityId);
+    if (!raw) return OPEN(true);
+
+    const fields = await approvalConditionFields(module);
+    const now = new Date();
+    const record = conditionRecord(approvalRecord(module, raw), text(raw.createdBy) || APPROVAL_USER, now);
+    const context = businessConditionContext(recordValue);
+    let process: ApprovalProcessDef | null = null;
+    let reasons: string[] = [];
+    for (const candidate of processes) {
+        const evaluation = evaluateConditions(candidate.conditions, record, fields, context);
+        if (!evaluation.matched) continue;
+        process = candidate;
+        reasons = matchedReasons(candidate.conditions, evaluation.rules, fields);
+        break;
+    }
+    if (!process) return OPEN(true);
+
+    const fingerprint = fingerprintOf(process.conditions, record, steadyValue);
+    const last = await prisma.approvalRequest.findFirst({ where: { module, entityId, processId: process.id }, orderBy: { submittedAt: 'desc' } });
+    const state = gateState(true, fingerprint, last ? { status: last.status as RequestStatus, fingerprint: last.fingerprint } : null);
+    const wanted = state === 'needed' ? options.create : options.force && (state === 'rejected' || state === 'recalled');
+    if (!wanted) return { enabled: true, state, request: state === 'needed' ? null : last, process };
+
+    const submitter = options.submitter ?? (await submitterOf(raw));
+    const request = await createRequest({ process, module, entityId, label: recordLabel(MASS_MODULES[module], entityId, raw), fingerprint, reasons, submitter, now });
+    return { enabled: true, state: request.status === 'pending' ? 'pending' : request.status === 'approved' ? 'open' : state, request, process };
+}
+
+/** Who asks for the approval: the person who last saved the record, else its creator, else its owner. */
+async function submitterOf(record: Record<string, unknown>): Promise<string> {
+    const candidates = [text(record.updatedBy), text(record.createdBy), text(record.assignedTo)].filter(Boolean);
+    if (candidates.length === 0) return APPROVAL_USER;
+    const users = await prisma.user.findMany({ where: { username: { in: candidates }, isActive: true, isGroupUser: false }, select: { username: true } });
+    for (const candidate of candidates) {
+        const user = users.find((u) => same(u.username, candidate));
+        if (user) return user.username;
+    }
+    return candidates[0];
+}
+
+// ── People ───────────────────────────────────────────────────────────────────
+
+type Db = TransactionClient | typeof prisma;
+
+/** The people a step asks: active, non-group users, never the requester, by name; at most MAX_STEP_APPROVERS. */
+export async function stepApprovers(db: Db, step: ApprovalStep, submitter: string): Promise<string[]> {
+    const person = { isActive: true, isGroupUser: false };
+    let users: { username: string; fullName: string }[] = [];
+    const select = { username: true, fullName: true };
+    if (step.type === 'manager') {
+        const row = await db.user.findUnique({ where: { username: submitter }, select: { reportsTo: { select: { ...select, ...person } } } });
+        const manager = row?.reportsTo;
+        users = manager && manager.isActive && !manager.isGroupUser ? [manager] : [];
+    } else if (step.type === 'users') {
+        users = step.users.length ? await db.user.findMany({ where: { username: { in: step.users }, ...person }, select }) : [];
+    } else if (step.type === 'roles') {
+        const roles = step.roleIds.length ? await db.role.findMany({ where: { id: { in: step.roleIds } }, select: { name: true } }) : [];
+        const names = new Set(roles.map((r) => normalizeRole(r.name)));
+        const everyone = names.size ? await db.user.findMany({ where: person, select: { ...select, role: true } }) : [];
+        users = everyone.filter((u) => names.has(normalizeRole(u.role)));
+    } else {
+        users = step.groupIds.length
+            ? await db.user.findMany({ where: { ...person, securityGroups: { some: { groupId: { in: step.groupIds }, group: { isActive: true } } } }, select })
+            : [];
+    }
+    return users
+        .filter((u) => !same(u.username, submitter))
+        .sort((a, b) => (a.fullName || a.username).localeCompare(b.fullName || b.username))
+        .slice(0, MAX_STEP_APPROVERS)
+        .map((u) => u.username);
+}
+
+async function nameOf(db: Db, username: string): Promise<string> {
+    if (same(username, APPROVAL_USER)) return 'The CRM';
+    const user = await db.user.findUnique({ where: { username }, select: { fullName: true } });
+    return user?.fullName.trim() || username;
+}
+
+// ── Notices ──────────────────────────────────────────────────────────────────
+
+const what = (request: Pick<ApprovalRequest, 'module' | 'recordLabel'>) => `${cap(MASS_MODULES[request.module as ApprovalModule]?.singular ?? 'record')} ${request.recordLabel}`;
+
+function reasonsOf(request: Pick<ApprovalRequest, 'reasonsJson'>): string[] {
+    try {
+        const raw = JSON.parse(request.reasonsJson) as unknown;
+        return Array.isArray(raw) ? raw.map(String) : [];
+    } catch {
+        return [];
+    }
+}
+
+function askNotice(request: ApprovalRequest, approver: string, submitterName: string, key: string, lead = 'Approval needed'): NotificationInput {
+    const reasons = reasonsOf(request);
+    return {
+        username: approver,
+        kind: 'approval_request',
+        title: `${lead}: ${what(request)}`,
+        body: [`Asked by ${submitterName}`, request.processName, ...reasons].join(' · '),
+        entityModule: APPROVALS_ENTITY_MODULE,
+        entityId: request.id,
+        actor: request.submittedBy,
+        dedupeKey: `approval:${request.id}:${key}:${approver.toLowerCase()}`,
+    };
+}
+
+function decisionNotice(request: ApprovalRequest, by: string, byName: string): NotificationInput | null {
+    if (same(request.submittedBy, by) || same(request.submittedBy, APPROVAL_USER)) return null;
+    const verb = request.status === 'approved' ? 'Approved' : request.status === 'rejected' ? 'Rejected' : 'Approval cancelled';
+    return {
+        username: request.submittedBy,
+        kind: 'approval_decision',
+        title: `${verb}: ${what(request)}`,
+        body: [`By ${byName}`, request.closeComment].filter(Boolean).join(' · '),
+        entityModule: APPROVALS_ENTITY_MODULE,
+        entityId: request.id,
+        actor: by,
+        dedupeKey: `approval:${request.id}:${request.status}`,
+    };
+}
+
+async function send(notices: NotificationInput[]): Promise<void> {
+    if (notices.length === 0) return;
+    try {
+        await notify(notices);
+    } catch (err) {
+        logger.error({ err: (err as Error).message }, 'Approval notifications could not be written');
+    }
+}
+
+// ── Steps ────────────────────────────────────────────────────────────────────
+
+async function addTasks(tx: TransactionClient, requestId: string, step: number, approvers: readonly string[], source: TaskSource, now: Date): Promise<void> {
+    if (approvers.length === 0) return;
+    await tx.approvalTask.createMany({ data: approvers.map((approver) => ({ requestId, step, approver, status: 'waiting', source, createdAt: now })) });
+}
+
+/**
+ * Starts the first step from `from` that has someone to ask (a step with nobody asks the process's fallback approver,
+ * else it is passed over). With no step left the request is approved. `by` is who brought it here.
+ */
+async function advance(tx: TransactionClient, request: ApprovalRequest, from: number, by: string, comment: string | null, notices: NotificationInput[], now: Date): Promise<ApprovalRequest> {
+    const steps = parseSteps(request.stepsJson);
+    const submitterName = await nameOf(tx, request.submittedBy);
+    for (let n = from; n <= steps.length; n++) {
+        let approvers = await stepApprovers(tx, steps[n - 1], request.submittedBy);
+        let source: TaskSource = 'step';
+        if (approvers.length === 0) {
+            const process = await tx.approvalProcess.findUnique({ where: { id: request.processId }, select: { fallbackApprover: true } });
+            const fallback = process?.fallbackApprover;
+            if (fallback && !same(fallback, request.submittedBy)) {
+                const user = await tx.user.findFirst({ where: { username: fallback, isActive: true, isGroupUser: false }, select: { username: true } });
+                if (user) {
+                    approvers = [user.username];
+                    source = 'fallback';
+                }
+            }
+        }
+        if (approvers.length === 0) continue;
+        await addTasks(tx, request.id, n, approvers, source, now);
+        await tx.approvalRequest.update({ where: { id: request.id }, data: { step: n, stepStartedAt: now, remindedAt: null, escalatedAt: null } });
+        const started = { ...request, step: n, stepStartedAt: now, remindedAt: null, escalatedAt: null };
+        approvers.forEach((approver) => notices.push(askNotice(started, approver, submitterName, `s${n}`)));
+        return started;
+    }
+    const approved = await closeRequest(tx, request, 'approved', by, comment ?? (same(by, APPROVAL_USER) ? 'Nobody had to be asked' : null), now);
+    const notice = decisionNotice(approved, by, await nameOf(tx, by));
+    if (notice) notices.push(notice);
+    return approved;
+}
+
+interface NewRequest {
+    process: ApprovalProcessDef;
+    module: ApprovalModule;
+    entityId: string;
+    label: string;
+    fingerprint: string;
+    reasons: string[];
+    submitter: string;
+    now: Date;
+}
+
+/** Makes the request and starts its first step. Two callers at once: the second gets the first one's request. */
+async function createRequest(input: NewRequest): Promise<ApprovalRequest> {
+    const { process, module, entityId, now } = input;
+    const notices: NotificationInput[] = [];
+    try {
+        const request = await runInTransaction(async (tx) => {
+            const created = await tx.approvalRequest.create({
+                data: {
+                    processId: process.id,
+                    processName: process.name,
+                    module,
+                    entityType: MASS_MODULES[module].entityType,
+                    entityId,
+                    recordLabel: input.label.slice(0, 300),
+                    openKey: openKeyOf(module, entityId),
+                    status: 'pending',
+                    stepsJson: JSON.stringify(process.steps),
+                    step: 1,
+                    stepStartedAt: now,
+                    fingerprint: input.fingerprint,
+                    reasonsJson: JSON.stringify(input.reasons),
+                    submittedBy: input.submitter,
+                    submittedAt: now,
+                },
+            });
+            await auditService.record(tx, {
+                entityType: 'ApprovalRequest',
+                entityId: created.id,
+                action: 'CREATE',
+                changedBy: input.submitter,
+                changes: { recordLabel: created.recordLabel, module, process: process.name, reasons: input.reasons },
+            });
+            return advance(tx, created, 1, APPROVAL_USER, null, notices, now);
+        });
+        await send(notices);
+        return request;
+    } catch (err) {
+        if (!isUniqueViolation(err)) throw err;
+        const pending = await prisma.approvalRequest.findUnique({ where: { openKey: openKeyOf(module, entityId) } });
+        if (!pending) throw err;
+        return pending;
+    }
+}
+
+// ── Decisions ────────────────────────────────────────────────────────────────
+
+/** An approver's decision on the step being decided. A rejection ends the request; the last approval moves it on. */
+export async function decideRequest(id: string, user: AuthUser, approve: boolean, comment: string | null): Promise<ApprovalRequest> {
+    const notices: NotificationInput[] = [];
+    const result = await runInTransaction(async (tx) => {
+        await acquireLocks(tx, [`approval-request:${id}`]);
+        const request = await tx.approvalRequest.findUnique({ where: { id } });
+        if (!request) throw HttpError.notFound('Approval request not found');
+        if (request.status !== 'pending') throw alreadyClosed(request.status);
+        const tasks = await tx.approvalTask.findMany({ where: { requestId: id, step: request.step } });
+        const mine = tasks.find((t) => t.status === 'waiting' && same(t.approver, user.username));
+        if (!mine) throw HttpError.forbidden('You are not asked to approve this request.');
+        const now = new Date();
+        const status = approve ? 'approved' : 'rejected';
+        await tx.approvalTask.update({ where: { id: mine.id }, data: { status, comment, decidedAt: now } });
+        await auditService.record(tx, {
+            entityType: 'ApprovalRequest',
+            entityId: id,
+            action: 'UPDATE',
+            changedBy: user.username,
+            changes: { recordLabel: request.recordLabel, [`step${request.step}`]: { from: 'Waiting', to: `${approve ? 'Approved' : 'Rejected'}${comment ? `: ${comment}` : ''}` } },
+        });
+        const step = parseSteps(request.stepsJson)[request.step - 1];
+        const outcome = stepOutcome(step?.mode ?? 'any', tasks.map((t) => (t.id === mine.id ? { status } : { status: t.status as 'waiting' })));
+        if (outcome === 'waiting') return request;
+        if (outcome === 'rejected') {
+            const rejected = await closeRequest(tx, request, 'rejected', user.username, comment, now);
+            const notice = decisionNotice(rejected, user.username, await nameOf(tx, user.username));
+            if (notice) notices.push(notice);
+            return rejected;
+        }
+        await tx.approvalTask.updateMany({ where: { requestId: id, step: request.step, status: 'waiting' }, data: { status: 'closed', decidedAt: now } });
+        return advance(tx, request, request.step + 1, user.username, comment, notices, now);
+    });
+    await send(notices);
+    return result;
+}
+
+/** The requester (or an Automation admin) takes the request back: the record can be changed again. */
+export async function recallRequest(id: string, user: AuthUser, comment: string | null): Promise<ApprovalRequest> {
+    return runInTransaction(async (tx) => {
+        await acquireLocks(tx, [`approval-request:${id}`]);
+        const request = await tx.approvalRequest.findUnique({ where: { id } });
+        if (!request) throw HttpError.notFound('Approval request not found');
+        if (request.status !== 'pending') throw alreadyClosed(request.status);
+        if (!same(request.submittedBy, user.username) && !hasAdminArea(user, 'automation')) throw HttpError.forbidden('Only the person who asked for the approval can recall it.');
+        return closeRequest(tx, request, 'recalled', user.username, comment);
+    });
+}
+
+// ── Gated actions ────────────────────────────────────────────────────────────
+
+const HELD: Readonly<Record<Exclude<GateState, 'open'>, (noun: string) => string>> = {
+    pending: (noun) => `This ${noun} is waiting for approval, so it can't be sent or downloaded yet.`,
+    needed: (noun) => `This ${noun} needs approval before it can be sent or downloaded.`,
+    rejected: (noun) => `The approval of this ${noun} was rejected. Change it, or send it for approval again.`,
+    recalled: (noun) => `The approval request of this ${noun} was recalled. Send it for approval again first.`,
+};
+
+/**
+ * A gated action (a quotation's PDF and customer email): 409 APPROVAL_REQUIRED unless the record needs no approval or
+ * has it. A record that needs one and has no request yet gets it here, so the action never slips past the worker.
+ */
+export async function assertApproved(module: string, entityId: string): Promise<void> {
+    if (!isApprovalModule(module)) return;
+    const standing = await approvalStanding(module, entityId, { create: true });
+    if (standing.state === 'open') return;
+    throw new HttpError(HELD[standing.state](MASS_MODULES[module].singular), StatusCodes.CONFLICT, { code: 'APPROVAL_REQUIRED' });
+}
+
+// ── Record events ────────────────────────────────────────────────────────────
+
+/** The record events handler (registered by the `crm-events` worker): a saved record gets the request it needs. */
+export const approvalRecordEventHandler: RecordEventHandler = {
+    name: 'approvals',
+    accepts: (event: RecordEvent) => (event.type === 'created' || event.type === 'updated') && isApprovalModule(event.module),
+    handle: async (event: RecordEvent) => {
+        if (isApprovalModule(event.module)) await approvalStanding(event.module, event.entityId, { create: true });
+    },
+};
+
+// ── Reminders and escalation ─────────────────────────────────────────────────
+
+export interface ApprovalSweepResult {
+    looked: number;
+    reminded: number;
+    escalated: number;
+}
+
+/**
+ * Every 15 minutes on the `crm-events` queue: pending requests whose step has waited the process's reminder span (in
+ * business hours) remind the people still asked, again after each such span; a step past the escalation span also
+ * asks the escalation person (or each waiting approver's manager), once.
+ */
+export async function sweepApprovals(now = new Date()): Promise<ApprovalSweepResult> {
+    const result: ApprovalSweepResult = { looked: 0, reminded: 0, escalated: 0 };
+    if (!(await loadApprovals()).enabled) return result;
+    const rows = (await prisma.approvalProcess.findMany({ where: { OR: [{ reminderHours: { not: null } }, { escalateHours: { not: null } }] } })) as ApprovalProcessRow[];
+    if (rows.length === 0) return result;
+    const processes = new Map(rows.map((r) => [r.id, toProcessDef(r)]));
+    const requests = await prisma.approvalRequest.findMany({ where: { status: 'pending', processId: { in: [...processes.keys()] } }, orderBy: { stepStartedAt: 'asc' }, take: SWEEP_BATCH });
+    if (requests.length === 0) return result;
+    const calendar = await businessCalendar(requests[0].stepStartedAt);
+    for (const request of requests) {
+        result.looked++;
+        const process = processes.get(request.processId) as ApprovalProcessDef;
+        try {
+            const waited = businessMinutesBetween(calendar, request.stepStartedAt, now);
+            if (process.escalateHours && !request.escalatedAt && waited >= process.escalateHours * 60 && (await escalate(request, process, now))) result.escalated++;
+            const sinceReminder = businessMinutesBetween(calendar, request.remindedAt ?? request.stepStartedAt, now);
+            if (process.reminderHours && sinceReminder >= process.reminderHours * 60 && (await remind(request, now))) result.reminded++;
+        } catch (err) {
+            logger.error({ requestId: request.id, err: (err as Error).message }, 'Approval reminder failed on a request');
+        }
+    }
+    return result;
+}
+
+const waitingApprovers = async (db: Db, request: ApprovalRequest): Promise<string[]> =>
+    (await db.approvalTask.findMany({ where: { requestId: request.id, step: request.step, status: 'waiting' }, select: { approver: true } })).map((t) => t.approver);
+
+async function remind(request: ApprovalRequest, now: Date): Promise<boolean> {
+    // The stamp is the claim: two workers never both remind.
+    const claimed = await prisma.approvalRequest.updateMany({ where: { id: request.id, status: 'pending', step: request.step, remindedAt: request.remindedAt }, data: { remindedAt: now } });
+    if (claimed.count === 0) return false;
+    const approvers = await waitingApprovers(prisma, request);
+    const submitterName = await nameOf(prisma, request.submittedBy);
+    await send(approvers.map((approver) => askNotice(request, approver, submitterName, `s${request.step}:r${now.getTime()}`, 'Still waiting for your approval')));
+    return approvers.length > 0;
+}
+
+async function escalate(request: ApprovalRequest, process: ApprovalProcessDef, now: Date): Promise<boolean> {
+    const notices: NotificationInput[] = [];
+    await runInTransaction(async (tx) => {
+        await acquireLocks(tx, [`approval-request:${request.id}`]);
+        const claimed = await tx.approvalRequest.updateMany({ where: { id: request.id, status: 'pending', step: request.step, escalatedAt: null }, data: { escalatedAt: now } });
+        if (claimed.count === 0) return;
+        const tasks = await tx.approvalTask.findMany({ where: { requestId: request.id, step: request.step }, select: { approver: true, status: true } });
+        const waiting = tasks.filter((t) => t.status === 'waiting').map((t) => t.approver);
+        const person = { isActive: true, isGroupUser: false };
+        const targets = process.escalateTo
+            ? await tx.user.findMany({ where: { username: process.escalateTo, ...person }, select: { username: true } })
+            : await tx.user.findMany({ where: { ...person, directReports: { some: { username: { in: waiting } } } }, select: { username: true } });
+        const asked = new Set([...tasks.map((t) => t.approver.toLowerCase()), request.submittedBy.toLowerCase()]);
+        const added = targets.map((u) => u.username).filter((u) => !asked.has(u.toLowerCase()));
+        if (added.length === 0) return;
+        await addTasks(tx, request.id, request.step, added, 'escalation', now);
+        await auditService.record(tx, {
+            entityType: 'ApprovalRequest',
+            entityId: request.id,
+            action: 'UPDATE',
+            changedBy: APPROVAL_USER,
+            changes: { recordLabel: request.recordLabel, [`step${request.step}`]: { from: 'Waiting', to: `Escalated to ${added.join(', ')}` } },
+        });
+        const submitterName = await nameOf(tx, request.submittedBy);
+        added.forEach((approver) => notices.push(askNotice(request, approver, submitterName, `s${request.step}:esc`, 'Escalated for your approval')));
+    });
+    await send(notices);
+    return notices.length > 0;
+}

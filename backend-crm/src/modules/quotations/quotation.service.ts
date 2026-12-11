@@ -1,3 +1,4 @@
+import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
@@ -431,6 +432,7 @@ export const quotationService = {
             const existing = await tx.quotation.findFirst({ where: { id, isDeleted: false }, include });
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'quotations', 'edit');
+            await assertNotAwaitingApproval(tx, 'quotations', [id]);
 
             const before = toQuotationDto(existing);
             // An older version stays as it was sent (CRM-237): only its owner may change.
@@ -500,6 +502,7 @@ export const quotationService = {
             const existing = await tx.quotation.findFirst({ where: { id, isDeleted: false }, select: OWNER_SELECT });
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'quotations', 'delete');
+            await assertNotAwaitingApproval(tx, 'quotations', [id]);
             await tx.quotation.update({ where: { id }, data: softDeleteData(user) });
             await auditService.record(tx, { entityType: 'Quotation', entityId: id, action: 'DELETE', changedBy: user.username });
         });
@@ -525,6 +528,7 @@ export const quotationService = {
             await lockRecords(tx, 'quotation', ids);
             const live = await tx.quotation.findMany({ where: { id: { in: ids }, isDeleted: false }, select: { id: true, ...OWNER_SELECT } });
             for (const row of live) assertRecordAccess(user, row, 'quotations', 'delete');
+            await assertNotAwaitingApproval(tx, 'quotations', live.map((row) => row.id));
             const liveIds = live.map((row) => row.id);
             if (liveIds.length > 0) {
                 await tx.quotation.updateMany({ where: { id: { in: liveIds } }, data: softDeleteData(user) });

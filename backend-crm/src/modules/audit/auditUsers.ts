@@ -80,11 +80,14 @@ export interface AuditUserActivity {
 export const SYSTEM_USER = 'system';
 /** The actor of every change a workflow rule makes (AUT-01, modules/workflows). */
 export const WORKFLOW_USER = 'workflow';
+/** The actor of what the approvals engine does by itself (AUT-03, modules/approvals): a request it cancels or passes with nobody to ask. */
+export const APPROVAL_USER = 'approval';
 
 /** The CRM's own actors, listed once they have entries. */
 const BACKGROUND_ACTORS = [
     { username: SYSTEM_USER, name: 'System', role: 'Background jobs' },
     { username: WORKFLOW_USER, name: 'Workflows', role: 'Workflow rules' },
+    { username: APPROVAL_USER, name: 'Approvals', role: 'Approval processes' },
 ] as const;
 const BACKGROUND_KEYS: ReadonlySet<string> = new Set(BACKGROUND_ACTORS.map((a) => a.username));
 

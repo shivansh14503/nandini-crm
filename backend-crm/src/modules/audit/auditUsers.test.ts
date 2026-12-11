@@ -27,7 +27,7 @@ const TODAY = '2026-11-26';
 describe('activityUsernames', () => {
     it('looks up every user, the background jobs and anyone else active in the range, once each', () => {
         const names = activityUsernames([user('asha'), user('Ravi')], [range('ravi', 'DATA', 2), range('old.user', 'DATA', 1), range('system', 'DATA', 4)]);
-        assert.deepEqual(names, ['asha', 'Ravi', 'system', 'workflow', 'old.user']);
+        assert.deepEqual(names, ['asha', 'Ravi', 'system', 'workflow', 'approval', 'old.user']);
     });
 });
 

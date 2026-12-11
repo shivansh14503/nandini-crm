@@ -65,6 +65,10 @@ export type AuditEntityType =
     | 'AssignmentRule'
     /** A workflow rule (Admin › Automation › Workflows, AUT-01). */
     | 'WorkflowRule'
+    /** An approval process (Admin › Automation › Approvals, AUT-03). */
+    | 'ApprovalProcess'
+    /** A record's approval request (AUT-03): made, each decision, how it ended. */
+    | 'ApprovalRequest'
     /** A scheduled report or dashboard email (Reports › Scheduled, RPT-04). */
     | 'ReportSchedule'
     | 'City'
@@ -326,6 +330,8 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     ExportFieldSet: 'exports',
     AssignmentRule: 'auto-assignment',
     WorkflowRule: 'workflows',
+    ApprovalProcess: 'approvals',
+    ApprovalRequest: 'approvals',
     ReportSchedule: 'report-schedules',
     City: 'cities',
     IntegrationProvider: 'admin-integrations',
@@ -375,6 +381,8 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'ExportFieldSet',
     'AssignmentRule',
     'WorkflowRule',
+    'ApprovalProcess',
+    'ApprovalRequest',
     'ReportSchedule',
     'City',
     'IntegrationProvider',
@@ -613,8 +621,11 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
         case 'ExportFieldSet':
         case 'AssignmentRule':
         case 'WorkflowRule':
+        case 'ApprovalProcess':
         case 'ReportSchedule':
             return pick('name');
+        case 'ApprovalRequest':
+            return pick('recordLabel');
         case 'IntegrationProvider':
             return INTEGRATION_PROVIDER_LABELS[entityId] ?? entityId;
         case 'Connector':

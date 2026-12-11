@@ -3501,6 +3501,98 @@ model WorkflowFire {
   @@id([ruleId, entityId, key])
 }
 
+/// Approval process (admin plan AUT-03, Jira CRM-419; Admin › Automation › Approvals): a record of `module` that meets
+/// the conditions needs approval, step by step. The first active process (in `sortOrder`) whose conditions hold is the
+/// record's. Changes are audited on `ApprovalProcess`.
+model ApprovalProcess {
+  id               String   @id @default(uuid()) @db.NVarChar(50)
+  /// CrmModuleKey (APPROVAL_MODULES).
+  module           String   @db.NVarChar(30)
+  name             String   @db.NVarChar(120)
+  description      String?  @db.NVarChar(Max)
+  isActive         Boolean  @default(true)
+  sortOrder        Int
+  /// The entry conditions (F-02 ConditionGroup JSON); no conditions = every record of the module.
+  conditionsJson   String   @db.NVarChar(Max)
+  /// The steps, in order: [{ type: manager | users | roles | groups, users, roleIds, groupIds, mode: any | all }].
+  stepsJson        String   @db.NVarChar(Max)
+  /// Business hours after which the people still asked are reminded (again after each such span); null: never.
+  reminderHours    Int?
+  /// Business hours after which a step is escalated; null: never.
+  escalateHours    Int?
+  /// Who an escalated step also goes to (username); null: the manager of each person still asked.
+  escalateTo       String?  @db.NVarChar(50)
+  /// Asked when a step finds nobody to ask (username); null: such a step is passed over.
+  fallbackApprover String?  @db.NVarChar(50)
+  createdBy        String   @db.NVarChar(50)
+  updatedBy        String?  @db.NVarChar(50)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now())
+
+  @@index([module, isActive, sortOrder])
+}
+
+/// One request for approval of a record (AUT-03). While `status` is `pending` the record can't be changed or deleted,
+/// and a quotation's PDF and customer email wait. Rows are kept as the record's approval history.
+model ApprovalRequest {
+  id            String    @id @default(uuid()) @db.NVarChar(50)
+  /// No foreign key: the history outlives a deleted process.
+  processId     String    @db.NVarChar(50)
+  processName   String    @db.NVarChar(120)
+  module        String    @db.NVarChar(30)
+  entityType    String    @db.NVarChar(50)
+  entityId      String    @db.NVarChar(50)
+  /// The record as the lists name it ("QT-1004 · Acme Ltd").
+  recordLabel   String    @db.NVarChar(300)
+  /// `<module>:<entityId>` while pending, the row's own id afterwards: unique, so a record has one pending request.
+  openKey       String    @unique @db.NVarChar(120)
+  /// pending | approved | rejected | recalled | cancelled (its process or approvals were turned off)
+  status        String    @db.NVarChar(20)
+  /// The process's steps when the request was made.
+  stepsJson     String    @db.NVarChar(Max)
+  /// The step being decided (from 1).
+  step          Int       @default(1)
+  stepStartedAt DateTime  @default(now())
+  remindedAt    DateTime?
+  escalatedAt   DateTime?
+  /// The values the entry conditions read, as JSON: the same values need no second approval.
+  fingerprint   String    @db.NVarChar(Max)
+  /// The entry conditions that held, as sentences (JSON string[]), shown to the approver.
+  reasonsJson   String    @db.NVarChar(Max)
+  submittedBy   String    @db.NVarChar(50)
+  submittedAt   DateTime  @default(now())
+  closedAt      DateTime?
+  closedBy      String?   @db.NVarChar(50)
+  closeComment  String?   @db.NVarChar(Max)
+
+  tasks ApprovalTask[]
+
+  @@index([entityType, entityId, submittedAt])
+  @@index([status, stepStartedAt])
+  @@index([submittedBy, status])
+  @@index([processId, status])
+}
+
+/// One person asked to decide a step of an approval request (AUT-03).
+model ApprovalTask {
+  id        BigInt    @id @default(autoincrement())
+  requestId String    @db.NVarChar(50)
+  step      Int
+  approver  String    @db.NVarChar(50)
+  /// waiting | approved | rejected | closed (the step or the request ended without this person)
+  status    String    @db.NVarChar(20)
+  /// step (named by the step) | fallback | escalation
+  source    String    @db.NVarChar(12)
+  comment   String?   @db.NVarChar(Max)
+  createdAt DateTime  @default(now())
+  decidedAt DateTime?
+
+  request ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([approver, status])
+  @@index([requestId, step])
+}
+
 /// A connector of Admin › Integrations (admin plan INT-07, Jira CRM-274) that isn't a calendar provider
 /// (IntegrationProvider): QuickEmailVerification now, IndiaMART (INT-01), WhatsApp, SMS and telephony later. Its secrets
 /// are sealed with secretBox (AAD "Connector:<key>:secrets") and never returned; hints show only the last 4 characters.

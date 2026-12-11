@@ -16,3 +16,4 @@ import '../currencies/currencies.setting.js';
 import '../development-projects/devProject.reminders.setting.js';
 import '../notifications/notificationCenter.setting.js';
 import '../customer-emails/customerEmail.setting.js';
+import '../approvals/approval.setting.js';

@@ -1,0 +1,275 @@
+import type { z } from 'zod';
+import { prisma } from '../../config/prisma.js';
+import type { ApprovalRequest, ApprovalTask } from '../../generated/prisma/client.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { HttpError } from '../../utils/httpError.js';
+import type { ConditionField } from '../conditions/core/conditions.js';
+import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
+import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
+import { hasAdminArea } from '../shared/accessControl.js';
+import { APPROVAL_USER, type ApprovalModule, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
+import { describeStep, type GateState } from './approval.core.js';
+import { approvalStanding } from './approval.engine.js';
+import { approvalConditionFields, parseSteps } from './approval.processes.js';
+import type { adminRequestListSchema, myRequestListSchema } from './approval.validator.js';
+
+/**
+ * What the approval screens read (AUT-03): a request with its steps and people, a record's standing for its drawer,
+ * a person's lists (waiting for me, sent by me, decided by me), the admin's request log and the process editor's
+ * options.
+ */
+
+export interface ApprovalTaskDto {
+    approver: string;
+    approverName: string;
+    status: TaskStatus;
+    source: TaskSource;
+    comment: string | null;
+    decidedAt: string | null;
+}
+
+export interface ApprovalStepDto {
+    /** From 1. */
+    step: number;
+    /** Who the step asks, in words. */
+    label: string;
+    mode: 'any' | 'all';
+    /** done: passed; current: being decided; upcoming: not started; skipped: nobody was asked. */
+    state: 'done' | 'current' | 'upcoming' | 'skipped';
+    tasks: ApprovalTaskDto[];
+}
+
+export interface ApprovalRequestDto {
+    id: string;
+    module: ApprovalModule;
+    entityId: string;
+    /** The record's page. */
+    recordHref: string;
+    recordLabel: string;
+    /** "Quotation". */
+    recordType: string;
+    processName: string;
+    status: RequestStatus;
+    step: number;
+    steps: ApprovalStepDto[];
+    /** The entry conditions that held. */
+    reasons: string[];
+    submittedBy: string;
+    submittedByName: string;
+    submittedAt: string;
+    closedAt: string | null;
+    closedByName: string | null;
+    closeComment: string | null;
+    /** The reader is asked to decide the current step. */
+    canDecide: boolean;
+    /** The reader may take the request back (its requester, or an Automation admin). */
+    canRecall: boolean;
+}
+
+export interface RecordApprovalDto {
+    enabled: boolean;
+    state: GateState;
+    /** The pending request, or the last one for the record's present values. */
+    request: ApprovalRequestDto | null;
+    /** The record's earlier requests, newest first (at most 10). */
+    history: ApprovalRequestDto[];
+    /** "Send for approval" is offered: approval is needed, or the last request was rejected or recalled. */
+    canSubmit: boolean;
+}
+
+type RequestWithTasks = ApprovalRequest & { tasks: ApprovalTask[] };
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const cap = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
+
+function parseList(json: string): string[] {
+    try {
+        const raw = JSON.parse(json) as unknown;
+        return Array.isArray(raw) ? raw.map(String) : [];
+    } catch {
+        return [];
+    }
+}
+
+interface Names {
+    users: Map<string, string>;
+    roles: Map<number, string>;
+    groups: Map<number, string>;
+}
+
+/** Display names of everyone and everything the requests mention, read once. */
+async function namesFor(requests: readonly RequestWithTasks[]): Promise<Names> {
+    const usernames = new Set<string>();
+    const roleIds = new Set<number>();
+    const groupIds = new Set<number>();
+    for (const request of requests) {
+        usernames.add(request.submittedBy);
+        if (request.closedBy) usernames.add(request.closedBy);
+        request.tasks.forEach((t) => usernames.add(t.approver));
+        for (const step of parseSteps(request.stepsJson)) {
+            step.users.forEach((u) => usernames.add(u));
+            step.roleIds.forEach((r) => roleIds.add(r));
+            step.groupIds.forEach((g) => groupIds.add(g));
+        }
+    }
+    const [users, roles, groups] = await Promise.all([
+        usernames.size ? prisma.user.findMany({ where: { username: { in: [...usernames] } }, select: { username: true, fullName: true } }) : Promise.resolve([]),
+        roleIds.size ? prisma.role.findMany({ where: { id: { in: [...roleIds] } }, select: { id: true, name: true } }) : Promise.resolve([]),
+        groupIds.size ? prisma.securityGroup.findMany({ where: { id: { in: [...groupIds] } }, select: { id: true, name: true } }) : Promise.resolve([]),
+    ]);
+    return {
+        users: new Map([[APPROVAL_USER, 'The CRM'], ...users.map((u): [string, string] => [u.username.toLowerCase(), u.fullName.trim() || u.username])]),
+        roles: new Map(roles.map((r) => [r.id, r.name])),
+        groups: new Map(groups.map((g) => [g.id, g.name])),
+    };
+}
+
+function toRequestDto(request: RequestWithTasks, names: Names, user: AuthUser): ApprovalRequestDto {
+    const module = request.module as ApprovalModule;
+    const name = (username: string) => names.users.get(username.toLowerCase()) ?? username;
+    const pending = request.status === 'pending';
+    const steps = parseSteps(request.stepsJson).map((step, i): ApprovalStepDto => {
+        const n = i + 1;
+        const tasks = request.tasks.filter((t) => t.step === n).sort((a, b) => Number(a.id - b.id));
+        const state = n === request.step && pending ? 'current' : tasks.length > 0 ? 'done' : n < request.step || request.status === 'approved' ? 'skipped' : 'upcoming';
+        return {
+            step: n,
+            label: describeStep(step, names),
+            mode: step.mode,
+            state,
+            tasks: tasks.map((t) => ({
+                approver: t.approver,
+                approverName: name(t.approver),
+                status: t.status as TaskStatus,
+                source: t.source as TaskSource,
+                comment: t.comment,
+                decidedAt: t.decidedAt ? t.decidedAt.toISOString() : null,
+            })),
+        };
+    });
+    return {
+        id: request.id,
+        module,
+        entityId: request.entityId,
+        recordHref: `/${module}/${encodeURIComponent(request.entityId)}`,
+        recordLabel: request.recordLabel,
+        recordType: cap(MASS_MODULES[module]?.singular ?? 'record'),
+        processName: request.processName,
+        status: request.status as RequestStatus,
+        step: request.step,
+        steps,
+        reasons: parseList(request.reasonsJson),
+        submittedBy: request.submittedBy,
+        submittedByName: name(request.submittedBy),
+        submittedAt: request.submittedAt.toISOString(),
+        closedAt: request.closedAt ? request.closedAt.toISOString() : null,
+        closedByName: request.closedBy ? name(request.closedBy) : null,
+        closeComment: request.closeComment,
+        canDecide: pending && request.tasks.some((t) => t.step === request.step && t.status === 'waiting' && same(t.approver, user.username)),
+        canRecall: pending && (same(request.submittedBy, user.username) || hasAdminArea(user, 'automation')),
+    };
+}
+
+async function toDtos(requests: RequestWithTasks[], user: AuthUser): Promise<ApprovalRequestDto[]> {
+    if (requests.length === 0) return [];
+    const names = await namesFor(requests);
+    return requests.map((r) => toRequestDto(r, names, user));
+}
+
+export interface RequestPage {
+    items: ApprovalRequestDto[];
+    nextCursor: string | null;
+}
+
+/** Keyset page by `submittedAt` then id, newest first. */
+async function page(where: object, cursor: string | undefined, limit: number, user: AuthUser): Promise<RequestPage> {
+    const [at, id] = cursor ? cursor.split('|') : [];
+    const before = at && id && !Number.isNaN(Date.parse(at)) ? { OR: [{ submittedAt: { lt: new Date(at) } }, { submittedAt: new Date(at), id: { lt: id } }] } : {};
+    const rows = await prisma.approvalRequest.findMany({
+        where: { AND: [where, before] },
+        include: { tasks: true },
+        orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
+        take: limit + 1,
+    });
+    const shown = rows.slice(0, limit);
+    const last = shown[shown.length - 1];
+    return { items: await toDtos(shown, user), nextCursor: rows.length > limit && last ? `${last.submittedAt.toISOString()}|${last.id}` : null };
+}
+
+export interface ApprovalOptions {
+    /** Fields the entry conditions can test. */
+    fields: ConditionField[];
+    roles: { id: number; name: string }[];
+    groups: { id: number; name: string }[];
+}
+
+export const approvalService = {
+    /** The process editor's pickers. People come from the shared user lookup. */
+    async options(module: ApprovalModule): Promise<ApprovalOptions> {
+        const [fields, roles, groups] = await Promise.all([
+            approvalConditionFields(module),
+            prisma.role.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+            prisma.securityGroup.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+        ]);
+        return { fields, roles, groups };
+    },
+
+    /** How many requests wait for the reader's decision (the navbar badge). */
+    async waitingCount(user: AuthUser): Promise<{ waiting: number }> {
+        const waiting = await prisma.approvalRequest.count({ where: { status: 'pending', tasks: { some: { approver: user.username, status: 'waiting' } } } });
+        return { waiting };
+    },
+
+    async mine(query: z.infer<typeof myRequestListSchema>, user: AuthUser): Promise<RequestPage> {
+        const where =
+            query.tab === 'sent'
+                ? { submittedBy: user.username }
+                : query.tab === 'decided'
+                  ? { tasks: { some: { approver: user.username, status: { in: ['approved', 'rejected'] } } } }
+                  : { status: 'pending', tasks: { some: { approver: user.username, status: 'waiting' } } };
+        return page(where, query.cursor, query.limit, user);
+    },
+
+    /** The admin's log: every request, newest first. */
+    async adminList(query: z.infer<typeof adminRequestListSchema>, user: AuthUser): Promise<RequestPage> {
+        const where = { ...(query.module ? { module: query.module } : {}), ...(query.status ? { status: query.status } : {}), ...(query.processId ? { processId: query.processId } : {}) };
+        return page(where, query.cursor, query.limit, user);
+    },
+
+    /**
+     * One request, for the people it concerns: its requester, anyone asked, an Automation admin, or whoever may open
+     * the record. An approver needs no access to the record itself: the request says what is asked and why.
+     */
+    async get(id: string, user: AuthUser): Promise<ApprovalRequestDto> {
+        const request = await prisma.approvalRequest.findUnique({ where: { id }, include: { tasks: true } });
+        if (!request) throw HttpError.notFound('Approval request not found');
+        const involved = same(request.submittedBy, user.username) || request.tasks.some((t) => same(t.approver, user.username)) || hasAdminArea(user, 'automation');
+        if (!involved) await MASS_RUNTIME[request.module as ApprovalModule].service.getById(request.entityId, user);
+        return (await toDtos([request], user))[0];
+    },
+
+    /** A record's standing, for its drawer and page. The reader must be able to open the record. */
+    async record(module: ApprovalModule, entityId: string, user: AuthUser): Promise<RecordApprovalDto> {
+        await MASS_RUNTIME[module].service.getById(entityId, user);
+        const standing = await approvalStanding(module, entityId);
+        const rows = await prisma.approvalRequest.findMany({ where: { module, entityId }, include: { tasks: true }, orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }], take: 11 });
+        if (!standing.enabled && rows.length === 0) return { enabled: false, state: 'open', request: null, history: [], canSubmit: false };
+        const dtos = await toDtos(rows, user);
+        const current = standing.request ? (dtos.find((d) => d.id === standing.request?.id) ?? null) : null;
+        return {
+            enabled: standing.enabled,
+            state: standing.state,
+            request: current,
+            history: dtos.filter((d) => d.id !== current?.id).slice(0, 10),
+            canSubmit: standing.state === 'needed' || standing.state === 'rejected' || standing.state === 'recalled',
+        };
+    },
+
+    /** "Send for approval": asks (again) for the record as it is now. The reader must be able to edit the record's module. */
+    async submit(module: ApprovalModule, entityId: string, user: AuthUser): Promise<RecordApprovalDto> {
+        await MASS_RUNTIME[module].service.getById(entityId, user);
+        const standing = await approvalStanding(module, entityId, { create: true, force: true, submitter: user.username });
+        if (!standing.enabled) throw HttpError.conflict('Approvals are switched off.');
+        return this.record(module, entityId, user);
+    },
+};

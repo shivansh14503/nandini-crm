@@ -1,3 +1,4 @@
+import { assertApproved } from '../approvals/approval.engine.js';
 import { createHash } from 'node:crypto';
 import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
@@ -105,6 +106,8 @@ async function cacheSet(key: string, buffer: Buffer): Promise<void> {
 export const pdfRenderService = {
     async renderRecordPdf(params: { module: PdfModule; recordId: string; templateId?: string; user: AuthUser }): Promise<RenderedPdf> {
         const { module, recordId, user } = params;
+        // A quotation that needs approval prints only once it has it (AUT-03).
+        if (module === 'QUOTATION') await assertApproved('quotations', recordId);
         const adapter = PDF_MODULE_ADAPTERS[module];
         const metaRead = adapter.loadRecordMeta(recordId, user);
         const [row, meta, customFields, formats, companyLogo] = await Promise.all([
