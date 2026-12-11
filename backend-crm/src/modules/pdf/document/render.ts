@@ -896,9 +896,25 @@ export interface RenderedDocument {
     firstPageTopMm?: number;
 }
 
+/** The watermark's text box (its colour, size, angle and opacity); the page centres it (CRM-423). */
+export function watermarkCss(watermark: NonNullable<Theme['watermark']>, theme: Theme): string {
+    return (
+        `${headingFontCss(theme.fonts)}font-weight:700;white-space:nowrap;line-height:1;font-size:${num(watermark.sizePt)}pt;` +
+        `color:${watermark.color ?? theme.accentColor};opacity:${num(watermark.opacityPct / 100)};transform:rotate(${num(-watermark.angle)}deg)`
+    );
+}
+
+/** The watermark across every printed page ('' in the builder, which draws its own, and when its rule leaves it out). */
+function watermarkHtml(theme: Theme, opts: RenderOptions): string {
+    const watermark = theme.watermark;
+    if (!watermark?.text || opts.mode !== 'pdf' || ruledOut(watermark.showWhen, opts)) return '';
+    // Fixed: Chromium repeats it on every page, centred in the area inside the margins, over the content.
+    return `<div style="position:fixed;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1000"><div style="${watermarkCss(watermark, theme)}">${escapeHtml(watermark.text)}</div></div>`;
+}
+
 export function renderDocument(doc: PdfDocument, ctx: RenderContext, opts: RenderOptions): RenderedDocument {
     const header = renderBand(doc, 'header', ctx, opts);
-    const body = renderBand(doc, 'body', ctx, opts);
+    const body = watermarkHtml(doc.theme, opts) + renderBand(doc, 'body', ctx, opts);
     const footer = renderBand(doc, 'footer', ctx, opts);
     if (doc.page.headerOn === 'firstPage' && header) return { body: header + body, header: '', footer, firstPageTopMm: firstPageTopMm(doc.page.margins) };
     return { body, header, footer };
@@ -909,6 +925,7 @@ export function collectDocumentAssetKeys(doc: PdfDocument): string[] {
     const keys = new Set<string>();
     if (doc.theme.logoAssetKey) keys.add(doc.theme.logoAssetKey);
     if (doc.theme.sealAssetKey) keys.add(doc.theme.sealAssetKey);
+    if (doc.theme.letterhead) keys.add(doc.theme.letterhead.assetKey);
     for (const band of ['header', 'body', 'footer'] as const) {
         for (const section of doc[band]) {
             for (const block of blocksIn(section.columns)) {

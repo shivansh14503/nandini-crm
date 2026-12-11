@@ -1542,8 +1542,11 @@ Phase 6, pages and media:
 
 - [x] **Page flow**: a section or block can start a new page, push what follows to a new page or keep with what
       follows; Document settings sets the fewest lines left at a page edge (CRM-422, 2026-12-11; system design §6).
+- [x] **Letterhead and watermark**: an uploaded letterhead image behind every page (or the first), drawn into the
+      PDF after printing, and a text watermark (colour, strength, size, angle, optional show / hide rule) across every
+      page (CRM-423, 2026-12-11; system design §6).
 
-Still to do in Phase 6: watermark and letterhead background; QR code and barcode; first / last page footers; the
+Still to do in Phase 6: QR code and barcode; first / last page footers; the
 sales person's signature and company seal. Phase 7, lifecycle: import / export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
 Contracts; bookmarks, title and author in the PDF.
 

@@ -3059,6 +3059,15 @@ flowchart LR
   table); `theme.minLines` sets `orphans` / `widows` for the bands (Chromium's default 2 when absent). Chromium's
   header and footer templates don't paginate, so these only act in the body. Edited in the Layout group of the style
   panel and under Document settings › Theme.
+- **Letterhead and watermark (CRM-423):** `theme.letterhead {assetKey, pages: all | first}` is an uploaded image
+  printed edge to edge behind the content. Chromium can't paint into the page margins from the body and its header
+  template paints over the content, so `pdf/letterhead.ts` adds it after printing with pdf-lib: a content stream that
+  draws the image stretched to the page goes before each page's own (WebP is turned into PNG with sharp). Templates
+  set their margins so the content stays clear of its printed parts. `theme.watermark {text, color?, opacityPct,
+  sizePt, angle, showWhen?}` is a fixed, centred box at the start of the body, which Chromium repeats on every page
+  over the content (inside the margins); its show / hide rule works like a block's, and empty text prints nothing
+  (Check warns). The builder canvas shows the letterhead as the page background and the watermark over the first page
+  (clicks go through it). Both are edited under Document settings › Letterhead / Watermark.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

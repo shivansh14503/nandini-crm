@@ -190,6 +190,17 @@ export function diffDocuments(before: PdfDocument, after: PdfDocument): Document
     const headingFont = (theme: Theme) => (theme.fonts?.heading ? PDF_FONTS[theme.fonts.heading].label : 'Same as body');
     setting('Theme', 'Body font', bodyFont(before.theme), bodyFont(after.theme));
     setting('Theme', 'Heading font', headingFont(before.theme), headingFont(after.theme));
+    const letterheadOf = (theme: Theme) => (!theme.letterhead ? undefined : theme.letterhead.pages === 'first' ? 'First page' : 'Every page');
+    if (!same(before.theme.letterhead, after.theme.letterhead)) {
+        const from = letterheadOf(before.theme);
+        const to = letterheadOf(after.theme);
+        changes.push({ area: 'Theme', kind: !from ? 'added' : !to ? 'removed' : 'changed', label: 'Letterhead', detail: from && to && from !== to ? `${from} → ${to}` : undefined });
+    }
+    if (!same(before.theme.watermark, after.theme.watermark)) {
+        const from = before.theme.watermark?.text;
+        const to = after.theme.watermark?.text;
+        changes.push({ area: 'Theme', kind: !from ? 'added' : !to ? 'removed' : 'changed', label: 'Watermark', detail: to && from !== to ? `“${to}”` : undefined });
+    }
 
     const oldSections = sectionsOf(before);
     const newSections = sectionsOf(after);

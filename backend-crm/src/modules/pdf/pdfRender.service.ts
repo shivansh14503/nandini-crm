@@ -11,6 +11,7 @@ import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import type { ContextBuildInput } from './contexts/contextTypes.js';
 import { collectDocumentAssetKeys, DOCUMENT_VERSION, showRulesOf, withIssuerBranding, type PdfDocument } from './document/index.js';
 import { showRuleEvaluator } from './showRules.js';
+import { applyLetterhead, letterheadOf } from './letterhead.js';
 import { businessNow } from '../../validators/notInPast.js';
 import { buildPdfRenderInput } from './document.js';
 import { buildFieldRegistry, loadCustomFieldMeta, type PdfCustomFields } from './fieldRegistry.js';
@@ -81,7 +82,10 @@ async function prepareInput(module: PdfModule, document: PdfDocument, user: Auth
 }
 
 async function renderToPdf(document: PdfDocument, context: PdfContext, fields: readonly PdfFieldDefinition[], assets: Record<string, string>, title: string, meta: { templateId: string; recordId?: string }): Promise<Buffer> {
-    return getPdfRenderer().renderPdf({ ...buildPdfRenderInput(document, context, (key) => assets[key] ?? null, title, showRuleEvaluator(context, fields)), meta });
+    const assetSrc = (key: string) => assets[key] ?? null;
+    const pdf = await getPdfRenderer().renderPdf({ ...buildPdfRenderInput(document, context, assetSrc, title, showRuleEvaluator(context, fields)), meta });
+    const letterhead = letterheadOf(document, assetSrc);
+    return letterhead ? applyLetterhead(pdf, letterhead) : pdf;
 }
 
 // ─── Redis cache (optional, fail-open) ──────────────────────────────────────────
