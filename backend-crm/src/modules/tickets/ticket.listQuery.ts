@@ -6,7 +6,8 @@ import { col, dateField, escapeLike, likeContains, numberOf, textField } from '.
 import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { fieldScalar, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
-import { toTicketDto, type TicketDto } from './ticket.mapper.js';
+import { teamQueueSql, ticketScopeSql } from '../helpdesk-teams/helpdeskTeam.access.js';
+import { TICKET_INCLUDE, toTicketDto, type TicketDto } from './ticket.mapper.js';
 import { TICKET_CLOSED_STATUSES, TICKET_PRIORITIES, TICKET_STATUSES } from './ticket.validator.js';
 
 /**
@@ -30,7 +31,7 @@ export const TICKET_SHAPE: ModuleTableShape = {
 // ── Pills (tabs) ─────────────────────────────────────────────────────────────
 
 /** Quick view tabs of the Tickets list (`'all'` = All Tickets). */
-export const TICKET_PILLS = ['my', 'open', 'high_priority', 'recently_added'] as const;
+export const TICKET_PILLS = ['my', 'team_queue', 'open', 'high_priority', 'recently_added'] as const;
 /** High / Urgent: system Priority options (an admin can't remove them). */
 export const HIGH_PRIORITIES: readonly string[] = ['High', 'Urgent'];
 /** The Recently Added tab: created within the last 7 × 24 hours. */
@@ -47,6 +48,9 @@ function pillSql(pill: string, user: AuthUser): Prisma.Sql | null {
     switch (pill) {
         case 'my':
             return Prisma.sql`${col(T, 'assignedTo')} = ${user.username}`;
+        case 'team_queue':
+            // "Unassigned in my teams" (SVC-01): with one of the user's helpdesk teams, nobody on it yet.
+            return teamQueueSql(user, T);
         case 'open':
             // New / Resolved / Closed are system statuses (withSystem in formConfig.defaults).
             return Prisma.sql`${col(T, 'ticketStatus')} NOT IN (${Prisma.join([...TICKET_CLOSED_STATUSES])})`;
@@ -90,6 +94,9 @@ export function searchSql(search: string, parts: Pick<TicketParts, 'extra'>): Pr
 
 const NUMBER_TYPES = new Set(['number', 'amount', 'percentage']);
 
+/** The helpdesk team's name (SVC-01): what the Helpdesk Team column shows, filters and sorts by. */
+const TEAM_NAME = Prisma.sql`ISNULL((SELECT [g].[name] FROM [dbo].[SecurityGroups] AS [g] WHERE [g].[id] = ${col(T, 'teamId')}), '')`;
+
 /** Positions 1..50 of the ticket number (NVARCHAR(50)), as an inline table. */
 const NUMBER_POSITIONS = Prisma.raw(`(VALUES ${Array.from({ length: 50 }, (_, i) => `(${i + 1})`).join(', ')}) AS [pos]([n])`);
 
@@ -117,6 +124,8 @@ export function sortExprFor(sortBy: string, parts: Pick<TicketParts, 'configs'>)
             return workflowOrder('ticketPriority', TICKET_PRIORITIES);
         case 'ticketStatus':
             return workflowOrder('ticketStatus', TICKET_STATUSES);
+        case 'team':
+            return TEAM_NAME;
         case 'assignedTo': {
             const username = col(T, 'assignedTo');
             return Prisma.sql`ISNULL((SELECT TOP 1 NULLIF([u].[fullName], '') FROM [dbo].[Users] AS [u] WHERE [u].[Username] = ${username}), ${username})`;
@@ -136,7 +145,7 @@ export function sortExprFor(sortBy: string, parts: Pick<TicketParts, 'configs'>)
 
 /** List rows (the GET list's DTO) for the given ids, in that order. */
 export function ticketRowsByIds(ids: string[]): Promise<TicketDto[]> {
-    return loadRowsByIds(ids, (chunk) => prisma.ticket.findMany({ where: { id: { in: chunk }, isDeleted: false } }), toTicketDto);
+    return loadRowsByIds(ids, (chunk) => prisma.ticket.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: TICKET_INCLUDE }), toTicketDto);
 }
 
 export const ticketListQueries = createListQueries<TicketDto, TicketExtra>({
@@ -146,6 +155,7 @@ export const ticketListQueries = createListQueries<TicketDto, TicketExtra>({
     shape: TICKET_SHAPE,
     pills: TICKET_PILLS,
     pillSql: (pill, user) => pillSql(pill, user),
+    accessSql: (user, action) => ticketScopeSql(user, T, action),
     buckets: [],
     defaultGroupBy: 'ticketStatus',
     defaultSort: 'ticketNumber',
@@ -155,6 +165,8 @@ export const ticketListQueries = createListQueries<TicketDto, TicketExtra>({
     extendFields: (fields) => {
         // The Ticket No. column's filter (documentNumberColumn: text on the number).
         if (!fields.has('ticketNumber')) fields.set('ticketNumber', textField('ticketNumber', { scalar: col(T, 'ticketNumber') }));
+        // Helpdesk Team is the team's name, kept on the group (the ticket holds its id).
+        fields.set('team', textField('team', { scalar: TEAM_NAME }));
         // The due date is a wall clock stored as fake UTC: its stored day is the day the list filtered on (a 'day'
         // compare on the CAST, so times later on the last day still count).
         if (fields.has('dueDate')) fields.set('dueDate', dateField('dueDate', Prisma.sql`CAST(${col(T, 'dueDate')} AS DATE)`, 'day'));

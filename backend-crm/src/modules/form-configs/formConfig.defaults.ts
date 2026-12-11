@@ -1191,6 +1191,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('supportType', 'Support Type', 'ticket_support_type'),
         sel('supportMode', 'Support Mode', 'ticket_support_mode', { soft: true }),
         t('dueDate', 'Due Date', { type: 'datetime', req: true }),
+        // The helpdesk team the ticket is with (SVC-01); Assigned to may stay empty while a team holds it.
+        t('team', 'Helpdesk Team', { type: 'lookup' }),
         t('assignedTo', 'Assigned to', { type: 'lookup', req: true }),
     ]),
     ...section('tickets', 'overview', 'Problem & Resolution', [

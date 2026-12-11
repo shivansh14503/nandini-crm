@@ -14,10 +14,12 @@ const assigneeName = (username: string) => findCrmUser(username)?.name || userna
 /**
  * Whether a ticket is in a quick view tab (the search results only; the list asks the server, ticket.listQuery.ts).
  */
-export function ticketInTab(t: Ticket, tab: TicketFilterTab, currentUsername: string, now: number): boolean {
+export function ticketInTab(t: Ticket, tab: TicketFilterTab, currentUsername: string, now: number, myTeams: readonly number[] = []): boolean {
     switch (tab) {
         case 'my':
             return t.assignedTo === currentUsername;
+        case 'team_queue':
+            return !t.assignedTo && typeof t.teamId === 'number' && myTeams.includes(t.teamId);
         case 'open':
             return isTicketOpen(t);
         case 'high_priority':

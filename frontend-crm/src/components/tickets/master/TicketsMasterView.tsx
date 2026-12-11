@@ -6,6 +6,7 @@ import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
+import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined';
 import PriorityHighIcon from '@mui/icons-material/PriorityHigh';
 import NewReleasesOutlinedIcon from '@mui/icons-material/NewReleasesOutlined';
@@ -29,6 +30,7 @@ import { ticketService, type TicketListQuery } from '@/services/ticket.service';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import type { TicketFilterTab } from './types';
+import { useHelpdeskTeamOptions } from '@/hooks/queries/useHelpdeskTeams';
 import { ticketInTab, useTicketsSearchResults } from './useTicketsSearchResults';
 import { TicketDetailDrawer } from '../TicketDetailDrawer';
 import { useSearchScope } from '../../search/SearchScope';
@@ -59,6 +61,7 @@ const ticketCsvColumns = (showTicketNumber: boolean, now: number): CsvColumn<Tic
     { header: 'Nature of Call', value: (t) => t.natureOfCall },
     { header: 'Due Date', value: (t) => exportTicketDue(t.dueDate) },
     { header: 'Overdue', value: (t) => exportYesNo(isTicketOverdue(t, now)) },
+    { header: 'Helpdesk Team', value: (t) => t.team ?? '' },
     { header: 'Assigned To', value: (t) => exportUser(t.assignedTo) },
     { header: 'Contact Email', value: (t) => t.contactEmail },
     { header: 'Source', value: (t) => t.source },
@@ -75,10 +78,13 @@ const ticketCsvColumns = (showTicketNumber: boolean, now: number): CsvColumn<Tic
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Ticket[] = [];
+const NO_TEAMS: readonly number[] = [];
 export function TicketsMasterView() {
     const router = useRouter();
     const { user } = useAuth();
     const currentUsername = user?.username || '';
+    // The helpdesk teams the user is in or leads: the "Unassigned in my teams" tab is theirs only.
+    const myTeams = useHelpdeskTeamOptions().data?.mine ?? NO_TEAMS;
     // Re-renders once the user directory loads, so the export's user columns show full names.
     useMasterData();
 
@@ -156,8 +162,8 @@ export function TicketsMasterView() {
     );
     /** Search results only: the matched records in the active tab (what their cards count). */
     const scopeTabRows = useMemo(
-        () => (embeddedInSearch ? scopeFiltered.filter((t) => ticketInTab(t, activeTab, currentUsername, now)) : NO_RECORDS),
-        [embeddedInSearch, scopeFiltered, activeTab, currentUsername, now]
+        () => (embeddedInSearch ? scopeFiltered.filter((t) => ticketInTab(t, activeTab, currentUsername, now, myTeams)) : NO_RECORDS),
+        [embeddedInSearch, scopeFiltered, activeTab, currentUsername, now, myTeams]
     );
     const scorecard = useModuleScorecard<Ticket>({
         module: 'tickets',
@@ -257,7 +263,7 @@ export function TicketsMasterView() {
     // ── Filter Tabs Configuration ─────────────────────────────────────────────
     const filterItems: DataTableFilterItem<TicketFilterTab>[] = useMemo(() => {
         const count = (tab: TicketFilterTab): number => {
-            if (embeddedInSearch) return scopeFiltered.filter((t) => ticketInTab(t, tab, currentUsername, now)).length;
+            if (embeddedInSearch) return scopeFiltered.filter((t) => ticketInTab(t, tab, currentUsername, now, myTeams)).length;
             if (tab === 'all') return pillSummary?.total ?? 0;
             if (tab === 'my' && !currentUsername) return 0;
             return pillSummary?.pills[tab] ?? 0;
@@ -265,11 +271,13 @@ export function TicketsMasterView() {
         return [
             { id: 'all', label: 'All Tickets', icon: <ConfirmationNumberOutlinedIcon sx={{ fontSize: 16 }} />, count: count('all') },
             { id: 'my', label: 'My Tickets', icon: <PersonOutlinedIcon sx={{ fontSize: 16 }} />, count: count('my') },
+            // Only for people in (or leading) a helpdesk team.
+            ...(myTeams.length ? [{ id: 'team_queue' as const, label: 'Unassigned in my teams', icon: <GroupsOutlinedIcon sx={{ fontSize: 16 }} />, count: count('team_queue') }] : []),
             { id: 'open', label: 'Open Tickets', icon: <PendingActionsOutlinedIcon sx={{ fontSize: 16 }} />, count: count('open') },
             { id: 'high_priority', label: 'High Priority', icon: <PriorityHighIcon sx={{ fontSize: 16 }} />, count: count('high_priority') },
             { id: 'recently_added', label: 'Recently Added', icon: <NewReleasesOutlinedIcon sx={{ fontSize: 16 }} />, count: count('recently_added') },
         ];
-    }, [embeddedInSearch, scopeFiltered, currentUsername, now, pillSummary]);
+    }, [embeddedInSearch, scopeFiltered, currentUsername, now, pillSummary, myTeams]);
 
     // Export: the selected tickets, else every ticket in the current tab / card / search / filter (all pages), in table
     // order. The list asks the server for them; the search results already hold theirs.

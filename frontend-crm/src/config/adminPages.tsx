@@ -34,6 +34,7 @@ import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
+import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
 import { ROUTES } from '@/config/constants';
 
@@ -285,7 +286,6 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
             { label: 'Opportunity response rules', href: ROUTES.RATING_RULES_FOR('opportunities'), keywords: ['customer response', 'sales stage'] },
         ],
     },
-    // Service setup
     {
         key: 'discount-policy',
         area: 'sales',
@@ -295,6 +295,17 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_DISCOUNT_POLICY,
         highlights: ['Limits per role', 'Line and lump sum discount', 'Below MSP', 'Block or send for approval'],
         keywords: ['discount', 'discount limit', 'maximum discount', 'msp', 'minimum selling price', 'lump sum', 'price approval', 'quotation discount'],
+    },
+    // Service setup
+    {
+        key: 'helpdesk-teams',
+        area: 'service',
+        title: 'Helpdesk Teams',
+        description: 'The teams a ticket can wait with before a person takes it. Each team is a Security Group with a Team Lead and a Team Email; members see the tickets waiting in their team’s queue.',
+        icon: <SupportAgentOutlinedIcon />,
+        href: ROUTES.ADMIN_HELPDESK_TEAMS,
+        highlights: ['Team queues', 'Team Lead', 'Team Email', 'Unassigned in my teams'],
+        keywords: ['helpdesk', 'help desk', 'support team', 'team queue', 'queue', 'team lead', 'support email', 'unassigned tickets', 'ticket team'],
     },
     {
         key: 'development-projects',

@@ -1,4 +1,10 @@
 import type { Prisma, Ticket } from '../../generated/prisma/client.js';
+
+/** A ticket row with its helpdesk team's name. */
+export type TicketRow = Ticket & { team?: { name: string } | null };
+
+/** What every ticket read includes. */
+export const TICKET_INCLUDE = { team: { select: { name: true } } } as const;
 import { fromWallClock, nullable, parseCustomFields, serializeCustomFields, text, toIso, toWallClock } from '../../utils/mappers.js';
 import type { TicketInput } from './ticket.validator.js';
 
@@ -19,7 +25,11 @@ export interface TicketDto {
     problemReported: string;
     resolution: string;
     reasonForEscalatedCalls: string;
+    /** Empty while the ticket sits with its helpdesk team and nobody has taken it. */
     assignedTo: string;
+    /** The helpdesk team's name; empty when the ticket is with none. */
+    team: string;
+    teamId?: number;
     cloudFlag: boolean;
     natureOfCall: string;
     accountAddress: string;
@@ -41,7 +51,7 @@ export interface TicketDto {
     customFields: Record<string, unknown>;
 }
 
-export function toTicketDto(row: Ticket): TicketDto {
+export function toTicketDto(row: TicketRow): TicketDto {
     return {
         id: row.id,
         ticketNumber: row.ticketNumber,
@@ -59,6 +69,8 @@ export function toTicketDto(row: Ticket): TicketDto {
         resolution: text(row.resolution),
         reasonForEscalatedCalls: text(row.reasonForEscalatedCalls),
         assignedTo: row.assignedTo,
+        team: row.team?.name ?? '',
+        teamId: row.teamId ?? undefined,
         cloudFlag: row.cloudFlag,
         natureOfCall: text(row.natureOfCall),
         accountAddress: text(row.accountAddress),
@@ -108,6 +120,7 @@ export function toTicketData(
         addDescription: nullable(input.addDescription),
         accountAddress: nullable(input.accountAddress),
         leftJob: input.leftJob,
-        assignedTo: input.assignedTo,
+        assignedTo: input.assignedTo ?? '',
+        teamId: input.teamId ?? null,
     };
 }

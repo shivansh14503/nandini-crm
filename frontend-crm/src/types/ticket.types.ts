@@ -55,7 +55,11 @@ export interface TicketFormData {
     problemReported: string;
     resolution: string;
     reasonForEscalatedCalls: string;
+    /** Empty while the ticket waits in its helpdesk team's queue. */
     assignedTo: string;
+    /** The helpdesk team's name (set by the server from `teamId`); empty when the ticket is with no team. */
+    team?: string;
+    teamId?: number | null;
 
     // Overview — right column
     cloudFlag: boolean;

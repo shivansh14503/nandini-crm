@@ -140,6 +140,14 @@ model SecurityGroup {
   /// The group this one sits under (a branch under a region). NO ACTION: a group with sub-groups can't be deleted.
   parentId    Int?
   isActive    Boolean   @default(true)
+  /// A helpdesk team (SVC-01): tickets can sit with it before a person takes them (Ticket.teamId), and its members
+  /// see its unassigned tickets. Set on Admin › Service setup › Helpdesk Teams.
+  isHelpdeskTeam Boolean @default(false)
+  /// The team's lead (a User id): sees every ticket of the team. No foreign key (SQL Server refuses a second cascade
+  /// path from Users); a lead who no longer exists reads as no lead.
+  teamLeadId     Int?
+  /// The team's support address, lower-cased (SVC-02 reads mail sent to it).
+  teamEmail      String? @db.NVarChar(120)
   createdAt   DateTime  @default(now())
   createdBy   String?   @db.NVarChar(50)
   updatedAt   DateTime  @default(now()) @updatedAt
@@ -148,6 +156,7 @@ model SecurityGroup {
   parent   SecurityGroup?        @relation("SecurityGroupParent", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   children SecurityGroup[]       @relation("SecurityGroupParent")
   members  SecurityGroupMember[]
+  tickets  Ticket[]
 
   @@index([parentId])
   @@map("SecurityGroups")
@@ -1230,7 +1239,10 @@ model Ticket {
   addDescription          String?  @db.NVarChar(Max)
   accountAddress          String?  @db.NVarChar(250)
   leftJob                 String   @default("No") @db.NVarChar(3)
+  /// Empty while the ticket sits with its helpdesk team and nobody has taken it yet (SVC-01); a username otherwise.
   assignedTo              String   @db.NVarChar(50)
+  /// The helpdesk team (a SecurityGroup marked as one) the ticket is with; NULL = none.
+  teamId                  Int?
 
   /// Admin-defined custom field values `{ [fieldKey]: value }` (see FormFieldDefinition) as JSON.
   customDataJson String? @db.NVarChar(Max)
@@ -1244,7 +1256,10 @@ model Ticket {
 
   organization  Organization? @relation(fields: [organizationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   contactRecord Contact?      @relation(fields: [contactId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  /// NO ACTION: deleting the group takes its tickets out of the team first (securityGroupService.remove).
+  team          SecurityGroup? @relation(fields: [teamId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
+  @@index([teamId, assignedTo])
   @@index([ticketStatus])
   @@index([ticketPriority])
   @@index([assignedTo])

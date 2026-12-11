@@ -12,16 +12,18 @@ import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, wallClockNow } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
-import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
+import { assertTicketAccess, ticketScopeWhere } from '../helpdesk-teams/helpdeskTeam.access.js';
+import { helpdeskTeamsOf } from '../roles/roleRegistry.js';
+import { assertAssigneeValid, assertRecordAccess } from '../shared/accessControl.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefetch.js';
 import { assertNotInPast, type PastCheck } from '../../validators/notInPast.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
-import { toTicketData, toTicketDto, type TicketDto } from './ticket.mapper.js';
+import { TICKET_INCLUDE, toTicketData, toTicketDto, type TicketDto } from './ticket.mapper.js';
 import { TICKET_CLOSED_STATUSES, TICKET_SORT_FIELDS, ticketInputSchema, ticketListQuerySchema, type TicketInput } from './ticket.validator.js';
 
-/** Columns `assertRecordAccess` reads. */
-const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
+/** Columns the access checks read. */
+const OWNER_SELECT = { assignedTo: true, createdBy: true, teamId: true } as const;
 
 const notFound = () => HttpError.notFound('Ticket not found');
 
@@ -81,6 +83,28 @@ async function resolveLinks(
     return { organizationId: organization?.id ?? null, contactId: contact?.id ?? null };
 }
 
+const fieldIssue = (message: string, path: string) => HttpError.badRequest(message, [{ message, path: [path] }]);
+
+/**
+ * The ticket's helpdesk team (SVC-01): an active group marked as a helpdesk team. A team the ticket already has stays
+ * even after it was archived or unmarked. Returns null for none.
+ */
+async function resolveTeam(tx: TransactionClient, teamId: number | null | undefined, previous?: number | null): Promise<number | null> {
+    if (teamId === null || teamId === undefined) return null;
+    if (teamId === previous) return teamId;
+    const team = await importMemo(`helpdeskTeam:${teamId}`, () => tx.securityGroup.findUnique({ where: { id: teamId }, select: { isActive: true, isHelpdeskTeam: true } }));
+    if (!team?.isActive || !team.isHelpdeskTeam) throw fieldIssue('Pick a Helpdesk Team from the list.', 'teamId');
+    return teamId;
+}
+
+/** A ticket needs a person or a team: Assigned To may stay empty only while a helpdesk team holds the ticket. */
+function assertHasOwner(assignedTo: string | undefined, teamId: number | null): void {
+    if (!assignedTo?.trim() && teamId === null) throw fieldIssue('Assigned to is required, unless the ticket is with a Helpdesk Team.', 'assignedTo');
+}
+
+/** With a team picked, the form's required Assigned To may stay empty. */
+const notRequiredFor = (input: Pick<TicketInput, 'teamId'>): ReadonlySet<string> => new Set(input.teamId ? ['assignedTo'] : []);
+
 /** Inserts a ticket inside the caller's transaction (used by `create` and the seed). */
 /** The due date-time can't be set in the past (an unchanged stored value passes, so overdue tickets stay editable). */
 const dueDateCheck = (input: { dueDate: string }, before?: TicketDto): PastCheck => ({
@@ -95,10 +119,15 @@ export async function createTicketRecord(tx: TransactionClient, input: TicketInp
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const ticketNumber = await generateEntityCode(tx, 'TKT');
     const natureOfCall = await resolveNatureOfCall(tx, input.natureOfCall);
-    const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
+    const teamId = await resolveTeam(tx, input.teamId);
+    // No person picked: the ticket waits in its team's queue, or (with no team) goes to whoever raised it.
+    const assignedTo =
+        (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ??
+        (teamId === null ? user.username : '');
     const links = await resolveLinks(tx, input, lookups);
     const row = await tx.ticket.create({
-        data: { ...toTicketData({ ...input, assignedTo }, { natureOfCall, ...links }), ticketNumber, createdBy: user.username },
+        data: { ...toTicketData({ ...input, assignedTo, teamId }, { natureOfCall, ...links }), ticketNumber, createdBy: user.username },
+        include: TICKET_INCLUDE,
     });
     const dto = toTicketDto(row);
     await auditService.record(tx, { entityType: 'Ticket', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
@@ -112,7 +141,7 @@ export const ticketService = {
      */
     async listByIds(ids: string[]): Promise<TicketDto[]> {
         if (ids.length === 0) return [];
-        const rows = await prisma.ticket.findMany({ where: { id: { in: ids }, isDeleted: false } });
+        const rows = await prisma.ticket.findMany({ where: { id: { in: ids }, isDeleted: false }, include: TICKET_INCLUDE });
         return rows.map(toTicketDto);
     },
 
@@ -120,7 +149,7 @@ export const ticketService = {
         const page = parsePagination(query, TICKET_SORT_FIELDS);
         const filters = ticketListQuerySchema.parse(query ?? {});
 
-        const and: Prisma.TicketWhereInput[] = [{ isDeleted: false }, buildAccessScopeWhere(user, 'assignedTo', 'tickets', 'view')];
+        const and: Prisma.TicketWhereInput[] = [{ isDeleted: false }, ticketScopeWhere(user, 'view')];
         if (filters.ticketStatus?.length) and.push({ ticketStatus: { in: filters.ticketStatus } });
         if (filters.excludeStatus?.length) and.push({ ticketStatus: { notIn: filters.excludeStatus } });
         if (filters.ticketPriority?.length) and.push({ ticketPriority: { in: filters.ticketPriority } });
@@ -129,6 +158,11 @@ export const ticketService = {
         if (filters.organizationId) and.push({ organizationId: filters.organizationId });
         if (filters.contactId) and.push({ contactId: filters.contactId });
         if (filters.assignedTo) and.push({ assignedTo: filters.assignedTo });
+        if (filters.teamId) and.push({ teamId: filters.teamId });
+        if (filters.teamQueue) {
+            const teams = helpdeskTeamsOf(user.username);
+            and.push({ assignedTo: '', teamId: { in: [...new Set([...teams.member, ...teams.lead])] } });
+        }
         if (filters.mine) and.push({ assignedTo: user.username });
         if (filters.overdue) {
             and.push({ dueDate: { lt: wallClockNow(ENV.BUSINESS_TIMEZONE) }, ticketStatus: { notIn: [...TICKET_CLOSED_STATUSES] } });
@@ -156,21 +190,21 @@ export const ticketService = {
 
         const [total, rows] = await Promise.all([
             prisma.ticket.count({ where }),
-            prisma.ticket.findMany({ where, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take }),
+            prisma.ticket.findMany({ where, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take, include: TICKET_INCLUDE }),
         ]);
         return { data: rows.map(toTicketDto), total, page: page.page, limit: page.limit };
     },
 
     async getById(id: string, user: AuthUser): Promise<TicketDto> {
-        const row = await prisma.ticket.findFirst({ where: { id, isDeleted: false } });
+        const row = await prisma.ticket.findFirst({ where: { id, isDeleted: false }, include: TICKET_INCLUDE });
         if (!row) throw notFound();
-        assertRecordAccess(user, row, 'tickets', 'view');
+        assertTicketAccess(user, row, 'view');
         return toTicketDto(row);
     },
 
     async create(body: unknown, user: AuthUser): Promise<TicketDto> {
         const input = ticketInputSchema.parse(body);
-        input.customFields = await validateModulePayload('tickets', asPayload(body), input.customFields);
+        input.customFields = await validateModulePayload('tickets', asPayload(body), input.customFields, { notRequired: notRequiredFor(input) });
         assertNotInPast([dueDateCheck(input)]);
         const created = await runInTransaction((tx) => createTicketRecord(tx, input, user));
         await cacheService.invalidateEntityCaches('tickets');
@@ -181,9 +215,9 @@ export const ticketService = {
         const fieldConfig = await loadModuleFieldConfig('tickets');
         const updated = await runInTransaction(async (tx) => {
             await lockRecords(tx, 'ticket', [id]);
-            const existing = await tx.ticket.findFirst({ where: { id, isDeleted: false } });
+            const existing = await tx.ticket.findFirst({ where: { id, isDeleted: false }, include: TICKET_INCLUDE });
             if (!existing) throw notFound();
-            assertRecordAccess(user, existing, 'tickets', 'edit');
+            assertTicketAccess(user, existing, 'edit');
             await assertNotAwaitingApproval(tx, 'tickets', [id]);
 
             const before = toTicketDto(existing);
@@ -192,15 +226,20 @@ export const ticketService = {
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
+                notRequired: notRequiredFor(input),
             });
             assertNotInPast([dueDateCheck(input, before)]);
             const natureOfCall = await resolveNatureOfCall(tx, input.natureOfCall, existing.natureOfCall);
             const links = await resolveLinks(tx, input);
-            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? existing.assignedTo;
+            const teamId = await resolveTeam(tx, input.teamId, existing.teamId);
+            // Assigned To emptied: back to the team's queue (refused without a team).
+            const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { previous: existing.assignedTo, actor: user })) ?? '';
+            assertHasOwner(assignedTo, teamId);
 
             const row = await tx.ticket.update({
                 where: { id },
-                data: { ...toTicketData({ ...input, assignedTo }, { natureOfCall, ...links }), updatedBy: user.username },
+                data: { ...toTicketData({ ...input, assignedTo, teamId }, { natureOfCall, ...links }), updatedBy: user.username },
+                include: TICKET_INCLUDE,
             });
             const after = toTicketDto(row);
             const changes = diffRecords(before, after);

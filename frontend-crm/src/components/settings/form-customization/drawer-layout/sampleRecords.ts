@@ -241,6 +241,7 @@ const SAMPLE_TICKET: Record<string, unknown> = {
     supportType: 'AMC',
     supportMode: 'Remote',
     dueDate: '2026-11-25T18:00',
+    team: 'Tally Support',
     assignedTo: 'Priya Mehta',
     accountAddress: 'Plot 14, MIDC Industrial Area, Bhosari, Pune',
     problemReported: 'GSTR-1 upload fails with a connection error since Monday.',

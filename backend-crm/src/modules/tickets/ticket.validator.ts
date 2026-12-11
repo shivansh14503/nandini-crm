@@ -41,7 +41,10 @@ export const ticketInputSchema = z.object({
     problemReported: requiredLongText('Problem Reported'),
     resolution: optionalLongText(),
     reasonForEscalatedCalls: optionalLongText(),
-    assignedTo: requiredText('Assigned to', L.username),
+    /** May stay empty while the ticket sits with a helpdesk team (SVC-01); required otherwise (ticket.service). */
+    assignedTo: optionalText('Assigned to', L.username),
+    /** The helpdesk team the ticket is with (Admin › Service setup › Helpdesk Teams); `team` is its name, set by the server. */
+    teamId: z.number({ error: 'Pick a Helpdesk Team from the list.' }).int().positive().nullish(),
 
     cloudFlag: z.boolean().default(false),
     natureOfCall: optionalText('Nature Of Call', L.option),
@@ -71,6 +74,9 @@ export const ticketListQuerySchema = z.object({
     /** Tickets raised by one contact. */
     contactId: z.string().trim().max(50).optional(),
     assignedTo: z.string().trim().max(L.username).optional(),
+    teamId: z.coerce.number().int().positive().optional(),
+    /** Only tickets with one of the signed-in user's helpdesk teams that nobody has taken yet. */
+    teamQueue: booleanQuery,
     /** Only tickets assigned to the signed-in user. */
     mine: booleanQuery,
     /** Open tickets whose due date (business timezone) has passed. */

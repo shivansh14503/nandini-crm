@@ -3,6 +3,7 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
+import { assertTeamQueueEmpty } from '../helpdesk-teams/helpdeskTeam.service.js';
 import { refresh as refreshAccessSnapshot } from '../roles/roleRegistry.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { assertMayManageUser, userLockKey } from '../user-admin/manageGuard.js';
@@ -245,6 +246,8 @@ export const securityGroupService = {
                 snapshot({ name, description, parentName, isActive }),
             );
             if (Object.keys(changes).length === 0) return;
+            // An archived helpdesk team is off: tickets waiting in its queue would be left where no one sees them.
+            if (before.isHelpdeskTeam && before.isActive && !isActive) await assertTeamQueueEmpty(tx, id, 'archiving the group');
             await tx.securityGroup.update({ where: { id }, data: { name, description, parentId, isActive, updatedBy: actor.username } });
             await audit(tx, actor, id, 'UPDATE', changes);
         });
@@ -349,6 +352,9 @@ export const securityGroupService = {
                     'HAS_SUB_GROUPS',
                 );
             }
+            // A helpdesk team's tickets (SVC-01): none may be waiting in its queue; the rest leave the team.
+            await assertTeamQueueEmpty(tx, id, 'deleting the group');
+            await tx.ticket.updateMany({ where: { teamId: id }, data: { teamId: null } });
             await tx.securityGroup.delete({ where: { id } });
             await audit(tx, actor, id, 'DELETE', {
                 ...snapshot({ name: group.name, description: group.description, parentName: group.parent?.name ?? null, isActive: group.isActive }),
