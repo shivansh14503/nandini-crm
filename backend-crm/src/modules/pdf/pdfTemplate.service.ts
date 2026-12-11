@@ -6,7 +6,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
-import { DOCUMENT_VERSION, showRulesOf, validateDocumentRefs, type PdfDocument } from './document/index.js';
+import { DOCUMENT_VERSION, registryRefsOf, showRulesOf, validateDocumentRefs, type PdfDocument } from './document/index.js';
 import { showRuleIssues } from './showRules.js';
 import { getFieldRegistry } from './fieldRegistry.js';
 import type { PdfFieldRegistry, PdfModule } from './pdf.types.js';
@@ -72,13 +72,7 @@ async function assertUniqueName(client: TransactionClient | typeof prisma, modul
 }
 
 /** Registry lookups used to check a document's field paths and line-item columns. */
-export function registryRefs(registry: PdfFieldRegistry) {
-    return {
-        fieldTypes: new Map(registry.fields.map((f) => [f.path, f.type])),
-        lineItemColumnKeys: new Set(registry.lineItemColumns.map((c) => c.key)),
-        lists: new Map(registry.lists.map((list) => [list.key, new Map<string, string>(list.fields.map((f) => [f.key, f.type]))])),
-    };
-}
+export const registryRefs = (registry: PdfFieldRegistry) => registryRefsOf(registry);
 
 /** 400 listing every problem when the document references unknown fields / columns or breaks band rules. */
 export function assertDocumentValid(document: PdfDocument, registry: PdfFieldRegistry): string {

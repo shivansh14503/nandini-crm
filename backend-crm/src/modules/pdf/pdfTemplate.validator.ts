@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { booleanQuery } from '../../validators/common.js';
 import { documentSchema, savedItemContentSchema } from './document/index.js';
-import { PDF_MODULES } from './pdf.types.js';
+import { PDF_MODULES, PDF_SAMPLE_KEYS } from './pdf.types.js';
 
 /** Zod schemas for /api/pdf-templates, /api/pdf-saved-items, /api/pdf-assets and /api/quotations/:id/pdf. */
 
@@ -63,16 +63,21 @@ export const versionParamsSchema = z.object({
 /** Restore a version into the draft, or (`publish`) publish it straight away as the next version. */
 export const restoreBodySchema = z.object({ version: versionToken, publish: z.boolean().default(false) });
 
+const sampleKeySchema = z.preprocess((value) => (value === '' || value === null ? undefined : value), z.enum(PDF_SAMPLE_KEYS).optional());
+
 export const previewBodySchema = z.object({
     module: pdfModuleSchema,
     document: documentSchema,
     recordId: z.preprocess((value) => (value === '' || value === null ? undefined : value), z.string().trim().min(1).max(50).optional()),
+    /** Which sample record to print when no record is picked. */
+    sample: sampleKeySchema,
 });
 export type PreviewBody = z.infer<typeof previewBodySchema>;
 
 export const contextQuerySchema = z.object({
     module: pdfModuleSchema.default('QUOTATION'),
     recordId: z.preprocess((value) => (value === '' ? undefined : value), z.string().trim().min(1).max(50).optional()),
+    sample: sampleKeySchema,
 });
 
 export const savedItemCreateSchema = z.object({

@@ -162,7 +162,7 @@ export const pdfRenderService = {
 
     /** PDF of an unsaved builder document; sample data when no record is picked. */
     async renderPreview(body: unknown, user: AuthUser): Promise<Buffer> {
-        const { module, document, recordId } = previewBodySchema.parse(body);
+        const { module, document, recordId, sample } = previewBodySchema.parse(body);
         const customFields = await loadCustomFieldMeta(module);
         assertDocumentValid(document, buildFieldRegistry(module, customFields));
         const adapter = PDF_MODULE_ADAPTERS[module];
@@ -171,7 +171,7 @@ export const pdfRenderService = {
         const [formats, companyLogo] = await Promise.all([companyFormatsService.load(), companySettingsService.logoDataUri()]);
         const printed = withCompanyLogo(withIssuerBranding(document, meta?.branding), companyLogo.dataUri);
         const { input, assets } = await prepareInput(module, printed, user, customFields, formats, companyLogo.dataUri);
-        const context = recordId ? await adapter.buildContext(recordId, input) : adapter.buildSampleContext(input);
+        const context = recordId ? await adapter.buildContext(recordId, input) : adapter.buildSampleContext(input, sample);
         return renderToPdf(printed, context, input.registry.fields, assets, 'Preview', { templateId: 'preview', ...(recordId ? { recordId } : {}) });
     },
 
@@ -180,7 +180,7 @@ export const pdfRenderService = {
      * come from the builder's own theme, so the logo is left empty here (the canvas loads it by URL).
      */
     async editorContext(query: unknown, user: AuthUser): Promise<PdfContext> {
-        const { module, recordId } = contextQuerySchema.parse(query ?? {});
+        const { module, recordId, sample } = contextQuerySchema.parse(query ?? {});
         const customFields = await loadCustomFieldMeta(module);
         const adapter = PDF_MODULE_ADAPTERS[module];
         if (recordId) await adapter.loadRecordMeta(recordId, user);
@@ -194,6 +194,6 @@ export const pdfRenderService = {
             timeZone: ENV.BUSINESS_TIMEZONE,
             formats: await companyFormatsService.load(),
         };
-        return recordId ? adapter.buildContext(recordId, input) : adapter.buildSampleContext(input);
+        return recordId ? adapter.buildContext(recordId, input) : adapter.buildSampleContext(input, sample);
     },
 };

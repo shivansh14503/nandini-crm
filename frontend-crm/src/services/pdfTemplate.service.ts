@@ -6,6 +6,7 @@ import type {
     PdfDisposition,
     PdfFieldRegistry,
     PdfModule,
+    PdfSampleKey,
     PdfTemplate,
     PdfTemplateCreateInput,
     PdfRenderContext,
@@ -119,14 +120,14 @@ export const pdfTemplateService = {
     },
 
     /** PDF of an unsaved builder document (sample data unless a record is picked). */
-    previewPdf: async (module: PdfModule, document: PdfDocument, recordId: string | undefined, signal?: AbortSignal): Promise<Blob> => {
-        const res = await fetchBinary(`${ENDPOINT}/preview`, { method: 'POST', accept: 'application/pdf', body: JSON.stringify({ module, document, recordId }) }, signal);
+    previewPdf: async (module: PdfModule, document: PdfDocument, recordId: string | undefined, sample: PdfSampleKey, signal?: AbortSignal): Promise<Blob> => {
+        const res = await fetchBinary(`${ENDPOINT}/preview`, { method: 'POST', accept: 'application/pdf', body: JSON.stringify({ module, document, recordId, sample: recordId ? undefined : sample }) }, signal);
         return res.blob();
     },
 
     /** The record (or sample) context the builder canvas renders blocks with. */
-    context: async (module: PdfModule, recordId?: string): Promise<PdfRenderContext> =>
-        (await apiClient.get<ApiResponse<PdfRenderContext>>(`${ENDPOINT}/context`, { params: { module, recordId } })).data,
+    context: async (module: PdfModule, recordId: string | undefined, sample: PdfSampleKey): Promise<PdfRenderContext> =>
+        (await apiClient.get<ApiResponse<PdfRenderContext>>(`${ENDPOINT}/context`, { params: { module, recordId, sample: recordId ? undefined : sample } })).data,
 
     savedItems: async (module: PdfModule): Promise<PdfSavedItem[]> => (await apiClient.get<ApiResponse<PdfSavedItem[]>>(SAVED_ENDPOINT, { params: { module } })).data,
 

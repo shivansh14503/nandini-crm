@@ -3047,6 +3047,13 @@ flowchart LR
   merged cell shrinks to the columns left; a row a merged cell runs down over always prints. The builder canvas draws
   every part whatever its rule (the PDF pane shows the result); the rule is edited in a dialog with the shared
   `ConditionBuilder` (`panel/ShowRuleField.tsx`) and marked in Layers. A rule without conditions does nothing.
+- **Preview samples and preflight (CRM-421):** without a record, the builder draws the page and the PDF pane with
+  one of five sample quotations picked in the toolbar (`PDF_SAMPLE_KEYS`: standard, long (40 lines), foreign currency,
+  no bank / company details, almost empty; `sampleContext.ts` `sampleQuotationSource`, the same records the golden
+  renders print). The toolbar's **Check** button counts the template's issues (`document/preflight.ts` `preflight`):
+  errors are what the server refuses on save (`validateDocumentRefs` plus incomplete show / hide rules), warnings
+  print but probably not as meant (empty body, section, text, Columns block or table, column widths over 100%, a
+  removed brand colour, no line items table). A click on an issue selects its section or block.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

@@ -8,7 +8,7 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { errorMessage, LabeledSwitch, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
-import type { PdfModule } from '@/types/pdfTemplate.types';
+import type { PdfModule, PdfSampleKey } from '@/types/pdfTemplate.types';
 import { pdfViewerUrl } from '@/utils/pdfViewerUrl';
 import { useBuilder } from './state/builderState';
 
@@ -24,12 +24,14 @@ const AUTO_REFRESH_MS = 3000;
 
 interface Shown {
     url: string;
-    /** What it was made from: the document object (edits replace it) and the record. */
+    /** What it was made from: the document object (edits replace it) and the record or sample. */
     doc: unknown;
-    recordId: string | undefined;
+    source: string;
 }
 
-export function PdfPane({ module, recordId, recordLabel, onClose }: { module: PdfModule; recordId: string | undefined; recordLabel: string; onClose: () => void }) {
+export function PdfPane({ module, recordId, sample, recordLabel, onClose }: { module: PdfModule; recordId: string | undefined; sample: PdfSampleKey; recordLabel: string; onClose: () => void }) {
+    /** What the PDF is printed with: the record, or else the sample. */
+    const source = recordId ?? `sample:${sample}`;
     const { doc } = useBuilder();
     const docked = useMediaQuery(useTheme().breakpoints.up('lg'));
     const [shown, setShown] = useState<Shown | null>(null);
@@ -45,12 +47,12 @@ export function PdfPane({ module, recordId, recordLabel, onClose }: { module: Pd
         setLoading(true);
         setError(null);
         try {
-            const blob = await pdfTemplateService.previewPdf(module, doc, recordId, controller.signal);
+            const blob = await pdfTemplateService.previewPdf(module, doc, recordId, sample, controller.signal);
             if (controller.signal.aborted) return;
             const url = URL.createObjectURL(blob);
             setShown((prev) => {
                 if (prev) URL.revokeObjectURL(prev.url);
-                return { url, doc, recordId };
+                return { url, doc, source };
             });
         } catch (err) {
             if (controller.signal.aborted) return;
@@ -61,9 +63,9 @@ export function PdfPane({ module, recordId, recordLabel, onClose }: { module: Pd
                 setLoading(false);
             }
         }
-    }, [module, doc, recordId]);
+    }, [module, doc, recordId, sample, source]);
 
-    const stale = !shown || shown.doc !== doc || shown.recordId !== recordId;
+    const stale = !shown || shown.doc !== doc || shown.source !== source;
 
     // The first PDF when the pane opens; later ones on Refresh, or a moment after the last change with auto on.
     const latest = useRef(refresh);
@@ -78,7 +80,7 @@ export function PdfPane({ module, recordId, recordLabel, onClose }: { module: Pd
         if (!auto || !stale) return;
         const timer = window.setTimeout(() => void latest.current(), AUTO_REFRESH_MS);
         return () => window.clearTimeout(timer);
-    }, [auto, stale, doc, recordId]);
+    }, [auto, stale, doc, source]);
 
     const url = shown?.url;
     // The last PDF is released when the pane goes away (a replaced one is released in refresh).

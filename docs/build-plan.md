@@ -1534,10 +1534,12 @@ Phase 5, data:
 - [x] **Show / hide rules**: a section, block, table row or table column prints only for the records that match its
       conditions (shared condition builder, AND / OR groups), checked on save and applied by the server when it prints
       (CRM-420, 2026-12-11; system design §6).
+- [x] **Preview samples and preflight**: five sample quotations for the page and the PDF pane (standard, long,
+      foreign currency, no bank details, almost empty) and a Check button listing errors and warnings, each selecting
+      its part (CRM-421, 2026-12-11; system design §6). Phase 5 complete (fields inside rich text don't take a format).
 
-Still to do in Phase 5: edge-case samples in preview; preflight panel. Phase 6, pages and media:
-watermark and letterhead background; QR code and barcode; page-break controls; first / last page footers; the sales person's signature and company seal. Phase 7, lifecycle: import /
-export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
+Phase 6, pages and media: watermark and letterhead background; QR code and barcode; page-break controls; first /
+last page footers; the sales person's signature and company seal. Phase 7, lifecycle: import / export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
 Contracts; bookmarks, title and author in the PDF.
 
 ### Phase 22 — Opportunity follow-ups from the sales team (CRM-376 to CRM-380, started 2026-12-09)

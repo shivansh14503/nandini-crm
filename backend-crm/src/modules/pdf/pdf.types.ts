@@ -81,6 +81,13 @@ export interface PdfListDefinition {
     fields: PdfListFieldDefinition[];
 }
 
+/**
+ * The sample records a template can be previewed with (CRM-421): the standard one and edge cases (a long record over
+ * several pages, a foreign-currency one, one without bank details, one with almost nothing filled in).
+ */
+export const PDF_SAMPLE_KEYS = ['standard', 'long', 'foreign', 'noBank', 'sparse'] as const;
+export type PdfSampleKey = (typeof PDF_SAMPLE_KEYS)[number];
+
 /** Everything a template (or the Fields panel) needs to know about a module. */
 export interface PdfFieldRegistry {
     module: PdfModule;
