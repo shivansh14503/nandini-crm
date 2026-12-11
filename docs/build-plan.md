@@ -1565,8 +1565,11 @@ Phase 7, lifecycle:
 - [x] **Synced saved items**: a library item saved as synced keeps its copies linked; Update everywhere changes every
       template that uses it (CRM-431, 2026-12-11; system design §6).
 
-Still to do in Phase 7: starter gallery; PDFs for more modules, starting with
-Contracts; bookmarks, title and author in the PDF.
+- [x] **Starter gallery**: New template is a gallery with a picture of each design; five quotation starters (tax
+      invoice style, proforma, export in USD, service, AMC) beside the built-in templates (CRM-432, 2026-12-11;
+      system design §6).
+
+Still to do in Phase 7: PDFs for more modules, starting with Contracts; bookmarks, title and author in the PDF.
 
 ### Phase 22 — Opportunity follow-ups from the sales team (CRM-376 to CRM-380, started 2026-12-09)
 

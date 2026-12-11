@@ -7,8 +7,10 @@ import type { PdfModule } from './pdf.types.js';
 import { pdfAssetService } from './pdfAsset.service.js';
 import { contentDisposition, pdfRenderService } from './pdfRender.service.js';
 import { pdfSavedItemService } from './pdfSavedItem.service.js';
+import type { PdfTemplateStarterDto } from './pdfTemplate.mapper.js';
 import { pdfTemplateService } from './pdfTemplate.service.js';
-import { fieldsQuerySchema, recordPdfQuerySchema } from './pdfTemplate.validator.js';
+import { fieldsQuerySchema, recordPdfQuerySchema, startersQuerySchema } from './pdfTemplate.validator.js';
+import { startersFor } from './systemTemplates/index.js';
 
 const param = (req: Request, name: string) => String(req.params[name]);
 
@@ -26,6 +28,11 @@ export const pdfTemplateController = {
     async fields(req: Request, res: Response): Promise<void> {
         const { module } = fieldsQuerySchema.parse(req.query);
         sendSuccess(res, await getFieldRegistry(module));
+    },
+    /** The starter gallery's designs for a module (CRM-432), built fresh (new ids) on every call. */
+    starters(req: Request, res: Response): void {
+        const { module } = startersQuerySchema.parse(req.query);
+        sendSuccess(res, startersFor(module).map((t): PdfTemplateStarterDto => ({ key: t.key, module: t.module, name: t.name, description: t.description, document: t.build() })));
     },
     async get(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await pdfTemplateService.get(param(req, 'id')));

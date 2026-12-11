@@ -71,6 +71,15 @@ export interface PdfTemplateFileExportDto {
     file: PdfTemplateFileDto;
 }
 
+/** GET /starters (CRM-432): a ready-made design the New template gallery offers; the builder opens a copy of it. */
+export interface PdfTemplateStarterDto {
+    key: string;
+    module: PdfModule;
+    name: string;
+    description: string;
+    document: PdfDocument;
+}
+
 /** POST /import: the new (inactive) template and what happened to the file's images. */
 export interface PdfTemplateImportDto {
     template: PdfTemplateDto;

@@ -11,7 +11,7 @@ import { buildFieldRegistry, type CustomFieldMeta } from '../fieldRegistry.js';
 import { showRuleEvaluator } from '../showRules.js';
 import type { PdfContext } from '../pdf.types.js';
 import { SAMPLE_QUOTATION, sampleQuotationSource } from '../sampleContext.js';
-import { SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
+import { STARTER_TEMPLATES, SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
 
 /**
  * Golden render corpus (CRM-365): every template in `golden/templates/` (stored v1 JSON, never upgraded on disk, so each
@@ -115,7 +115,7 @@ function withStableIds(value: unknown): unknown {
     return walk(value);
 }
 
-/** The stored fixtures (sorted by file name) followed by the live system templates. */
+/** The stored fixtures (sorted by file name) followed by the live system templates and starters (CRM-432). */
 export function loadGoldenTemplates(): GoldenTemplate[] {
     const files = readdirSync(TEMPLATES_DIR)
         .filter((f) => f.endsWith('.json'))
@@ -127,8 +127,9 @@ export function loadGoldenTemplates(): GoldenTemplate[] {
         return { name, document: documentSchema.parse(raw.document) };
     });
     // The live factories (JSON round trip = what the seed stores), so a factory change that alters a print shows too.
-    const live = SYSTEM_TEMPLATES.map((t): GoldenTemplate => ({ name: `system:${t.key}`, document: documentSchema.parse(withStableIds(JSON.parse(JSON.stringify(t.build())))) }));
-    return [...stored, ...live];
+    const live = (prefix: string, templates: readonly { key: string; build: () => PdfDocument }[]) =>
+        templates.map((t): GoldenTemplate => ({ name: `${prefix}:${t.key}`, document: documentSchema.parse(withStableIds(JSON.parse(JSON.stringify(t.build())))) }));
+    return [...stored, ...live('system', SYSTEM_TEMPLATES), ...live('starter', STARTER_TEMPLATES)];
 }
 
 // ─── Rendering ──────────────────────────────────────────────────────────────────

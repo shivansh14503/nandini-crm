@@ -44,6 +44,7 @@ import {
     useDuplicatePdfTemplate,
     usePdfContext,
     usePdfFields,
+    usePdfStarters,
     usePdfTemplate,
     usePublishPdfTemplate,
     useUpdatePdfTemplate,
@@ -109,10 +110,24 @@ type SaveAction = { kind: 'save' } | { kind: 'publish'; note: string } | { kind:
 
 // ─── Loader ─────────────────────────────────────────────────────────────────────
 
-export function PdfTemplateBuilder({ templateId, module: newModule = 'QUOTATION', sourceTemplateId }: { templateId?: string; module?: PdfModule; sourceTemplateId?: string | null }) {
+export function PdfTemplateBuilder({
+    templateId,
+    module: newModule = 'QUOTATION',
+    sourceTemplateId,
+    starterKey,
+}: {
+    templateId?: string;
+    module?: PdfModule;
+    sourceTemplateId?: string | null;
+    /** A starter gallery design to open a copy of (CRM-432). */
+    starterKey?: string | null;
+}) {
     const templateQuery = usePdfTemplate(templateId);
     const sourceQuery = usePdfTemplate(templateId ? undefined : (sourceTemplateId ?? undefined));
     const pdfModule = templateQuery.data?.module ?? newModule;
+    const wantsStarter = !templateId && !sourceTemplateId && Boolean(starterKey);
+    const startersQuery = usePdfStarters(pdfModule, wantsStarter);
+    const starter = wantsStarter ? startersQuery.data?.find((s) => s.key === starterKey) : undefined;
     const fieldsQuery = usePdfFields(pdfModule);
     const [record, setRecord] = useState<PickedRecord | null>(null);
     const [sample, setSample] = useState<PdfSampleKey>('standard');
@@ -120,12 +135,14 @@ export function PdfTemplateBuilder({ templateId, module: newModule = 'QUOTATION'
 
     // Full-page error only when something the builder needs never loaded. A failed background refetch keeps the cached
     // data, so the builder (and its unsaved draft) stays mounted with a warning above it instead.
-    const failing = [templateQuery, sourceQuery, fieldsQuery, contextQuery].filter((q) => q.isError);
+    const failing = [templateQuery, sourceQuery, startersQuery, fieldsQuery, contextQuery].filter((q) => q.isError);
     const retry = () => failing.forEach((q) => void q.refetch());
     const retrying = failing.some((q) => q.isFetching);
     const loadError =
         (templateQuery.data ? null : templateQuery.error) ??
         (sourceQuery.data ? null : sourceQuery.error) ??
+        (startersQuery.data ? null : startersQuery.error) ??
+        (wantsStarter && startersQuery.data && !starter ? new Error('This starter design is no longer offered. Pick another one from the gallery.') : null) ??
         (fieldsQuery.data ? null : fieldsQuery.error) ??
         (contextQuery.data ? null : contextQuery.error);
     if (loadError) {
@@ -144,7 +161,7 @@ export function PdfTemplateBuilder({ templateId, module: newModule = 'QUOTATION'
         );
     }
 
-    const ready = fieldsQuery.data && contextQuery.data && (templateId ? templateQuery.data : !sourceTemplateId || sourceQuery.data);
+    const ready = fieldsQuery.data && contextQuery.data && (templateId ? templateQuery.data : sourceTemplateId ? sourceQuery.data : !wantsStarter || starter);
     if (!ready || !fieldsQuery.data || !contextQuery.data) {
         return (
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '380px 1fr' }, gap: 2 }}>
@@ -158,10 +175,10 @@ export function PdfTemplateBuilder({ templateId, module: newModule = 'QUOTATION'
     const template = templateQuery.data;
     const source = sourceQuery.data;
     // An unpublished draft is what the admin was working on; PDFs keep printing the published document meanwhile.
-    const initialDoc: PdfDocument = template?.draft ?? template?.document ?? source?.document ?? blankDocument({ lineItemColumns: registry.lineItemColumns });
+    const initialDoc: PdfDocument = template?.draft ?? template?.document ?? source?.document ?? starter?.document ?? blankDocument({ lineItemColumns: registry.lineItemColumns });
     const initialMeta: TemplateMeta = template
         ? { name: template.name, description: template.description, isActive: template.isActive, isDefault: template.isDefault }
-        : { name: source ? `${source.name} (Custom)` : '', description: source?.description ?? '', isActive: true, isDefault: false };
+        : { name: source ? `${source.name} (Custom)` : (starter?.name ?? ''), description: source?.description ?? starter?.description ?? '', isActive: true, isDefault: false };
 
     // The fragment keeps the shell in the same slot whether or not the warning shows, so it never remounts.
     return (
@@ -180,7 +197,7 @@ export function PdfTemplateBuilder({ templateId, module: newModule = 'QUOTATION'
                 </Alert>
             )}
             <BuilderShell
-                key={templateId ?? `new:${sourceTemplateId ?? 'blank'}`}
+                key={templateId ?? `new:${sourceTemplateId ?? (starter ? `starter:${starter.key}` : 'blank')}`}
                 module={pdfModule}
                 template={template}
                 initialDoc={initialDoc}

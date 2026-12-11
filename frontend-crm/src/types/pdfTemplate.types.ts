@@ -163,6 +163,18 @@ export interface PdfTemplateFile {
 /** Which design an export carries: what prints, or the saved unpublished changes. */
 export type PdfTemplateExportWhich = 'published' | 'draft';
 
+/** GET /api/pdf-templates/starters (CRM-432): a ready-made design of the New template gallery. */
+export interface PdfTemplateStarter {
+    key: string;
+    module: PdfModule;
+    name: string;
+    description: string;
+    document: PdfDocument;
+}
+
+/** Where a new template starts: blank, a copy of a (system) template, or a gallery starter. */
+export type NewTemplateSource = { kind: 'blank' } | { kind: 'template'; id: string } | { kind: 'starter'; key: string };
+
 /** POST /api/pdf-templates/import: the new (inactive) template and what happened to the file's images. */
 export interface PdfTemplateImportResult {
     template: PdfTemplate;

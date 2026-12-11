@@ -14,6 +14,7 @@ import {
     fieldsQuerySchema,
     recordPdfQuerySchema,
     restoreBodySchema,
+    startersQuerySchema,
     versionParamsSchema,
 } from './pdfTemplate.validator.js';
 import type { PdfModule } from './pdf.types.js';
@@ -29,6 +30,7 @@ const jsonBody = express.json({ limit: '2mb' });
  *   GET    /?module=QUOTATION&includeInactive     list without documents (any user; includeInactive honoured for the Customization area)
  *   GET    /fields?module=QUOTATION               field registry (incl. active custom fields) + line-item columns
  *   ── Customization admin area only ──
+ *   GET    /starters?module=QUOTATION             starter gallery designs, built fresh (CRM-432)
  *   GET    /context?module&recordId?              record (or sample) context the builder canvas renders with
  *   POST   /preview { module, document, recordId? }   PDF of an unsaved document (rate-limited 20/min/user)
  *   GET    /:id                                   full template
@@ -66,6 +68,7 @@ const previewLimiter = createRateLimiter({
 // The service parses the list query itself (booleanQuery only accepts the raw 'true' / 'false' strings).
 pdfTemplateRouter.get('/', pdfTemplateController.list);
 pdfTemplateRouter.get('/fields', validateRequest({ query: fieldsQuerySchema }), pdfTemplateController.fields);
+pdfTemplateRouter.get('/starters', admin, validateRequest({ query: startersQuerySchema }), pdfTemplateController.starters);
 pdfTemplateRouter.get('/context', admin, validateRequest({ query: contextQuerySchema }), pdfTemplateController.context);
 pdfTemplateRouter.post('/preview', admin, previewLimiter, pdfTemplateController.preview);
 pdfTemplateRouter.get('/:id', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.get);
