@@ -80,8 +80,9 @@ function ImageSettings({ block, set, disabled }: Props<'image'>) {
                     value={p.source}
                     onChange={(v) => set((pp) => void (pp.source = v))}
                     options={[
-                        { value: 'logo', label: 'Company logo' },
-                        { value: 'asset', label: 'Uploaded image' },
+                        { value: 'logo', label: 'Logo', title: 'Company logo' },
+                        { value: 'seal', label: 'Seal', title: 'Company seal' },
+                        { value: 'asset', label: 'Upload', title: 'Uploaded image' },
                     ]}
                     disabled={disabled}
                     ariaLabel="Image source"
@@ -90,7 +91,9 @@ function ImageSettings({ block, set, disabled }: Props<'image'>) {
             {p.source === 'asset' ? (
                 <ImageUploadField value={p.assetKey} onChange={(key) => set((pp) => void (pp.assetKey = key))} onError={(m) => notify(m, 'error')} disabled={disabled} removable={false} />
             ) : (
-                <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>Uses the logo set in Document settings → Company.</Typography>
+                <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
+                    Uses the {p.source} of the company the quotation is issued from (Admin › Company Details), else the one set in Document settings → Company.
+                </Typography>
             )}
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
                 <Field label="Width" hint="0 = natural">

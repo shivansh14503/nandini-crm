@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270226090000_field_rules_built_in` (Jira CRM-410: the leads, organizations and opportunities `fieldRules` settings
+> `20270227090000_company_branding` (Jira CRM-417: `Company.logoAssetKey`, `sealAssetKey`, `brandColor`), as of
+> 2026-12-11. Before it `20270226090000_field_rules_built_in` (Jira CRM-410: the leads, organizations and opportunities `fieldRules` settings
 > get the starting rules that replace the coded conditional fields; no schema change), as of 2026-12-10. Before it
 > `20270225090000_field_rules_advance_amount` (Jira CRM-407 / CRM-387: `Opportunity.advanceAmount`, the Opportunities
 > `fieldRules` module setting), as of 2026-12-10. Earlier status (160 migrations,
@@ -567,6 +568,7 @@ Company option (the default option, else the first, becomes the principal and ta
 | `gstin` / `pan` | NVARCHAR(15) / NVARCHAR(10) NULL | Uppercased, format-checked |
 | `phone` / `email` / `website` | NVARCHAR(16) / (120) / (255) NULL | Phone in E.164 |
 | `address` | NVARCHAR(250) NULL | Short multi-line street address (not long text) |
+| `logoAssetKey` / `sealAssetKey` / `brandColor` | NVARCHAR(80) / (80) / (7) NULL | Branding its PDFs print with (CRM-417): `PdfAsset.key` of the logo and of the seal, and a hex colour. NULL = the PDF template's own. A `PdfAsset` a company points at can't be deleted |
 | `city` / `state` / `postalCode` | NVARCHAR(80) / (80) / (6) NULL | India only: state from the address master, 6-digit PIN. The principal's state mirrors `CompanySettings.companyState` (the GST source of truth, read from there) |
 | `isActive` | BIT, default 1 | Inactive branches leave the dropdown; the principal is always active |
 | `sortOrder` | INT | Principal first, then branches in the order added |

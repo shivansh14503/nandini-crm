@@ -1,6 +1,8 @@
 import type { ApiResponse } from '../types/api.types';
 import type { Company, CompanyBranding, CompanyLogoUpload, CompanySettingsDto, SaveCompanyPayload, SaveCompanySettingsPayload } from '../types/companySettings.types';
+import type { PdfAsset } from '../types/pdfTemplate.types';
 import { ApiClientError, apiClient } from './apiClient';
+import { pdfTemplateService } from './pdfTemplate.service';
 
 const BASE = '/api/company-settings';
 
@@ -52,6 +54,9 @@ export const companySettingsService = {
         const res = await apiClient.put<ApiResponse<Company>>(`${BASE}/companies/${encodeURIComponent(id)}`, payload);
         return res.data;
     },
+    /** POST /companies/images: a company's logo or seal, kept in the PDF image store; returns its key. */
+    uploadCompanyImage: (file: File): Promise<PdfAsset> => pdfTemplateService.uploadAsset(file, `${BASE}/companies/images`),
+
     /** PUT /api/pdf-templates/:id/companies (CRM-358): exactly these companies print their quotations with the template. */
     async setQuotationTemplateCompanies(templateId: string, companyIds: string[]): Promise<Company[]> {
         const res = await apiClient.put<ApiResponse<Company[]>>(`/api/pdf-templates/${encodeURIComponent(templateId)}/companies`, { companyIds });

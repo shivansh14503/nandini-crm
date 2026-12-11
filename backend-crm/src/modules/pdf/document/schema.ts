@@ -404,8 +404,8 @@ const imageBlock = z.object({
     ...blockBase,
     type: z.literal('image'),
     props: z.object({
-        /** `logo` = the template's company logo. */
-        source: z.enum(['logo', 'asset']),
+        /** `logo` / `seal` = the logo / seal of the template or, when it prints, of the issuing company (branding.ts). */
+        source: z.enum(['logo', 'seal', 'asset']),
         assetKey: assetKey.optional(),
         /** Millimetres; 0 = natural size (capped by the column). */
         widthMm: mm(300),
@@ -707,6 +707,10 @@ export const themeSchema = z.object({
     /** Fonts from the bundled set (fonts.ts). Absent = Noto Sans; no heading font = headings follow the body. */
     fonts: z.object({ body: z.enum(PDF_FONT_KEYS).optional(), heading: z.enum(PDF_FONT_KEYS).optional() }).optional(),
     logoAssetKey: assetKey.optional(),
+    /** The seal (stamp) an Image block set to Company seal prints. */
+    sealAssetKey: assetKey.optional(),
+    /** True = this template's logo, seal and accent colour print for every company (branding.ts). */
+    ownBranding: z.boolean().optional(),
     companyName: shortText(200),
     companyAddress: shortText(1000),
     companyPhone: shortText(100),

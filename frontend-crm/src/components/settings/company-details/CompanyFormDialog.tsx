@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material';
+import { Alert, Autocomplete, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, TextField, Typography } from '@mui/material';
+import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined';
 import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { getStateOptionLabelsForCountry } from '@/data/addressMaster';
 import { useCreateCompany, useUpdateCompany } from '@/hooks/queries/useCompanySettings';
@@ -9,6 +10,9 @@ import { ApiClientError } from '@/services/apiClient';
 import { PhoneInput } from '@/components/forms/rhf/PhoneInput';
 import { phoneIssue } from '@/utils/phone';
 import type { Company, CompanyKind, SaveCompanyPayload } from '@/types/companySettings.types';
+import { SectionCard } from '@/components/forms';
+import { ImageUploadField } from '@/components/pdf/builder/panel/ImageUploadField';
+import { companySettingsService } from '@/services/companySettings.service';
 import { CompanyBankAccounts, draftToPayload, type BankAccountDraft } from './CompanyBankAccounts';
 
 /** Column widths of the Company table (backend-crm/prisma/schema.prisma; FIELD_MAX_LENGTH). */
@@ -16,7 +20,8 @@ const MAX = { companyName: 200, gstin: 15, pan: 10, phone: 16, email: 120, websi
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 type Details = Omit<SaveCompanyPayload, 'bankAccounts'>;
-const EMPTY: Details = { companyName: '', gstin: '', pan: '', phone: '', email: '', website: '', address: '', city: '', state: '', postalCode: '' };
+const EMPTY: Details = { companyName: '', gstin: '', pan: '', phone: '', email: '', website: '', address: '', city: '', state: '', postalCode: '', logoAssetKey: '', sealAssetKey: '', brandColor: '' };
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 type Field = keyof Details;
 type Errors = Partial<Record<Field, string>>;
@@ -30,6 +35,7 @@ function validate(values: Details, kind: CompanyKind): Errors {
     const phoneError = values.phone ? phoneIssue(values.phone) : null;
     if (phoneError) errors.phone = phoneError;
     if (values.postalCode.trim() && !/^\d{6}$/.test(values.postalCode.trim())) errors.postalCode = 'Must be a valid 6-digit PIN code.';
+    if (values.brandColor.trim() && !HEX_COLOR.test(values.brandColor.trim())) errors.brandColor = 'Enter a colour such as #1D4ED8.';
     if (kind === 'principal' && !values.state.trim()) errors.state = 'State is required for the principal company: it decides how GST is charged.';
     return errors;
 }
@@ -75,6 +81,9 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
                   city: company.city,
                   state: company.state,
                   postalCode: company.postalCode,
+                  logoAssetKey: company.logoAssetKey,
+                  sealAssetKey: company.sealAssetKey,
+                  brandColor: company.brandColor,
               }
             : EMPTY
     );
@@ -179,6 +188,65 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
                     />
                     {text('postalCode', 'PIN Code', { slotProps: { htmlInput: { maxLength: MAX.postalCode, inputMode: 'numeric' } } })}
                     <CompanyBankAccounts accounts={accounts} onChange={setAccounts} disabled={saving} />
+                    <SectionCard label="PDF Branding" icon={<PaletteOutlinedIcon />} sx={{ gridColumn: '1 / -1', mt: 0 }}>
+                        <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5, mb: 1.5 }}>
+                            Quotations issued from this company print with its logo, seal and brand colour in place of the PDF template&apos;s. Leave one
+                            empty to keep the template&apos;s.
+                        </Typography>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
+                            {(
+                                [
+                                    ['logoAssetKey', 'Logo', 'No logo'],
+                                    ['sealAssetKey', 'Seal', 'No seal'],
+                                ] as const
+                            ).map(([key, label, emptyLabel]) => (
+                                <Box key={key} sx={{ minWidth: 0 }}>
+                                    <Typography sx={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--crm-slate-600)', mb: 0.5 }}>{label}</Typography>
+                                    <ImageUploadField
+                                        value={values[key] || undefined}
+                                        onChange={(image) => set(key, image ?? '')}
+                                        onError={(message) => setErrors((e) => ({ ...e, [key]: message }))}
+                                        disabled={saving}
+                                        emptyLabel={emptyLabel}
+                                        upload={companySettingsService.uploadCompanyImage}
+                                    />
+                                    {errors[key] && <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-error-main)', mt: 0.5 }}>{errors[key]}</Typography>}
+                                </Box>
+                            ))}
+                            <TextField
+                                label="Brand Colour"
+                                size="small"
+                                fullWidth
+                                value={values.brandColor}
+                                onChange={(e) => set('brandColor', e.target.value)}
+                                placeholder="#1D4ED8"
+                                error={Boolean(errors.brandColor)}
+                                helperText={errors.brandColor || 'Used as the accent colour of the PDF.'}
+                                sx={inputSx}
+                                slotProps={{
+                                    htmlInput: { maxLength: 7 },
+                                    input: {
+                                        startAdornment: (
+                                            <InputAdornment position="start">
+                                                <Box
+                                                    component="label"
+                                                    sx={{ position: 'relative', width: 22, height: 22, borderRadius: '6px', border: '1px solid var(--mui-palette-border-strong)', overflow: 'hidden', cursor: 'pointer', backgroundColor: HEX_COLOR.test(values.brandColor.trim()) ? values.brandColor.trim() : 'var(--mui-palette-background-subtle)' }}
+                                                >
+                                                    <input
+                                                        type="color"
+                                                        aria-label="Pick the brand colour"
+                                                        value={HEX_COLOR.test(values.brandColor.trim()) ? values.brandColor.trim().toLowerCase() : '#000000'}
+                                                        onChange={(e) => set('brandColor', e.target.value)}
+                                                        style={{ opacity: 0, position: 'absolute', inset: 0, width: '100%', height: '100%', cursor: 'inherit' }}
+                                                    />
+                                                </Box>
+                                            </InputAdornment>
+                                        ),
+                                    },
+                                }}
+                            />
+                        </Box>
+                    </SectionCard>
                     {error && (
                         <Alert severity="error" sx={{ gridColumn: '1 / -1', fontSize: '0.8rem' }}>
                             {error}

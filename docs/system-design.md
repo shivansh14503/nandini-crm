@@ -3018,6 +3018,15 @@ flowchart LR
   Table heading only once the template restyled them, so templates that never touch a style print byte for byte as
   before. A text style's font is embedded with the document (`chosenFonts`). Version compare names a changed or
   reset style.
+- **Issuing company branding (CRM-417):** a `Company` can carry `logoAssetKey`, `sealAssetKey` (images in the PDF
+  image store, uploaded through `POST /api/company-settings/companies/images`) and `brandColor`. The module adapter's
+  `loadRecordMeta` returns them as `branding` (`issuerBranding`), and `withIssuerBranding` (`document/branding.ts`)
+  puts them into the printed document's theme: logo, seal, and the brand colour as the accent, each only when the
+  company has one. `theme.ownBranding` (Document settings › Company, "Use the issuing company's branding" off) keeps
+  the template's own. Order when printing: issuer branding, then the app-wide company logo for a document still
+  without one (`withCompanyLogo`). The branding is part of the PDF cache key, and a preview against a picked record
+  applies it too. `theme.sealAssetKey` is the template's own seal; an Image block with `source: 'seal'` prints
+  whichever seal is in force (nothing when there is none).
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

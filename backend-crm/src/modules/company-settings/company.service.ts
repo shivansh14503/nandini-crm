@@ -69,6 +69,10 @@ export interface CompanyDto {
     /** The principal company's State is the Company State (GST). */
     state: string;
     postalCode: string;
+    /** Branding its PDFs print with (CRM-417): PDF image keys and a hex colour; '' = the template's. */
+    logoAssetKey: string;
+    sealAssetKey: string;
+    brandColor: string;
     /** The Quotation PDF templates its quotations print with (Admin › PDF Templates, CRM-359); empty = every active one. */
     quotationPdfTemplateIds: string[];
     isActive: boolean;
@@ -90,6 +94,9 @@ export interface IssuerDetails {
     /** Street, then "City - PIN", then State, one per line (blank parts dropped). */
     address: string;
     state: string;
+    logoAssetKey: string;
+    sealAssetKey: string;
+    brandColor: string;
     /** The active bank accounts in order, the default one flagged (the PDF's Bank Details block and Company Bank fields). */
     bankAccounts: BankAccountDto[];
 }
@@ -121,6 +128,9 @@ const toDto = (row: Company): CompanyDto => ({
     city: row.city ?? '',
     state: row.state ?? '',
     postalCode: row.postalCode ?? '',
+    logoAssetKey: row.logoAssetKey ?? '',
+    sealAssetKey: row.sealAssetKey ?? '',
+    brandColor: row.brandColor ?? '',
     quotationPdfTemplateIds: row.pdfTemplates.map((link) => link.templateId).sort(),
     isActive: row.isActive,
     sortOrder: row.sortOrder,
@@ -161,6 +171,9 @@ export const toIssuerDetails = (company: CompanyDto): IssuerDetails => ({
     website: company.website,
     address: formatCompanyAddress(company),
     state: company.state,
+    logoAssetKey: company.logoAssetKey,
+    sealAssetKey: company.sealAssetKey,
+    brandColor: company.brandColor,
     bankAccounts: company.bankAccounts.filter((account) => account.isActive),
 });
 
@@ -243,7 +256,20 @@ const columns = (input: SaveCompanyInput, state: string) => ({
     city: input.city ?? null,
     state: state || null,
     postalCode: input.postalCode ?? null,
+    logoAssetKey: input.logoAssetKey ?? null,
+    sealAssetKey: input.sealAssetKey ?? null,
+    brandColor: input.brandColor ?? null,
 });
+
+/** A logo or seal must be an image that was uploaded (POST …/companies/images). */
+async function assertImagesExist(tx: TransactionClient, input: SaveCompanyInput): Promise<void> {
+    for (const field of ['logoAssetKey', 'sealAssetKey'] as const) {
+        const key = input[field];
+        if (key && !(await tx.pdfAsset.findUnique({ where: { key }, select: { id: true } }))) {
+            throw HttpError.badRequest('Upload the image again.', [{ message: 'This image is no longer available. Upload it again.', path: [field] }]);
+        }
+    }
+}
 
 /** The principal company's State is the Company State (GST), so it can't be blank. */
 function assertPrincipalState(kind: string, state: string): void {
@@ -401,6 +427,7 @@ export const companyService = {
         const { saved, modules } = await runInTransaction(async (tx) => {
             await acquireLocks(tx, [LOCK_KEY]);
             await assertNameFree(tx, input.companyName);
+            await assertImagesExist(tx, input);
             const hasPrincipal = (await tx.company.count({ where: { kind: 'principal' } })) > 0;
             assertPrincipalState(hasPrincipal ? 'branch' : 'principal', state);
             const last = await tx.company.aggregate({ _max: { sortOrder: true } });
@@ -439,6 +466,7 @@ export const companyService = {
             const before = await findCompany(tx, id);
             if (before.companyName !== input.companyName) await assertNameFree(tx, input.companyName, id);
             assertPrincipalState(before.kind, state);
+            await assertImagesExist(tx, input);
             await tx.company.update({ where: { id }, data: { ...columns(input, state), updatedBy: user.username } });
             const accounts = input.bankAccounts ? await saveBankAccounts(tx, id, before.bankAccounts, input.bankAccounts) : null;
             const row = await loadCompany(tx, id);
@@ -538,6 +566,9 @@ function toInput(row: CompanyRecord): SaveCompanyInput {
         city: row.city ?? undefined,
         state: row.state ?? undefined,
         postalCode: row.postalCode ?? undefined,
+        logoAssetKey: row.logoAssetKey ?? undefined,
+        sealAssetKey: row.sealAssetKey ?? undefined,
+        brandColor: row.brandColor ?? undefined,
     };
 }
 

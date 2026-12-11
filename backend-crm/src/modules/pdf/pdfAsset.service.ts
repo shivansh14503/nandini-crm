@@ -106,7 +106,7 @@ export const pdfAssetService = {
         return { data: openStoredFile(Buffer.from(row.data), row.encKeyId, fileAad('PdfAsset', row.id)), mimeType: row.mimeType, fileName: row.fileName };
     },
 
-    /** Blocked while any non-deleted template (published or draft) or saved item references the key. */
+    /** Blocked while any non-deleted template (published or draft), saved item or company references the key. */
     async remove(key: string, user: AuthUser): Promise<{ key: string }> {
         await runInTransaction(async (tx) => {
             const row = await tx.pdfAsset.findUnique({ where: { key }, select: { id: true, fileName: true } });
@@ -119,7 +119,9 @@ export const pdfAssetService = {
                 take: 5,
             });
             const saved = await tx.pdfSavedItem.findMany({ where: { isDeleted: false, contentJson: { contains: quoted } }, select: { name: true }, take: 5 });
-            const names = [...users.map((u) => u.name), ...saved.map((s) => `${s.name} (saved item)`)];
+            // A company's logo or seal (Admin › Company Details, CRM-417).
+            const companies = await tx.company.findMany({ where: { OR: [{ logoAssetKey: key }, { sealAssetKey: key }] }, select: { companyName: true }, take: 5 });
+            const names = [...users.map((u) => u.name), ...saved.map((s) => `${s.name} (saved item)`), ...companies.map((c) => `${c.companyName} (company)`)];
             if (names.length) {
                 throw HttpError.conflict(`This image is used by: ${names.join(', ')}. Remove it from those first.`);
             }

@@ -18,6 +18,7 @@ export function ImageUploadField({
     disabled,
     emptyLabel = 'No image',
     removable = true,
+    upload: send = pdfTemplateService.uploadAsset,
 }: {
     value: string | undefined;
     onChange: (key: string | undefined) => void;
@@ -25,6 +26,8 @@ export function ImageUploadField({
     disabled?: boolean;
     emptyLabel?: string;
     removable?: boolean;
+    /** Where the file goes; the PDF image store by default. Returns the stored image's key. */
+    upload?: (file: File) => Promise<{ key: string }>;
 }) {
     const fileRef = useRef<HTMLInputElement | null>(null);
     const [uploading, setUploading] = useState(false);
@@ -34,7 +37,7 @@ export function ImageUploadField({
         if (file.size > MAX_BYTES) return onError('Images cannot exceed 1 MB.');
         setUploading(true);
         try {
-            const asset = await pdfTemplateService.uploadAsset(file);
+            const asset = await send(file);
             onChange(asset.key);
         } catch (err) {
             onError(errorMessage(err, 'The image could not be uploaded.'));

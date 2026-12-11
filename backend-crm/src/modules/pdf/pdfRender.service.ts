@@ -8,7 +8,7 @@ import { companyFormatsService } from '../company-formats/companyFormats.service
 import { companySettingsService } from '../company-settings/companySettings.service.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import type { ContextBuildInput } from './contexts/contextTypes.js';
-import { collectDocumentAssetKeys, DOCUMENT_VERSION, type PdfDocument } from './document/index.js';
+import { collectDocumentAssetKeys, DOCUMENT_VERSION, withIssuerBranding, type PdfDocument } from './document/index.js';
 import { buildPdfRenderInput } from './document.js';
 import { buildFieldRegistry, loadCustomFieldMeta, type PdfCustomFields } from './fieldRegistry.js';
 import { PDF_MODULE_ADAPTERS } from './moduleAdapters.js';
@@ -116,7 +116,7 @@ export const pdfRenderService = {
             companyFormatsService.load(),
             companySettingsService.logoDataUri(),
         ]);
-        const document = withCompanyLogo(documentOf(row), companyLogo.dataUri);
+        const document = withCompanyLogo(withIssuerBranding(documentOf(row), meta.branding), companyLogo.dataUri);
         const fileName = `${meta.fileBaseName}.pdf`;
 
         // The published version (CRM-366: saving a draft or renaming doesn't change what prints) and the document schema.
@@ -129,6 +129,7 @@ export const pdfRenderService = {
             [customFields.record, customFields.product].map((list) => list.map((c) => `${c.fieldKey}:${c.label}:${c.fieldType}`)),
             formats,
             companyLogo.version,
+            meta.branding ?? null,
         ]);
         const cached = await cacheGet(cacheKey);
         let buffer: Buffer;
@@ -159,9 +160,9 @@ export const pdfRenderService = {
         assertDocumentValid(document, buildFieldRegistry(module, customFields));
         const adapter = PDF_MODULE_ADAPTERS[module];
         // Previewing against a real record reads it, so it gets the same 404 / 403 checks as a download.
-        if (recordId) await adapter.loadRecordMeta(recordId, user);
+        const meta = recordId ? await adapter.loadRecordMeta(recordId, user) : null;
         const [formats, companyLogo] = await Promise.all([companyFormatsService.load(), companySettingsService.logoDataUri()]);
-        const printed = withCompanyLogo(document, companyLogo.dataUri);
+        const printed = withCompanyLogo(withIssuerBranding(document, meta?.branding), companyLogo.dataUri);
         const { input, assets } = await prepareInput(module, printed, user, customFields, formats, companyLogo.dataUri);
         const context = recordId ? await adapter.buildContext(recordId, input) : adapter.buildSampleContext(input);
         return renderToPdf(printed, context, assets, 'Preview', { templateId: 'preview', ...(recordId ? { recordId } : {}) });

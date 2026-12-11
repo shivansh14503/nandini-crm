@@ -2,6 +2,7 @@ export * from './schema.js';
 export * from './fonts.js';
 export * from './palette.js';
 export * from './textStyles.js';
+export * from './branding.js';
 export * from './render.js';
 export * from './defaults.js';
 export * from './bandFit.js';

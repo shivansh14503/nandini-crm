@@ -343,6 +343,11 @@ model Company {
   /// An Indian state or union territory by name (address master).
   state       String?  @db.NVarChar(80)
   postalCode  String?  @db.NVarChar(6)
+  /// Branding its PDFs print with (CRM-417): the logo and seal are PdfAsset keys, the colour a hex value. A quotation
+  /// PDF takes the issuing company's logo and accent colour unless the template keeps its own; NULL = the template's.
+  logoAssetKey String? @db.NVarChar(80)
+  sealAssetKey String? @db.NVarChar(80)
+  brandColor   String? @db.NVarChar(7)
   /// Inactive branches leave the Issuing Company dropdown; quotations already issued from them keep the name.
   isActive    Boolean  @default(true)
   sortOrder   Int      @default(0)

@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
+import { pdfAssetService } from '../pdf/pdfAsset.service.js';
 import { companyService } from './company.service.js';
 import { companySettingsService } from './companySettings.service.js';
 
@@ -42,6 +43,10 @@ router.get('/companies', authenticate, async (_req: Request, res: Response) => {
 
 router.post('/companies', authenticate, companyAdmin, async (req: Request, res: Response) => {
     sendSuccess(res, await companyService.create(req.body, requireUser(req)), 'Company added', 201);
+});
+
+router.post('/companies/images', authenticate, companyAdmin, async (req: Request, res: Response) => {
+    sendSuccess(res, await pdfAssetService.upload(req.body, requireUser(req)), 'Image uploaded', 201);
 });
 
 router.put('/companies/:id', authenticate, companyAdmin, async (req: Request, res: Response) => {
