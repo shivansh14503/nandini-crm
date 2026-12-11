@@ -8,6 +8,8 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import CropPortraitOutlinedIcon from '@mui/icons-material/CropPortraitOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import UnfoldLessRoundedIcon from '@mui/icons-material/UnfoldLessRounded';
 import UnfoldMoreRoundedIcon from '@mui/icons-material/UnfoldMoreRounded';
@@ -15,7 +17,7 @@ import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import RuleRoundedIcon from '@mui/icons-material/RuleRounded';
 import WebAssetOutlinedIcon from '@mui/icons-material/WebAssetOutlined';
-import { BANDS, BLOCK_LABELS, blockName, hasShowRule, renderBlockContent, sectionName, type Band, type Block, type Column, type Section, type ShowRule } from '@/lib/pdf-document';
+import { BANDS, BLOCK_LABELS, blockName, hasShowRule, isLocked, renderBlockContent, sectionName, type Band, type Block, type Column, type Section, type ShowRule } from '@/lib/pdf-document';
 import { describeShowRule, useShowRuleFields } from './ShowRuleField';
 import { DragHandle } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
@@ -103,22 +105,29 @@ function RowActions({ canDuplicate, onRename }: { canDuplicate?: boolean; onRena
     const { readOnly } = useBuilderEnv();
     const actions = useSelectionActions();
     const several = actions.count > 1;
+    // Locked (CRM-430): no rename or delete; inside something locked, no duplicate or lock either.
+    const lock = actions.lock;
     return (
         <Box sx={{ display: 'flex', flexShrink: 0 }}>
             <RowAction title="Settings" onClick={() => setPanelTab('styling')}>
                 <TuneRoundedIcon sx={{ fontSize: 16 }} />
             </RowAction>
-            {onRename && !several && (
+            {onRename && !several && !lock && (
                 <RowAction title="Rename (F2)" onClick={onRename}>
                     <EditOutlinedIcon sx={{ fontSize: 15 }} />
                 </RowAction>
             )}
-            {canDuplicate && !readOnly && (
+            {canDuplicate && !readOnly && lock !== 'inherited' && (
                 <RowAction title={several ? `Duplicate ${actions.label} (Ctrl+D)` : 'Duplicate (Ctrl+D)'} onClick={actions.duplicate}>
                     <ContentCopyOutlinedIcon sx={{ fontSize: 14 }} />
                 </RowAction>
             )}
-            {!readOnly && (
+            {canDuplicate && !readOnly && lock !== 'inherited' && (
+                <RowAction title={lock === 'own' ? 'Unlock' : 'Lock'} onClick={actions.toggleLock}>
+                    {lock === 'own' ? <LockOpenOutlinedIcon sx={{ fontSize: 15 }} /> : <LockOutlinedIcon sx={{ fontSize: 15 }} />}
+                </RowAction>
+            )}
+            {!readOnly && !lock && (
                 <RowAction title={several ? `Delete ${actions.label}` : 'Delete'} danger onClick={actions.remove}>
                     <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
                 </RowAction>
@@ -145,9 +154,11 @@ interface RowProps {
     /** Something is being dragged onto the row. */
     dropHere?: boolean;
     marks?: React.ReactNode;
+    /** Locked, or in something locked (CRM-430): its grip doesn't drag. */
+    frozen?: boolean;
 }
 
-function Row({ depth, label, detail, icon, selection, openKey, name, canDuplicate, drag, dropHere, marks }: RowProps) {
+function Row({ depth, label, detail, icon, selection, openKey, name, canDuplicate, drag, dropHere, marks, frozen }: RowProps) {
     const { selection: current, also, select, toggleSelect } = useBuilder();
     const { readOnly } = useBuilderEnv();
     const { collapsed, toggle, renaming, setRenaming } = useTree();
@@ -240,7 +251,7 @@ function Row({ depth, label, detail, icon, selection, openKey, name, canDuplicat
             )}
             {drag ? (
                 <Box {...{ [DRAG_GRIP_ATTR]: '' }} sx={{ display: 'flex', flexShrink: 0 }}>
-                    <DragHandle disabled={readOnly} title={readOnly ? undefined : 'Drag to move'} />
+                    <DragHandle disabled={readOnly || frozen} title={readOnly ? undefined : frozen ? 'Locked' : 'Drag to move'} />
                 </Box>
             ) : (
                 <Box sx={{ width: 22, flexShrink: 0 }} />
@@ -277,6 +288,7 @@ function Row({ depth, label, detail, icon, selection, openKey, name, canDuplicat
 
 function BlockNode({ block, column, index, depth }: { block: Block; column: Column; index: number; depth: number }) {
     const { doc } = useBuilder();
+    const locked = isLocked(doc, block.id);
     const { context, renderOptions, readOnly } = useBuilderEnv();
     const { renaming } = useTree();
     const target = useDropTarget();
@@ -284,7 +296,7 @@ function BlockNode({ block, column, index, depth }: { block: Block; column: Colu
     const { listeners, setNodeRef: setDragRef } = useDraggable({
         id: `layer-block:${block.id}`,
         data: { source: 'canvas-block', blockId: block.id, blockType: block.type } satisfies DragSource,
-        disabled: readOnly || renaming === block.id,
+        disabled: readOnly || renaming === block.id || locked,
     });
     const { setNodeRef: setDropRef } = useDroppable({ id: `layer-drop-block:${block.id}`, data: { target: 'block', blockId: block.id, columnId: column.id, blockType: block.type } satisfies DropZone });
     const showLine = target?.kind === 'block' && target.columnId === column.id && target.index === index;
@@ -308,8 +320,10 @@ function BlockNode({ block, column, index, depth }: { block: Block; column: Colu
                     name={block.name ?? ''}
                     canDuplicate
                     drag={{ setNodeRef: setDragRef, listeners, dragging: active?.source === 'canvas-block' && active.blockId === block.id }}
+                    frozen={locked}
                     marks={
                         <>
+                            {block.locked && <LockMark />}
                             <RuleMark rule={block.showWhen} />
                             {block.hideIfEmpty && (
                                 <Tooltip title={emptyNow ? "Empty for this record, so it's hidden in the PDF" : 'Hidden in the PDF when it is empty'} arrow>
@@ -322,6 +336,15 @@ function BlockNode({ block, column, index, depth }: { block: Block; column: Colu
             </Box>
             {inner && <ColumnNodes columns={inner} ownerId={block.id} depth={depth + 1} />}
         </Box>
+    );
+}
+
+/** Marks a locked section or block (CRM-430). */
+function LockMark() {
+    return (
+        <Tooltip title="Locked: unlock it to change it" arrow>
+            <LockOutlinedIcon aria-label="Locked" sx={{ fontSize: 14, mx: 0.5, flexShrink: 0, color: 'var(--mui-palette-text-secondary)' }} />
+        </Tooltip>
     );
 }
 
@@ -355,7 +378,9 @@ function BlockList({ column, depth }: { column: Column; depth: number }) {
 
 /** A column of a section or Columns block (`ownerId`) with several: dragged along its own row of columns. */
 function ColumnNode({ column, index, count, ownerId, depth }: { column: Column; index: number; count: number; ownerId: string; depth: number }) {
+    const { doc } = useBuilder();
     const { readOnly } = useBuilderEnv();
+    const locked = isLocked(doc, ownerId);
     const { collapsed } = useTree();
     const target = useDropTarget();
     const active = useActiveDrag();
@@ -363,7 +388,7 @@ function ColumnNode({ column, index, count, ownerId, depth }: { column: Column; 
     const { listeners, setNodeRef: setDragRef } = useDraggable({
         id: `layer-column:${column.id}`,
         data: { source: 'canvas-column', columnId: column.id, ownerId, label: `Column ${index + 1}` } satisfies DragSource,
-        disabled: readOnly,
+        disabled: readOnly || locked,
     });
     const open = !collapsed.has(column.id);
     const columnDrag = active?.source === 'canvas-column';
@@ -379,6 +404,7 @@ function ColumnNode({ column, index, count, ownerId, depth }: { column: Column; 
                 selection={{ kind: 'column', id: column.id }}
                 openKey={column.id}
                 drag={{ setNodeRef: setDragRef, listeners, dragging: columnDrag && active.columnId === column.id }}
+                frozen={locked}
                 dropHere={isOver && Boolean(active) && !columnDrag && !open}
             />
             {open && <BlockList column={column} depth={depth + 1} />}
@@ -416,7 +442,7 @@ function SectionNode({ section, band, index }: { section: Section; band: Band; i
     const { listeners, setNodeRef: setDragRef } = useDraggable({
         id: `layer-section:${section.id}`,
         data: { source: 'canvas-section', sectionId: section.id, label: sectionName(section, index) } satisfies DragSource,
-        disabled: readOnly || renaming === section.id,
+        disabled: readOnly || renaming === section.id || Boolean(section.locked),
     });
     const { setNodeRef: setSectionDrop } = useDroppable({ id: `layer-drop-section:${section.id}`, data: { target: 'section', sectionId: section.id, band } satisfies DropZone });
     // With one column its blocks are listed directly under the section, so the whole section takes dropped blocks.
@@ -438,7 +464,13 @@ function SectionNode({ section, band, index }: { section: Section; band: Band; i
                 name={section.name ?? ''}
                 canDuplicate
                 drag={{ setNodeRef: setDragRef, listeners, dragging: active?.source === 'canvas-section' && active.sectionId === section.id }}
-                marks={<RuleMark rule={section.showWhen} />}
+                frozen={Boolean(section.locked)}
+                marks={
+                    <>
+                        {section.locked && <LockMark />}
+                        <RuleMark rule={section.showWhen} />
+                    </>
+                }
                 dropHere={single && overColumn && Boolean(active) && !open}
             />
             {open && (single ? <BlockList column={section.columns[0]} depth={2} /> : section.columns.map((column, i) => <ColumnNode key={column.id} column={column} index={i} count={section.columns.length} ownerId={section.id} depth={2} />))}

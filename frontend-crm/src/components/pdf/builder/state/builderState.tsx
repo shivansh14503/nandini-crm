@@ -1,8 +1,8 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useMemo, useReducer } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer } from 'react';
 import { produce } from 'immer';
-import type { PdfDocument, RenderOptions, SavedItemContent } from '@/lib/pdf-document';
+import { lockViolation, type PdfDocument, type RenderOptions, type SavedItemContent } from '@/lib/pdf-document';
 import type { PdfFieldRegistry, PdfModule, PdfRenderContext } from '@/types/pdfTemplate.types';
 import { selectionExists, toggledSelection, type Selection } from './docOps';
 
@@ -38,6 +38,8 @@ interface State {
     past: PdfDocument[];
     future: PdfDocument[];
     lastEdit: { key: string; at: number } | null;
+    /** The last edit refused because it changed a locked part (CRM-430): its name, and a count so a repeat shows again. */
+    refused: { name: string; count: number } | null;
 }
 
 type Action =
@@ -78,6 +80,9 @@ function reducer(state: State, action: Action): State {
             return { ...state, doc: action.doc, selection: null, also: NONE, editingBlockId: null, focusedItem: null, panelTab: 'contents', past: [], future: [], lastEdit: null };
         case 'edit': {
             const next = produce(state.doc, action.recipe);
+            // Locked parts survive every edit unchanged (CRM-430): whatever tool made it, the edit is dropped.
+            const lockedName = lockViolation(state.doc, next);
+            if (lockedName !== null) return { ...state, refused: { name: lockedName, count: (state.refused?.count ?? 0) + 1 } };
             const selection = action.select !== undefined ? action.select : keepSelection(next, state.selection);
             const also = action.select !== undefined ? ((selection && action.also) || NONE) : keepAlso(next, selection, state.also);
             if (next === state.doc) return action.select !== undefined ? { ...state, selection, also, focusedItem: keepFocus(state.focusedItem, selection), panelTab: selection ? tabAfter(state.panelTab, 'styling') : state.panelTab } : state;
@@ -234,7 +239,14 @@ export function BuilderProvider({
         past: [],
         future: [],
         lastEdit: null,
+        refused: null,
     }));
+
+    // Said once per refused edit (the builder's notify is a stable callback).
+    const { notify } = envInput;
+    useEffect(() => {
+        if (state.refused) notify(`"${state.refused.name}" is locked. Unlock it to change it.`, 'warning');
+    }, [state.refused, notify]);
 
     const edit = useCallback<BuilderApi['edit']>((recipe, options = {}) => dispatch({ type: 'edit', recipe, ...options }), []);
     const select = useCallback((selection: Selection | null, also?: Selection[]) => dispatch({ type: 'select', selection, also }), []);

@@ -3,6 +3,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { Box, Tooltip, Typography } from '@mui/material';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import {
@@ -15,6 +16,7 @@ import {
     DEFAULT_PDF_FONT,
     firstPageTopMm,
     fontStack,
+    isLocked,
     PAGE_DIMENSIONS_MM,
     renderBlockContent,
     sectionCss,
@@ -99,16 +101,31 @@ function ownAreaOnly(listeners: DragListeners): DragListeners {
     };
 }
 
+/** Marks a locked section or block on the page (CRM-430). */
+function LockBadge({ name }: { name: string }) {
+    return (
+        <Tooltip title={`${name} is locked: unlock it to change it`} arrow>
+            <LockOutlinedIcon aria-label="Locked" sx={{ position: 'absolute', top: 0, left: 0, fontSize: 12, color: '#64748b', zIndex: 5 }} />
+        </Tooltip>
+    );
+}
+
+/** What double-clicking a locked part says. */
+const lockedNote = (name: string, own: boolean) => (own ? `"${name}" is locked. Unlock it to change it.` : `"${name}" sits in a locked part. Unlock that to change it.`);
+
 const BlockView = memo(function BlockView({ block, column, index, band, theme }: { block: Block; column: Column; index: number; band: Band; theme: Theme }) {
-    const { selection, also, select, toggleSelect, edit, editingBlockId, setEditingBlock, focusItem } = useBuilder();
+    const { doc, selection, also, select, toggleSelect, edit, editingBlockId, setEditingBlock, focusItem } = useBuilder();
     const { context, renderOptions, readOnly, saveToLibrary, notify } = useBuilderEnv();
+    // Locked, or inside a locked section / Columns block (CRM-430): shown and selectable, but not changed here.
+    const locked = isLocked(doc, block.id);
+    const frozen = readOnly || locked;
     const target = useDropTarget();
     const selected = selection?.kind === 'block' && selection.id === block.id;
     /** Selected along with other blocks: outlined, but only the block clicked last carries the tools. */
     const several = selection?.kind === 'block' && also.length > 0;
     const alsoSelected = several && also.some((item) => item.id === block.id);
     const alone = selected && !several;
-    const editing = editingBlockId === block.id && (block.type === 'title' || block.type === 'text') && !readOnly;
+    const editing = editingBlockId === block.id && (block.type === 'title' || block.type === 'text') && !frozen;
     const [editingLabel, setEditingLabel] = useState(false);
 
     const contentRef = useRef<HTMLDivElement>(null);
@@ -116,13 +133,13 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
     const { html, empty } =
         block.type === 'columns' ? { html: '', empty: Boolean(block.hideIfEmpty) && renderBlockContent(block, context, theme, renderOptions).empty } : renderBlockContent(block, context, theme, renderOptions);
     const childSelected = block.type === 'columns' && holdsSelection(block.props.columns, selection);
-    const gridTools = useTableCanvas({ block, selected: alone, disabled: readOnly || editing, contentRef, html });
+    const gridTools = useTableCanvas({ block, selected: alone, disabled: frozen || editing, contentRef, html });
     const typing = editing || editingLabel || gridTools.editing;
 
     const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
         id: `block:${block.id}`,
         data: { source: 'canvas-block', blockId: block.id, blockType: block.type } satisfies DragSource,
-        disabled: readOnly || typing,
+        disabled: frozen || typing,
     });
     const dragListeners = useMemo(() => ownAreaOnly(listeners), [listeners]);
 
@@ -201,7 +218,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
     const { setNodeRef: setDropRef } = useDroppable({ id: `drop-block:${block.id}`, data: { target: 'block', blockId: block.id, columnId: column.id, blockType: block.type } satisfies DropZone });
     const nodeRef = useMergedRef(setDragRef, setDropRef);
 
-    const tableTools = useLineItemsCanvas({ block, selected: alone, disabled: readOnly || editingLabel, contentRef, html });
+    const tableTools = useLineItemsCanvas({ block, selected: alone, disabled: frozen || editingLabel, contentRef, html });
     const hiddenInPdf = empty && Boolean(block.hideIfEmpty);
     const showBar = target?.kind === 'block' && target.columnId === column.id && target.index === index;
 
@@ -210,6 +227,8 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
             ref={nodeRef}
             {...(typing ? { [TYPING_ATTR]: true } : attributes)}
             {...(typing ? {} : dragListeners)}
+            // A locked block still selects on click, so it isn't "disabled" (dnd-kit marks it so when it can't drag).
+            aria-disabled={readOnly || undefined}
             role="button"
             tabIndex={-1}
             aria-label={blockName(block)}
@@ -237,20 +256,21 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
             onDoubleClick={(e) => {
                 e.stopPropagation();
                 if (readOnly) return;
-                if (block.type === 'title' || block.type === 'text') setEditingBlock(block.id);
+                if (locked) notify(lockedNote(blockName(block), Boolean(block.locked)), 'info');
+                else if (block.type === 'title' || block.type === 'text') setEditingBlock(block.id);
                 else if (block.type === 'table') gridTools.typeAt(e.target);
                 else editTableLabel(e.target as HTMLElement);
             }}
             sx={{
                 position: 'relative',
-                cursor: readOnly ? 'pointer' : typing ? 'text' : 'grab',
+                cursor: frozen ? 'pointer' : typing ? 'text' : 'grab',
                 // A long press drags the block on a touch screen: it must not select text or open the copy menu.
-                ...(readOnly || typing ? {} : { userSelect: 'none', WebkitTouchCallout: 'none' }),
+                ...(frozen || typing ? {} : { userSelect: 'none', WebkitTouchCallout: 'none' }),
                 opacity: isDragging ? 0.35 : hiddenInPdf ? 0.55 : 1,
                 outline: selected || alsoSelected ? `2px solid ${ACCENT}` : 'none',
                 outlineOffset: 1,
                 '&:hover': selected || alsoSelected ? {} : { outline: '1px dashed #60a5fa', outlineOffset: 1 },
-                ...(block.type === 'lineItems' ? lineItemsMarkSx(alone && !readOnly && !editingLabel) : {}),
+                ...(block.type === 'lineItems' ? lineItemsMarkSx(alone && !frozen && !editingLabel) : {}),
                 ...(block.type === 'table' ? tableMarkSx : {}),
             }}
         >
@@ -270,7 +290,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                     placement={band === 'header' ? 'bottom' : 'top'}
                 />
             )}
-            {alone && !readOnly && !typing && (
+            {alone && !frozen && !typing && (
                 <SpacingHandles
                     boxRef={contentRef}
                     style={block.style}
@@ -278,7 +298,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                     onChange={(spacing, sides, key) => edit((d) => setSpacing(d, { kind: 'block', id: block.id }, spacing, sides), { coalesceKey: `spacing:${block.id}:${key}` })}
                 />
             )}
-            {alone && !readOnly && block.type === 'image' && (
+            {alone && !frozen && block.type === 'image' && (
                 <ImageResizer
                     block={block}
                     contentRef={contentRef}
@@ -294,6 +314,7 @@ const BlockView = memo(function BlockView({ block, column, index, band, theme }:
                     }
                 />
             )}
+            {block.locked && <LockBadge name={blockName(block)} />}
             {hiddenInPdf && (
                 <Tooltip title="Empty for this record, so it's hidden in the PDF" arrow>
                     <VisibilityOffOutlinedIcon sx={{ position: 'absolute', top: 0, right: 0, fontSize: 12, color: '#94a3b8', zIndex: 5 }} />
@@ -326,8 +347,10 @@ interface ColumnOwner {
 const ColumnView = memo(function ColumnView({ column, index, count, band, theme, ownerKind, ownerId }: { column: Column; index: number; count: number; band: Band; theme: Theme } & ColumnOwner) {
     const onlyColumn = count === 1;
     const ownerLabel = ownerKind === 'section' ? 'section' : 'Columns block';
-    const { selection, select, edit } = useBuilder();
+    const { doc, selection, select, edit } = useBuilder();
     const { readOnly } = useBuilderEnv();
+    // In a locked section or Columns block (CRM-430): not resized, moved or deleted here.
+    const frozen = readOnly || isLocked(doc, ownerId);
     const target = useDropTarget();
     const active = useActiveDrag();
     const { setNodeRef: setDropRef, isOver } = useDroppable({ id: `drop-column:${column.id}`, data: { target: 'column', columnId: column.id, ownerId } satisfies DropZone });
@@ -335,7 +358,7 @@ const ColumnView = memo(function ColumnView({ column, index, count, band, theme,
     const { attributes, listeners, setNodeRef: setDragRef, setActivatorNodeRef, isDragging } = useDraggable({
         id: `column:${column.id}`,
         data: { source: 'canvas-column', columnId: column.id, ownerId, label: `Column ${index + 1}` } satisfies DragSource,
-        disabled: readOnly || onlyColumn,
+        disabled: frozen || onlyColumn,
     });
     const cellRef = useRef<HTMLTableCellElement | null>(null);
     const setCellRef = useCallback((node: HTMLTableCellElement | null) => void (cellRef.current = node), []);
@@ -356,7 +379,7 @@ const ColumnView = memo(function ColumnView({ column, index, count, band, theme,
             }}
         >
             {columnBar && <InsertBar position={columnBar} />}
-            {selected && !readOnly && (
+            {selected && !frozen && (
                 <SpacingHandles
                     boxRef={cellRef}
                     style={column.style}
@@ -365,7 +388,7 @@ const ColumnView = memo(function ColumnView({ column, index, count, band, theme,
                 />
             )}
             {selected && <ElementTag label="Column" selected />}
-            {selected && !readOnly && (
+            {selected && !frozen && (
                 <ElementToolbar
                     label={onlyColumn ? `Column (deletes the ${ownerLabel})` : 'Column'}
                     {...(onlyColumn ? {} : { handleRef: setActivatorNodeRef, handleListeners: listeners, handleAttributes: attributes })}
@@ -395,13 +418,14 @@ const WIDTH_SNAP = 5;
 
 /** The bar between column `index` and the next of a section or Columns block (`ownerId`). */
 function ColumnResizer({ ownerId, columns, index, leftPct }: { ownerId: string; columns: readonly Column[]; index: number; leftPct: number }) {
-    const { edit } = useBuilder();
+    const { doc, edit } = useBuilder();
     const { readOnly } = useBuilderEnv();
+    const frozen = readOnly || isLocked(doc, ownerId);
     const start = useRef<{ x: number; width: number; left: number } | null>(null);
     const [dragging, setDragging] = useState(false);
 
     const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (readOnly) return;
+        if (frozen) return;
         e.preventDefault();
         e.stopPropagation();
         const table = (e.currentTarget.parentElement as HTMLElement).querySelector('table');
@@ -444,7 +468,7 @@ function ColumnResizer({ ownerId, columns, index, leftPct }: { ownerId: string; 
                     bottom: 0,
                     left: `calc(${leftPct}% - 5px)`,
                     width: 10,
-                    cursor: readOnly ? 'default' : 'col-resize',
+                    cursor: frozen ? 'default' : 'col-resize',
                     zIndex: 15,
                     display: 'flex',
                     justifyContent: 'center',
@@ -482,6 +506,7 @@ function ColumnsRow({ ownerKind, ownerId, columns, band, theme, resizable }: { c
 const SectionView = memo(function SectionView({ section, band, index, theme }: { section: Section; band: Band; index: number; theme: Theme }) {
     const { selection, also, select, toggleSelect, edit } = useBuilder();
     const { readOnly, saveToLibrary } = useBuilderEnv();
+    const frozen = readOnly || Boolean(section.locked);
     const boxRef = useRef<HTMLDivElement>(null);
     const target = useDropTarget();
     const selected = selection?.kind === 'section' && selection.id === section.id;
@@ -491,7 +516,7 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
     const { attributes, listeners, setNodeRef: setDragRef, setActivatorNodeRef, isDragging } = useDraggable({
         id: `section:${section.id}`,
         data: { source: 'canvas-section', sectionId: section.id, label: sectionName(section, index) } satisfies DragSource,
-        disabled: readOnly,
+        disabled: frozen,
     });
     const { setNodeRef: setDropRef } = useDroppable({ id: `drop-section:${section.id}`, data: { target: 'section', sectionId: section.id, band } satisfies DropZone });
     const nodeRef = useMergedRef(setDragRef, setDropRef);
@@ -529,7 +554,7 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
                     placement={band === 'header' ? 'bottom' : 'top'}
                 />
             )}
-            {selected && !several && !readOnly && (
+            {selected && !several && !frozen && (
                 <SpacingHandles
                     boxRef={boxRef}
                     style={section.style}
@@ -537,6 +562,7 @@ const SectionView = memo(function SectionView({ section, band, index, theme }: {
                     onChange={(spacing, sides, key) => edit((d) => setSpacing(d, { kind: 'section', id: section.id }, spacing, sides), { coalesceKey: `spacing:${section.id}:${key}` })}
                 />
             )}
+            {section.locked && <LockBadge name={sectionName(section, index)} />}
             {section.pages && (
                 <Box sx={{ position: 'absolute', top: 0, right: 0, zIndex: 5, px: 0.5, borderRadius: '0 0 0 4px', backgroundColor: '#e0f2fe', color: '#0369a1', fontFamily: UI_FONT, fontSize: '8px', fontWeight: 700, lineHeight: 1.6, pointerEvents: 'none' }}>
                     {SECTION_PAGES_LABELS[section.pages]}

@@ -16,3 +16,4 @@ export * from './tableEdits.js';
 export * from './convert.js';
 export * from './formattedText.js';
 export * from './codes.js';
+export * from './locks.js';

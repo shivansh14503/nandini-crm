@@ -7,10 +7,12 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import BookmarkAddOutlinedIcon from '@mui/icons-material/BookmarkAddOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import CropFreeRoundedIcon from '@mui/icons-material/CropFreeRounded';
+import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { DRAG_GRIP_ATTR } from '../dnd/BuilderDnd';
 import { useSelectionActions } from '../state/useSelectionActions';
 
-/** Floating action bar shown on the selected section / column / block (drag, select what it sits in, duplicate, save to library, delete). */
+/** Floating action bar shown on the selected section / column / block (drag, select what it sits in, duplicate, save to library, lock, delete). */
 
 interface Props {
     label: string;
@@ -23,6 +25,9 @@ interface Props {
     parentLabel?: string;
     onDuplicate?: () => void;
     onSave?: () => void;
+    /** Lock / unlock (CRM-430); `locked` says which it does. */
+    onToggleLock?: () => void;
+    locked?: boolean;
     onDelete?: () => void;
     placement?: 'top' | 'bottom';
 }
@@ -50,7 +55,7 @@ function Action({ title, onClick, children, danger }: { title: string; onClick?:
     );
 }
 
-export function ElementToolbar({ label, handleRef, handleListeners, handleAttributes, onSelectParent, parentLabel = 'Select what it sits in', onDuplicate, onSave, onDelete, placement = 'top' }: Props) {
+export function ElementToolbar({ label, handleRef, handleListeners, handleAttributes, onSelectParent, parentLabel = 'Select what it sits in', onDuplicate, onSave, onToggleLock, locked, onDelete, placement = 'top' }: Props) {
     return (
         <Box
             role="toolbar"
@@ -96,6 +101,9 @@ export function ElementToolbar({ label, handleRef, handleListeners, handleAttrib
             <Action title="Save to library" onClick={onSave}>
                 <BookmarkAddOutlinedIcon sx={{ fontSize: 16 }} />
             </Action>
+            <Action title={locked ? 'Unlock' : 'Lock: no changes until unlocked'} onClick={onToggleLock}>
+                {locked ? <LockOpenOutlinedIcon sx={{ fontSize: 16 }} /> : <LockOutlinedIcon sx={{ fontSize: 15 }} />}
+            </Action>
             <Action title="Delete" onClick={onDelete} danger>
                 <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
             </Action>
@@ -105,19 +113,24 @@ export function ElementToolbar({ label, handleRef, handleListeners, handleAttrib
 
 /**
  * The toolbar of the selected section or block. With several selected (CRM-411) it stands for all of them: the handle
- * drags them together, Duplicate and Delete act on each, and the actions for one item alone are left out.
+ * drags them together, Duplicate, Lock and Delete act on each, and the actions for one item alone are left out.
+ * Locked (CRM-430): no handle and no Delete; inside something locked, only selecting and saving to the library.
  */
-export function SelectionToolbar({ label, onSelectParent, onSave, ...rest }: Omit<Props, 'onDuplicate' | 'onDelete'>) {
+export function SelectionToolbar({ label, onSelectParent, onSave, handleListeners, ...rest }: Omit<Props, 'onDuplicate' | 'onDelete' | 'onToggleLock' | 'locked'>) {
     const actions = useSelectionActions();
     const several = actions.count > 1;
+    const free = actions.lock === null;
     return (
         <ElementToolbar
             {...rest}
             label={several ? actions.label : label}
+            handleListeners={free ? handleListeners : undefined}
             onSelectParent={several ? undefined : onSelectParent}
             onSave={several ? undefined : onSave}
-            onDuplicate={actions.duplicate}
-            onDelete={actions.remove}
+            onDuplicate={actions.lock === 'inherited' ? undefined : actions.duplicate}
+            onToggleLock={actions.lock === 'inherited' ? undefined : actions.toggleLock}
+            locked={actions.lock === 'own'}
+            onDelete={free ? actions.remove : undefined}
         />
     );
 }

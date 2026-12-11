@@ -1559,7 +1559,10 @@ Phase 7, lifecycle:
 - [x] **Template files**: export a template with its images as one file and import it as a new inactive template
       (CRM-429, 2026-12-11; system design §6).
 
-Still to do in Phase 7: synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
+- [x] **Locked parts**: lock a section or block so it can't be changed, moved or deleted until unlocked (CRM-430,
+      2026-12-11; system design §6).
+
+Still to do in Phase 7: synced saved items; starter gallery; PDFs for more modules, starting with
 Contracts; bookmarks, title and author in the PDF.
 
 ### Phase 22 — Opportunity follow-ups from the sales team (CRM-376 to CRM-380, started 2026-12-09)

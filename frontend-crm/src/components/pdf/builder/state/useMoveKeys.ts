@@ -3,13 +3,14 @@ import { produce } from 'immer';
 import { scrollCanvasTo } from '../canvas/canvasDom';
 import { useBuilder, useBuilderEnv } from './builderState';
 import { moveSelectedByKey, type KeyMove, type MoveKey } from './docOps';
+import { selectionLock } from './useSelectionActions';
 import { isTyping } from './keyboard';
 
 const MOVE_KEYS: Record<string, MoveKey> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
 /**
  * Alt + arrow keys move the selected section, column or block: the keyboard way of dragging it (CRM-405). Not while
- * typing, and not with a table cell or line-items heading picked (there the keys move that row or column).
+ * typing, not with a table cell or line-items heading picked (there the keys move that row or column), and not when locked.
  */
 export function useMoveKeys(): void {
     const { doc, selection, also, focusedItem, edit } = useBuilder();
@@ -27,6 +28,11 @@ export function useMoveKeys(): void {
             e.preventDefault();
             if (s.also.length > 0) {
                 s.notify('The arrow keys move one item at a time. Drag to move everything selected together.', 'info');
+                return;
+            }
+            // A locked part stays where it is (CRM-430), as it can't be dragged either.
+            if (selectionLock(s.doc, [selected])) {
+                s.notify('It is locked. Unlock it to move it.', 'info');
                 return;
             }
             // Tried on a copy first: what the move did (or why it couldn't) is told now, the edit itself is applied later.
