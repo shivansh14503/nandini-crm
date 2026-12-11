@@ -9,6 +9,9 @@ import type {
     PdfSampleKey,
     PdfTemplate,
     PdfTemplateCreateInput,
+    PdfTemplateExportWhich,
+    PdfTemplateFile,
+    PdfTemplateImportResult,
     PdfRenderContext,
     PdfSavedItem,
     PdfTemplateListItem,
@@ -99,6 +102,17 @@ export const pdfTemplateService = {
     duplicate: async (id: string, name?: string): Promise<PdfTemplate> => {
         const res = await apiClient.post<ApiResponse<PdfTemplate>>(`${ENDPOINT}/${encodeURIComponent(id)}/duplicate`, name ? { name } : {});
         writeNotify(res.data.id);
+        return res.data;
+    },
+
+    /** The template as a file with its images inline (CRM-429), and the name to save it as. */
+    exportFile: async (id: string, which: PdfTemplateExportWhich): Promise<{ fileName: string; file: PdfTemplateFile }> =>
+        (await apiClient.get<ApiResponse<{ fileName: string; file: PdfTemplateFile }>>(`${ENDPOINT}/${encodeURIComponent(id)}/export`, { params: { which } })).data,
+
+    /** A new, inactive template from an exported file (the parsed JSON, sent as is). */
+    importFile: async (file: unknown): Promise<PdfTemplateImportResult> => {
+        const res = await apiClient.post<ApiResponse<PdfTemplateImportResult>>(`${ENDPOINT}/import`, file);
+        writeNotify(res.data.template.id);
         return res.data;
     },
 

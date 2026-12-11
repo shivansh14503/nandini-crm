@@ -1554,7 +1554,12 @@ Phase 6, pages and media:
       record's sales person's (CRM-428, 2026-12-11; system design §6); the company seal prints from Company Details
       since CRM-417. Phase 6 complete.
 
-Still to do, Phase 7, lifecycle: import / export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
+Phase 7, lifecycle:
+
+- [x] **Template files**: export a template with its images as one file and import it as a new inactive template
+      (CRM-429, 2026-12-11; system design §6).
+
+Still to do in Phase 7: synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
 Contracts; bookmarks, title and author in the PDF.
 
 ### Phase 22 — Opportunity follow-ups from the sales team (CRM-376 to CRM-380, started 2026-12-09)

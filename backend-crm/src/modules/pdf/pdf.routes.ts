@@ -10,6 +10,7 @@ import {
     contextQuerySchema,
     discardDraftBodySchema,
     duplicateBodySchema,
+    exportQuerySchema,
     fieldsQuerySchema,
     recordPdfQuerySchema,
     restoreBodySchema,
@@ -41,14 +42,18 @@ const jsonBody = express.json({ limit: '2mb' });
  *   GET    /:id/versions/:versionNo               one version with its document
  *   POST   /:id/versions/:versionNo/restore { version, publish? }  into the draft, or published as the next version
  *   POST   /:id/duplicate { name? }
+ *   GET    /:id/export?which=published|draft      the template as a file with its images inline (CRM-429)
+ *   POST   /import   <template file>              new inactive template from a file (≤ 30 MB; 201 { template, imagesAdded, … })
  *   POST   /:id/set-default
  *   PATCH  /:id/active { isActive }               the default can't be deactivated
  *   PUT    /:id/companies { companyIds }          Quotation template: the issuing companies that print with it (CRM-358)
  *   DELETE /:id                                   soft delete (not system / default)
  */
 export const pdfTemplateRouter = Router();
-pdfTemplateRouter.use(jsonBody);
 pdfTemplateRouter.use(authenticate);
+// A template file carries its images inline, so only the import takes up to 30 MB, parsed once the admin check passed.
+pdfTemplateRouter.post('/import', admin, express.json({ limit: '30mb' }), pdfTemplateController.importFile);
+pdfTemplateRouter.use(jsonBody);
 
 const previewLimiter = createRateLimiter({
     keyPrefix: 'ratelimit:pdf-preview',
@@ -71,6 +76,7 @@ pdfTemplateRouter.post('/:id/discard-draft', admin, validateRequest({ params: id
 pdfTemplateRouter.get('/:id/versions', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.listVersions);
 pdfTemplateRouter.get('/:id/versions/:versionNo', admin, validateRequest({ params: versionParamsSchema }), pdfTemplateController.getVersion);
 pdfTemplateRouter.post('/:id/versions/:versionNo/restore', admin, validateRequest({ params: versionParamsSchema, body: restoreBodySchema }), pdfTemplateController.restoreVersion);
+pdfTemplateRouter.get('/:id/export', admin, validateRequest({ params: idParamSchema, query: exportQuerySchema }), pdfTemplateController.exportFile);
 pdfTemplateRouter.post('/:id/duplicate', admin, validateRequest({ params: idParamSchema, body: duplicateBodySchema }), pdfTemplateController.duplicate);
 pdfTemplateRouter.post('/:id/set-default', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.setDefault);
 pdfTemplateRouter.put('/:id/companies', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.setCompanies);

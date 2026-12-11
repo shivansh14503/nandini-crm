@@ -109,6 +109,13 @@ export const pdfAssetService = {
         return { data: openStoredFile(Buffer.from(row.data), row.encKeyId, fileAad('PdfAsset', row.id)), mimeType: row.mimeType, fileName: row.fileName };
     },
 
+    /** The image's content, or null when the key is unknown or the rescan found it infected (template files, CRM-429). */
+    async find(key: string): Promise<{ data: Buffer; mimeType: string; fileName: string } | null> {
+        const row = await prisma.pdfAsset.findUnique({ where: { key }, select: { id: true, data: true, encKeyId: true, scanStatus: true, mimeType: true, fileName: true } });
+        if (!row || row.scanStatus === 'infected') return null;
+        return { data: openStoredFile(Buffer.from(row.data), row.encKeyId, fileAad('PdfAsset', row.id)), mimeType: row.mimeType, fileName: row.fileName };
+    },
+
     /** Blocked while any non-deleted template (published or draft), saved item or company references the key. */
     async remove(key: string, user: AuthUser): Promise<{ key: string }> {
         await runInTransaction(async (tx) => {

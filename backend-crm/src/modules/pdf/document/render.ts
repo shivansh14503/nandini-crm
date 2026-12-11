@@ -1014,3 +1014,23 @@ export function collectDocumentAssetKeys(doc: PdfDocument): string[] {
     }
     return [...keys];
 }
+
+/**
+ * A copy of the document with its uploaded images renamed (`rename[oldKey]` = new key; keys not listed stay). Used when
+ * a template file is imported and one of its images has to take a new key in this CRM (CRM-429).
+ */
+export function renameDocumentAssetKeys(doc: PdfDocument, rename: Readonly<Record<string, string>>): PdfDocument {
+    const to = (key: string) => (Object.hasOwn(rename, key) ? rename[key] : key);
+    const copy = structuredClone(doc);
+    if (copy.theme.logoAssetKey) copy.theme.logoAssetKey = to(copy.theme.logoAssetKey);
+    if (copy.theme.sealAssetKey) copy.theme.sealAssetKey = to(copy.theme.sealAssetKey);
+    if (copy.theme.letterhead) copy.theme.letterhead.assetKey = to(copy.theme.letterhead.assetKey);
+    for (const band of ['header', 'body', 'footer'] as const) {
+        for (const section of copy[band]) {
+            for (const block of blocksIn(section.columns)) {
+                if ((block.type === 'image' || block.type === 'signature') && block.props.assetKey) block.props.assetKey = to(block.props.assetKey);
+            }
+        }
+    }
+    return copy;
+}

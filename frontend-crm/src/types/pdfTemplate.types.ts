@@ -150,6 +150,28 @@ export interface PdfTemplateVersionDetail extends PdfTemplateVersionItem {
     document: PdfDocument;
 }
 
+/** An exported template file (CRM-429): the design and the uploaded images it uses, base64. */
+export interface PdfTemplateFile {
+    format: string;
+    formatVersion: number;
+    exportedAt: string;
+    template: { name: string; module: PdfModule; description: string };
+    document: PdfDocument;
+    images: { key: string; fileName: string; mimeType: string; data: string }[];
+}
+
+/** Which design an export carries: what prints, or the saved unpublished changes. */
+export type PdfTemplateExportWhich = 'published' | 'draft';
+
+/** POST /api/pdf-templates/import: the new (inactive) template and what happened to the file's images. */
+export interface PdfTemplateImportResult {
+    template: PdfTemplate;
+    imagesAdded: number;
+    imagesReused: number;
+    /** Images the design uses that neither the file nor this CRM has: they print nothing. */
+    imagesMissing: string[];
+}
+
 export type PdfDisposition = 'inline' | 'attachment';
 
 export interface PdfAsset {

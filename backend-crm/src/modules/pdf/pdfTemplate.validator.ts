@@ -123,3 +123,45 @@ export const assetUploadSchema = z.object({
 export type AssetUploadInput = z.infer<typeof assetUploadSchema>;
 
 export const assetKeyParamSchema = z.object({ key: z.string().trim().regex(/^[\w.-]{1,80}$/, { message: 'Invalid asset key.' }) });
+
+// ─── Template files (CRM-429) ───────────────────────────────────────────────────
+
+/** What a template file says it is, and the shape this code writes. A file from a newer CRM is refused. */
+export const TEMPLATE_FILE_FORMAT = 'nandini-crm/pdf-template';
+export const TEMPLATE_FILE_VERSION = 1;
+/** Images one file may carry (each ≤ 1 MB, base64 inside the JSON): keeps an import under the route's 30 MB body. */
+export const TEMPLATE_FILE_MAX_IMAGES = 20;
+
+export const exportQuerySchema = z.object({
+    /** `draft`: the saved, unpublished changes (the published version when there are none). */
+    which: z.enum(['published', 'draft']).default('published'),
+});
+
+const fileImageSchema = z.object({
+    key: z.string().regex(/^[\w.-]{1,80}$/, { message: 'Invalid image key.' }),
+    fileName: assetUploadSchema.shape.fileName,
+    mimeType: assetUploadSchema.shape.mimeType,
+    data: assetUploadSchema.shape.data,
+});
+
+/**
+ * An exported template file. `format` and `formatVersion` are checked first (templateFileHeaderSchema) so a file that
+ * isn't a template, or comes from a newer CRM, gets a plain message instead of a list of schema problems.
+ */
+export const templateFileHeaderSchema = z.object(
+    {
+        format: z.literal(TEMPLATE_FILE_FORMAT, { error: 'This is not a PDF template file.' }),
+        formatVersion: z.number({ error: 'This is not a PDF template file.' }).int().min(1),
+    },
+    { error: 'This is not a PDF template file.' },
+);
+
+export const templateFileSchema = templateFileHeaderSchema.extend({
+    template: z.object({ name, module: pdfModuleSchema, description }),
+    document: documentSchema,
+    images: z
+        .array(fileImageSchema)
+        .max(TEMPLATE_FILE_MAX_IMAGES, { message: `A template file can carry at most ${TEMPLATE_FILE_MAX_IMAGES} images.` })
+        .default([]),
+});
+export type TemplateFile = z.infer<typeof templateFileSchema>;

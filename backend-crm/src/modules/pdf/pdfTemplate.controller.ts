@@ -57,6 +57,13 @@ export const pdfTemplateController = {
     async duplicate(req: Request, res: Response): Promise<void> {
         sendCreated(res, await pdfTemplateService.duplicate(param(req, 'id'), req.body, requireUser(req)), 'PDF template duplicated');
     },
+    async exportFile(req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await pdfTemplateService.exportFile(param(req, 'id'), req.query, requireUser(req)));
+    },
+    async importFile(req: Request, res: Response): Promise<void> {
+        const result = await pdfTemplateService.importFile(req.body, requireUser(req));
+        sendCreated(res, result, `Imported "${result.template.name}"`);
+    },
     async setDefault(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await pdfTemplateService.setDefault(param(req, 'id'), requireUser(req)), 'Default template updated');
     },

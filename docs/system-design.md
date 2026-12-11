@@ -3089,6 +3089,18 @@ flowchart LR
   sales person without one prints blank space (the canvas names what goes there). The issuing company's seal prints
   from Admin › Company Details through an Image block (CRM-417). Deleting a PDF image is refused while a user signs
   with it.
+- **Template files (CRM-429):** Admin › PDF Templates exports a template as one JSON file (`<name>.pdf-template.json`,
+  `GET /api/pdf-templates/:id/export`): `format: 'nandini-crm/pdf-template'`, `formatVersion` 1, the template's name,
+  module and description, the published document (or, from the row's menu when there is one, the saved draft) and
+  every uploaded image the design uses (`collectDocumentAssetKeys`) as base64; images the store no longer has are
+  left out, and issuing-company links and saved items are not carried. Import (header button, `POST /import`, its
+  own 30 MB body limit, at most 20 images) refuses a non-template file and a newer `formatVersion`, checks the design
+  against this CRM's fields like any save **before** storing an image, then per image: the same picture under the
+  same key is reused, a free key is kept, a key held by another picture (or not valid for uploads) gets a new key
+  and `renameDocumentAssetKeys` rewrites the design. The new template is inactive and not the default, named as in
+  the file (" (Imported)", " (Imported 2)" … on a clash), published as version 1 with note "Imported from a template
+  file"; the list opens its preview and says which images it added, reused or lacked (those print blank). Audited
+  `EXPORT` / `IMPORT` on the template.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

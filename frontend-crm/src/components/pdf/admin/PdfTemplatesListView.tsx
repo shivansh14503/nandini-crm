@@ -30,6 +30,7 @@ import { PdfTemplateHistoryDrawer } from './PdfTemplateHistoryDrawer';
 import { PdfTemplatePreviewDrawer } from './PdfTemplatePreviewDrawer';
 import { StatusChip } from './PdfTemplateChips';
 import { TemplateCompaniesPicker } from './TemplateCompaniesPicker';
+import { ExportTemplateButton, ImportTemplateButton, importedMessage } from './TemplateFileButtons';
 
 const actionIconSx = {
     width: 28,
@@ -41,7 +42,7 @@ const actionIconSx = {
 
 type ModuleFilter = PdfModule | 'ALL';
 
-/** Admin list of PDF templates with set-default / activate / duplicate / delete actions. */
+/** Admin list of PDF templates with set-default / activate / duplicate / export / delete actions, and Import. */
 export function PdfTemplatesListView() {
     const router = useRouter();
     const [moduleFilter, setModuleFilter] = useState<ModuleFilter>('ALL');
@@ -49,7 +50,7 @@ export function PdfTemplatesListView() {
     const [toDelete, setToDelete] = useState<PdfTemplateListItem | null>(null);
     const [previewId, setPreviewId] = useState<string | null>(null);
     const [historyOf, setHistoryOf] = useState<PdfTemplateListItem | null>(null);
-    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
+    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'warning' | 'error' }>({ open: false, message: '', severity: 'success' });
 
     const query = usePdfTemplates({ includeInactive: true });
     const duplicate = useDuplicatePdfTemplate();
@@ -63,7 +64,7 @@ export function PdfTemplatesListView() {
     // Read from the list so the drawer follows edits (activate, make default) made while it is open.
     const previewing = (query.data ?? []).find((t) => t.id === previewId) ?? null;
 
-    const notify = (message: string, severity: 'success' | 'error' = 'success') => setToast({ open: true, message, severity });
+    const notify = (message: string, severity: 'success' | 'warning' | 'error' = 'success') => setToast({ open: true, message, severity });
     const run = async (action: () => Promise<unknown>, success: string) => {
         try {
             await action();
@@ -211,6 +212,7 @@ export function PdfTemplatesListView() {
                     </IconButton>
                 </span>
             </Tooltip>
+            <ExportTemplateButton template={t} disabled={busy} sx={actionIconSx} onError={(err) => notify(errorMessage(err), 'error')} />
             <Tooltip title={t.isDefault ? 'The default template cannot be deactivated' : t.isActive ? 'Deactivate' : 'Activate'}>
                 <span>
                     <IconButton
@@ -255,6 +257,15 @@ export function PdfTemplatesListView() {
                         ))}
                     </Select>
                 </FormControl>
+                <ImportTemplateButton
+                    onImported={(result) => {
+                        const { message, severity } = importedMessage(result);
+                        notify(message, severity);
+                        // The preview drawer shows the imported design straight away.
+                        setPreviewId(result.template.id);
+                    }}
+                    onError={(err) => notify(errorMessage(err), 'error')}
+                />
                 <Button variant="contained" startIcon={<AddIcon />} onClick={() => setNewOpen(true)} sx={{ ...primaryButtonSx, height: 36 }}>
                     New template
                 </Button>
@@ -269,7 +280,7 @@ export function PdfTemplatesListView() {
                     selectable={false}
                     keyExtractor={(t) => t.id}
                     renderActions={renderActions}
-                    actionsWidth={190}
+                    actionsWidth={220}
                     onRowClick={(t) => setPreviewId(t.id)}
                     activeRowId={previewId}
                     getRowHref={(t) => ROUTES.PDF_TEMPLATE_EDIT(t.id)}

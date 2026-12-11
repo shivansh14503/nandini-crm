@@ -162,6 +162,15 @@ export function useDuplicatePdfTemplate() {
     });
 }
 
+/** Imports an exported template file as a new, inactive template (CRM-429). */
+export function useImportPdfTemplate() {
+    const invalidate = useInvalidatePdfTemplates();
+    return useMutation({
+        mutationFn: (file: unknown) => pdfTemplateService.importFile(file),
+        onSuccess: (result) => invalidate(result.template),
+    });
+}
+
 export function useSetDefaultPdfTemplate() {
     const invalidate = useInvalidatePdfTemplates();
     return useMutation({
