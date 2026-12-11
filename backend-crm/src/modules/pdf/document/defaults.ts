@@ -1,4 +1,4 @@
-import type { Block, BlockOf, BlockType, Column, PageMargins, PdfDocument, RichInline, RichText, Section, Style, TableAggregate, TableCell, TableNumberFormat, TablePart, TableRow, Theme } from './schema.js';
+import type { Block, BlockOf, BlockType, Column, PageMargins, PdfDocument, RichInline, RichText, Section, SectionPages, Style, TableAggregate, TableCell, TableNumberFormat, TablePart, TableRow, Theme } from './schema.js';
 import { DOCUMENT_VERSION, SUMMARY_TOTAL_ROWS, withDescriptionUnderName } from './upgrades.js';
 
 /** Factories for new blocks / sections / documents and small helpers shared by templates and the builder. */
@@ -98,6 +98,14 @@ export const BLOCK_LABELS: Record<BlockType, string> = {
     code: 'QR code / barcode',
     table: 'Table',
     columns: 'Columns',
+};
+
+/** What a footer section's `pages` setting reads as (CRM-426); no setting = every page. */
+export const SECTION_PAGES_LABELS: Record<SectionPages, string> = {
+    first: 'First page only',
+    last: 'Last page only',
+    notFirst: 'Every page but the first',
+    notLast: 'Every page but the last',
 };
 
 /** Short human name of a block for layer labels, breadcrumbs and version comparisons: the name an admin gave it, else its type and text ("Title: Quotation"). */

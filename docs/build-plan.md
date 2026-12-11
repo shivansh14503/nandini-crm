@@ -1548,8 +1548,10 @@ Phase 6, pages and media:
 - [x] **QR code and barcode**: a block drawing a QR code or Code 128 barcode of text and the record's fields (a UPI
       payment link, the quotation number), drawn as SVG for the PDF and the canvas (CRM-425, 2026-12-11; system
       design §6).
+- [x] **First / last page footers**: a footer section can print on the first page only, the last page only, or
+      every page but the first / last (CRM-426, 2026-12-11; system design §6).
 
-Still to do in Phase 6: first / last page footers; the
+Still to do in Phase 6: the
 sales person's signature and company seal. Phase 7, lifecycle: import / export a template file; synced saved items and locked parts; starter gallery; PDFs for more modules, starting with
 Contracts; bookmarks, title and author in the PDF.
 

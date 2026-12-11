@@ -7,6 +7,7 @@ import type { PdfMargins } from '../pdf.types.js';
 import type { PdfRenderer, PdfRenderInput } from './PdfRenderer.js';
 import { fitMarginsToBands } from '../document/bandFit.js';
 import { bandMeasureHtml, pageWidthPx, pxToMm } from './bandFit.js';
+import { footerSwaps, pdfPageCount, swapPages } from './pageFooters.js';
 import { explainLaunchFailure, resolveChromium, startWithoutSandbox, type LaunchFailure } from './chromiumLaunch.js';
 import { Semaphore } from './semaphore.js';
 
@@ -131,23 +132,33 @@ class PuppeteerPdfRenderer implements PdfRenderer {
                     const margins = await this.fitMargins(page, input, timeout);
                     await page.setContent(input.html, { waitUntil: 'load', timeout });
 
-                    const pdf = await page.pdf({
-                        format: input.pageSize,
-                        landscape: input.orientation === 'landscape',
-                        printBackground: true,
-                        displayHeaderFooter: Boolean(input.headerHtml || input.footerHtml),
-                        headerTemplate: input.headerHtml ?? '<span></span>',
-                        footerTemplate: input.footerHtml ?? '<span></span>',
-                        margin: {
-                            top: `${margins.top}mm`,
-                            right: `${margins.right}mm`,
-                            bottom: `${margins.bottom}mm`,
-                            left: `${margins.left}mm`,
-                        },
-                        preferCSSPageSize: false,
-                        timeout,
-                    });
-                    const buffer = Buffer.from(pdf);
+                    const print = (footerHtml: string | undefined) =>
+                        page.pdf({
+                            format: input.pageSize,
+                            landscape: input.orientation === 'landscape',
+                            printBackground: true,
+                            displayHeaderFooter: Boolean(input.headerHtml || input.footerHtml || input.footerPages),
+                            headerTemplate: input.headerHtml ?? '<span></span>',
+                            footerTemplate: footerHtml ?? '<span></span>',
+                            margin: {
+                                top: `${margins.top}mm`,
+                                right: `${margins.right}mm`,
+                                bottom: `${margins.bottom}mm`,
+                                left: `${margins.left}mm`,
+                            },
+                            preferCSSPageSize: false,
+                            timeout,
+                        });
+                    let buffer: Buffer = Buffer.from(await print(input.footerHtml));
+                    // First / last page footers (CRM-426): those pages come from prints with their own footer.
+                    const swaps = input.footerPages ? footerSwaps(await pdfPageCount(buffer), input) : [];
+                    if (swaps.length > 0) {
+                        const prints: { index: number; pdf: Uint8Array }[] = [];
+                        for (const swap of swaps) prints.push({ index: swap.index, pdf: await print(swap.footerHtml) });
+                        const swapped = await swapPages(buffer, prints);
+                        if (swapped) buffer = swapped;
+                        else logger.warn({ ...input.meta }, 'PDF first / last page footer left out: the prints broke pages differently');
+                    }
                     logger.info({ ...input.meta, ms: Date.now() - startedAt, waitMs: startedAt - queuedAt, bytes: buffer.length }, 'PDF rendered');
                     return buffer;
                 } finally {
@@ -169,17 +180,21 @@ class PuppeteerPdfRenderer implements PdfRenderer {
 
     /** The input's margins, with top / bottom grown to hold the header / footer as Chromium will print them. */
     private async fitMargins(page: Page, input: PdfRenderInput, timeout: number): Promise<PdfMargins> {
-        if (!input.headerHtml && !input.footerHtml) return input.margins;
+        if (!input.headerHtml && !input.footerHtml && !input.footerPages) return input.margins;
         await page.setViewport({ width: pageWidthPx(input.pageSize, input.orientation), height: 800 });
         await page.setContent(bandMeasureHtml(input.headerHtml, input.footerHtml), { waitUntil: 'load', timeout });
         const heightMm = async (selector: string) => {
             const box = await (await page.$(selector))?.boundingBox();
             return box ? pxToMm(box.height) : 0;
         };
-        const margins = fitMarginsToBands(input.margins, {
-            headerMm: input.headerHtml ? await heightMm('#pdf-band-header') : 0,
-            footerMm: input.footerHtml ? await heightMm('#pdf-band-footer') : 0,
-        });
+        const headerMm = input.headerHtml ? await heightMm('#pdf-band-header') : 0;
+        let footerMm = input.footerHtml ? await heightMm('#pdf-band-footer') : 0;
+        // Every page keeps the bottom margin of the tallest footer, so the prints with other footers break alike.
+        for (const footer of new Set(Object.values(input.footerPages ?? {}))) {
+            await page.setContent(bandMeasureHtml(undefined, footer), { waitUntil: 'load', timeout });
+            footerMm = Math.max(footerMm, await heightMm('#pdf-band-footer'));
+        }
+        const margins = fitMarginsToBands(input.margins, { headerMm, footerMm });
         if (margins.top !== input.margins.top || margins.bottom !== input.margins.bottom) {
             logger.info({ ...input.meta, top: margins.top, bottom: margins.bottom }, 'PDF margins grown to fit the header / footer');
         }

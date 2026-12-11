@@ -12,7 +12,7 @@ import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined';
 import CropPortraitOutlinedIcon from '@mui/icons-material/CropPortraitOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import LayersOutlinedIcon from '@mui/icons-material/LayersOutlined';
-import { BLOCK_LABELS, blockName, blocksIn, DEFAULT_PDF_FONT, newPaletteId, PAGE_SIZES, PALETTE_LIMIT, PDF_FONT_KEYS, PDF_FONTS, sectionName, TEXT_STYLE_KEYS, TEXT_STYLE_LABELS, textStyleCss, textStyleOf, withPaletteColors, type PdfFontKey, type Style, type TextStyle, type TextStyleKey } from '@/lib/pdf-document';
+import { BLOCK_LABELS, blockName, blocksIn, DEFAULT_PDF_FONT, newPaletteId, PAGE_SIZES, PALETTE_LIMIT, PDF_FONT_KEYS, PDF_FONTS, SECTION_PAGES, SECTION_PAGES_LABELS, sectionName, TEXT_STYLE_KEYS, TEXT_STYLE_LABELS, textStyleCss, textStyleOf, withPaletteColors, type PdfFontKey, type SectionPages, type Style, type TextStyle, type TextStyleKey } from '@/lib/pdf-document';
 import { LabeledSwitch } from '@/components/settings/form-customization/builderUi';
 import { BLOCK_ICONS } from '../blockMeta';
 import { cssToStyle } from '../canvas/cssToStyle';
@@ -368,6 +368,9 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
 
 // ─── Section / column ───────────────────────────────────────────────────────────
 
+const EVERY_PAGE = 'every';
+const SECTION_PAGE_OPTIONS: { value: SectionPages | typeof EVERY_PAGE; label: string }[] = [{ value: EVERY_PAGE, label: 'Every page' }, ...SECTION_PAGES.map((pages) => ({ value: pages, label: SECTION_PAGES_LABELS[pages] }))];
+
 function SectionSettings({ id }: { id: string }) {
     const { doc, edit } = useBuilder();
     const { readOnly } = useBuilderEnv();
@@ -378,6 +381,26 @@ function SectionSettings({ id }: { id: string }) {
             <PanelSection title="Columns" defaultExpanded>
                 <ColumnsLayoutFields ownerId={id} columns={at.section.columns} />
             </PanelSection>
+            {at.band === 'footer' && (
+                <PanelSection title="Pages" defaultExpanded={Boolean(at.section.pages)}>
+                    <Field label="Print on" hint="Give the first or last page a footer of its own: add a section for it and pick its pages. The page here shows every footer section; the PDF pane shows each page's.">
+                        <SelectInput
+                            value={at.section.pages ?? EVERY_PAGE}
+                            onChange={(v) =>
+                                edit((d) => {
+                                    const s = findSection(d, id);
+                                    if (!s) return;
+                                    if (v === EVERY_PAGE) delete s.section.pages;
+                                    else s.section.pages = v;
+                                })
+                            }
+                            options={SECTION_PAGE_OPTIONS}
+                            disabled={readOnly}
+                            ariaLabel="Pages this footer section prints on"
+                        />
+                    </Field>
+                </PanelSection>
+            )}
             <PanelSection title="Show / hide rule">
                 <ShowRuleField
                     what="section"

@@ -3075,6 +3075,13 @@ flowchart LR
   quiet zone (4 modules for QR, 10 for barcodes) by the shared render code, so the canvas and the PDF match. A code
   with nothing to encode, or a barcode of text it can't carry, prints nothing (the builder shows why); save checks
   the fields it names and Check warns about fixed text a barcode can't hold.
+- **First / last page footers (CRM-426):** a footer section's `pages` (`first`, `last`, `notFirst`, `notLast`; none =
+  every page; a one-page PDF's page is first and last) makes it print on those pages only. `renderDocument` then
+  gives the footer of the pages in between plus `footerPages {first, last, only}`, and the renderer prints the body
+  once more with each other footer it needs and swaps that print's first / last page in (`renderer/pageFooters.ts`,
+  pdf-lib). Every print keeps the bottom margin of the tallest footer, so their pages break alike (if they don't,
+  the main print is kept and a warning logged). Only footer sections take `pages` (save refuses it elsewhere; the
+  builder drops it when a section leaves the footer); the canvas shows every footer section with its pages tag.
 - **Lists (CRM-371):** the field registry's `lists` say what a Table row can repeat over: `lineItems` (Row No. plus
   every line-item column, product custom fields included), `gstRates` (GST by rate, the Summary Breakdown's rates
   lowest first, with the same keys and labels as the line items' GST columns: GST, Taxable Amount, CGST Rate, CGST,

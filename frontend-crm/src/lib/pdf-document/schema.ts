@@ -725,8 +725,15 @@ export const fitsColumnLevel = (block: Block, columnLevel: number): boolean => c
 
 const TOO_DEEP = `Columns can sit inside columns ${COLUMNS_LIMITS.depth} levels deep at most.`;
 
+/**
+ * The pages a footer section prints on (CRM-426); omitted = every page. A one-page PDF's page is both its first and
+ * its last page.
+ */
+export const SECTION_PAGES = ['first', 'last', 'notFirst', 'notLast'] as const;
+export type SectionPages = (typeof SECTION_PAGES)[number];
+
 export const sectionSchema = z
-    .object({ id, name: layerName, columns: z.array(columnSchema).min(1).max(4), style: styleSchema, showWhen: showRuleSchema.optional() })
+    .object({ id, name: layerName, columns: z.array(columnSchema).min(1).max(4), style: styleSchema, showWhen: showRuleSchema.optional(), pages: z.enum(SECTION_PAGES).optional() })
     .superRefine((section, ctx) =>
         section.columns.forEach((column, ci) =>
             column.blocks.forEach((block, bi) => {
@@ -861,6 +868,7 @@ export function validateDocumentRefs(doc: PdfDocument, refs: RegistryRefs): Docu
             const issues = validateSectionRefs(section, band, refs, [band, si]);
             const total = section.columns.reduce((sum, c) => sum + c.widthPct, 0);
             if (Math.abs(total - 100) > 0.5) issues.push({ path: [band, si], message: 'Column widths must add up to 100%.' });
+            if (section.pages && band !== 'footer') issues.push({ path: [band, si, 'pages'], message: 'Only footer sections can print on some pages only.' });
             return issues;
         }),
     );

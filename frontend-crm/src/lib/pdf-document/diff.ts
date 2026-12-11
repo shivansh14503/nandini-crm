@@ -257,6 +257,7 @@ export function diffDocuments(before: PdfDocument, after: PdfDocument): Document
                 if (widthsChanged(was.section.columns, section.columns)) parts.push('columns');
                 if (!same(was.section.style, section.style)) parts.push('style');
                 if (!same(was.section.showWhen, section.showWhen)) parts.push('show / hide rule');
+                if (was.section.pages !== section.pages) parts.push('pages it prints on');
                 if (columnStylesChanged(was.section.columns, section.columns)) parts.push('column style');
                 if (!same(was.section.name, section.name)) parts.push('name');
                 if (parts.length) changes.push({ area, kind: 'changed', label: sectionLabel(at), detail: parts.join(', ') });

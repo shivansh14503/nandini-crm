@@ -154,10 +154,12 @@ export function buildPdfRenderInput(document: PdfDocument, context: RenderContex
     const { margins } = document.page;
     const layout = (offsetMm: number) => ({ offsetMm, leftMm: margins.left, rightMm: margins.right });
     const chosenFontCss = getChosenFontFaceCss(document.theme);
+    const wrapFooter = (html: string) => wrapHeaderFooter(html, 'footer', layout(margins.footer), rendered.header ? '' : chosenFontCss);
     return {
         html: buildHtmlDocument({ bodyHtml: rendered.body, theme: document.theme, pageSize: document.page.size, orientation: document.page.orientation, title, firstPageTopMm: rendered.firstPageTopMm, chosenFontCss }),
         headerHtml: rendered.header ? wrapHeaderFooter(rendered.header, 'header', layout(margins.header), chosenFontCss) : undefined,
-        footerHtml: rendered.footer ? wrapHeaderFooter(rendered.footer, 'footer', layout(margins.footer), rendered.header ? '' : chosenFontCss) : undefined,
+        footerHtml: rendered.footer ? wrapFooter(rendered.footer) : undefined,
+        ...(rendered.footerPages && { footerPages: { first: wrapFooter(rendered.footerPages.first), last: wrapFooter(rendered.footerPages.last), only: wrapFooter(rendered.footerPages.only) } }),
         pageSize: document.page.size,
         orientation: document.page.orientation,
         margins,
