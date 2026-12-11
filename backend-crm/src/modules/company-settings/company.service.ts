@@ -371,6 +371,20 @@ export const companyService = {
     },
 
     /**
+     * The principal company's details, which records without an Issuing Company (contracts, CRM-433) print as the
+     * company; null when there is none. Never throws: a read failure prints the template's company details.
+     */
+    async principalIssuer(): Promise<IssuerDetails | null> {
+        try {
+            const principal = (await this.list()).find((c) => c.kind === 'principal');
+            return principal ? toIssuerDetails(principal) : null;
+        } catch (err) {
+            logger.warn({ err: (err as Error).message }, 'Companies could not be read; the PDF prints the template company details');
+            return null;
+        }
+    },
+
+    /**
      * The Quotation PDF templates a quotation issued from `issuingCompany` prints with (Admin › PDF Templates, Jira
      * CRM-359); empty = any active template. Never throws: a read failure falls back to the default template.
      */

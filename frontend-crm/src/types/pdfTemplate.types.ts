@@ -1,12 +1,13 @@
-import type { PdfDocument, SavedItemContent } from '@/lib/pdf-document';
+import type { PdfDocument, RecordBlockType, RecordFieldDefaults, SavedItemContent } from '@/lib/pdf-document';
 
 /** Mirrors backend-crm/src/modules/pdf (pdf.types.ts, pdfTemplate.mapper.ts, pdfSavedItem.service.ts). */
 
-export const PDF_MODULES = ['QUOTATION'] as const;
+export const PDF_MODULES = ['QUOTATION', 'CONTRACT'] as const;
 export type PdfModule = (typeof PDF_MODULES)[number];
 
 export const PDF_MODULE_LABELS: Record<PdfModule, string> = {
     QUOTATION: 'Quotation',
+    CONTRACT: 'Contract',
 };
 
 export const PAGE_SIZES = ['A4', 'Letter', 'Legal'] as const;
@@ -23,6 +24,8 @@ export type PdfFieldGroup =
     | 'Shipping Address'
     | 'Quotation'
     | 'Sales Person'
+    | 'Contract'
+    | 'Contract Manager'
     | 'Totals'
     | 'Terms'
     | 'Custom Fields';
@@ -38,6 +41,12 @@ export const PDF_SAMPLES = [
     { key: 'sparse', label: 'Almost empty' },
 ] as const;
 export type PdfSampleKey = (typeof PDF_SAMPLES)[number]['key'];
+
+/** The samples a module's templates can be previewed with: a contract has no currency, and its long sample is a long description (CRM-433). */
+export function pdfSamplesFor(module: PdfModule): readonly { key: PdfSampleKey; label: string }[] {
+    if (module === 'QUOTATION') return PDF_SAMPLES;
+    return PDF_SAMPLES.filter((s) => s.key !== 'foreign').map((s) => (s.key === 'long' ? { ...s, label: 'Long (description over several pages)' } : s));
+}
 
 export interface PdfFieldDefinition {
     key: string;
@@ -84,6 +93,12 @@ export interface PdfFieldRegistry {
     fields: PdfFieldDefinition[];
     lineItemColumns: LineItemColumnDefinition[];
     lists: PdfListDefinition[];
+    /** The blocks of a record's own data the module offers (a quotation's items, totals, terms; none for contracts). */
+    recordBlocks: RecordBlockType[];
+    /** The fields new Field, Details list and QR / barcode blocks start with (CRM-433); omitted = a quotation's. */
+    recordFields?: RecordFieldDefaults;
+    /** Whose signature a Signature block's "record owner" option prints ("Sales person", "Contract manager"). */
+    ownerLabel: string;
 }
 
 export interface PdfTemplateListItem {

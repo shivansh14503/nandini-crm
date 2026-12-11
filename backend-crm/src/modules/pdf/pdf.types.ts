@@ -1,12 +1,13 @@
+import type { RecordFieldDefaults } from './document/defaults.js';
 import type { RawFieldValue } from './document/fieldFormat.js';
-import type { Theme } from './document/schema.js';
+import type { RecordBlockType, Theme } from './document/schema.js';
 
 /**
  * Shared types of the PDF module. Module-specific code lives only in `fieldRegistry.ts` and
  * `contexts/<module>Context.ts`; everything else works for any entry of PDF_MODULES.
  */
 
-export const PDF_MODULES = ['QUOTATION'] as const;
+export const PDF_MODULES = ['QUOTATION', 'CONTRACT'] as const;
 export type PdfModule = (typeof PDF_MODULES)[number];
 
 export const PAGE_SIZES = ['A4', 'Letter', 'Legal'] as const;
@@ -33,6 +34,8 @@ export type PdfFieldGroup =
     | 'Shipping Address'
     | 'Quotation'
     | 'Sales Person'
+    | 'Contract'
+    | 'Contract Manager'
     | 'Totals'
     | 'Terms'
     | 'Custom Fields';
@@ -94,6 +97,12 @@ export interface PdfFieldRegistry {
     fields: PdfFieldDefinition[];
     lineItemColumns: LineItemColumnDefinition[];
     lists: PdfListDefinition[];
+    /** The blocks of a record's own data the module offers (a quotation's items, totals, terms; none for contracts). */
+    recordBlocks: RecordBlockType[];
+    /** The fields new Field, Details list and QR / barcode blocks start with (CRM-433); omitted = a quotation's. */
+    recordFields?: RecordFieldDefaults;
+    /** Who owns a record, whose signature a Signature block can print ("Sales person", "Contract manager"). */
+    ownerLabel: string;
 }
 
 // ─── Render context (plain DTO handed to the document renderer; never Prisma objects) ─────

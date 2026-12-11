@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useMemo } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
@@ -8,10 +8,10 @@ import { ROUTES } from '@/config/constants';
 import { LoadingScreen } from '@/components/common/LoadingScreen';
 import { PdfViewerPage } from '@/components/pdf/PdfViewerPage';
 import { pdfErrorMessage } from '@/components/pdf/usePdfActions';
+import { useRecordPdfUrl } from '@/components/pdf/useRecordPdfUrl';
 import { linkedTemplateChoices, useSelectedPdfTemplate } from '@/components/pdf/useSelectedPdfTemplate';
 import { usePdfTemplates } from '@/hooks/queries/usePdfTemplates';
 import { useQuotation } from '@/hooks/queries/useQuotations';
-import { pdfTemplateService } from '@/services/pdfTemplate.service';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { useCompanies } from '@/hooks/queries/useCompanySettings';
 import { companyQuotationPdfTemplates } from '@/types/companySettings.types';
@@ -39,57 +39,18 @@ function QuotationPrintContent() {
     const { selected, select } = useSelectedPdfTemplate(MODULE, templates, linkTemplateId ?? preferredId);
     const templateId = preferredKnown ? selected?.id : undefined;
 
-    const [attempt, setAttempt] = useState(0);
-    /** Result of the latest request, tagged with its key so a stale result reads as "loading". */
-    const [result, setResult] = useState<{ key: string; url?: string; error?: string } | null>(null);
-    const requestKey = templateId ? `${templateId}:${attempt}` : null;
+    const { current, retry } = useRecordPdfUrl({ module: MODULE, recordId: id, templateId, enabled: isAuthenticated });
 
     useRequireAuth();
-
-    // Fetch (and re-fetch on template change / retry); the previous blob URL is revoked when replaced.
-    useEffect(() => {
-        if (!isAuthenticated || !id || !templateId || !requestKey) return;
-        const controller = new AbortController();
-        pdfTemplateService
-            .fetchRecordPdf(MODULE, id, templateId, 'inline', controller.signal)
-            .then(({ blob }) => {
-                const url = URL.createObjectURL(blob);
-                setResult((previous) => {
-                    if (previous?.url) URL.revokeObjectURL(previous.url);
-                    return { key: requestKey, url };
-                });
-            })
-            .catch((err: unknown) => {
-                if (err instanceof DOMException && err.name === 'AbortError') return;
-                setResult((previous) => {
-                    if (previous?.url) URL.revokeObjectURL(previous.url);
-                    return { key: requestKey, error: pdfErrorMessage(err) };
-                });
-            });
-        return () => controller.abort();
-    }, [id, isAuthenticated, requestKey, templateId]);
 
     const configError = templatesQuery.isError
         ? pdfErrorMessage(templatesQuery.error, 'PDF templates could not be loaded.')
         : templatesQuery.isSuccess && !selected
           ? 'No active PDF templates are available. Ask an administrator to activate one.'
           : null;
-    const current = result && result.key === requestKey ? result : null;
     const error = configError ?? current?.error ?? null;
     const loading = !configError && !current;
     const pdfUrl = current?.url ?? null;
-
-    // Revoke the current blob URL when the page unmounts.
-    const pdfUrlRef = useRef<string | null>(null);
-    useEffect(() => {
-        pdfUrlRef.current = result?.url ?? null;
-    }, [result]);
-    useEffect(
-        () => () => {
-            if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
-        },
-        [],
-    );
 
     const changeTemplate = useCallback(
         (nextId: string) => {
@@ -122,7 +83,8 @@ function QuotationPrintContent() {
             pdfUrl={pdfUrl}
             loading={loading}
             error={error}
-            onRetry={() => setAttempt((n) => n + 1)}
+            onRetry={retry}
+            backLabel="Back to quotation"
             onBack={() => router.push(ROUTES.QUOTATION_DETAIL(id))}
             onClose={close}
         />

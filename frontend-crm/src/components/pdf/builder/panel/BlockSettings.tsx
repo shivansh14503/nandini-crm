@@ -34,6 +34,7 @@ import {
 } from '@/lib/pdf-document';
 import type { LineItemColumnDefinition, LineItemColumnGroup, PdfFieldDefinition } from '@/types/pdfTemplate.types';
 import { secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { ISSUER_TEXT, recordNoun } from '../blockMeta';
 import type { DragSource } from '../dnd/BuilderDnd';
 import { FieldPickerButton, PickerButton, type PickerOption } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
@@ -75,7 +76,7 @@ function TextLike({ block }: { block: BlockOf<'title'> | BlockOf<'text'> }) {
 }
 
 function ImageSettings({ block, set, disabled }: Props<'image'>) {
-    const { notify } = useBuilderEnv();
+    const { module, notify } = useBuilderEnv();
     const p = block.props;
     return (
         <>
@@ -96,7 +97,7 @@ function ImageSettings({ block, set, disabled }: Props<'image'>) {
                 <ImageUploadField value={p.assetKey} onChange={(key) => set((pp) => void (pp.assetKey = key))} onError={(m) => notify(m, 'error')} disabled={disabled} removable={false} />
             ) : (
                 <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
-                    Uses the {p.source} of the company the quotation is issued from (Admin › Company Details), else the one set in Document settings → Company.
+                    Uses the {p.source} of {ISSUER_TEXT[module]} (Admin › Company Details), else the one set in Document settings → Company.
                 </Typography>
             )}
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
@@ -860,7 +861,7 @@ function SectionTitleColorFields({ value, onChange, accent, disabled }: { value:
 }
 
 function BankDetailsSettings({ block, set, disabled, accent }: Props<'bankDetails'>) {
-    const { context } = useBuilderEnv();
+    const { module, context } = useBuilderEnv();
     const p = block.props;
     const company = context.company && typeof context.company === 'object' ? (context.company as Record<string, unknown>) : {};
     const count = Array.isArray(company.bankAccounts) ? company.bankAccounts.length : 0;
@@ -904,7 +905,7 @@ function BankDetailsSettings({ block, set, disabled, accent }: Props<'bankDetail
                 <ColorInput value={p.labelColor} onChange={(v) => set((pp) => void (pp.labelColor = v))} accent={accent} disabled={disabled} ariaLabel="Label colour" />
             </Field>
             <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 }}>
-                Prints the bank accounts of the quotation&apos;s Issuing Company, kept in Admin › Company Details › Edit company ({count} active in this preview).
+                Prints the bank accounts of {ISSUER_TEXT[module]}, kept in Admin › Company Details › Edit company ({count} active in this preview).
             </Typography>
         </>
     );
@@ -914,7 +915,7 @@ const CODE_DEFAULT_SIZE: Record<(typeof CODE_KINDS)[number], number> = { qr: 24,
 const CODE_KIND_OPTIONS = CODE_KINDS.map((kind) => ({ value: kind, label: kind === 'qr' ? 'QR code' : 'Barcode', title: CODE_KIND_LABELS[kind] }));
 
 function CodeSettings({ block, set, disabled, fields, accent }: Props<'code'>) {
-    const { context } = useBuilderEnv();
+    const { context, factory } = useBuilderEnv();
     const p = block.props;
     const qr = p.kind === 'qr';
     const preview = codeText(p.value, context);
@@ -937,7 +938,7 @@ function CodeSettings({ block, set, disabled, fields, accent }: Props<'code'>) {
             </Field>
             <Field
                 label="Holds"
-                hint={`Text with fields in braces, such as {quotation.code}. Fields go in as data: numbers without commas or currency, dates as YYYY-MM-DD.${qr ? '' : ' A barcode takes plain letters, digits and symbols only.'}`}
+                hint={`Text with fields in braces, such as {${factory.recordFields?.number.path ?? 'quotation.code'}}. Fields go in as data: numbers without commas or currency, dates as YYYY-MM-DD.${qr ? '' : ' A barcode takes plain letters, digits and symbols only.'}`}
             >
                 <TextInput value={p.value} onChange={(v) => set((pp) => void (pp.value = v), 'code-value')} disabled={disabled} ariaLabel="What the code holds" maxLength={500} multiline />
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -979,8 +980,10 @@ function CodeSettings({ block, set, disabled, fields, accent }: Props<'code'>) {
 }
 
 function SignatureSettings({ block, set, disabled }: Props<'signature'>) {
-    const { notify } = useBuilderEnv();
+    const { module, registry, notify } = useBuilderEnv();
     const p = block.props;
+    const owner = registry.ownerLabel; // "Sales person" / "Contract manager"
+    const record = recordNoun(module);
     return (
         <>
             <Field label="Signature">
@@ -996,7 +999,7 @@ function SignatureSettings({ block, set, disabled }: Props<'signature'>) {
                     }
                     options={[
                         { value: 'upload', label: 'An image', title: 'An image uploaded here' },
-                        { value: 'salesPerson', label: 'Sales person’s', title: 'The sales person’s signature from their My Profile' },
+                        { value: 'salesPerson', label: `${owner}’s`, title: `The ${owner.toLowerCase()}’s signature from their My Profile` },
                     ]}
                     disabled={disabled}
                     ariaLabel="Signature source"
@@ -1004,7 +1007,7 @@ function SignatureSettings({ block, set, disabled }: Props<'signature'>) {
             </Field>
             {p.source === 'salesPerson' ? (
                 <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 }}>
-                    Each quotation prints the signature its sales person uploaded under My Profile › Signature for PDFs, or blank space when they have none.
+                    Each {record} prints the signature its {owner.toLowerCase()} uploaded under My Profile › Signature for PDFs, or blank space when they have none.
                 </Typography>
             ) : (
                 <Field label="Signature / stamp image">
@@ -1040,7 +1043,7 @@ const CAN_BE_EMPTY: BlockType[] = ['title', 'text', 'image', 'field', 'detailsLi
 
 export function BlockSettings({ block }: { block: Block }) {
     const { edit } = useBuilder();
-    const { registry, readOnly, context, notify } = useBuilderEnv();
+    const { module, registry, readOnly, context, notify } = useBuilderEnv();
     const { doc } = useBuilder();
     const disabled = readOnly;
     const accent = doc.theme.accentColor;
@@ -1137,7 +1140,7 @@ export function BlockSettings({ block }: { block: Block }) {
                     <Field label="Label column width">
                         <NumberInput value={block.props.labelWidthPct} onChange={(v) => set(((pp: BlockOf<'customFields'>['props']) => void (pp.labelWidthPct = v ?? 35)) as never, 'cf-w')} min={10} max={80} unit="%" disabled={disabled} ariaLabel="Label column width" />
                     </Field>
-                    <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>Lists every custom quotation field that has a value ({Array.isArray(context.customList) ? context.customList.length : 0} in this preview).</Typography>
+                    <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>Lists every custom {recordNoun(module)} field that has a value ({Array.isArray(context.customList) ? context.customList.length : 0} in this preview).</Typography>
                 </>
             );
             break;

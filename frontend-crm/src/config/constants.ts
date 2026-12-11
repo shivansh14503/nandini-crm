@@ -49,6 +49,8 @@ export const ROUTES = {
     CONTRACT_NEW: '/contracts/new',
     CONTRACT_DETAIL: (id: string | number) => `/contracts/${id}`,
     CONTRACT_EDIT: (id: string | number) => `/contracts/${id}/edit`,
+    CONTRACT_PRINT: (id: string | number, templateId?: string) =>
+        `/contracts/${id}/print${templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''}`,
     DEVELOPMENT_PROJECTS: '/development-projects',
     DEVELOPMENT_PROJECT_NEW: '/development-projects/new',
     /** New project filled in from a won opportunity (organization, contact, amount, Tally serial). */

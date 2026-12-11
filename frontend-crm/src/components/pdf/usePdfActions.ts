@@ -9,6 +9,7 @@ import type { PdfModule } from '@/types/pdfTemplate.types';
 /** Print route per PDF module. */
 const PRINT_ROUTES: Record<PdfModule, (id: string, templateId?: string) => string> = {
     QUOTATION: (id, templateId) => ROUTES.QUOTATION_PRINT(id, templateId),
+    CONTRACT: (id, templateId) => ROUTES.CONTRACT_PRINT(id, templateId),
 };
 
 const STORAGE_PREFIX = 'pdf-template:';

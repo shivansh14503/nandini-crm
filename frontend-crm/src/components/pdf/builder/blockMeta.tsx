@@ -20,6 +20,16 @@ import GridOnOutlinedIcon from '@mui/icons-material/GridOnOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import QrCode2RoundedIcon from '@mui/icons-material/QrCode2Rounded';
 import { type BlockType } from '@/lib/pdf-document';
+import { PDF_MODULE_LABELS, type PdfModule } from '@/types/pdfTemplate.types';
+
+/** "quotation" / "contract": the record a module's templates print, in running text. */
+export const recordNoun = (module: PdfModule) => PDF_MODULE_LABELS[module].toLowerCase();
+
+/** The company whose details, branding and bank accounts a module's PDFs print (Admin › Company Details). */
+export const ISSUER_TEXT: Record<PdfModule, string> = {
+    QUOTATION: 'the company the quotation is issued from',
+    CONTRACT: 'your main company',
+};
 
 /** Icons, descriptions and palette groups of the builder's blocks. */
 
@@ -56,7 +66,7 @@ export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
     field: 'One field with its label',
     detailsList: 'Label / value rows of fields',
     address: 'Billing or shipping address',
-    lineItems: 'The quotation items table',
+    lineItems: 'The record’s items table',
     totals: 'Subtotal, tax and grand total',
     amountInWords: 'Grand total in words',
     terms: 'Remarks, payment terms, T&C',
@@ -69,9 +79,10 @@ export const BLOCK_DESCRIPTIONS: Record<BlockType, string> = {
     columns: 'Columns inside a column, each with its own blocks',
 };
 
-export const BLOCK_GROUPS: { label: string; types: BlockType[] }[] = [
+/** Palette groups; `null` = the module's own group, named after it ("Quotation", "Contract"). */
+export const BLOCK_GROUPS: { label: string | null; types: BlockType[] }[] = [
     { label: 'Basic', types: ['title', 'text', 'table', 'columns', 'image', 'divider', 'spacer', 'pageBreak'] },
     { label: 'Record data', types: ['field', 'detailsList', 'address', 'customFields', 'code'] },
-    { label: 'Quotation', types: ['lineItems', 'totals', 'amountInWords', 'terms', 'bankDetails'] },
+    { label: null, types: ['lineItems', 'totals', 'amountInWords', 'terms', 'bankDetails'] },
     { label: 'Page', types: ['pageNumber', 'signature'] },
 ];

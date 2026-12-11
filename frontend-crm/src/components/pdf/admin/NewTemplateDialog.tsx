@@ -104,7 +104,7 @@ function Gallery({
 
     return (
         <Box role="radiogroup" aria-label="Start from" sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 200px), 1fr))', gap: 1.5 }}>
-            <GalleryCard {...card({ kind: 'blank' })} name="Blank" description="An empty page with a title and the line-items table." picture={<ThumbnailFrame><AddRoundedIcon sx={{ fontSize: 40 }} /></ThumbnailFrame>} />
+            <GalleryCard {...card({ kind: 'blank' })} name="Blank" description={module === 'QUOTATION' ? 'An empty page with a title and the line-items table.' : 'An empty page with a title.'} picture={<ThumbnailFrame><AddRoundedIcon sx={{ fontSize: 40 }} /></ThumbnailFrame>} />
             {systemTemplates.map((t) => (
                 <SystemTemplateCard key={t.id} template={t} context={context} {...card({ kind: 'template', id: t.id })} />
             ))}

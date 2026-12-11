@@ -1,6 +1,6 @@
 import { QUOTATION_LINE_ITEM_COLUMNS } from '../fieldRegistry.js';
-import type { Block, BlockOf, PdfDocument, Section, Style } from '../document/index.js';
-import { createBlock, createSection, rich, type BlockFactoryInput, type InlineSpec } from '../document/index.js';
+import type { Block, BlockOf, PdfDocument, Section, ShowRule, Style } from '../document/index.js';
+import { createBlock, createColumn, createSection, rich, type BlockFactoryInput, type InlineSpec } from '../document/index.js';
 import type { PdfModule } from '../pdf.types.js';
 
 /** A built-in template shipped in code and upserted on boot by pdfTemplate.seed.ts. */
@@ -62,6 +62,11 @@ export function logo(heightMm: number, style: Style = {}, align: 'left' | 'cente
 
 export const make = <T extends Parameters<typeof createBlock>[0]>(type: T, patch: (b: BlockOf<T>) => BlockOf<T> = (b) => b): BlockOf<T> =>
     patch(createBlock(type, QUOTATION_FACTORY));
+
+/** A one-column Columns block: a box around a group of blocks (shown only when `rule` lets it, if given). */
+export function group(blocks: Block[], columnStyle: Style, rule?: ShowRule): BlockOf<'columns'> {
+    return make('columns', (b) => ({ ...b, ...(rule ? { showWhen: rule } : {}), props: { columns: [createColumn(100, blocks, columnStyle)] } }));
+}
 
 export const section = (widths: number[], blocks: Block[][], style: Style = {}, columnStyles: Style[] = []): Section => createSection(widths, blocks, style, columnStyles);
 

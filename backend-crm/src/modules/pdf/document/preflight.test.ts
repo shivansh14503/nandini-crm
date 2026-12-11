@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildFieldRegistry } from '../fieldRegistry.js';
+import type { PdfModule } from '../pdf.types.js';
 import { SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
 import { QUOTATION_FACTORY } from '../systemTemplates/types.js';
 import { blankDocument, createBlock, createSection, paletteRef, preflight, preflightPartAt, registryRefsOf, type PdfDocument } from './index.js';
 
-const refs = registryRefsOf(buildFieldRegistry('QUOTATION', { record: [], product: [] }));
+const refsOf = (module: PdfModule) => registryRefsOf(buildFieldRegistry(module, { record: [], product: [] }));
+const refs = refsOf('QUOTATION');
 const docWith = (...sections: PdfDocument['body']): PdfDocument => ({ ...blankDocument(QUOTATION_FACTORY), body: sections });
 
 describe('PDF template preflight', () => {
     it('finds nothing wrong in the system templates', () => {
-        for (const template of SYSTEM_TEMPLATES) assert.deepEqual(preflight(template.build(), refs), [], template.key);
+        for (const template of SYSTEM_TEMPLATES) assert.deepEqual(preflight(template.build(), refsOf(template.module)), [], template.key);
     });
 
     it('lists the server-side errors first, each with the block it is about', () => {

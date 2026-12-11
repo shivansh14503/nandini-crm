@@ -13,19 +13,19 @@ import {
     BLOCK_LABELS,
     createBlock,
     createSection,
+    isRecordBlock,
     SECTION_PRESETS,
     type Band,
     type Block,
-    type BlockFactoryInput,
     type BlockType,
     type Section,
 } from '@/lib/pdf-document';
 import { usePdfSavedItems, useRemovePdfSavedItem } from '@/hooks/queries/usePdfTemplates';
-import type { PdfSavedItem } from '@/types/pdfTemplate.types';
+import { PDF_MODULE_LABELS, type PdfSavedItem } from '@/types/pdfTemplate.types';
 import { ConfirmDeleteDialog, EmptyState, errorMessage } from '@/components/settings/form-customization/builderUi';
-import { BLOCK_DESCRIPTIONS, BLOCK_GROUPS, BLOCK_ICONS } from '../blockMeta';
+import { BLOCK_DESCRIPTIONS, BLOCK_GROUPS, BLOCK_ICONS, recordNoun } from '../blockMeta';
 import type { DragSource } from '../dnd/BuilderDnd';
-import { buildLayout, PREBUILT_LAYOUTS } from '../layouts';
+import { layoutsFor } from '../layouts';
 import { savedItemCopy } from '../savedItems';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, blockAllowedIn, blockedIn, findBlock, findColumn, findSection, insertBlock, insertSection, placeProblem } from '../state/docOps';
@@ -118,11 +118,20 @@ function useAppend() {
     return { appendBlock, appendSection };
 }
 
-function BlocksPanel({ factory, disabled }: { factory: BlockFactoryInput; disabled: boolean }) {
+function BlocksPanel({ disabled }: { disabled: boolean }) {
     const { appendBlock } = useAppend();
+    const { module, registry, factory } = useBuilderEnv();
+    // Line items, totals and terms only where the module's records have them.
+    const groups = useMemo(
+        () =>
+            BLOCK_GROUPS.map((group) => ({ label: group.label ?? PDF_MODULE_LABELS[module], types: group.types.filter((type) => !isRecordBlock(type) || registry.recordBlocks.includes(type)) })).filter(
+                (group) => group.types.length > 0,
+            ),
+        [module, registry],
+    );
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {BLOCK_GROUPS.map((group) => (
+            {groups.map((group) => (
                 <Box key={group.label}>
                     <Typography sx={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: 'var(--mui-palette-text-muted)', mb: 1 }}>{group.label}</Typography>
                     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1 }}>
@@ -143,8 +152,10 @@ function BlocksPanel({ factory, disabled }: { factory: BlockFactoryInput; disabl
     );
 }
 
-function SectionsPanel({ factory, disabled }: { factory: BlockFactoryInput; disabled: boolean }) {
+function SectionsPanel({ disabled }: { disabled: boolean }) {
     const { appendSection } = useAppend();
+    const { module, registry, factory } = useBuilderEnv();
+    const layouts = useMemo(() => layoutsFor(module, registry, factory), [module, registry, factory]);
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Box>
@@ -174,14 +185,14 @@ function SectionsPanel({ factory, disabled }: { factory: BlockFactoryInput; disa
             <Box>
                 <Typography sx={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: 'var(--mui-palette-text-muted)', mb: 1 }}>Pre-built layouts</Typography>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    {PREBUILT_LAYOUTS.map((layout) => (
+                    {layouts.map((layout) => (
                         <DraggableTile
                             key={layout.key}
                             id={`layout:${layout.key}`}
                             data={{ source: 'layout', layoutKey: layout.key, label: layout.label }}
                             title={`Goes in the ${BAND_LABELS[layout.band].toLowerCase()}`}
                             disabled={disabled}
-                            onActivate={() => appendSection(buildLayout(layout, factory), layout.band)}
+                            onActivate={() => appendSection(layout.build(), layout.band)}
                             sx={{ height: 'auto', flexDirection: 'row', justifyContent: 'flex-start', p: 1.25, gap: 1.25 }}
                         >
                             <ViewWeekOutlinedIcon sx={{ color: 'var(--crm-text-blue-700)', fontSize: 22 }} />
@@ -215,7 +226,7 @@ function SavedPanel({ disabled }: { disabled: boolean }) {
     if (saved.error) return <Typography sx={{ fontSize: '0.8rem', color: 'var(--crm-red-700)' }}>{errorMessage(saved.error, 'The library could not be loaded.')}</Typography>;
     const items = saved.data ?? [];
     if (items.length === 0) {
-        return <EmptyState icon={<BookmarksOutlinedIcon />} title="No saved items yet" description="Select a section or block on the page and click the bookmark icon to save it here. Saved items are shared by all quotation templates." />;
+        return <EmptyState icon={<BookmarksOutlinedIcon />} title="No saved items yet" description={`Select a section or block on the page and click the bookmark icon to save it here. Saved items are shared by all ${recordNoun(module)} templates.`} />;
     }
 
     const insert = (item: PdfSavedItem) => {
@@ -278,9 +289,8 @@ function SavedPanel({ disabled }: { disabled: boolean }) {
 }
 
 export function ContentsTab() {
-    const { registry, readOnly } = useBuilderEnv();
+    const { readOnly } = useBuilderEnv();
     const [tab, setTab] = useState<SubTab>('blocks');
-    const factory = useMemo<BlockFactoryInput>(() => ({ lineItemColumns: registry.lineItemColumns }), [registry]);
     const tabs: { key: SubTab; label: string; icon: React.ReactNode }[] = [
         { key: 'blocks', label: 'Blocks', icon: <WidgetsOutlinedIcon sx={{ fontSize: 17 }} /> },
         { key: 'sections', label: 'Sections', icon: <DashboardCustomizeOutlinedIcon sx={{ fontSize: 17 }} /> },
@@ -328,8 +338,8 @@ export function ContentsTab() {
                 })}
             </Box>
             <Box role="tabpanel" sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1.5, pb: 2 }}>
-                {tab === 'blocks' && <BlocksPanel factory={factory} disabled={readOnly} />}
-                {tab === 'sections' && <SectionsPanel factory={factory} disabled={readOnly} />}
+                {tab === 'blocks' && <BlocksPanel disabled={readOnly} />}
+                {tab === 'sections' && <SectionsPanel disabled={readOnly} />}
                 {tab === 'saved' && <SavedPanel disabled={readOnly} />}
             </Box>
         </Box>

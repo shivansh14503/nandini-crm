@@ -4,12 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DISPLAY_FORMATS } from '../../company-formats/core/displayFormats.js';
 import type { ContextBuildInput } from '../contexts/contextTypes.js';
+import { assembleContractContext, SAMPLE_CONTRACT, sampleContractSource } from '../contexts/contractContext.js';
 import { assembleQuotationContext, sampleCustomValues, type QuotationSource } from '../contexts/quotationContext.js';
 import { buildPdfRenderInput, getChosenFontFaceCss, getFontFaceCss } from '../document.js';
 import { DOCUMENT_VERSION, documentSchema, renderDocument, savedItemContentSchema, type PdfDocument, type RenderContext } from '../document/index.js';
 import { buildFieldRegistry, type CustomFieldMeta } from '../fieldRegistry.js';
 import { showRuleEvaluator } from '../showRules.js';
-import type { PdfContext } from '../pdf.types.js';
+import type { PdfContext, PdfFieldRegistry, PdfModule } from '../pdf.types.js';
 import { SAMPLE_QUOTATION, sampleQuotationSource } from '../sampleContext.js';
 import { STARTER_TEMPLATES, SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
 
@@ -39,7 +40,10 @@ const PRODUCT_FIELDS: CustomFieldMeta[] = [
 ];
 /** The day date tests of show / hide rules count from (the sample quotation is dated 2026-11-05, valid until 2026-12-05). */
 const RULES_TODAY = '2026-11-20';
-const REGISTRY = buildFieldRegistry('QUOTATION', { record: CUSTOM_FIELDS, product: PRODUCT_FIELDS });
+const REGISTRIES: Record<PdfModule, PdfFieldRegistry> = {
+    QUOTATION: buildFieldRegistry('QUOTATION', { record: CUSTOM_FIELDS, product: PRODUCT_FIELDS }),
+    CONTRACT: buildFieldRegistry('CONTRACT', { record: CUSTOM_FIELDS, product: [] }),
+};
 /** `meta.generatedAt` is the print time; fixed so the hash doesn't change by the minute. */
 const GENERATED_AT = '09 Dec 2026, 10:00 AM';
 /** Every image key gets a fixed data URI except this one (an image whose upload was deleted). */
@@ -47,7 +51,7 @@ const MISSING_ASSET = 'missing-asset';
 const COMPANY_LOGO_DATA_URI = 'data:image/png;base64,Q09NUEFOWS1MT0dP';
 
 const assetSrc = (key: string): string | null => (key === MISSING_ASSET ? null : `data:image/png;base64,${Buffer.from(key).toString('base64')}`);
-const fieldLabel = (fieldPath: string): string => REGISTRY.fields.find((f) => f.path === fieldPath)?.label ?? fieldPath;
+const fieldLabelOf = (registry: PdfFieldRegistry) => (fieldPath: string): string => registry.fields.find((f) => f.path === fieldPath)?.label ?? fieldPath;
 
 // ─── Records ────────────────────────────────────────────────────────────────────
 
@@ -67,25 +71,39 @@ export const GOLDEN_CONTEXTS: Record<string, QuotationSource> = {
     sparse: sampleQuotationSource(SAMPLE_SOURCE, 'sparse'),
 };
 
-function buildContext(source: QuotationSource, doc: PdfDocument): RenderContext {
-    const input: ContextBuildInput = {
-        registry: REGISTRY,
+/** The contracts every Contract template is rendered against (CRM-433); a contract has no foreign-currency sample. */
+const CONTRACT_CONTEXTS = {
+    sample: sampleContractSource(SAMPLE_CONTRACT, sampleCustomValues(CUSTOM_FIELDS), 'standard'),
+    multiPage: sampleContractSource(SAMPLE_CONTRACT, sampleCustomValues(CUSTOM_FIELDS), 'long'),
+    noBank: sampleContractSource(SAMPLE_CONTRACT, sampleCustomValues(CUSTOM_FIELDS), 'noBank'),
+    sparse: sampleContractSource(SAMPLE_CONTRACT, sampleCustomValues(CUSTOM_FIELDS), 'sparse'),
+};
+
+function buildInput(module: PdfModule, doc: PdfDocument): ContextBuildInput {
+    return {
+        registry: REGISTRIES[module],
         theme: doc.theme,
         logoDataUri: doc.theme.logoAssetKey ? (doc.theme.logoAssetKey === 'company:logo' ? COMPANY_LOGO_DATA_URI : (assetSrc(doc.theme.logoAssetKey) ?? '')) : '',
         customFields: CUSTOM_FIELDS,
-        productCustomFields: PRODUCT_FIELDS,
+        productCustomFields: module === 'QUOTATION' ? PRODUCT_FIELDS : [],
         generatedBy: 'golden',
         timeZone: 'Asia/Kolkata',
         formats: DEFAULT_DISPLAY_FORMATS,
     };
-    const ctx = assembleQuotationContext(source, input);
-    return { ...ctx, meta: { ...ctx.meta, generatedAt: GENERATED_AT } } as unknown as RenderContext;
+}
+
+/** A module's golden records, each a context builder for a template's document. */
+function goldenRecords(module: PdfModule): [record: string, build: (doc: PdfDocument) => RenderContext][] {
+    const fixed = (ctx: PdfContext): RenderContext => ({ ...ctx, meta: { ...ctx.meta, generatedAt: GENERATED_AT } }) as unknown as RenderContext;
+    if (module === 'CONTRACT') return Object.entries(CONTRACT_CONTEXTS).map(([record, source]) => [record, (doc) => fixed(assembleContractContext(source, buildInput(module, doc)))]);
+    return Object.entries(GOLDEN_CONTEXTS).map(([record, source]) => [record, (doc) => fixed(assembleQuotationContext(source, buildInput(module, doc)))]);
 }
 
 // ─── Templates ──────────────────────────────────────────────────────────────────
 
 export interface GoldenTemplate {
     name: string;
+    module: PdfModule;
     /** Parsed (upgraded) document, as the server prints it. */
     document: PdfDocument;
 }
@@ -121,14 +139,15 @@ export function loadGoldenTemplates(): GoldenTemplate[] {
         .filter((f) => f.endsWith('.json'))
         .sort();
     const stored = files.map((file): GoldenTemplate => {
-        const raw = JSON.parse(readFileSync(path.join(TEMPLATES_DIR, file), 'utf8')) as { name?: string; kind?: string; document?: unknown; content?: unknown };
+        const raw = JSON.parse(readFileSync(path.join(TEMPLATES_DIR, file), 'utf8')) as { name?: string; module?: PdfModule; kind?: string; document?: unknown; content?: unknown };
         const name = `file:${file.replace(/\.json$/, '')}`;
-        if (raw.kind === 'savedItem') return { name, document: savedItemShell(raw.content) };
-        return { name, document: documentSchema.parse(raw.document) };
+        const module = raw.module ?? 'QUOTATION';
+        if (raw.kind === 'savedItem') return { name, module, document: savedItemShell(raw.content) };
+        return { name, module, document: documentSchema.parse(raw.document) };
     });
     // The live factories (JSON round trip = what the seed stores), so a factory change that alters a print shows too.
-    const live = (prefix: string, templates: readonly { key: string; build: () => PdfDocument }[]) =>
-        templates.map((t): GoldenTemplate => ({ name: `${prefix}:${t.key}`, document: documentSchema.parse(withStableIds(JSON.parse(JSON.stringify(t.build())))) }));
+    const live = (prefix: string, templates: readonly { key: string; module: PdfModule; build: () => PdfDocument }[]) =>
+        templates.map((t): GoldenTemplate => ({ name: `${prefix}:${t.key}`, module: t.module, document: documentSchema.parse(withStableIds(JSON.parse(JSON.stringify(t.build())))) }));
     return [...stored, ...live('system', SYSTEM_TEMPLATES), ...live('starter', STARTER_TEMPLATES)];
 }
 
@@ -153,15 +172,16 @@ export function renderGoldenOutputs(): GoldenOutput[] {
     const fontCss = getFontFaceCss();
     const outputs: GoldenOutput[] = [];
     for (const template of loadGoldenTemplates()) {
-        for (const [record, source] of Object.entries(GOLDEN_CONTEXTS)) {
+        const registry = REGISTRIES[template.module];
+        for (const [record, contextOf] of goldenRecords(template.module)) {
             const pdfDoc = printed(template.document);
-            const pdfCtx = buildContext(source, pdfDoc);
-            const pdfInput = buildPdfRenderInput(pdfDoc, pdfCtx, goldenAssetSrc, 'Golden', showRuleEvaluator(pdfCtx as unknown as PdfContext, REGISTRY.fields, RULES_TODAY));
+            const pdfCtx = contextOf(pdfDoc);
+            const pdfInput = buildPdfRenderInput(pdfDoc, pdfCtx, goldenAssetSrc, 'Golden', showRuleEvaluator(pdfCtx as unknown as PdfContext, registry.fields, RULES_TODAY));
             const chosenCss = getChosenFontFaceCss(pdfDoc.theme);
             const bare = (html: string | undefined) => (html === undefined ? html : without(without(html, fontCss, '/* fonts */'), chosenCss, '/* chosen fonts */'));
             outputs.push({ key: `${template.name}/${record}/pdf`, output: { ...pdfInput, html: bare(pdfInput.html), headerHtml: bare(pdfInput.headerHtml), footerHtml: bare(pdfInput.footerHtml) } });
-            const editorCtx = buildContext(source, template.document);
-            outputs.push({ key: `${template.name}/${record}/editor`, output: renderDocument(template.document, editorCtx, { mode: 'editor', assetSrc, fieldLabel }) });
+            const editorCtx = contextOf(template.document);
+            outputs.push({ key: `${template.name}/${record}/editor`, output: renderDocument(template.document, editorCtx, { mode: 'editor', assetSrc, fieldLabel: fieldLabelOf(registry) }) });
         }
     }
     return outputs;

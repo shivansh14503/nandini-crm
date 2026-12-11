@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer } from 'react';
 import { produce } from 'immer';
-import { lockViolation, type PdfDocument, type RenderOptions, type SavedItemContent } from '@/lib/pdf-document';
+import { lockViolation, type BlockFactoryInput, type PdfDocument, type RenderOptions, type SavedItemContent } from '@/lib/pdf-document';
 import type { PdfFieldRegistry, PdfModule, PdfRenderContext } from '@/types/pdfTemplate.types';
 import { selectionExists, toggledSelection, type Selection } from './docOps';
 
@@ -184,6 +184,8 @@ export interface BuilderEnv {
     /** The template being edited (none while a new one is unsaved): "Update everywhere" leaves it to this builder. */
     templateId?: string;
     registry: PdfFieldRegistry;
+    /** What the module's new blocks are made from (its line-item columns and record fields). */
+    factory: BlockFactoryInput;
     /** Record / sample context with the document's company details applied. */
     context: PdfRenderContext;
     renderOptions: RenderOptions;

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../../middlewares/authMiddleware.js';
+import { registerRecordPdfRoute } from '../pdf/pdf.routes.js';
 import { registerCrudRoutes } from '../shared/crud.js';
 import { registerListQueryRoutes } from '../shared/listQuery/listEngine.js';
 import { contractController } from './contract.controller.js';
@@ -14,6 +15,8 @@ import { contractListQueries } from './contract.listQuery.js';
  *   POST   /export       query body + optional { ids } → every matching row (≤ 10,000) for the CSV (Export permission)
  *   POST   /ids          query body → ids of every matching row (≤ 10,000), for "Select all matching"
  *   GET    /:id
+ *   GET    /:id/pdf      ?templateId&disposition=inline|attachment → application/pdf (default / chosen Contract template;
+ *                         30 renders/min/user; Content-Disposition carries `<number>_<organization>.pdf`; CRM-433)
  *   POST   /
  *   PUT    /:id          (partial; PATCH is an alias)
  *   DELETE /:id          (soft delete)
@@ -23,6 +26,7 @@ const router = Router();
 router.use(authenticate);
 // Server-side list (performance point 1, CRM-152), before the CRUD routes so `/:id` doesn't capture them.
 registerListQueryRoutes(router, 'contracts', contractListQueries);
+registerRecordPdfRoute(router, 'CONTRACT');
 registerCrudRoutes(router, contractController, 'contracts');
 
 export default router;

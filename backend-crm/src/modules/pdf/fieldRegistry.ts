@@ -1,6 +1,6 @@
 import { prisma } from '../../config/prisma.js';
 import { isFieldTombstoned } from '../form-configs/formConfig.defaults.js';
-import { TABLE_ROW_NO_KEY } from './document/index.js';
+import { RECORD_BLOCKS, TABLE_ROW_NO_KEY, type RecordBlockType, type RecordFieldDefaults } from './document/index.js';
 import type { LineItemColumnDefinition, PdfFieldDefinition, PdfFieldGroup, PdfFieldRegistry, PdfFieldType, PdfListDefinition, PdfListFieldDefinition, PdfModule } from './pdf.types.js';
 
 /**
@@ -102,6 +102,37 @@ const QUOTATION_FIELDS: PdfFieldDefinition[] = [
     f('paymentTermsDescription', 'terms.paymentTermsDescription', 'Payment Terms Details', 'Terms', 'multiline'),
     f('termsAndCondition', 'terms.termsAndCondition', 'Terms & Conditions', 'Terms', 'text', false),
     f('termsAndConditionDescription', 'terms.termsAndConditionDescription', 'Terms & Conditions Details', 'Terms', 'multiline'),
+];
+
+/** A contract's fields (CRM-433), labelled as on the contract form; its organization and contact print as the Customer. */
+const CONTRACT_FIELDS: PdfFieldDefinition[] = [
+    ...COMPANY_FIELDS,
+    ...COMPANY_BANK_FIELDS,
+    f('contractNumber', 'contract.contractNumber', 'Contract Number', 'Contract'),
+    f('contractTitle', 'contract.contractTitle', 'Contract Title', 'Contract'),
+    f('contractStatus', 'contract.status', 'Status', 'Contract'),
+    f('contractValue', 'contract.contractValue', 'Contract Value', 'Contract', 'currency'),
+    f('contractType', 'contract.contractType', 'Contract Type', 'Contract'),
+    f('startDate', 'contract.startDate', 'Contract Start Date', 'Contract', 'date'),
+    f('endDate', 'contract.endDate', 'Contract End Date', 'Contract', 'date'),
+    f('contractPeriod', 'contract.contractPeriod', 'Contract Period', 'Contract'),
+    f('renewalReminderDate', 'contract.renewalReminderDate', 'Renewal Reminder Date', 'Contract', 'date', false),
+    f('opportunity', 'contract.opportunity', 'Opportunity', 'Contract', 'text', false),
+    f('tallySerialNo', 'contract.tallySerialNo', 'Tally Serial No', 'Contract', 'text', false),
+    f('billNumber', 'contract.billNumber', 'Bill Number', 'Contract', 'text', false),
+    f('billDate', 'contract.billDate', 'Bill Date', 'Contract', 'date', false),
+    f('billAmount', 'contract.billAmount', 'Bill Amount', 'Contract', 'currency', false),
+    f('description', 'contract.description', 'Description', 'Contract', 'multiline'),
+    f('organizationName', 'customer.organizationName', 'Organization', 'Customer'),
+    f('mailingName', 'customer.mailingName', 'Mailing Name', 'Customer', 'text', false),
+    f('gstNo', 'customer.gstNo', 'Customer GSTIN', 'Customer'),
+    f('contactName', 'customer.contactName', 'Contact Person', 'Customer'),
+    f('contactMobile', 'customer.contactMobile', 'Contact Mobile', 'Customer'),
+    f('contactEmail', 'customer.contactEmail', 'Contact Email', 'Customer'),
+    ...address('billing', 'Billing Address', true),
+    f('contractManagerName', 'contractManager.fullName', 'Contract Manager', 'Contract Manager'),
+    f('contractManagerPhone', 'contractManager.phone', 'Contract Manager Phone', 'Contract Manager'),
+    f('contractManagerEmail', 'contractManager.email', 'Contract Manager Email', 'Contract Manager'),
 ];
 
 /**
@@ -220,10 +251,31 @@ interface ModuleFieldConfig {
     productModule?: string;
     /** The lists a Table block can repeat over, given the module's line-item columns. */
     lists: (lineItemColumns: readonly LineItemColumnDefinition[]) => PdfListDefinition[];
+    recordBlocks: readonly RecordBlockType[];
+    /** Omitted = a quotation's (the block defaults in document/defaults.ts). */
+    recordFields?: RecordFieldDefaults;
+    ownerLabel: string;
 }
 
 const MODULE_FIELDS: Record<PdfModule, ModuleFieldConfig> = {
-    QUOTATION: { formModule: 'quotations', fields: QUOTATION_FIELDS, lineItemColumns: QUOTATION_LINE_ITEM_COLUMNS, productModule: 'products', lists: quotationLists },
+    QUOTATION: {
+        formModule: 'quotations',
+        fields: QUOTATION_FIELDS,
+        lineItemColumns: QUOTATION_LINE_ITEM_COLUMNS,
+        productModule: 'products',
+        lists: quotationLists,
+        recordBlocks: RECORD_BLOCKS,
+        ownerLabel: 'Sales person',
+    },
+    CONTRACT: {
+        formModule: 'contracts',
+        fields: CONTRACT_FIELDS,
+        lineItemColumns: [],
+        lists: () => [BANK_ACCOUNT_LIST, CUSTOM_FIELD_LIST],
+        recordBlocks: [],
+        recordFields: { number: { path: 'contract.contractNumber', label: 'Contract No.' }, date: { path: 'contract.startDate', label: 'Start Date' }, until: { path: 'contract.endDate', label: 'End Date' } },
+        ownerLabel: 'Contract manager',
+    },
 };
 
 const CUSTOM_TYPE_MAP: Record<string, PdfFieldType> = {
@@ -238,7 +290,15 @@ const CUSTOM_TYPE_MAP: Record<string, PdfFieldType> = {
 /** The static part of a module's registry (no database). */
 export function getStaticFieldRegistry(module: PdfModule): PdfFieldRegistry {
     const config = MODULE_FIELDS[module];
-    return { module, fields: [...config.fields], lineItemColumns: [...config.lineItemColumns], lists: config.lists(config.lineItemColumns) };
+    return {
+        module,
+        fields: [...config.fields],
+        lineItemColumns: [...config.lineItemColumns],
+        lists: config.lists(config.lineItemColumns),
+        recordBlocks: [...config.recordBlocks],
+        ...(config.recordFields ? { recordFields: config.recordFields } : {}),
+        ownerLabel: config.ownerLabel,
+    };
 }
 
 export interface CustomFieldMeta {

@@ -102,14 +102,14 @@ export interface QuotationSource {
     customValues: Record<string, unknown>;
 }
 
-function buildAddress(parts: Omit<PdfAddress, 'full'>): PdfAddress {
+export function buildAddress(parts: Omit<PdfAddress, 'full'>): PdfAddress {
     const cityLine = [parts.city, parts.state].filter(Boolean).join(', ');
     const cityWithPin = [cityLine, parts.postalCode].filter(Boolean).join(' - ');
     const full = [parts.street, cityWithPin, parts.country].filter((p) => p && p.trim()).join('\n');
     return { ...parts, full };
 }
 
-function formatCustomValue(value: unknown, fieldType: string, currency: string, formats: DisplayFormats): string {
+export function formatCustomValue(value: unknown, fieldType: string, currency: string, formats: DisplayFormats): string {
     if (value === null || value === undefined) return '';
     if (Array.isArray(value)) return value.map((v) => String(v)).join(', ');
     if (typeof value === 'boolean') return value ? 'Yes' : 'No';
