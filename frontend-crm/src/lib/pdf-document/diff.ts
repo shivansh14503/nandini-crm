@@ -39,6 +39,7 @@ const THEME_LABELS: [keyof Theme, string, string?][] = [
     ['textColor', 'Text colour'],
     ['fontSize', 'Font size', 'pt'],
     ['lineHeight', 'Line height'],
+    ['minLines', 'Fewest lines at a page edge'],
     ['logoAssetKey', 'Logo'],
     ['sealAssetKey', 'Seal'],
     ['companyName', 'Company name'],

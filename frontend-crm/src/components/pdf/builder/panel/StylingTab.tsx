@@ -200,6 +200,17 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
                         <NumberInput value={t.lineHeight} onChange={(v) => setTheme('lineHeight', v ?? 1.4)} min={1} max={2.5} step={0.05} disabled={disabled} ariaLabel="Line height" />
                     </Field>
                 </Box>
+                <Field label="Fewest lines at a page edge" hint="A paragraph split by a page break leaves at least this many lines on each page. Empty = 2">
+                    <NumberInput
+                        value={t.minLines}
+                        onChange={(v) => edit((d) => (v === undefined || v === 2 ? void delete d.theme.minLines : void (d.theme.minLines = v)), { coalesceKey: 'theme:minLines' })}
+                        min={1}
+                        max={5}
+                        optional
+                        disabled={disabled}
+                        ariaLabel="Fewest lines at a page edge"
+                    />
+                </Field>
                 <Field label="Body font">
                     <SelectInput value={t.fonts?.body ?? DEFAULT_PDF_FONT} onChange={(v) => setFont('body', v === DEFAULT_PDF_FONT ? undefined : v)} options={FONT_OPTIONS} disabled={disabled} ariaLabel="Body font" />
                 </Field>
