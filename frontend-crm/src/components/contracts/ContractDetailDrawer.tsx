@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
@@ -51,6 +52,7 @@ export function ContractDetailDrawer({ contract, open, onClose, onEdit, hideBack
             headerActions={{
                 onEdit: handleEdit,
                 onView: () => router.push(withListOrigin(ROUTES.CONTRACT_DETAIL(c.id))),
+                custom: <PdfActionsButton module="CONTRACT" recordId={c.id} variant="icon" />,
             }}
             formTabs={view.formTabs}
             tabContents={view.tabContents}

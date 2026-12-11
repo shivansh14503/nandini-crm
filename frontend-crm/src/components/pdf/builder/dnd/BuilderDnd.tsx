@@ -19,11 +19,11 @@ import {
     type PointerSensorOptions,
 } from '@dnd-kit/core';
 import { Box, Typography } from '@mui/material';
-import { BLOCK_LABELS, createBlock, createSection, type Band, type Block, type BlockFactoryInput, type BlockType, type LineItemsDrop, type Section } from '@/lib/pdf-document';
+import { BLOCK_LABELS, createBlock, createSection, type Band, type Block, type BlockType, type LineItemsDrop, type Section } from '@/lib/pdf-document';
 import type { PdfSavedItem } from '@/types/pdfTemplate.types';
 import { BLOCK_ICONS } from '../blockMeta';
 import { dropAt, lineItemsTable } from '../canvas/lineItemsDom';
-import { buildLayout, PREBUILT_LAYOUTS } from '../layouts';
+import { layoutsFor } from '../layouts';
 import { savedItemCopy } from '../savedItems';
 import { BAND_LABELS, bandProblem, blockedIn, findBlock, findColumn, findSection, insertBlock, insertSection, moveBlocks, moveColumn, moveSections, placeProblemOf, selectedItems, type ColumnLocation } from '../state/docOps';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
@@ -185,8 +185,8 @@ class TouchDragSensor extends TouchSensor {
 export function BuilderDnd({ children }: { children: React.ReactNode }) {
     const { doc, selection, also, edit } = useBuilder();
     const dropOnTable = useLineItemsDrop();
-    const { registry, notify, readOnly } = useBuilderEnv();
-    const factory: BlockFactoryInput = useMemo(() => ({ lineItemColumns: registry.lineItemColumns }), [registry]);
+    const { module, registry, factory, notify, readOnly } = useBuilderEnv();
+    const layouts = useMemo(() => layoutsFor(module, registry, factory), [module, registry, factory]);
     const [active, setActive] = useState<DragSource | null>(null);
     const [target, setTarget] = useState<DropTarget | null>(null);
 
@@ -364,8 +364,7 @@ export function BuilderDnd({ children }: { children: React.ReactNode }) {
         let section: Section | null = null;
         if (source.source === 'palette-section') section = createSection(source.widths);
         else if (source.source === 'layout') {
-            const layout = PREBUILT_LAYOUTS.find((l) => l.key === source.layoutKey);
-            section = layout ? buildLayout(layout, factory) : null;
+            section = layouts.find((l) => l.key === source.layoutKey)?.build() ?? null;
         } else if (source.source === 'saved') {
             const saved = savedItemCopy(source.item);
             section = saved.kind === 'section' ? saved.section : null;

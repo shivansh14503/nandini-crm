@@ -1569,7 +1569,11 @@ Phase 7, lifecycle:
       invoice style, proforma, export in USD, service, AMC) beside the built-in templates (CRM-432, 2026-12-11;
       system design §6).
 
-Still to do in Phase 7: PDFs for more modules, starting with Contracts; bookmarks, title and author in the PDF.
+- [x] **PDFs for Contracts**: Print / PDF on the contract page and drawer, a built-in Contract template, contract and
+      contract manager fields in the builder; line items, totals and terms blocks are quotation-only (CRM-433,
+      2026-12-11; system design §6).
+
+Still to do in Phase 7: bookmarks, title and author in the PDF.
 
 ### Phase 22 — Opportunity follow-ups from the sales team (CRM-376 to CRM-380, started 2026-12-09)
 

@@ -27,9 +27,11 @@ export function registryRefsOf(registry: {
     fields: readonly { path: string; type: string }[];
     lineItemColumns: readonly { key: string }[];
     lists: readonly { key: string; fields: readonly { key: string; type: string }[] }[];
+    recordBlocks?: readonly string[];
 }): RegistryRefs {
     return {
         fieldTypes: new Map(registry.fields.map((f) => [f.path, f.type])),
+        ...(registry.recordBlocks ? { recordBlocks: new Set(registry.recordBlocks) } : {}),
         lineItemColumnKeys: new Set(registry.lineItemColumns.map((c) => c.key)),
         lists: new Map(registry.lists.map((list) => [list.key, new Map<string, string>(list.fields.map((f) => [f.key, f.type]))])),
     };

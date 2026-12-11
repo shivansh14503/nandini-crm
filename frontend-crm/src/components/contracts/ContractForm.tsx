@@ -13,6 +13,7 @@ import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { type FormTabDefinition } from '../common/Drawer';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { setSaveFlash } from '@/utils/saveFlash';
 import { opportunityLabel } from '@/utils/opportunityLabel';
 import { contractFormSchema } from '@/validations';
@@ -358,6 +359,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                     saveLabel={mode === 'view' ? 'Edit Contract' : mode === 'edit' ? 'Update Contract' : 'Save Contract'}
                     stepwise={stepwise}
                     cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
+                    headerExtra={mode === 'view' && contractId ? <PdfActionsButton module="CONTRACT" recordId={contractId} /> : undefined}
                     recordView={{
                         title: contractTitle || shownContractNumber || '',
                         code: shownContractNumber || undefined,

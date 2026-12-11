@@ -16,7 +16,7 @@ import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { BLOCK_LABELS, blockName, blocksIn, DEFAULT_PDF_FONT, newPaletteId, PAGE_SIZES, PALETTE_LIMIT, PDF_FONT_KEYS, PDF_FONTS, SECTION_PAGES, SECTION_PAGES_LABELS, sectionName, TEXT_STYLE_KEYS, TEXT_STYLE_LABELS, textStyleCss, textStyleOf, withPaletteColors, type PdfFontKey, type SectionPages, type Style, type TextStyle, type TextStyleKey } from '@/lib/pdf-document';
 import { LabeledSwitch, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
-import { BLOCK_ICONS } from '../blockMeta';
+import { BLOCK_ICONS, ISSUER_TEXT } from '../blockMeta';
 import { cssToStyle } from '../canvas/cssToStyle';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { BAND_LABELS, columnParent, findBlock, findColumn, findSection, removeColumn, type ColumnLocation, type Selection } from '../state/docOps';
@@ -57,7 +57,7 @@ const STYLE_FONT_OPTIONS: { value: PdfFontKey | typeof STYLE_FONT_DEFAULT; label
 
 function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean; isCurrentDefault: boolean }) {
     const { doc, edit } = useBuilder();
-    const { readOnly, notify } = useBuilderEnv();
+    const { module, readOnly, notify } = useBuilderEnv();
     const disabled = readOnly;
     const m = doc.page.margins;
     const t = doc.theme;
@@ -345,7 +345,7 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
                 </Field>
                 <SwitchRow
                     label="Use the issuing company's branding"
-                    hint="A quotation prints with the logo, seal and brand colour of the company it is issued from (Admin › Company Details), where that company has them. Off = this template's own for every company."
+                    hint={`Prints with the logo, seal and brand colour of ${ISSUER_TEXT[module]} (Admin › Company Details), where that company has them. Off = this template's own for every company.`}
                     checked={!t.ownBranding}
                     onChange={(on) => edit((d) => void (on ? delete d.theme.ownBranding : (d.theme.ownBranding = true)))}
                     disabled={disabled}

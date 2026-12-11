@@ -1,7 +1,6 @@
 import { QUOTATION_LINE_ITEM_COLUMNS } from '../fieldRegistry.js';
 import type { Block, BlockOf, PdfDocument, ShowRule, Style, TablePart, TableRow } from '../document/index.js';
 import {
-    createColumn,
     DEFAULT_THEME,
     DOCUMENT_VERSION,
     lineItemColumnFrom,
@@ -12,7 +11,7 @@ import {
     newTableText,
     withDescriptionUnderName,
 } from '../document/index.js';
-import { address, box, caption, details, field, logo, make, section, standardFooter, text, title, type SystemTemplate } from './types.js';
+import { address, box, caption, details, field, group, logo, make, section, standardFooter, text, title, type SystemTemplate } from './types.js';
 
 /**
  * Starter gallery (CRM-432): ready-made designs an admin can start a new template from. Unlike the system templates
@@ -70,11 +69,6 @@ function bankDetails(visible: BlockOf<'bankDetails'>['props']['rows'][number]['k
 
 function signature(captionText: string, props: Partial<BlockOf<'signature'>['props']> = {}, style: Style = {}): BlockOf<'signature'> {
     return make('signature', (b) => ({ ...b, style: { ...b.style, ...style }, props: { ...b.props, caption: captionText, ...props } }));
-}
-
-/** A one-column Columns block: a box around a group of blocks. */
-function group(blocks: Block[], columnStyle: Style, rule?: ShowRule): BlockOf<'columns'> {
-    return make('columns', (b) => ({ ...b, ...(rule ? { showWhen: rule } : {}), props: { columns: [createColumn(100, blocks, columnStyle)] } }));
 }
 
 const cellText = (value: string, bold = false): TablePart => ({ ...newTableText(value), bold });

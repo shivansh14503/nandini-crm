@@ -73,9 +73,38 @@ export interface LineItemColumnInfo {
     inNewTables?: boolean;
 }
 
+/** A field a new block starts with: its path and label. */
+export interface FieldRef {
+    path: string;
+    label: string;
+}
+
+/**
+ * The record fields new Field, Details list and QR / barcode blocks start with (CRM-433): its number, its date and the
+ * date it runs until. Omitted = a quotation's.
+ */
+export interface RecordFieldDefaults {
+    number: FieldRef;
+    date: FieldRef;
+    until: FieldRef;
+}
+
+const QUOTATION_RECORD_FIELDS: RecordFieldDefaults = {
+    number: { path: 'quotation.code', label: 'Quote No.' },
+    date: { path: 'quotation.date', label: 'Date' },
+    until: { path: 'quotation.validUntil', label: 'Valid Till' },
+};
+
 export interface BlockFactoryInput {
     lineItemColumns: LineItemColumnInfo[];
+    recordFields?: RecordFieldDefaults;
 }
+
+/** What new blocks of a module are made from: its registry's line-item columns and record fields. */
+export const blockFactoryInputOf = (registry: { lineItemColumns: LineItemColumnInfo[]; recordFields?: RecordFieldDefaults }): BlockFactoryInput => ({
+    lineItemColumns: registry.lineItemColumns,
+    ...(registry.recordFields ? { recordFields: registry.recordFields } : {}),
+});
 
 export const BLOCK_LABELS: Record<BlockType, string> = {
     title: 'Title',
@@ -233,6 +262,7 @@ export const DEFAULT_TOTAL_ROWS: BlockOf<'totals'>['props']['rows'] = SUMMARY_TO
 export function createBlock<T extends BlockType>(type: T, input: BlockFactoryInput): BlockOf<T>;
 export function createBlock(type: BlockType, input: BlockFactoryInput): Block {
     const id = newId('b');
+    const record = input.recordFields ?? QUOTATION_RECORD_FIELDS;
     switch (type) {
         case 'title':
             return { id, type, style: style({ margin: { top: 0, right: 0, bottom: 2, left: 0 } }), props: { level: 1, content: rich(['Title']) } };
@@ -247,18 +277,15 @@ export function createBlock(type: BlockType, input: BlockFactoryInput): Block {
         case 'pageBreak':
             return { id, type, style: style(), props: {} };
         case 'field':
-            return { id, type, style: style(), hideIfEmpty: true, props: { path: 'quotation.code', label: 'Quotation No.', showLabel: true, layout: 'inline', labelBold: false } };
+            // A quotation's number keeps its long label ("Quotation No."), as before CRM-433.
+            return { id, type, style: style(), hideIfEmpty: true, props: { path: record.number.path, label: input.recordFields ? record.number.label : 'Quotation No.', showLabel: true, layout: 'inline', labelBold: false } };
         case 'detailsList':
             return {
                 id,
                 type,
                 style: style(),
                 props: {
-                    rows: [
-                        { id: newId('r'), path: 'quotation.code', label: 'Quote No.', hideIfEmpty: true },
-                        { id: newId('r'), path: 'quotation.date', label: 'Date', hideIfEmpty: true },
-                        { id: newId('r'), path: 'quotation.validUntil', label: 'Valid Till', hideIfEmpty: true },
-                    ],
+                    rows: [record.number, record.date, record.until].map(({ path, label }) => ({ id: newId('r'), path, label, hideIfEmpty: true })),
                     labelWidthPct: 40,
                     valueBold: true,
                     bordered: false,
@@ -317,7 +344,7 @@ export function createBlock(type: BlockType, input: BlockFactoryInput): Block {
         case 'signature':
             return { id, type, style: style(), props: { heightMm: 18, caption: 'Authorised Signatory', lineAbove: true, align: 'right' } };
         case 'code':
-            return { id, type, style: style(), hideIfEmpty: true, props: { kind: 'qr', value: '{quotation.code}', sizeMm: 24, heightMm: 12, color: '#000000', showText: false, align: 'left' } };
+            return { id, type, style: style(), hideIfEmpty: true, props: { kind: 'qr', value: `{${record.number.path}}`, sizeMm: 24, heightMm: 12, color: '#000000', showText: false, align: 'left' } };
         case 'table':
             return { id, type, style: style({ margin: { top: 2, right: 0, bottom: 2, left: 0 } }), props: newTableProps() };
         case 'columns':
@@ -359,7 +386,8 @@ export function blankDocument(input: BlockFactoryInput): PdfDocument {
         page: { size: 'A4', orientation: 'portrait', margins: { ...DEFAULT_MARGINS }, headerOn: 'everyPage' },
         theme: { ...DEFAULT_THEME },
         header: [],
-        body: [createSection([100], [[createBlock('title', input)]]), createSection([100], [[createBlock('lineItems', input)]])],
+        // A module without line items (contracts) starts with the title only.
+        body: [createSection([100], [[createBlock('title', input)]]), ...(input.lineItemColumns.length > 0 ? [createSection([100], [[createBlock('lineItems', input)]])] : [])],
         footer: [createSection([100], [[createBlock('pageNumber', input)]])],
     };
 }

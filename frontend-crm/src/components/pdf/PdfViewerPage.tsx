@@ -20,6 +20,8 @@ export interface PdfViewerPageProps {
     loading: boolean;
     error: string | null;
     onRetry: () => void;
+    /** e.g. "Back to quotation": the back button's tooltip and accessible name. */
+    backLabel: string;
     onBack: () => void;
     onClose: () => void;
 }
@@ -40,7 +42,7 @@ const primaryButtonSx = {
  * Download and print are left to the browser's built-in PDF viewer toolbar.
  */
 export function PdfViewerPage(props: PdfViewerPageProps) {
-    const { title, subtitle, templates, templateId, onTemplateChange, pdfUrl, loading, error, onRetry, onBack, onClose } = props;
+    const { title, subtitle, templates, templateId, onTemplateChange, pdfUrl, loading, error, onRetry, backLabel, onBack, onClose } = props;
 
     return (
         <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--crm-slate-200)' }}>
@@ -61,8 +63,8 @@ export function PdfViewerPage(props: PdfViewerPageProps) {
                     boxShadow: '0 1px 3px rgba(15,23,42,0.06)',
                 }}
             >
-                <Tooltip title="Back to quotation">
-                    <IconButton size="small" aria-label="Back to quotation" onClick={onBack} sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '8px' }}>
+                <Tooltip title={backLabel}>
+                    <IconButton size="small" aria-label={backLabel} onClick={onBack} sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '8px' }}>
                         <ArrowBackRoundedIcon sx={{ fontSize: 18 }} />
                     </IconButton>
                 </Tooltip>

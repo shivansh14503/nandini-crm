@@ -36,6 +36,7 @@ export const MODULE_TABLES: Record<CrmModuleKey, { table: string; lock: LockedEn
  */
 const PDF_REFERENCES: Partial<Record<CrmModuleKey, { pdfModules: string[]; prefix: string }>> = {
     quotations: { pdfModules: ['QUOTATION'], prefix: 'custom.' },
+    contracts: { pdfModules: ['CONTRACT'], prefix: 'custom.' },
     products: { pdfModules: ['QUOTATION'], prefix: 'productCustom.' },
 };
 

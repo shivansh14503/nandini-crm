@@ -73,8 +73,9 @@ const docWith = (blocks: Block[], band: 'header' | 'body' | 'footer' = 'body'): 
     return doc;
 };
 
+// The quotation ones; the Contract template is checked against contract data in contexts/contractContext.test.ts.
 describe('system templates', () => {
-    for (const template of SYSTEM_TEMPLATES) {
+    for (const template of SYSTEM_TEMPLATES.filter((t) => t.module === 'QUOTATION')) {
         it(`${template.name}: is a valid document that references only known fields`, () => {
             const doc = documentSchema.parse(template.build());
             assert.deepEqual(validateDocumentRefs(doc, refs), []);

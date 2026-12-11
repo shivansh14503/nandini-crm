@@ -49,15 +49,15 @@ import {
     usePublishPdfTemplate,
     useUpdatePdfTemplate,
 } from '@/hooks/queries/usePdfTemplates';
-import { blankDocument, type PdfDocument, type RenderOptions, type SavedItemContent } from '@/lib/pdf-document';
+import { blankDocument, blockFactoryInputOf, type PdfDocument, type RenderOptions, type SavedItemContent } from '@/lib/pdf-document';
 import { ApiClientError } from '@/services/apiClient';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
-import { PDF_SAMPLES, type PdfFieldRegistry, type PdfModule, type PdfRenderContext, type PdfSampleKey, type PdfTemplate } from '@/types/pdfTemplate.types';
+import { PDF_MODULE_LABELS, pdfSamplesFor, type PdfFieldRegistry, type PdfModule, type PdfRenderContext, type PdfSampleKey, type PdfTemplate } from '@/types/pdfTemplate.types';
 import { errorMessage, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { StatusChip } from '../admin/PdfTemplateChips';
 import { PdfTemplateHistoryDrawer } from '../admin/PdfTemplateHistoryDrawer';
 import { Canvas } from './canvas/Canvas';
-import { QuotationPicker, type PickedRecord } from './common/QuotationPicker';
+import { RecordPicker, type PickedRecord } from './common/RecordPicker';
 import { BuilderDnd } from './dnd/BuilderDnd';
 import { LibraryDialog, type LibraryRequest } from './LibraryDialog';
 import { LeftPanel } from './panel/LeftPanel';
@@ -175,7 +175,7 @@ export function PdfTemplateBuilder({
     const template = templateQuery.data;
     const source = sourceQuery.data;
     // An unpublished draft is what the admin was working on; PDFs keep printing the published document meanwhile.
-    const initialDoc: PdfDocument = template?.draft ?? template?.document ?? source?.document ?? starter?.document ?? blankDocument({ lineItemColumns: registry.lineItemColumns });
+    const initialDoc: PdfDocument = template?.draft ?? template?.document ?? source?.document ?? starter?.document ?? blankDocument(blockFactoryInputOf(registry));
     const initialMeta: TemplateMeta = template
         ? { name: template.name, description: template.description, isActive: template.isActive, isDefault: template.isDefault }
         : { name: source ? `${source.name} (Custom)` : (starter?.name ?? ''), description: source?.description ?? starter?.description ?? '', isActive: true, isDefault: false };
@@ -241,7 +241,7 @@ function BuilderShell(props: ShellProps) {
     const labels = useMemo(() => new Map(registry.fields.map((f) => [f.path, f.label])), [registry]);
     const renderOptions = useMemo<RenderOptions>(() => ({ mode: 'editor', assetSrc: (key) => pdfTemplateService.assetUrl(key), fieldLabel: (path) => labels.get(path) ?? path }), [labels]);
     const env = useMemo<Omit<BuilderEnv, 'context'>>(
-        () => ({ module, templateId: template?.id, registry, renderOptions, readOnly: Boolean(template?.isSystem), notify, saveToLibrary }),
+        () => ({ module, templateId: template?.id, registry, factory: blockFactoryInputOf(registry), renderOptions, readOnly: Boolean(template?.isSystem), notify, saveToLibrary }),
         [module, template?.id, registry, renderOptions, template?.isSystem, notify, saveToLibrary],
     );
 
@@ -264,6 +264,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
     const { doc, select, undo, redo, canUndo, canRedo, reset } = useBuilder();
     const { readOnly } = useBuilderEnv();
     const isNew = !template;
+    const samples = useMemo(() => pdfSamplesFor(module), [module]);
 
     useDisplayFormats(); // the draft's saved time follows the company format
     const [meta, setMeta] = useState<TemplateMeta>(initialMeta);
@@ -498,16 +499,16 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                     </ToggleButton>
                 </ToggleButtonGroup>
                 {!record && (
-                    <Tooltip title="Which sample quotation the page and the PDF are drawn with: the standard one, or an edge case the template must cope with" arrow placement="top">
+                    <Tooltip title={`Which sample ${PDF_MODULE_LABELS[module].toLowerCase()} the page and the PDF are drawn with: the standard one, or an edge case the template must cope with`} arrow placement="top">
                         <Select
                             size="small"
                             value={sample}
                             onChange={(e) => onSampleChange(e.target.value as PdfSampleKey)}
                             inputProps={{ 'aria-label': 'Sample record' }}
-                            renderValue={(value) => PDF_SAMPLES.find((s) => s.key === value)?.label.replace(/ \(.*$/, '')}
+                            renderValue={(value) => samples.find((s) => s.key === value)?.label.replace(/ \(.*$/, '')}
                             sx={{ width: 150, height: 34, fontSize: '0.76rem', borderRadius: '8px', backgroundColor: 'var(--mui-palette-background-paper)' }}
                         >
-                            {PDF_SAMPLES.map((s) => (
+                            {samples.map((s) => (
                                 <MenuItem key={s.key} value={s.key} sx={{ fontSize: '0.82rem' }}>
                                     {s.label}
                                 </MenuItem>
@@ -516,7 +517,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                     </Tooltip>
                 )}
                 <Box sx={{ width: 230 }}>
-                    <QuotationPicker value={record} onChange={onRecordChange} />
+                    <RecordPicker module={module} value={record} onChange={onRecordChange} />
                 </Box>
                 {contextLoading && <CircularProgress size={16} aria-label="Loading record" />}
                 <Box sx={{ flex: '1 1 0', display: { xs: 'none', lg: 'block' } }} />
@@ -621,7 +622,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
             >
                 <LeftPanel meta={meta} onMetaChange={(patch) => setMeta((m) => ({ ...m, ...patch }))} isNew={isNew} isCurrentDefault={Boolean(template?.isDefault)} />
                 <Canvas zoom={zoom} />
-                {pdfOpen && <PdfPane module={module} recordId={record?.id} sample={sample} recordLabel={record ? record.label : (PDF_SAMPLES.find((s) => s.key === sample)?.label ?? 'Sample data')} onClose={() => setPdfOpen(false)} />}
+                {pdfOpen && <PdfPane module={module} recordId={record?.id} sample={sample} recordLabel={record ? record.label : (samples.find((s) => s.key === sample)?.label ?? 'Sample data')} onClose={() => setPdfOpen(false)} />}
             </Box>
 
             {/* Publish */}

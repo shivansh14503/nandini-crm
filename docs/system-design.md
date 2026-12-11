@@ -2775,7 +2775,7 @@ flowchart LR
 - **Company bank accounts (CRM-350):** each company keeps any number of bank accounts (`CompanyBankAccount`), one the
   default. The context carries the issuing company's active accounts as `company.bankAccounts[]` and the default as
   `company.bank.*` (the Company Bank group of Insert field: Account Name, Bank Name, Account No, IFSC Code, Type Of
-  Account, Bank Address, UPI ID, SWIFT Code). The **Bank details** block (Quotation group of the block palette) prints
+  Account, Bank Address, UPI ID, SWIFT Code). The **Bank details** block (the module's group of the block palette, e.g. Quotation) prints
   the default account or all active accounts one under another, with its own row list (show / rename / drag to
   reorder; rows with no value are left out) and drops out of the PDF when the company has no account. The template
   preview's sample data has two accounts.
@@ -3200,8 +3200,28 @@ flowchart LR
   commits; `-- --update` accepts an intended change (commit `expected.json` with it). `npm run pdf:export-templates`
   (read only, production `.env`) writes the admins' own templates and saved items as corpus files, with company details
   and typed words blanked out unless `--keep-text`; copy them into `templates/` and `--update` on a known-good commit.
-- Module support is pluggable through `moduleAdapters.ts` (only `QUOTATION` today). The renderer sits behind the
+- Module support is pluggable through `moduleAdapters.ts` (`QUOTATION`, `CONTRACT`). The renderer sits behind the
   `PdfRenderer` interface, so Puppeteer could be swapped for e.g. Gotenberg.
+- **Contract PDFs (CRM-433):** `GET /api/contracts/:id/pdf` (`registerRecordPdfRoute(router, 'CONTRACT')`), Print / PDF
+  on the contract page header and drawer, viewer page `/contracts/:id/print`. `contexts/contractContext.ts` builds the
+  context: `contract.*` (number, title, status, value, type, start / end date, period, renewal reminder, opportunity,
+  Tally serial, bill number / date / amount, description), the customer (`customer.*`, same keys as quotations, with
+  the organization's GSTIN and billing address), `contractManager.*` (also exposed as `salesPerson`, so a Signature
+  block set to the owner prints the manager's own signature), custom fields (`custom.<fieldKey>`, renamed with the
+  form field like quotations') and empty line items / totals / terms. Company details, branding and bank accounts are
+  the main company's (`companyService.principalIssuer()`, kind principal), else the template's. The registry says
+  which record blocks a module has (`recordBlocks`: Line items, Totals, Amount in words and Terms are quotation-only;
+  `validateBlockRefs` refuses them elsewhere), which fields new Field / Details list / code blocks start with
+  (`recordFields`) and what its owner is called (`ownerLabel`); the builder's palette, pre-built layouts
+  (`layoutsFor(module, registry, factory)`), record picker, sample list (`pdfSamplesFor`: no foreign-currency sample)
+  and settings wording follow them. The built-in **Contract** template (`systemTemplates/contract.ts`) is the module's
+  default candidate; golden renders `system:contract-standard/*` use four contract samples.
+- **Adding a module:** add it to `PDF_MODULES` (backend `pdf.types.ts` and frontend types), give it fields in
+  `fieldRegistry.ts` (`MODULE_FIELDS`: groups, lists, `recordBlocks`, `recordFields`, `ownerLabel`), a context adapter
+  (`loadRecordMeta` with the record access check, `loadSource`, `buildContext`, samples) registered in
+  `moduleAdapters.ts`, `registerRecordPdfRoute` on its router, its `PDF_REFERENCES` entry in `fieldKeyRename.ts`, at
+  least one system template, its golden contexts, a print page and `PRINT_ROUTES` entry, the record picker source and
+  the layout words in `layouts.ts`.
 - The README's PDF section still mentions Handlebars (`templateEngine.ts`, `sanitize.ts`); those files no longer exist —
   the block document model replaced them (migration `20261112000000_pdf_block_documents`).
 

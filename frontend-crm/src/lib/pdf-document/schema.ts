@@ -858,9 +858,16 @@ export interface DocumentIssue {
 }
 
 /** What `validateDocumentRefs` needs from the field registry. */
+/** Blocks that print one module's own record data (a quotation's items, totals and terms); others refuse them (CRM-433). */
+export const RECORD_BLOCKS = ['lineItems', 'totals', 'amountInWords', 'terms'] as const;
+export type RecordBlockType = (typeof RECORD_BLOCKS)[number];
+export const isRecordBlock = (type: BlockType): type is RecordBlockType => (RECORD_BLOCKS as readonly string[]).includes(type);
+
 export interface RegistryRefs {
     /** Field path → field type. */
     fieldTypes: Map<string, string>;
+    /** The RECORD_BLOCKS the module offers; omitted = all of them. */
+    recordBlocks?: ReadonlySet<string>;
     lineItemColumnKeys: Set<string>;
     /** List key (context path) → its item fields' types, for Table blocks (CRM-371). */
     lists: Map<string, Map<string, string>>;
@@ -917,6 +924,7 @@ export function validateBlockRefs(block: Block, band: Band | null, refs: Registr
     };
     const allowed = BLOCK_BANDS[block.type];
     if (band && allowed && !allowed.includes(band)) issues.push({ path: at, message: `A ${block.type} block can only be placed in the ${allowed.join(' or ')}.` });
+    if (refs.recordBlocks && isRecordBlock(block.type) && !refs.recordBlocks.has(block.type)) issues.push({ path: at, message: "This block shows line items, totals or terms, which this module's records don't have." });
     switch (block.type) {
         case 'title':
         case 'text':
