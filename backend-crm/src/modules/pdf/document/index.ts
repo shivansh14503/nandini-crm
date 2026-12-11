@@ -18,3 +18,4 @@ export * from './formattedText.js';
 export * from './codes.js';
 export * from './locks.js';
 export * from './synced.js';
+export * from './pdfInfo.js';

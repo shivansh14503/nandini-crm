@@ -121,6 +121,7 @@ export function preflight(doc: PdfDocument, refs: RegistryRefs, extra: readonly 
             if (hasLostColour(section.style, colours) || section.columns.some((c) => hasLostColour(c.style, colours))) warn(LOST, part);
             walkBlocks(section.columns, [band, si], (block) => {
                 for (const message of blockWarnings(block)) warn(message, blockPart(block));
+                if (band !== 'body' && block.type === 'title' && block.props.bookmark) warn('Only titles in the body become PDF bookmarks: this one is left out of them.', blockPart(block));
                 // The blocks inside a Columns block are walked on their own: only its look and its columns' are its own.
                 if (hasLostColour(block.type === 'columns' ? [block.style, block.props.columns.map((c) => c.style)] : block, colours)) warn(LOST, blockPart(block));
                 if (block.type === 'lineItems' || (block.type === 'table' && block.props.body.some((row) => row.repeat?.list === 'lineItems'))) printsLines = true;

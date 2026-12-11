@@ -3216,6 +3216,18 @@ flowchart LR
   (`layoutsFor(module, registry, factory)`), record picker, sample list (`pdfSamplesFor`: no foreign-currency sample)
   and settings wording follow them. The built-in **Contract** template (`systemTemplates/contract.ts`) is the module's
   default candidate; golden renders `system:contract-standard/*` use four contract samples.
+- **PDF properties and bookmarks (CRM-434):** every PDF goes through `finishPdf` (`pdf/finishPdf.ts`, one pdf-lib pass
+  after Chromium, also drawing the letterhead): Title (shown in the viewer's title bar), Author and Subject from
+  `pdfInfoOf(document, module, context)` (`document/pdfInfo.ts`): the template's `theme.pdfInfo` texts with `{path}`
+  fields, else the module default (`DEFAULT_PDF_INFO`: "Quotation {quotation.code} · {customer.organizationName}" /
+  "Contract {contract.contractNumber} · …", author `{company.companyName}`); separators an empty field leaves are
+  dropped and an empty result leaves the property out; Creator and Producer are "Nandini CRM". Unknown fields are
+  refused on save. A Title block with `bookmark: true` prints as `role="heading" aria-level=<size>` (same look), and
+  `buildPdfRenderInput` then asks Chromium for its outline (`outline: true`, tagged PDF), so the PDF gets nested
+  bookmarks; titles in the header / footer can't be (Check warns). Pages swapped in for first / last page footers
+  keep their bookmarks (`pointOutlineAt` in `renderer/pageFooters.ts`). Builder: Document settings › PDF properties
+  (with the preview record's result) and the Title block's "PDF bookmark" switch. Both are opt-in, so existing
+  templates print byte-identical HTML.
 - **Adding a module:** add it to `PDF_MODULES` (backend `pdf.types.ts` and frontend types), give it fields in
   `fieldRegistry.ts` (`MODULE_FIELDS`: groups, lists, `recordBlocks`, `recordFields`, `ownerLabel`), a context adapter
   (`loadRecordMeta` with the record access check, `loadSource`, `buildContext`, samples) registered in

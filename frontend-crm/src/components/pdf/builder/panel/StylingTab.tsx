@@ -27,6 +27,7 @@ import { ColumnsLayoutFields } from './ColumnsLayoutFields';
 import { ColorInput, Field, NumberInput, PanelSection, Segmented, SelectInput, StyleEditor, SwitchRow, TextInput } from './controls';
 import { ImageUploadField } from './ImageUploadField';
 import { PageBackgroundSettings } from './PageBackgroundSettings';
+import { PdfPropertiesSettings } from './PdfPropertiesSettings';
 import { RenameInput } from './RenameInput';
 import { SyncedNotice } from './SyncedNotice';
 
@@ -190,6 +191,7 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
                 </Box>
             </PanelSection>
             <PageBackgroundSettings />
+            <PdfPropertiesSettings />
             <PanelSection title="Theme">
                 <Field label="Accent colour" hint="Used wherever a colour is set to “Accent”">
                     <ColorInput value={t.accentColor} onChange={(v) => v && v !== 'accent' && setTheme('accentColor', v)} accent={t.accentColor} allowAccent={false} allowNone={false} disabled={disabled} ariaLabel="Accent colour" />

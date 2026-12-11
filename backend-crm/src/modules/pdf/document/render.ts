@@ -763,7 +763,8 @@ export function renderBlockContent(block: Block, ctx: RenderContext, theme: Them
     switch (block.type) {
         case 'title': {
             return {
-                html: `<div style="${titleCss(block, theme)}">${renderRichText(block.props.content, ctx, theme, opts)}</div>`,
+                // A bookmarked title is a heading to Chromium's outline (role + level); its look doesn't change.
+                html: `<div${block.props.bookmark ? ` role="heading" aria-level="${block.props.level}"` : ''} style="${titleCss(block, theme)}">${renderRichText(block.props.content, ctx, theme, opts)}</div>`,
                 empty: !richTextHasContent(block.props.content, ctx),
             };
         }

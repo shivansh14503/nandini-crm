@@ -14,6 +14,8 @@ export interface PdfRenderInput {
     pageSize: PageSize;
     orientation: Orientation;
     margins: PdfMargins;
+    /** Print Chromium's document outline: bookmarked Title blocks are headings (CRM-434). */
+    outline?: boolean;
     /** Logged with timings. Document contents are never logged. */
     meta?: RenderMeta;
 }

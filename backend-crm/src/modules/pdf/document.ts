@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { logger } from '../../config/logger.js';
-import { chosenFonts, DEFAULT_PDF_FONT, embeddedFamily, PDF_FONTS, renderDocument, type PdfDocument, type PdfFontKey, type RenderContext, type ShowRule, type Theme } from './document/index.js';
+import { chosenFonts, DEFAULT_PDF_FONT, embeddedFamily, PDF_FONTS, renderDocument, type PdfDocument, type PdfFontKey, type RenderContext, type ShowRule, type Theme, walkBlocks } from './document/index.js';
 import type { Orientation, PageSize } from './pdf.types.js';
 import type { PdfRenderInput } from './renderer/PdfRenderer.js';
 
@@ -163,5 +163,13 @@ export function buildPdfRenderInput(document: PdfDocument, context: RenderContex
         pageSize: document.page.size,
         orientation: document.page.orientation,
         margins,
+        ...(hasBookmarks(document) && { outline: true }),
     };
 }
+
+/** A Title block in the body is marked to be a PDF bookmark (CRM-434). */
+const hasBookmarks = (document: PdfDocument): boolean => {
+    let found = false;
+    document.body.forEach((section) => walkBlocks(section.columns, [], (block) => void (found ||= block.type === 'title' && block.props.bookmark === true)));
+    return found;
+};

@@ -4,7 +4,8 @@ import { inflateSync } from 'node:zlib';
 import { PDFDocument, PDFName, type PDFArray, type PDFDict } from 'pdf-lib';
 import sharp from 'sharp';
 import { blankDocument } from './document/index.js';
-import { applyLetterhead, letterheadOf } from './letterhead.js';
+import { finishPdf } from './finishPdf.js';
+import { letterheadOf } from './letterhead.js';
 import { QUOTATION_FACTORY } from './systemTemplates/types.js';
 
 async function twoPages(): Promise<Buffer> {
@@ -30,7 +31,7 @@ async function pageInfo(pdf: Buffer) {
 
 describe('PDF letterhead', () => {
     it('draws the image behind each page, stretched to the page', async () => {
-        const pages = await pageInfo(await applyLetterhead(await twoPages(), { dataUri: await image('png'), pages: 'all' }));
+        const pages = await pageInfo(await finishPdf(await twoPages(), { letterhead: { dataUri: await image('png'), pages: 'all' }, info: {} }));
         assert.equal(pages.length, 2);
         for (const page of pages) {
             assert.equal(page.xObjects.length, 1);
@@ -39,7 +40,7 @@ describe('PDF letterhead', () => {
     });
 
     it('draws only the first page when asked, and turns WebP into PNG', async () => {
-        const pages = await pageInfo(await applyLetterhead(await twoPages(), { dataUri: await image('webp'), pages: 'first' }));
+        const pages = await pageInfo(await finishPdf(await twoPages(), { letterhead: { dataUri: await image('webp'), pages: 'first' }, info: {} }));
         assert.equal(pages[0].xObjects.length, 1);
         assert.deepEqual(pages[1].xObjects, []);
     });
