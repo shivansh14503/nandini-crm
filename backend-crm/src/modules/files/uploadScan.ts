@@ -22,6 +22,7 @@ export const UPLOAD_KINDS = {
     'profile-photo': 'Profile photo',
     'pdf-image': 'PDF template image',
     'company-logo': 'Company logo',
+    tickets: 'Ticket email attachment',
 } as const;
 export type UploadKind = keyof typeof UPLOAD_KINDS;
 

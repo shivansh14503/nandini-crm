@@ -8,6 +8,7 @@ import { openStoredFile } from '../../services/storedFile.js';
 import { assertNotInfected, scanUpload } from './uploadScan.js';
 import { HttpError } from '../../utils/httpError.js';
 import { canAccessRecord, ownsRecord } from '../shared/accessControl.js';
+import { canAccessTicket } from '../helpdesk-teams/helpdeskTeam.access.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { detectImageMime } from '../pdf/pdfAsset.service.js';
 
@@ -16,7 +17,9 @@ import { detectImageMime } from '../pdf/pdfAsset.service.js';
  * file as soon as it is picked (base64 JSON), keeps the returned id, and the record links it when saved. Each module
  * has its own types and size (`RECORD_FILE_RULES`); content is checked against the type by its first bytes wherever
  * the type has a signature. Contents are encrypted at rest with FILES_ENCRYPTION_KEY (fileCipher.ts, CRM-340), and a
- * file opens only for someone who may see a record it is on (or who uploaded it, until that record is saved).
+ * file opens only for someone who may see a record it is on (or who uploaded it, until that record is saved). Files of
+ * module `tickets` are the attachments of emails a helpdesk team's support mailbox received (SVC-02): never uploaded
+ * here, they open for whoever may see the ticket.
  */
 
 /** Content families, by the signature their bytes must start with. */
@@ -158,6 +161,14 @@ export const recordFileStore = {
         });
         return rows.map((r) => r.opportunity);
     },
+    /** Owner columns of the live tickets whose emails carry this file (SVC-02). */
+    async ticketsOf(fileId: string): Promise<{ assignedTo: string; createdBy: string; teamId: number | null }[]> {
+        const rows = await prisma.ticketEmailAttachment.findMany({
+            where: { fileId, email: { ticket: { isDeleted: false } } },
+            select: { email: { select: { ticket: { select: { assignedTo: true, createdBy: true, teamId: true } } } } },
+        });
+        return rows.map((r) => r.email.ticket);
+    },
     /** Owners of the live development projects that have this file. */
     async devProjectsOf(fileId: string): Promise<Owner[]> {
         const rows = await prisma.developmentProjectFile.findMany({
@@ -223,7 +234,12 @@ export const recordFileService = {
     async get(id: string, user: AuthUser): Promise<{ data: Buffer; mimeType: string; fileName: string; inline: boolean }> {
         const row = await recordFileStore.find(id);
         if (!row) throw HttpError.notFound('File not found');
-        const allowed = row.module === 'development-projects' ? await canOpenDevProjectFile(id, row.createdBy, user) : await canOpenOpportunityFile(id, row.createdBy, user);
+        const allowed =
+            row.module === 'development-projects'
+                ? await canOpenDevProjectFile(id, row.createdBy, user)
+                : row.module === TICKET_EMAIL_FILE_MODULE
+                  ? await canOpenTicketEmailFile(id, user)
+                  : await canOpenOpportunityFile(id, row.createdBy, user);
         if (!allowed) throw HttpError.notFound('File not found');
         assertNotInfected(row.scanStatus);
         return { data: openStoredFile(Buffer.from(row.data), row.encKeyId, fileAad('RecordFile', id)), mimeType: row.mimeType, fileName: row.fileName, inline: INLINE_TYPES.has(row.mimeType) };
@@ -234,6 +250,14 @@ async function canOpenOpportunityFile(fileId: string, uploadedBy: string, user: 
     const documents = await recordFileStore.opportunitiesOf(fileId);
     if (documents.length === 0) return ownsRecord(user, { createdBy: uploadedBy });
     return documents.some((o) => canAccessRecord(user, o, 'opportunities', 'view') || canAccessRecord(user, o, 'documents', 'view'));
+}
+
+/** An email attachment of a ticket (SVC-02): stored by the mailbox run, never uploaded; opens for who can see the ticket. */
+export const TICKET_EMAIL_FILE_MODULE = 'tickets';
+
+async function canOpenTicketEmailFile(fileId: string, user: AuthUser): Promise<boolean> {
+    const tickets = await recordFileStore.ticketsOf(fileId);
+    return tickets.some((t) => canAccessTicket(user, t, 'view'));
 }
 
 async function canOpenDevProjectFile(fileId: string, uploadedBy: string, user: AuthUser): Promise<boolean> {

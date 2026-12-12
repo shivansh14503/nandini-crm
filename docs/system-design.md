@@ -1995,7 +1995,8 @@ domain and the outcome, never tokens, links or bodies.
 
 ### 5.3 When background jobs wake the database
 
-Today every periodic job is at night or in business hours, so SQL Server stays quiet overnight
+Today every periodic job is at night or in business hours (apart from the hourly storage check and the half-hourly
+support mailbox read, below), so SQL Server stays mostly quiet overnight
 (`DB_KEEPALIVE_INTERVAL_MS=0` by default).
 The same list is next to `DB_KEEPALIVE_INTERVAL_MS` in `.env.example`.
 
@@ -2009,6 +2010,7 @@ The same list is next to `DB_KEEPALIVE_INTERVAL_MS` in `.env.example`.
 | Every 15 min, 07:00–22:00 by default (§3.6d) | Reminder sweep (contract renewals, missed reminders) |
 | Every hour, all day (from 2 min after start-up; DAT-07 / DAT-08, §3.6a) | Storage / backup check: `sys.database_files`, an AuditLog row count (partition stats), one `DbSizeSnapshot` upsert + prune, and two small msdb reads (backups); a warning insert only when one is due. In process, one API / worker process per hour (`syshealth:check`) |
 | Every `CALENDAR_POLL_MINUTES` (default 5) inside `CALENDAR_SYNC_HOURS` (default 07:00–22:00) | Calendar poll: outbox sweep + due connection checks + backfill recovery (three small indexed reads, P2-3c) + one `pull` job per synced person (P2-5, as of 2026-11-26). A pull with nothing new costs, per person, one lease claim / release, the `lastPulledAt` write and one provider list call; SQL is read per changed event only. The database is awake then anyway for the reminder sweep and users. Outside the hours nothing polls, so SQL Server stays quiet overnight; changes made in a calendar at night come back with the first poll of the morning |
+| Every 2 min inside `CALENDAR_SYNC_HOURS`, every 30 min outside them (SVC-02, §8.47) | Support mailboxes (`helpdesk-mail`): one small read of the teams with Email to ticket on per reading tick (nothing more when there are none); per mailbox a lease claim / release and one provider list call; SQL per new message only |
 | Calendar webhooks (P2-7, only with an https `PUBLIC_API_URL`) | **Inside `CALENDAR_SYNC_HOURS`**: per verified notification one indexed channel lookup and one `pull` job (debounced: pings within a 10 s bucket share one pending pull). People with a healthy channel are polled only every `CALENDAR_POLL_MINUTES_WITH_WEBHOOKS` (default 30) instead of every 5 minutes, so webhooks lower the daytime pull count. **Outside the hours** change notifications are answered without any database read (a forged one is refused before it too) and nothing is queued; the first poll of the morning pulls everyone. Only Microsoft lifecycle notifications (a subscription removed / needing reauthorization / missed notifications: rare) are handled at once at night, and only after their `clientState` HMAC verified without a read, so a forged lifecycle post can't wake the database either. Channel creation / renewal rides the poll ticks (≤ 20 people per tick) and the 00:25 nightly run (as of 2026-11-26) |
 | Every `EMAIL_LOG_POLL_MINUTES` (default 15) per enrolled mailbox, inside `CALENDAR_SYNC_HOURS`, only while email logging is on | Email logging (Calendar Phase 4, §5.5): rides the existing calendar poll tick (no new scheduler). Per tick one read of the company switch (form-config cache) and, while it is on, one indexed read of the due mailboxes; ≤ 25 `email-log` jobs. A run with no new mail costs a lease claim / release and one provider call; SQL per message only for messages to or from a CRM address. Off = no read at all beyond the cached switch. Retention rides the 00:25 nightly run (≤ 20 batches of 500 deletes) |
 | On demand | A person's **Sync now** (≥ 30 s apart), the silent pull when they open the calendar page (≥ 3 min apart), the admin's Sync now on People: one `pull` job each (P2-5) |
@@ -5768,3 +5770,49 @@ Admin › Service setup › SLA Policies (`/admin/sla-policies`; api-plan §2.30
 - **Admin page.** Policies tab (drag to order, on / off switch, editor dialog with the condition builder, times as
   hours + minutes, pausing statuses, breach actions) and **Report** tab (`GET /report`: per policy and per helpdesk
   team, each clock met / breached / open and the share met, for the last 7, 30, 90 or 365 days).
+
+### 8.47 Email to ticket (SVC-02, CRM-439)
+
+A helpdesk team's support mailbox opens tickets and threads replies into them. Code: `modules/email-to-ticket`
+(`emailToTicket.engine.ts` the run, `emailToTicket.text.ts` pure parsing, `emailToTicket.store.ts` the database side,
+`emailToTicket.ack.ts` the acknowledgement); tables database-design §4.57; API api-plan §2.29 and §2.31.
+
+- **Switching it on.** Admin › Service setup › Helpdesk Teams: a team with a Team Email gets the switches **Email to
+  ticket** and **Send an acknowledgement** (on by default). The address must be a real mailbox (a Google Workspace user
+  or an Exchange mailbox, not a group alias) on a domain the company's Google Workspace or Microsoft 365 connection
+  serves with mail access (Admin › Integrations › Calendar & email; the same service account / app and mail token as
+  email logging, §5.5). Only mail received after the switch turned on is read; a new address starts again from then.
+- **Reading.** The calendar sync queue's job `helpdesk-mail` (scheduler of the same name) ticks every 2 minutes; inside
+  the calendar sync hours each due mailbox is read (≤ 10 per tick, each at most every 2 minutes, at once again when a
+  run stopped at its 50-message limit), outside them only the half-hour ticks read (`isHelpdeskMailTick`). With Redis
+  down the calendar worker's fallback tick does the same. A run holds a 10-minute lease on its mailbox, stores the
+  messages, then saves the cursor, so a crash reads them again and the unique `providerKey` / Message-ID skips them.
+- **Each message.** Skipped: what the mailbox sent, drafts, spam, mail before the start, mail from any team address or
+  the CRM's own sender, mail already stored, machine mail (Auto-Submitted, Precedence bulk / list / junk, List-*,
+  X-Autoreply, multipart/report bounces, mailer-daemon / postmaster). The ticket it answers is found by a `[ticket
+  number]` in the subject, else the provider's conversation in this mailbox, else In-Reply-To / References naming a
+  stored email. A reply joins that ticket as an email (a **Resolved** ticket goes back to **New**, audited, the SLA
+  clock continues, §8.46; other statuses stay). A reply to a **Closed** ticket, or mail answering nothing, opens a
+  new ticket: the team's queue (Assigned to empty, §8.45; auto-assignment rules don't run), Source **Email**, Contact /
+  Organization / number from the contact holding the address (else the sender's name and the email's domain, or the
+  name for personal mail domains), Problem Reported = the email's new text (quoted history cut; a follow-up starts
+  "Follow-up to TKT-…, which is closed."), Due Date one working day (8 business hours) later; the SLA policy applies as
+  on any create. Required custom fields are not enforced on email tickets. At most 5 new tickets per sender address an
+  hour (the rest are skipped and counted).
+- **Attachments.** Files only (no inline pictures, Outlook items or programs), ≤ 10 per email, ≤ 10 MB each and 25 MB
+  together, virus scanned (§ file uploads; a scanner that is down means the file is not kept), stored encrypted as a
+  `RecordFile` of module `tickets` and served by `/api/files/:id` to whoever can see the ticket. A PDF or picture whose
+  bytes aren't one is stored as `application/octet-stream` (downloaded, never shown inline). Files not kept are listed
+  with the reason.
+- **Acknowledgement.** A new email ticket (not a reply) sends template `ticket_acknowledgement` (Admin › Email ›
+  Templates; subject `[{{ticketNumber}}] {{subject}}`) to the sender while outgoing mail is on: from the team address
+  when the CRM sends through Gmail on the same domain, otherwise from the CRM sender with the team address as Reply-To.
+  It is kept on the ticket's emails with its email log status. Customer emails sent from such a ticket (COM-01, §5.2a)
+  also carry the ticket number in the subject and the team address as Reply-To.
+- **Who hears.** Notification kind `ticket_email`: a new email ticket tells the team's lead and members; a reply tells
+  the assignee (the team when nobody has it). A mailbox that stops working (no provider for the domain, missing mail
+  scope or permission, no mailbox) shows its error on the team's card and, on the first failure of a streak, sends kind
+  `helpdesk_mailbox_issue` to the team's lead and the Service setup admins (once a day per problem). Actor
+  `email-to-ticket` in the audit log.
+- **Shown** on the ticket's Emails tab (drawer and record page): received emails, replies and acknowledgements with
+  their files (`GET /api/tickets/:id/emails`), above the customer emails sent from the CRM.

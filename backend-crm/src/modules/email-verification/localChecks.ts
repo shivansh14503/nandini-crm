@@ -52,6 +52,9 @@ const COMMON_DOMAINS = [
 /** Second-level labels that are fine as they are and must never be "corrected" (e.g. `mail.com` is real). */
 const KNOWN_REAL_DOMAINS = new Set([...COMMON_DOMAINS, 'mail.com', 'gmx.com', 'yandex.com', 'live.in', 'hotmail.co.uk']);
 
+/** A public mail provider's domain (Gmail, Yahoo, Outlook.com…): its address says nothing about a company. */
+export const isPersonalMailDomain = (domain: string): boolean => KNOWN_REAL_DOMAINS.has(domain.trim().toLowerCase());
+
 /** Optimal string alignment distance (Levenshtein plus adjacent transpositions, so `gmial` → `gmail` is 1). */
 export function editDistance(a: string, b: string): number {
     const rows = a.length + 1;

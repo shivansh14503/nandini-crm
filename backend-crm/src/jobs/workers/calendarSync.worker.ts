@@ -20,6 +20,8 @@ import { pullAgainIfNotified } from '../../modules/calendar-sync/webhook.service
 import { writeWorkerHeartbeat } from '../../modules/calendar-sync/workerHeartbeat.js';
 import { EMAIL_LOG_JOB } from '../../modules/email-log/emailLog.constants.js';
 import { runEmailLogJob } from '../../modules/email-log/emailLog.ingest.js';
+import { HELPDESK_MAIL_JOB } from '../../modules/email-to-ticket/emailToTicket.constants.js';
+import { runHelpdeskMailTick } from '../../modules/email-to-ticket/emailToTicket.engine.js';
 import { runWithAuditOrigin } from '../../services/auditContext.js';
 import { createQueueConnection, isQueueAvailable, QUEUE_NAMES } from '../queues.js';
 import { throttledLogger } from './throttledLogger.js';
@@ -44,6 +46,8 @@ import { throttledLogger } from './throttledLogger.js';
  *             a pull per synced person (with webhooks live, every CALENDAR_POLL_MINUTES_WITH_WEBHOOKS for people whose
  *             channel is healthy) + outbox sweep + due checks + up to 20 webhook channels created / renewed
  *   email-log one mailbox's email logging run (`email-log-<user tag>-<bucket>`, Calendar Phase 4), queued by the poll
+ *   helpdesk-mail  scheduler 'helpdesk-mail', every 2 minutes (every 30 outside the sync hours): the helpdesk teams' support mailboxes
+ *             (SVC-02 email to ticket, at most 10 per run)
  *   nightly   scheduler 'calendar-nightly', night start + 20 minutes (default 00:25): reconcile + due checks + admin digest (from the reminders worker),
  *             the follow-up activity backfill (from the reminders worker), error-link retries, client secrets
  *             expiring, expired leases cleared, stale video links failed (P3-1), Outlook delta windows
@@ -155,6 +159,9 @@ export async function processCalendarJob(job: Job, token?: string): Promise<unkn
             case EMAIL_LOG_JOB:
                 // Calendar Phase 4: one mailbox's email logging run (emailLog.ingest.ts).
                 return runEmailLogJob(job.data);
+            case HELPDESK_MAIL_JOB:
+                // SVC-02: the support mailboxes of the helpdesk teams (emailToTicket.engine.ts).
+                return runHelpdeskMailTick();
             case CALENDAR_SYNC_JOBS.poll:
                 return runCalendarPoll();
             case CALENDAR_SYNC_JOBS.nightly:
@@ -196,7 +203,11 @@ async function fallbackTick(): Promise<void> {
     if (ticking || isQueueAvailable()) return;
     ticking = true;
     try {
-        await runWithAuditOrigin(ORIGIN, () => step('Calendar sync (Redis unavailable) failed', () => runFallbackTick()));
+        await runWithAuditOrigin(ORIGIN, async () => {
+            await step('Calendar sync (Redis unavailable) failed', () => runFallbackTick());
+            // Support mailboxes: every 2 minutes inside the sync hours (each mailbox's nextRunAt), every 30 outside them.
+            await step('Email to ticket (Redis unavailable) failed', () => runHelpdeskMailTick());
+        });
     } finally {
         ticking = false;
     }

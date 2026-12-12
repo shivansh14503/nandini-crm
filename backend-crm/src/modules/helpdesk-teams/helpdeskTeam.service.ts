@@ -6,6 +6,8 @@ import { HttpError } from '../../utils/httpError.js';
 import { helpdeskTeamsOf, refresh as refreshAccessSnapshot } from '../roles/roleRegistry.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
+import { freshMailboxRow } from '../email-to-ticket/emailToTicket.constants.js';
+import { mailProviderFor } from '../email-to-ticket/emailToTicket.provider.js';
 import type { HelpdeskTeamSaveInput } from './helpdeskTeam.validator.js';
 
 /**
@@ -33,10 +35,32 @@ export interface HelpdeskTeamDto {
     /** Empty when the team has no lead (or the lead no longer exists). */
     leadName: string;
     email: string | null;
+    /** SVC-02: mail to `email` opens tickets in the team's queue and replies join their tickets. */
+    emailToTicket: boolean;
+    /** SVC-02: the sender of a new email ticket gets an acknowledgement. */
+    emailAcknowledge: boolean;
+    /** The mail connection that reads `email` (null: none serves its domain, or no address). */
+    mailConnection: 'google' | 'microsoft' | 'fake' | null;
+    /** Where the reading of the support mailbox stands (null while the switch is off). */
+    mailbox: HelpdeskMailboxDto | null;
     members: HelpdeskTeamMemberDto[];
     /** Open tickets with the team, and how many of them nobody has taken. */
     openTickets: number;
     unassignedTickets: number;
+}
+
+export interface HelpdeskMailboxDto {
+    /** idle (not read yet) | ok | error */
+    status: string;
+    /** Mail received from this moment on is read. */
+    startedAt: string;
+    lastRunAt: string | null;
+    lastSuccessAt: string | null;
+    /** The admin sentence of the last problem (null while it works). */
+    lastError: string | null;
+    ticketsOpened: number;
+    repliesAdded: number;
+    skipped: number;
 }
 
 export interface HelpdeskTeamsAdminDto {
@@ -79,6 +103,11 @@ export const helpdeskTeamService = {
                     isHelpdeskTeam: true,
                     teamLeadId: true,
                     teamEmail: true,
+                    emailToTicket: true,
+                    emailAcknowledge: true,
+                    helpdeskMailbox: {
+                        select: { mailbox: true, status: true, startedAt: true, lastRunAt: true, lastSuccessAt: true, lastErrorMessage: true, ticketsOpened: true, repliesAdded: true, skipped: true },
+                    },
                     members: { select: { user: { select: { id: true, username: true, fullName: true, isActive: true } } } },
                 },
             }),
@@ -93,6 +122,9 @@ export const helpdeskTeamService = {
         const count = (rows: { teamId: number | null; _count: { _all: number } }[]) => new Map(rows.map((r) => [r.teamId, r._count._all]));
         const openBy = count(open);
         const unassignedBy = count(unassigned);
+        const addresses = [...new Set(groups.flatMap((g) => (g.isHelpdeskTeam && g.teamEmail ? [g.teamEmail] : [])))];
+        const connections = new Map(await Promise.all(addresses.map(async (a) => [a, await mailProviderFor(a).catch(() => null)] as const)));
+        const iso = (d: Date | null) => (d ? d.toISOString() : null);
         return {
             teams: groups
                 .filter((g) => g.isHelpdeskTeam)
@@ -103,6 +135,22 @@ export const helpdeskTeamService = {
                     leadId: g.teamLeadId !== null && leadName.has(g.teamLeadId) ? g.teamLeadId : null,
                     leadName: (g.teamLeadId !== null && leadName.get(g.teamLeadId)) || '',
                     email: g.teamEmail,
+                    emailToTicket: g.emailToTicket,
+                    emailAcknowledge: g.emailAcknowledge,
+                    mailConnection: g.teamEmail ? (connections.get(g.teamEmail) ?? null) : null,
+                    mailbox:
+                        g.emailToTicket && g.helpdeskMailbox && g.helpdeskMailbox.mailbox === g.teamEmail
+                            ? {
+                                  status: g.helpdeskMailbox.status,
+                                  startedAt: g.helpdeskMailbox.startedAt.toISOString(),
+                                  lastRunAt: iso(g.helpdeskMailbox.lastRunAt),
+                                  lastSuccessAt: iso(g.helpdeskMailbox.lastSuccessAt),
+                                  lastError: g.helpdeskMailbox.status === 'error' ? g.helpdeskMailbox.lastErrorMessage : null,
+                                  ticketsOpened: g.helpdeskMailbox.ticketsOpened,
+                                  repliesAdded: g.helpdeskMailbox.repliesAdded,
+                                  skipped: g.helpdeskMailbox.skipped,
+                              }
+                            : null,
                     members: g.members.map((m) => toMember(m.user)).sort(byName),
                     openTickets: openBy.get(g.id) ?? 0,
                     unassignedTickets: unassignedBy.get(g.id) ?? 0,
@@ -120,7 +168,10 @@ export const helpdeskTeamService = {
     async save(actor: AuthUser, id: number, input: HelpdeskTeamSaveInput): Promise<HelpdeskTeamsAdminDto> {
         await runInTransaction(async (tx) => {
             await acquireLocks(tx, [LOCK_KEY]);
-            const group = await tx.securityGroup.findUnique({ where: { id }, select: { id: true, isActive: true, isHelpdeskTeam: true, teamLeadId: true, teamEmail: true } });
+            const group = await tx.securityGroup.findUnique({
+                where: { id },
+                select: { id: true, isActive: true, isHelpdeskTeam: true, teamLeadId: true, teamEmail: true, emailToTicket: true, emailAcknowledge: true },
+            });
             if (!group) throw notFound();
             if (!group.isHelpdeskTeam && !group.isActive) {
                 throw fieldError('This group is archived. Restore it on Admin › Security Groups first.', StatusCodes.BAD_REQUEST, 'VALIDATION_ERROR', 'id');
@@ -133,13 +184,28 @@ export const helpdeskTeamService = {
                 const taken = await tx.securityGroup.findFirst({ where: { teamEmail: input.email, isHelpdeskTeam: true, id: { not: id } }, select: { name: true } });
                 if (taken) throw fieldError(`${taken.name} already uses this address.`, StatusCodes.CONFLICT, 'DUPLICATE_RECORD', 'email');
             }
+            const emailToTicket = input.emailToTicket ?? (group.isHelpdeskTeam && group.emailToTicket);
+            const emailAcknowledge = input.emailAcknowledge ?? group.emailAcknowledge;
+            if (emailToTicket && !input.email) {
+                throw fieldError("Add the team's email address to open tickets from its mail.", StatusCodes.BAD_REQUEST, 'VALIDATION_ERROR', 'emailToTicket');
+            }
             const previousLead = group.teamLeadId === null ? null : await tx.user.findUnique({ where: { id: group.teamLeadId }, select: { username: true } });
             const changes: Record<string, { from: unknown; to: unknown }> = {};
             if (!group.isHelpdeskTeam) changes.helpdeskTeam = { from: false, to: true };
             if ((previousLead?.username ?? null) !== (lead?.username ?? null)) changes.teamLead = { from: previousLead?.username ?? null, to: lead?.username ?? null };
             if ((group.teamEmail ?? null) !== input.email) changes.teamEmail = { from: group.teamEmail ?? null, to: input.email };
+            if (group.emailToTicket !== emailToTicket) changes.emailToTicket = { from: group.emailToTicket, to: emailToTicket };
+            if (group.emailAcknowledge !== emailAcknowledge) changes.emailAcknowledge = { from: group.emailAcknowledge, to: emailAcknowledge };
             if (Object.keys(changes).length === 0) return;
-            await tx.securityGroup.update({ where: { id }, data: { isHelpdeskTeam: true, teamLeadId: lead?.id ?? null, teamEmail: input.email, updatedBy: actor.username } });
+            await tx.securityGroup.update({
+                where: { id },
+                data: { isHelpdeskTeam: true, teamLeadId: lead?.id ?? null, teamEmail: input.email, emailToTicket, emailAcknowledge, updatedBy: actor.username },
+            });
+            // The support mailbox (SVC-02) is read from the moment the switch turns on or the address changes; off, it stops.
+            if (emailToTicket && (changes.emailToTicket || changes.teamEmail)) {
+                const fresh = freshMailboxRow(input.email as string, new Date());
+                await tx.helpdeskMailbox.upsert({ where: { teamId: id }, create: { teamId: id, ...fresh }, update: fresh });
+            } else if (!emailToTicket && changes.emailToTicket) await tx.helpdeskMailbox.deleteMany({ where: { teamId: id } });
             await auditService.record(tx, { entityType: 'SecurityGroup', entityId: String(id), action: 'UPDATE', changedBy: actor.username, changes });
         });
         await refreshAccessSnapshot();
@@ -153,17 +219,22 @@ export const helpdeskTeamService = {
     async remove(actor: AuthUser, id: number): Promise<HelpdeskTeamsAdminDto> {
         await runInTransaction(async (tx) => {
             await acquireLocks(tx, [LOCK_KEY]);
-            const group = await tx.securityGroup.findUnique({ where: { id }, select: { isHelpdeskTeam: true, teamEmail: true } });
+            const group = await tx.securityGroup.findUnique({ where: { id }, select: { isHelpdeskTeam: true, teamEmail: true, emailToTicket: true } });
             if (!group) throw notFound();
             if (!group.isHelpdeskTeam) return;
             await assertTeamQueueEmpty(tx, id, 'removing the team');
-            await tx.securityGroup.update({ where: { id }, data: { isHelpdeskTeam: false, teamLeadId: null, teamEmail: null, updatedBy: actor.username } });
+            await tx.securityGroup.update({ where: { id }, data: { isHelpdeskTeam: false, teamLeadId: null, teamEmail: null, emailToTicket: false, updatedBy: actor.username } });
+            await tx.helpdeskMailbox.deleteMany({ where: { teamId: id } });
             await auditService.record(tx, {
                 entityType: 'SecurityGroup',
                 entityId: String(id),
                 action: 'UPDATE',
                 changedBy: actor.username,
-                changes: { helpdeskTeam: { from: true, to: false }, ...(group.teamEmail ? { teamEmail: { from: group.teamEmail, to: null } } : {}) },
+                changes: {
+                    helpdeskTeam: { from: true, to: false },
+                    ...(group.teamEmail ? { teamEmail: { from: group.teamEmail, to: null } } : {}),
+                    ...(group.emailToTicket ? { emailToTicket: { from: true, to: false } } : {}),
+                },
             });
         });
         await refreshAccessSnapshot();

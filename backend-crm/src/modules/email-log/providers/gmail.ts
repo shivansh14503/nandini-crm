@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { providerFetch, ProviderNotFoundError } from '../../calendar-sync/providers/http.js';
 import { FULL_SYNC_MAX_MESSAGES, MAX_PAGES_PER_RUN } from '../emailLog.constants.js';
 import { hasPrivateMarker, isAutomatedHeaders, parseAddressList } from '../emailLog.match.js';
-import type { FetchImpl, ListOptions, MailAdapter, MailCtx, MailCursor, MailMessage, MailPage } from './types.js';
+import { ATTACHMENT_TIMEOUT_MS, bareMimeType, decodeTextBytes, headerMapOf } from './mailContent.js';
+import type { FetchImpl, ListOptions, MailAdapter, MailContent, MailCtx, MailCursor, MailMessage, MailPage } from './types.js';
 
 /**
  * Gmail API v1 for email logging, with a domain-wide-delegation token minted for the employee (`sub`) with
@@ -15,6 +16,8 @@ import type { FetchImpl, ListOptions, MailAdapter, MailCtx, MailCursor, MailMess
  *   404 on history              the cursor is too old: the bounded full sync above [V: "a historyId is typically valid
  *                               for at least a week … HTTP 404 … perform a full sync"]
  *   messages.get                format=metadata with a fixed header list (no body, no attachment) + snippet + labels
+ *   readMessage (SVC-02 only)   messages.get format=full: the body parts, every header and the attachment list
+ *   readAttachment              messages.attachments.get (base64url bytes)
  *
  * Messages are fetched 5 at a time. A message deleted in between (404) is skipped. Tokens and URLs are never logged
  * (providerFetch errors carry the operation and code only).
@@ -52,17 +55,32 @@ export const gmailMessageSchema = z.object({
     internalDate: z.union([z.string(), z.number()]).nullish(),
     payload: z.object({ mimeType: z.string().nullish(), headers: z.array(headerSchema).nullish(), parts: z.array(partSchema).nullish() }).nullish(),
 });
+/** A MIME part of format=full (recursive). */
+export interface GmailPart {
+    mimeType?: string | null;
+    filename?: string | null;
+    headers?: { name: string; value: string }[] | null;
+    body?: { size?: number | null; data?: string | null; attachmentId?: string | null } | null;
+    parts?: GmailPart[] | null;
+}
+const gmailPartSchema: z.ZodType<GmailPart> = z.lazy(() =>
+    z.object({
+        mimeType: z.string().nullish(),
+        filename: z.string().nullish(),
+        headers: z.array(headerSchema).nullish(),
+        body: z.object({ size: z.number().nullish(), data: z.string().nullish(), attachmentId: z.string().nullish() }).nullish(),
+        parts: z.array(gmailPartSchema).nullish(),
+    }),
+);
+const gmailFullSchema = z.object({ id: z.string(), payload: gmailPartSchema.nullish() });
+const gmailAttachmentSchema = z.object({ data: z.string().nullish() });
 const labelsSchema = z.object({ labels: z.array(z.object({ id: z.string(), name: z.string(), type: z.string().nullish() })).nullish() });
 
 export type GmailMessage = z.infer<typeof gmailMessageSchema>;
 
 /** A Gmail message (format=metadata) as a MailMessage. `labelNames`: user label id → name. Pure. */
 export function gmailToMessage(raw: GmailMessage, labelNames: ReadonlyMap<string, string> = new Map()): MailMessage {
-    const headers: Record<string, string> = {};
-    for (const h of raw.payload?.headers ?? []) {
-        const key = h.name.toLowerCase();
-        if (headers[key] === undefined) headers[key] = h.value;
-    }
+    const headers = headerMapOf(raw.payload?.headers);
     const labels = raw.labelIds ?? [];
     const internal = raw.internalDate !== null && raw.internalDate !== undefined ? Number(raw.internalDate) : NaN;
     const headerDate = headers.date ? Date.parse(headers.date) : NaN;
@@ -88,6 +106,39 @@ export function gmailToMessage(raw: GmailMessage, labelNames: ReadonlyMap<string
         automated: isAutomatedHeaders(headers),
         webLink: null,
     };
+}
+
+/** A format=full payload as body, headers and attachments (the first text/plain and text/html parts). Pure. */
+export function gmailContentOf(payload: GmailPart | null | undefined): MailContent {
+    const out: MailContent = { text: null, html: null, headers: headerMapOf(payload?.headers), attachments: [] };
+    const walk = (part: GmailPart) => {
+        if (part.parts?.length) {
+            for (const child of part.parts) walk(child);
+            return;
+        }
+        const headers = headerMapOf(part.headers);
+        const mime = bareMimeType(part.mimeType);
+        const disposition = (headers['content-disposition'] ?? '').trim().toLowerCase();
+        const fileName = (part.filename ?? '').trim();
+        const body = part.body ?? {};
+        if (fileName || disposition.startsWith('attachment') || body.attachmentId) {
+            out.attachments.push({
+                attachmentId: body.attachmentId ?? null,
+                fileName: fileName || 'attachment',
+                mimeType: mime || 'application/octet-stream',
+                size: body.size ?? 0,
+                inline: disposition.startsWith('inline') || (!disposition.startsWith('attachment') && Boolean(headers['content-id'])),
+                file: true,
+                ...(body.data && !body.attachmentId ? { data: Buffer.from(body.data, 'base64url') } : {}),
+            });
+            return;
+        }
+        if (!body.data) return;
+        if (mime === 'text/plain' && out.text === null) out.text = decodeTextBytes(Buffer.from(body.data, 'base64url'), headers['content-type']);
+        else if (mime === 'text/html' && out.html === null) out.html = decodeTextBytes(Buffer.from(body.data, 'base64url'), headers['content-type']);
+    };
+    if (payload) walk(payload);
+    return out;
 }
 
 /** The Gmail search of a bounded full sync (pure, tested). */
@@ -199,6 +250,25 @@ export function createGmailAdapter(fetchImpl?: FetchImpl): MailAdapter {
         async automatedOf() {
             // Gmail's metadata already carried the headers (gmailToMessage sets `automated`).
             return false;
+        },
+
+        async readMessage(ctx, providerMessageId) {
+            const json = await get(ctx, `/messages/${encodeURIComponent(providerMessageId)}?format=full`, 'mail-read', gmailFullSchema);
+            return gmailContentOf(json.payload);
+        },
+
+        async readAttachment(ctx, providerMessageId, attachmentId) {
+            const { json } = await providerFetch(
+                {
+                    method: 'GET',
+                    url: `${GMAIL_API}/messages/${encodeURIComponent(providerMessageId)}/attachments/${encodeURIComponent(attachmentId)}`,
+                    headers: { Authorization: `Bearer ${ctx.accessToken}` },
+                    provider: 'google',
+                    operation: 'mail-attachment',
+                },
+                { fetchImpl, schema: gmailAttachmentSchema, timeoutMs: ATTACHMENT_TIMEOUT_MS },
+            );
+            return Buffer.from(json.data ?? '', 'base64url');
         },
 
         webLinkOf(mailbox, message) {

@@ -4,7 +4,8 @@ import { CursorExpiredError, providerFetch } from '../../calendar-sync/providers
 import { graphUserUrl } from '../../calendar-sync/providers/microsoft.js';
 import { FULL_SYNC_MAX_MESSAGES, MAX_PAGES_PER_RUN, WEB_LINK_MAX } from '../emailLog.constants.js';
 import { hasPrivateMarker, isAutomatedHeaders, mailAddress } from '../emailLog.match.js';
-import type { FetchImpl, ListOptions, MailAdapter, MailAddress, MailCtx, MailMessage, MailPage } from './types.js';
+import { ATTACHMENT_TIMEOUT_MS, bareMimeType, headerMapOf } from './mailContent.js';
+import type { FetchImpl, ListOptions, MailAdapter, MailAddress, MailAttachmentMeta, MailCtx, MailMessage, MailPage } from './types.js';
 
 /**
  * Microsoft Graph v1.0 mail for email logging, with the tenant-wide app token (application permission `Mail.Read`, or
@@ -19,6 +20,9 @@ import type { FetchImpl, ListOptions, MailAdapter, MailAddress, MailCtx, MailMes
  *   GET /users/{mailbox}/messages/{id}?$select=internetMessageHeaders   lazily, only for messages that matched a CRM
  *       address, to apply the automation rule (List-Unsubscribe / Auto-Submitted / Precedence). A 404 here (the message
  *       was hard-deleted since the delta read) is skipped by the engine, not a mailbox error.
+ *   GET /users/{mailbox}/messages/{id}?$select=body,internetMessageHeaders,hasAttachments   (SVC-02 readMessage) the
+ *       body as text (Prefer: outlook.body-content-type="text"), then …/attachments?$select=id,name,contentType,size,
+ *       isInline for the list and …/attachments/{id} for one file's bytes (fileAttachment contentBytes).
  * Prefer: IdType="ImmutableId" (ids survive moves between folders), odata.maxpagesize=50. `@removed` entries are ignored
  * (a logged email stays logged). Links (cursor, next page) are only followed when they point at the Graph API itself.
  */
@@ -67,6 +71,26 @@ export const graphMessageSchema = z.object({
 });
 const deltaSchema = z.object({ value: z.array(z.unknown()).nullish(), '@odata.nextLink': z.string().nullish(), '@odata.deltaLink': z.string().nullish() });
 const headersSchema = z.object({ internetMessageHeaders: z.array(z.object({ name: z.string(), value: z.string() })).nullish() });
+const fullSchema = headersSchema.extend({
+    body: z.object({ contentType: z.string().nullish(), content: z.string().nullish() }).nullish(),
+    hasAttachments: z.boolean().nullish(),
+});
+const attachmentListSchema = z.object({
+    value: z
+        .array(
+            z.object({
+                '@odata.type': z.string().nullish(),
+                id: z.string(),
+                name: z.string().nullish(),
+                contentType: z.string().nullish(),
+                size: z.number().nullish(),
+                isInline: z.boolean().nullish(),
+            }),
+        )
+        .nullish(),
+});
+const attachmentSchema = z.object({ contentBytes: z.string().nullish() });
+const FILE_ATTACHMENT = '#microsoft.graph.fileAttachment';
 
 export type GraphMessage = z.infer<typeof graphMessageSchema>;
 
@@ -178,12 +202,47 @@ export function createGraphMailAdapter(fetchImpl?: FetchImpl): MailAdapter {
         async automatedOf(ctx, providerMessageId) {
             const url = `${graphUserUrl(ctx.mailbox)}/messages/${encodeURIComponent(providerMessageId)}?$select=internetMessageHeaders`;
             const { json } = await providerFetch({ method: 'GET', url, headers: headers(ctx), provider: 'microsoft', operation: 'mail-headers' }, { fetchImpl, schema: headersSchema });
-            const map: Record<string, string> = {};
-            for (const h of json.internetMessageHeaders ?? []) {
-                const key = h.name.toLowerCase();
-                if (map[key] === undefined) map[key] = h.value;
+            return isAutomatedHeaders(headerMapOf(json.internetMessageHeaders));
+        },
+
+        async readMessage(ctx, providerMessageId) {
+            const base = `${graphUserUrl(ctx.mailbox)}/messages/${encodeURIComponent(providerMessageId)}`;
+            const read = { Authorization: `Bearer ${ctx.accessToken}`, Prefer: 'IdType="ImmutableId", outlook.body-content-type="text"' };
+            const { json } = await providerFetch(
+                { method: 'GET', url: `${base}?$select=body,internetMessageHeaders,hasAttachments`, headers: read, provider: 'microsoft', operation: 'mail-read' },
+                { fetchImpl, schema: fullSchema },
+            );
+            const isText = (json.body?.contentType ?? 'text').toLowerCase() === 'text';
+            let attachments: MailAttachmentMeta[] = [];
+            if (json.hasAttachments) {
+                const list = await providerFetch(
+                    { method: 'GET', url: `${base}/attachments?$select=id,name,contentType,size,isInline`, headers: headers(ctx), provider: 'microsoft', operation: 'mail-attachments' },
+                    { fetchImpl, schema: attachmentListSchema },
+                );
+                attachments = (list.json.value ?? []).map((a) => ({
+                    attachmentId: a.id,
+                    fileName: a.name?.trim() || 'attachment',
+                    mimeType: bareMimeType(a.contentType) || 'application/octet-stream',
+                    size: a.size ?? 0,
+                    inline: Boolean(a.isInline),
+                    file: (a['@odata.type'] ?? FILE_ATTACHMENT) === FILE_ATTACHMENT,
+                }));
             }
-            return isAutomatedHeaders(map);
+            return {
+                text: isText ? (json.body?.content ?? null) : null,
+                html: isText ? null : (json.body?.content ?? null),
+                headers: headerMapOf(json.internetMessageHeaders),
+                attachments,
+            };
+        },
+
+        async readAttachment(ctx, providerMessageId, attachmentId) {
+            const url = `${graphUserUrl(ctx.mailbox)}/messages/${encodeURIComponent(providerMessageId)}/attachments/${encodeURIComponent(attachmentId)}`;
+            const { json } = await providerFetch(
+                { method: 'GET', url, headers: headers(ctx), provider: 'microsoft', operation: 'mail-attachment' },
+                { fetchImpl, schema: attachmentSchema, timeoutMs: ATTACHMENT_TIMEOUT_MS },
+            );
+            return Buffer.from(json.contentBytes ?? '', 'base64');
         },
 
         webLinkOf(_mailbox, message) {

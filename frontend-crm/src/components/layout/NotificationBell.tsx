@@ -26,6 +26,8 @@ import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlin
 import GppMaybeOutlinedIcon from '@mui/icons-material/GppMaybeOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined';
+import MarkEmailUnreadOutlinedIcon from '@mui/icons-material/MarkEmailUnreadOutlined';
+import UnsubscribeOutlinedIcon from '@mui/icons-material/UnsubscribeOutlined';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -91,6 +93,8 @@ const KIND_ICONS: Record<string, SvgIconComponent> = {
     approval_request: FactCheckOutlinedIcon,
     approval_decision: FactCheckOutlinedIcon,
     sla_alert: TimerOutlinedIcon,
+    ticket_email: MarkEmailUnreadOutlinedIcon,
+    helpdesk_mailbox_issue: UnsubscribeOutlinedIcon,
 };
 
 /** Modules whose notifications' icon tile takes the module's tint; others stay neutral. */

@@ -1,5 +1,5 @@
 import { FULL_SYNC_MAX_MESSAGES } from '../emailLog.constants.js';
-import type { MailAdapter, MailMessage, MailPage } from './types.js';
+import type { MailAdapter, MailContent, MailMessage, MailPage } from './types.js';
 
 /**
  * In-memory mail provider (dev / tests; offered only while CALENDAR_FAKE_PROVIDER is on, like the fake calendar). Each
@@ -14,6 +14,9 @@ interface FakeMailbox {
 const boxes = new Map<string, FakeMailbox>();
 const failures = new Map<string, Error>();
 const automatedIds = new Set<string>();
+/** Message id → its body, headers and attachments (SVC-02); attachment id → bytes. */
+const contents = new Map<string, MailContent>();
+const attachmentBytes = new Map<string, Buffer>();
 let headerReads = 0;
 
 const box = (mailbox: string): FakeMailbox => {
@@ -40,11 +43,18 @@ export const fakeMail = {
     markAutomated(...ids: string[]): void {
         for (const id of ids) automatedIds.add(id);
     },
+    /** What `readMessage` answers for this message (default: its snippet as text, no headers, no attachments). */
+    setContent(id: string, content: MailContent, files: Readonly<Record<string, Buffer>> = {}): void {
+        contents.set(id, content);
+        for (const [attachmentId, bytes] of Object.entries(files)) attachmentBytes.set(`${id}/${attachmentId}`, bytes);
+    },
     headerReads: () => headerReads,
     reset(): void {
         boxes.clear();
         failures.clear();
         automatedIds.clear();
+        contents.clear();
+        attachmentBytes.clear();
         headerReads = 0;
     },
 };
@@ -73,6 +83,17 @@ export function createFakeMailAdapter(): MailAdapter {
             check(ctx.mailbox);
             headerReads += 1;
             return automatedIds.has(id);
+        },
+        async readMessage(ctx, id) {
+            check(ctx.mailbox);
+            const own = contents.get(id);
+            if (own) return own;
+            const message = box(ctx.mailbox).messages.find((m) => m.providerMessageId === id);
+            return { text: message?.snippet ?? null, html: null, headers: {}, attachments: [] };
+        },
+        async readAttachment(ctx, id, attachmentId) {
+            check(ctx.mailbox);
+            return attachmentBytes.get(`${id}/${attachmentId}`) ?? Buffer.alloc(0);
         },
         webLinkOf(mailbox, message) {
             return `https://mail.example.test/${encodeURIComponent(mailbox)}/${encodeURIComponent(message.providerMessageId)}`;
