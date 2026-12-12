@@ -110,3 +110,25 @@ describe('applyTicketSla', () => {
         assert.equal(dto.state, 'breached');
     });
 });
+
+describe('SLA report', () => {
+    it('counts each clock as met, breached or open, per policy and team', async () => {
+        const { summarizeSla } = await import('./sla.report.js');
+        const a = fakeDb();
+        const b = fakeDb();
+        await applyTicketSla(a.db, ticket({ id: 'a' }), ist('2026-12-07T10:00'), deps([standard]));
+        await applyTicketSla(a.db, ticket({ id: 'a', ticketStatus: 'Resolved' }), ist('2026-12-07T10:30'), deps([standard]));
+        await applyTicketSla(b.db, ticket({ id: 'b' }), ist('2026-12-07T10:00'), deps([standard]));
+        const rows = [
+            { ...(a.rows.get('a') as TicketSlaRow), teamKey: '1', teamName: 'Desk' },
+            { ...(b.rows.get('b') as TicketSlaRow), teamKey: 'none', teamName: 'No helpdesk team' },
+        ];
+        const report = summarizeSla(rows, ist('2026-12-07T12:00'));
+        assert.equal(report.total.tickets, 2);
+        assert.deepEqual(report.total.response, { met: 1, breached: 1, open: 0 });
+        assert.deepEqual(report.total.resolve, { met: 1, breached: 0, open: 1 });
+        assert.equal(report.total.metPercent, 66.7);
+        assert.equal(report.byPolicy.length, 1);
+        assert.deepEqual(report.byTeam.map((r) => r.label).sort(), ['Desk', 'No helpdesk team']);
+    });
+});

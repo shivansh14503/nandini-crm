@@ -1126,7 +1126,8 @@ stays. Earlier entries below that mention partner companies are history.
       engine and page (Leads / Tickets tabs), a rule can send the ticket to a helpdesk team with a person or to the
       team's queue (`AssignmentRule.teamId`, method `queue`, migration `20270304090000_assignment_rule_team`).
 - [x] AUT-03 Approvals (off by default) — L, Should, P9. Jira CRM-419. **Done 2026-12-11.** Engine and API (`ApprovalProcess`, `ApprovalRequest`, `ApprovalTask`; lock while pending; quotation PDF and email gated), then Admin › Automation › Approvals, the Approvals page, the navbar button and the record banner. See system design §8.43.
-- [ ] AUT-04 SLA policies and escalation — XL, Should, P10
+- [x] AUT-04 SLA policies and escalation — XL, Should, P10 (done 2026-12-12, CRM-437: Admin › Service setup › SLA
+      Policies, ticket SLA timer, 75% / breach notices, escalation, SLA report; system-design §8.46)
 - [ ] AUT-05 Lead scoring v2 — M, Later, P14
 
 **Sales configuration (SAL)**

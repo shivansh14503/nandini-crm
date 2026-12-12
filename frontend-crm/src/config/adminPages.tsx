@@ -35,6 +35,7 @@ import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
+import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
 import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
 import { ROUTES } from '@/config/constants';
 
@@ -306,6 +307,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_HELPDESK_TEAMS,
         highlights: ['Team queues', 'Team Lead', 'Team Email', 'Unassigned in my teams'],
         keywords: ['helpdesk', 'help desk', 'support team', 'team queue', 'queue', 'team lead', 'support email', 'unassigned tickets', 'ticket team'],
+    },
+    {
+        key: 'sla-policies',
+        area: 'service',
+        title: 'SLA Policies',
+        description: 'First response and resolution times for tickets, in business hours: which tickets each policy covers, the statuses that pause the clock, warnings at 75% and what happens on a breach.',
+        icon: <TimerOutlinedIcon />,
+        href: ROUTES.ADMIN_SLA_POLICIES,
+        highlights: ['Response and resolution times', 'Pause statuses', '75% warnings', 'Breach escalation'],
+        keywords: ['sla', 'service level', 'response time', 'resolution time', 'escalation', 'breach', 'ticket timer', 'due time', 'support targets'],
     },
     {
         key: 'development-projects',

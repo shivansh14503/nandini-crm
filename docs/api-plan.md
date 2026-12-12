@@ -1995,6 +1995,7 @@ Nothing cached. Every change re-matches the open tickets in the background (`rea
 | PUT | `/api/admin/sla-policies/:id` | Service setup area | The policy plus `updatedAt` → the policy. `404`, `409 STALE_WRITE` |
 | PATCH | `/api/admin/sla-policies/:id/active` | Service setup area | `{ isActive, updatedAt }` |
 | DELETE | `/api/admin/sla-policies/:id` | Service setup area | 204 |
+| GET | `/api/admin/sla-policies/report?days=7\|30\|90\|365` | Service setup area | `{ days, from, total, byPolicy[], byTeam[] }`, rows `{ key, label, tickets, response: { met, breached, open }, resolve: { met, breached, open }, metPercent }`: tickets whose clock started in the period (default 30 days); `metPercent` = met / (met + breached) over both clocks, null when none is decided |
 
 A ticket read (`GET /api/tickets/:id`, the list rows, the create and update answers) carries `sla`: `null` when no
 policy covers it, else `{ policyName, paused, state, response, resolve }`, each clock `null` (no target) or

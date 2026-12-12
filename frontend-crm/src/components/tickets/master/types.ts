@@ -1,4 +1,4 @@
-export type TicketFilterTab = 'all' | 'my' | 'team_queue' | 'open' | 'high_priority' | 'recently_added';
+export type TicketFilterTab = 'all' | 'my' | 'team_queue' | 'open' | 'high_priority' | 'recently_added' | 'sla_breached';
 
 export type TicketSortField =
     | 'ticketNumber'
@@ -8,5 +8,6 @@ export type TicketSortField =
     | 'ticketStatus'
     | 'natureOfCall'
     | 'dueDate'
+    | 'sla'
     | 'team'
     | 'assignedTo';

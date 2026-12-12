@@ -126,6 +126,7 @@ export const ROUTES = {
     ADMIN_APPROVALS: '/admin/approvals',
     ADMIN_DISCOUNT_POLICY: '/admin/discount-policy',
     ADMIN_HELPDESK_TEAMS: '/admin/helpdesk-teams',
+    ADMIN_SLA_POLICIES: '/admin/sla-policies',
     /** Admin › Web Forms (SAL-05): web-to-lead forms, their link and embed code, and the submissions log. */
     ADMIN_WEB_FORMS: '/admin/web-forms',
     /** Admin › Notifications (COM-02): per notification type its email, browser notification, user choice and extra recipients. */

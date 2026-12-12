@@ -3,7 +3,7 @@ import { createCrudService } from './base.service';
 import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
 
 /** Quick view tab of the Tickets list (`'all'` = All Tickets). */
-export type TicketListPill = 'my' | 'team_queue' | 'open' | 'high_priority' | 'recently_added';
+export type TicketListPill = 'my' | 'team_queue' | 'open' | 'high_priority' | 'recently_added' | 'sla_breached';
 /** Tickets have no built-in cards (only an admin's scorecard): no bucket besides `'all'`. */
 export type TicketListBucket = never;
 export type TicketListQuery = ListQuery<TicketListPill, TicketListBucket>;

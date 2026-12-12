@@ -4,6 +4,7 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { reapplySlaPolicies } from './sla.engine.js';
 import { slaPoliciesService, slaPolicyOptions } from './sla.policies.js';
+import { slaReport } from './sla.report.js';
 import { slaIdParamSchema, slaPolicyActiveSchema, slaPolicyCreateSchema, slaPolicyOrderSchema, slaPolicyUpdateSchema } from './sla.validator.js';
 
 /**
@@ -17,6 +18,8 @@ import { slaIdParamSchema, slaPolicyActiveSchema, slaPolicyCreateSchema, slaPoli
  *   PUT    /:id          { …the policy, updatedAt }                           400 · 404 · 409 STALE_WRITE
  *   PATCH  /:id/active   { isActive, updatedAt }
  *   DELETE /:id
+ *   GET    /report?days=7|30|90|365 → { days, from, total, byPolicy[], byTeam[] }: tickets whose clock started in the
+ *                                    period, each clock met / breached / open, and the share met
  */
 export const slaPolicyAdminRouter = Router();
 slaPolicyAdminRouter.use(authenticate, requireAdminArea('service'));
@@ -30,6 +33,10 @@ const reapply = () => void reapplySlaPolicies();
 
 slaPolicyAdminRouter.get('/', async (_req: Request, res: Response) => {
     sendSuccess(res, await slaPoliciesService.list());
+});
+
+slaPolicyAdminRouter.get('/report', async (req: Request, res: Response) => {
+    sendSuccess(res, await slaReport(req.query));
 });
 
 slaPolicyAdminRouter.get('/options', async (_req: Request, res: Response) => {
