@@ -1618,7 +1618,8 @@ Tickets on the lead and organisation record pages
       line item columns); organization and opportunity views show a "Tally Serial No" card; Product Catalog gets
       Multiple Tally Serials; a line's Tally Serial No shows only for products that need it and is then required at
       every save, beside the Description with a half-height Note; its list offers every serial linked to the
-      organization (CRM-443 to CRM-448; system design §8.41).
+      organization (CRM-443 to CRM-448; system design §8.41). Description, Serial and Note aligned in one row, the
+      serial hint moved to a tooltip (CRM-450).
 - [x] Organisation: Create Contact and Create Opportunity on its Contacts and Opportunities submodules, with the
       organisation filled in (CRM-303).
 
