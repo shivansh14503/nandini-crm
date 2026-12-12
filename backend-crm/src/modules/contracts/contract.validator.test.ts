@@ -85,8 +85,8 @@ describe('contract input', () => {
     });
 
     it('enforces the column widths', () => {
-        assert.equal(issues({ ...minimal, tallySerialNo: '7'.repeat(10) }).tallySerialNo, 'Tally Serial No must be exactly 9 digits (you entered 10).');
-        assert.equal(issues({ ...minimal, tallySerialNo: '612345678' }).tallySerialNo, 'Tally Serial No must start with 7.');
+        // Its format (9 digits starting with 7 by default) is the field's Form Builder checks (CRM-449), run by checkModulePayload.
+        assert.equal(issues({ ...minimal, tallySerialNo: '7'.repeat(31) }).tallySerialNo, 'Tally Serial No cannot exceed 30 characters.');
         assert.equal(contractInputSchema.safeParse({ ...minimal, tallySerialNo: '712345678' }).success, true);
         assert.equal(issues({ ...minimal, billNumber: 'x'.repeat(31) }).billNumber, 'Bill Number cannot exceed 30 characters.');
         assert.equal(issues({ ...minimal, contractTitle: 'x'.repeat(101) }).contractTitle, 'Contract Title cannot exceed 100 characters.');

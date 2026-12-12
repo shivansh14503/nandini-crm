@@ -18,6 +18,7 @@ import {
     type RuleTargetField,
 } from '../conditions/core/fieldRules.js';
 import type { CrmModuleKey } from './formConfig.defaults.js';
+import { activeFieldChecks, applyCaseChecks, fieldCheckIssue } from './checks/fieldChecks.js';
 // Type-only: the service (and with it the Prisma client and env checks) is loaded on first use, so the pure checks
 // below import cleanly in unit tests.
 import type { FormConfigsPayload, FormFieldDefinitionDto } from './formConfig.service.js';
@@ -29,8 +30,9 @@ import type { FormConfigsPayload, FormFieldDefinitionDto } from './formConfig.se
  *
  *  • `isRequired` on active, visible fields: custom fields (`customFields.*`) and built-in fields an admin made
  *    mandatory. Checkboxes must be checked. Hidden and archived fields are never required, matching the form.
- *  • Custom field formats per `fieldType` (same patterns as the frontend), and `validationRules`
- *    (`min`, `max`, `minLength`, `maxLength`, `pattern`) where an admin set them.
+ *  • Custom field formats per `fieldType` (same patterns as the frontend), and the field's checks (Form Builder ›
+ *    Validations, CRM-449: length, starts with, allowed characters, ranges…) on every field, built-in included. A
+ *    case check converts the value instead of refusing it.
  *  • Select / multi-select custom fields: values must be active options of the linked dropdown. A value already
  *    stored on the record stays valid after its option is archived, so old records remain editable.
  *  • `customFields` keys that aren't a custom field of the module are dropped. Values of archived custom fields
@@ -85,7 +87,8 @@ export interface PayloadCheckOptions {
     notApplicableKeys?: ReadonlySet<string>;
     /**
      * The parsed input the caller stores (Field Rules, CRM-410): built-in fields a "clear" rule hides are emptied in it
-     * (null, an empty list, or false for a checkbox), so the save stores no value for them. Custom fields such a rule
+     * (null, an empty list, or false for a checkbox), so the save stores no value for them, and built-in values a
+     * case check converts (CRM-449) are written back converted. Custom fields such a rule
      * hides are always left out of the returned custom fields.
      */
     clearInto?: Record<string, unknown>;
@@ -152,8 +155,6 @@ const AMOUNT_PATTERN = /^\d+(\.\d{1,2})?$/;
 const PINCODE_PATTERN = /^[A-Za-z0-9\s-]{2,12}$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 const MAX_TEXT = 500;
-/** Admin-entered patterns longer than this are ignored rather than compiled. */
-const MAX_PATTERN_LENGTH = 200;
 
 export function isEmptyValue(value: unknown): boolean {
     if (value === undefined || value === null) return true;
@@ -216,65 +217,9 @@ function formatError(field: FormFieldDefinitionDto, value: unknown): string | un
     }
 }
 
-const ruleNumber = (rules: Record<string, unknown>, key: string): number | undefined => {
-    const raw = rules[key];
-    if (raw === null || raw === undefined || raw === '') return undefined;
-    const n = typeof raw === 'number' ? raw : Number(raw);
-    return Number.isFinite(n) ? n : undefined;
-};
-
-const NUMERIC_TYPES = new Set(['number', 'amount', 'percentage']);
-
-function compilePattern(source: unknown): RegExp | undefined {
-    if (typeof source !== 'string' || !source || source.length > MAX_PATTERN_LENGTH) return undefined;
-    try {
-        // Anchored so a pattern describes the whole value, as an HTML `pattern` attribute does.
-        return new RegExp(`^(?:${source})$`, 'u');
-    } catch {
-        return undefined;
-    }
-}
-
-/** `validationRules` an admin set on a field (min / max / minLength / maxLength / pattern). */
-function ruleError(field: FormFieldDefinitionDto, value: unknown): string | undefined {
-    const rules = field.validationRules;
-    if (!rules) return undefined;
-    const { label } = field;
-
-    const min = ruleNumber(rules, 'min');
-    const max = ruleNumber(rules, 'max');
-    if ((min !== undefined || max !== undefined) && isScalar(value)) {
-        if (NUMERIC_TYPES.has(field.fieldType)) {
-            const n = Number(asText(value));
-            if (Number.isFinite(n)) {
-                if (min !== undefined && n < min) return `${label} must be at least ${min}.`;
-                if (max !== undefined && n > max) return `${label} must be at most ${max}.`;
-            }
-        }
-    }
-    if (field.fieldType === 'date' && typeof value === 'string') {
-        const day = value.slice(0, 10);
-        const minDate = typeof rules.min === 'string' ? rules.min.slice(0, 10) : undefined;
-        const maxDate = typeof rules.max === 'string' ? rules.max.slice(0, 10) : undefined;
-        if (minDate && day < minDate) return `${label} cannot be before ${minDate}.`;
-        if (maxDate && day > maxDate) return `${label} cannot be after ${maxDate}.`;
-    }
-
-    const length = Array.isArray(value) ? value.length : isScalar(value) ? asText(value).length : undefined;
-    const unit = Array.isArray(value) ? 'selections' : 'characters';
-    const minLength = ruleNumber(rules, 'minLength');
-    const maxLength = ruleNumber(rules, 'maxLength');
-    if (length !== undefined && minLength !== undefined && length < minLength) return `${label} must have at least ${minLength} ${unit}.`;
-    if (length !== undefined && maxLength !== undefined && length > maxLength) return `${label} cannot exceed ${maxLength} ${unit}.`;
-
-    const pattern = compilePattern(rules.pattern);
-    if (pattern) {
-        const texts = Array.isArray(value) ? value.map(asText) : isScalar(value) ? [asText(value)] : [];
-        if (texts.some((t) => !pattern.test(t))) {
-            return typeof rules.patternMessage === 'string' && rules.patternMessage ? rules.patternMessage : `${label} is not in the expected format.`;
-        }
-    }
-    return undefined;
+/** The admin's checks on the field (Form Builder › Validations, CRM-449): the first failing one's message. */
+function checksError(field: FormFieldDefinitionDto, value: unknown, today: string): string | undefined {
+    return fieldCheckIssue(field, activeFieldChecks(field), value, { today });
 }
 
 /** Select / multi-select values must be active options, or values the record already stored. */
@@ -363,7 +308,17 @@ export function checkModulePayload(
         if (effects.cleared.has(field.fieldKey)) continue;
 
         const path = isCustom ? [CUSTOM_FIELDS_KEY, field.fieldKey] : [field.fieldKey];
-        const value = isCustom ? input[field.fieldKey] : payload[field.fieldKey];
+        const raw = isCustom ? input[field.fieldKey] : payload[field.fieldKey];
+        // A case check converts a value this write sets (stored converted: custom values below, built-in ones through
+        // `clearInto`); a value the write leaves alone stays as stored.
+        const rawUnchanged = isCustom
+            ? previousCustomFields !== undefined && sameValue(raw, previousCustomFields[field.fieldKey])
+            : submittedKeys !== undefined && !submittedKeys.has(field.fieldKey);
+        const value = rawUnchanged ? raw : applyCaseChecks(activeFieldChecks(field), raw);
+        if (value !== raw) {
+            if (isCustom) input[field.fieldKey] = value;
+            else if (options.clearInto && field.fieldKey in options.clearInto) options.clearInto[field.fieldKey] = value;
+        }
         const requiredApplies =
             (!submittedKeys || submittedKeys.has(isCustom ? CUSTOM_FIELDS_KEY : field.fieldKey)) &&
             !(!isCustom && notRequired?.has(field.fieldKey)) &&
@@ -378,14 +333,11 @@ export function checkModulePayload(
         }
         if (isEmptyValue(value)) continue;
         // Values the write doesn't change were accepted when stored; re-checking them would block unrelated edits.
-        const unchanged = isCustom
-            ? previousCustomFields !== undefined && sameValue(value, previousCustomFields[field.fieldKey])
-            : submittedKeys !== undefined && !submittedKeys.has(field.fieldKey);
-        if (unchanged) continue;
+        if (rawUnchanged) continue;
 
         const message =
             (isCustom ? formatError(field, value) : undefined) ??
-            ruleError(field, value) ??
+            checksError(field, value, today) ??
             (isCustom && (field.fieldType === 'select' || field.fieldType === 'multiselect')
                 ? optionError(field, value, previousCustomFields?.[field.fieldKey], config)
                 : undefined) ??

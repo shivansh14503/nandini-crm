@@ -29,6 +29,7 @@ import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
 import type { Opportunity } from '@/types/opportunity.types';
 import { opportunityTallySerial } from '@/utils/tallySerial';
+import { useFieldChecks } from '@/hooks/useFieldChecks';
 import { contactService, contractService, opportunityService } from '@/services';
 import { useContract } from '@/hooks/queries/useContracts';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
@@ -135,6 +136,8 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     // End Date / Reminder values the form filled in: each follows later changes only while it still holds that value.
     const filledTerm = useRef<AutoFilledTerm>(initial.filled);
 
+    // Tally Serial No's checks (Form Builder › Validations, CRM-449): hint, typing limit, numeric keyboard.
+    const tallySerialRules = useFieldChecks('contracts', 'tallySerialNo');
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useRhfForm<ContractFormData>({
         schema: contractFormSchema,
         noPastDates: NO_PAST_DATES.contract,
@@ -420,10 +423,10 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                             <RhfTextField<ContractFormData>
                                 name="tallySerialNo"
                                 label="Tally Serial No"
-                                hint="9 digits, starts with 7"
+                                hint={tallySerialRules.hint}
                                 placeholder="e.g. 765432109"
-                                numericOnly
-                                maxLength={FIELD_MAX_LENGTH.tallySerialNo}
+                                numericOnly={tallySerialRules.digitsOnly}
+                                maxLength={tallySerialRules.maxLength ?? FIELD_MAX_LENGTH.tallySerialNo}
                                 fieldSize="sm"
                             />
                         </FormGrid>

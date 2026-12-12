@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useFieldChecks } from '@/hooks/useFieldChecks';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch } from 'react-hook-form';
 import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
@@ -131,6 +132,8 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
     const editable = mode !== 'view';
     const fromOpportunity = (field: OpportunityFilledField) => mode === 'create' && opportunityFields.includes(field);
 
+    // Tally Serial No's checks (Form Builder › Validations, CRM-449): hint, typing limit, numeric keyboard.
+    const tallySerialRules = useFieldChecks('development-projects', 'tallySerialNo');
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useRhfForm<DevelopmentProjectFormData>({
         schema: developmentProjectFormSchema,
         noPastDates: NO_PAST_DATES.developmentProject,
@@ -355,10 +358,10 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                                 <RhfTextField<DevelopmentProjectFormData>
                                     name="tallySerialNo"
                                     label="Tally Serial No"
-                                    hint={fromOpportunity('tallySerialNo') ? FROM_OPPORTUNITY_HINT : '9 digits, starts with 7'}
+                                    hint={fromOpportunity('tallySerialNo') ? FROM_OPPORTUNITY_HINT : tallySerialRules.hint}
                                     placeholder="e.g. 765432109"
-                                    numericOnly
-                                    maxLength={FIELD_MAX_LENGTH.tallySerialNo}
+                                    numericOnly={tallySerialRules.digitsOnly}
+                                    maxLength={tallySerialRules.maxLength ?? FIELD_MAX_LENGTH.tallySerialNo}
                                     fieldSize="sm"
                                 />
                             </LockedInputs>

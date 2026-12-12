@@ -38,6 +38,8 @@ import { COUNTRY_OPTIONS, getCountryByCode, type CountryMasterItem } from '@/dat
 import { Badge, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from './builderUi';
 import { useCodedFieldDefaults } from '@/context/CodedFieldDefaultsContext';
 import { LongTextInput } from '@/components/forms/LongTextInput';
+import { checkTypesFor, fieldCheckProblems, rulesWithChecks, storedFieldChecks, type FieldCheck } from '@/lib/field-checks/fieldChecks';
+import { FieldChecksEditor } from './FieldChecksEditor';
 
 /**
  * What to store for a field's placeholder / hint: null (= the form's own text) while it's still the form's coded
@@ -97,6 +99,10 @@ interface Draft {
     optionsMode: 'existing' | 'new';
     dropdownCategoryKey: string;
     newOptions: string;
+    /** Form Builder › Validations (CRM-449): the field's checks, in the order they run. */
+    checks: FieldCheck[];
+    /** Save the checks on the same field of the other forms too (on by default: same field, same behaviour). */
+    applyChecksElsewhere: boolean;
 }
 
 /**
@@ -133,6 +139,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         optionsMode: field?.dropdownCategoryKey || !isCreate ? 'existing' : 'new',
         dropdownCategoryKey: field?.dropdownCategoryKey ?? '',
         newOptions: '',
+        checks: field ? storedFieldChecks(field) : [],
+        applyChecksElsewhere: true,
     });
 
     const [draft, setDraft] = useState<Draft>(initialDraft);
@@ -187,11 +195,31 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     const linksRecord = Boolean(field?.recordLink);
     const typeOptions: readonly CustomFieldType[] = isCreate ? CUSTOM_FIELD_TYPES : canSwitchChoice ? ['select', 'multiselect'] : [fieldType as CustomFieldType];
 
+    /** The checks this field type offers (a new field's type may change after checks were added). */
+    const offeredChecks = useMemo(() => {
+        const offered = new Set(checkTypesFor(fieldType));
+        return draft.checks.filter((c) => offered.has(c.type));
+    }, [draft.checks, fieldType]);
+    const savedChecks = useMemo(() => (field ? storedFieldChecks(field) : []), [field]);
+    const checksChanged = JSON.stringify(offeredChecks) !== JSON.stringify(savedChecks);
+    /** The same field on other forms (same key, type and kind), which can take the same checks. */
+    const sameFieldElsewhere = useMemo(
+        () =>
+            field
+                ? (Object.keys(configs.fieldsByModule) as CrmModuleKey[])
+                      .filter((m) => m !== module)
+                      .flatMap((m) => moduleFields(configs, m).filter((f) => f.fieldKey === field.fieldKey && f.fieldType === field.fieldType && f.isSystem === field.isSystem && !f.isDeleted))
+                : [],
+        [configs, module, field],
+    );
+
     const validate = (): string | null => {
         if (!draft.label.trim()) return 'Label is required.';
         if (draft.tabKey === NEW_TAB && !draft.newTabLabel.trim()) return 'Enter a name for the new tab.';
         if (sectionChoice === NEW_SECTION && !draft.newSectionLabel.trim()) return 'Enter a name for the new section.';
         if (isCreate && fieldType === 'recordlink' && !draft.linkModule) return 'Choose which module this field links to.';
+        const checkProblem = fieldCheckProblems(fieldType, offeredChecks)[0];
+        if (checkProblem) return `Validations: ${checkProblem.message}`;
         if (isCreate && choice) {
             if (draft.optionsMode === 'existing' && !draft.dropdownCategoryKey) return 'Choose a dropdown for the options.';
             if (draft.optionsMode === 'new' && !draft.newOptions.split('\n').some((o) => o.trim())) return 'Add at least one option.';
@@ -240,7 +268,9 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             ? { dropdownCategoryKey: draft.dropdownCategoryKey }
                             : { newOptions: draft.newOptions.split('\n').map((o) => o.trim()).filter(Boolean) }
                         : {}),
-                    ...(recordLink ? { validationRules: { linkModule: draft.linkModule } } : {}),
+                    ...(recordLink || offeredChecks.length
+                        ? { validationRules: { ...(recordLink ? { linkModule: draft.linkModule } : {}), ...(offeredChecks.length ? { checks: offeredChecks } : {}) } }
+                        : {}),
                 });
                 notify(`Field '${created.label}' added — click Save Changes to apply it`, 'info');
             } else {
@@ -260,7 +290,12 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     ...(choice && !builtIn && draft.dropdownCategoryKey && draft.dropdownCategoryKey !== field!.dropdownCategoryKey
                         ? { dropdownCategoryKey: draft.dropdownCategoryKey }
                         : {}),
+                    ...(checksChanged ? { validationRules: rulesWithChecks(field!.validationRules, offeredChecks) } : {}),
                 });
+                // Same field, same checks on the other forms (project rule), unless the admin keeps them to this form.
+                if (checksChanged && draft.applyChecksElsewhere) {
+                    for (const other of sameFieldElsewhere) staged.updateField(other.id, { validationRules: rulesWithChecks(other.validationRules, offeredChecks) });
+                }
                 notify(`'${draft.label.trim()}' updated — click Save Changes to apply it`, 'info');
             }
             onClose();
@@ -556,6 +591,15 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         )}
                     </Box>
                 )}
+
+                <FieldChecksEditor
+                    field={{ fieldKey: field?.fieldKey ?? '', fieldType, isSystem: builtIn, label: draft.label.trim() }}
+                    checks={offeredChecks}
+                    onChange={(checks) => set('checks', checks)}
+                    sameFieldElsewhere={[...new Set(sameFieldElsewhere.map((f) => CRM_MODULE_LABELS[f.module as CrmModuleKey]))]}
+                    applyElsewhere={draft.applyChecksElsewhere}
+                    onApplyElsewhereChange={(apply) => set('applyChecksElsewhere', apply)}
+                />
 
                 <Box sx={{ mt: 2.5, display: 'flex', flexWrap: 'wrap', gap: 3 }}>
                     <FormControlLabel

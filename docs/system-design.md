@@ -5618,7 +5618,8 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
   (`TallySerialInput` in `CrmLineItemsSection`, on when `OpportunityLineItemsSection` passes `withTallySerial`). It
   lists every serial linked to the organization (`GET /api/lookups/tally-serials`, CRM-448: stored from its Closed Won
   deals, then on its other deals' lines; the line's product first, each with its product and source opportunity) and
-  takes a new one typed (digits only, 9 digits starting with 7). Tab / Enter pick the highlighted serial as in every
+  takes a new one typed, checked like the Tally Serial No field (§8.49; by default digits only, 9 digits starting
+  with 7). Tab / Enter pick the highlighted serial as in every
   dropdown (freeSolo). Quotation lines have no serial. The view page and drawer Line items block show it.
 - **Row layout** (CRM-444): Description first; beside it (tablet up) the Tally Serial No on top and the Note under it
   at half height (`minRows` 1, still growing as typed). Without a serial, Description and Note sit side by side.
@@ -5879,3 +5880,40 @@ A dialog opened while a record detail drawer (`EntityDetailDrawer`) is open neve
   the page edge and from the drawer, and shrinks to fit. Full-screen dialogs are not padded.
 - Below `lg` the drawer leaves too little room, so the dialog stays centred on the screen (over the drawer).
 - New dialogs get this for free: use MUI `Dialog`; don't position dialogs by hand.
+
+### 8.49 Per-field validations (Form Builder › field › Validations, CRM-449)
+
+Every field's editor in the Form Builder has a **Validations** card: checks the value must pass, run in order, each
+with an on / off switch, its own error message (empty → a sentence written from the label and the check) and a
+remove button. Rows are dragged into order (`useDragReorder`, Alt + ↑ / ↓). "Try a value" runs the checks as the
+admin types. A field present on other forms (same key, type and kind, e.g. Tally Serial No on Contracts and
+Development Projects) offers **Apply to the same field in other forms**, on by default: the editor stages the same
+list on those fields. The field list shows "N checks" on fields with checks.
+
+- **Core** (`backend-crm/src/modules/form-configs/checks/fieldChecks.ts`, pure; frontend copy `lib/field-checks`
+  written by `npm run sync:field-checks`, kept equal by `contractSync.test.ts`): check types, which field types offer
+  which (`checkTypesFor`), defaults, messages, `fieldCheckIssue`, case conversion, input hints and the admin-side
+  validation (`fieldCheckProblems`, also run by the API on `POST` / `PATCH /fields`).
+- **Types**: text: exact / min / max length, starts with, ends with, contains, doesn't contain, allowed characters
+  (digits, letters, letters and digits, no spaces), not one of, letter case (UPPER / lower / Title: converts the
+  value, never refuses it), pattern (regex, anchored, at most 200 characters, nested repeats refused, message
+  required); numbers: min, max, whole numbers only, max decimals; dates: earliest, latest, not past, not future,
+  within N days of today; email: allowed / blocked domains, max length; phone: allowed country codes; PIN: starts
+  with, not one of; multi-select: min / max selections; long text: min length, doesn't contain (no maximum, §8.11).
+  Select, checkbox, record link, lookup and file fields have none (Field Rules › Limit options covers choices).
+- **Stored** as `validationRules.checks` (`[{ id, type, value?, values?, message?, enabled }]`). The keys that came
+  before (`min`, `max`, `minLength`, `maxLength`, `pattern`, `patternMessage`) are read as checks and dropped on the
+  next save; a Record link's `linkModule` is kept. A built-in field with no saved list runs `DEFAULT_FIELD_CHECKS`:
+  Tally Serial No = digits only, exactly 9, starts with 7 (no longer coded in the zod schemas; the column width, 30,
+  is the only coded limit). Opportunity product lines use the Contracts Tally Serial No field's checks
+  (`TALLY_SERIAL_FIELD`, `tallySerialChecks()` / `useTallySerialChecks()`).
+- **Locked formats** stay coded and show as an "Always checked" row (`lockedFormatOf`): GSTIN, PAN, IFSC, website,
+  and email, phone (India exactly 10 digits), PIN, number, amount, percentage and date fields. Admins add checks on top.
+- **Enforced** by `checkModulePayload` (every create / update, imports, web forms, IndiaMART, mass update, Convert
+  Lead, merge) and on the form by `validateConfiguredFields` (built-in and custom fields). Empty values pass; a value
+  a save leaves unchanged is not checked (the form compares with the values it opened with), so a stricter check never
+  blocks editing an older record. A case check converts the value on submit (`applyConfiguredCase`) and on the server
+  (custom values, and built-in ones through `clearInto`).
+- Uniqueness stays in Admin › Data › Duplicate Rules (§8.17), linked from the card. Conditional and two-field checks
+  stay in Field Rules (§8.42).
+

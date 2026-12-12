@@ -343,6 +343,7 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
         if (payload.hint !== undefined) next.hint = payload.hint ?? undefined;
         if (payload.defaultValue !== undefined) next.defaultValue = payload.defaultValue ?? undefined;
         if (payload.dropdownCategoryKey !== undefined && !created.categoryKey) next.dropdownCategoryKey = payload.dropdownCategoryKey ?? undefined;
+        if (payload.validationRules !== undefined) next.validationRules = payload.validationRules ?? undefined;
 
         commit(ops.map((op, i) => (i === at ? { ...created, fieldKey, payload: next, summary: `${moduleLabel(next.module)}: new field '${next.label}'` } : op)));
         return Object.keys(leftover).length > 0 ? leftover : null;

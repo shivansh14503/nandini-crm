@@ -10,8 +10,8 @@ import { CONDITIONS_DEST, expectedConditionsFiles } from '../../scripts/syncCond
 import { expectedMergeFieldsFiles, MERGE_FIELDS_DEST } from '../../scripts/syncMergeFields.js';
 import { AUTH_RULES_DEST, expectedAuthRulesFiles } from '../../scripts/syncAuthRules.js';
 import { DUPLICATES_DEST, expectedDuplicatesFiles } from '../../scripts/syncDuplicates.js';
+import { FIELD_CHECKS_DEST, expectedFieldChecksFiles } from '../../scripts/syncFieldChecks.js';
 import { FIELD_MAX_LENGTH } from '../config/fieldLimits.js';
-import { TALLY_SERIAL_LENGTH, tallySerialIssue } from './tallySerial.js';
 import {
     ACTIVITY_ONLY_FOLLOWUP_TYPES,
     CRM_MODULES,
@@ -158,11 +158,6 @@ const skip = existsSync(FRONTEND_SRC) ? false : `frontend-crm/src not found at $
 
 interface FrontendFieldLimits {
     FIELD_MAX_LENGTH: Record<string, number>;
-}
-
-interface FrontendTallySerial {
-    TALLY_SERIAL_LENGTH: number;
-    tallySerialIssue(value: string | null | undefined, field?: string): string | null;
 }
 
 interface FrontendFormConfigTypes {
@@ -369,6 +364,14 @@ describe('backend ↔ frontend contract', { skip }, () => {
         }
     });
 
+    it('frontend lib/field-checks is an exact copy of the per-field validation core (run npm run sync:field-checks)', () => {
+        const expected = expectedFieldChecksFiles();
+        assert.deepEqual(readdirSync(FIELD_CHECKS_DEST).sort(), Object.keys(expected).sort());
+        for (const [name, content] of Object.entries(expected)) {
+            assert.equal(readFileSync(path.join(FIELD_CHECKS_DEST, name), 'utf8'), content, `${name} is out of date`);
+        }
+    });
+
     it('utils/organizationName.ts is byte-identical in backend and frontend', () => {
         const backend = readFileSync(path.resolve(import.meta.dirname, '../utils/organizationName.ts'), 'utf8');
         const frontend = readFileSync(path.join(FRONTEND_SRC, 'utils/organizationName.ts'), 'utf8');
@@ -396,17 +399,6 @@ describe('backend ↔ frontend contract', { skip }, () => {
         const sorted = (limits: Record<string, number>) => Object.fromEntries(Object.entries(limits).sort(([a], [b]) => a.localeCompare(b)));
         assert.deepEqual(sorted(frontend.FIELD_MAX_LENGTH), sorted(FIELD_MAX_LENGTH));
     });
-
-    it('Tally Serial No rule and messages match', async () => {
-        const frontend = await loadFrontend<FrontendTallySerial>('utils/tallySerial.ts');
-        assert.equal(frontend.TALLY_SERIAL_LENGTH, TALLY_SERIAL_LENGTH);
-        assert.equal(FIELD_MAX_LENGTH.tallySerialNo, TALLY_SERIAL_LENGTH);
-        const samples = ['', '   ', '712345678', ' 712345678 ', '612345678', '71234567', '7123456789', '71234A678', '7-1234567', null, undefined];
-        for (const value of samples) {
-            assert.equal(frontend.tallySerialIssue(value), tallySerialIssue(value), `value: ${JSON.stringify(value)}`);
-        }
-    });
-
 
     it('CRM modules match, in the same (navbar) order', async () => {
         const frontend = await loadFrontend<FrontendFormConfigTypes>('types/formConfig.types.ts');

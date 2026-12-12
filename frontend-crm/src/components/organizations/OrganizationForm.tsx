@@ -38,7 +38,7 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { getFormConfigs } from '@/services/masterData.store';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
-import { fieldFormName, moduleFields, validateConfiguredFields, type ConfigValidationIssue } from '@/utils/formConfig';
+import { applyConfiguredCase, fieldFormName, moduleFields, validateConfiguredFields, type ConfigValidationIssue } from '@/utils/formConfig';
 import type { FormConfigsPayload } from '@/types/formConfig.types';
 import type { FormStepwise } from '@/components/forms/formStepwise';
 import { useDropdownDefaults, withDropdownDefaults } from '@/components/forms/rhf/useDropdownDefaults';
@@ -202,7 +202,7 @@ const tabRank = (tab: string | undefined) => {
  * Every problem blocking a save, in the order the form shows the fields (tab by tab, then top to bottom), so the
  * user is walked through them one at a time instead of being sent to a later tab's rule first.
  */
-function collectOrganizationIssues(configs: FormConfigsPayload | null, data: OrganizationFormData): ConfigValidationIssue[] {
+function collectOrganizationIssues(configs: FormConfigsPayload | null, data: OrganizationFormData, initial?: unknown): ConfigValidationIssue[] {
     const issues: ConfigValidationIssue[] = [];
     const parsed = organizationFormSchema.safeParse(data);
     if (!parsed.success) {
@@ -211,7 +211,7 @@ function collectOrganizationIssues(configs: FormConfigsPayload | null, data: Org
             issues.push({ path: head === 'customFields' && key ? `${head}.${key}` : (head ?? ''), message: issue.message });
         }
     }
-    issues.push(...validateConfiguredFields(configs, 'organizations', data));
+    issues.push(...validateConfiguredFields(configs, 'organizations', data, initial));
 
     const fields = moduleFields(configs, 'organizations');
     const position = (path: string) => {
@@ -457,7 +457,8 @@ export default function OrganizationForm({
         if (!currentData.shippingStreet && currentData.shippingAddress) {
             currentData.shippingStreet = currentData.shippingAddress;
         }
-        return currentData;
+        // Case checks (Form Builder › Validations) convert the values, as the server stores them.
+        return applyConfiguredCase(formConfigs, 'organizations', currentData);
     };
 
     /**
@@ -465,7 +466,7 @@ export default function OrganizationForm({
      * in the form's order. A name the live check already found taken comes first: no round-trip to be told again.
      */
     const collectIssues = (data: OrganizationFormData): ConfigValidationIssue[] => {
-        const issues = collectOrganizationIssues(formConfigs, data);
+        const issues = collectOrganizationIssues(formConfigs, data, methods.formState.defaultValues);
         const nameError = methods.getFieldState('organizationName').error;
         if (nameError?.type === 'duplicate') {
             const message = nameError.message || 'An organization with this name already exists.';
