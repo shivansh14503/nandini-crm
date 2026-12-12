@@ -1,14 +1,32 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { keyedOption } from '@/components/common/keyedOption';
-import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, LabeledSwitch, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { apiFieldErrors } from '@/components/settings/users/userAdminUi';
+import { ROUTES } from '@/config/constants';
 import { useSaveHelpdeskTeam } from '@/hooks/queries/useHelpdeskTeams';
 import { HELPDESK_TEAM_EMAIL_MAX_LENGTH, type HelpdeskTeam, type HelpdeskTeamMember, type HelpdeskTeamsAdmin } from '@/types/helpdeskTeam.types';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const hintSx = { fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.45 } as const;
+
+/** One switch with its label and a line saying what it does. */
+function SwitchRow({ label, hint, checked, disabled, disabledReason, onChange }: { label: string; hint: React.ReactNode; checked: boolean; disabled?: boolean; disabledReason?: string; onChange: (on: boolean) => void }) {
+    return (
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, minWidth: 0 }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>{label}</Typography>
+                <Typography component="div" sx={hintSx}>
+                    {hint}
+                </Typography>
+            </Box>
+            <LabeledSwitch label={label} checked={checked} disabled={disabled} disabledReason={disabledReason} onChange={onChange} />
+        </Box>
+    );
+}
 
 export interface HelpdeskTeamDialogProps {
     open: boolean;
@@ -31,6 +49,8 @@ function HelpdeskTeamEditor({ open, team, data, onClose, onSaved }: HelpdeskTeam
     const [group, setGroup] = useState<{ id: number; name: string } | null>(team ? { id: team.id, name: team.name } : null);
     const [leadId, setLeadId] = useState<number | null>(team?.leadId ?? null);
     const [email, setEmail] = useState(team?.email ?? '');
+    const [emailToTicket, setEmailToTicket] = useState(team?.emailToTicket ?? false);
+    const [emailAcknowledge, setEmailAcknowledge] = useState(team?.emailAcknowledge ?? true);
     const [touched, setTouched] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -43,19 +63,23 @@ function HelpdeskTeamEditor({ open, team, data, onClose, onSaved }: HelpdeskTeam
     const trimmedEmail = email.trim();
     const groupError = fieldErrors.id || (touched && !group ? 'Security Group is required.' : '');
     const emailError = fieldErrors.email || (touched && trimmedEmail && !EMAIL.test(trimmedEmail) ? 'Enter a valid email address.' : '');
+    const hasEmail = EMAIL.test(trimmedEmail);
+    // The saved address no connection serves: say so while the switch is on (a new address is checked once saved).
+    const noConnection = emailToTicket && team !== null && team.email === trimmedEmail.toLowerCase() && team.mailConnection === null;
 
     const onSave = async () => {
         setTouched(true);
         if (!group || (trimmedEmail && !EMAIL.test(trimmedEmail))) return;
+        const readsMail = emailToTicket && hasEmail;
         setError(null);
         setFieldErrors({});
         try {
-            await save.mutateAsync({ id: group.id, payload: { leadId, email: trimmedEmail || null } });
+            await save.mutateAsync({ id: group.id, payload: { leadId, email: trimmedEmail || null, emailToTicket: readsMail, emailAcknowledge } });
             onSaved(group.name, !team);
         } catch (err) {
             const fields = apiFieldErrors(err);
             setFieldErrors(fields);
-            setError(fields.id || fields.email || fields.leadId ? null : errorMessage(err, 'Could not save the team.'));
+            setError(fields.id || fields.email || fields.leadId || fields.emailToTicket ? null : errorMessage(err, 'Could not save the team.'));
         }
     };
 
@@ -128,9 +152,44 @@ function HelpdeskTeamEditor({ open, team, data, onClose, onSaved }: HelpdeskTeam
                         slotProps={{ htmlInput: { maxLength: HELPDESK_TEAM_EMAIL_MAX_LENGTH, autoComplete: 'off' } }}
                         sx={inputSx}
                     />
-                    <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.45 }}>
-                        Teams work the company’s Business Hours.
-                    </Typography>
+                    <Box
+                        component="fieldset"
+                        sx={{ m: 0, p: 1.5, border: '1px solid var(--mui-palette-border-main)', borderRadius: '10px', display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}
+                    >
+                        <Typography component="legend" sx={{ px: 0.5, fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
+                            Support mailbox
+                        </Typography>
+                        <SwitchRow
+                            label="Email to ticket"
+                            checked={emailToTicket && hasEmail}
+                            disabled={save.isPending || !hasEmail}
+                            disabledReason="Add the team’s email address first."
+                            onChange={setEmailToTicket}
+                            hint={
+                                <>
+                                    New mail to the Team Email opens a ticket in this team’s queue, and replies join their ticket. The address must be a mailbox on a domain
+                                    your Google Workspace or Microsoft 365 connection reads, with mail access (
+                                    <Box component={Link} href={ROUTES.ADMIN_INTEGRATIONS} sx={{ color: 'var(--crm-text-blue-700)', fontWeight: 600 }}>
+                                        Integrations
+                                    </Box>
+                                    ). Only mail received after you switch it on is read.
+                                </>
+                            }
+                        />
+                        <SwitchRow
+                            label="Send an acknowledgement"
+                            checked={emailAcknowledge}
+                            disabled={save.isPending || !(emailToTicket && hasEmail)}
+                            disabledReason="Turn on Email to ticket first."
+                            onChange={setEmailAcknowledge}
+                            hint="The sender of a new email ticket gets a reply with its ticket number (Admin › Email › Templates, Ticket acknowledgement)."
+                        />
+                        {fieldErrors.emailToTicket && <Alert severity="error">{fieldErrors.emailToTicket}</Alert>}
+                        {noConnection && (
+                            <Alert severity="warning">No mail connection reads this address’s domain yet, so no tickets are opened from it. Set one up on Integrations, with mail access.</Alert>
+                        )}
+                    </Box>
+                    <Typography sx={hintSx}>Teams work the company’s Business Hours.</Typography>
                     {/* Enter in a field saves. */}
                     <Box component="button" type="submit" hidden />
                 </Box>

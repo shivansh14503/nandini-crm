@@ -7,25 +7,18 @@ import ForwardToInboxOutlinedIcon from '@mui/icons-material/ForwardToInboxOutlin
 import { ClampedText } from '@/components/common/ClampedText';
 import { RecordEmailsPanel } from '@/components/email-log/RecordEmailsPanel';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
-import { formatDateTime, StatusChip, type ChipTone } from '@/components/settings/integrations/integrationUi';
+import { formatDateTime, StatusChip } from '@/components/settings/integrations/integrationUi';
 import { useSentRecordEmails } from '@/hooks/queries/useCustomerEmails';
 import type { CustomerEmailModule, RecordEmail } from '@/types/customerEmail.types';
 import type { EmailLogModule } from '@/types/emailLog.types';
-import { fileSizeLabel, hintSx } from './customerEmailUi';
+import { TicketEmailsSection } from '@/components/tickets/TicketEmailsSection';
+import { fileSizeLabel, hintSx, SEND_STATUS } from './customerEmailUi';
 import { SendEmailButton } from './SendEmailButton';
-
-const STATUS: Record<NonNullable<RecordEmail['status']>, { tone: ChipTone; label: string }> = {
-    sent: { tone: 'success', label: 'Sent' },
-    queued: { tone: 'info', label: 'Queued' },
-    sending: { tone: 'info', label: 'Sending' },
-    failed: { tone: 'error', label: 'Not sent' },
-    skipped: { tone: 'warning', label: 'Not sent' },
-};
 
 const sectionTitleSx = { fontWeight: 700, fontSize: '0.86rem', color: 'var(--crm-slate-900)' } as const;
 
 function SentEmailRow({ email }: { email: RecordEmail }) {
-    const status = email.status ? STATUS[email.status] : null;
+    const status = email.status ? SEND_STATUS[email.status] : null;
     const recipients = [...email.to, ...email.cc];
     return (
         <Box
@@ -92,12 +85,14 @@ function SentEmails({ module, recordId }: { module: CustomerEmailModule; recordI
 }
 
 /**
- * A record's Emails tab: the emails sent from the CRM (COM-01, with Send email) and, while email logging is on for
- * leads, contacts and opportunities, the emails logged from employees' mailboxes (Calendar Phase 4).
+ * A record's Emails tab: on a ticket, the emails its support mailbox received and the acknowledgements sent (SVC-02);
+ * the emails sent from the CRM (COM-01, with Send email) and, while email logging is on for leads, contacts and
+ * opportunities, the emails logged from employees' mailboxes (Calendar Phase 4).
  */
 export function RecordEmailsTab({ sent, logged }: { sent?: { module: CustomerEmailModule; id: string }; logged?: { module: EmailLogModule; id: string } }) {
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            {sent?.module === 'tickets' && <TicketEmailsSection ticketId={sent.id} titleSx={sectionTitleSx} />}
             {sent && (
                 <Box component="section" aria-label="Sent from the CRM" sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
