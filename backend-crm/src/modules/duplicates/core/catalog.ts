@@ -88,7 +88,7 @@ export const MODULE_LABELS: Record<DupModule, string> = {
     contacts: 'Contacts',
     organizations: 'Organizations',
     referrals: 'Referrals',
-    products: 'Products',
+    products: 'Product Catalog',
 };
 
 /** One record of a module, lower-case, for sentences ("a contact you can't open"). */

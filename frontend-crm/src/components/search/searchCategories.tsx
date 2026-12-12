@@ -23,7 +23,7 @@ export const SEARCH_CATEGORY_META: Record<
     contacts: { label: 'Contacts', singular: 'Contact', Icon: PersonOutlinedIcon, listHref: '/contacts', color: MODULE_COLORS.contacts },
     tickets: { label: 'Tickets', singular: 'Ticket', Icon: ConfirmationNumberOutlinedIcon, listHref: '/tickets', color: MODULE_COLORS.tickets },
     contracts: { label: 'Contracts', singular: 'Contract', Icon: HistoryEduOutlinedIcon, listHref: '/contracts', color: MODULE_COLORS.contracts },
-    products: { label: 'Products', singular: 'Product', Icon: Inventory2OutlinedIcon, listHref: '/products', color: MODULE_COLORS.products },
+    products: { label: 'Product Catalog', singular: 'Product', Icon: Inventory2OutlinedIcon, listHref: '/products', color: MODULE_COLORS.products },
 };
 
 /** The module's icon on a small tile in its identity tint. */

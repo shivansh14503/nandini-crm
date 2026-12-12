@@ -21,7 +21,7 @@ export const SERIES_MODULE_LABELS: Record<SeriesModule, string> = {
     ticket: 'Tickets',
     contract: 'Contracts',
     developmentProject: 'Development Projects',
-    product: 'Products',
+    product: 'Product Catalog',
 };
 
 /**

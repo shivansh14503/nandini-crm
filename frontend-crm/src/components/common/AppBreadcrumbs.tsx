@@ -91,6 +91,7 @@ function formatSegmentLabel(segment: string): string {
     if (lower === 'leads' || lower === 'lead') return 'Leads';
     if (lower === 'opportunities' || lower === 'deals') return 'Opportunities';
     if (lower === 'quotations' || lower === 'quotes') return 'Quotations';
+    if (lower === 'products') return 'Product Catalog';
     if (lower === 'quote') return 'Create Quote';
     if (lower === 'dashboard') return 'Dashboard';
     if (lower === 'admin') return 'Admin';

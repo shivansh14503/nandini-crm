@@ -151,7 +151,7 @@ export default function ProductForm({
 
     const defaultBreadcrumbs: BreadcrumbItem[] = [
         { label: 'Inventory' },
-        { label: 'Products', href: ROUTES.PRODUCTS },
+        { label: 'Product Catalog', href: ROUTES.PRODUCTS },
         {
             label:
                 mode !== 'create'

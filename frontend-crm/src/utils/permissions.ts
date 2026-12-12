@@ -84,7 +84,7 @@ export const PERMISSION_MODULES: readonly PermissionModuleDef[] = [
     { key: 'activities', label: 'Activities', owned: true, actions: ALL_ACTIONS },
     // Read-only list: documents are written by the opportunity form; ownership follows the opportunity.
     { key: 'documents', label: 'Documents', owned: true, actions: ['view', 'export'] },
-    { key: 'products', label: 'Products', owned: false, actions: ALL_ACTIONS },
+    { key: 'products', label: 'Product Catalog', owned: false, actions: ALL_ACTIONS },
 ];
 
 export const PERMISSION_MODULE_BY_KEY: Readonly<Record<PermissionModule, PermissionModuleDef>> = Object.fromEntries(

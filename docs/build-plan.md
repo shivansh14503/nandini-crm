@@ -1624,6 +1624,9 @@ Tickets on the lead and organisation record pages
       every save, beside the Description with a half-height Note; its list offers every serial linked to the
       organization (CRM-443 to CRM-448; system design §8.41). Description, Serial and Note aligned in one row, the
       serial hint moved to a tooltip (CRM-450).
+- [x] The module itself is called "Product Catalog" wherever it is named as a module (breadcrumbs, global search,
+      Admin module lists: Form Builder, Roles permissions, duplicate rules, Document Series, Record Link targets);
+      "Products" is only the submodule on other records (CRM-454).
 - [x] Organisation: Create Contact and Create Opportunity on its Contacts and Opportunities submodules, with the
       organisation filled in (CRM-303).
 
