@@ -1,4 +1,5 @@
 import { prisma } from '../../../config/prisma.js';
+import { joinSerials, splitSerials } from '../../opportunities/opportunity.tallySerials.js';
 import { HttpError } from '../../../utils/httpError.js';
 import { decimalToNumber, parseCustomFields, parseStringArray, text } from '../../../utils/mappers.js';
 import type { AuthUser } from '../../../types/user.types.js';
@@ -178,7 +179,7 @@ async function loadSource(recordId: string): Promise<OpportunitySource> {
                 discountAmount: decimalToNumber(item.discountAmount),
                 taxRate: item.taxRate,
                 taxableAmount: decimalToNumber(item.taxableAmount),
-                tallySerialNo: text(item.tallySerialNo),
+                tallySerialNo: joinSerials(splitSerials(item.tallySerialNo)),
             })),
             customValues: parseCustomFields(row.customDataJson),
         },
