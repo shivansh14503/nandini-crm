@@ -6,6 +6,7 @@ import { Alert, Box, Button, IconButton, Skeleton, Tooltip, Typography } from '@
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined';
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { deleteIconButtonSx, iconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
@@ -13,7 +14,7 @@ import { Badge, ConfirmDeleteDialog, EmptyState, errorMessage, panelHeaderSx, pr
 import { ROUTES } from '@/config/constants';
 import { useHelpdeskTeamsAdmin, useRemoveHelpdeskTeam } from '@/hooks/queries/useHelpdeskTeams';
 import type { HelpdeskTeam } from '@/types/helpdeskTeam.types';
-import { fmtCount } from '@/utils/formats';
+import { fmtCount, fmtInstant } from '@/utils/formats';
 import { HelpdeskTeamDialog } from './HelpdeskTeamDialog';
 
 const buttonSize = { minHeight: 40 } as const;
@@ -33,6 +34,45 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
     );
 }
 
+/** Email to ticket on a team's card: where the reading of its mailbox stands, or what stopped it. */
+function MailboxStatus({ team }: { team: HelpdeskTeam }) {
+    const box = team.mailbox;
+    if (box?.status === 'error') {
+        return (
+            <Alert severity="error" sx={{ borderRadius: '10px', '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' } }}>
+                Email to ticket stopped{box.lastRunAt ? ` (last tried ${fmtInstant(box.lastRunAt)})` : ''}: {box.lastError}
+            </Alert>
+        );
+    }
+    if (team.mailConnection === null) {
+        return (
+            <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+                Email to ticket is on, but no mail connection reads {team.email}’s domain. Set one up on{' '}
+                <Box component={Link} href={ROUTES.ADMIN_INTEGRATIONS} sx={linkSx}>
+                    Integrations
+                </Box>
+                , with mail access.
+            </Alert>
+        );
+    }
+    const facts = [
+        box?.lastSuccessAt ? `last read ${fmtInstant(box.lastSuccessAt)}` : 'waiting for the first read',
+        box ? `${fmtCount(box.ticketsOpened)} ${box.ticketsOpened === 1 ? 'ticket' : 'tickets'} opened, ${fmtCount(box.repliesAdded)} ${box.repliesAdded === 1 ? 'reply' : 'replies'} added` : null,
+        team.emailAcknowledge ? 'acknowledgements on' : 'no acknowledgements',
+    ].filter(Boolean);
+    return (
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0, color: 'var(--mui-palette-text-secondary)' }}>
+            <MarkEmailReadOutlinedIcon fontSize="small" sx={{ color: 'var(--mui-palette-success-main)', mt: '1px', flexShrink: 0 }} />
+            <Typography sx={{ fontSize: '0.8rem', overflowWrap: 'anywhere' }}>
+                <Box component="span" sx={{ fontWeight: 600, color: 'var(--crm-slate-900)' }}>
+                    Email to ticket on
+                </Box>{' '}
+                · {facts.join(' · ')}
+            </Typography>
+        </Box>
+    );
+}
+
 function membersText(team: HelpdeskTeam): string {
     const active = team.members.filter((m) => m.isActive);
     if (active.length === 0) return 'No active members';
@@ -44,7 +84,8 @@ function membersText(team: HelpdeskTeam): string {
 /**
  * Admin › Service setup › Helpdesk Teams (SVC-01, Jira CRM-435): the Security Groups that work as helpdesk teams, each
  * with its Team Lead and Team Email. Members are the group's members (Admin › Security Groups), so access and
- * assignment read one membership.
+ * assignment read one membership. A team's Email to ticket switch (SVC-02, CRM-439) reads its support mailbox; the card
+ * shows how that stands.
  */
 export function HelpdeskTeamsView() {
     const query = useHelpdeskTeamsAdmin();
@@ -200,6 +241,7 @@ export function HelpdeskTeamsView() {
                                     <Fact label="Open tickets">{fmtCount(team.openTickets)}</Fact>
                                     <Fact label={`Members (${fmtCount(team.members.filter((m) => m.isActive).length)})`}>{membersText(team)}</Fact>
                                 </Box>
+                                {team.emailToTicket && <MailboxStatus team={team} />}
                             </Box>
                         ))}
                     </Box>
