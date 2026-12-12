@@ -107,6 +107,16 @@ describe('relatedWhere', () => {
         const where = relatedWhere('opportunities', ctx, admin)!;
         assert.deepEqual(where.values, ['p1', 'opp-1', 'acme']);
     });
+
+    it('an organization lists its member organizations by their parent link (CRM-303)', () => {
+        const ctx = relatedContextOf('organization', { id: 'o1', organizationName: 'ACME' });
+        assert.ok(RELATED_MODULES_OF.organization.includes('member_organizations'));
+        const members = relatedWhere('member_organizations', ctx, admin)!;
+        assert.match(members.sql, /^\[o\]\.\[parentOrganizationId\] = \?$/);
+        assert.deepEqual(members.values, ['o1']);
+        // Only an organization has members.
+        assert.equal(relatedWhere('member_organizations', relatedContextOf('contact', { id: 'c1', organizationId: 'o1' }), admin), null);
+    });
 });
 
 describe('composeProductRow', () => {

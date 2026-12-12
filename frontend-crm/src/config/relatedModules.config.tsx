@@ -10,20 +10,24 @@ import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import { QuotationIcon } from '@/components/common/QuotationIcon';
-import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined';
+import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
 import StickyNote2OutlinedIcon from '@mui/icons-material/StickyNote2Outlined';
-import SwapHorizOutlinedIcon from '@mui/icons-material/SwapHorizOutlined';
 import type { RelatedModuleItem } from '@/components/common/Drawer/RelatedModulesSidebar';
 import type { AuditRevisionItem } from '@/components/common/Drawer/types';
 import { useEntityAuditLogs, type AuditEntityType } from '@/hooks/queries';
 import { useRecordActivities } from '@/hooks/queries/useActivities';
+import { useSentRecordEmails } from '@/hooks/queries/useCustomerEmails';
+import { useRecordEmails } from '@/hooks/queries/useEmailLogs';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useRelatedRecords } from '@/hooks/queries/useRelatedRecords';
 import { RELATED_MODULES_OF, type RelatedModuleKey, type RelatedSummary } from '@/services/related.service';
 import type { Activity, ActivityRelatedModule } from '@/types/activity.types';
+import type { CustomerEmailModule } from '@/types/customerEmail.types';
+import type { EmailLogModule } from '@/types/emailLog.types';
 import type { CrmModuleKey, FormConfigsPayload } from '@/types/formConfig.types';
 import type { Ticket } from '@/types/ticket.types';
+import { useEmailLoggingOn } from '@/utils/emailLogging';
 import { fmtInstantDay, getDisplayFormats } from '@/utils/formats';
 
 export type CrmEntityType =
@@ -44,55 +48,78 @@ export interface SubmoduleDef {
     id: string;
     label: string;
     icon: React.ReactNode;
+    /** Detail views that call it something else (an organization's Products are products it bought, not line items). */
+    labelOn?: Partial<Record<CrmEntityType, string>>;
 }
 
 /**
  * Every submodule of the application, in the order a form's extra ones are offered (backend SUBMODULE_IDS lists the
- * same ids). Each form's Submodules tab offers all of them; a submodule not in the form's built-in list starts off.
+ * same ids). Each form's Submodules tab offers the ones that fit it (`submoduleFits`); a submodule not in the form's
+ * built-in list starts off.
+ *
+ * `history` is Email History, the record's emails; the record's change log is `changes` (CRM-299). Until that
+ * release `history` was the change log, so a setting saved before it is read as both (`orderedSubmodules`).
  */
 export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
     { id: 'activities', label: 'Activities', icon: <AssignmentOutlinedIcon /> },
     { id: 'notes', label: 'Notes', icon: <StickyNote2OutlinedIcon /> },
-    { id: 'history', label: 'History', icon: <HistoryOutlinedIcon /> },
+    { id: 'history', label: 'Email History', icon: <MailOutlineRoundedIcon /> },
+    { id: 'changes', label: 'Changes', icon: <HistoryOutlinedIcon /> },
     { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
     { id: 'member-organizations', label: 'Member Organizations', icon: <AccountTreeOutlinedIcon /> },
     { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
     { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
     { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
     { id: 'quotations', label: 'Quotations', icon: <QuotationIcon /> },
-    { id: 'products', label: 'Products / Line Items', icon: <Inventory2OutlinedIcon /> },
+    { id: 'products', label: 'Products / Line Items', icon: <Inventory2OutlinedIcon />, labelOn: { organization: 'Products' } },
     { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
     { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },
     { id: 'documents', label: 'Documents', icon: <FolderOutlinedIcon /> },
-    { id: 'security-groups', label: 'Security Groups', icon: <AdminPanelSettingsOutlinedIcon /> },
-    { id: 'conversion-audit', label: 'Conversion Audit', icon: <SwapHorizOutlinedIcon /> },
 ];
 
 /** Each detail view's built-in submodules, in order: shown until an admin changes the form's Submodules tab. */
 export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
-    organization: [
-        'activities',
-        'tickets',
-        'contacts',
-        'contracts',
-        'history',
-        'leads',
-        'opportunities',
-        'member-organizations',
-        'documents',
-        'products',
-        'quotations',
-        'security-groups',
-    ],
-    contact: ['activities', 'tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'history'],
+    organization: ['activities', 'tickets', 'contacts', 'contracts', 'changes', 'leads', 'opportunities', 'member-organizations', 'documents', 'products', 'quotations'],
+    contact: ['activities', 'tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'history', 'changes'],
     // Organizations, Contacts and Opportunities list what Convert Lead created or linked (CRM-386).
-    lead: ['activities', 'notes', 'history', 'organizations', 'contacts', 'opportunities', 'conversion-audit'],
-    opportunity: ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'products', 'history'],
-    quotation: ['activities', 'products', 'opportunities', 'organizations', 'contacts', 'history'],
-    ticket: ['activities', 'organizations', 'contacts', 'history'],
-    contract: ['activities', 'organizations', 'contacts', 'opportunities', 'history'],
-    product: ['quotations', 'opportunities', 'organizations', 'documents', 'history'],
+    lead: ['activities', 'notes', 'history', 'changes', 'organizations', 'contacts', 'opportunities'],
+    opportunity: ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'products', 'history', 'changes'],
+    quotation: ['activities', 'products', 'opportunities', 'organizations', 'contacts', 'history', 'changes'],
+    ticket: ['activities', 'organizations', 'contacts', 'history', 'changes'],
+    contract: ['activities', 'organizations', 'contacts', 'opportunities', 'changes'],
+    product: ['quotations', 'opportunities', 'organizations', 'documents', 'changes'],
 };
+
+/** The submodule that lists a detail view's own module. A module is never its own submodule (CRM-299). */
+export const OWN_SUBMODULE: Record<CrmEntityType, string> = {
+    organization: 'organizations',
+    contact: 'contacts',
+    lead: 'leads',
+    opportunity: 'opportunities',
+    product: 'products',
+    quotation: 'quotations',
+    ticket: 'tickets',
+    contract: 'contracts',
+};
+
+/**
+ * Where a record's Email History comes from: the emails sent from it in the CRM (`sent`, COM-01) and, while email
+ * logging is on, the ones logged from employees' mailboxes (`logged`). Records with neither have no Email History.
+ */
+export const EMAIL_HISTORY_OF: Partial<Record<CrmEntityType, { sent: CustomerEmailModule; logged?: EmailLogModule }>> = {
+    lead: { sent: 'leads', logged: 'leads' },
+    contact: { sent: 'contacts', logged: 'contacts' },
+    opportunity: { sent: 'opportunities', logged: 'opportunities' },
+    quotation: { sent: 'quotations' },
+    ticket: { sent: 'tickets' },
+};
+
+/** Whether a detail view can list the submodule at all: never its own module, and Email History only where emails exist. */
+export function submoduleFits(entityType: CrmEntityType, id: string): boolean {
+    if (id === OWN_SUBMODULE[entityType]) return false;
+    if (id === 'history') return Boolean(EMAIL_HISTORY_OF[entityType]);
+    return true;
+}
 
 /** The Form Builder form of each detail view. */
 export const FORM_OF_ENTITY: Record<CrmEntityType, CrmModuleKey> = {
@@ -121,46 +148,55 @@ export interface SubmoduleSettingEntry {
 }
 
 /**
- * A detail view's submodules (every one in the catalog) in the order its form's Submodules setting gives, each with
- * `shown`. Submodules the setting doesn't name (no setting yet, or one added in a later release) follow the named
- * ones: the form's built-in ones shown, in the built-in order, then the others off. Until an admin saves the tab
- * the sidebar is the built-in one.
+ * A detail view's submodules (every one in the catalog that fits it, `submoduleFits`) in the order its form's
+ * Submodules setting gives, each with `shown`. Submodules the setting doesn't name (no setting yet, or one added in a
+ * later release) follow the named ones: the form's built-in ones shown, in the built-in order, then the others off.
+ * Until an admin saves the tab the sidebar is the built-in one. Entries the setting still names for a submodule that
+ * no longer exists or doesn't fit the view are skipped. A setting saved while History was the change log (it names
+ * `history` but not `changes`) puts Changes where History was, with the same on / off.
  */
 export function orderedSubmodules(entityType: CrmEntityType, configs?: FormConfigsPayload | null): Array<SubmoduleDef & { shown: boolean }> {
     const raw = configs?.moduleSettings?.[FORM_OF_ENTITY[entityType]]?.[SUBMODULES_SETTING];
     const saved = Array.isArray(raw)
         ? (raw as unknown[]).filter((e): e is SubmoduleSettingEntry => Boolean(e && typeof e === 'object' && typeof (e as SubmoduleSettingEntry).id === 'string'))
         : [];
-    const byId = new Map(SUBMODULE_CATALOG.map((d) => [d.id, d]));
+    const byId = new Map(SUBMODULE_CATALOG.filter((d) => submoduleFits(entityType, d.id)).map((d) => [d.id, d]));
     const take = (id: string, shown: boolean) => {
         const def = byId.get(id);
         if (!def) return [];
         byId.delete(id);
-        return [{ ...def, shown }];
+        return [{ ...def, label: def.labelOn?.[entityType] ?? def.label, shown }];
     };
-    const named = saved.flatMap((e) => take(e.id, e.shown !== false));
+    const beforeChanges = !saved.some((e) => e.id === 'changes');
+    const named = saved.flatMap((e) => {
+        const shown = e.shown !== false;
+        return e.id === 'history' && beforeChanges ? [...take('history', shown), ...take('changes', shown)] : take(e.id, shown);
+    });
     const builtIn = BUILT_IN_SUBMODULES[entityType].flatMap((id) => take(id, true));
-    return [...named, ...builtIn, ...[...byId.values()].map((def) => ({ ...def, shown: false }))];
+    return [...named, ...builtIn, ...[...byId.keys()].flatMap((id) => take(id, false))];
 }
 
-/** A detail view's built-in Submodules setting: its built-in submodules on, in order, then every other one off. */
+/** A detail view's built-in Submodules setting: its built-in submodules on, in order, then every other one that fits it off. */
 export function builtInSubmodules(entityType: CrmEntityType): SubmoduleSettingEntry[] {
     const builtIn = BUILT_IN_SUBMODULES[entityType];
     return [
         ...builtIn.map((id) => ({ id, shown: true })),
-        ...SUBMODULE_CATALOG.filter((d) => !builtIn.includes(d.id)).map(({ id }) => ({ id, shown: false })),
+        ...SUBMODULE_CATALOG.filter((d) => !builtIn.includes(d.id) && submoduleFits(entityType, d.id)).map(({ id }) => ({ id, shown: false })),
     ];
 }
 
 /**
- * The record's own lists that the browser still holds for the Related tab: its activities and its audit history.
- * Every other related module (contacts, opportunities, quotations, leads, organizations, products / line items,
- * tickets, contracts) is matched on the server (`GET /api/related`, CRM-153), so no whole table is downloaded.
+ * The record's own lists that the browser still holds for the Related tab: its activities, its change log and how
+ * many emails it has. Every other related module (contacts, opportunities, quotations, leads, organizations, member
+ * organizations, products / line items, tickets, contracts) is matched on the server (`GET /api/related`, CRM-153),
+ * so no whole table is downloaded.
  */
 export interface RelatedRecordDatasets {
     /** The record's activities (organizations and contacts roll up, as their Activities tab does). */
     activities?: Activity[];
     auditRevisions?: AuditRevisionItem[];
+    /** Emails of the record's Email History: sent from the CRM plus, while email logging is on, logged from mailboxes. */
+    emailCount?: number;
 }
 
 /** The activities module key of each entity that has an Activities list (products have none). */
@@ -180,7 +216,7 @@ export function normalizeRelatedModuleKey(moduleId: string): string {
 
 /**
  * The server module (`GET /api/related/:entityType/:id/:module`) behind a Related tab entry, or null when the tab is
- * filled in the browser (activities, history) or has no rows (documents).
+ * filled in the browser (activities, email history, changes) or has no rows (documents).
  */
 export function relatedServerModule(entityType: CrmEntityType | undefined, moduleId: string): RelatedModuleKey | null {
     if (!entityType) return null;
@@ -265,8 +301,9 @@ export function relatedRecordId(entityData?: unknown, parentRecordId = ''): stri
 }
 
 /**
- * Rows of a Related tab entry that the browser fills (activities, history, conversion audit) from the record's own
- * lists; [] for the others (server modules go through `GET /api/related`, see `relatedServerModule`).
+ * Rows of a Related tab entry that the browser fills (activities, changes) from the record's own lists; [] for the
+ * others (server modules go through `GET /api/related`, see `relatedServerModule`; Email History draws the record's
+ * emails itself, see `EMAIL_HISTORY_OF`).
  */
 export function resolveRelatedRecordsForModule(
     moduleId: string,
@@ -280,11 +317,7 @@ export function resolveRelatedRecordsForModule(
     const ctx = extractEntityContext(entityType, entityData, parentEntityTitle, parentRecordId);
 
     switch (moduleKey) {
-        case 'conversion_audit':
-        // A lead's conversion is its audit trail; no other record is converted.
-        if (entityType !== 'lead') return [];
-        // falls through
-        case 'history': {
+        case 'changes': {
             const revisions = datasets.auditRevisions ?? [];
             return revisions.map((rev, idx) => ({
                 id: `rev-${ctx.recordId || 'rec'}-${idx}`,
@@ -308,8 +341,9 @@ export function resolveRelatedRecordsForModule(
 }
 
 /**
- * The record's own lists behind the Related tab entries the browser fills (activities, history). Pass `moduleId` to
- * load only that entry's list (the Related table); leave it out to load both (the sidebar's badge counts).
+ * The record's own lists behind the Related tab entries the browser fills (activities, changes, the Email History
+ * count). Pass `moduleId` to load only that entry's list (the Related table); leave it out to load them all (the
+ * sidebar's badge counts).
  */
 export function useRelatedDatasets(
     entityType: CrmEntityType,
@@ -322,12 +356,19 @@ export function useRelatedDatasets(
     const moduleKey = moduleId ? normalizeRelatedModuleKey(moduleId) : undefined;
     const activityModule = ACTIVITY_MODULE_OF[entityType];
     const needsActivities = active && Boolean(activityModule && recordId) && (!moduleKey || moduleKey === 'activities');
-    const needsAudit = active && Boolean(recordId) && (!moduleKey || moduleKey === 'history' || moduleKey === 'conversion_audit');
+    const needsAudit = active && Boolean(recordId) && (!moduleKey || moduleKey === 'changes');
+    // Email History's count only: its panel reads the same cached lists.
+    const emailSource = EMAIL_HISTORY_OF[entityType];
+    const needsEmails = active && Boolean(recordId) && (!moduleKey || moduleKey === 'history');
+    const emailLoggingOn = useEmailLoggingOn();
 
     const { data: activities } = useRecordActivities(activityModule ?? 'leads', recordId || undefined, { enabled: needsActivities });
     const { data: auditRevisions } = useEntityAuditLogs(AUDIT_ENTITY_MAP[entityType], needsAudit ? recordId : undefined);
+    const { data: sentEmails } = useSentRecordEmails(emailSource?.sent ?? 'leads', recordId, needsEmails && Boolean(emailSource));
+    const { data: loggedEmails } = useRecordEmails(emailSource?.logged ?? 'leads', recordId, { enabled: needsEmails && Boolean(emailSource?.logged) && emailLoggingOn });
+    const emailCount = (sentEmails?.length ?? 0) + (loggedEmails?.pages[0]?.total ?? 0);
 
-    return useMemo(() => ({ activities, auditRevisions }), [activities, auditRevisions]);
+    return useMemo(() => ({ activities, auditRevisions, emailCount }), [activities, auditRevisions, emailCount]);
 }
 
 /**
@@ -349,6 +390,7 @@ export function getRelatedModulesForEntity(
         if (!entityData) return 0;
         const serverModule = relatedServerModule(entityType, moduleId);
         if (serverModule) return summary?.modules[serverModule]?.count ?? 0;
+        if (moduleId === 'history') return datasets.emailCount ?? 0;
         return resolveRelatedRecordsForModule(
             moduleId,
             ctx.title,
@@ -372,7 +414,7 @@ export function getRelatedModulesForEntity(
 
 /**
  * React hook wrapper around `getRelatedModulesForEntity`: the record's related summary (counts and first rows of
- * every server module, one request, refreshed on any CRM write) plus its activities and history, once `entityData`
+ * every server module, one request, refreshed on any CRM write) plus its activities, emails and changes, once `entityData`
  * is non-null; the form's Submodules setting decides which entries are listed.
  */
 export function useRelatedModulesForEntity(

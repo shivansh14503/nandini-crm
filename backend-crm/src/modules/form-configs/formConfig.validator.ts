@@ -9,7 +9,7 @@ import { VIDEO_MEETING_META_KEY } from '../calendar-sync/conference.rules.js';
 import { QUOTE_STAGE_RULE_META_KEY, QUOTE_STAGE_RULES, isQuoteStageRule } from '../quotations/quotation.stageOptions.js';
 import { BOOKING_SETTING_KEY, bookingSettingsSchema } from '../booking-links/bookingLink.settings.js';
 import { EMAIL_LOGGING_SETTING_KEY, emailLoggingSettingsSchema } from '../email-log/emailLog.settings.js';
-import { SUBMODULE_FORMS, SUBMODULES_SETTING_KEY, submodulesSchema } from './submodules.setting.js';
+import { SUBMODULE_FORMS, SUBMODULES_SETTING_KEY, submodulesSchemaFor } from './submodules.setting.js';
 import { isRecordLinkTarget } from './recordLinkFields.js';
 import { FIELD_RULE_FORMS, FIELD_RULES_SETTING_KEY, fieldRulesSchema } from './fieldRules.setting.js';
 import { normalizeFormattedText } from '../pdf/document/formattedText.js';
@@ -136,7 +136,7 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
     /** Company email-logging settings: switch, default for people, visibility, retention (email-log/emailLog.settings.ts). */
     [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: emailLoggingSettingsSchema,
     /** Form Builder › Submodules: which submodules each form's detail view sidebar lists (submodules.setting.ts). */
-    ...Object.fromEntries(SUBMODULE_FORMS.map((m) => [`${m}:${SUBMODULES_SETTING_KEY}`, submodulesSchema])),
+    ...Object.fromEntries(SUBMODULE_FORMS.map((m) => [`${m}:${SUBMODULES_SETTING_KEY}`, submodulesSchemaFor(m)])),
     /** Form Builder › Field Rules: show / hide / require / fill in / limit / check fields by value (fieldRules.setting.ts). */
     ...Object.fromEntries(FIELD_RULE_FORMS.map((m) => [`${m}:${FIELD_RULES_SETTING_KEY}`, fieldRulesSchema])),
 };

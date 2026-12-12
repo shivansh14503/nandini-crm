@@ -5,19 +5,23 @@ import type { CrmModuleKey } from './formConfig.defaults.js';
  * Form Builder › Submodules (CRM-280): which related submodules a form's detail view sidebar lists, and in what order.
  * Stored as `ModuleSetting (module, 'submodules')`: one entry per submodule, in the admin's order, with `shown`.
  * No row (or a submodule the row doesn't name, e.g. one added in a later release) means the form's built-in list:
- * its own submodules shown in their order, the others off, so detail views look as they did until an admin saves the tab. A shown submodule is listed even with 0 records.
+ * its own submodules shown in their order, the others off, so detail views look as they did until an admin saves the
+ * tab. A shown submodule is listed even with 0 records. A row saved before CRM-299 names `history` and not `changes`:
+ * the detail view reads that entry as Email History and Changes, in its place, until the tab is saved again.
  */
 export const SUBMODULES_SETTING_KEY = 'submodules';
 
 /**
  * Every submodule id of the application (frontend `SUBMODULE_CATALOG` in
- * frontend-crm/src/config/relatedModules.config.tsx). Each form with a detail view offers all of them; the ones
- * outside the form's built-in list start off.
+ * frontend-crm/src/config/relatedModules.config.tsx). `history` is Email History and `changes` the record's change
+ * log (CRM-299; until then `history` was the change log). Security Groups and Conversion Audit are no longer
+ * submodules (CRM-299, CRM-303): a row saved earlier may still name them, and the detail view skips them.
  */
 export const SUBMODULE_IDS = [
     'activities',
     'notes',
     'history',
+    'changes',
     'organizations',
     'member-organizations',
     'contacts',
@@ -28,28 +32,56 @@ export const SUBMODULE_IDS = [
     'contracts',
     'tickets',
     'documents',
-    'security-groups',
-    'conversion-audit',
 ] as const;
+
+export type SubmoduleId = (typeof SUBMODULE_IDS)[number];
 
 /** The forms that have a Submodules tab (a detail view with a submodules sidebar). */
 export const SUBMODULE_FORMS: readonly CrmModuleKey[] = ['organizations', 'contacts', 'leads', 'opportunities', 'quotations', 'tickets', 'contracts', 'products'];
 
-/** A form's `submodules` setting: submodule ids, each once, with `shown`. */
-export const submodulesSchema = z
-    .array(
-        z
-            .object({
-                id: z.enum(SUBMODULE_IDS, { error: 'Unknown submodule.' }),
-                shown: z.boolean({ error: 'Shown must be on or off.' }),
-            })
-            .strict(),
-    )
-    .max(SUBMODULE_IDS.length)
-    .superRefine((entries, ctx) => {
-        const seen = new Set<string>();
-        entries.forEach((e, i) => {
-            if (seen.has(e.id)) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: `Submodule '${e.id}' is listed twice.` });
-            seen.add(e.id);
+/**
+ * A module is never its own submodule (CRM-299, CRM-303): the submodule each form can't list. A form without an entry
+ * has no submodule of its own kind. Mirrors frontend `OWN_SUBMODULE`.
+ */
+export const OWN_SUBMODULE: Readonly<Partial<Record<CrmModuleKey, SubmoduleId>>> = {
+    organizations: 'organizations',
+    contacts: 'contacts',
+    leads: 'leads',
+    opportunities: 'opportunities',
+    quotations: 'quotations',
+    tickets: 'tickets',
+    contracts: 'contracts',
+    products: 'products',
+};
+
+/** The forms whose records have emails, so Email History (`history`) can be listed. Mirrors frontend `EMAIL_HISTORY_OF`. */
+export const EMAIL_HISTORY_FORMS: readonly CrmModuleKey[] = ['leads', 'contacts', 'opportunities', 'quotations', 'tickets'];
+
+/** Whether a form's detail view can list a submodule (frontend `submoduleFits`). */
+export function submoduleFits(form: CrmModuleKey, id: SubmoduleId): boolean {
+    if (OWN_SUBMODULE[form] === id) return false;
+    if (id === 'history') return EMAIL_HISTORY_FORMS.includes(form);
+    return true;
+}
+
+/** A form's `submodules` setting: the submodule ids that form can list, each once, with `shown`. */
+export const submodulesSchemaFor = (form: CrmModuleKey) =>
+    z
+        .array(
+            z
+                .object({
+                    id: z.enum(SUBMODULE_IDS, { error: 'Unknown submodule.' }),
+                    shown: z.boolean({ error: 'Shown must be on or off.' }),
+                })
+                .strict(),
+        )
+        .max(SUBMODULE_IDS.length)
+        .superRefine((entries, ctx) => {
+            const seen = new Set<string>();
+            entries.forEach((e, i) => {
+                if (seen.has(e.id)) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: `Submodule '${e.id}' is listed twice.` });
+                else if (OWN_SUBMODULE[form] === e.id) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: "A module can't be its own submodule." });
+                else if (!submoduleFits(form, e.id)) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: `Submodule '${e.id}' isn't available on this form.` });
+                seen.add(e.id);
+            });
         });
-    });

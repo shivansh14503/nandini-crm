@@ -762,9 +762,9 @@ sections made on Convert Lead (`custom`, keys prefixed `convert_`). No row = Con
 field's place in them is its `convertSectionKey`; deleting a section moves its fields, never deletes them. Convert Lead
 shows a section only while one of its fields is on it.
 Each form with a detail page (`organizations`, `contacts`, `leads`, `opportunities`, `quotations`, `tickets`,
-`contracts`, `products`) › `submodules` = `[{ id, shown }]`: its detail view sidebar's submodules (any of the CRM's) in the admin's order
+`contracts`, `products`) › `submodules` = `[{ id, shown }]`: its detail view sidebar's submodules (any the form can show: never its own module) in the admin's order
 (Form Builder › Submodules, CRM-280). No row, or a submodule not listed, = the form's built-in ones shown in order, the
-others off. `(system, exchangeRates)` holds the fetched exchange rates and each rate source's last success / error (CRM-291, written by `modules/currencies/currency.service.ts`, not an admin setting).
+others off. A row saved before CRM-299 names `history` (then the change log, now Email History) and not `changes`, and may name the retired `security-groups` / `conversion-audit`: the detail view reads `history` as Email History and Changes and skips the retired ids, until the tab is saved again (no migration). `(system, exchangeRates)` holds the fetched exchange rates and each rate source's last success / error (CRM-291, written by `modules/currencies/currency.service.ts`, not an admin setting).
 
 Record side drawer layouts (Form Customization › Drawer Layout, migration `20261123140000_drawer_layouts`):
 

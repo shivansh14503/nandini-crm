@@ -37,12 +37,13 @@ import { MAX_PAGE_SIZE, MAX_SEARCH_LENGTH } from '../../utils/pagination.js';
 export const RELATED_ENTITY_TYPES = ['organization', 'contact', 'lead', 'opportunity', 'product', 'quotation', 'ticket', 'contract'] as const;
 export type RelatedEntityType = (typeof RELATED_ENTITY_TYPES)[number];
 
-export const RELATED_MODULES = ['contacts', 'opportunities', 'quotations', 'leads', 'organizations', 'products', 'tickets', 'contracts'] as const;
+export const RELATED_MODULES = ['contacts', 'opportunities', 'quotations', 'leads', 'organizations', 'member_organizations', 'products', 'tickets', 'contracts'] as const;
 export type RelatedModuleKey = (typeof RELATED_MODULES)[number];
 
 /** The related modules each entity's Related tab lists (`getRelatedModulesForEntity`; activities / history have their own endpoints). */
 export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModuleKey[]> = {
-    organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'products', 'quotations'],
+    // Member Organizations: the organizations whose Member Of is this one (CRM-303).
+    organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'member_organizations', 'products', 'quotations'],
     contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations'],
     // A lead lists what Convert Lead created or linked for it (CRM-386).
     lead: ['organizations', 'contacts', 'opportunities'],
@@ -79,6 +80,7 @@ const MODULE_QUERIES: Record<Exclude<RelatedModuleKey, 'products'>, AnyQueries> 
     quotations: quotationListQueries,
     leads: leadListQueries,
     organizations: organizationListQueries,
+    member_organizations: organizationListQueries,
     tickets: ticketListQueries,
     contracts: contractListQueries,
 };
@@ -234,6 +236,9 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
             }
             return anyOf([sameId(a, 'id', ctx.orgId), sameText(a, 'organizationName', ctx.orgName)]);
         }
+        case 'member_organizations':
+            // The organizations whose Member Of (Parent Corporation) is linked to this one (CRM-303).
+            return sameId('o', 'parentOrganizationId', ctx.recordId) ?? NONE;
         case 'tickets': {
             const a = 't';
             if (e === 'contact') return ctx.contactId ? Prisma.sql`${col(a, 'contactId')} = ${ctx.contactId}` : NONE;
