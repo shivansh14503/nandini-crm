@@ -69,6 +69,8 @@ export type AuditEntityType =
     | 'ApprovalProcess'
     /** A record's approval request (AUT-03): made, each decision, how it ended. */
     | 'ApprovalRequest'
+    /** An SLA policy (Admin › Service setup › SLA Policies, AUT-04). */
+    | 'SlaPolicy'
     /** A scheduled report or dashboard email (Reports › Scheduled, RPT-04). */
     | 'ReportSchedule'
     | 'City'
@@ -332,6 +334,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     WorkflowRule: 'workflows',
     ApprovalProcess: 'approvals',
     ApprovalRequest: 'approvals',
+    SlaPolicy: 'sla-policies',
     ReportSchedule: 'report-schedules',
     City: 'cities',
     IntegrationProvider: 'admin-integrations',
@@ -383,6 +386,7 @@ const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
     'WorkflowRule',
     'ApprovalProcess',
     'ApprovalRequest',
+    'SlaPolicy',
     'ReportSchedule',
     'City',
     'IntegrationProvider',
@@ -622,6 +626,7 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
         case 'AssignmentRule':
         case 'WorkflowRule':
         case 'ApprovalProcess':
+        case 'SlaPolicy':
         case 'ReportSchedule':
             return pick('name');
         case 'ApprovalRequest':

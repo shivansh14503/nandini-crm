@@ -11,11 +11,13 @@ import { purgeWebFormSubmissions } from '../../modules/web-forms/webForm.service
 import { registerRecordEventHandler, recordEventHandlers } from '../../modules/record-events/recordEvents.handlers.js';
 import { sweepDateRules, workflowRecordEventHandler } from '../../modules/workflows/workflow.engine.js';
 import { approvalRecordEventHandler, sweepApprovals } from '../../modules/approvals/approval.engine.js';
+import { sweepSla } from '../../modules/sla/sla.engine.js';
 
 const DRAIN_SCHEDULER = 'record-events-drain';
 const PURGE_SCHEDULER = 'record-events-purge';
 const DATES_SCHEDULER = 'workflow-dates';
 const APPROVALS_SCHEDULER = 'approval-reminders';
+const SLA_SCHEDULER = 'sla-timers';
 const DRAIN_EVERY_MS = 10_000;
 /** 03:30 every day in the business timezone. */
 const PURGE_PATTERN = '30 3 * * *';
@@ -23,6 +25,8 @@ const PURGE_PATTERN = '30 3 * * *';
 const DATES_PATTERN = '*/15 * * * *';
 /** Approval reminders and escalation (AUT-03): every 15 minutes, counted in business hours. */
 const APPROVALS_PATTERN = '5-59/15 * * * *';
+/** SLA warnings, breaches and escalation (AUT-04): every 15 minutes. */
+const SLA_PATTERN = '10-59/15 * * * *';
 /** One drain run handles at most this many batches, so a backlog never holds the worker for long. */
 const MAX_BATCHES_PER_RUN = 20;
 
@@ -44,7 +48,8 @@ export async function drainRecordEvents(workerId = workerIdentity()): Promise<{ 
 /**
  * `crm-events` worker (admin plan F-03): `drain` every 10 s hands pending record events to the rule engines (the
  * workflow rules of AUT-01, the approvals of AUT-03), `dates` every 15 minutes runs the workflow date rules, `approvals`
- * every 15 minutes sends approval reminders and escalations, `purge` nightly deletes old events. Concurrency 1 per process; several processes are safe (claims use READPAST).
+ * every 15 minutes sends approval reminders and escalations, `sla` every 15 minutes sends SLA warnings and breach
+ * notices and runs breach actions, `purge` nightly deletes old events. Concurrency 1 per process; several processes are safe (claims use READPAST).
  * Without Redis nothing schedules a drain: events wait in the outbox until Redis is back.
  */
 export function startRecordEventsWorker(): Worker {
@@ -69,6 +74,7 @@ export function startRecordEventsWorker(): Worker {
             }
             if (job.name === 'dates') return sweepDateRules();
             if (job.name === 'approvals') return sweepApprovals();
+            if (job.name === 'sla') return sweepSla();
             return drainRecordEvents(workerId);
         },
         { connection: createQueueConnection(), concurrency: 1 },
@@ -91,6 +97,7 @@ async function schedule(): Promise<void> {
         await queue.upsertJobScheduler(PURGE_SCHEDULER, { pattern: PURGE_PATTERN, tz: ENV.BUSINESS_TIMEZONE }, { name: 'purge' });
         await queue.upsertJobScheduler(DATES_SCHEDULER, { pattern: DATES_PATTERN, tz: ENV.BUSINESS_TIMEZONE }, { name: 'dates' });
         await queue.upsertJobScheduler(APPROVALS_SCHEDULER, { pattern: APPROVALS_PATTERN, tz: ENV.BUSINESS_TIMEZONE }, { name: 'approvals' });
+        await queue.upsertJobScheduler(SLA_SCHEDULER, { pattern: SLA_PATTERN, tz: ENV.BUSINESS_TIMEZONE }, { name: 'sla' });
     } catch (err) {
         logger.warn({ err: (err as Error).message }, 'Could not schedule the record events worker');
     }

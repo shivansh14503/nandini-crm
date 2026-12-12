@@ -2123,6 +2123,41 @@ record's. Audited on `ApprovalProcess` (module `approvals`).
 `approved` \| `rejected` \| `closed`), `source` (`step` \| `fallback` \| `escalation`), `comment` NVARCHAR(MAX) NULL,
 `createdAt`, `decidedAt`. Indexes `(approver, status)`, `(requestId, step)`.
 
+### 4.56 `SlaPolicy`, `TicketSla` (Admin › Service setup › SLA Policies, AUT-04)
+
+Migration `20270305090000_sla_policies` (Jira CRM-437; `modules/sla`; api-plan §2.30, system-design §8.46).
+
+**`SlaPolicy`**: the SLA policies, in `sortOrder`; the first active one whose conditions a ticket meets is the ticket's.
+Audited on `SlaPolicy` (module `sla-policies`).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `name`, `description` | NVARCHAR(120), NVARCHAR(MAX) NULL | |
+| `isActive`, `sortOrder` | BIT, INT | Index `(isActive, sortOrder)` |
+| `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree on the ticket (plus `organizationContractType`); empty = every ticket |
+| `firstResponseMinutes`, `resolutionMinutes` | INT NULL | Business minutes; null = no target (at least one is set) |
+| `pauseStatusesJson` | NVARCHAR(MAX) | JSON list of Ticket Status values that stop the clock |
+| `escalateTo` | NVARCHAR(50) NULL | Username the ticket goes to on its first breach; null = stays |
+| `escalatePriority` | NVARCHAR(20) NULL | Ticket Priority set on its first breach; null = stays |
+| `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` is the stale-write token |
+
+**`TicketSla`**: a ticket's SLA timer, one row per ticket a policy covers (`ticketId` PK and FK to `Ticket`, cascade).
+Instants are UTC.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `policyId`, `policyName` | NVARCHAR(50), NVARCHAR(120) | No foreign key; index `(policyId)` |
+| `firstResponseMinutes`, `resolutionMinutes` | INT NULL | The targets when the policy was last applied |
+| `startedAt` | DATETIME2 | Ticket creation, or when a policy first covered an older ticket |
+| `pausedAt`, `pausedMinutes` | DATETIME2 NULL, INT | The pause running now; business minutes stood still so far (pauses and closed time) |
+| `responseDueAt`, `responseWarnAt`, `respondedAt` | DATETIME2 NULL | First response due, its 75% point, when the status first left New |
+| `resolveDueAt`, `resolveWarnAt`, `resolvedAt` | DATETIME2 NULL | Resolution due (index), its 75% point, when resolved or closed (cleared on reopen) |
+| `responseWarnedAt`, `responseBreachedAt`, `resolveWarnedAt`, `resolveBreachedAt` | DATETIME2 NULL | The sweep's stamps (a late answer stamps the breach at the save) |
+| `escalatedAt` | DATETIME2 NULL | When the breach actions ran (once) |
+| `nextCheckAt` | DATETIME2 NULL | The sweep's next moment for this timer (index); null = nothing to do or paused |
+| `updatedAt` | DATETIME2 | The sweep's claim token |
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"

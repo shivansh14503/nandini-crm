@@ -2491,9 +2491,9 @@ events outbox** (`RecordEvents`, database-design §4.34). They never hook into t
   themselves are never affected.
 - **Handlers.** Workflow rules (AUT-01, §8.37) are registered by `startRecordEventsWorker` (name `workflows`: created
   and updated events of the Mass Update modules), then approvals (AUT-03, §8.43; name `approvals`: created and updated
-  events of the approval modules). SLA timers (AUT-04) follow. The same queue runs the workflow date rules every 15
-  minutes (job `dates`, scheduler `workflow-dates`) and the approval reminders (job `approvals`, scheduler
-  `approval-reminders`).
+  events of the approval modules). SLA timers (AUT-04, §8.46) are set by the ticket saves themselves. The same queue
+  runs the workflow date rules every 15 minutes (job `dates`, scheduler `workflow-dates`), the approval reminders (job
+  `approvals`, scheduler `approval-reminders`) and the SLA warnings and breaches (job `sla`, scheduler `sla-timers`).
 
 ### 5.7 Mass update (`crm-mass-action`, DAT-03, CRM-221)
 
@@ -5738,3 +5738,28 @@ Service setup › Helpdesk Teams (`/admin/helpdesk-teams`; api-plan §2.29). Tea
 - **Guards.** A team can't be removed, and its group can't be archived or deleted, while open tickets wait in its
   queue (`400 TEAM_QUEUE_NOT_EMPTY`): they would be left where nobody sees them. Deleting the group clears the team
   from its other tickets. Team changes are audited on the group (`SecurityGroup UPDATE`).
+
+### 8.46 SLA policies and escalation (AUT-04, CRM-437)
+
+Admin › Service setup › SLA Policies (`/admin/sla-policies`; api-plan §2.30; tables database-design §4.56). Code:
+`modules/sla` (`sla.core.ts` the timer arithmetic, pure and tested; `sla.engine.ts` apply, re-match, sweep).
+
+- **Policies.** Ordered (drag and drop); the first active policy whose conditions (the shared condition builder, §8.37)
+  a ticket meets is its policy. Conditions read the ticket's fields (priority, support type, AMC / Cloud flags,
+  helpdesk team…) and `organizationContractType`: the Contract Type of the organization's running contracts (started,
+  not ended, not deleted). Targets: first response and resolution, in business minutes on the company's business
+  hours (§8.21); either may be left empty. Pausing statuses: any Ticket Status but New, Resolved and Closed.
+- **The timer** (`TicketSla`, one per covered ticket) is set on every ticket save (`applyTicketSla`, in the save's
+  transaction: create, edit, import, mass update and workflow changes all go through it). It starts at creation; the
+  first response is the status first leaving **New**; resolution is **Resolved** or **Closed**. A pausing status stops
+  the clock and the due times move by the paused business time; a reopened ticket's clock goes on without the time it
+  was closed. An open ticket is matched again on each save (a new policy keeps the clock's start and paused time); a
+  closed one keeps its policy; no policy = no timer. Every policy change re-matches the open tickets in the
+  background (tickets a policy covers for the first time start then, so old tickets don't breach at once).
+- **Warnings and breaches.** The `crm-events` queue's job `sla` (scheduler `sla-timers`, every 15 minutes) reads timers
+  whose `nextCheckAt` has come: at 75% of a target it sends a warning, at the due time a breach, each once per clock,
+  as notification kind `sla_alert` to the assignee, the team's lead and the assignee's manager. A clock met late is
+  breached at that save (no notice). The first breach of a ticket runs its policy's actions once: reassign to a
+  person and / or set a priority (actor `sla`, audited as a ticket UPDATE). The ticket's status is never changed.
+- **Shown** as `sla` on ticket reads (`toTicketSlaDto`): the Tickets list's SLA column (sort `sla`, tab SLA
+  breached) and a timer on the ticket drawer. The hand-typed Due Date field is unchanged and separate.

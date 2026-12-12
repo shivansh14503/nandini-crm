@@ -1,10 +1,13 @@
-import type { Prisma, Ticket } from '../../generated/prisma/client.js';
+import type { Prisma, Ticket, TicketSla } from '../../generated/prisma/client.js';
+import { toTicketSlaDto, type TicketSlaDto } from '../sla/sla.dto.js';
 
-/** A ticket row with its helpdesk team's name. */
-export type TicketRow = Ticket & { team?: { name: string } | null };
+/** A ticket row with its helpdesk team's name (and, on reads, its SLA timer). */
+export type TicketRow = Ticket & { team?: { name: string } | null; sla?: TicketSla | null };
 
-/** What every ticket read includes. */
+/** What every ticket write and audit reads: the SLA timer is left out, so it never shows up as a change of the ticket. */
 export const TICKET_INCLUDE = { team: { select: { name: true } } } as const;
+/** What the list, the drawer and the record page read: also the SLA timer (AUT-04). */
+export const TICKET_READ_INCLUDE = { ...TICKET_INCLUDE, sla: true } as const;
 import { fromWallClock, nullable, parseCustomFields, serializeCustomFields, text, toIso, toWallClock } from '../../utils/mappers.js';
 import type { TicketInput } from './ticket.validator.js';
 
@@ -49,6 +52,8 @@ export interface TicketDto {
     updatedBy: string;
     /** Admin-defined custom field values keyed by FormFieldDefinition.fieldKey. */
     customFields: Record<string, unknown>;
+    /** The SLA timer (AUT-04), on reads only; null when no SLA policy covers the ticket. */
+    sla?: TicketSlaDto | null;
 }
 
 export function toTicketDto(row: TicketRow): TicketDto {
@@ -87,6 +92,7 @@ export function toTicketDto(row: TicketRow): TicketDto {
         createdBy: row.createdBy,
         updatedBy: row.updatedBy ?? '',
         customFields: parseCustomFields(row.customDataJson),
+        ...(row.sla !== undefined ? { sla: row.sla ? toTicketSlaDto(row.sla) : null } : {}),
     };
 }
 

@@ -7,7 +7,7 @@ import { createListQueries, loadRowsByIds, type ListParts } from '../shared/list
 import { fieldScalar, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
 import { teamQueueSql, ticketScopeSql } from '../helpdesk-teams/helpdeskTeam.access.js';
-import { TICKET_INCLUDE, toTicketDto, type TicketDto } from './ticket.mapper.js';
+import { TICKET_READ_INCLUDE, toTicketDto, type TicketDto } from './ticket.mapper.js';
 import { TICKET_CLOSED_STATUSES, TICKET_PRIORITIES, TICKET_STATUSES } from './ticket.validator.js';
 
 /**
@@ -31,7 +31,7 @@ export const TICKET_SHAPE: ModuleTableShape = {
 // ── Pills (tabs) ─────────────────────────────────────────────────────────────
 
 /** Quick view tabs of the Tickets list (`'all'` = All Tickets). */
-export const TICKET_PILLS = ['my', 'team_queue', 'open', 'high_priority', 'recently_added'] as const;
+export const TICKET_PILLS = ['my', 'team_queue', 'open', 'high_priority', 'recently_added', 'sla_breached'] as const;
 /** High / Urgent: system Priority options (an admin can't remove them). */
 export const HIGH_PRIORITIES: readonly string[] = ['High', 'Urgent'];
 /** The Recently Added tab: created within the last 7 × 24 hours. */
@@ -59,10 +59,26 @@ function pillSql(pill: string, user: AuthUser): Prisma.Sql | null {
         case 'recently_added':
             // A rolling window (createdAt is UTC), as the browser's `now - createdAt <= 7 days`.
             return Prisma.sql`${col(T, 'createdAt')} >= ${new Date(Date.now() - RECENTLY_ADDED_DAYS * DAY_MS)}`;
+        case 'sla_breached':
+            // "SLA breached" (AUT-04): an open ticket with a clock that missed its target.
+            return Prisma.sql`${col(T, 'ticketStatus')} NOT IN (${Prisma.join([...TICKET_CLOSED_STATUSES])}) AND ${slaBreachedSql(new Date())}`;
         default:
             return null;
     }
 }
+
+/** The ticket's SLA timer has a clock that missed its target (stamped by the sweep, or past due and still running). */
+function slaBreachedSql(now: Date): Prisma.Sql {
+    return Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[TicketSla] AS [s] WHERE [s].[ticketId] = ${col(T, 'id')} AND (
+        [s].[responseBreachedAt] IS NOT NULL OR [s].[resolveBreachedAt] IS NOT NULL
+        OR ([s].[pausedAt] IS NULL AND (([s].[respondedAt] IS NULL AND [s].[responseDueAt] < ${now}) OR ([s].[resolvedAt] IS NULL AND [s].[resolveDueAt] < ${now})))))`;
+}
+
+/**
+ * The SLA column's order (AUT-04): the next due time of a running clock (first response, else resolution); tickets
+ * with no running clock (no policy, paused, met) come after, by nothing.
+ */
+const SLA_DUE = Prisma.sql`(SELECT CASE WHEN [s].[pausedAt] IS NOT NULL THEN NULL WHEN [s].[respondedAt] IS NULL AND [s].[responseDueAt] IS NOT NULL THEN [s].[responseDueAt] WHEN [s].[resolvedAt] IS NULL THEN [s].[resolveDueAt] END FROM [dbo].[TicketSla] AS [s] WHERE [s].[ticketId] = ${col(T, 'id')})`;
 
 // ── Search ───────────────────────────────────────────────────────────────────
 
@@ -126,6 +142,9 @@ export function sortExprFor(sortBy: string, parts: Pick<TicketParts, 'configs'>)
             return workflowOrder('ticketStatus', TICKET_STATUSES);
         case 'team':
             return TEAM_NAME;
+        case 'sla':
+            // Nothing running sorts last either way round.
+            return Prisma.sql`ISNULL(${SLA_DUE}, CAST('9999-12-31' AS DATETIME2))`;
         case 'assignedTo': {
             const username = col(T, 'assignedTo');
             return Prisma.sql`ISNULL((SELECT TOP 1 NULLIF([u].[fullName], '') FROM [dbo].[Users] AS [u] WHERE [u].[Username] = ${username}), ${username})`;
@@ -145,7 +164,7 @@ export function sortExprFor(sortBy: string, parts: Pick<TicketParts, 'configs'>)
 
 /** List rows (the GET list's DTO) for the given ids, in that order. */
 export function ticketRowsByIds(ids: string[]): Promise<TicketDto[]> {
-    return loadRowsByIds(ids, (chunk) => prisma.ticket.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: TICKET_INCLUDE }), toTicketDto);
+    return loadRowsByIds(ids, (chunk) => prisma.ticket.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: TICKET_READ_INCLUDE }), toTicketDto);
 }
 
 export const ticketListQueries = createListQueries<TicketDto, TicketExtra>({

@@ -82,12 +82,15 @@ export const SYSTEM_USER = 'system';
 export const WORKFLOW_USER = 'workflow';
 /** The actor of what the approvals engine does by itself (AUT-03, modules/approvals): a request it cancels or passes with nobody to ask. */
 export const APPROVAL_USER = 'approval';
+/** The actor of the changes an SLA breach makes to a ticket (AUT-04, modules/sla): reassigned, priority raised. */
+export const SLA_USER = 'sla';
 
 /** The CRM's own actors, listed once they have entries. */
 const BACKGROUND_ACTORS = [
     { username: SYSTEM_USER, name: 'System', role: 'Background jobs' },
     { username: WORKFLOW_USER, name: 'Workflows', role: 'Workflow rules' },
     { username: APPROVAL_USER, name: 'Approvals', role: 'Approval processes' },
+    { username: SLA_USER, name: 'SLA policies', role: 'SLA escalation' },
 ] as const;
 const BACKGROUND_KEYS: ReadonlySet<string> = new Set(BACKGROUND_ACTORS.map((a) => a.username));
 

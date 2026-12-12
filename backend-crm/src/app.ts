@@ -55,6 +55,7 @@ import { workflowAdminRouter } from './modules/workflows/workflow.routes.js';
 import { approvalAdminRouter, approvalRouter } from './modules/approvals/approval.routes.js';
 import { discountPolicyAdminRouter, discountPolicyRouter } from './modules/discount-policy/discountPolicy.routes.js';
 import { helpdeskTeamAdminRouter, helpdeskTeamRouter } from './modules/helpdesk-teams/helpdeskTeam.routes.js';
+import { slaPolicyAdminRouter } from './modules/sla/sla.routes.js';
 import { startRecycleBinPurge } from './modules/recycle-bin/recycleBin.purge.js';
 import { startImportRunSweep, stopImportRunSweep } from './modules/imports/importRun.sweep.js';
 import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
@@ -237,6 +238,7 @@ app.use('/api/approvals', approvalRouter);
 app.use('/api/admin/discount-policy', discountPolicyAdminRouter);
 app.use('/api/discount-policy', discountPolicyRouter);
 app.use('/api/admin/helpdesk-teams', helpdeskTeamAdminRouter);
+app.use('/api/admin/sla-policies', slaPolicyAdminRouter);
 app.use('/api/helpdesk-teams', helpdeskTeamRouter);
 // Duplicate rules (DAT-01): the forms' as-you-type check, and Admin › Data › Duplicate Rules' test panel.
 app.use('/api/duplicates', duplicateRouter);

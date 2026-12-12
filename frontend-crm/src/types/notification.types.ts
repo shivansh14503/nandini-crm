@@ -22,6 +22,7 @@ export const NOTIFICATION_KINDS = [
     'workflow_alert',
     'approval_request',
     'approval_decision',
+    'sla_alert',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -36,7 +37,8 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * created, question, version sent, test result…) and dev_project_reminder (a version waiting for its test, a project past
  * its Expected Close Date); opens the project. workflow_alert (AUT-01, a workflow rule's "Notify people") is about a
  * record of any CRM module (`leads`, `opportunities`…) and opens it. `approvals`: approval_request / approval_decision
- * (AUT-03), the entity id is the approval request; opens the Approvals page on it.
+ * (AUT-03), the entity id is the approval request; opens the Approvals page on it. sla_alert (AUT-04, a ticket's SLA at
+ * 75% or breached) is about a ticket (`tickets`) and opens it.
  */
 export type NotificationEntityModule =
     | 'activities'
