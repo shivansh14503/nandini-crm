@@ -10,7 +10,16 @@ import type { PdfModule } from '@/types/pdfTemplate.types';
 const PRINT_ROUTES: Record<PdfModule, (id: string, templateId?: string) => string> = {
     QUOTATION: (id, templateId) => ROUTES.QUOTATION_PRINT(id, templateId),
     CONTRACT: (id, templateId) => ROUTES.CONTRACT_PRINT(id, templateId),
+    OPPORTUNITY: (id, templateId) => ROUTES.OPPORTUNITY_PRINT(id, templateId),
+    LEAD: (id, templateId) => ROUTES.LEAD_PRINT(id, templateId),
+    ORGANIZATION: (id, templateId) => ROUTES.ORGANIZATION_PRINT(id, templateId),
+    CONTACT: (id, templateId) => ROUTES.CONTACT_PRINT(id, templateId),
+    TICKET: (id, templateId) => ROUTES.TICKET_PRINT(id, templateId),
+    DEVELOPMENT_PROJECT: (id, templateId) => ROUTES.DEVELOPMENT_PROJECT_PRINT(id, templateId),
 };
+
+/** A record's print page, on `templateId` when given. */
+export const printRouteOf = (module: PdfModule, id: string, templateId?: string): string => PRINT_ROUTES[module](id, templateId);
 
 const STORAGE_PREFIX = 'pdf-template:';
 

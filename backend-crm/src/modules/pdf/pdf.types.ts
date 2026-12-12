@@ -7,7 +7,7 @@ import type { RecordBlockType, Theme } from './document/schema.js';
  * `contexts/<module>Context.ts`; everything else works for any entry of PDF_MODULES.
  */
 
-export const PDF_MODULES = ['QUOTATION', 'CONTRACT'] as const;
+export const PDF_MODULES = ['QUOTATION', 'CONTRACT', 'OPPORTUNITY', 'LEAD', 'ORGANIZATION', 'CONTACT', 'TICKET', 'DEVELOPMENT_PROJECT'] as const;
 export type PdfModule = (typeof PDF_MODULES)[number];
 
 export const PAGE_SIZES = ['A4', 'Letter', 'Legal'] as const;
@@ -36,6 +36,15 @@ export type PdfFieldGroup =
     | 'Sales Person'
     | 'Contract'
     | 'Contract Manager'
+    | 'Opportunity'
+    | 'Lead'
+    | 'Organization'
+    | 'Tax & Bank'
+    | 'Contact'
+    | 'Ticket'
+    | 'Development Project'
+    | 'Assigned To'
+    | 'Developer'
     | 'Totals'
     | 'Terms'
     | 'Custom Fields';
@@ -147,6 +156,8 @@ export interface PdfLineItem {
     manufacturer: string;
     /** The product's custom fields by field key, formatted (`productCustom.<fieldKey>` columns). */
     productCustom: Record<string, string>;
+    /** An opportunity line's Tally Serial No (CRM-442); blank on quotations. */
+    tallySerialNo: string;
     /**
      * The line's share of the GST (lineItemTaxes: adds up exactly to the totals, Lump Sum Discount included). IGST holds
      * plain GST while the company state isn't set, like the totals. All 0 / blank for a quotation without GST.

@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { Lead } from '@/types/lead.types';
@@ -108,6 +109,7 @@ export function LeadDetailDrawer({
             headerActions={{
                 onEdit: handleEdit,
                 onView: () => router.push(withListOrigin(ROUTES.LEAD_DETAIL(l.id))),
+                custom: <PdfActionsButton module="LEAD" recordId={l.id} variant="icon" />,
             }}
             formTabs={view.formTabs}
             tabContents={tabContents}

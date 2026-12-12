@@ -10,6 +10,7 @@ import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumb
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { type FormTabDefinition } from '../common/Drawer';
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { setSaveFlash } from '@/utils/saveFlash';
 import { ticketAutoAssignFormSchema, ticketFormSchema } from '@/validations';
 import { useAuth } from '@/context/AuthContext';
@@ -341,6 +342,7 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                     saveLabel={mode === 'view' ? 'Edit Ticket' : mode === 'edit' ? 'Update Ticket' : 'Save Ticket'}
                     stepwise={stepwise}
                     cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
+                    headerExtra={mode === 'view' && ticketId ? <PdfActionsButton module="TICKET" recordId={ticketId} /> : undefined}
                     recordView={{
                         title: ticketSubject || shownTicketNumber || '',
                         code: shownTicketNumber || undefined,

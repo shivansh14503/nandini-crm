@@ -29,6 +29,12 @@ export const recordNoun = (module: PdfModule) => PDF_MODULE_LABELS[module].toLow
 export const ISSUER_TEXT: Record<PdfModule, string> = {
     QUOTATION: 'the company the quotation is issued from',
     CONTRACT: 'your main company',
+    OPPORTUNITY: 'your main company',
+    LEAD: 'your main company',
+    ORGANIZATION: 'your main company',
+    CONTACT: 'your main company',
+    TICKET: 'your main company',
+    DEVELOPMENT_PROJECT: 'your main company',
 };
 
 /** Icons, descriptions and palette groups of the builder's blocks. */

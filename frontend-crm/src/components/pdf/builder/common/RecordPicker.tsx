@@ -5,6 +5,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Autocomplete, Box, TextField, Typography } from '@mui/material';
 import { quotationService } from '@/services/quotation.service';
 import { contractService } from '@/services/contract.service';
+import { opportunityService } from '@/services/opportunity.service';
+import { leadService } from '@/services/lead.service';
+import { organizationService } from '@/services/organization.service';
+import { contactService } from '@/services/contact.service';
+import { ticketService } from '@/services/ticket.service';
+import { developmentProjectService } from '@/services/developmentProject.service';
 import { queryKeys } from '@/hooks/queries/queryKeys';
 import type { PaginationParams } from '@/types/api.types';
 import type { PdfModule } from '@/types/pdfTemplate.types';
@@ -43,6 +49,42 @@ const SOURCES: Record<PdfModule, { plural: string; series: SeriesModule; queryKe
         series: 'contract',
         queryKey: (params) => queryKeys.contracts.list({ ...params, picker: 'pdf' }),
         search: async (params) => (await contractService.list(params)).data.map((c) => ({ id: c.id, number: c.contractNumber, name: c.organizationName || c.contractTitle, other: c.organizationName ? c.contractTitle : '' })),
+    },
+    OPPORTUNITY: {
+        plural: 'opportunities',
+        series: 'opportunity',
+        queryKey: (params) => queryKeys.opportunities.list({ ...params, picker: 'pdf' }),
+        search: async (params) => (await opportunityService.list(params)).data.map((o) => ({ id: o.id, number: o.opportunityCode, name: o.organizationName || o.contact, other: o.opportunityName || o.contact })),
+    },
+    LEAD: {
+        plural: 'leads',
+        series: 'lead',
+        queryKey: (params) => queryKeys.leads.list({ ...params, picker: 'pdf' }),
+        search: async (params) => (await leadService.list(params)).data.map((l) => ({ id: l.id, number: l.leadCode, name: l.name, other: l.organizationName ?? '' })),
+    },
+    ORGANIZATION: {
+        plural: 'organizations',
+        series: 'organization',
+        queryKey: (params) => queryKeys.organizations.list({ ...params, picker: 'pdf' }),
+        search: async (params) => (await organizationService.list(params)).data.map((o) => ({ id: o.id, number: o.accountCode, name: o.organizationName, other: o.billingCity ?? '' })),
+    },
+    CONTACT: {
+        plural: 'contacts',
+        series: 'contact',
+        queryKey: (params) => queryKeys.contacts.list({ ...params, picker: 'pdf' }),
+        search: async (params) => (await contactService.list(params)).data.map((c) => ({ id: c.id, number: c.contactCode, name: c.name, other: c.organizationName })),
+    },
+    TICKET: {
+        plural: 'tickets',
+        series: 'ticket',
+        queryKey: (params) => queryKeys.tickets.list({ ...params, picker: 'pdf' }),
+        search: async (params) => (await ticketService.list(params)).data.map((t) => ({ id: t.id, number: t.ticketNumber, name: t.ticketSubject || t.organizationName, other: t.organizationName })),
+    },
+    DEVELOPMENT_PROJECT: {
+        plural: 'development projects',
+        series: 'developmentProject',
+        queryKey: (params) => queryKeys['development-projects'].list({ ...params, picker: 'pdf' }),
+        search: async (params) => (await developmentProjectService.list(params)).data.map((p) => ({ id: p.id, number: p.projectNumber, name: p.organizationName || p.contact, other: p.organizationName ? p.contact : '' })),
     },
 };
 

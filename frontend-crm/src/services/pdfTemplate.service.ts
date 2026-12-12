@@ -35,6 +35,12 @@ const SAVED_ENDPOINT = '/api/pdf-saved-items';
 const RECORD_ENDPOINTS: Record<PdfModule, string> = {
     QUOTATION: '/api/quotations',
     CONTRACT: '/api/contracts',
+    OPPORTUNITY: '/api/opportunities',
+    LEAD: '/api/leads',
+    ORGANIZATION: '/api/organizations',
+    CONTACT: '/api/contacts',
+    TICKET: '/api/tickets',
+    DEVELOPMENT_PROJECT: '/api/development-projects',
 };
 
 /** PDFs can take a while for long quotations on a cold Chromium; matches the API's render timeout plus slack. */

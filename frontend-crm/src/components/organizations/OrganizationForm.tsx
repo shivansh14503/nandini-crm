@@ -21,6 +21,7 @@ import { organizationService } from '@/services';
 import { ApiClientError } from '@/services/apiClient';
 import { useAuth } from '@/context/AuthContext';
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { focusFormField } from '@/utils/formFocus';
 import { normalizeAddressFields } from '@/utils/address';
 import { organizationFormSchema } from '../../validations';
@@ -619,6 +620,7 @@ export default function OrganizationForm({
                     submitting={submitting}
                     saveLabel={effectiveMode === 'view' ? 'Edit Organization' : mode === 'edit' ? 'Update Organization' : 'Save Organization'}
                     cancelLabel={effectiveMode === 'view' ? 'Back' : 'Cancel'}
+                    headerExtra={effectiveMode === 'view' && organizationId ? <PdfActionsButton module="ORGANIZATION" recordId={organizationId} /> : undefined}
                     mode={effectiveMode}
                     disableContentPadding
                     toast={

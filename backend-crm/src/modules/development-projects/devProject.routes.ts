@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { authenticate, requirePermission } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
+import { registerRecordPdfRoute } from '../pdf/pdf.routes.js';
 import { registerCrudRoutes } from '../shared/crud.js';
 import { registerListQueryRoutes } from '../shared/listQuery/listEngine.js';
 import { devProjectController } from './devProject.controller.js';
@@ -17,6 +18,8 @@ import { devProjectService } from './devProject.service.js';
  *   POST   /summary      { criteria, pill, groupBy, sumBy } → pill counts + status counts
  *   POST   /export, /ids, /count, /rows   (shared/listQuery/listEngine.ts)
  *   GET    /:id
+ *   GET    /:id/pdf      ?templateId&disposition=inline|attachment → application/pdf (default / chosen Development Project template;
+ *                         30 renders/min/user; CRM-442)
  *   POST   /             project with requirements [{ text }] and file ids per file field
  *   PUT    /:id          (partial; PATCH is an alias). Requirements [{ id?, text }] replace the list; files likewise.
  *   DELETE /:id          (soft delete)
@@ -65,6 +68,7 @@ router.post('/:id/reopen', view, async (req: Request, res: Response) => sendSucc
 
 // Server-side list, before the CRUD routes so `/:id` doesn't capture them.
 registerListQueryRoutes(router, 'development-projects', devProjectListQueries);
+registerRecordPdfRoute(router, 'DEVELOPMENT_PROJECT');
 registerCrudRoutes(router, devProjectController, 'development-projects');
 
 export default router;

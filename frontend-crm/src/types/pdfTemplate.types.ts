@@ -2,12 +2,18 @@ import type { PdfDocument, RecordBlockType, RecordFieldDefaults, SavedItemConten
 
 /** Mirrors backend-crm/src/modules/pdf (pdf.types.ts, pdfTemplate.mapper.ts, pdfSavedItem.service.ts). */
 
-export const PDF_MODULES = ['QUOTATION', 'CONTRACT'] as const;
+export const PDF_MODULES = ['QUOTATION', 'CONTRACT', 'OPPORTUNITY', 'LEAD', 'ORGANIZATION', 'CONTACT', 'TICKET', 'DEVELOPMENT_PROJECT'] as const;
 export type PdfModule = (typeof PDF_MODULES)[number];
 
 export const PDF_MODULE_LABELS: Record<PdfModule, string> = {
     QUOTATION: 'Quotation',
     CONTRACT: 'Contract',
+    OPPORTUNITY: 'Opportunity',
+    LEAD: 'Lead',
+    ORGANIZATION: 'Organization',
+    CONTACT: 'Contact',
+    TICKET: 'Ticket',
+    DEVELOPMENT_PROJECT: 'Development Project',
 };
 
 export const PAGE_SIZES = ['A4', 'Letter', 'Legal'] as const;
@@ -26,6 +32,15 @@ export type PdfFieldGroup =
     | 'Sales Person'
     | 'Contract'
     | 'Contract Manager'
+    | 'Opportunity'
+    | 'Lead'
+    | 'Organization'
+    | 'Tax & Bank'
+    | 'Contact'
+    | 'Ticket'
+    | 'Development Project'
+    | 'Assigned To'
+    | 'Developer'
     | 'Totals'
     | 'Terms'
     | 'Custom Fields';
@@ -42,10 +57,15 @@ export const PDF_SAMPLES = [
 ] as const;
 export type PdfSampleKey = (typeof PDF_SAMPLES)[number]['key'];
 
-/** The samples a module's templates can be previewed with: a contract has no currency, and its long sample is a long description (CRM-433). */
+/**
+ * The samples a module's templates can be previewed with. Only a quotation has a currency; an opportunity's long sample
+ * is 40 product lines, every other module's is a long description (CRM-433, CRM-442).
+ */
 export function pdfSamplesFor(module: PdfModule): readonly { key: PdfSampleKey; label: string }[] {
     if (module === 'QUOTATION') return PDF_SAMPLES;
-    return PDF_SAMPLES.filter((s) => s.key !== 'foreign').map((s) => (s.key === 'long' ? { ...s, label: 'Long (description over several pages)' } : s));
+    const samples = PDF_SAMPLES.filter((s) => s.key !== 'foreign');
+    if (module === 'OPPORTUNITY') return samples;
+    return samples.map((s) => (s.key === 'long' ? { ...s, label: 'Long (description over several pages)' } : s));
 }
 
 export interface PdfFieldDefinition {

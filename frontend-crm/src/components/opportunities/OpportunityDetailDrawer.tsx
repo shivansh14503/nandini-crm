@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { Opportunity } from '@/types/opportunity.types';
@@ -86,6 +87,7 @@ export function OpportunityDetailDrawer({
             headerActions={{
                 onEdit: handleEdit,
                 onView: () => router.push(withListOrigin(ROUTES.OPPORTUNITY_DETAIL(opp.id))),
+                custom: <PdfActionsButton module="OPPORTUNITY" recordId={opp.id} variant="icon" />,
             }}
             formTabs={view.formTabs}
             tabContents={view.tabContents}

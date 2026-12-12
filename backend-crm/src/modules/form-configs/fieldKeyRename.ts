@@ -37,7 +37,13 @@ export const MODULE_TABLES: Record<CrmModuleKey, { table: string; lock: LockedEn
 const PDF_REFERENCES: Partial<Record<CrmModuleKey, { pdfModules: string[]; prefix: string }>> = {
     quotations: { pdfModules: ['QUOTATION'], prefix: 'custom.' },
     contracts: { pdfModules: ['CONTRACT'], prefix: 'custom.' },
-    products: { pdfModules: ['QUOTATION'], prefix: 'productCustom.' },
+    opportunities: { pdfModules: ['OPPORTUNITY'], prefix: 'custom.' },
+    leads: { pdfModules: ['LEAD'], prefix: 'custom.' },
+    organizations: { pdfModules: ['ORGANIZATION'], prefix: 'custom.' },
+    contacts: { pdfModules: ['CONTACT'], prefix: 'custom.' },
+    tickets: { pdfModules: ['TICKET'], prefix: 'custom.' },
+    'development-projects': { pdfModules: ['DEVELOPMENT_PROJECT'], prefix: 'custom.' },
+    products: { pdfModules: ['QUOTATION', 'OPPORTUNITY'], prefix: 'productCustom.' },
 };
 
 // ── Pure helpers (unit-tested) ───────────────────────────────────────────────

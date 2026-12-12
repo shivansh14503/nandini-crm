@@ -135,6 +135,239 @@ const CONTRACT_FIELDS: PdfFieldDefinition[] = [
     f('contractManagerEmail', 'contractManager.email', 'Contract Manager Email', 'Contract Manager'),
 ];
 
+/** The Customer group of a record that prints an organization and its contact person (CRM-442). */
+const CUSTOMER_FIELDS: PdfFieldDefinition[] = [
+    f('organizationName', 'customer.organizationName', 'Organization', 'Customer'),
+    f('mailingName', 'customer.mailingName', 'Mailing Name', 'Customer', 'text', false),
+    f('gstNo', 'customer.gstNo', 'Customer GSTIN', 'Customer'),
+    f('contactName', 'customer.contactName', 'Contact Person', 'Customer'),
+    f('contactMobile', 'customer.contactMobile', 'Contact Mobile', 'Customer'),
+    f('contactEmail', 'customer.contactEmail', 'Contact Email', 'Customer'),
+];
+
+/** The record's owner under `alias` (`assignedTo.fullName`), labelled as on its form ("Assigned to", "Developer"). */
+const ownerFields = (alias: string, label: string, group: PdfFieldGroup): PdfFieldDefinition[] => [
+    f(`${alias}Name`, `${alias}.fullName`, label, group),
+    f(`${alias}Phone`, `${alias}.phone`, `${label} Phone`, group),
+    f(`${alias}Email`, `${alias}.email`, `${label} Email`, group),
+];
+
+/** `alias.key` fields of one group, labelled as on the record's form: [key, label, type?, defaultVisible?]. */
+const recordFields = (alias: string, group: PdfFieldGroup, rows: [key: string, label: string, type?: PdfFieldType, defaultVisible?: boolean][]): PdfFieldDefinition[] =>
+    rows.map(([key, label, type = 'text', defaultVisible = true]) => f(`${alias}.${key}`, `${alias}.${key}`, label, group, type, defaultVisible));
+
+/** The quotation's totals without its terms: what an opportunity's line items add up to (CRM-442). */
+const TOTALS_FIELDS = QUOTATION_FIELDS.filter((field) => field.group === 'Totals');
+
+const OPPORTUNITY_FIELDS: PdfFieldDefinition[] = [
+    ...COMPANY_FIELDS,
+    ...COMPANY_BANK_FIELDS,
+    ...recordFields('opportunity', 'Opportunity', [
+        ['opportunityCode', 'Opportunity No.'],
+        ['opportunityName', 'Opportunity Name'],
+        ['createdAt', 'Created On', 'date'],
+        ['salesStage', 'Sales Stage'],
+        ['type', 'Type'],
+        ['leadSource', 'Lead Source'],
+        ['referredBy', 'Referred By', 'text', false],
+        ['partnerCompany', 'Partner Company', 'text', false],
+        ['leadGivenBy', 'Lead Given By', 'text', false],
+        ['productCategory', 'Product Category'],
+        ['actualBeforeTax', 'Actual (Before Tax)', 'currency', false],
+        ['advanceAmount', 'Advance Amount', 'currency', false],
+        ['followupType', 'Followup Type', 'text', false],
+        ['customerResponse', 'Customer Response', 'text', false],
+        ['nextFollowupDate', 'Next Followup Date', 'date', false],
+        ['invoiceNo', 'Invoice No', 'text', false],
+        ['invoiceDate', 'Invoice Date', 'date', false],
+        ['remarks', 'Remarks', 'multiline'],
+        ['description', 'Description', 'multiline', false],
+    ]),
+    ...CUSTOMER_FIELDS,
+    ...address('billing', 'Billing Address', true),
+    ...address('shipping', 'Shipping Address', false),
+    f('salesPersonName', 'salesPerson.fullName', 'Assigned to', 'Sales Person'),
+    f('salesPersonPhone', 'salesPerson.phone', 'Assigned to Phone', 'Sales Person'),
+    f('salesPersonEmail', 'salesPerson.email', 'Assigned to Email', 'Sales Person'),
+    ...TOTALS_FIELDS,
+];
+
+const LEAD_FIELDS: PdfFieldDefinition[] = [
+    ...COMPANY_FIELDS,
+    ...COMPANY_BANK_FIELDS,
+    ...recordFields('lead', 'Lead', [
+        ['leadCode', 'Lead No.'],
+        ['name', 'Name'],
+        ['mobile', 'Mobile'],
+        ['otherPhone', 'Other Phone', 'text', false],
+        ['emailAddress', 'Email Address'],
+        ['designation', 'Designation'],
+        ['department', 'Department', 'text', false],
+        ['organizationName', 'Organization Name'],
+        ['tradeName', 'Trade Name', 'text', false],
+        ['mailingName', 'Mailing Name', 'text', false],
+        ['registrationType', 'Registration Type', 'text', false],
+        ['gstNumber', 'GST Number'],
+        ['turnover', 'Turnover', 'text', false],
+        ['noOfEmployee', 'No of Employee', 'text', false],
+        ['leadSource', 'Lead Source'],
+        ['leadType', 'Lead Type'],
+        ['status', 'Status'],
+        ['rating', 'Rating', 'text', false],
+        ['referredBy', 'Referred By', 'text', false],
+        ['partnerCompany', 'Partner Company', 'text', false],
+        ['followupType', 'Followup Type', 'text', false],
+        ['customerResponse', 'Customer Response', 'text', false],
+        ['nextFollowupDate', 'Next Followup Date', 'date'],
+        ['productCategory', 'Product Category'],
+        ['remarks', 'Remarks', 'multiline'],
+        ['description', 'Description', 'multiline', false],
+    ]),
+    ...CUSTOMER_FIELDS,
+    ...address('billing', 'Billing Address', true),
+    ...address('shipping', 'Shipping Address', false),
+    ...ownerFields('assignedTo', 'Assigned to', 'Assigned To'),
+];
+
+const ORGANIZATION_FIELDS: PdfFieldDefinition[] = [
+    ...COMPANY_FIELDS,
+    ...COMPANY_BANK_FIELDS,
+    ...recordFields('organization', 'Organization', [
+        ['accountCode', 'Organization No.'],
+        ['organizationName', 'Organization Name'],
+        ['tradeName', 'Trade Name'],
+        ['mailingName', 'Mailing Name', 'text', false],
+        ['emailAddress', 'Email Address'],
+        ['natureOfBusiness', 'Nature of Business'],
+        ['typeOfEntity', 'Type of Entity'],
+        ['customerType', 'Customer Type'],
+        ['natureOfPartner', 'Nature of Partner', 'text', false],
+        ['accountStatus', 'Account Status'],
+        ['sapCodeTallyId', 'SAP Code / Tally ID', 'text', false],
+        ['showroomBranchCode', 'Showroom / Branch Code', 'text', false],
+        ['leadSource', 'Lead Source', 'text', false],
+        ['annualTurnover', 'Annual Turnover', 'text', false],
+        ['numberOfEmployees', 'Number of Employees', 'text', false],
+        ['memberOf', 'Member of (Parent Corporation)', 'text', false],
+        ['activeAmc', 'Active AMC', 'text', false],
+        ['activeCloud', 'Active Cloud', 'text', false],
+        ['tallySerialNos', 'Tally Serial Numbers'],
+        ['addDescriptionAndScope', 'Add Description & Scope', 'multiline'],
+    ]),
+    ...recordFields('organization', 'Tax & Bank', [
+        ['registrationType', 'Registration Type'],
+        ['gstNumber', 'GST Number'],
+        ['panNumber', 'PAN Number'],
+        ['tanNumber', 'TAN Number', 'text', false],
+        ['cinNo', 'CIN No', 'text', false],
+        ['msmeRegnNumber', 'MSME Regn. Number', 'text', false],
+        ['accountName', 'Account Name', 'text', false],
+        ['bankName', 'Bank Name', 'text', false],
+        ['typeOfAccount', 'Type Of Account', 'text', false],
+        ['accountNo', 'Account No', 'text', false],
+        ['ifscCode', 'IFSC Code', 'text', false],
+        ['bankAddress', 'Bank Address', 'multiline', false],
+    ]),
+    ...CUSTOMER_FIELDS,
+    ...address('billing', 'Billing Address', true),
+    ...address('shipping', 'Shipping Address', true),
+    ...ownerFields('assignedTo', 'Assigned to (Account Executive)', 'Assigned To'),
+];
+
+const CONTACT_FIELDS: PdfFieldDefinition[] = [
+    ...COMPANY_FIELDS,
+    ...COMPANY_BANK_FIELDS,
+    ...recordFields('contact', 'Contact', [
+        ['contactCode', 'Contact No.'],
+        ['name', 'Name'],
+        ['mobile', 'Mobile'],
+        ['officePhone', 'Office Phone'],
+        ['phone3', 'Phone 3', 'text', false],
+        ['phone4', 'Phone 4', 'text', false],
+        ['phone5', 'Phone 5', 'text', false],
+        ['emailAddress', 'Email Address'],
+        ['organizationName', 'Organization Name'],
+        ['designation', 'Designation'],
+        ['department', 'Department'],
+        ['leftJob', 'Left Job', 'text', false],
+        ['isPrimaryContact', 'Is Primary Contact', 'text', false],
+        ['communicationType', 'Communication Type', 'text', false],
+        ['doNotCall', 'Do Not Call (DND)', 'text', false],
+        ['addDescription', 'Add Description', 'multiline'],
+    ]),
+    ...CUSTOMER_FIELDS,
+    ...address('billing', 'Billing Address', true),
+    ...address('shipping', 'Shipping Address', false),
+    ...ownerFields('assignedTo', 'Assigned to', 'Assigned To'),
+];
+
+const TICKET_FIELDS: PdfFieldDefinition[] = [
+    ...COMPANY_FIELDS,
+    ...COMPANY_BANK_FIELDS,
+    ...recordFields('ticket', 'Ticket', [
+        ['ticketNumber', 'Ticket No.'],
+        ['ticketSubject', 'Ticket Subject'],
+        ['createdAt', 'Created On', 'date'],
+        ['organizationName', 'Organization Name'],
+        ['contact', 'Contact'],
+        ['contactNumber', 'Contact Number'],
+        ['contactEmail', 'Contact Email'],
+        ['leftJob', 'Left Job', 'text', false],
+        ['natureOfCall', 'Nature Of Call'],
+        ['ticketPriority', 'Ticket Priority'],
+        ['ticketStatus', 'Ticket Status'],
+        ['source', 'Source'],
+        ['supportType', 'Support Type'],
+        ['supportMode', 'Support Mode'],
+        ['dueDate', 'Due Date', 'date'],
+        ['team', 'Helpdesk Team', 'text', false],
+        ['amcFlag', 'AMC', 'text', false],
+        ['cloudFlag', 'Cloud', 'text', false],
+        ['accountAddress', 'Account Address', 'multiline', false],
+        ['problemReported', 'Problem Reported', 'multiline'],
+        ['problemObserved', 'Problem Observed', 'multiline'],
+        ['rca', 'RCA (Root Cause Analysis)', 'multiline'],
+        ['resolution', 'Resolution', 'multiline'],
+        ['reasonForEscalatedCalls', 'Reason For Escalated Calls', 'multiline', false],
+        ['addDescription', 'Add Description', 'multiline', false],
+    ]),
+    ...CUSTOMER_FIELDS,
+    ...address('billing', 'Billing Address', true),
+    ...address('shipping', 'Shipping Address', false),
+    ...ownerFields('assignedTo', 'Assigned to', 'Assigned To'),
+];
+
+const DEVELOPMENT_PROJECT_FIELDS: PdfFieldDefinition[] = [
+    ...COMPANY_FIELDS,
+    ...COMPANY_BANK_FIELDS,
+    ...recordFields('developmentProject', 'Development Project', [
+        ['projectNumber', 'Project No.'],
+        ['status', 'Status'],
+        ['createdAt', 'Created On', 'date'],
+        ['organizationName', 'Organization Name'],
+        ['contact', 'Contact Person'],
+        ['contactNumber', 'Contact Number'],
+        ['contactEmail', 'Contact Email'],
+        ['expectedCloseDate', 'Expected Close Date', 'date'],
+        ['tallyRelease', 'Tally Release'],
+        ['tallySerialNo', 'Tally Serial No'],
+        ['projectAmount', 'Project Amount', 'currency'],
+        ['advanceReceived', 'Advance Received'],
+        ['advanceAmount', 'Advance Amount', 'currency'],
+        ['requirements', 'Customization Requirement Checklist', 'multiline'],
+        ['requirementNotes', 'Requirement Notes', 'multiline'],
+        ['statusReason', 'Status Reason', 'multiline', false],
+        ['deployedOn', 'Deployed On', 'date', false],
+        ['deploymentNotes', 'Deployment Notes', 'multiline', false],
+        ['closureDate', 'Closure Date', 'date', false],
+        ['finalCustomizationList', 'Final Developed Customization List', 'multiline', false],
+        ['finalRemarks', 'Final Remarks', 'multiline', false],
+    ]),
+    ...CUSTOMER_FIELDS,
+    ...address('billing', 'Billing Address', true),
+    ...ownerFields('developer', 'Developer', 'Developer'),
+];
+
 /**
  * Line-item column catalogue. The first ten (default order = array order) make up a new Line items block; the rest are
  * added from the builder's Add column picker (Jira CRM-368). Labels follow the quotation form and the Product Catalog.
@@ -165,6 +398,12 @@ export const QUOTATION_LINE_ITEM_COLUMNS: LineItemColumnDefinition[] = [
     { key: 'igstRate', label: 'IGST Rate', group: 'GST', defaultVisible: true, align: 'left', widthPct: 7, inNewTables: false },
     { key: 'igst', label: 'IGST', group: 'GST', defaultVisible: true, align: 'left', widthPct: 11, inNewTables: false },
     { key: 'amountWithGst', label: 'Amount with GST', group: 'GST', defaultVisible: true, align: 'left', widthPct: 13, inNewTables: false },
+];
+
+/** An opportunity's line items: the quotation's columns and the line's Tally Serial No (CRM-390, CRM-442). */
+export const OPPORTUNITY_LINE_ITEM_COLUMNS: LineItemColumnDefinition[] = [
+    ...QUOTATION_LINE_ITEM_COLUMNS,
+    { key: 'tallySerialNo', label: 'Tally Serial No', group: 'Line item', defaultVisible: true, align: 'left', widthPct: 12, inNewTables: false },
 ];
 
 /** Column key of a custom field of the line's product (Product Catalog's own custom fields). */
@@ -257,6 +496,11 @@ interface ModuleFieldConfig {
     ownerLabel: string;
 }
 
+/** A module without line items (contracts' shape, CRM-442): bank accounts and custom fields are its lists. */
+function recordModule(formModule: string, fields: PdfFieldDefinition[], recordFields: RecordFieldDefaults, ownerLabel: string): ModuleFieldConfig {
+    return { formModule, fields, lineItemColumns: [], lists: () => [BANK_ACCOUNT_LIST, CUSTOM_FIELD_LIST], recordBlocks: [], recordFields, ownerLabel };
+}
+
 const MODULE_FIELDS: Record<PdfModule, ModuleFieldConfig> = {
     QUOTATION: {
         formModule: 'quotations',
@@ -276,6 +520,32 @@ const MODULE_FIELDS: Record<PdfModule, ModuleFieldConfig> = {
         recordFields: { number: { path: 'contract.contractNumber', label: 'Contract No.' }, date: { path: 'contract.startDate', label: 'Start Date' }, until: { path: 'contract.endDate', label: 'End Date' } },
         ownerLabel: 'Contract manager',
     },
+    OPPORTUNITY: {
+        formModule: 'opportunities',
+        fields: OPPORTUNITY_FIELDS,
+        lineItemColumns: OPPORTUNITY_LINE_ITEM_COLUMNS,
+        productModule: 'products',
+        lists: quotationLists,
+        // Its products, their totals and the amount in words; an opportunity has no terms.
+        recordBlocks: ['lineItems', 'totals', 'amountInWords'],
+        recordFields: { number: { path: 'opportunity.opportunityCode', label: 'Opportunity No.' }, date: { path: 'opportunity.createdAt', label: 'Date' }, until: { path: 'opportunity.salesStage', label: 'Sales Stage' } },
+        ownerLabel: 'Assigned to',
+    },
+    LEAD: recordModule('leads', LEAD_FIELDS, { number: { path: 'lead.leadCode', label: 'Lead No.' }, date: { path: 'lead.status', label: 'Status' }, until: { path: 'lead.nextFollowupDate', label: 'Next Followup' } }, 'Assigned to'),
+    ORGANIZATION: recordModule(
+        'organizations',
+        ORGANIZATION_FIELDS,
+        { number: { path: 'organization.accountCode', label: 'Organization No.' }, date: { path: 'organization.accountStatus', label: 'Status' }, until: { path: 'organization.gstNumber', label: 'GSTIN' } },
+        'Assigned to',
+    ),
+    CONTACT: recordModule('contacts', CONTACT_FIELDS, { number: { path: 'contact.contactCode', label: 'Contact No.' }, date: { path: 'contact.designation', label: 'Designation' }, until: { path: 'contact.organizationName', label: 'Organization' } }, 'Assigned to'),
+    TICKET: recordModule('tickets', TICKET_FIELDS, { number: { path: 'ticket.ticketNumber', label: 'Ticket No.' }, date: { path: 'ticket.createdAt', label: 'Date' }, until: { path: 'ticket.ticketStatus', label: 'Status' } }, 'Assigned to'),
+    DEVELOPMENT_PROJECT: recordModule(
+        'development-projects',
+        DEVELOPMENT_PROJECT_FIELDS,
+        { number: { path: 'developmentProject.projectNumber', label: 'Project No.' }, date: { path: 'developmentProject.createdAt', label: 'Date' }, until: { path: 'developmentProject.expectedCloseDate', label: 'Expected Close' } },
+        'Developer',
+    ),
 };
 
 const CUSTOM_TYPE_MAP: Record<string, PdfFieldType> = {

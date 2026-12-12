@@ -14,6 +14,12 @@ export type PdfInfo = Partial<Record<PdfInfoKey, string>>;
 export const DEFAULT_PDF_INFO: Record<string, Required<Pick<PdfInfo, 'title' | 'author'>>> = {
     QUOTATION: { title: 'Quotation {quotation.code} · {customer.organizationName}', author: '{company.companyName}' },
     CONTRACT: { title: 'Contract {contract.contractNumber} · {customer.organizationName}', author: '{company.companyName}' },
+    OPPORTUNITY: { title: 'Opportunity {opportunity.opportunityCode} · {customer.organizationName}', author: '{company.companyName}' },
+    LEAD: { title: 'Lead {lead.leadCode} · {lead.name} · {lead.organizationName}', author: '{company.companyName}' },
+    ORGANIZATION: { title: 'Organization {organization.accountCode} · {organization.organizationName}', author: '{company.companyName}' },
+    CONTACT: { title: 'Contact {contact.contactCode} · {contact.name} · {contact.organizationName}', author: '{company.companyName}' },
+    TICKET: { title: 'Ticket {ticket.ticketNumber} · {customer.organizationName}', author: '{company.companyName}' },
+    DEVELOPMENT_PROJECT: { title: 'Development Project {developmentProject.projectNumber} · {customer.organizationName}', author: '{company.companyName}' },
 };
 
 /** The text with its fields filled in as printed, without the separators an empty field leaves behind. */

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate, requirePermission } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { idParamSchema } from '../../validators/common.js';
+import { registerRecordPdfRoute } from '../pdf/pdf.routes.js';
 import { registerCrudRoutes } from '../shared/crud.js';
 import { registerListQueryRoutes } from '../shared/listQuery/listEngine.js';
 import { leadListQueries } from './lead.listQuery.js';
@@ -17,6 +18,8 @@ import { leadController } from './lead.controller.js';
  *   POST   /ids          query body → ids of every matching row (≤ 10,000), for "Select all matching"
  *   GET    /check-duplicates ?mobile&emails&excludeId&excludeType  (informational; never blocks a save)
  *   GET    /:id
+ *   GET    /:id/pdf      ?templateId&disposition=inline|attachment → application/pdf (default / chosen Lead template;
+ *                         30 renders/min/user; CRM-442)
  *   POST   /
  *   PUT    /:id          (partial; PATCH is an alias; status can't be set to/from Converted here)
  *   DELETE /:id          (soft delete)
@@ -45,6 +48,7 @@ router.post(
     validateRequest({ params: idParamSchema }),
     leadController.convert,
 );
+registerRecordPdfRoute(router, 'LEAD');
 registerCrudRoutes(router, leadController, 'leads');
 
 export default router;
