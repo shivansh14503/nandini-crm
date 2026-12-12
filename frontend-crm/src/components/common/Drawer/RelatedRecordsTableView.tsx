@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { getCountryNameByCode } from '@/data/addressMaster';
+import Link from 'next/link';
 import {
     Box,
+    Button,
     Typography,
     IconButton,
     Chip,
@@ -12,7 +13,9 @@ import {
     useMediaQuery,
     useTheme,
 } from '@mui/material';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CloseIcon from '@mui/icons-material/Close';
+import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import SearchIcon from '@mui/icons-material/Search';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
@@ -26,7 +29,6 @@ import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import { QuotationIcon } from '@/components/common/QuotationIcon';
-import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import ViewColumnIcon from '@mui/icons-material/ViewColumn';
 
 import {
@@ -51,9 +53,11 @@ import { useContractColumns } from '@/components/contracts/contractColumns';
 import { useProductColumns } from '@/components/products/master/productColumns';
 import { useActivityColumns } from '@/components/activities/activityColumns';
 import type { Product } from '@/types/product.types';
+import { RecordEmailsTab } from '@/components/customer-emails/RecordEmailsTab';
 import { RecordLink } from '../RecordLink';
 import { ROUTES } from '@/config/constants';
 import {
+    EMAIL_HISTORY_OF,
     RELATED_FIRST_ROWS,
     relatedRecordId,
     relatedRowForModule,
@@ -66,9 +70,12 @@ import {
 } from '@/config/relatedModules.config';
 import { useRelatedPage, useRelatedRecords } from '@/hooks/queries/useRelatedRecords';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { glassSurfaceSx, GLASS_SHADOW, GLASS_RADIUS, FLOAT_INSET, NAVBAR_HEIGHT } from '@/theme/glass';
 import { moduleKeyFrom, moduleTableTintVars } from '@/theme/moduleColors';
+import { useEmailLoggingOn } from '@/utils/emailLogging';
+import type { PermissionModule } from '@/utils/permissions';
 import { isShownField } from '@/utils/recordNumbers';
 import { fmtMoney } from '@/utils/formats';
 import { LINE_ITEM_LABELS } from '@/lib/line-items';
@@ -93,6 +100,21 @@ export interface RelatedRecordsTableViewProps {
 }
 
 type RelatedRow = Record<string, unknown>;
+
+/** The module whose records a related module lists: Member Organizations are organizations (CRM-303). */
+const recordModuleOf = (moduleKey: string) => (moduleKey === 'member_organizations' ? 'organizations' : moduleKey);
+
+/**
+ * The Create button of a related module (CRM-303): on an organization, Contacts and Opportunities open their create
+ * form with the organization filled in. Null where the table has no Create button.
+ */
+function relatedCreateAction(entityType: CrmEntityType, moduleKey: string, recordId: string): { label: string; href: string; module: PermissionModule } | null {
+    if (entityType !== 'organization' || !recordId) return null;
+    const organization = `?organizationId=${encodeURIComponent(recordId)}`;
+    if (moduleKey === 'contacts') return { label: 'Create Contact', href: `${ROUTES.CONTACT_NEW}${organization}`, module: 'contacts' };
+    if (moduleKey === 'opportunities') return { label: 'Create Opportunity', href: `${ROUTES.OPPORTUNITY_NEW}${organization}`, module: 'opportunities' };
+    return null;
+}
 
 /** The related record's full page, for modules whose rows are real records (others have no page to open). */
 function relatedRecordHref(moduleKey: string, row: RelatedRow): string | undefined {
@@ -147,6 +169,8 @@ function getModuleIcon(moduleKey: string): React.ReactNode {
         case 'contracts':
             return <HistoryEduOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'history':
+            return <MailOutlineRoundedIcon sx={{ fontSize: 17 }} />;
+        case 'changes':
             return <HistoryOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'leads':
             return <PersonAddAlt1OutlinedIcon sx={{ fontSize: 17 }} />;
@@ -162,8 +186,6 @@ function getModuleIcon(moduleKey: string): React.ReactNode {
             return <Inventory2OutlinedIcon sx={{ fontSize: 17 }} />;
         case 'quotations':
             return <QuotationIcon sx={{ fontSize: 17 }} />;
-        case 'security_groups':
-            return <AdminPanelSettingsOutlinedIcon sx={{ fontSize: 17 }} />;
         default:
             return <AssignmentOutlinedIcon sx={{ fontSize: 17 }} />;
     }
@@ -263,7 +285,7 @@ function renderStatusPill(status: unknown): React.ReactNode {
 }
 
 function getColumnsForModule(moduleKey: string): DataTableColumn<RelatedRow>[] {
-    const primary = (row: RelatedRow, value: unknown, mono = false) => renderPrimaryCell(value, mono, relatedRecordHref(moduleKey, row));
+    const primary = (row: RelatedRow, value: unknown, mono = false) => renderPrimaryCell(value, mono, relatedRecordHref(recordModuleOf(moduleKey), row));
     switch (moduleKey) {
         case 'activities':
             // Fallback only: the table uses the Activities list's own columns (useActivityColumns).
@@ -276,7 +298,8 @@ function getColumnsForModule(moduleKey: string): DataTableColumn<RelatedRow>[] {
                 { id: 'relatedTo', label: 'Related To', minWidth: 160, sortable: true, accessor: 'relatedTo' },
             ];
 
-        case 'history':
+        // The record's change log (the History submodule until CRM-299; History is Email History now).
+        case 'changes':
             return [
                 { id: 'subject', label: 'Subject', minWidth: 210, sortable: true, render: (r) => primary(r, r.subject) },
                 { id: 'status', label: 'Status', minWidth: 120, sortable: true, render: (r) => renderStatusPill(r.status) },
@@ -285,20 +308,6 @@ function getColumnsForModule(moduleKey: string): DataTableColumn<RelatedRow>[] {
                 { id: 'dateCreated', label: 'Date Created', minWidth: 140, sortable: true, accessor: 'dateCreated' },
                 { id: 'dueDate', label: 'Due Date', minWidth: 130, sortable: true, accessor: 'dueDate' },
                 { id: 'assignedTo', label: 'Assigned User', minWidth: 140, sortable: true, accessor: 'assignedTo' },
-            ];
-
-        case 'member_organizations':
-            return [
-                { id: 'name', label: 'Name', minWidth: 200, sortable: true, render: (r) => primary(r, r.name) },
-                { id: 'city', label: 'City', minWidth: 140, sortable: true, accessor: 'city' },
-                {
-                    id: 'billingCountry',
-                    label: 'Billing Country',
-                    minWidth: 150,
-                    sortable: true,
-                    accessor: (r) => getCountryNameByCode(typeof r.billingCountry === 'string' ? r.billingCountry : ''),
-                },
-                { id: 'phone', label: 'Phone', minWidth: 150, sortable: true, accessor: 'phone' },
             ];
 
         case 'documents':
@@ -326,12 +335,6 @@ function getColumnsForModule(moduleKey: string): DataTableColumn<RelatedRow>[] {
                 },
                 // Opportunity lines, and an organization's Closed Won opportunity lines (CRM-390 / CRM-394).
                 { id: 'tallySerialNo', label: LINE_ITEM_LABELS.tallySerialNo, minWidth: 140, sortable: true, render: (r) => String(r.tallySerialNo || '-') },
-            ];
-
-        case 'security_groups':
-            return [
-                { id: 'name', label: 'Name', minWidth: 200, sortable: true, render: (r) => primary(r, r.name) },
-                { id: 'description', label: 'Description', minWidth: 280, sortable: true, accessor: 'description' },
             ];
 
         default:
@@ -368,16 +371,20 @@ export function RelatedRecordsTableView({
     const [activeRowId, setActiveRowId] = useState<string | null>(null);
 
     const moduleKey = useMemo(() => normalizeRelatedModuleKey(moduleId), [moduleId]);
-    const tintModule = moduleKeyFrom(moduleKey);
+    // Member Organizations list organizations: their columns, links, drawer and tint.
+    const recordModule = moduleKey === 'member_organizations' ? 'organizations' : moduleKey;
+    const tintModule = moduleKeyFrom(recordModule);
+    const permissions = usePermissions();
+    const emailLoggingOn = useEmailLoggingOn();
 
     // A plain click on a record link opens it in the secondary drawer, like a row click.
     const openRecord = useCallback(
         (record: unknown) => {
             const row = record as RelatedRow;
             setActiveRowId(String(row.id ?? ''));
-            onRowClick(row, moduleKey);
+            onRowClick(row, recordModule);
         },
-        [onRowClick, moduleKey]
+        [onRowClick, recordModule]
     );
 
     // CRM modules use their list page's own columns, so Modify Columns offers the same choices here as there.
@@ -395,7 +402,7 @@ export function RelatedRecordsTableView({
         products: useProductColumns(openRecord, catalogueProductId),
         activities: useActivityColumns(openRecord),
     };
-    const listPageColumns = moduleColumns[moduleKey] as DataTableColumn<RelatedRow>[] | undefined;
+    const listPageColumns = moduleColumns[recordModule] as DataTableColumn<RelatedRow>[] | undefined;
 
     const columns = useMemo(() => {
         const own = getColumnsForModule(moduleKey);
@@ -416,7 +423,7 @@ export function RelatedRecordsTableView({
 
     // Same field list as the module's main table: every built-in and custom form field (hidden until switched on in
     // Modify Columns, grouped by form tab), plus the scorecard colors when the admin enabled them.
-    const formModule = useMemo(() => (isCrmModuleKey(moduleKey) ? moduleKey : undefined), [moduleKey]);
+    const formModule = useMemo(() => (isCrmModuleKey(recordModule) ? recordModule : undefined), [recordModule]);
     const withFieldColumns = useScorecardColumns<RelatedRow>(useFormFieldColumns<RelatedRow>(columns, formModule), formModule);
     // Field columns come labelled in capitals; this table's headers are title case.
     const allColumns = useMemo(
@@ -439,9 +446,9 @@ export function RelatedRecordsTableView({
     } = useColumnVisibility<RelatedRow>(allColumns, `related_${moduleKey}`);
     const [columnAnchorEl, setColumnAnchorEl] = useState<HTMLElement | null>(null);
 
-    // Contacts, opportunities, quotations, leads, organizations, products / line items, tickets and contracts are
-    // matched, searched, sorted and paged on the server (GET /api/related/:entityType/:id/:module, CRM-153); only
-    // the record's own activities and history are filled here.
+    // Contacts, opportunities, quotations, leads, organizations, member organizations, products / line items, tickets
+    // and contracts are matched, searched, sorted and paged on the server (GET /api/related/:entityType/:id/:module,
+    // CRM-153); only the record's own activities and changes are filled here.
     const serverModule = relatedServerModule(entityType, moduleKey);
     const recordId = relatedRecordId(entityData, parentRecordId);
     const [page, setPage] = useState(0);
@@ -509,7 +516,12 @@ export function RelatedRecordsTableView({
         }
         return list;
     }, [serverModule, serverRows, localRecords, searchQuery, sortField, sortOrder]);
-    const recordCount = serverModule ? serverTotal : filteredAndSortedRecords.length;
+    // Email History (CRM-299) is the record's emails, drawn by the Emails panel instead of a table.
+    const emailHistory = moduleKey === 'history' ? EMAIL_HISTORY_OF[entityType] : undefined;
+    const recordCount = serverModule ? serverTotal : emailHistory ? (datasets.emailCount ?? 0) : filteredAndSortedRecords.length;
+    // Create Contact / Create Opportunity on an organization (CRM-303), for a role that may create one.
+    const createOption = relatedCreateAction(entityType, moduleKey, recordId);
+    const createAction = createOption && permissions.can(createOption.module, 'create') ? createOption : null;
     // First load only: later pages keep the previous rows on screen while the next one loads.
     const loading = Boolean(serverModule) && !serverPage && (pageQuery.isLoading || pageQuery.isFetching);
 
@@ -641,82 +653,121 @@ export function RelatedRecordsTableView({
                 </Box>
 
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Box
-                        sx={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            backgroundColor: 'var(--mui-palette-background-paper)',
-                            border: '1px solid var(--mui-palette-border-main)',
-                            borderRadius: '6px',
-                            px: 1,
-                            height: 26,
-                            width: { xs: 130, md: 190 },
-                            transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
-                            '&:focus-within': {
-                                borderColor: 'var(--mui-palette-primary-main)',
-                                boxShadow: '0 0 0 2px rgb(var(--crm-accent-rgb) / 0.18)',
-                            },
-                        }}
-                    >
-                        <SearchIcon sx={{ fontSize: 14, color: 'var(--mui-palette-text-muted)', mr: 0.6 }} />
-                        <InputBase
-                            value={searchQuery}
-                            onChange={(e) => {
-                                setSearchQuery(e.target.value);
-                                setPage(0);
-                            }}
-                            placeholder={`Filter ${moduleTitle.toLowerCase()}...`}
-                            sx={{
-                                fontSize: '0.73rem',
-                                color: 'var(--mui-palette-text-primary)',
-                                width: '100%',
-                                '& input::placeholder': {
-                                    color: 'var(--mui-palette-text-muted)',
-                                    opacity: 1,
-                                },
-                            }}
-                        />
-                    </Box>
+                    {createAction && (
+                        <Tooltip title={`${createAction.label} for ${parentEntityTitle || 'this organization'}`}>
+                            <Button
+                                component={Link}
+                                href={createAction.href}
+                                variant="contained"
+                                size="small"
+                                aria-label={createAction.label}
+                                startIcon={<AddRoundedIcon sx={{ fontSize: 16 }} />}
+                                sx={{
+                                    height: 26,
+                                    // Phones: the header has room for the plus only; the label shows from `sm` up.
+                                    minWidth: { xs: 26, sm: 64 },
+                                    px: { xs: 0, sm: 1.2 },
+                                    flexShrink: 0,
+                                    borderRadius: '6px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 700,
+                                    textTransform: 'none',
+                                    whiteSpace: 'nowrap',
+                                    boxShadow: 'none',
+                                    background: 'linear-gradient(135deg, var(--crm-fill-blue-700) 0%, var(--crm-fill-blue-600) 100%)',
+                                    '&:hover': {
+                                        boxShadow: 'none',
+                                        background: 'linear-gradient(135deg, var(--crm-fill-blue-800) 0%, var(--crm-fill-blue-700) 100%)',
+                                    },
+                                    '& .MuiButton-startIcon': { ml: { xs: 0, sm: -0.25 }, mr: { xs: 0, sm: 0.5 } },
+                                }}
+                            >
+                                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                                    {createAction.label}
+                                </Box>
+                            </Button>
+                        </Tooltip>
+                    )}
+                    {!emailHistory && (
+                        <>
+                            <Box
+                                sx={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    backgroundColor: 'var(--mui-palette-background-paper)',
+                                    border: '1px solid var(--mui-palette-border-main)',
+                                    borderRadius: '6px',
+                                    px: 1,
+                                    height: 26,
+                                    width: { xs: 130, md: 190 },
+                                    transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                                    '&:focus-within': {
+                                        borderColor: 'var(--mui-palette-primary-main)',
+                                        boxShadow: '0 0 0 2px rgb(var(--crm-accent-rgb) / 0.18)',
+                                    },
+                                }}
+                            >
+                                <SearchIcon sx={{ fontSize: 14, color: 'var(--mui-palette-text-muted)', mr: 0.6 }} />
+                                <InputBase
+                                    value={searchQuery}
+                                    onChange={(e) => {
+                                        setSearchQuery(e.target.value);
+                                        setPage(0);
+                                    }}
+                                    placeholder={`Filter ${moduleTitle.toLowerCase()}...`}
+                                    sx={{
+                                        fontSize: '0.73rem',
+                                        color: 'var(--mui-palette-text-primary)',
+                                        width: '100%',
+                                        '& input::placeholder': {
+                                            color: 'var(--mui-palette-text-muted)',
+                                            opacity: 1,
+                                        },
+                                    }}
+                                />
+                            </Box>
 
-                    <Tooltip title="Modify Columns">
-                        <IconButton
-                            size="small"
-                            aria-label="Modify Columns"
-                            onClick={(e) => setColumnAnchorEl(e.currentTarget)}
-                            sx={{
-                                width: 26,
-                                height: 26,
-                                flexShrink: 0,
-                                border: '1px solid var(--mui-palette-border-main)',
-                                borderRadius: '6px',
-                                color: 'var(--mui-palette-text-secondary)',
-                                backgroundColor: 'var(--mui-palette-background-paper)',
-                                transition: 'all 0.15s ease',
-                                '&:hover': {
-                                    borderColor: 'var(--crm-blue-300)',
-                                    backgroundColor: 'var(--mui-palette-primary-soft)',
-                                    color: 'var(--crm-text-blue-700)',
-                                },
-                            }}
-                        >
-                            <ViewColumnIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
-                    </Tooltip>
-                    <ColumnVisibilityPopover<RelatedRow>
-                        columns={orderedColumns}
-                        visibleColumnIds={visibleColumnIds}
-                        onToggleColumn={toggleColumn}
-                        onSetColumnsVisible={setColumnsVisible}
-                        onResetDefaults={resetDefaults}
-                        pinnedColumnIds={pinnedColumnIds}
-                        onTogglePin={togglePin}
-                        maxPinned={MAX_PINNED_COLUMNS}
-                        onReorderColumns={reorderColumns}
-                        onReorderPinned={reorderPinned}
-                        anchorEl={columnAnchorEl}
-                        onClose={() => setColumnAnchorEl(null)}
-                        tableId={`related_${moduleKey}`}
-                    />
+                            <Tooltip title="Modify Columns">
+                                <IconButton
+                                    size="small"
+                                    aria-label="Modify Columns"
+                                    onClick={(e) => setColumnAnchorEl(e.currentTarget)}
+                                    sx={{
+                                        width: 26,
+                                        height: 26,
+                                        flexShrink: 0,
+                                        border: '1px solid var(--mui-palette-border-main)',
+                                        borderRadius: '6px',
+                                        color: 'var(--mui-palette-text-secondary)',
+                                        backgroundColor: 'var(--mui-palette-background-paper)',
+                                        transition: 'all 0.15s ease',
+                                        '&:hover': {
+                                            borderColor: 'var(--crm-blue-300)',
+                                            backgroundColor: 'var(--mui-palette-primary-soft)',
+                                            color: 'var(--crm-text-blue-700)',
+                                        },
+                                    }}
+                                >
+                                    <ViewColumnIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
+                            </Tooltip>
+                            <ColumnVisibilityPopover<RelatedRow>
+                                columns={orderedColumns}
+                                visibleColumnIds={visibleColumnIds}
+                                onToggleColumn={toggleColumn}
+                                onSetColumnsVisible={setColumnsVisible}
+                                onResetDefaults={resetDefaults}
+                                pinnedColumnIds={pinnedColumnIds}
+                                onTogglePin={togglePin}
+                                maxPinned={MAX_PINNED_COLUMNS}
+                                onReorderColumns={reorderColumns}
+                                onReorderPinned={reorderPinned}
+                                anchorEl={columnAnchorEl}
+                                onClose={() => setColumnAnchorEl(null)}
+                                tableId={`related_${moduleKey}`}
+                            />
+                        </>
+                    )}
 
                     {onClose && (
                         <Tooltip title={closeTooltip}>
@@ -742,37 +793,49 @@ export function RelatedRecordsTableView({
                 </Box>
             </Box>
 
-            {/* ── Scrollable Universal DataTable Body ──────────────────────── */}
-            <Box
-                sx={{
-                    flex: 1,
-                    overflow: 'auto',
-                    backgroundColor: 'var(--mui-palette-background-paper)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    // Module tint on the table header and rows (read by DataTable).
-                    ...(tintModule && moduleTableTintVars(tintModule)),
-                }}
-            >
-                <DataTable<RelatedRow>
-                    data={filteredAndSortedRecords}
-                    columns={activeColumns}
-                    selectable={false}
-                    sortField={sortField}
-                    sortOrder={sortOrder}
-                    onSort={handleSort}
-                    activeRowId={activeRowId}
-                    getRowHref={(row) => relatedRecordHref(moduleKey, row)}
-                    onRowClick={(row) => {
-                        setActiveRowId(String(row.id ?? ''));
-                        onRowClick(row, moduleKey);
+            {emailHistory ? (
+                // ── Email History: sent from the CRM, and logged from mailboxes while email logging is on ──
+                <Box sx={{ flex: 1, overflow: 'auto', backgroundColor: 'var(--mui-palette-background-paper)', p: { xs: 1.5, sm: 2 } }}>
+                    <Box sx={{ width: '100%', maxWidth: 920, mx: 'auto', minWidth: 0 }}>
+                        <RecordEmailsTab
+                            sent={{ module: emailHistory.sent, id: recordId }}
+                            logged={emailHistory.logged && emailLoggingOn ? { module: emailHistory.logged, id: recordId } : undefined}
+                        />
+                    </Box>
+                </Box>
+            ) : (
+                /* ── Scrollable Universal DataTable Body ──────────────────────── */
+                <Box
+                    sx={{
+                        flex: 1,
+                        overflow: 'auto',
+                        backgroundColor: 'var(--mui-palette-background-paper)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        // Module tint on the table header and rows (read by DataTable).
+                        ...(tintModule && moduleTableTintVars(tintModule)),
                     }}
-                    emptyTitle={`No ${moduleTitle.toLowerCase()} records found`}
-                    emptyDescription={`No linked ${moduleTitle.toLowerCase()} records matched for ${parentEntityTitle || 'this record'}.`}
-                    minHeight={240}
-                    loading={loading}
-                />
-            </Box>
+                >
+                    <DataTable<RelatedRow>
+                        data={filteredAndSortedRecords}
+                        columns={activeColumns}
+                        selectable={false}
+                        sortField={sortField}
+                        sortOrder={sortOrder}
+                        onSort={handleSort}
+                        activeRowId={activeRowId}
+                        getRowHref={(row) => relatedRecordHref(recordModule, row)}
+                        onRowClick={(row) => {
+                            setActiveRowId(String(row.id ?? ''));
+                            onRowClick(row, recordModule);
+                        }}
+                        emptyTitle={`No ${moduleTitle.toLowerCase()} records found`}
+                        emptyDescription={`No linked ${moduleTitle.toLowerCase()} records matched for ${parentEntityTitle || 'this record'}.`}
+                        minHeight={240}
+                        loading={loading}
+                    />
+                </Box>
+            )}
             {serverModule && (
                 <Box sx={{ flexShrink: 0 }}>
                     <DataTablePagination

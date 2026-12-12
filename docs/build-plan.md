@@ -1597,6 +1597,22 @@ Tickets under the Opportunities epic (CRM-25), raised by the sales team.
 - [x] Record Link fields can link to every module with a record page, Documents included, through one picker
       (CRM-397, 2026-12-09; API plan `GET /lookups/record-targets`).
 
+### Phase 23 — Lead and organisation submodules (CRM-299, CRM-303, 2026-12-12)
+
+Tickets on the lead and organisation record pages
+([system design §8.26](system-design.md#826-detail-view-submodules-form-builder--submodules-crm-280)).
+
+- [x] A module is never its own submodule, on every form (no Leads on a lead, no Organizations on an organization);
+      the Submodules setting refuses it too (CRM-299, CRM-303).
+- [x] History is Email History (the record's sent and logged emails) and the change log is its own Changes submodule;
+      settings saved earlier keep their place and switch (CRM-299).
+- [x] Security Groups and Conversion Audit are no longer submodules (CRM-299, CRM-303).
+- [x] Organisation: Member Organizations lists the organizations whose Member Of is this one; Products / Line Items is
+      Products; default order Activities, Tickets, Contacts, Contracts, Changes, Leads, Opportunities, Member
+      Organizations, Documents, Products, Quotations (CRM-303; API plan `/related`).
+- [x] Organisation: Create Contact and Create Opportunity on its Contacts and Opportunities submodules, with the
+      organisation filled in (CRM-303).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):

@@ -71,9 +71,10 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
                 <InfoOutlinedIcon sx={{ fontSize: 18, mt: 0.15, color: 'var(--mui-palette-text-muted)' }} />
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
                     The sidebar of a {moduleNavLabel(module).toLowerCase()} record&apos;s detail view lists these submodules with a count of its
-                    related records. Every submodule of the CRM is listed here; the ones this form didn&apos;t show before start off. A submodule
-                    that is on always shows, with <strong>0</strong> and an empty table when the record has none. A submodule that is off is
-                    hidden. Users only see the records their role can view.
+                    related records. Every submodule this form can show is listed here; the ones it didn&apos;t show before start off. A module is
+                    never its own submodule, and Email History is offered only where the record has emails. A submodule that is on always
+                    shows, with <strong>0</strong> and an empty table when the record has none. A submodule that is off is hidden. Users only
+                    see the records their role can view.
                 </Typography>
             </Box>
 

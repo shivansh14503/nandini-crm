@@ -4940,8 +4940,10 @@ A record's detail page (`RecordWorkspace`) has a sidebar of related submodules (
 History…) with a count pill each. The dock's first entry is **Details** (no count): picking it, or the module table's back
 button, closes the table and shows the record again; the table's ✕ still returns to the list (Jira CRM-376). Form Builder has a **Submodules** tab on every form that has a detail page
 (Organizations, Contacts, Leads, Opportunities, Quotations, Tickets, Contracts, Products) where an admin with the
-Customization area switches each submodule on or off and drags it (by its grip, mouse or touch) into place. Every form lists every submodule of the
-CRM (the union of all detail views' lists); the ones outside the form's built-in list start off. A submodule that is
+Customization area switches each submodule on or off and drags it (by its grip, mouse or touch) into place. Every form lists every submodule it
+can show (`submoduleFits`); the ones outside the form's built-in list start off. A module is never its own submodule
+(CRM-299, CRM-303: no Leads on a lead, no Organizations on an organization, and so on for every module), and Email
+History is offered only where the record has emails. A submodule that is
 on is always listed,
 showing **0** and an empty table when the record has none (and 0 when the role can't view that module); one that is off
 is hidden. Edits go into the Form Builder draft and are saved with Save Changes, audited in the Form Builder trail.
@@ -4951,11 +4953,29 @@ is hidden. Edits go into the Form Builder draft and are saved with Save Changes,
   order, then the others off, so nothing changes until an admin saves the tab.
 - One catalog: `SUBMODULE_CATALOG` (ids, labels, icons) and `BUILT_IN_SUBMODULES` (each view's built-in list) in
   `frontend-crm/src/config/relatedModules.config.tsx`; `orderedSubmodules()` applies the setting for both the sidebar
-  (`useRelatedModulesForEntity`) and the tab. One id and label per submodule everywhere (Quotations, Products / Line
-  Items). The backend mirror `SUBMODULE_IDS` (`modules/form-configs/submodules.setting.ts`) validates the ids.
-- Counts come from `GET /api/related` (`RELATED_MODULES_OF`), the record's activities and its audit trail. A submodule
-  with no link to the record's type there (e.g. Tickets on a lead) shows 0 and an empty table; Conversion Audit fills
-  only on leads.
+  (`useRelatedModulesForEntity`) and the tab. One id per submodule everywhere, and one label (Quotations, Products /
+  Line Items) except where `labelOn` renames it for one view: an organization's is **Products** (CRM-303). The backend
+  mirror (`SUBMODULE_IDS`, `OWN_SUBMODULE`, `EMAIL_HISTORY_FORMS` in `modules/form-configs/submodules.setting.ts`)
+  validates the ids per form: a form's own module, and Email History on a form without emails, are refused.
+- Counts come from `GET /api/related` (`RELATED_MODULES_OF`), the record's activities, its emails and its audit trail.
+  A submodule with no link to the record's type there (e.g. Tickets on a lead) shows 0 and an empty table.
+- **Email History and Changes** (CRM-299). `history` is **Email History**: the record's emails, drawn by the Emails
+  panel of the drawer (`RecordEmailsTab`: the emails sent from the CRM, plus the mailbox emails logged against the
+  record while email logging is on), with Send email; its count is both together. It exists on leads, contacts and
+  opportunities (sent and logged) and on quotations and tickets (sent only) (`EMAIL_HISTORY_OF`); organizations,
+  contracts and products have no record emails, so they don't offer it. `changes` is **Changes**: the record's audit
+  trail (what `history` listed until CRM-299), on every view. A setting saved before CRM-299 names `history` and not
+  `changes`: `orderedSubmodules()` reads that entry as Email History and Changes, in its place and with its switch,
+  until the tab is saved again.
+- **Security Groups and Conversion Audit are not submodules** (CRM-299, CRM-303; Admin › Security Groups is unchanged).
+  A saved setting that still names one, or a form's own module, is skipped.
+- **An organization's view** (CRM-303) lists Activities, Tickets, Contacts, Contracts, Changes, Leads, Opportunities,
+  Member Organizations, Documents, Products and Quotations. **Member Organizations** are the organizations whose
+  Member Of links to this one (`parentOrganizationId`; `GET /api/related/organization/:id/member_organizations`),
+  shown with the Organizations list's columns; a row opens that organization. Its **Contacts** and **Opportunities**
+  tables have a **Create Contact** / **Create Opportunity** button for a role that may create one: it opens
+  `/contacts/new?organizationId=` / `/opportunities/new?organizationId=`, whose form starts with the organization
+  filled in (the contact's link too; the opportunity links by the name on save, as a typed name does).
 - A lead's Organizations, Contacts and Opportunities (built-in on leads, CRM-386) list the records Convert Lead created
   or linked, matched by the lead's `convertedOrganizationId` / `convertedContactId` / `convertedOpportunityId` only
   (never by a shared name), so they show 0 until the lead is converted.
