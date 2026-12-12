@@ -122,16 +122,20 @@ describe('relatedWhere', () => {
 describe('composeProductRow', () => {
     const product = { id: 'p1', productName: 'Tally Prime', productCode: 'PRD-1', status: 'Inactive' } as unknown as ProductDto;
 
-    it('lays the line item over its catalogue product with the number and status', () => {
-        const row = composeProductRow({ id: 'li1', productId: 'p1', productName: 'Tally Prime', quantity: 2 }, product, 'li1');
-        assert.equal(row.id, 'li1');
+    it('is the catalogue product only, without the line item values (CRM-446)', () => {
+        const row = composeProductRow({ id: 'li1', productId: 'p1', productName: 'Tally Prime', quantity: 2, tallySerialNo: '712345678' }, product);
+        assert.equal(row.id, 'p1');
+        assert.equal(row.productId, 'p1');
         assert.equal(row.serialNumber, 'PRD-1');
         assert.equal(row.status, 'Inactive');
-        assert.equal(row.quantity, 2);
+        assert.equal(row.quantity, undefined);
+        assert.equal(row.tallySerialNo, undefined);
     });
 
-    it('a typed product without a catalogue match counts as Active', () => {
-        const row = composeProductRow({ id: 'li2', productId: '', productName: 'Custom work' }, undefined, 'li2');
+    it('a typed product without a catalogue match keeps its name and counts as Active', () => {
+        const row = composeProductRow({ id: 'li2', productId: '', productName: 'Custom work' }, undefined);
+        assert.equal(row.id, 'typed:custom work');
+        assert.equal(row.productName, 'Custom work');
         assert.equal(row.serialNumber, '-');
         assert.equal(row.status, 'Active');
     });

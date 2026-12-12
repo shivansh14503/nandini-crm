@@ -163,6 +163,7 @@ export const FIXED_OPTION_CATEGORY_KEYS: ReadonlySet<string> = new Set([
     'shared_left_job',
     'product_contract_create',
     'product_tally_serial_required',
+    'product_multiple_tally_serials',
     'opportunity_add_document',
     'opportunity_commission',
     'opportunity_commission_type',
@@ -702,7 +703,14 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         key: 'product_tally_serial_required',
         label: 'Tally Serial Required',
         module: 'products',
-        description: "Fixed options: Yes / No. Yes: an opportunity line item with the product needs a Tally Serial No when the opportunity is Closed Won.",
+        description: 'Fixed options: Yes / No. Yes: an opportunity line item with the product shows a Tally Serial No and needs one at every save.',
+        options: yesNo('Yes'),
+    },
+    {
+        key: 'product_multiple_tally_serials',
+        label: 'Multiple Tally Serials',
+        module: 'products',
+        description: 'Fixed options: Yes / No. Yes: an opportunity line item with the product may hold several Tally Serial Nos.',
         options: yesNo('Yes'),
     },
     { key: 'product_type', label: 'Product Type', module: 'products', options: ['Product', 'Software', 'Service', 'Bundle', 'Subscription', 'License', 'Other'] },
@@ -863,6 +871,7 @@ export const DEFAULT_SELECTED_OPTIONS: Readonly<Record<string, readonly string[]
     shared_left_job: ['No'],
     product_contract_create: ['No'],
     product_tally_serial_required: ['No'],
+    product_multiple_tally_serials: ['No'],
     opportunity_add_document: ['No'],
     org_account_status: ['Active'],
     opportunity_type: ['New Business'],
@@ -1163,8 +1172,10 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('taxRate', 'Tax Rate', 'product_tax_rate'),
         t('discount', 'Discount (%)', { type: 'percentage' }),
         sel('contractCreate', 'Contract Create', 'product_contract_create'),
-        // CRM-391: Yes makes the opportunity line item's Tally Serial No required at Closed Won.
+        // CRM-391 / CRM-445: Yes shows the opportunity line item's Tally Serial No and makes it required.
         sel('tallySerialRequired', 'Tally Serial Required', 'product_tally_serial_required'),
+        // CRM-443: Yes lets that line hold several Tally Serial Nos.
+        sel('multipleTallySerials', 'Multiple Tally Serials', 'product_multiple_tally_serials'),
     ]),
     ...section('products', 'overview', 'Description & Terms', [
         t('description', 'Description', { type: 'textarea' }),

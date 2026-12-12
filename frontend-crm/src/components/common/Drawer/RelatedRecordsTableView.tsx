@@ -52,7 +52,6 @@ import { useTicketColumns } from '@/components/tickets/master/ticketColumns';
 import { useContractColumns } from '@/components/contracts/contractColumns';
 import { useProductColumns } from '@/components/products/master/productColumns';
 import { useActivityColumns } from '@/components/activities/activityColumns';
-import type { Product } from '@/types/product.types';
 import { RecordEmailsTab } from '@/components/customer-emails/RecordEmailsTab';
 import { RecordLink } from '../RecordLink';
 import { ROUTES } from '@/config/constants';
@@ -77,8 +76,6 @@ import { moduleKeyFrom, moduleTableTintVars } from '@/theme/moduleColors';
 import { useEmailLoggingOn } from '@/utils/emailLogging';
 import type { PermissionModule } from '@/utils/permissions';
 import { isShownField } from '@/utils/recordNumbers';
-import { fmtMoney } from '@/utils/formats';
-import { LINE_ITEM_LABELS } from '@/lib/line-items';
 
 export interface RelatedRecordsTableViewProps {
     open: boolean;
@@ -137,21 +134,12 @@ function relatedRecordHref(moduleKey: string, row: RelatedRow): string | undefin
         case 'activities':
             return id ? ROUTES.ACTIVITY_DETAIL(id) : undefined;
         case 'products':
-            // Line-item rows carry their own id; the catalogue product is `productId`.
+            // The catalogue product (`productId`); a typed product without one has no page.
             return row.productId ? ROUTES.PRODUCT_DETAIL(String(row.productId)) : undefined;
         default:
             return undefined;
     }
 }
-
-const formatCurrency = (val: unknown): string => {
-    const num = Number(val);
-    if (!Number.isFinite(num)) return String(val ?? '-');
-    return fmtMoney(num, { maxDecimals: 0 });
-};
-
-/** Product rows here are line items whose own id isn't the product's: link to the catalogue product instead. */
-const catalogueProductId = (p: Product) => String((p as unknown as RelatedRow).productId ?? p.id);
 
 /** 'LEAD SOURCE' → 'Lead Source'. */
 function titleCaseLabel(label: string): string {
@@ -320,23 +308,6 @@ function getColumnsForModule(moduleKey: string): DataTableColumn<RelatedRow>[] {
                 { id: 'publishDate', label: 'Publish Date', minWidth: 130, sortable: true, accessor: 'publishDate' },
             ];
 
-        // CRM modules (leads, contacts, …) use their list page's columns; these are the quote / deal line-item extras.
-        case 'products':
-            return [
-                // Line item fields, with the labels of the Line Items tab (Jira CRM-111).
-                { id: 'quantity', label: LINE_ITEM_LABELS.quantity, minWidth: 100, align: 'right', sortable: true, render: (r) => String(r.quantity ?? '-') },
-                {
-                    id: 'taxableAmount',
-                    label: LINE_ITEM_LABELS.taxableAmount,
-                    minWidth: 140,
-                    align: 'right',
-                    sortable: true,
-                    render: (r) => (r.taxableAmount !== undefined ? formatCurrency(r.taxableAmount) : formatCurrency(r.mrp)),
-                },
-                // Opportunity lines, and an organization's Closed Won opportunity lines (CRM-390 / CRM-394).
-                { id: 'tallySerialNo', label: LINE_ITEM_LABELS.tallySerialNo, minWidth: 140, sortable: true, render: (r) => String(r.tallySerialNo || '-') },
-            ];
-
         default:
             return [
                 { id: 'subject', label: 'Subject', minWidth: 200, sortable: true, render: (r) => primary(r, r.subject || r.name) },
@@ -399,27 +370,22 @@ export function RelatedRecordsTableView({
         contacts: useContactColumns(openRecord),
         tickets: useTicketColumns(openRecord, now),
         contracts: useContractColumns(openRecord),
-        products: useProductColumns(openRecord, catalogueProductId),
+        // Products: the catalogue products the record's line items carry, one row each (CRM-446).
+        products: useProductColumns(openRecord),
         activities: useActivityColumns(openRecord),
     };
     const listPageColumns = moduleColumns[recordModule] as DataTableColumn<RelatedRow>[] | undefined;
 
     const columns = useMemo(() => {
         const own = getColumnsForModule(moduleKey);
-        if (listPageColumns) {
-            // Products here are quote / deal line items: keep their quantity and amount next to the catalogue columns.
-            // Tally Serial No: opportunity lines only (quotation lines have none).
-            const lineItemKeys = ['quantity', 'taxableAmount', ...(entityType === 'quotation' ? [] : ['tallySerialNo'])];
-            const lineItemColumns = moduleKey === 'products' ? own.filter((c) => lineItemKeys.includes(c.id)) : [];
-            return [...listPageColumns, ...lineItemColumns];
-        }
+        if (listPageColumns) return listPageColumns;
         return (
             own
                 .filter((c) => isShownField(c.id, showNumber))
                 // The first column identifies the record (its number or name link), so it can't be hidden.
                 .map((c, i) => (i === 0 ? { ...c, locked: true } : c))
         );
-    }, [moduleKey, showNumber, listPageColumns, entityType]);
+    }, [moduleKey, showNumber, listPageColumns]);
 
     // Same field list as the module's main table: every built-in and custom form field (hidden until switched on in
     // Modify Columns, grouped by form tab), plus the scorecard colors when the admin enabled them.
@@ -446,7 +412,7 @@ export function RelatedRecordsTableView({
     } = useColumnVisibility<RelatedRow>(allColumns, `related_${moduleKey}`);
     const [columnAnchorEl, setColumnAnchorEl] = useState<HTMLElement | null>(null);
 
-    // Contacts, opportunities, quotations, leads, organizations, member organizations, products / line items, tickets
+    // Contacts, opportunities, quotations, leads, organizations, member organizations, products, tickets
     // and contracts are matched, searched, sorted and paged on the server (GET /api/related/:entityType/:id/:module,
     // CRM-153); only the record's own activities and changes are filled here.
     const serverModule = relatedServerModule(entityType, moduleKey);
@@ -454,7 +420,7 @@ export function RelatedRecordsTableView({
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(RELATED_FIRST_ROWS);
     const debouncedSearch = useDebouncedValue(searchQuery.trim(), 250);
-    // No column picked: newest first, as the related summary's first rows (line items keep their own order).
+    // No column picked: newest first, as the related summary's first rows (products keep their line order).
     const serverSort =
         sortField !== ''
             ? { sortBy: sortField, sortOrder }

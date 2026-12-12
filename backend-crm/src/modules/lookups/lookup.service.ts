@@ -156,8 +156,10 @@ export interface ProductLookupDto {
     taxRate: string;
     description: string;
     status: string;
-    /** Yes / No: an opportunity line item with it needs a Tally Serial No at Closed Won (CRM-391). */
+    /** Yes / No: an opportunity line item with it shows and needs a Tally Serial No (CRM-391 / CRM-445). */
     tallySerialRequired: string;
+    /** Yes / No: that line may hold several Tally Serial Nos (CRM-443). */
+    multipleTallySerials: string;
 }
 
 export interface OpportunityLookupDto {
@@ -530,6 +532,7 @@ export const lookupService = {
                 description: p.description ?? '',
                 status: p.status,
                 tallySerialRequired: p.tallySerialRequired,
+                multipleTallySerials: p.multipleTallySerials,
             }));
         };
         return search || productCategory || productCategories?.length || byKey ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`products:${limit}`), ENTITY_TTL_SECONDS, load);

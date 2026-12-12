@@ -1,7 +1,7 @@
 'use client';
 
 import { NO_PAST_DATES } from '@/utils/pastDates';
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { followUpEditIssues } from '../forms/FollowUpDecision';
 import { CLOSED_STAGES, useOpportunityResponseConfig, type OpportunityResponseConfig } from '@/utils/opportunityResponseRules';
@@ -40,6 +40,7 @@ import {
 } from './sections';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
+import { lineItemSerials, TallySerialNosSection } from '@/components/common/TallySerialNosSection';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
 
@@ -208,6 +209,7 @@ export default function OpportunityForm({
     const { reset, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
     const orgName = useWatch({ control, name: 'organizationName' });
+    const watchedLines = useWatch({ control, name: 'lineItems' });
 
     const defaultBreadcrumbs: BreadcrumbItem[] = [
         { label: 'Sales' },
@@ -236,6 +238,7 @@ export default function OpportunityForm({
         setRecordCode(found.opportunityCode ?? '');
         setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
     });
+    const opportunitySerials = useMemo(() => (load.complete ? lineItemSerials(watchedLines) : undefined), [load.complete, watchedLines]);
 
     // A lead conversion lands on the new opportunity's detail page with its message (see ConvertLeadForm).
     useSaveFlash(opportunityId ? ROUTES.OPPORTUNITY_DETAIL(opportunityId) : '', (flash) => showToast(flash.message, flash.severity));
@@ -341,6 +344,8 @@ export default function OpportunityForm({
                     <div hidden={activeTab !== 'basic'}>
                         <OpportunityBasicSection notify={showToast} onDecisionPendingChange={setFollowUpPending} />
                         <DynamicModuleCustomFields module="opportunities" tabKey="basic" />
+                        {/* Every Tally serial on the deal's line items, read only (CRM-446). */}
+                        {mode === 'view' && <TallySerialNosSection serials={opportunitySerials} />}
                     </div>
 
                     <div hidden={activeTab !== 'line_items'}>

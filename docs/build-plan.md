@@ -1610,6 +1610,11 @@ Tickets on the lead and organisation record pages
 - [x] Organisation: Member Organizations lists the organizations whose Member Of is this one; Products / Line Items is
       Products; default order Activities, Tickets, Contacts, Contracts, Changes, Leads, Opportunities, Member
       Organizations, Documents, Products, Quotations (CRM-303; API plan `/related`).
+- [x] Products submodule is called "Products" on every record and lists catalogue products only (one per product, no
+      line item columns); organization and opportunity views show a "Tally Serial No" card; Product Catalog gets
+      Multiple Tally Serials; a line's Tally Serial No shows only for products that need it and is then required at
+      every save, beside the Description with a half-height Note; its list offers every serial linked to the
+      organization (CRM-443 to CRM-448; system design §8.41).
 - [x] Organisation: Create Contact and Create Opportunity on its Contacts and Opportunities submodules, with the
       organisation filled in (CRM-303).
 

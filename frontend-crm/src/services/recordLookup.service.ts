@@ -66,16 +66,18 @@ export interface ProductLookupItem {
     taxRate: string;
     description: string;
     status: string;
-    /** Yes / No: an opportunity line item with it needs a Tally Serial No at Closed Won (CRM-391). */
+    /** Yes / No: an opportunity line item with it shows and needs a Tally Serial No (CRM-391 / CRM-445). */
     tallySerialRequired?: string;
+    /** Yes / No: that line may hold several Tally Serial Nos (CRM-443). */
+    multipleTallySerials?: string;
 }
 
-/** One of an organization's stored Tally serials (`GET /api/lookups/tally-serials`, CRM-392/393). */
+/** One of an organization's Tally serials (`GET /api/lookups/tally-serials`, CRM-392/393/448). */
 export interface TallySerialLookupItem {
     serialNo: string;
     productId: string;
     productName: string;
-    /** The Closed Won opportunity it was stored from ('' when none). */
+    /** The opportunity it comes from ('' when none). */
     opportunityId: string;
     opportunityCode: string;
 }

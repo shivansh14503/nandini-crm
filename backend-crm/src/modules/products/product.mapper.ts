@@ -20,6 +20,8 @@ export interface ProductDto {
     contractCreate: string;
     /** Yes / No (CRM-391). */
     tallySerialRequired: string;
+    /** Yes / No (CRM-443). */
+    multipleTallySerials: string;
     description: string;
     termsAndConditions: string;
     /** Active / Inactive (the fixed `product_status` dropdown). */
@@ -55,6 +57,7 @@ export function toProductDto(row: Product): ProductDto {
         msp: decimalToString(row.msp),
         contractCreate: row.contractCreate,
         tallySerialRequired: row.tallySerialRequired,
+        multipleTallySerials: row.multipleTallySerials,
         description: text(row.description),
         termsAndConditions: text(row.termsAndConditions),
         status: row.status,
@@ -88,6 +91,7 @@ export function toProductData(input: ProductInput): Omit<Prisma.ProductUnchecked
         msp: input.msp ?? null,
         contractCreate: input.contractCreate,
         tallySerialRequired: input.tallySerialRequired,
+        multipleTallySerials: input.multipleTallySerials,
         description: nullable(input.description),
         termsAndConditions: nullable(input.termsAndConditions),
     };
