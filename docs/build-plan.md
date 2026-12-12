@@ -1575,6 +1575,10 @@ Phase 7, lifecycle:
       contract manager fields in the builder; line items, totals and terms blocks are quotation-only (CRM-433,
       2026-12-11; system design §6).
 
+- [x] **PDFs for six more modules**: Opportunity (with its products), Lead, Organization, Contact, Ticket (Service
+      Report) and Development Project templates, each with a built-in template and Print / PDF on the record page and
+      drawer (CRM-442, 2026-12-12; system design §6).
+
 - [x] **PDF properties and bookmarks**: title, author and subject in every PDF (template texts with fields, else
       the module default), and Title blocks can be PDF bookmarks (CRM-434, 2026-12-11; system design §6).
 

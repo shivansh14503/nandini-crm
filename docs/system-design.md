@@ -3202,7 +3202,8 @@ flowchart LR
   commits; `-- --update` accepts an intended change (commit `expected.json` with it). `npm run pdf:export-templates`
   (read only, production `.env`) writes the admins' own templates and saved items as corpus files, with company details
   and typed words blanked out unless `--keep-text`; copy them into `templates/` and `--update` on a known-good commit.
-- Module support is pluggable through `moduleAdapters.ts` (`QUOTATION`, `CONTRACT`). The renderer sits behind the
+- Module support is pluggable through `moduleAdapters.ts` (`QUOTATION`, `CONTRACT`, and since CRM-442 `OPPORTUNITY`,
+  `LEAD`, `ORGANIZATION`, `CONTACT`, `TICKET`, `DEVELOPMENT_PROJECT`). The renderer sits behind the
   `PdfRenderer` interface, so Puppeteer could be swapped for e.g. Gotenberg.
 - **Contract PDFs (CRM-433):** `GET /api/contracts/:id/pdf` (`registerRecordPdfRoute(router, 'CONTRACT')`), Print / PDF
   on the contract page header and drawer, viewer page `/contracts/:id/print`. `contexts/contractContext.ts` builds the
@@ -3218,6 +3219,18 @@ flowchart LR
   (`layoutsFor(module, registry, factory)`), record picker, sample list (`pdfSamplesFor`: no foreign-currency sample)
   and settings wording follow them. The built-in **Contract** template (`systemTemplates/contract.ts`) is the module's
   default candidate; golden renders `system:contract-standard/*` use four contract samples.
+- **Record PDFs for six more modules (CRM-442):** Opportunity, Lead, Organization, Contact, Ticket and Development
+  Project records print the same way: `GET /api/<module>/:id/pdf`, Print / PDF in the record page header and drawer,
+  viewer page `/<module>/:id/print` (shared `RecordPrintPage`). `contexts/recordContext.ts` holds the shared pieces:
+  `RecordSource` (values typed as text / date / wall clock / amount / number / list / yes-no, formatted by
+  `formatRecordValues` into `record.*` and `<alias>.*` plus `raw`), `assembleRecordContext`, the sample builder
+  (`sampleRecordSource`: standard, long, no bank, almost empty) and `recordPdfAdapter`. Each module's
+  `contexts/<module>Context.ts` loads the row (with its access check), the customer (organization, primary contact,
+  GSTIN, billing / shipping address), the owner (`assignedTo.*`, a development project's `developer.*`; both also as
+  `salesPerson` for the Signature block) and custom fields (`custom.<fieldKey>`). An opportunity also prints its
+  products like a quotation (line items with a Tally serial no. column, totals, amount in words; no terms, always INR).
+  Built-in templates live in `systemTemplates/records.ts` (a ticket's is the **Service Report**); long texts print in a
+  group with a "not empty" show rule. Golden renders `system:<key>/*` use the four record samples (316 renders).
 - **PDF properties and bookmarks (CRM-434):** every PDF goes through `finishPdf` (`pdf/finishPdf.ts`, one pdf-lib pass
   after Chromium, also drawing the letterhead): Title (shown in the viewer's title bar), Author and Subject from
   `pdfInfoOf(document, module, context)` (`document/pdfInfo.ts`): the template's `theme.pdfInfo` texts with `{path}`

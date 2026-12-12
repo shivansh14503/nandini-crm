@@ -17,6 +17,7 @@ import { setSaveFlash } from '@/utils/saveFlash';
 import { type FormTabDefinition } from '../common/Drawer';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import type { ContactFormData } from '@/types/contact.types';
 import { contactService } from '@/services';
 import { useContact } from '@/hooks/queries/useContacts';
@@ -188,6 +189,7 @@ export default function ContactForm({
                     saveLabel={mode === 'view' ? 'Edit Contact' : mode === 'edit' ? 'Update Contact' : 'Save Contact'}
                     stepwise={stepwise}
                     cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
+                    headerExtra={mode === 'view' && contactId ? <PdfActionsButton module="CONTACT" recordId={contactId} /> : undefined}
                     recordView={{
                         title: contactName || '',
                         code: showNumber('contact') ? recordCode : undefined,

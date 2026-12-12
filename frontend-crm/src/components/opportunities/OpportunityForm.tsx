@@ -27,6 +27,7 @@ import { LineItemsPending } from '../forms/LineItemsPending';
 import { removedCategoriesMessage } from '../forms/rhf/lineItemCategories';
 import { useOpportunity } from '@/hooks/queries/useOpportunities';
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { opportunityFormSchema } from '../../validations';
 import type { OpportunityFormData } from '@/types/opportunity.types';
 import { opportunityService } from '../../services/opportunity.service';
@@ -315,6 +316,7 @@ export default function OpportunityForm({
                     saveLabel={mode === 'view' ? 'Edit Opportunity' : mode === 'edit' ? 'Update Opportunity' : 'Save Opportunity'}
                     stepwise={{ ...stepwise, fieldTab: (path) => (path.startsWith('lineItems') ? 'line_items' : undefined) }}
                     cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
+                    headerExtra={mode === 'view' && opportunityId ? <PdfActionsButton module="OPPORTUNITY" recordId={opportunityId} /> : undefined}
                     recordView={{
                         title: orgName || '',
                         code: showNumber('opportunity') ? recordCode : undefined,

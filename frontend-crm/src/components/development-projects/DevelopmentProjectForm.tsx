@@ -18,6 +18,7 @@ import { type FormTabDefinition } from '../common/Drawer';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { organizationContactLookupFilters } from '@/components/common/lookup';
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { NO_PAST_DATES } from '@/utils/pastDates';
 import { setSaveFlash } from '@/utils/saveFlash';
 import { fmtMoney } from '@/utils/formats';
@@ -264,6 +265,7 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                     saveLabel={mode === 'view' ? 'Edit Project' : mode === 'edit' ? 'Update Project' : 'Save Project'}
                     stepwise={stepwise}
                     cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
+                    headerExtra={mode === 'view' && projectId ? <PdfActionsButton module="DEVELOPMENT_PROJECT" recordId={projectId} /> : undefined}
                     recordView={{
                         title: organizationName || projectNumber || '',
                         code: projectNumber || undefined,

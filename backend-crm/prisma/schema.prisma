@@ -2203,7 +2203,7 @@ model FormFieldDefinition {
 model PdfTemplate {
   id           String    @id @default(uuid()) @db.NVarChar(50)
   name         String    @db.NVarChar(120)
-  /// QUOTATION (PDF_MODULES in src/modules/pdf/pdf.types.ts)
+  /// QUOTATION, CONTRACT, OPPORTUNITY, LEAD, ORGANIZATION, CONTACT, TICKET, DEVELOPMENT_PROJECT (PDF_MODULES in src/modules/pdf/pdf.types.ts)
   module       String    @db.NVarChar(30)
   description  String?   @db.NVarChar(Max)
   isSystem     Boolean   @default(false)

@@ -15,19 +15,27 @@ export const ROUTES = {
     ORGANIZATIONS: '/organizations',
     ORGANIZATION_NEW: '/organizations/new',
     ORGANIZATION_DETAIL: (id: string | number) => `/organizations/${id}`,
+    ORGANIZATION_PRINT: (id: string | number, templateId?: string) =>
+        `/organizations/${id}/print${templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''}`,
     ORGANIZATION_EDIT: (id: string | number) => `/organizations/${id}/edit`,
     CONTACTS: '/contacts',
     CONTACT_NEW: '/contacts/new',
     CONTACT_DETAIL: (id: string | number) => `/contacts/${id}`,
+    CONTACT_PRINT: (id: string | number, templateId?: string) =>
+        `/contacts/${id}/print${templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''}`,
     CONTACT_EDIT: (id: string | number) => `/contacts/${id}/edit`,
     LEADS: '/leads',
     LEAD_NEW: '/leads/new',
     LEAD_DETAIL: (id: string | number) => `/leads/${id}`,
+    LEAD_PRINT: (id: string | number, templateId?: string) =>
+        `/leads/${id}/print${templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''}`,
     LEAD_EDIT: (id: string | number) => `/leads/${id}/edit`,
     LEAD_CONVERT: (id: string | number) => `/leads/${id}/convert`,
     OPPORTUNITIES: '/opportunities',
     OPPORTUNITY_NEW: '/opportunities/new',
     OPPORTUNITY_DETAIL: (id: string | number) => `/opportunities/${id}`,
+    OPPORTUNITY_PRINT: (id: string | number, templateId?: string) =>
+        `/opportunities/${id}/print${templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''}`,
     OPPORTUNITY_EDIT: (id: string | number) => `/opportunities/${id}/edit`,
     OPPORTUNITY_CREATE_QUOTE: (id: string | number) => `/opportunities/${id}/quote`,
     QUOTATIONS: '/quotations',
@@ -44,6 +52,8 @@ export const ROUTES = {
     TICKETS: '/tickets',
     TICKET_NEW: '/tickets/new',
     TICKET_DETAIL: (id: string | number) => `/tickets/${id}`,
+    TICKET_PRINT: (id: string | number, templateId?: string) =>
+        `/tickets/${id}/print${templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''}`,
     TICKET_EDIT: (id: string | number) => `/tickets/${id}/edit`,
     CONTRACTS: '/contracts',
     CONTRACT_NEW: '/contracts/new',
@@ -56,6 +66,8 @@ export const ROUTES = {
     /** New project filled in from a won opportunity (organization, contact, amount, Tally serial). */
     DEVELOPMENT_PROJECT_FROM_OPPORTUNITY: (opportunityId: string) => `/development-projects/new?opportunityId=${encodeURIComponent(opportunityId)}`,
     DEVELOPMENT_PROJECT_DETAIL: (id: string | number) => `/development-projects/${id}`,
+    DEVELOPMENT_PROJECT_PRINT: (id: string | number, templateId?: string) =>
+        `/development-projects/${id}/print${templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''}`,
     DEVELOPMENT_PROJECT_EDIT: (id: string | number) => `/development-projects/${id}/edit`,
     // Activities & Calendar: the pages arrive with Calendar Phase 1 PR2.
     ACTIVITIES: '/activities',

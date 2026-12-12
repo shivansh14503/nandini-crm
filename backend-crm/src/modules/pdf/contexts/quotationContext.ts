@@ -47,6 +47,8 @@ export interface QuotationSourceLineItem {
     discountAmount: number;
     taxRate: string;
     taxableAmount: number;
+    /** An opportunity line's Tally Serial No (CRM-390); quotation lines have none. */
+    tallySerialNo?: string;
 }
 
 export interface QuotationSource {
@@ -190,6 +192,7 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
             productType: product?.type ?? '',
             manufacturer: product?.manufacturer ?? '',
             productCustom,
+            tallySerialNo: item.tallySerialNo ?? '',
             gstAmount: tax.tax,
             gstAmountFormatted: gst ? moneyOrDash(tax.tax) : '',
             cgst: tax.cgst,

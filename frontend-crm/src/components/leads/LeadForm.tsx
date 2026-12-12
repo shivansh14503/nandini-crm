@@ -19,6 +19,7 @@ import { type FormTabDefinition } from '../common/Drawer';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm, useDuplicateFieldCheck } from '../forms/rhf';
 import { useDuplicateConfirm } from '../forms/useDuplicateConfirm';
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { leadAutoAssignFormSchema, leadFormSchema } from '../../validations';
 import { useAutoAssignmentStatus } from '@/hooks/queries/useAutoAssignment';
 import { useAuth } from '@/context/AuthContext';
@@ -329,6 +330,7 @@ export default function LeadForm({
                     saveLabel={mode === 'view' ? 'Edit Lead' : mode === 'edit' ? 'Update Lead' : 'Save Lead'}
                     stepwise={{ ...stepwise, fieldTab: (path) => (/^(primary|other)/.test(path) ? 'address' : undefined) }}
                     cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
+                    headerExtra={mode === 'view' && leadId ? <PdfActionsButton module="LEAD" recordId={leadId} /> : undefined}
                     recordView={{
                         title: leadName || '',
                         code: showNumber('lead') ? recordCode : undefined,

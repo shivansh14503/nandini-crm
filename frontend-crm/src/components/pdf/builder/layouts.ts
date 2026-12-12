@@ -43,6 +43,12 @@ export interface PrebuiltLayout {
 const MODULE_WORDS: Record<PdfModule, Omit<LayoutInput, 'factory' | 'numberPath'>> = {
     QUOTATION: { heading: 'QUOTATION', recordName: 'Quotation', ownerCaption: 'Sales Person', ownerGroup: 'salesPerson', footerNote: '*This is computer generated Quotation and does not require any stamp or signature*' },
     CONTRACT: { heading: 'CONTRACT', recordName: 'Contract', ownerCaption: 'Contract Manager', ownerGroup: 'contractManager', footerNote: '*This is a computer generated contract document*' },
+    OPPORTUNITY: { heading: 'OPPORTUNITY', recordName: 'Opportunity', ownerCaption: 'Assigned to', ownerGroup: 'salesPerson', footerNote: '*This is a computer generated document*' },
+    LEAD: { heading: 'LEAD', recordName: 'Lead', ownerCaption: 'Assigned to', ownerGroup: 'assignedTo', footerNote: '*This is a computer generated document*' },
+    ORGANIZATION: { heading: 'ORGANIZATION', recordName: 'Organization', ownerCaption: 'Account Executive', ownerGroup: 'assignedTo', footerNote: '*This is a computer generated document*' },
+    CONTACT: { heading: 'CONTACT', recordName: 'Contact', ownerCaption: 'Assigned to', ownerGroup: 'assignedTo', footerNote: '*This is a computer generated document*' },
+    TICKET: { heading: 'SERVICE REPORT', recordName: 'Ticket', ownerCaption: 'Support Engineer', ownerGroup: 'assignedTo', footerNote: '*This is a computer generated service report*' },
+    DEVELOPMENT_PROJECT: { heading: 'DEVELOPMENT PROJECT', recordName: 'Project', ownerCaption: 'Developer', ownerGroup: 'developer', footerNote: '*This is a computer generated document*' },
 };
 
 const box = (top: number, right = top, bottom = top, left = right) => ({ top, right, bottom, left });

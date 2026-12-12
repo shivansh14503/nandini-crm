@@ -4,6 +4,7 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { ExtendedOrganization } from '@/types/organization.types';
@@ -55,6 +56,7 @@ export function OrganizationDetailDrawer({ organization, open, onClose, onEdit, 
             headerActions={{
                 onEdit: handleEdit,
                 onView: () => router.push(withListOrigin(ROUTES.ORGANIZATION_DETAIL(org.id))),
+                custom: <PdfActionsButton module="ORGANIZATION" recordId={org.id} variant="icon" />,
             }}
             formTabs={view.formTabs}
             tabContents={view.tabContents}

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate, requirePermission } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
+import { registerRecordPdfRoute } from '../pdf/pdf.routes.js';
 import { registerCrudRoutes } from '../shared/crud.js';
 import { registerListQueryRoutes } from '../shared/listQuery/listEngine.js';
 import { organizationController } from './organization.controller.js';
@@ -18,6 +19,8 @@ import { bulkStatusSchema } from './organization.validator.js';
  *   POST   /ids          query body → ids of every matching row (≤ 10,000), for "Select all matching"
  *   GET    /check-unique ?organizationName&gstNumber&excludeId  → { exists, field?, accountCode?, message? }
  *   GET    /:id          (also records a "recently viewed" entry for the caller)
+ *   GET    /:id/pdf      ?templateId&disposition=inline|attachment → application/pdf (default / chosen Organization template;
+ *                         30 renders/min/user; CRM-442)
  *   POST   /
  *   PUT    /:id          (partial; PATCH is an alias)
  *   DELETE /:id          (soft delete)
@@ -32,6 +35,7 @@ router.get('/check-unique', organizationController.checkUnique);
 router.patch('/bulk-status', requirePermission('organizations', 'edit'), validateRequest({ body: bulkStatusSchema }), organizationController.updateStatusBulk);
 // Server-side list (performance point 1, CRM-152): POST because the Filter dialog criteria are a JSON object.
 registerListQueryRoutes(router, 'organizations', organizationListQueries);
+registerRecordPdfRoute(router, 'ORGANIZATION');
 registerCrudRoutes(router, organizationController, 'organizations');
 
 export default router;

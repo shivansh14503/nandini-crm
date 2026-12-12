@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../../middlewares/authMiddleware.js';
+import { registerRecordPdfRoute } from '../pdf/pdf.routes.js';
 import { registerCrudRoutes } from '../shared/crud.js';
 import { registerListQueryRoutes } from '../shared/listQuery/listEngine.js';
 import { opportunityController } from './opportunity.controller.js';
@@ -24,6 +25,8 @@ import { requireUser } from '../../utils/requestContext.js';
  *   POST   /ids          list body → { ids, total, truncated }   ("Select all matching")
  *                         Pills: open | followup_today | high_value | my_deals.
  *   GET    /:id
+ *   GET    /:id/pdf      ?templateId&disposition=inline|attachment → application/pdf (default / chosen Opportunity template;
+ *                         30 renders/min/user; CRM-442)
  *   GET    /:id/quote-readiness  { ready, missing[] }: what the opportunity still needs before Create Quote (address,
  *                         a line item, required fields; opportunity.quoteReadiness.ts, CRM-279)
  *   POST   /             (line-item totals are computed server-side)
@@ -41,6 +44,7 @@ registerListQueryRoutes(router, 'opportunities', opportunityListQueries);
 router.get('/:id/quote-readiness', requirePermission('opportunities', 'view'), validateRequest({ params: idParamSchema }), async (req, res) => {
     sendSuccess(res, await loadQuoteReadiness(String(req.params.id), requireUser(req)));
 });
+registerRecordPdfRoute(router, 'OPPORTUNITY');
 registerCrudRoutes(router, opportunityController, 'opportunities');
 
 export default router;

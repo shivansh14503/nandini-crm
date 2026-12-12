@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { Contact } from '@/types/contact.types';
@@ -56,6 +57,7 @@ export function ContactDetailDrawer({ contact, open, onClose, onEdit }: ContactD
             headerActions={{
                 onEdit: handleEdit,
                 onView: () => router.push(withListOrigin(ROUTES.CONTACT_DETAIL(c.id))),
+                custom: <PdfActionsButton module="CONTACT" recordId={c.id} variant="icon" />,
             }}
             formTabs={view.formTabs}
             tabContents={view.tabContents}

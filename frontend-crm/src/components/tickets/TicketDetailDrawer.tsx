@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { Ticket } from '@/types/ticket.types';
@@ -68,6 +69,7 @@ export function TicketDetailDrawer({ ticket, open, onClose, onEdit, hideBackdrop
             headerActions={{
                 onEdit: handleEdit,
                 onView: () => router.push(withListOrigin(ROUTES.TICKET_DETAIL(t.id))),
+                custom: <PdfActionsButton module="TICKET" recordId={t.id} variant="icon" />,
             }}
             formTabs={view.formTabs}
             tabContents={tabContents}

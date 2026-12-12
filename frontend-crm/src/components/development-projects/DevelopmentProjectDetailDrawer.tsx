@@ -15,6 +15,7 @@ import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined';
 
 import { ROUTES } from '@/config/constants';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { withListOrigin } from '@/utils/listOrigin';
 import { fmtDayOrRaw, fmtMoney } from '@/utils/formats';
 import { findCrmUser } from '@/services/masterData.store';
@@ -188,6 +189,7 @@ export function DevelopmentProjectDetailDrawer({ project, open, onClose, onEdit,
             headerActions={{
                 onEdit: ended ? undefined : handleEdit,
                 onView: () => router.push(withListOrigin(ROUTES.DEVELOPMENT_PROJECT_DETAIL(p.id))),
+                custom: <PdfActionsButton module="DEVELOPMENT_PROJECT" recordId={p.id} variant="icon" />,
             }}
             formTabs={DRAWER_TABS.map((tab) =>
                 tab.id === 'requirements' ? { ...tab, badge: p.requirements.length || undefined } : tab.id === 'files' ? { ...tab, badge: fileCount || undefined } : tab

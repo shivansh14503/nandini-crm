@@ -9,8 +9,9 @@ import { assembleQuotationContext, sampleCustomValues, type QuotationSource } fr
 import { buildPdfRenderInput, getChosenFontFaceCss, getFontFaceCss } from '../document.js';
 import { DOCUMENT_VERSION, documentSchema, renderDocument, savedItemContentSchema, type PdfDocument, type RenderContext } from '../document/index.js';
 import { buildFieldRegistry, type CustomFieldMeta } from '../fieldRegistry.js';
+import { PDF_MODULE_ADAPTERS } from '../moduleAdapters.js';
 import { showRuleEvaluator } from '../showRules.js';
-import type { PdfContext, PdfFieldRegistry, PdfModule } from '../pdf.types.js';
+import { PDF_MODULES, type PdfContext, type PdfFieldRegistry, type PdfModule, type PdfSampleKey } from '../pdf.types.js';
 import { SAMPLE_QUOTATION, sampleQuotationSource } from '../sampleContext.js';
 import { STARTER_TEMPLATES, SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
 
@@ -40,10 +41,11 @@ const PRODUCT_FIELDS: CustomFieldMeta[] = [
 ];
 /** The day date tests of show / hide rules count from (the sample quotation is dated 2026-11-05, valid until 2026-12-05). */
 const RULES_TODAY = '2026-11-20';
-const REGISTRIES: Record<PdfModule, PdfFieldRegistry> = {
-    QUOTATION: buildFieldRegistry('QUOTATION', { record: CUSTOM_FIELDS, product: PRODUCT_FIELDS }),
-    CONTRACT: buildFieldRegistry('CONTRACT', { record: CUSTOM_FIELDS, product: [] }),
-};
+/** Modules whose line items carry products (their custom fields are `productCustom.<fieldKey>` columns). */
+const withProducts = (module: PdfModule) => module === 'QUOTATION' || module === 'OPPORTUNITY';
+const REGISTRIES = Object.fromEntries(
+    PDF_MODULES.map((module) => [module, buildFieldRegistry(module, { record: CUSTOM_FIELDS, product: withProducts(module) ? PRODUCT_FIELDS : [] })]),
+) as Record<PdfModule, PdfFieldRegistry>;
 /** `meta.generatedAt` is the print time; fixed so the hash doesn't change by the minute. */
 const GENERATED_AT = '09 Dec 2026, 10:00 AM';
 /** Every image key gets a fixed data URI except this one (an image whose upload was deleted). */
@@ -79,13 +81,16 @@ const CONTRACT_CONTEXTS = {
     sparse: sampleContractSource(SAMPLE_CONTRACT, sampleCustomValues(CUSTOM_FIELDS), 'sparse'),
 };
 
+/** The samples every template of the other record modules is rendered against (CRM-442). */
+const RECORD_SAMPLES: Record<string, PdfSampleKey> = { sample: 'standard', multiPage: 'long', noBank: 'noBank', sparse: 'sparse' };
+
 function buildInput(module: PdfModule, doc: PdfDocument): ContextBuildInput {
     return {
         registry: REGISTRIES[module],
         theme: doc.theme,
         logoDataUri: doc.theme.logoAssetKey ? (doc.theme.logoAssetKey === 'company:logo' ? COMPANY_LOGO_DATA_URI : (assetSrc(doc.theme.logoAssetKey) ?? '')) : '',
         customFields: CUSTOM_FIELDS,
-        productCustomFields: module === 'QUOTATION' ? PRODUCT_FIELDS : [],
+        productCustomFields: withProducts(module) ? PRODUCT_FIELDS : [],
         generatedBy: 'golden',
         timeZone: 'Asia/Kolkata',
         formats: DEFAULT_DISPLAY_FORMATS,
@@ -96,6 +101,11 @@ function buildInput(module: PdfModule, doc: PdfDocument): ContextBuildInput {
 function goldenRecords(module: PdfModule): [record: string, build: (doc: PdfDocument) => RenderContext][] {
     const fixed = (ctx: PdfContext): RenderContext => ({ ...ctx, meta: { ...ctx.meta, generatedAt: GENERATED_AT } }) as unknown as RenderContext;
     if (module === 'CONTRACT') return Object.entries(CONTRACT_CONTEXTS).map(([record, source]) => [record, (doc) => fixed(assembleContractContext(source, buildInput(module, doc)))]);
+    // The record modules of CRM-442 print their preview samples (none of them has a currency of its own).
+    if (module !== 'QUOTATION') {
+        const adapter = PDF_MODULE_ADAPTERS[module];
+        return Object.entries(RECORD_SAMPLES).map(([record, sample]) => [record, (doc) => fixed(adapter.buildSampleContext(buildInput(module, doc), sample))]);
+    }
     return Object.entries(GOLDEN_CONTEXTS).map(([record, source]) => [record, (doc) => fixed(assembleQuotationContext(source, buildInput(module, doc)))]);
 }
 
