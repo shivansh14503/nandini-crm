@@ -40,7 +40,9 @@ import { queryKeys } from '@/hooks/queries/queryKeys';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { recordLookupService, type TallySerialLookupItem } from '@/services/recordLookup.service';
-import { joinSerials, splitSerials, tallySerialIssue } from '@/utils/tallySerial';
+import { joinSerials, splitSerials } from '@/utils/tallySerial';
+import { useTallySerialChecks } from '@/hooks/useFieldChecks';
+import { fieldCheckIssue, TALLY_SERIAL_FIELD } from '@/lib/field-checks/fieldChecks';
 import { useDropdownOptionLabel, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { useCompanySettings } from '@/hooks/queries/useCompanySettings';
 import { useOrganization } from '@/hooks/queries/useOrganizations';
@@ -308,8 +310,6 @@ function ProductNameInput({ value, onChange, onExactMatch, productId, onLookupCl
 }
 
 const NO_SERIALS: TallySerialLookupItem[] = [];
-/** A typed serial: digits only, at most 9. */
-const serialDigits = (text: string) => text.replace(/\D/g, '').slice(0, FIELD_MAX_LENGTH.tallySerialNo);
 
 interface TallySerialInputProps {
     /** The line's serial; several are comma separated (`multiple`, CRM-443). */
@@ -328,13 +328,19 @@ interface TallySerialInputProps {
 
 /**
  * A line's Tally Serial No (CRM-390 / CRM-393 / CRM-448): pick one of the serials already linked to the organization
- * (stored from its Closed Won deals or on its other deals' lines, the line's product first) or type a new one, 9 digits
- * starting with 7. A product with Multiple Tally Serials takes several, as chips (CRM-443). A typed value that isn't
+ * (stored from its Closed Won deals or on its other deals' lines, the line's product first) or type a new one, checked
+ * like the Tally Serial No field (Form Builder › Validations, CRM-449: by default 9 digits starting with 7). A product with Multiple Tally Serials takes several, as chips (CRM-443). A typed value that isn't
  * one of the line's saved serials or a listed one is checked as it is typed; the API checks again on save.
  */
 function TallySerialInput({ value, onChange, organizationId, productId, required, multiple, error }: TallySerialInputProps) {
     const [saved] = useState(() => new Set(splitSerials(value)));
     const [draft, setDraft] = useState('');
+    const serialRules = useTallySerialChecks();
+    /** A typed serial, kept to what the checks allow up front (digits only, the maximum length). */
+    const serialDigits = (text: string) => {
+        const kept = serialRules.digitsOnly ? text.replace(/\D/g, '') : text;
+        return kept.slice(0, serialRules.maxLength ?? FIELD_MAX_LENGTH.tallySerialNo);
+    };
     const { data } = useQuery({
         queryKey: ['lookups', 'tally-serials', organizationId] as const,
         queryFn: ({ signal }) => recordLookupService.tallySerials(organizationId!, signal),
@@ -347,10 +353,12 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
         [serials, productId],
     );
     const chosen = splitSerials(value);
-    const issueOf = (serial: string) => (saved.has(serial) || serials.some((s) => s.serialNo === serial) ? null : tallySerialIssue(serial));
+    const issueOf = (serial: string) =>
+        saved.has(serial) || serials.some((s) => s.serialNo === serial) ? undefined : fieldCheckIssue(TALLY_SERIAL_FIELD, serialRules.checks, serial, { today: '' });
     const formatIssue = (multiple ? [...chosen, draft.trim()] : [value.trim()]).filter(Boolean).map(issueOf).find(Boolean) ?? null;
     const message = error ?? formatIssue ?? undefined;
-    const typeHint = multiple ? '9 digits each, starts with 7; press Enter after each' : '9 digits, starts with 7';
+    const rule = serialRules.hint;
+    const typeHint = multiple ? `${rule ? `${rule} each; ` : ''}press Enter after each` : (rule ?? 'Type the serial');
     const hint = organizationId && serials.length ? `Pick the organization’s serial or type a new one${multiple ? ' (several allowed)' : ''}` : typeHint;
     const filterOptions = (list: TallySerialLookupItem[], input: string) => list.filter((o) => o.serialNo.includes(input.trim()));
     const renderOption = ({ key, ...props }: React.HTMLAttributes<HTMLLIElement> & { key: React.Key }, option: TallySerialLookupItem) => (
@@ -369,7 +377,7 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
         ...params,
         placeholder: multiple && chosen.length ? '' : organizationId ? 'Pick or type a serial' : 'e.g. 765432109',
         error: Boolean(message),
-        slotProps: { ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, inputMode: 'numeric' as const, 'aria-label': LABELS.tallySerialNo } },
+        slotProps: { ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, ...(serialRules.digitsOnly ? { inputMode: 'numeric' as const } : {}), 'aria-label': LABELS.tallySerialNo } },
         sx: fieldSx,
     });
 

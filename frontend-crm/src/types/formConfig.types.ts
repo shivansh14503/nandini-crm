@@ -374,6 +374,8 @@ export interface UpdateFieldPayload {
     /** The field's section on Convert Lead; null → its section on the record's form. */
     convertSectionKey?: string | null;
     dropdownCategoryKey?: string | null;
+    /** The field's rules JSON (its checks, Form Builder › Validations, CRM-449); a Record link keeps its module. */
+    validationRules?: Record<string, unknown> | null;
 }
 
 /**

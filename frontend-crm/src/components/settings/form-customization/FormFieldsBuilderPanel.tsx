@@ -1,5 +1,6 @@
 'use client';
 
+import { activeFieldChecks } from '@/lib/field-checks/fieldChecks';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import {
@@ -874,6 +875,8 @@ export function FieldRow({
     const disabled = !canEdit || busy || !field.isActive;
     const lockReason = 'Core field: always required and visible';
 
+    /** Switched-on checks (Form Builder › Validations, CRM-449). */
+    const checkCount = activeFieldChecks(field).length;
     return (
         <Box
             {...dragProps}
@@ -902,6 +905,11 @@ export function FieldRow({
                     {locked && (
                         <Badge tone="locked" icon={<LockOutlinedIcon sx={{ fontSize: 11 }} />} title={lockReason}>
                             Locked
+                        </Badge>
+                    )}
+                    {checkCount > 0 && (
+                        <Badge tone="neutral" title={`Validations: ${checkCount} check${checkCount === 1 ? '' : 's'} on the value`}>
+                            {checkCount} check{checkCount === 1 ? '' : 's'}
                         </Badge>
                     )}
                     {unsaved && (

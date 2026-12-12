@@ -7,7 +7,8 @@ import type {
 } from '@/types/formConfig.types';
 import { isActivityOnlyFollowupType } from '@/utils/followupTypes';
 import { fmtDay, fmtMoney } from '@/utils/formats';
-import { fieldRuleFormIssues, formRuleEffects } from './fieldRules';
+import { fieldRuleContext, fieldRuleFormIssues, formRuleEffects } from './fieldRules';
+import { activeFieldChecks, applyCaseChecks, fieldCheckIssue } from '@/lib/field-checks/fieldChecks';
 
 /**
  * Pure helpers over the admin form configuration, shared by hooks, the FormConfig context, form resolvers and
@@ -225,11 +226,45 @@ export function validateCustomValue(field: FormFieldDefinitionDto, value: unknow
         case 'text':
         case 'uppercase':
             return text.length > 500 ? `${field.label} cannot exceed 500 characters.` : undefined;
-        case 'textarea':
-            return text.length > 4000 ? `${field.label} cannot exceed 4000 characters.` : undefined;
+        // Long text has no character limit (docs/system-design.md §8.11).
         default:
             return undefined;
     }
+}
+
+const sameValue = (a: unknown, b: unknown) => a === b || JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
+
+/**
+ * The values with every field's case check applied (Form Builder › Validations, CRM-449: UPPER / lower / Title Case
+ * convert the value instead of refusing it), as the server stores them. Returns `values` itself when nothing changes.
+ */
+export function applyConfiguredCase<T>(configs: FormConfigsPayload | null | undefined, module: CrmModuleKey, values: T): T {
+    let out: T = values;
+    for (const field of moduleFields(configs, module)) {
+        if (!field.isActive || !field.isVisibleInForm) continue;
+        const checks = activeFieldChecks(field);
+        if (!checks.some((c) => c.type === 'case')) continue;
+        const path = fieldFormName(field);
+        const value = readPath(out, path);
+        const converted = applyCaseChecks(checks, value);
+        if (converted === value || sameValue(converted, value)) continue;
+        out = writePath(out, path, converted);
+    }
+    return out;
+}
+
+/** A copy of `values` with `value` at the dotted path (`customFields.region`). */
+function writePath<T>(values: T, path: string, value: unknown): T {
+    const keys = path.split('.');
+    const root = { ...(values as Record<string, unknown>) };
+    let node = root;
+    for (const key of keys.slice(0, -1)) {
+        const next = node[key];
+        node[key] = next && typeof next === 'object' && !Array.isArray(next) ? { ...(next as Record<string, unknown>) } : {};
+        node = node[key] as Record<string, unknown>;
+    }
+    node[keys[keys.length - 1]] = value;
+    return root as T;
 }
 
 export interface ConfigValidationIssue {
@@ -240,17 +275,22 @@ export interface ConfigValidationIssue {
 
 /**
  * Admin rules on top of a form's zod schema: required custom fields, required built-in fields the admin made
- * mandatory, and custom field formats. Hidden and archived fields are never required (stored values pass).
+ * mandatory, custom field formats, and every field's checks (Form Builder › Validations, CRM-449). Hidden and
+ * archived fields are never required (stored values pass).
  * The form's field rules (Form Builder › Field Rules, CRM-407) apply too: a field they hide is never required, a
  * field they require is, and their checks and option limits must pass (the server runs the same engine on save).
+ * `initial`: the values the form opened with; a value still equal to it isn't checked again (the server lets an
+ * unchanged value save too), so a stricter check never blocks editing an older record.
  */
 export function validateConfiguredFields(
     configs: FormConfigsPayload | null | undefined,
     module: CrmModuleKey,
     values: unknown,
+    initial?: unknown,
 ): ConfigValidationIssue[] {
     const issues: ConfigValidationIssue[] = [];
     const effects = formRuleEffects(configs, module, values);
+    const context = fieldRuleContext();
     for (const field of moduleFields(configs, module)) {
         if (!field.isActive || !field.isVisibleInForm) continue;
         const path = fieldFormName(field);
@@ -263,10 +303,10 @@ export function validateConfiguredFields(
                 continue;
             }
         }
-        if (!field.isSystem) {
-            const message = validateCustomValue(field, value);
-            if (message) issues.push({ path, message });
-        }
+        if (isEmptyValue(value)) continue;
+        const unchanged = initial !== undefined && sameValue(value, readPath(initial, path));
+        const message = (field.isSystem ? undefined : validateCustomValue(field, value)) ?? (unchanged ? undefined : fieldCheckIssue(field, activeFieldChecks(field), value, context));
+        if (message) issues.push({ path, message });
     }
     const flagged = new Set(issues.map((i) => i.path));
     for (const issue of fieldRuleFormIssues(configs, module, values, effects)) if (!flagged.has(issue.path)) issues.push(issue);

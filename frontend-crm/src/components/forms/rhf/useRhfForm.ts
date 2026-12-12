@@ -17,7 +17,7 @@ import { focusFormField } from '@/utils/formFocus';
 import { getFormConfigs } from '@/services/masterData.store';
 import { useAuth } from '@/context/AuthContext';
 import type { CrmModuleKey } from '@/types/formConfig.types';
-import { moduleFields, validateConfiguredFields, type ConfigValidationIssue } from '@/utils/formConfig';
+import { applyConfiguredCase, moduleFields, validateConfiguredFields, type ConfigValidationIssue } from '@/utils/formConfig';
 import { pastDateIssues, type PastDateField } from '@/utils/pastDates';
 import { useDropdownDefaults, withDropdownDefaults, type DropdownDefaultsOptions } from './useDropdownDefaults';
 import type { FormStepwise } from '../formStepwise';
@@ -226,7 +226,7 @@ function configuredIssues<T extends FieldValues>(
         : [];
     const relaxed = new Set(relaxedFields?.(values) ?? []);
     return [
-        ...(module ? validateConfiguredFields(configs, module, values).filter((issue) => !relaxed.has(issue.path)) : []),
+        ...(module ? validateConfiguredFields(configs, module, values, pastDates.initial()).filter((issue) => !relaxed.has(issue.path)) : []),
         ...(extraRules?.(values) ?? []),
         ...pastDateIssues([...pastDates.fields, ...customDates], values, pastDates.initial()),
     ];
@@ -247,7 +247,11 @@ function withConfiguredFieldRules<T extends FieldValues>(
     return async (values, context, options) => {
         const result = await base(values, context, options);
         const issues = configuredIssues(values, module, extraRules, pastDates, relaxedFields);
-        if (issues.length === 0) return result;
+        // A field's case check (CRM-449) converts the value it submits, as the server stores it.
+        if (issues.length === 0) {
+            if (!module || Object.keys(result.errors ?? {}).length > 0) return result;
+            return { values: applyConfiguredCase(getFormConfigs(), module, result.values as T), errors: {} };
+        }
         const errors = { ...(result.errors as Record<string, unknown>) };
         for (const issue of issues) setNestedError(errors, issue.path, issue.message);
         return { values: {}, errors: errors as FieldErrors<T> };

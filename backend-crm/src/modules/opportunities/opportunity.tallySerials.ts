@@ -1,11 +1,13 @@
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { HttpError } from '../../utils/httpError.js';
-import { tallySerialIssue } from '../../validators/tallySerial.js';
+import { activeFieldChecks, DEFAULT_FIELD_CHECKS, fieldCheckIssue, TALLY_SERIAL_FIELD, type FieldCheck } from '../form-configs/checks/fieldChecks.js';
+import { loadModuleFieldConfig } from '../form-configs/customFieldValidator.js';
 
 /**
  * Tally Serial No on opportunity line items (Jira CRM-390 to CRM-394).
  *
- * - Each line item has its own Tally Serial No (9 digits starting with 7), picked from the organization's serials or
+ * - Each line item has its own Tally Serial No, checked like the Tally Serial No field (Form Builder › Validations,
+ *   CRM-449: by default 9 digits starting with 7), picked from the organization's serials or
  *   typed (CRM-393). The opportunity-level field is gone; its old value moved to the first line item (migration
  *   20270224090000_line_item_tally_serials), or stays in `Opportunity.tallySerialNo` when there was no line.
  * - A line whose product has Tally Serial Required = Yes (Product Catalog, CRM-391) shows a serial and needs one at
@@ -54,11 +56,15 @@ export interface SerialRules {
 }
 
 /**
- * The line items' Tally Serial No problems (pure). Each serial must be 9 digits starting with 7, except one the
- * opportunity already had saved (`saved`: older values typed before the rule keep saving). A line whose product is in
- * `required` needs one (CRM-445), and only a product in `multiple` may have more than one (CRM-443).
+ * The line items' Tally Serial No problems (pure). Each serial must pass the Tally Serial No checks (`checks`, by default
+ * 9 digits starting with 7), except one the opportunity already had saved (`saved`: older values keep saving). A line
+ * whose product is in `required` needs one (CRM-445), and only a product in `multiple` may have more than one (CRM-443).
  */
-export function lineSerialIssues(lines: readonly SerialLine[], options: SerialRules & { saved?: ReadonlySet<string> }): SerialIssue[] {
+export function lineSerialIssues(
+    lines: readonly SerialLine[],
+    options: SerialRules & { saved?: ReadonlySet<string>; checks?: readonly FieldCheck[] },
+): SerialIssue[] {
+    const checks = options.checks ?? DEFAULT_FIELD_CHECKS[TALLY_SERIAL_FIELD.fieldKey] ?? [];
     const issues: SerialIssue[] = [];
     lines.forEach((line, index) => {
         const serials = splitSerials(line.tallySerialNo);
@@ -72,7 +78,7 @@ export function lineSerialIssues(lines: readonly SerialLine[], options: SerialRu
             issues.push({ path, message: singleSerialMessage(name) });
             return;
         }
-        const problem = serials.map((serial) => (options.saved?.has(serial) ? null : tallySerialIssue(serial))).find(Boolean);
+        const problem = serials.map((serial) => (options.saved?.has(serial) ? undefined : fieldCheckIssue(TALLY_SERIAL_FIELD, checks, serial, { today: '' }))).find(Boolean);
         if (problem) issues.push({ path, message: problem });
     });
     return issues;
@@ -105,8 +111,14 @@ export async function assertLineSerials(
     const listed = organizationId && typed.length > 0 ? await tx.organizationTallySerial.findMany({ where: { organizationId, serialNo: { in: typed } }, select: { serialNo: true } }) : [];
     const saved = new Set([...savedRows.flatMap((row) => splitSerials(row.tallySerialNo)), ...listed.map((row) => serialOf(row.serialNo))].filter(Boolean));
     const rules = await productSerialRules(tx, lines.map((line) => line.productId ?? ''));
-    const issues = lineSerialIssues(lines, { ...rules, saved });
+    const issues = lineSerialIssues(lines, { ...rules, saved, checks: await tallySerialChecks() });
     if (issues.length > 0) throw HttpError.badRequest(issues[0].message, issues);
+}
+
+/** The Tally Serial No checks line items use: the Tally Serial No field's (`TALLY_SERIAL_FIELD`), defaults when it has none. */
+export async function tallySerialChecks(): Promise<FieldCheck[]> {
+    const field = (await loadModuleFieldConfig(TALLY_SERIAL_FIELD.module)).fields.find((f) => f.isSystem && f.fieldKey === TALLY_SERIAL_FIELD.fieldKey);
+    return activeFieldChecks(field ?? { ...TALLY_SERIAL_FIELD, isSystem: true });
 }
 
 /** One serial an opportunity stores on its organization: the first line carrying it (or the legacy opportunity value). */

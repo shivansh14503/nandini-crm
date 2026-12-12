@@ -359,6 +359,7 @@ function applyOp(s: FormConfigsPayload, op: DraftOp): void {
             if (p.convertFieldSize !== undefined) field.convertFieldSize = p.convertFieldSize;
             if (p.convertSectionKey !== undefined) field.convertSectionKey = p.convertSectionKey;
             if (p.dropdownCategoryKey !== undefined) setCategoryLink(s, field, p.dropdownCategoryKey);
+            if (p.validationRules !== undefined) field.validationRules = p.validationRules;
             if (field.label !== before.label) renameOwnDropdown(s, field, before.label);
             if (field.tabKey !== before.tabKey || field.sectionKey !== before.sectionKey) {
                 const target = s.fieldsByModule[field.module].find((f) => f.id !== field.id && f.tabKey === field.tabKey && f.sectionKey === field.sectionKey);

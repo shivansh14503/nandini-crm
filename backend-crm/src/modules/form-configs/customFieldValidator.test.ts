@@ -453,3 +453,41 @@ describe('field rules (CRM-407)', () => {
         ]);
     });
 });
+
+describe('checkModulePayload: field checks (Form Builder › Validations, CRM-449)', () => {
+    const serial = field({ fieldKey: 'tallySerialNo', label: 'Tally Serial No', isSystem: true });
+    const code = field({
+        fieldKey: 'code',
+        label: 'Code',
+        validationRules: { checks: [{ id: 'c', type: 'case', value: 'upper', enabled: true }, { id: 's', type: 'starts_with', values: ['AB'], enabled: true }] },
+    });
+
+    it('runs a built-in field\'s default checks on a value the save sets', () => {
+        const issues = issuesOf(() => checkModulePayload(configWith([serial]), { tallySerialNo: '612345678' }, {}));
+        assert.deepEqual(issues, [{ path: ['tallySerialNo'], message: 'Tally Serial No must start with 7.' }]);
+        assert.doesNotThrow(() => checkModulePayload(configWith([serial]), { tallySerialNo: '712345678' }, {}));
+    });
+
+    it('leaves a value the save does not change alone', () => {
+        assert.doesNotThrow(() => checkModulePayload(configWith([serial]), { tallySerialNo: 'TS-OLD', name: 'x' }, {}, { submittedKeys: new Set(['name']) }));
+    });
+
+    it('follows the admin\'s saved list over the defaults', () => {
+        const relaxed = { ...serial, validationRules: { checks: [] } };
+        assert.doesNotThrow(() => checkModulePayload(configWith([relaxed]), { tallySerialNo: 'TS-0042' }, {}));
+    });
+
+    it('converts the case before checking, and stores it converted', () => {
+        const stored = checkModulePayload(configWith([code]), {}, { code: 'ab-12' });
+        assert.deepEqual(stored, { code: 'AB-12' });
+        const issues = issuesOf(() => checkModulePayload(configWith([code]), {}, { code: 'xy-12' }));
+        assert.deepEqual(issues, [{ path: ['customFields', 'code'], message: 'Code must start with AB.' }]);
+    });
+
+    it('converts a built-in value into clearInto', () => {
+        const upper = field({ fieldKey: 'nick', label: 'Nick', isSystem: true, validationRules: { checks: [{ id: 'c', type: 'case', value: 'title', enabled: true }] } });
+        const input: Record<string, unknown> = { nick: 'ravi kumar' };
+        checkModulePayload(configWith([upper]), input, {}, { clearInto: input });
+        assert.equal(input.nick, 'Ravi Kumar');
+    });
+});

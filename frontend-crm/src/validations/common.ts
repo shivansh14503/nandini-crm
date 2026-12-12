@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { E164_REGEX, normalizeToE164, phoneIssue } from '../utils/phone';
 import { DEFAULT_COUNTRY_CODE, resolveCountryIso2 } from '../data/addressMaster';
 import { FIELD_MAX_LENGTH } from '../config/fieldLimits';
-import { tallySerialIssue } from '../utils/tallySerial';
 
 /**
  * Extracts the first human-readable validation error message from a ZodError
@@ -280,15 +279,15 @@ export const zodIfscOptional = z
     .optional()
     .or(z.literal(''));
 
-/** Optional Tally Serial No: blank, or exactly 9 digits starting with 7 (same rule and messages as the API). */
+/**
+ * Optional Tally Serial No: blank or text up to the column width. Its format (by default 9 digits starting with 7) is
+ * the field's checks in the Form Builder (CRM-449), which the form and the API both run.
+ */
 export const tallySerialNoOptional = (fieldName: string = 'Tally Serial No') =>
     z
         .string()
         .trim()
-        .superRefine((val, ctx) => {
-            const message = tallySerialIssue(val, fieldName);
-            if (message) ctx.addIssue({ code: 'custom', message });
-        })
+        .max(FIELD_MAX_LENGTH.tallySerialNo, maxLengthMessage(fieldName, FIELD_MAX_LENGTH.tallySerialNo))
         .optional()
         .or(z.literal(''));
 

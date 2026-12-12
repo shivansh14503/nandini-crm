@@ -16,8 +16,8 @@ export const FIELD_MAX_LENGTH = {
     /** Udyam registration number, e.g. UDYAM-MH-26-0123456. */
     msme: 19,
     hsn: 8,
-    /** Tally licence serial number: exactly 9 digits, starting with 7. */
-    tallySerialNo: 9,
+    /** Tally licence serial number: the column width; its format (by default 9 digits starting with 7) is set in the Form Builder (CRM-449). */
+    tallySerialNo: 30,
     shortCode: 30,
     bankAccount: 18,
     email: 120,

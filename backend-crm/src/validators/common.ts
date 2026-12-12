@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { isValidPhoneNumber } from 'libphonenumber-js';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits.js';
 import { formatPersonName } from '../utils/personName.js';
-import { tallySerialIssue } from './tallySerial.js';
 import { normalizeFormattedText } from '../modules/pdf/document/formattedText.js';
 
 /**
@@ -174,18 +173,14 @@ export const optionalIfsc = optionalIdentifier(IFSC_REGEX, 'Must be a valid 11-c
 
 // ── Tally Serial No ──────────────────────────────────────────────────────────
 
-/** Optional Tally Serial No: blank (→ undefined) or exactly 9 digits starting with 7. */
+/**
+ * Optional Tally Serial No: blank (→ undefined) or trimmed text up to the column width. Its format (by default 9
+ * digits starting with 7) is the field's checks in the Form Builder (CRM-449), run by checkModulePayload.
+ */
 export const optionalTallySerialNo = (field: string) =>
     z.preprocess(
         (value) => (value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value),
-        z
-            .string()
-            .trim()
-            .superRefine((value, ctx) => {
-                const message = tallySerialIssue(value, field);
-                if (message) ctx.addIssue({ code: 'custom', message });
-            })
-            .optional(),
+        z.string().trim().max(L.tallySerialNo, { message: `${field} cannot exceed ${L.tallySerialNo} characters.` }).optional(),
     );
 
 // ── Postal codes (country-aware) ─────────────────────────────────────────────

@@ -49,6 +49,7 @@ import { hasAdminArea } from '../shared/accessControl.js';
 import { recordLinkFor, recordLinkTargetOf, type RecordLinkSpec } from './recordLinkFields.js';
 import { assertValidFieldRules, FIELD_RULES_SETTING_KEY } from './fieldRules.setting.js';
 import type { FieldRule } from '../conditions/core/fieldRules.js';
+import { fieldCheckProblems, hasSavedChecks, storedFieldChecks } from './checks/fieldChecks.js';
 
 export { isFieldTombstoned };
 
@@ -291,6 +292,26 @@ function validationRulesJsonFor(before: Pick<FormFieldDefinition, 'isSystem' | '
     const linkModule = recordLinkTargetOf({ ...before, validationRules: parseJsonObject(before.validationRulesJson) });
     if (linkModule) return JSON.stringify({ ...(rules ?? {}), linkModule });
     return rules ? JSON.stringify(rules) : null;
+}
+
+/**
+ * Refuses a check list (Form Builder › Validations, CRM-449) a field of `fieldType` can't run: a check its type doesn't
+ * offer, a missing or invalid value, limits that can never all hold, a regex that isn't usable.
+ */
+function assertValidChecks(fieldType: string, rules: Record<string, unknown> | null | undefined): void {
+    if (!hasSavedChecks(rules)) return;
+    const raw = rules!.checks as unknown[];
+    const checks = storedFieldChecks({ fieldKey: '', fieldType, validationRules: { checks: raw } });
+    if (checks.length !== raw.length) {
+        const message = 'One of the checks is not offered for this kind of field.';
+        throw HttpError.badRequest(message, [{ message, path: ['validationRules', 'checks'] }]);
+    }
+    const problem = fieldCheckProblems(fieldType, checks)[0];
+    if (problem) {
+        throw HttpError.badRequest(problem.message, [
+            { message: problem.message, path: problem.index >= 0 ? ['validationRules', 'checks', String(problem.index)] : ['validationRules', 'checks'] },
+        ]);
+    }
 }
 
 const toFieldDto = (f: FormFieldDefinition, categoryKeys: Map<string, string>): FormFieldDefinitionDto => ({
@@ -993,6 +1014,7 @@ export const formConfigService = {
 
     async createField(body: unknown, user: AuthUser): Promise<FormFieldDefinitionDto> {
         const input = createFieldSchema.parse(body);
+        assertValidChecks(input.fieldType, input.validationRules);
         assertTab(input.module, input.tabKey);
         const field = await runInTransaction(async (tx) => {
             let categoryId: string | null = null;
@@ -1077,6 +1099,7 @@ export const formConfigService = {
             };
 
             if (isFieldTombstoned(before.validationRulesJson)) throw HttpError.notFound('Form field not found');
+            assertValidChecks(input.fieldType ?? before.fieldType, input.validationRules);
             // Only core-locked fields are protected; every other field (built-in or custom) is freely editable.
             if (before.isCoreLocked) {
                 if (input.isRequired === false && before.isRequired) reject('isRequired', `${before.label} is a core field and must stay required.`);
