@@ -151,7 +151,8 @@ async function sendEmail(run: ActionRun, action: Extract<WorkflowAction, { type:
     const readiness = readinessOf(await getMailConfig());
     if (!readiness.ready) return failed('sendEmail', MAIL_DISABLED_MESSAGE);
     const attachments: MailAttachment[] = [];
-    if (module === 'quotations') {
+    // The quotation's PDF goes along while the module has an active template (CRM-451: none = no Print / PDF either).
+    if (module === 'quotations' && (await import('../pdf/pdfTemplate.service.js').then((m) => m.pdfTemplateService.hasActiveTemplate('QUOTATION')))) {
         const { pdfRenderService } = await import('../pdf/pdfRender.service.js');
         const pdf = await pdfRenderService.renderRecordPdf({ module: 'QUOTATION', recordId: run.recordId, user: WORKFLOW_ACTOR });
         attachments.push({ fileName: safeFileName(pdf.fileName, ATTACHMENT_NAME_MAX), contentType: 'application/pdf', content: pdf.buffer });

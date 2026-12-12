@@ -17,7 +17,7 @@ import { address, box, caption, details, field, group, logo, make, section, stan
  * Starter gallery (CRM-432): ready-made designs an admin can start a new template from. Unlike the system templates
  * they are not stored as templates: the New template gallery lists them and the builder opens a copy.
  */
-export type StarterTemplate = Omit<SystemTemplate, 'isDefaultCandidate'>;
+export type StarterTemplate = SystemTemplate;
 
 // ─── Pieces ─────────────────────────────────────────────────────────────────────
 

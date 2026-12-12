@@ -9,7 +9,6 @@ export const modernTemplate: SystemTemplate = {
     module: 'QUOTATION',
     name: 'Modern',
     description: 'Accent colour band with card-style customer and quote details, zebra-striped items and a highlighted total.',
-    isDefaultCandidate: false,
     build: () => ({
         version: DOCUMENT_VERSION,
         page: { size: 'A4', orientation: 'portrait', margins: { top: 18, right: 12, bottom: 18, left: 12, header: 6, footer: 5 }, headerOn: 'everyPage' },

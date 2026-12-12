@@ -121,13 +121,25 @@ export interface PdfFieldRegistry {
     ownerLabel: string;
 }
 
+/** The text and tooltip of one module's Print / PDF button (CRM-451). Mirrors backend `pdf/printButtons.setting.ts`. */
+export interface PrintButtonText {
+    label: string;
+    tooltip: string;
+}
+
+/** Company setting `pdf.printButtons` (Admin › PDF Templates › Print buttons; read by every user from /print-buttons). */
+export type PrintButtonSettings = Record<PdfModule, PrintButtonText>;
+export const PRINT_BUTTONS_SETTING_KEY = 'pdf.printButtons';
+export const PRINT_BUTTON_LABEL_MAX = 40;
+export const PRINT_BUTTON_TOOLTIP_MAX = 150;
+export const DEFAULT_PRINT_BUTTON_LABEL = 'Print / PDF';
+
 export interface PdfTemplateListItem {
     id: string;
     name: string;
     module: PdfModule;
     description: string;
     isSystem: boolean;
-    isDefault: boolean;
     isActive: boolean;
     pageSize: PageSize;
     orientation: Orientation;
@@ -156,7 +168,6 @@ export interface PdfTemplateCreateInput {
     module: PdfModule;
     description: string;
     isActive: boolean;
-    isDefault: boolean;
     document: PdfDocument;
 }
 

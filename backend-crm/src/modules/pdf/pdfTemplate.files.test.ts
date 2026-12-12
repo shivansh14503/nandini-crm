@@ -92,7 +92,6 @@ describe('PDF template files (CRM-429)', () => {
         const result = await pdfTemplateService.importFile(JSON.parse(JSON.stringify(file)), admin);
         assert.equal(result.template.name, 'Export quote (Imported)', 'the name is taken, so it gets a suffix');
         assert.equal(result.template.isActive, false);
-        assert.equal(result.template.isDefault, false);
         assert.equal(result.template.publishedVersionNo, 1);
         assert.deepEqual(result.template.document, source.document);
         assert.deepEqual([result.imagesAdded, result.imagesReused, result.imagesMissing], [2, 0, []]);

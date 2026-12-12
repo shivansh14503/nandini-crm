@@ -96,7 +96,6 @@ export function PdfViewerPage(props: PdfViewerPageProps) {
                     {templates.map((t) => (
                         <MenuItem key={t.id} value={t.id} sx={{ fontSize: '0.84rem' }}>
                             {t.name}
-                            {t.isDefault ? ' (default)' : ''}
                         </MenuItem>
                     ))}
                 </Select>

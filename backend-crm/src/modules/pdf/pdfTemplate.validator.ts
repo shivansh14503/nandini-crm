@@ -23,7 +23,6 @@ export const templateCreateSchema = z.object({
     module: pdfModuleSchema,
     description,
     isActive: z.boolean().default(true),
-    isDefault: z.boolean().default(false),
     document: documentSchema,
 });
 export type TemplateCreateInput = z.infer<typeof templateCreateSchema>;
@@ -35,7 +34,6 @@ export const templateUpdateSchema = z.object({
     name: name.optional(),
     description,
     isActive: z.boolean().optional(),
-    isDefault: z.boolean().optional(),
     /** Saved as the draft (CRM-366; printed only after POST /:id/publish). The other fields apply at once. */
     document: documentSchema.optional(),
 });

@@ -386,7 +386,7 @@ export const companyService = {
 
     /**
      * The Quotation PDF templates a quotation issued from `issuingCompany` prints with (Admin › PDF Templates, Jira
-     * CRM-359); empty = any active template. Never throws: a read failure falls back to the default template.
+     * CRM-359); empty = any active template. Never throws: a read failure falls back to every active template.
      */
     async quotationPdfTemplatesFor(issuingCompany: string | null | undefined): Promise<string[]> {
         try {

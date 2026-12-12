@@ -6,8 +6,7 @@ import { Box, Button, FormControl, IconButton, InputLabel, MenuItem, Select, Too
 import AddIcon from '@mui/icons-material/Add';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import RadioButtonCheckedRoundedIcon from '@mui/icons-material/RadioButtonCheckedRounded';
-import RadioButtonUncheckedRoundedIcon from '@mui/icons-material/RadioButtonUncheckedRounded';
+import SmartButtonOutlinedIcon from '@mui/icons-material/SmartButtonOutlined';
 import ToggleOnOutlinedIcon from '@mui/icons-material/ToggleOnOutlined';
 import ToggleOffOutlinedIcon from '@mui/icons-material/ToggleOffOutlined';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
@@ -16,12 +15,11 @@ import { AppToast } from '@/components/common/AppToast';
 import { CommonActionModal } from '@/components/common/CommonActionModal';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { DataTable, TableRowActions, type DataTableColumn } from '@/components/common/DataTable';
-import { errorMessage, inputSx, primaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import {
     useDeletePdfTemplate,
     useDuplicatePdfTemplate,
     usePdfTemplates,
-    useSetDefaultPdfTemplate,
     useSetPdfTemplateActive,
 } from '@/hooks/queries/usePdfTemplates';
 import { PDF_MODULE_LABELS, PDF_MODULES, type PdfModule, type PdfTemplateListItem } from '@/types/pdfTemplate.types';
@@ -29,6 +27,7 @@ import { NewTemplateDialog } from './NewTemplateDialog';
 import { PdfTemplateHistoryDrawer } from './PdfTemplateHistoryDrawer';
 import { PdfTemplatePreviewDrawer } from './PdfTemplatePreviewDrawer';
 import { StatusChip } from './PdfTemplateChips';
+import { PrintButtonsDialog } from './PrintButtonsDialog';
 import { TemplateCompaniesPicker } from './TemplateCompaniesPicker';
 import { ExportTemplateButton, ImportTemplateButton, importedMessage } from './TemplateFileButtons';
 
@@ -42,11 +41,15 @@ const actionIconSx = {
 
 type ModuleFilter = PdfModule | 'ALL';
 
-/** Admin list of PDF templates with set-default / activate / duplicate / export / delete actions, and Import. */
+/**
+ * Admin list of PDF templates with activate / duplicate / export / delete actions, Import, and the modules' Print
+ * buttons. No template is a module default (CRM-451): users pick one in the Print / PDF menu.
+ */
 export function PdfTemplatesListView() {
     const router = useRouter();
     const [moduleFilter, setModuleFilter] = useState<ModuleFilter>('ALL');
     const [newOpen, setNewOpen] = useState(false);
+    const [buttonsOpen, setButtonsOpen] = useState(false);
     const [toDelete, setToDelete] = useState<PdfTemplateListItem | null>(null);
     const [previewId, setPreviewId] = useState<string | null>(null);
     const [historyOf, setHistoryOf] = useState<PdfTemplateListItem | null>(null);
@@ -54,14 +57,13 @@ export function PdfTemplatesListView() {
 
     const query = usePdfTemplates({ includeInactive: true });
     const duplicate = useDuplicatePdfTemplate();
-    const setDefault = useSetDefaultPdfTemplate();
     const setActive = useSetPdfTemplateActive();
     const remove = useDeletePdfTemplate();
-    const busy = duplicate.isPending || setDefault.isPending || setActive.isPending || remove.isPending;
+    const busy = duplicate.isPending || setActive.isPending || remove.isPending;
 
     const rows = useMemo(() => (query.data ?? []).filter((t) => moduleFilter === 'ALL' || t.module === moduleFilter), [query.data, moduleFilter]);
 
-    // Read from the list so the drawer follows edits (activate, make default) made while it is open.
+    // Read from the list so the drawer follows edits (activate, deactivate) made while it is open.
     const previewing = (query.data ?? []).find((t) => t.id === previewId) ?? null;
 
     const notify = (message: string, severity: 'success' | 'warning' | 'error' = 'success') => setToast({ open: true, message, severity });
@@ -73,16 +75,6 @@ export function PdfTemplatesListView() {
             notify(errorMessage(err), 'error');
         }
     };
-
-    /** The default must be active, so an inactive template is activated first. */
-    const makeDefault = (t: PdfTemplateListItem) =>
-        run(
-            async () => {
-                if (!t.isActive) await setActive.mutateAsync({ id: t.id, isActive: true });
-                await setDefault.mutateAsync(t.id);
-            },
-            t.isActive ? `"${t.name}" is now the default` : `"${t.name}" activated and set as the default`,
-        );
 
     const columns: DataTableColumn<PdfTemplateListItem>[] = [
         {
@@ -102,42 +94,6 @@ export function PdfTemplatesListView() {
             ),
         },
         { id: 'module', label: 'Module', render: (t) => PDF_MODULE_LABELS[t.module] },
-        {
-            id: 'default',
-            label: 'Default',
-            align: 'center',
-            minWidth: 130,
-            // Holds the "make default" button.
-            interactive: true,
-            render: (t) =>
-                t.isDefault ? (
-                    <Tooltip title={`Used when users click Print / PDF on a ${PDF_MODULE_LABELS[t.module].toLowerCase()}`}>
-                        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, color: 'var(--crm-text-blue-700)' }}>
-                            <RadioButtonCheckedRoundedIcon sx={{ fontSize: 18 }} />
-                            <StatusChip tone="default">Default</StatusChip>
-                        </Box>
-                    </Tooltip>
-                ) : (
-                    <Tooltip title={t.isActive ? 'Use this template for Print / PDF' : 'Activates it and uses it for Print / PDF'}>
-                        <span>
-                            <Button
-                                size="small"
-                                variant="text"
-                                aria-label={`Make ${t.name} the default template`}
-                                disabled={busy}
-                                startIcon={<RadioButtonUncheckedRoundedIcon sx={{ fontSize: '18px !important' }} />}
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    void makeDefault(t);
-                                }}
-                                sx={{ textTransform: 'none', fontSize: '0.78rem', fontWeight: 600, color: 'var(--mui-palette-text-secondary)', borderRadius: '8px', px: 1, '&:hover': { color: 'var(--crm-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' } }}
-                            >
-                                Make default
-                            </Button>
-                        </span>
-                    </Tooltip>
-                ),
-        },
         {
             id: 'companies',
             label: 'Companies',
@@ -177,7 +133,7 @@ export function PdfTemplatesListView() {
             // System templates are read-only: no Edit action (the row's preview drawer links to the builder).
             editHref={t.isSystem ? undefined : ROUTES.PDF_TEMPLATE_EDIT(t.id)}
             editTooltip="Edit"
-            onDelete={t.isSystem || t.isDefault ? undefined : () => setToDelete(t)}
+            onDelete={t.isSystem ? undefined : () => setToDelete(t)}
             deleteTooltip="Delete"
         >
             <Tooltip title="History">
@@ -213,12 +169,12 @@ export function PdfTemplatesListView() {
                 </span>
             </Tooltip>
             <ExportTemplateButton template={t} disabled={busy} sx={actionIconSx} onError={(err) => notify(errorMessage(err), 'error')} />
-            <Tooltip title={t.isDefault ? 'The default template cannot be deactivated' : t.isActive ? 'Deactivate' : 'Activate'}>
+            <Tooltip title={t.isActive ? 'Deactivate' : 'Activate'}>
                 <span>
                     <IconButton
                         size="small"
                         aria-label={`${t.isActive ? 'Deactivate' : 'Activate'} ${t.name}`}
-                        disabled={busy || t.isDefault}
+                        disabled={busy}
                         onClick={(e) => {
                             e.stopPropagation();
                             void run(() => setActive.mutateAsync({ id: t.id, isActive: !t.isActive }), `"${t.name}" ${t.isActive ? 'deactivated' : 'activated'}`);
@@ -243,7 +199,7 @@ export function PdfTemplatesListView() {
                         PDF Templates
                     </Typography>
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
-                        System templates are read-only; duplicate one to customise it. The default template is used when users click Print / PDF.
+                        System templates are read-only; duplicate one to customise it. Users pick from a module&apos;s active templates in its Print / PDF menu; a module with no active template shows no button. Print buttons sets each button&apos;s text and tooltip.
                     </Typography>
                 </Box>
                 <FormControl size="small" sx={{ ...inputSx, minWidth: 170 }}>
@@ -266,6 +222,9 @@ export function PdfTemplatesListView() {
                     }}
                     onError={(err) => notify(errorMessage(err), 'error')}
                 />
+                <Button startIcon={<SmartButtonOutlinedIcon />} onClick={() => setButtonsOpen(true)} sx={{ ...secondaryButtonSx, height: 36 }}>
+                    Print buttons
+                </Button>
                 <Button variant="contained" startIcon={<AddIcon />} onClick={() => setNewOpen(true)} sx={{ ...primaryButtonSx, height: 36 }}>
                     New template
                 </Button>
@@ -294,6 +253,8 @@ export function PdfTemplatesListView() {
             <PdfTemplateHistoryDrawer template={historyOf} onClose={() => setHistoryOf(null)} />
 
             <PdfTemplatePreviewDrawer template={previewing} onClose={() => setPreviewId(null)} />
+
+            <PrintButtonsDialog open={buttonsOpen} templates={query.data ?? []} onClose={() => setButtonsOpen(false)} onSaved={(message) => notify(message)} />
 
             <NewTemplateDialog
                 open={newOpen}

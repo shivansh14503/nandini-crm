@@ -78,7 +78,6 @@ function recordTemplate(layout: RecordLayout): SystemTemplate {
         module: layout.module,
         name: layout.name,
         description: layout.description,
-        isDefaultCandidate: true,
         build: () => ({
             version: DOCUMENT_VERSION,
             page: { size: 'A4', orientation: 'portrait', margins: { top: 12, right: 12, bottom: 18, left: 12, header: 0, footer: 5 }, headerOn: 'everyPage' },

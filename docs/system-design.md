@@ -2751,7 +2751,7 @@ lead / opportunity, and they stay with a record that is kept.
 ```mermaid
 flowchart LR
     REQ["GET /api/quotations/:id/pdf"] --> RL["rate limit 30/min"]
-    RL --> RES["resolve template<br/>(explicit or module default)"]
+    RL --> RES["resolve template<br/>(explicit, else first active by name)"]
     RES --> KEY["cache key = sha256(template id+published version+schema,<br/>record id+updatedAt, custom fields,<br/>company formats)"]
     KEY -->|hit| OUT["PDF bytes"]
     KEY -->|miss| CTX["module adapter builds plain context<br/>(quotationContext.ts)"]
@@ -3127,7 +3127,7 @@ flowchart LR
   own 30 MB body limit, at most 20 images) refuses a non-template file and a newer `formatVersion`, checks the design
   against this CRM's fields like any save **before** storing an image, then per image: the same picture under the
   same key is reused, a free key is kept, a key held by another picture (or not valid for uploads) gets a new key
-  and `renameDocumentAssetKeys` rewrites the design. The new template is inactive and not the default, named as in
+  and `renameDocumentAssetKeys` rewrites the design. The new template is inactive, named as in
   the file (" (Imported)", " (Imported 2)" … on a clash), published as version 1 with note "Imported from a template
   file"; the list opens its preview and says which images it added, reused or lacked (those print blank). Audited
   `EXPORT` / `IMPORT` on the template.
@@ -3173,7 +3173,7 @@ flowchart LR
   page numbers in its own header / footer.
 - **Draft and Publish (CRM-366):** printing reads only `PdfTemplate.documentJson`, the published document. The builder's
   **Save draft** (Ctrl+S, `PUT /:id` with `document`) writes `draftJson` instead (a document equal to the published one
-  clears it), so a half-finished edit never reaches a customer's PDF; name, description, active and default still apply
+  clears it), so a half-finished edit never reaches a customer's PDF; name, description and active still apply
   at once. **Publish** (`POST /:id/publish`, with the builder's document so unsaved edits go too, and an optional "What
   changed" note) copies it to `documentJson` as the next `PdfTemplateVersion` row and clears the draft; **Discard draft**
   drops it. Creating or duplicating a template publishes its version 1 (a duplicate copies the published document);
@@ -5388,11 +5388,24 @@ Inactive templates take no companies; inactive branches are offered only while a
 - On a quotation the Print / PDF menu (`PdfActionsButton linkedTemplateIds`, drawer and view page, from
   `useQuotationPdfTemplates`) and the print page list only the issuing company's active templates
   (`linkedTemplateChoices`); a company with none linked (or none active) gets every active template. It starts on the
-  module default when that is one of them, else the first by name; the user's own pick (remembered in the browser)
-  still wins, and a `?templateId=` link prints that template whatever the company.
+  first by name; the user's own pick (remembered in the browser) still wins, and a `?templateId=` link prints that
+  template whatever the company.
 - On the server `renderRecordPdf` without a template passes the record's `RecordMeta.preferredTemplateIds` (quotation:
-  `companyService.quotationPdfTemplatesFor(company)`, which never throws) to `resolveTemplate`, which takes the active
-  default among them, else the first active by name, else falls through to the module default.
+  `companyService.quotationPdfTemplatesFor(company)`, which never throws) to `resolveTemplate`, which takes the first
+  active one of them by name, else the module's first active template by name (no default template, CRM-451).
+
+- **Print / PDF button per module (CRM-451):** no template is a module default any more (`PdfTemplate.isDefault`
+  dropped, migration `20270308090000_pdf_no_default_template`; `set-default` route, Default column, builder switch and
+  seed default pass removed). `PdfActionsButton` (every record page header and drawer) renders nothing while the
+  module's templates load and nothing at all when the record has no active template to print with (none, all
+  inactive; company links as above), so a module whose templates are all off shows no button. One template: the
+  menu has Preview / Download / Print only; several: a Template section to pick from (remembered per browser).
+  The button's text and tooltip come from company setting `pdf.printButtons` (`printButtons.setting.ts`,
+  Customization area, `{ [module]: { label ≤ 40, tooltip ≤ 150 } }`, built-in "Print / PDF"), read by every user
+  from `GET /api/pdf-templates/print-buttons` (`usePrintButtons`) and edited in Admin › PDF Templates › **Print
+  buttons** (`PrintButtonsDialog`, which also says per module whether the button shows). Server side, a render
+  without a template takes the first active one by name (`resolveTemplate`); customer emails and workflow emails
+  attach a quotation PDF only while `pdfTemplateService.hasActiveTemplate('QUOTATION')`.
 
 ### 8.35 Notification centre and browser notifications (COM-02, CRM-338)
 

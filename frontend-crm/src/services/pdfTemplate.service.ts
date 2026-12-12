@@ -21,6 +21,7 @@ import type {
     PdfTemplateUpdateInput,
     PdfTemplateVersionDetail,
     PdfTemplateVersionItem,
+    PrintButtonSettings,
 } from '../types/pdfTemplate.types';
 import type { PdfDocument, SavedItemContent } from '../lib/pdf-document';
 import { ApiClientError, apiClient } from './apiClient';
@@ -129,11 +130,8 @@ export const pdfTemplateService = {
         return res.data;
     },
 
-    setDefault: async (id: string): Promise<PdfTemplateListItem> => {
-        const res = await apiClient.post<ApiResponse<PdfTemplateListItem>>(`${ENDPOINT}/${encodeURIComponent(id)}/set-default`);
-        writeNotify(id);
-        return res.data;
-    },
+    /** Each module's Print / PDF button text and tooltip (any user, CRM-451). */
+    printButtons: async (): Promise<PrintButtonSettings> => (await apiClient.get<ApiResponse<PrintButtonSettings>>(`${ENDPOINT}/print-buttons`)).data,
 
     setActive: async (id: string, isActive: boolean): Promise<PdfTemplateListItem> => {
         const res = await apiClient.patch<ApiResponse<PdfTemplateListItem>>(`${ENDPOINT}/${encodeURIComponent(id)}/active`, { isActive });

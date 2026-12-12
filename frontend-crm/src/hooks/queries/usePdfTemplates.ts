@@ -190,12 +190,9 @@ export function useImportPdfTemplate() {
     });
 }
 
-export function useSetDefaultPdfTemplate() {
-    const invalidate = useInvalidatePdfTemplates();
-    return useMutation({
-        mutationFn: (id: string) => pdfTemplateService.setDefault(id),
-        onSuccess: () => invalidate(),
-    });
+/** Each module's Print / PDF button text and tooltip (CRM-451); Admin › PDF Templates › Print buttons edits them. */
+export function usePrintButtons() {
+    return useQuery({ queryKey: keys.printButtons(), queryFn: () => pdfTemplateService.printButtons(), staleTime: FIELDS_STALE_MS });
 }
 
 export function useSetPdfTemplateActive() {

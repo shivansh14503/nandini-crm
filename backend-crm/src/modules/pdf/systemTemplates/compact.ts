@@ -7,7 +7,6 @@ export const compactTemplate: SystemTemplate = {
     module: 'QUOTATION',
     name: 'Compact',
     description: 'Dense single-page layout with small type, a tight item table and totals beside the terms.',
-    isDefaultCandidate: false,
     build: () => ({
         version: DOCUMENT_VERSION,
         page: { size: 'A4', orientation: 'portrait', margins: { top: 8, right: 8, bottom: 14, left: 8, header: 0, footer: 4 }, headerOn: 'everyPage' },

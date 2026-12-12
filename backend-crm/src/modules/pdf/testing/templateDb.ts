@@ -98,7 +98,6 @@ export function setup() {
     const templates = table(() => ({
         description: null,
         isSystem: false,
-        isDefault: false,
         isActive: true,
         draftJson: null,
         draftSavedBy: null,
