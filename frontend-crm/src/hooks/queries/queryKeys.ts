@@ -57,6 +57,8 @@ export const queryKeys = {
         fields: (module: string) => ['pdf-templates', 'fields', module] as const,
         /** Record (or sample) context the builder canvas renders with. */
         context: (module: string, recordId: string) => ['pdf-templates', 'context', module, recordId] as const,
+        /** Each module's Print / PDF button text and tooltip (CRM-451). */
+        printButtons: () => ['pdf-templates', 'print-buttons'] as const,
         /** Starter gallery designs of a module (CRM-432). */
         starters: (module: string) => ['pdf-templates', 'starters', module] as const,
         /** Saved sections / blocks library of a module. */

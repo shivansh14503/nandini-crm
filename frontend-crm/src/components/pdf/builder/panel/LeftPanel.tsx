@@ -12,7 +12,7 @@ import { StylingTab, type TemplateMeta } from './StylingTab';
  * Left sidebar: "Contents" (what to add), "Layers" (the page as an outline) and "Styling" (settings of the selection).
  * Selecting an item opens Styling, unless Layers is open: the outline stays while items are picked from it.
  */
-export function LeftPanel(props: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean; isCurrentDefault: boolean }) {
+export function LeftPanel(props: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean }) {
     const { panelTab, setPanelTab } = useBuilder();
     const { readOnly } = useBuilderEnv();
     const tabs: { key: PanelTab; label: string }[] = [

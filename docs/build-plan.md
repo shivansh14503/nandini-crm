@@ -1579,6 +1579,10 @@ Phase 7, lifecycle:
       Report) and Development Project templates, each with a built-in template and Print / PDF on the record page and
       drawer (CRM-442, 2026-12-12; system design §6).
 
+- [x] **Print / PDF button per module**: admins set each module's button text and tooltip (Admin › PDF Templates ›
+      Print buttons); no template is a default any more (users pick in the menu), and a module with no active
+      template shows no button (CRM-451, 2026-12-12; system design §8.34).
+
 - [x] **PDF properties and bookmarks**: title, author and subject in every PDF (template texts with fields, else
       the module default), and Title blocks can be PDF bookmarks (CRM-434, 2026-12-11; system design §6).
 

@@ -379,7 +379,7 @@ model Company {
 
 /// The Quotation PDF templates a company's quotations print with (Admin › PDF Templates › Companies column, Jira
 /// CRM-359): many to many. A quotation's Print / PDF menu lists its issuing company's active ones (all active templates
-/// when it has none) and starts on the module default when it is one of them, else the first by name.
+/// when it has none) and starts on the first by name (no default template, CRM-451).
 model CompanyPdfTemplate {
   companyId  String      @db.NVarChar(50)
   company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -2198,7 +2198,8 @@ model FormFieldDefinition {
 // ─── PDF generation ─────────────────────────────────────────────────────────────
 
 /// Admin-managed Handlebars templates rendered to PDF (src/modules/pdf). HTML/CSS are sanitized on save.
-/// System templates (isSystem) are seeded from code and read-only except isActive / isDefault.
+/// System templates (isSystem) are seeded from code and read-only except isActive. No template is a module default
+/// (CRM-451): users pick one in the Print / PDF menu, which shows only while the module has an active template.
 /// pageSize / orientation have no DB default (see the Quotation.currency note); the API always sets them.
 model PdfTemplate {
   id           String    @id @default(uuid()) @db.NVarChar(50)
@@ -2207,7 +2208,6 @@ model PdfTemplate {
   module       String    @db.NVarChar(30)
   description  String?   @db.NVarChar(Max)
   isSystem     Boolean   @default(false)
-  isDefault    Boolean   @default(false)
   isActive     Boolean   @default(true)
   /// A4 | Letter | Legal
   pageSize     String    @db.NVarChar(10)

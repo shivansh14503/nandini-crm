@@ -11,6 +11,7 @@ import { domainOf } from '../email-log/emailLog.match.js';
 import { MERGE_MODULES, renderMergeText } from '../merge-fields/core/mergeFields.js';
 import { loadRecord, mergeFieldsService } from '../merge-fields/mergeFields.service.js';
 import { pdfRenderService } from '../pdf/pdfRender.service.js';
+import { pdfTemplateService } from '../pdf/pdfTemplate.service.js';
 import { ATTACHMENT_NAME_MAX, CUSTOMER_EMAIL_KIND, MAX_ATTACHMENT_BYTES, type CustomerEmailModule } from './customerEmail.constants.js';
 import { loadCustomerEmailSettings } from './customerEmail.setting.js';
 import { emailableAddresses, optedOutAddresses, safeFileName, textToEmailHtml, uniqueAddresses, type SuggestedAddress } from './customerEmail.text.js';
@@ -198,12 +199,14 @@ export const customerEmailService = {
         const { templateId } = draftBodySchema.parse(body ?? {});
         const template = templateId ? await customerEmailTemplateService.get(templateId, user) : null;
         if (template && template.module !== 'general' && template.module !== module) throw HttpError.badRequest('This template is for another module. Pick one for this record.');
-        const [data, catalog, ctx, signature, mailConfig] = await Promise.all([
+        const [data, catalog, ctx, signature, mailConfig, canAttachPdf] = await Promise.all([
             mergeFieldsService.dataFor(module, recordId, user),
             mergeFieldsService.catalog(module),
             mergeFieldsService.context(),
             signatureOf(user.username),
             getMailConfig(),
+            // A quotation's PDF is offered only while the module has an active template (CRM-451).
+            module === 'quotations' ? pdfTemplateService.hasActiveTemplate('QUOTATION') : Promise.resolve(false),
         ]);
         const { addresses, name } = addressSourceOf(module, data);
         const suggestions = emailableAddresses(addresses, name);
@@ -218,7 +221,7 @@ export const customerEmailService = {
             body: text?.text ?? '',
             signature: sign?.text ?? '',
             empty: [...new Set([...(subject?.empty ?? []), ...(text?.empty ?? []), ...(sign?.empty ?? [])])],
-            pdf: module === 'quotations' ? { fileName: `${typeof code === 'string' && code ? code : 'Quotation'}.pdf` } : null,
+            pdf: canAttachPdf ? { fileName: `${typeof code === 'string' && code ? code : 'Quotation'}.pdf` } : null,
             mail: { ready: readinessOf(mailConfig).ready },
         };
     },

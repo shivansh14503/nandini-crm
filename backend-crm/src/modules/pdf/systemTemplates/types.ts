@@ -10,8 +10,6 @@ export interface SystemTemplate {
     module: PdfModule;
     name: string;
     description: string;
-    /** Classic is the module default when no default exists. */
-    isDefaultCandidate: boolean;
     /** Built fresh on each call (ids differ between calls; the seed compares content without ids). */
     build: () => PdfDocument;
 }

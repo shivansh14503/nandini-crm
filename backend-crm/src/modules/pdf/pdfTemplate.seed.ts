@@ -1,7 +1,6 @@
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
 import { documentSchema, type PdfDocument } from './document/index.js';
-import { PDF_MODULES } from './pdf.types.js';
 import { parseStoredDocument } from './pdfTemplate.mapper.js';
 import { addVersion, nextVersionNo } from './pdfTemplate.service.js';
 import { SYSTEM_TEMPLATES, type SystemTemplate } from './systemTemplates/index.js';
@@ -21,13 +20,12 @@ function contentOf(t: SystemTemplate) {
 
 /**
  * Idempotent: inserts missing system templates, refreshes the content of existing ones when the code changed
- * (bumping their version; isActive / isDefault are left as admins set them) and gives each module a default
- * (its Classic template) when it has none. Non-system templates are never touched.
+ * (bumping their version; isActive is left as admins set it). Non-system templates are never touched. No template
+ * is a module default (CRM-451).
  */
 export async function ensurePdfTemplatesSeeded(): Promise<void> {
     let created = 0;
     let refreshed = 0;
-    let defaulted = 0;
 
     for (const template of SYSTEM_TEMPLATES) {
         const { document, data } = contentOf(template);
@@ -35,7 +33,7 @@ export async function ensurePdfTemplatesSeeded(): Promise<void> {
         if (!existing) {
             await prisma.$transaction(async (tx) => {
                 const row = await tx.pdfTemplate.create({
-                    data: { name: template.name, module: template.module, isSystem: true, isActive: true, isDefault: false, ...data, createdBy: SEED_USER, updatedBy: SEED_USER },
+                    data: { name: template.name, module: template.module, isSystem: true, isActive: true, ...data, createdBy: SEED_USER, updatedBy: SEED_USER },
                 });
                 await addVersion(tx, row.id, 1, data.documentJson, SEED_USER, null);
             });
@@ -65,23 +63,7 @@ export async function ensurePdfTemplatesSeeded(): Promise<void> {
         refreshed++;
     }
 
-    for (const module of PDF_MODULES) {
-        const hasDefault = await prisma.pdfTemplate.findFirst({ where: { module, isDefault: true, isActive: true, isDeleted: false }, select: { id: true } });
-        if (hasDefault) continue;
-        const candidateName = SYSTEM_TEMPLATES.find((t) => t.module === module && t.isDefaultCandidate)?.name;
-        const candidate =
-            (candidateName
-                ? await prisma.pdfTemplate.findFirst({ where: { module, name: candidateName, isSystem: true, isActive: true, isDeleted: false } })
-                : null) ?? (await prisma.pdfTemplate.findFirst({ where: { module, isSystem: true, isActive: true, isDeleted: false }, orderBy: { name: 'asc' } }));
-        if (!candidate) continue;
-        await prisma.$transaction([
-            prisma.pdfTemplate.updateMany({ where: { module, isDefault: true }, data: { isDefault: false } }),
-            prisma.pdfTemplate.update({ where: { id: candidate.id }, data: { isDefault: true, version: { increment: 1 } } }),
-        ]);
-        defaulted++;
-    }
-
-    if (created || refreshed || defaulted) logger.info({ created, refreshed, defaulted }, 'PDF system templates seeded');
+    if (created || refreshed) logger.info({ created, refreshed }, 'PDF system templates seeded');
 }
 
 /** Boot-time wrapper: a seeding failure (e.g. migration not applied yet) must not stop the API. */

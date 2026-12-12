@@ -12,7 +12,6 @@ export interface PdfTemplateListItemDto {
     module: PdfModule;
     description: string;
     isSystem: boolean;
-    isDefault: boolean;
     isActive: boolean;
     pageSize: PageSize;
     orientation: Orientation;
@@ -123,7 +122,6 @@ export function toPdfTemplateListItem(row: PdfTemplate): PdfTemplateListItemDto 
         module: toModule(row.module),
         description: text(row.description),
         isSystem: row.isSystem,
-        isDefault: row.isDefault,
         isActive: row.isActive,
         pageSize: oneOf(PAGE_SIZES, row.pageSize, 'A4'),
         orientation: oneOf(ORIENTATIONS, row.orientation, 'portrait'),
@@ -161,7 +159,6 @@ export function toAuditSnapshot(row: PdfTemplate): Record<string, unknown> {
         module: row.module,
         description: text(row.description),
         isActive: row.isActive,
-        isDefault: row.isDefault,
         pageSize: row.pageSize,
         orientation: row.orientation,
         document: documentSummary(row.documentJson),

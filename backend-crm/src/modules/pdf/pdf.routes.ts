@@ -29,13 +29,15 @@ const jsonBody = express.json({ limit: '2mb' });
  * /api/pdf-templates   (mounted before the global 1 MB JSON parser)
  *   GET    /?module=QUOTATION&includeInactive     list without documents (any user; includeInactive honoured for the Customization area)
  *   GET    /fields?module=QUOTATION               field registry (incl. active custom fields) + line-item columns
+ *   GET    /print-buttons                         { [module]: { label, tooltip } }: each module's Print / PDF button text
+ *                                                  (any user; edited as setting pdf.printButtons, CRM-451)
  *   ── Customization admin area only ──
  *   GET    /starters?module=QUOTATION             starter gallery designs, built fresh (CRM-432)
  *   GET    /context?module&recordId?              record (or sample) context the builder canvas renders with
  *   POST   /preview { module, document, recordId? }   PDF of an unsaved document (rate-limited 20/min/user)
  *   GET    /:id                                   full template
  *   POST   /                                      create
- *   PUT    /:id      { version, ... }             update; 409 VERSION_CONFLICT when version is stale; system: isActive/isDefault only;
+ *   PUT    /:id      { version, ... }             update; 409 VERSION_CONFLICT when version is stale; system: isActive only;
  *                                                  `document` is saved as the draft (CRM-366)
  *   POST   /:id/publish { version, document?, note? }  the sent document (or the saved draft) prints from now on, as a new
  *                                                  version; 400 NOTHING_TO_PUBLISH when it matches the published one
@@ -46,10 +48,9 @@ const jsonBody = express.json({ limit: '2mb' });
  *   POST   /:id/duplicate { name? }
  *   GET    /:id/export?which=published|draft      the template as a file with its images inline (CRM-429)
  *   POST   /import   <template file>              new inactive template from a file (≤ 30 MB; 201 { template, imagesAdded, … })
- *   POST   /:id/set-default
- *   PATCH  /:id/active { isActive }               the default can't be deactivated
+ *   PATCH  /:id/active { isActive }               a module with no active template shows no Print / PDF button
  *   PUT    /:id/companies { companyIds }          Quotation template: the issuing companies that print with it (CRM-358)
- *   DELETE /:id                                   soft delete (not system / default)
+ *   DELETE /:id                                   soft delete (not system)
  */
 export const pdfTemplateRouter = Router();
 pdfTemplateRouter.use(authenticate);
@@ -68,6 +69,7 @@ const previewLimiter = createRateLimiter({
 // The service parses the list query itself (booleanQuery only accepts the raw 'true' / 'false' strings).
 pdfTemplateRouter.get('/', pdfTemplateController.list);
 pdfTemplateRouter.get('/fields', validateRequest({ query: fieldsQuerySchema }), pdfTemplateController.fields);
+pdfTemplateRouter.get('/print-buttons', pdfTemplateController.printButtons);
 pdfTemplateRouter.get('/starters', admin, validateRequest({ query: startersQuerySchema }), pdfTemplateController.starters);
 pdfTemplateRouter.get('/context', admin, validateRequest({ query: contextQuerySchema }), pdfTemplateController.context);
 pdfTemplateRouter.post('/preview', admin, previewLimiter, pdfTemplateController.preview);
@@ -81,7 +83,6 @@ pdfTemplateRouter.get('/:id/versions/:versionNo', admin, validateRequest({ param
 pdfTemplateRouter.post('/:id/versions/:versionNo/restore', admin, validateRequest({ params: versionParamsSchema, body: restoreBodySchema }), pdfTemplateController.restoreVersion);
 pdfTemplateRouter.get('/:id/export', admin, validateRequest({ params: idParamSchema, query: exportQuerySchema }), pdfTemplateController.exportFile);
 pdfTemplateRouter.post('/:id/duplicate', admin, validateRequest({ params: idParamSchema, body: duplicateBodySchema }), pdfTemplateController.duplicate);
-pdfTemplateRouter.post('/:id/set-default', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.setDefault);
 pdfTemplateRouter.put('/:id/companies', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.setCompanies);
 pdfTemplateRouter.patch('/:id/active', admin, validateRequest({ params: idParamSchema, body: activeBodySchema }), pdfTemplateController.setActive);
 pdfTemplateRouter.delete('/:id', admin, validateRequest({ params: idParamSchema }), pdfTemplateController.remove);

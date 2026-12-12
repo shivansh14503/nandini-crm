@@ -177,8 +177,8 @@ export function PdfTemplateBuilder({
     // An unpublished draft is what the admin was working on; PDFs keep printing the published document meanwhile.
     const initialDoc: PdfDocument = template?.draft ?? template?.document ?? source?.document ?? starter?.document ?? blankDocument(blockFactoryInputOf(registry));
     const initialMeta: TemplateMeta = template
-        ? { name: template.name, description: template.description, isActive: template.isActive, isDefault: template.isDefault }
-        : { name: source ? `${source.name} (Custom)` : (starter?.name ?? ''), description: source?.description ?? starter?.description ?? '', isActive: true, isDefault: false };
+        ? { name: template.name, description: template.description, isActive: template.isActive }
+        : { name: source ? `${source.name} (Custom)` : (starter?.name ?? ''), description: source?.description ?? starter?.description ?? '', isActive: true };
 
     // The fragment keeps the shell in the same slot whether or not the warning shows, so it never remounts.
     return (
@@ -296,7 +296,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
 
     const applySaved = useCallback(
         (saved: PdfTemplate) => {
-            const savedMeta = { name: saved.name, description: saved.description, isActive: saved.isActive, isDefault: saved.isDefault };
+            const savedMeta = { name: saved.name, description: saved.description, isActive: saved.isActive };
             const savedDoc = saved.draft ?? saved.document;
             setStatus(statusOf(saved));
             setMeta(savedMeta);
@@ -319,7 +319,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                 notify('Give the template a name (Document settings → General).', 'error');
                 return;
             }
-            const body = { name: meta.name.trim(), description: meta.description.trim(), isActive: meta.isActive, isDefault: meta.isDefault };
+            const body = { name: meta.name.trim(), description: meta.description.trim(), isActive: meta.isActive };
             try {
                 if (isNew) {
                     const created = await create.mutateAsync({ ...body, document: doc, module });
@@ -343,7 +343,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                 if (metaDirty) {
                     // Name and status changes are saved first (they apply at once), keeping the edited document as it is.
                     const renamed = await update.mutateAsync({ id: template.id, input: { ...body, version } });
-                    const renamedMeta = { name: renamed.name, description: renamed.description, isActive: renamed.isActive, isDefault: renamed.isDefault };
+                    const renamedMeta = { name: renamed.name, description: renamed.description, isActive: renamed.isActive };
                     version = renamed.version;
                     setStatus(statusOf(renamed));
                     setBaseline((previous) => JSON.stringify({ ...(JSON.parse(previous) as object), meta: renamedMeta }));
@@ -448,7 +448,6 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                     </Typography>
                     <Box sx={{ display: 'flex', gap: 0.5, mt: 0.25, flexWrap: 'wrap' }}>
                         {template?.isSystem && <StatusChip tone="system">System · read-only</StatusChip>}
-                        {template?.isDefault && <StatusChip tone="default">Default</StatusChip>}
                         {template && <StatusChip tone={template.isActive ? 'active' : 'inactive'}>{template.isActive ? 'Active' : 'Inactive'}</StatusChip>}
                         {!isNew && <StatusChip tone="neutral">Published v{status.publishedVersionNo}</StatusChip>}
                         {status.hasDraft && <StatusChip tone="custom">Draft</StatusChip>}
@@ -620,7 +619,7 @@ function BuilderLayout({ module, template, initialMeta, contextLoading, record, 
                     minHeight: { md: 560 },
                 }}
             >
-                <LeftPanel meta={meta} onMetaChange={(patch) => setMeta((m) => ({ ...m, ...patch }))} isNew={isNew} isCurrentDefault={Boolean(template?.isDefault)} />
+                <LeftPanel meta={meta} onMetaChange={(patch) => setMeta((m) => ({ ...m, ...patch }))} isNew={isNew} />
                 <Canvas zoom={zoom} />
                 {pdfOpen && <PdfPane module={module} recordId={record?.id} sample={sample} recordLabel={record ? record.label : (samples.find((s) => s.key === sample)?.label ?? 'Sample data')} onClose={() => setPdfOpen(false)} />}
             </Box>

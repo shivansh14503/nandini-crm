@@ -76,7 +76,6 @@ export function PdfTemplatePreviewDrawer({ template, onClose }: { template: PdfT
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mt: 0.5 }}>
                                 <StatusChip tone="neutral">{PDF_MODULE_LABELS[template.module]}</StatusChip>
                                 <StatusChip tone={template.isSystem ? 'system' : 'custom'}>{template.isSystem ? 'System' : 'Custom'}</StatusChip>
-                                {template.isDefault && <StatusChip tone="default">Default</StatusChip>}
                                 <StatusChip tone={template.isActive ? 'active' : 'inactive'}>{template.isActive ? 'Active' : 'Inactive'}</StatusChip>
                                 <Typography component="span" sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
                                     {template.pageSize} · {template.orientation === 'portrait' ? 'Portrait' : 'Landscape'} · Sample data

@@ -36,7 +36,6 @@ export interface TemplateMeta {
     name: string;
     description: string;
     isActive: boolean;
-    isDefault: boolean;
 }
 
 function applyStylePatch(style: Style, patch: Partial<Style>): void {
@@ -56,7 +55,7 @@ const TEXT_STYLE_OPTIONS = TEXT_STYLE_KEYS.map((key) => ({ value: key, label: TE
 const STYLE_FONT_DEFAULT = 'default';
 const STYLE_FONT_OPTIONS: { value: PdfFontKey | typeof STYLE_FONT_DEFAULT; label: string }[] = [{ value: STYLE_FONT_DEFAULT, label: 'Default' }, ...FONT_OPTIONS];
 
-function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean; isCurrentDefault: boolean }) {
+function DocumentSettings({ meta, onMetaChange, isNew }: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean }) {
     const { doc, edit } = useBuilder();
     const { module, readOnly, notify } = useBuilderEnv();
     const disabled = readOnly;
@@ -115,21 +114,11 @@ function DocumentSettings({ meta, onMetaChange, isNew, isCurrentDefault }: { met
                 </Field>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-slate-700)' }}>Active</Typography>
-                    <LabeledSwitch label="Active" checked={meta.isActive} disabled={disabled || isCurrentDefault} disabledReason={isCurrentDefault ? 'The default template must stay active.' : undefined} onChange={(v) => onMetaChange({ isActive: v, ...(v ? {} : { isDefault: false }) })} />
+                    <LabeledSwitch label="Active" checked={meta.isActive} disabled={disabled} onChange={(v) => onMetaChange({ isActive: v })} />
                 </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Box>
-                        <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-slate-700)' }}>Default</Typography>
-                        <Typography sx={{ fontSize: '0.68rem', color: 'var(--mui-palette-text-muted)' }}>Used when users click Print / PDF</Typography>
-                    </Box>
-                    <LabeledSwitch
-                        label="Default"
-                        checked={meta.isDefault}
-                        disabled={disabled || isCurrentDefault || !meta.isActive}
-                        disabledReason={isCurrentDefault ? 'Make another template the default instead.' : !meta.isActive ? 'Activate the template first.' : undefined}
-                        onChange={(v) => onMetaChange({ isDefault: v })}
-                    />
-                </Box>
+                <Typography sx={{ fontSize: '0.68rem', color: 'var(--mui-palette-text-muted)' }}>
+                    Active templates are offered in the module&apos;s Print / PDF menu. A module with no active template shows no Print / PDF button.
+                </Typography>
                 {isNew && <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-muted)' }}>Nothing is stored until you click Create template.</Typography>}
             </PanelSection>
             <PanelSection title="Page">
@@ -608,7 +597,7 @@ function LockNotice({ lock, onUnlock }: { lock: 'own' | 'inherited'; onUnlock: (
     );
 }
 
-export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean; isCurrentDefault: boolean }) {
+export function StylingTab({ meta, onMetaChange, isNew }: { meta: TemplateMeta; onMetaChange: (patch: Partial<TemplateMeta>) => void; isNew: boolean }) {
     const { doc, selection, also, select } = useBuilder();
     const { readOnly } = useBuilderEnv();
     const actions = useSelectionActions();
@@ -714,7 +703,7 @@ export function StylingTab({ meta, onMetaChange, isNew, isCurrentDefault }: { me
             {/* A locked selection's settings are shown but can't be used (the builder would refuse the change anyway). */}
             <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
                 <Box inert={Boolean(lock)} sx={lock ? { opacity: 0.55 } : undefined}>
-                    {!selection && <DocumentSettings meta={meta} onMetaChange={onMetaChange} isNew={isNew} isCurrentDefault={isCurrentDefault} />}
+                    {!selection && <DocumentSettings meta={meta} onMetaChange={onMetaChange} isNew={isNew} />}
                     {several && <ManySettings />}
                     {!several && selection?.kind === 'section' && <SectionSettings key={selection.id} id={selection.id} />}
                     {!several && selection?.kind === 'column' && <ColumnSettings key={selection.id} id={selection.id} />}

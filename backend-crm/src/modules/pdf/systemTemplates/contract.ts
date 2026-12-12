@@ -9,7 +9,6 @@ export const contractTemplate: SystemTemplate = {
     module: 'CONTRACT',
     name: 'Contract',
     description: 'Company and contract details, customer and contract manager, term, value and billing, the description, bank details and signatures of both parties.',
-    isDefaultCandidate: true,
     build: () => ({
         version: DOCUMENT_VERSION,
         page: { size: 'A4', orientation: 'portrait', margins: { top: 12, right: 12, bottom: 18, left: 12, header: 0, footer: 5 }, headerOn: 'everyPage' },

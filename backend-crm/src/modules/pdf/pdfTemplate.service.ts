@@ -59,8 +59,8 @@ import {
 /**
  * Admin-managed PDF templates (block documents, see document/schema.ts). Every mutation is audited (entityType
  * PdfTemplate) and bumps `version`, the optimistic-concurrency token clients must send back on update
- * (409 VERSION_CONFLICT when stale). System templates are seeded from code: only isActive / isDefault may
- * change; admins duplicate them to edit.
+ * (409 VERSION_CONFLICT when stale). System templates are seeded from code: only isActive may change;
+ * admins duplicate them to edit. No template is a module default (CRM-451): users pick one in the Print / PDF menu.
  *
  * Draft and Publish (CRM-366): saving the builder writes `draftJson`; PDFs keep printing `documentJson` until Publish
  * copies the draft there as a new PdfTemplateVersion. Creating or duplicating a template publishes its version 1.
@@ -131,17 +131,10 @@ const versionConflict = () =>
         code: 'VERSION_CONFLICT',
     });
 
-/** Clears isDefault on every other template of the module (bumping their versions). */
-async function clearOtherDefaults(tx: TransactionClient, module: string, exceptId: string, user: AuthUser): Promise<void> {
-    await tx.pdfTemplate.updateMany({
-        where: { module, isDefault: true, isDeleted: false, NOT: { id: exceptId } },
-        data: { isDefault: false, version: { increment: 1 }, updatedBy: user.username },
-    });
-}
 
 type TemplateImage = TemplateFile['images'][number];
 
-type TemplateAuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'STATUS_CHANGE' | 'SET_DEFAULT' | 'DUPLICATE' | 'PUBLISH' | 'DISCARD_DRAFT' | 'EXPORT' | 'IMPORT';
+type TemplateAuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'STATUS_CHANGE' | 'DUPLICATE' | 'PUBLISH' | 'DISCARD_DRAFT' | 'EXPORT' | 'IMPORT';
 
 async function audit(tx: TransactionClient, row: PdfTemplate, action: TemplateAuditAction, user: AuthUser, changes: unknown) {
     await auditService.record(tx, { entityType: 'PdfTemplate', entityId: row.id, action, changedBy: user.username, changes });
@@ -219,7 +212,6 @@ function createData(input: TemplateCreateInput, documentJson: string, user: Auth
         module: input.module,
         description: input.description || null,
         isSystem,
-        isDefault: input.isDefault,
         isActive: input.isActive,
         pageSize: input.document.page.size,
         orientation: input.document.page.orientation,
@@ -236,7 +228,8 @@ export const pdfTemplateService = {
         const showInactive = Boolean(includeInactive) && isPdfAdmin(user);
         const rows = await prisma.pdfTemplate.findMany({
             where: { isDeleted: false, ...(module ? { module } : {}), ...(showInactive ? {} : { isActive: true }) },
-            orderBy: [{ isDefault: 'desc' }, { isSystem: 'desc' }, { name: 'asc' }],
+            // By name, the order of the Print / PDF menu (no template is a module default, CRM-451).
+            orderBy: [{ name: 'asc' }],
         });
         return rows.map(toPdfTemplateListItem);
     },
@@ -248,13 +241,11 @@ export const pdfTemplateService = {
 
     async create(body: unknown, user: AuthUser): Promise<PdfTemplateDto> {
         const input = templateCreateSchema.parse(body);
-        if (input.isDefault && !input.isActive) throw HttpError.badRequest('The default template must be active.', [{ message: 'Activate the template to make it the default.', path: ['isDefault'] }]);
         const documentJson = assertDocumentValid(input.document, await getFieldRegistry(input.module));
         const row = await runInTransaction(async (tx) => {
             await assertUniqueName(tx, input.module, input.name);
             const created = await tx.pdfTemplate.create({ data: createData(input, documentJson, user) });
             await addVersion(tx, created.id, 1, documentJson, user.username, null);
-            if (created.isDefault) await clearOtherDefaults(tx, created.module, created.id, user);
             await audit(tx, created, 'CREATE', user, toAuditSnapshot(created));
             return created;
         });
@@ -268,11 +259,6 @@ export const pdfTemplateService = {
 
         if (current.isSystem && CONTENT_KEYS.some((key) => input[key] !== undefined)) throw readOnlySystem();
         const isActive = input.isActive ?? current.isActive;
-        const isDefault = input.isDefault ?? current.isDefault;
-        if (current.isDefault && input.isDefault === false) {
-            throw HttpError.badRequest('A module always needs a default template. Set another template as the default instead.');
-        }
-        if (isDefault && !isActive) throw HttpError.badRequest('The default template cannot be deactivated.');
 
         const documentJson = input.document ? assertDocumentValid(input.document, await getFieldRegistry(toModule(current.module))) : null;
         // The document is saved as the draft; one that matches the published version simply has no draft.
@@ -283,7 +269,6 @@ export const pdfTemplateService = {
             ...(input.description !== undefined ? { description: input.description || null } : {}),
             ...(draftJson !== undefined ? { draftJson, draftSavedBy: draftJson ? user.username : null, draftSavedAt: draftJson ? new Date() : null } : {}),
             isActive,
-            isDefault,
             version: { increment: 1 },
             updatedBy: user.username,
         };
@@ -292,7 +277,6 @@ export const pdfTemplateService = {
             if (input.name !== undefined && input.name !== current.name) await assertUniqueName(tx, current.module, input.name, id);
             const { count } = await tx.pdfTemplate.updateMany({ where: { id, version: input.version, isDeleted: false }, data });
             if (count === 0) throw versionConflict();
-            if (isDefault && !current.isDefault) await clearOtherDefaults(tx, current.module, id, user);
             const updated = await tx.pdfTemplate.findUniqueOrThrow({ where: { id } });
             const changes = diffRecords(toAuditSnapshot(current), toAuditSnapshot(updated));
             delete changes.version;
@@ -315,7 +299,6 @@ export const pdfTemplateService = {
                     module: source.module,
                     description: source.description,
                     isSystem: false,
-                    isDefault: false,
                     isActive: true,
                     pageSize: source.pageSize,
                     orientation: source.orientation,
@@ -404,7 +387,7 @@ export const pdfTemplateService = {
         const row = await runInTransaction(async (tx) => {
             const base = file.template.name;
             const name = await firstFreeName(tx, module, (n) => (n === 1 ? base : `${base} (Imported${n > 2 ? ` ${n - 1}` : ''})`));
-            const input = { name, module, description: file.template.description, isActive: false, isDefault: false, document };
+            const input = { name, module, description: file.template.description, isActive: false, document };
             const created = await tx.pdfTemplate.create({ data: createData(input, documentJson, user) });
             await addVersion(tx, created.id, 1, documentJson, user.username, 'Imported from a template file');
             await audit(tx, created, 'IMPORT', user, { ...toAuditSnapshot(created), imagesAdded, imagesReused, ...(imagesMissing.length ? { imagesMissing } : {}) });
@@ -498,26 +481,11 @@ export const pdfTemplateService = {
         return toPdfTemplateDto(updated, documentOf(updated));
     },
 
-    async setDefault(id: string, user: AuthUser): Promise<PdfTemplateListItemDto> {
-        const row = await runInTransaction(async (tx) => {
-            const current = await findTemplate(tx, id);
-            if (!current.isActive) throw HttpError.badRequest('Activate the template before making it the default.');
-            if (current.isDefault) return current;
-            const previous = await tx.pdfTemplate.findFirst({ where: { module: current.module, isDefault: true, isDeleted: false }, select: { id: true, name: true } });
-            await clearOtherDefaults(tx, current.module, id, user);
-            const updated = await tx.pdfTemplate.update({ where: { id }, data: { isDefault: true, version: { increment: 1 }, updatedBy: user.username } });
-            await audit(tx, updated, 'SET_DEFAULT', user, { isDefault: { from: false, to: true }, previousDefault: previous?.name ?? null });
-            return updated;
-        });
-        return toPdfTemplateListItem(row);
-    },
-
     async setActive(id: string, body: unknown, user: AuthUser): Promise<PdfTemplateListItemDto> {
         const { isActive } = activeBodySchema.parse(body);
         const row = await runInTransaction(async (tx) => {
             const current = await findTemplate(tx, id);
             if (current.isActive === isActive) return current;
-            if (!isActive && current.isDefault) throw HttpError.badRequest('The default template cannot be deactivated. Set another template as the default first.');
             const updated = await tx.pdfTemplate.update({ where: { id }, data: { isActive, version: { increment: 1 }, updatedBy: user.username } });
             await audit(tx, updated, 'STATUS_CHANGE', user, { isActive: { from: current.isActive, to: isActive } });
             return updated;
@@ -529,7 +497,6 @@ export const pdfTemplateService = {
         await runInTransaction(async (tx) => {
             const current = await findTemplate(tx, id);
             if (current.isSystem) throw HttpError.forbidden('System templates cannot be deleted. Deactivate it instead.');
-            if (current.isDefault) throw HttpError.badRequest('The default template cannot be deleted. Set another template as the default first.');
             const deleted = await tx.pdfTemplate.update({
                 where: { id },
                 data: { isDeleted: true, deletedAt: new Date(), isActive: false, version: { increment: 1 }, updatedBy: user.username },
@@ -539,10 +506,15 @@ export const pdfTemplateService = {
         return { id };
     },
 
+    /** Whether the module has an active template: without one it shows no Print / PDF button and attaches no PDF (CRM-451). */
+    async hasActiveTemplate(module: PdfModule): Promise<boolean> {
+        return (await prisma.pdfTemplate.count({ where: { module, isDeleted: false, isActive: true } })) > 0;
+    },
+
     /**
-     * The template to render: the explicit (active) one, else one of the record's preferred ones (the issuing
-     * company's quotation templates: the module default when it is one of them, else the first active by name), else
-     * the module default, else the first active system template, else any active template. 404 when the module has none.
+     * The template to render: the explicit (active) one, else the first by name of the record's preferred ones (the
+     * issuing company's quotation templates), else the module's first active template by name: the one the Print / PDF
+     * menu starts on (no template is a module default, CRM-451). 404 when the module has no active template.
      */
     async resolveTemplate(module: PdfModule, templateId?: string, preferredTemplateIds: readonly string[] = []): Promise<PdfTemplate> {
         const base = { module, isDeleted: false, isActive: true } as const;
@@ -552,13 +524,10 @@ export const pdfTemplateService = {
             return row;
         }
         const preferred = preferredTemplateIds.length
-            ? await prisma.pdfTemplate.findFirst({ where: { ...base, id: { in: [...preferredTemplateIds] } }, orderBy: [{ isDefault: 'desc' }, { name: 'asc' }] })
+            ? await prisma.pdfTemplate.findFirst({ where: { ...base, id: { in: [...preferredTemplateIds] } }, orderBy: { name: 'asc' } })
             : null;
         if (preferred) return preferred;
-        const row =
-            (await prisma.pdfTemplate.findFirst({ where: { ...base, isDefault: true } })) ??
-            (await prisma.pdfTemplate.findFirst({ where: { ...base, isSystem: true }, orderBy: { name: 'asc' } })) ??
-            (await prisma.pdfTemplate.findFirst({ where: base, orderBy: { name: 'asc' } }));
+        const row = await prisma.pdfTemplate.findFirst({ where: base, orderBy: { name: 'asc' } });
         if (!row) throw HttpError.notFound('No active PDF template is available. Ask an administrator to activate one.');
         return row;
     },

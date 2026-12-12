@@ -9,6 +9,7 @@ import { contentDisposition, pdfRenderService } from './pdfRender.service.js';
 import { pdfSavedItemService } from './pdfSavedItem.service.js';
 import type { PdfTemplateStarterDto } from './pdfTemplate.mapper.js';
 import { pdfTemplateService } from './pdfTemplate.service.js';
+import { loadPrintButtons } from './printButtons.setting.js';
 import { fieldsQuerySchema, recordPdfQuerySchema, startersQuerySchema } from './pdfTemplate.validator.js';
 import { startersFor } from './systemTemplates/index.js';
 
@@ -28,6 +29,9 @@ export const pdfTemplateController = {
     async fields(req: Request, res: Response): Promise<void> {
         const { module } = fieldsQuerySchema.parse(req.query);
         sendSuccess(res, await getFieldRegistry(module));
+    },
+    async printButtons(_req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await loadPrintButtons());
     },
     /** The starter gallery's designs for a module (CRM-432), built fresh (new ids) on every call. */
     starters(req: Request, res: Response): void {
@@ -70,9 +74,6 @@ export const pdfTemplateController = {
     async importFile(req: Request, res: Response): Promise<void> {
         const result = await pdfTemplateService.importFile(req.body, requireUser(req));
         sendCreated(res, result, `Imported "${result.template.name}"`);
-    },
-    async setDefault(req: Request, res: Response): Promise<void> {
-        sendSuccess(res, await pdfTemplateService.setDefault(param(req, 'id'), requireUser(req)), 'Default template updated');
     },
     async setCompanies(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await companyService.setQuotationPdfTemplateCompanies(param(req, 'id'), req.body, requireUser(req)), 'Companies updated');
