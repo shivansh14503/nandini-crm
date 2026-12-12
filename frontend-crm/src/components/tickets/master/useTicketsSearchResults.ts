@@ -11,6 +11,21 @@ const DAY_MS = 86400000;
 const isHighPriority = (t: Ticket) => t.ticketPriority === 'High' || t.ticketPriority === 'Urgent';
 const assigneeName = (username: string) => findCrmUser(username)?.name || username;
 
+/** A clock of the ticket's SLA timer missed its target (as the server's `sla_breached` tab). */
+function slaBreached(t: Ticket, now: number): boolean {
+    if (t.sla?.state === 'breached') return true;
+    if (!t.sla || t.sla.paused) return false;
+    return [t.sla.response, t.sla.resolve].some((c) => c && !c.doneAt && c.dueAt && new Date(c.dueAt).getTime() < now);
+}
+
+/** The SLA column's order: the due time of the clock still running; nothing running last. */
+function slaDue(t: Ticket): number {
+    const sla = t.sla;
+    if (!sla || sla.paused) return Number.MAX_SAFE_INTEGER;
+    const running = [sla.response, sla.resolve].find((c) => c && !c.doneAt && c.dueAt);
+    return running?.dueAt ? new Date(running.dueAt).getTime() : Number.MAX_SAFE_INTEGER;
+}
+
 /**
  * Whether a ticket is in a quick view tab (the search results only; the list asks the server, ticket.listQuery.ts).
  */
@@ -26,6 +41,8 @@ export function ticketInTab(t: Ticket, tab: TicketFilterTab, currentUsername: st
             return isHighPriority(t);
         case 'recently_added':
             return now - new Date(t.createdAt).getTime() <= RECENTLY_ADDED_DAYS * DAY_MS;
+        case 'sla_breached':
+            return isTicketOpen(t) && slaBreached(t, now);
         default:
             return true;
     }
@@ -40,6 +57,8 @@ const sortValue = (t: Ticket, field: string): string | number => {
             return TICKET_STATUSES.indexOf(t.ticketStatus);
         case 'dueDate':
             return t.dueDate ? new Date(t.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
+        case 'sla':
+            return slaDue(t);
         case 'ticketNumber':
             return parseInt(t.ticketNumber.replace(/\D/g, ''), 10) || 0;
         case 'assignedTo':

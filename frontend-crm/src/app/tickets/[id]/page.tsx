@@ -10,6 +10,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
 import { PendingPage } from '@/components/layout/PendingPage';
 import TicketForm from '@/components/tickets/TicketForm';
+import { TicketSlaCard } from '@/components/sla/slaUi';
 import { RecordWorkspace } from '@/components/common/RecordWorkspace';
 import { useTicket } from '@/hooks/queries';
 
@@ -32,6 +33,12 @@ function TicketDetailContent() {
                 <Navbar />
                 <RecordApprovalBanner module="tickets" entityId={id} page />
                 <Container maxWidth="xl" sx={{ pt: 2.5, pb: 1 }}>
+                    {/* The SLA timer (AUT-04), when a policy covers the ticket. */}
+                    {record?.sla && (
+                        <Box sx={{ mb: 2 }}>
+                            <TicketSlaCard sla={record.sla} />
+                        </Box>
+                    )}
                     <TicketForm mode="view" ticketId={id} />
                 </Container>
             </RecordWorkspace>

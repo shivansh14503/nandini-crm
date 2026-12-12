@@ -1,4 +1,5 @@
 // ─── Support Ticket Types ─────────────────────────────────────────────────────
+import type { TicketSla } from './sla.types';
 
 export type TicketPriority = 'Low' | 'Normal' | 'High' | 'Urgent';
 
@@ -85,6 +86,8 @@ export interface Ticket extends TicketFormData {
     updatedAt: string;
     createdBy: string;
     updatedBy?: string;
+    /** The SLA timer (AUT-04), set by the server; null when no SLA policy covers the ticket. */
+    sla?: TicketSla | null;
 }
 
 export const TICKET_PRIORITIES: TicketPriority[] = ['Low', 'Normal', 'High', 'Urgent'];

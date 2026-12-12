@@ -11,6 +11,7 @@ import { isTicketOverdue, type Ticket } from '@/types/ticket.types';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { TicketPriorityPill, TicketStatusPill, formatTicketDue } from '../TicketBadges';
 import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
+import { SlaCell } from '@/components/sla/slaUi';
 
 const assigneeName = (username: string) => findCrmUser(username)?.name || username;
 
@@ -131,6 +132,14 @@ export function useTicketColumns(openRecord: (record: Ticket) => void, now: numb
                         </Box>
                     );
                 },
+            },
+            {
+                // The SLA timer (AUT-04): time left on the clock still running; sorted by its due time.
+                id: 'sla',
+                label: 'SLA',
+                sortable: true,
+                minWidth: 150,
+                render: (t) => <SlaCell sla={t.sla} now={now} />,
             },
             {
                 id: 'team',

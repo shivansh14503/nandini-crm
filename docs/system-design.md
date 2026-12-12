@@ -5761,5 +5761,10 @@ Admin › Service setup › SLA Policies (`/admin/sla-policies`; api-plan §2.30
   as notification kind `sla_alert` to the assignee, the team's lead and the assignee's manager. A clock met late is
   breached at that save (no notice). The first breach of a ticket runs its policy's actions once: reassign to a
   person and / or set a priority (actor `sla`, audited as a ticket UPDATE). The ticket's status is never changed.
-- **Shown** as `sla` on ticket reads (`toTicketSlaDto`): the Tickets list's SLA column (sort `sla`, tab SLA
-  breached) and a timer on the ticket drawer. The hand-typed Due Date field is unchanged and separate.
+- **Shown** as `sla` on ticket reads (`toTicketSlaDto`; frontend `components/sla/slaUi.tsx`): the Tickets list's SLA
+  column (time left on the clock still running, coloured by state; sort `sla`; CSV export column SLA) and tab **SLA
+  Breached** (pill `sla_breached`), and an SLA card (policy, both clocks, ticking each minute) on the ticket drawer and
+  record page. The hand-typed Due Date field is unchanged and separate.
+- **Admin page.** Policies tab (drag to order, on / off switch, editor dialog with the condition builder, times as
+  hours + minutes, pausing statuses, breach actions) and **Report** tab (`GET /report`: per policy and per helpdesk
+  team, each clock met / breached / open and the share met, for the last 7, 30, 90 or 365 days).

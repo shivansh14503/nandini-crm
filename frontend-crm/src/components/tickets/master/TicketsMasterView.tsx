@@ -10,6 +10,8 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined';
 import PriorityHighIcon from '@mui/icons-material/PriorityHigh';
 import NewReleasesOutlinedIcon from '@mui/icons-material/NewReleasesOutlined';
+import TimerOffOutlinedIcon from '@mui/icons-material/TimerOffOutlined';
+import { SLA_STATE_LABELS, clockText, currentClock } from '@/components/sla/slaUi';
 import { CommonMasterView } from '../../common/CommonMasterView';
 import { useTableFilter } from '../../common/TableFilter';
 import { MasterHeaderActions, type MasterExportConfig } from '../../common/MasterHeaderActions';
@@ -50,6 +52,12 @@ const exportTicketDue = (value: string | undefined): string =>
  * ticket numbers are shown), then the ticket's other scalar fields. Long text fields (problem, resolution, RCA…) are
  * left out.
  */
+/** "Resolution: Overdue by 2h (Breached)", as the SLA column reads; empty without a policy. */
+function exportSla(t: Ticket, now: number): string {
+    const current = t.sla ? currentClock(t.sla) : null;
+    return t.sla && current ? `${current.label}: ${clockText(current.clock, now)} (${SLA_STATE_LABELS[t.sla.state]})` : '';
+}
+
 const ticketCsvColumns = (showTicketNumber: boolean, now: number): CsvColumn<Ticket>[] => [
     ...(showTicketNumber ? [{ header: 'Ticket No.', value: (t: Ticket) => t.ticketNumber }] : []),
     { header: 'Subject', value: (t) => t.ticketSubject || t.problemReported },
@@ -61,6 +69,7 @@ const ticketCsvColumns = (showTicketNumber: boolean, now: number): CsvColumn<Tic
     { header: 'Nature of Call', value: (t) => t.natureOfCall },
     { header: 'Due Date', value: (t) => exportTicketDue(t.dueDate) },
     { header: 'Overdue', value: (t) => exportYesNo(isTicketOverdue(t, now)) },
+    { header: 'SLA', value: (t) => exportSla(t, now) },
     { header: 'Helpdesk Team', value: (t) => t.team ?? '' },
     { header: 'Assigned To', value: (t) => exportUser(t.assignedTo) },
     { header: 'Contact Email', value: (t) => t.contactEmail },
@@ -276,6 +285,7 @@ export function TicketsMasterView() {
             { id: 'open', label: 'Open Tickets', icon: <PendingActionsOutlinedIcon sx={{ fontSize: 16 }} />, count: count('open') },
             { id: 'high_priority', label: 'High Priority', icon: <PriorityHighIcon sx={{ fontSize: 16 }} />, count: count('high_priority') },
             { id: 'recently_added', label: 'Recently Added', icon: <NewReleasesOutlinedIcon sx={{ fontSize: 16 }} />, count: count('recently_added') },
+            { id: 'sla_breached', label: 'SLA Breached', icon: <TimerOffOutlinedIcon sx={{ fontSize: 16 }} />, count: count('sla_breached') },
         ];
     }, [embeddedInSearch, scopeFiltered, currentUsername, now, pillSummary, myTeams]);
 

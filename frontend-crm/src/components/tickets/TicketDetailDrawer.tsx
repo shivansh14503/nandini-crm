@@ -10,6 +10,7 @@ import { withListOrigin } from '@/utils/listOrigin';
 import type { Ticket } from '@/types/ticket.types';
 import { useTicket } from '@/hooks/queries';
 import { AssignmentWhy } from '@/components/common/AssignmentWhy';
+import { TicketSlaCard } from '@/components/sla/slaUi';
 import { EntityDetailDrawer, copyToClipboard } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { TICKET_FORM_TABS } from './TicketForm';
@@ -37,7 +38,7 @@ export function TicketDetailDrawer({ ticket, open, onClose, onEdit, hideBackdrop
 
     const handleEdit = () => (onEdit ? onEdit(t.id) : router.push(ROUTES.TICKET_EDIT(t.id)));
 
-    // "Why was this assigned?" (AUT-02 + F-05) under the first tab, when the rules assigned this ticket.
+    // The SLA timer (AUT-04), then "Why was this assigned?" (AUT-02 + F-05), under the first tab.
     const firstTab = view.formTabs[0]?.id;
     const tabContents = firstTab
         ? {
@@ -45,6 +46,7 @@ export function TicketDetailDrawer({ ticket, open, onClose, onEdit, hideBackdrop
               [firstTab]: (
                   <>
                       {view.tabContents[firstTab]}
+                      <TicketSlaCard sla={t.sla} />
                       <AssignmentWhy module="tickets" id={t.id} assignedTo={t.assignedTo} />
                   </>
               ),
