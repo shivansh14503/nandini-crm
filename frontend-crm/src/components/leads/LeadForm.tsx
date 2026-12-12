@@ -26,6 +26,7 @@ import { personName } from '@/components/common/AssignmentExplanation';
 import { LEAD_IN_PROCESS_STATUS, LEAD_NEW_STATUS, type LeadFormData } from '@/types/lead.types';
 import { ApiClientError, leadService } from '@/services';
 import { useLead } from '@/hooks/queries/useLeads';
+import { LeadConvertButton } from './LeadConvertAction';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { normalizeAddressFields } from '@/utils/address';
 import { activityOnlyTypeIssues } from '@/utils/followupTypes';
@@ -334,7 +335,10 @@ export default function LeadForm({
                         editHref: leadId ? ROUTES.LEAD_EDIT(leadId) : undefined,
                         editLabel: 'Edit Lead',
                         backHref: ROUTES.LEADS,
-                        audit,                    }}
+                        audit,
+                        // Convert Lead / Lead Converted, as on the drawer (CRM-438).
+                        actions: <LeadConvertButton lead={leadQuery.data} notify={showToast} />,
+                    }}
                     mode={mode}
                     disableContentPadding
                     toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
