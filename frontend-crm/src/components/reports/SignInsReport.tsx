@@ -3,13 +3,15 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Box, CircularProgress, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Menu, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
 import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import { SectionCard } from '@/components/forms';
-import { Badge, errorMessage, inputSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { Badge, errorMessage, inputSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { AUDIT_LOG_KEY } from '@/components/settings/audit-log/auditLogUi';
 import { ROUTES } from '@/config/constants';
 import { auditAdminService } from '@/services/auditAdmin.service';
+import { downloadCsv, saveBlob, type CsvColumn } from '@/utils/csvExport';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
 import { useBusinessToday } from '@/utils/userAvailability';
 import { addDays } from '@/utils/zonedTime';
@@ -22,6 +24,44 @@ import { fieldLabelSx, hintSx } from './reportUi';
  */
 
 const PERIODS = [7, 30, 90] as const;
+
+interface SignInRow {
+    user: string;
+    role: string;
+    signIns: number;
+    failedSignIns: number;
+    lastLogin: string;
+}
+
+const EXPORT_COLUMNS: CsvColumn<SignInRow>[] = [
+    { header: 'User', value: (r) => r.user },
+    { header: 'Role', value: (r) => r.role },
+    { header: 'Sign-ins', value: (r) => r.signIns },
+    { header: 'Failed sign-ins', value: (r) => r.failedSignIns },
+    { header: 'Last sign-in', value: (r) => r.lastLogin },
+];
+
+/**
+ * Saves the shown rows and their Total row as CSV or Excel (CRM-441). Built in the browser: the rows come from the
+ * audit log, not the report engine, and are a few hundred at most.
+ */
+async function exportSignIns(format: 'csv' | 'xlsx', rows: SignInRow[], days: number): Promise<void> {
+    const fileName = `sign-ins-by-user-last-${days}-days`;
+    if (format === 'csv') {
+        downloadCsv(fileName, rows, EXPORT_COLUMNS);
+        return;
+    }
+    // Loaded lazily so the spreadsheet library is only fetched when someone exports.
+    const { default: ExcelJS } = await import('exceljs');
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Sign-ins by user');
+    sheet.columns = EXPORT_COLUMNS.map((c) => ({ header: c.header, width: c.header === 'User' ? 32 : 18 }));
+    rows.forEach((r) => sheet.addRow(EXPORT_COLUMNS.map((c) => c.value(r))));
+    sheet.getRow(1).font = { bold: true };
+    sheet.lastRow!.font = { bold: true };
+    const buffer = await workbook.xlsx.writeBuffer();
+    saveBlob(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${fileName}.xlsx`);
+}
 
 const headCellSx = {
     fontSize: '0.72rem',
@@ -48,6 +88,19 @@ export function SignInsReport() {
     );
     const points: ChartPoint[] = users.map((u) => ({ key: u.username, label: u.name || u.username, value: u.signIns, display: fmtCount(u.signIns) }));
     const totals = users.reduce((t, u) => ({ ok: t.ok + u.signIns, failed: t.failed + u.failedSignIns }), { ok: 0, failed: 0 });
+    const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
+    const [exportError, setExportError] = useState<string | null>(null);
+    const exportAs = async (format: 'csv' | 'xlsx') => {
+        setExportAnchor(null);
+        setExportError(null);
+        const rows: SignInRow[] = users.map((u) => ({ user: u.name || u.username, role: u.role ?? '', signIns: u.signIns, failedSignIns: u.failedSignIns, lastLogin: u.lastLogin ?? '' }));
+        rows.push({ user: 'Total', role: '', signIns: totals.ok, failedSignIns: totals.failed, lastLogin: '' });
+        try {
+            await exportSignIns(format, rows, days);
+        } catch (err) {
+            setExportError(errorMessage(err, 'Could not export the sign-ins. Try again.'));
+        }
+    };
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -67,6 +120,20 @@ export function SignInsReport() {
                         .
                     </Typography>
                 </Box>
+                <Button
+                    variant="outlined"
+                    startIcon={<FileDownloadOutlinedIcon />}
+                    disabled={users.length === 0}
+                    onClick={(e) => setExportAnchor(e.currentTarget)}
+                    aria-haspopup="menu"
+                    sx={{ ...secondaryButtonSx, minHeight: 40, alignSelf: { xs: 'flex-start', sm: 'flex-end' } }}
+                >
+                    Export
+                </Button>
+                <Menu anchorEl={exportAnchor} open={Boolean(exportAnchor)} onClose={() => setExportAnchor(null)}>
+                    <MenuItem onClick={() => void exportAs('xlsx')}>Excel (.xlsx)</MenuItem>
+                    <MenuItem onClick={() => void exportAs('csv')}>CSV (.csv)</MenuItem>
+                </Menu>
                 <Box sx={{ width: { xs: '100%', sm: 180 } }}>
                     <Typography sx={fieldLabelSx}>Period</Typography>
                     <TextField
@@ -94,6 +161,11 @@ export function SignInsReport() {
                 action={query.isFetching ? <CircularProgress size={16} aria-label="Loading" /> : <Typography sx={hintSx}>{fmtCount(totals.ok)} sign-ins</Typography>}
             >
                 {query.isError && <Alert severity="error">{errorMessage(query.error, 'Could not load the sign-ins. Try again.')}</Alert>}
+                {exportError && (
+                    <Alert severity="error" onClose={() => setExportError(null)}>
+                        {exportError}
+                    </Alert>
+                )}
                 {query.isLoading && (
                     <Box sx={{ py: 4, display: 'flex', justifyContent: 'center' }}>
                         <CircularProgress size={24} />

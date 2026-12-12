@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Alert, Box, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import { errorMessage, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { ReportExportMenu, widgetDefinition } from '@/components/reports/ReportExportMenu';
 import { SummaryChart, SummaryTableView, TableResultView } from '@/components/reports/ReportResults';
 import { chartDrawn, chartShape } from '@/components/reports/reportChart';
 import { formatMeasure, hintSx } from '@/components/reports/reportUi';
@@ -92,6 +93,7 @@ export function DashboardWidget({ widget }: { widget: WidgetDto }) {
                     </Typography>
                     {widget.report && <Typography sx={{ ...hintSx, fontSize: '0.72rem' }}>{moduleNavLabel(widget.report.module)}</Typography>}
                 </Box>
+                {widget.report && <ReportExportMenu variant="icon" module={widget.report.module} name={widget.report.name} definition={widgetDefinition(widget.source)} />}
                 {available && (
                     <Tooltip title="Open the report">
                         <IconButton

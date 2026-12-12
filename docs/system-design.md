@@ -5292,6 +5292,12 @@ and the role's export limit apply exactly as on the list screen.
   bold. Numbers and amounts in the company formats (summary
   money totals in rupees). A4, landscape past six columns, "Page x of y" footer. A table report's PDF holds its first
   2,000 records (`MAX_PDF_ROWS`, within the role's export limit); the HTML is built from escaped text only.
+- **Export everywhere a report shows** (CRM-441): one `ReportExportMenu` (`components/reports`; Excel / CSV / PDF
+  through `POST /api/reports/export`) on the report page, on every saved and standard report card of the Reports list
+  (an icon in the card's corner, beside the link so it doesn't open the report) and in every dashboard widget's header
+  (the widget loads its report's definition when the menu is used). Shown only with Export on the report's module.
+  "Sign-ins by user" (built in the page from the audit log) exports its shown rows and Total as Excel / CSV in the
+  browser.
 
 **The page** (`/reports`, `/reports/new`, `/reports/<id>`; `components/reports`): saved reports as cards (All / Mine /
 Shared with me, search), and the builder: module (fixed once saved), Table / Summary, **Conditions** (a dialog with
