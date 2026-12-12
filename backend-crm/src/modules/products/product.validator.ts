@@ -44,8 +44,10 @@ export const productInputSchema = z
         mrp: optionalAmountString('MRP'),
         msp: optionalAmountString('MSP'),
         contractCreate: enumWithDefault('Contract Create', ['Yes', 'No'], 'No'),
-        // CRM-391: Yes makes an opportunity line item's Tally Serial No required at Closed Won.
+        // CRM-391 / CRM-445: Yes shows the opportunity line item's Tally Serial No and makes it required at every save.
         tallySerialRequired: enumWithDefault('Tally Serial Required', ['Yes', 'No'], 'No'),
+        // CRM-443: Yes lets that line hold several Tally Serial Nos.
+        multipleTallySerials: enumWithDefault('Multiple Tally Serials', ['Yes', 'No'], 'No'),
         description: optionalLongText(),
         termsAndConditions: optionalLongText(),
         status: enumWithDefault('Status', PRODUCT_STATUSES, ACTIVE_PRODUCT_STATUS),

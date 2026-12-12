@@ -14,12 +14,14 @@ import { Badge, EmptyState, errorMessage, inputSx, PillTabs, primaryButtonSx, su
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import { useReports, useStandardReports } from '@/hooks/queries/useReports';
+import { usePermissions } from '@/hooks/usePermissions';
 import { getModuleColor } from '@/theme/moduleColors';
 import { moduleNavLabel } from '@/types/formConfig.types';
 import { SIGN_INS_REPORT_ID, type ReportDto, type StandardReportDto } from '@/types/report.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtInstantDay, useDisplayFormats } from '@/utils/formats';
 import { useReportModules } from './ReportBuilder';
+import { ReportExportMenu, type ReportExportMenuProps } from './ReportExportMenu';
 import { hintSx } from './reportUi';
 import { ScheduledReportsView } from './schedules/ScheduledReportsView';
 
@@ -31,69 +33,89 @@ import { ScheduledReportsView } from './schedules/ScheduledReportsView';
 type Scope = 'all' | 'mine' | 'shared';
 type PageTab = 'reports' | 'scheduled';
 
+/**
+ * A card that opens a report, with its Export menu (CRM-441) in the top right corner. The menu sits beside the link,
+ * not inside it, so using it doesn't open the report.
+ */
+function WithExport({ children, ...menu }: { children: React.ReactNode } & Pick<ReportExportMenuProps, 'module' | 'name' | 'definition'>) {
+    const { can } = usePermissions();
+    if (!can(menu.module, 'export')) return <>{children}</>;
+    return (
+        // The card (a link) fills the grid cell and leaves room at the right of its title for the button.
+        <Box sx={{ position: 'relative', display: 'flex', minWidth: 0, '& > a': { flex: 1, pr: { xs: 5, sm: 5.5 } } }}>
+            {children}
+            <Box sx={{ position: 'absolute', top: { xs: 8, sm: 10 }, right: { xs: 8, sm: 10 } }}>
+                <ReportExportMenu variant="icon" {...menu} />
+            </Box>
+        </Box>
+    );
+}
+
 function ReportCard({ report }: { report: ReportDto }) {
     const color = getModuleColor(report.module);
     const summary = report.definition?.kind === 'summary';
     return (
-        <Box
-            component={Link}
-            href={ROUTES.REPORT_DETAIL(report.id)}
-            sx={{
-                ...surfaceSx,
-                p: { xs: 1.75, sm: 2 },
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 1,
-                minWidth: 0,
-                textDecoration: 'none',
-                color: 'inherit',
-                transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
-                '&:hover, &:focus-visible': { borderColor: 'var(--crm-blue-300)', boxShadow: '0 4px 14px rgb(var(--crm-accent-rgb) / 0.14)' },
-            }}
-        >
-            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, minWidth: 0 }}>
-                <Box
-                    aria-hidden
-                    sx={{
-                        width: 34,
-                        height: 34,
-                        flexShrink: 0,
-                        borderRadius: '9px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: color.text,
-                        backgroundColor: color.soft,
-                        border: `1px solid ${color.border}`,
-                    }}
-                >
-                    {summary ? <InsightsOutlinedIcon sx={{ fontSize: 18 }} /> : <TableChartOutlinedIcon sx={{ fontSize: 18 }} />}
+        <WithExport module={report.module} name={report.name} definition={report.definition}>
+            <Box
+                component={Link}
+                href={ROUTES.REPORT_DETAIL(report.id)}
+                sx={{
+                    ...surfaceSx,
+                    p: { xs: 1.75, sm: 2 },
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 1,
+                    minWidth: 0,
+                    textDecoration: 'none',
+                    color: 'inherit',
+                    transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                    '&:hover, &:focus-visible': { borderColor: 'var(--crm-blue-300)', boxShadow: '0 4px 14px rgb(var(--crm-accent-rgb) / 0.14)' },
+                }}
+            >
+                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, minWidth: 0 }}>
+                    <Box
+                        aria-hidden
+                        sx={{
+                            width: 34,
+                            height: 34,
+                            flexShrink: 0,
+                            borderRadius: '9px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: color.text,
+                            backgroundColor: color.soft,
+                            border: `1px solid ${color.border}`,
+                        }}
+                    >
+                        {summary ? <InsightsOutlinedIcon sx={{ fontSize: 18 }} /> : <TableChartOutlinedIcon sx={{ fontSize: 18 }} />}
+                    </Box>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
+                            {report.name}
+                        </Typography>
+                        <Typography sx={{ ...hintSx, fontSize: '0.74rem' }}>
+                            {moduleNavLabel(report.module)} · {summary ? 'Summary' : 'Table'} · updated {fmtInstantDay(report.updatedAt)}
+                        </Typography>
+                    </Box>
                 </Box>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
-                        {report.name}
+                {report.description && (
+                    <Typography
+                        sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}
+                    >
+                        {report.description}
                     </Typography>
-                    <Typography sx={{ ...hintSx, fontSize: '0.74rem' }}>
-                        {moduleNavLabel(report.module)} · {summary ? 'Summary' : 'Table'} · updated {fmtInstantDay(report.updatedAt)}
-                    </Typography>
-                </Box>
-            </Box>
-            {report.description && (
-                <Typography
-                    sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}
-                >
-                    {report.description}
-                </Typography>
-            )}
-            <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 'auto' }}>
-                {report.isOwner ? (
-                    report.sharedRoleIds.length > 0 && <Badge tone="shared">Shared with {report.sharedRoleIds.length === 1 ? '1 role' : `${report.sharedRoleIds.length} roles`}</Badge>
-                ) : (
-                    <Badge tone="neutral">By {report.ownerName}</Badge>
                 )}
-                {!report.definition && <Badge tone="locked">Needs rebuilding</Badge>}
+                <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 'auto' }}>
+                    {report.isOwner ? (
+                        report.sharedRoleIds.length > 0 && <Badge tone="shared">Shared with {report.sharedRoleIds.length === 1 ? '1 role' : `${report.sharedRoleIds.length} roles`}</Badge>
+                    ) : (
+                        <Badge tone="neutral">By {report.ownerName}</Badge>
+                    )}
+                    {!report.definition && <Badge tone="locked">Needs rebuilding</Badge>}
+                </Box>
             </Box>
-        </Box>
+        </WithExport>
     );
 }
 
@@ -159,14 +181,15 @@ function StandardReports() {
             {standard.isError && <Alert severity="error">{errorMessage(standard.error, 'Could not load the standard reports.')}</Alert>}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 1.25 }}>
                 {reports.map((r) => (
-                    <StandardCard
-                        key={r.id}
-                        href={ROUTES.REPORT_STANDARD(r.id)}
-                        name={r.name}
-                        description={r.description}
-                        module={r.module}
-                        icon={r.definition.kind === 'summary' ? <InsightsOutlinedIcon sx={{ fontSize: 17 }} /> : <TableChartOutlinedIcon sx={{ fontSize: 17 }} />}
-                    />
+                    <WithExport key={r.id} module={r.module} name={r.name} definition={r.definition}>
+                        <StandardCard
+                            href={ROUTES.REPORT_STANDARD(r.id)}
+                            name={r.name}
+                            description={r.description}
+                            module={r.module}
+                            icon={r.definition.kind === 'summary' ? <InsightsOutlinedIcon sx={{ fontSize: 17 }} /> : <TableChartOutlinedIcon sx={{ fontSize: 17 }} />}
+                        />
+                    </WithExport>
                 ))}
                 {signIns && (
                     <StandardCard

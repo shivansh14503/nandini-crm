@@ -253,37 +253,35 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
     }
 }
 
-// ── Products / line items ────────────────────────────────────────────────────
+// ── Products ─────────────────────────────────────────────────────────────────
 
-/** Most line item rows the Products tab lists. */
+/** Most rows the Products tab lists. */
 const MAX_PRODUCT_ROWS = 500;
 
-/** A Products tab row: the line item over its catalogue product, as the drawer composed it. */
-export type RelatedProductRow = Record<string, unknown> & { id: string; productName: string; serialNumber: string; status: string };
+/** A Products tab row: the catalogue product the record's line items carry (CRM-446). */
+export type RelatedProductRow = Record<string, unknown> & { id: string; productId: string; productName: string; serialNumber: string; status: string };
 
 /**
- * One Products tab row (the drawer's composition): the catalogue product (matched by id, else by name), the line
- * item over it, its number as `serialNumber`, and Active / Inactive (a line item without a catalogue product counts
- * as Active, as `isActiveProduct(undefined)` did). Pure.
+ * One Products tab row (CRM-446): the catalogue product (matched by id, else by name) a line item carries, never the
+ * line item's own values (quantity, amounts, Tally Serial No: those stay on the record's Line Items). Its number is
+ * `serialNumber`; a typed product without a catalogue match keeps its name and counts as Active. Pure.
  */
-export function composeProductRow(li: LineItemRef, product: ProductDto | undefined, id: string): RelatedProductRow {
+export function composeProductRow(li: LineItemRef, product: ProductDto | undefined): RelatedProductRow {
+    const productId = str(product?.id);
     return {
         ...(product ?? {}),
-        ...li,
-        id,
-        productName: str(li.productName || product?.productName || '-'),
+        id: productId || `typed:${lower(li.productName)}`,
+        productId,
+        productName: str(product?.productName || li.productName || '-'),
         serialNumber: str(product?.productCode || '-'),
         status: !product || isActiveProductStatus(product.status) ? ACTIVE_PRODUCT_STATUS : INACTIVE_PRODUCT_STATUS,
     };
 }
 
-/**
- * The line items the Products tab lists: the record's own, or (an organization) those of its Closed Won opportunities
- * (CRM-394), one per product and Tally Serial No.
- */
-async function productLineItems(ctx: RelatedContext, user: AuthUser): Promise<{ items: LineItemRef[]; distinct: boolean }> {
-    if (ctx.lineItems.length > 0) return { items: ctx.lineItems, distinct: false };
-    if (ctx.entityType !== 'organization' || !ctx.orgId || !canDo(user, 'opportunities', 'view')) return { items: [], distinct: true };
+/** The line items whose products the Products tab lists: the record's own, or (an organization) those of its Closed Won opportunities (CRM-394). */
+async function productLineItems(ctx: RelatedContext, user: AuthUser): Promise<LineItemRef[]> {
+    if (ctx.lineItems.length > 0) return ctx.lineItems;
+    if (ctx.entityType !== 'organization' || !ctx.orgId || !canDo(user, 'opportunities', 'view')) return [];
     // The organization's Closed Won opportunities the user may see, newest first.
     const found = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
         SELECT TOP (${MAX_ROWS_BY_IDS}) [o].[id] FROM [dbo].[Opportunity] AS [o]
@@ -292,13 +290,12 @@ async function productLineItems(ctx: RelatedContext, user: AuthUser): Promise<{ 
         ORDER BY [o].[createdAt] DESC, [o].[id] ASC`);
     // Full rows: list rows leave the line items out (CRM-159).
     const won = await opportunityListQueries.fullRows({ ids: found.map((r) => r.id) }, user);
-    const items = won.flatMap((o) => (o.lineItems ?? []) as unknown as LineItemRef[]);
-    return { items, distinct: true };
+    return won.flatMap((o) => (o.lineItems ?? []) as unknown as LineItemRef[]);
 }
 
-/** The Products tab rows of the record. */
+/** The Products tab rows of the record: each catalogue product its line items carry, once, in line order (CRM-446). */
 async function productRows(ctx: RelatedContext, user: AuthUser): Promise<RelatedProductRow[]> {
-    const { items, distinct } = await productLineItems(ctx, user);
+    const items = await productLineItems(ctx, user);
     if (items.length === 0) return [];
     // The catalogue (only for a role that may view Products, as the drawer's product list needed).
     let catalog: ProductDto[] = [];
@@ -320,22 +317,13 @@ async function productRows(ctx: RelatedContext, user: AuthUser): Promise<Related
         }
     }
     const productFor = (li: LineItemRef) => catalog.find((p) => p.id === li.productId || lower(p.productName) === lower(li.productName));
-    if (!distinct) {
-        return items.slice(0, MAX_PRODUCT_ROWS).map((li, idx) => {
-            const product = productFor(li);
-            return composeProductRow(li, product, str(li.id || product?.id || `li-${idx}`));
-        });
-    }
     const seen = new Map<string, RelatedProductRow>();
-    items.forEach((li, idx) => {
-        // One row per product and Tally Serial No (CRM-394): the same product bought again under its serial shows once.
-        const key = `${str(li.productId || lower(li.productName) || idx)}|${str(li.tallySerialNo).trim()}`;
-        if (seen.has(key) || seen.size >= MAX_PRODUCT_ROWS) return;
-        const product = productFor(li);
-        const serial = str(li.tallySerialNo).trim();
-        const id = str(product?.id || li.id || key);
-        seen.set(key, composeProductRow(li, product, serial ? `${id}:${serial}` : id));
-    });
+    for (const li of items) {
+        if (seen.size >= MAX_PRODUCT_ROWS) break;
+        if (!str(li.productId) && !lower(li.productName)) continue;
+        const row = composeProductRow(li, productFor(li));
+        if (!seen.has(row.id)) seen.set(row.id, row);
+    }
     return [...seen.values()];
 }
 
@@ -374,7 +362,7 @@ export interface RelatedModuleSummary {
     /** False when the role can't view the module (count 0, no rows). */
     allowed: boolean;
     count: number;
-    /** The first rows (the module's list rows; products: line item rows), newest first. */
+    /** The first rows (the module's list rows; products: the catalogue products its line items carry), newest first. */
     rows: unknown[];
 }
 

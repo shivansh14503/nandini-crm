@@ -48,8 +48,6 @@ export interface SubmoduleDef {
     id: string;
     label: string;
     icon: React.ReactNode;
-    /** Detail views that call it something else (an organization's Products are products it bought, not line items). */
-    labelOn?: Partial<Record<CrmEntityType, string>>;
 }
 
 /**
@@ -71,7 +69,7 @@ export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
     { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
     { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
     { id: 'quotations', label: 'Quotations', icon: <QuotationIcon /> },
-    { id: 'products', label: 'Products / Line Items', icon: <Inventory2OutlinedIcon />, labelOn: { organization: 'Products' } },
+    { id: 'products', label: 'Products', icon: <Inventory2OutlinedIcon /> },
     { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
     { id: 'tickets', label: 'Tickets', icon: <ConfirmationNumberOutlinedIcon /> },
     { id: 'documents', label: 'Documents', icon: <FolderOutlinedIcon /> },
@@ -165,7 +163,7 @@ export function orderedSubmodules(entityType: CrmEntityType, configs?: FormConfi
         const def = byId.get(id);
         if (!def) return [];
         byId.delete(id);
-        return [{ ...def, label: def.labelOn?.[entityType] ?? def.label, shown }];
+        return [{ ...def, shown }];
     };
     const beforeChanges = !saved.some((e) => e.id === 'changes');
     const named = saved.flatMap((e) => {
@@ -188,7 +186,7 @@ export function builtInSubmodules(entityType: CrmEntityType): SubmoduleSettingEn
 /**
  * The record's own lists that the browser still holds for the Related tab: its activities, its change log and how
  * many emails it has. Every other related module (contacts, opportunities, quotations, leads, organizations, member
- * organizations, products / line items, tickets, contracts) is matched on the server (`GET /api/related`, CRM-153),
+ * organizations, products, tickets, contracts) is matched on the server (`GET /api/related`, CRM-153),
  * so no whole table is downloaded.
  */
 export interface RelatedRecordDatasets {

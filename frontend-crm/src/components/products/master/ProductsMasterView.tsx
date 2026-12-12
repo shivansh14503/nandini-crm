@@ -236,6 +236,7 @@ export function ProductsMasterView() {
             { header: 'Discount (%)', value: (p) => exportNumber(p.discount) },
             { header: 'Contract Create', value: (p) => p.contractCreate },
             { header: 'Tally Serial Required', value: (p) => p.tallySerialRequired },
+            { header: 'Multiple Tally Serials', value: (p) => p.multipleTallySerials },
             { header: 'Created By', value: (p) => exportUser(p.createdBy) },
             { header: 'Date Created', value: (p) => exportDateTime(p.createdAt) },
         ],

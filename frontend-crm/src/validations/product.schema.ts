@@ -17,6 +17,7 @@ export const productFormSchema = z.object({
     msp: optionalString,
     contractCreate: optionalString.default('No'),
     tallySerialRequired: optionalString.default('No'),
+    multipleTallySerials: optionalString.default('No'),
     description: optionalLongText,
     termsAndConditions: optionalLongText,
     /** Admin only; the deactivation dialog collects the reason (required for Inactive by the API). */

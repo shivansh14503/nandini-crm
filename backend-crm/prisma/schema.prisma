@@ -881,9 +881,11 @@ model Product {
   mrp                Decimal? @db.Decimal(18, 2)
   msp                Decimal? @db.Decimal(18, 2)
   contractCreate     String   @default("No") @db.NVarChar(3)
-  /// Yes / No (fixed options, CRM-391): an opportunity line item with this product needs a Tally Serial No when the
-  /// opportunity is saved as Closed Won.
+  /// Yes / No (fixed options, CRM-391 / CRM-445): an opportunity line item with this product shows a Tally Serial No and
+  /// needs one at every save; with No the line has none.
   tallySerialRequired String  @default("No") @db.NVarChar(3)
+  /// Yes / No (fixed options, CRM-443): an opportunity line item with this product may hold several Tally Serial Nos.
+  multipleTallySerials String @default("No") @db.NVarChar(3)
   description        String?  @db.NVarChar(Max)
   termsAndConditions String?  @db.NVarChar(Max)
   /// Option of the fixed `product_status` dropdown: Active / Inactive. Only Admins change it; only Active products are
@@ -1044,8 +1046,9 @@ model OpportunityLineItem {
   description    String? @db.NVarChar(Max)
   note           String? @db.NVarChar(Max)
   /// The line's Tally Serial No (CRM-390, 9 digits starting with 7): picked from the organization's serials or typed.
-  /// Required at Closed Won when the product's Tally Serial Required is Yes (CRM-391).
-  tallySerialNo  String? @db.NVarChar(30)
+  /// Required at every save when the product's Tally Serial Required is Yes (CRM-445). A product with Multiple Tally
+  /// Serials = Yes may hold several, stored comma separated ("712345678, 712345679", CRM-443).
+  tallySerialNo  String? @db.NVarChar(1000)
   sortOrder      Int     @default(0)
 
   opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade, onUpdate: NoAction)

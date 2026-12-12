@@ -2,9 +2,8 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, Box, Button, CircularProgress, Menu, MenuItem, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, MenuItem, TextField, Typography } from '@mui/material';
 import FilterListIcon from '@mui/icons-material/FilterList';
-import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
@@ -20,8 +19,6 @@ import { ROUTES } from '@/config/constants';
 import { useReportCatalog, useReportLinks, useReportMutations, useReportRun } from '@/hooks/queries/useReports';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { usePermissions } from '@/hooks/usePermissions';
-import { exportCutNote } from '@/services/listQuery.service';
-import { reportService, type ReportExportFormat } from '@/services/report.service';
 import { CRM_MODULE_KEYS, moduleNavLabel } from '@/types/formConfig.types';
 import { validateConditions } from '@/lib/conditions/conditions';
 import {
@@ -37,10 +34,10 @@ import {
     type SummaryDefinition,
     type TableDefinition,
 } from '@/types/report.types';
-import { saveBlob } from '@/utils/csvExport';
 import { fmtCount } from '@/utils/formats';
 import { ConditionSummary, ReportConditionsDialog, useReportConditionFields } from './ReportConditions';
 import { ReportDrillDialog } from './ReportDrillDialog';
+import { ReportExportMenu } from './ReportExportMenu';
 import { ReportModuleTree } from './ReportModuleTree';
 import { SummaryChart, SummaryTableView, TableResultView, type ChartDrill } from './ReportResults';
 import { ChartSetup, SummarySetup, TableSetup } from './ReportSetupPanel';
@@ -58,7 +55,7 @@ import { defaultDefinition, definitionKey, fieldLabelSx, hintSx, withRecords } f
  * narrow the records with condition groups (AND / OR, RPT-05), count or add up the records linked to each record
  * (related totals, RPT-08), and see the result as you go: its table, its chart or both (RPT-07), where a mark of the
  * chart opens the records behind it. Save it (shared with
- * roles, read only for them), save a copy, export it to CSV / Excel, or delete it. Runs and exports go through the
+ * roles, read only for them), save a copy, export it to Excel / CSV / PDF, or delete it. Runs and exports go through the
  * server, so a reader only ever sees the records their role lets them view.
  */
 
@@ -104,12 +101,9 @@ export function ReportBuilder({ report, initialModule }: { report?: ReportDto; i
 
 function ReportEditor({ module, modules, onModuleChange, report }: { module: ReportModule; modules: ReportModule[]; onModuleChange: (m: ReportModule) => void; report?: ReportDto }) {
     const router = useRouter();
-    const { can } = usePermissions();
     const mutations = useReportMutations();
     const [toast, setToast] = useState<Toast | null>(null);
     const [dialog, setDialog] = useState<Dialog>(null);
-    const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
-    const [exporting, setExporting] = useState(false);
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(25);
 
@@ -212,7 +206,6 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
 
     const isOwner = !report || report.isOwner;
     const dirty = Boolean(report) && key !== definitionKey(report?.definition);
-    const canExport = can(module, 'export');
 
     // ── Actions ─────────────────────────────────────────────────────────────────────
     const create = async (values: SaveReportValues) => {
@@ -246,33 +239,6 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
             setToast({ message: errorMessage(err, 'Could not delete the report. Try again.'), severity: 'error' });
         }
     };
-    const exportAs = async (format: ReportExportFormat) => {
-        setExportAnchor(null);
-        if (!definition) return;
-        setExporting(true);
-        try {
-            const file = await reportService.export({ module, definition, format, ...(report ? { name: report.name } : {}) });
-            if (file.rows === 0) {
-                setToast({ message: 'No records match this report, so there is nothing to export.', severity: 'success' });
-                return;
-            }
-            saveBlob(file.blob, file.fileName);
-            const cut = file.total > file.rows;
-            const note =
-                definition.kind !== 'table' || !cut
-                    ? null
-                    : format === 'pdf' && file.limitedBy === 'system'
-                      ? `Only the first ${fmtCount(file.rows)} of ${fmtCount(file.total)} matching records fit in a PDF. Export to Excel for all of them.`
-                      : exportCutNote({ truncated: cut, total: file.total, limitedBy: file.limitedBy, data: { length: file.rows } as unknown[] }, 'records');
-            const done = definition.kind === 'table' ? `Exported ${fmtCount(file.rows)} ${file.rows === 1 ? 'record' : 'records'}.` : 'Exported the summary.';
-            setToast({ message: note ? `${done} ${note}` : done, severity: note ? 'warning' : 'success' });
-        } catch (err) {
-            setToast({ message: errorMessage(err, 'Could not export the report. Try again.'), severity: 'error' });
-        } finally {
-            setExporting(false);
-        }
-    };
-
     // ── Layout ──────────────────────────────────────────────────────────────────────
     const title = report?.name ?? 'New report';
     return (
@@ -303,24 +269,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                     )}
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-                    {canExport && (
-                        <>
-                            <Button
-                                variant="outlined"
-                                startIcon={exporting ? <CircularProgress size={14} /> : <FileDownloadOutlinedIcon />}
-                                disabled={!runnable || exporting}
-                                onClick={(e) => setExportAnchor(e.currentTarget)}
-                                sx={{ ...secondaryButtonSx, minHeight: 36 }}
-                            >
-                                Export
-                            </Button>
-                            <Menu anchorEl={exportAnchor} open={Boolean(exportAnchor)} onClose={() => setExportAnchor(null)}>
-                                <MenuItem onClick={() => void exportAs('xlsx')}>Excel (.xlsx)</MenuItem>
-                                <MenuItem onClick={() => void exportAs('csv')}>CSV (.csv)</MenuItem>
-                                <MenuItem onClick={() => void exportAs('pdf')}>PDF (.pdf)</MenuItem>
-                            </Menu>
-                        </>
-                    )}
+                    <ReportExportMenu module={module} definition={definition} disabled={!runnable} {...(report ? { name: report.name } : {})} />
                     {report && <ScheduleButton preset={{ targetKind: 'report', reportSource: report.standard ? 'standard' : 'saved', targetId: report.id, name: report.name }} />}
                     {report?.isOwner && (
                         <>

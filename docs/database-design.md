@@ -469,9 +469,10 @@ product without one), `grossAmount` (= quantity × rate), `discount` (as entered
 the line up to the gross amount), `discountType` (NVARCHAR(20), `percentage` (default) or `amount`; migration
 `20261222090000_line_item_discount_type`, existing lines `percentage`), `discountAmount` (= gross × discount %, or the
 amount), `taxRate` (GST, a `product_tax_rate` option such as `18%`; the product's Tax Rate when it has one),
-`taxableAmount` (= gross − discount amount), `description`, `note`, `tallySerialNo` (NVARCHAR(30), CRM-390: 9 digits
-starting with 7, checked by the API except a value already saved; required at Closed Won when the product's
-`tallySerialRequired` is `Yes`, CRM-391; `QuotationLineItem` has none), `sortOrder`. The three amounts are DECIMAL(18,2)
+`taxableAmount` (= gross − discount amount), `description`, `note`, `tallySerialNo` (NVARCHAR(1000), CRM-390: 9 digits
+starting with 7, checked by the API except a value already saved; required at every save when the product's
+`tallySerialRequired` is `Yes`, CRM-445; several comma separated when its `multipleTallySerials` is `Yes`, CRM-443,
+migration `20270307090000_multiple_tally_serials`; `QuotationLineItem` has none), `sortOrder`. The three amounts are DECIMAL(18,2)
 (default 0) and always computed by the API (`modules/shared/lineItemMath.ts`, mirrored by the frontend's
 `lib/line-items`). Only `discount`, `description` and `note` may be empty. Totals: Gross Amount = Σ gross, Discount = Σ
 discount amount, Taxable Amount = Σ taxable, GST = Σ taxable × rate, Grand Total = max(0, taxable + GST − lump sum
@@ -658,7 +659,8 @@ opportunities on file.
 `category` until `20261219100000_product_catalog_fields`), `type`, `manufacturer`, `taxRate` (Tax Type was dropped in
 that migration: products with Tax Type None got Tax Rate `0%`), `discount` DECIMAL(5,2), `cost`/`mrp`/`msp` DECIMAL(18,2) (returned as strings by the API),
 `contractCreate`, `tallySerialRequired` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
-`product_tally_serial_required`, CRM-391), `description`, `termsAndConditions`, `status` NVARCHAR(30) (`Active` / `Inactive`, default
+`product_tally_serial_required`, CRM-391), `multipleTallySerials` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
+`product_multiple_tally_serials`, CRM-443), `description`, `termsAndConditions`, `status` NVARCHAR(30) (`Active` / `Inactive`, default
 `Active`; fixed dropdown `product_status`), `inactivityReason` NVARCHAR(500), `inactiveSince` DATETIME2 (the exact moment, shown as date + time) and
 `inactivatedBy` NVARCHAR(50) (username), `customDataJson`, audit/soft-delete. Only roles with the admin panel (`isAdminUser`) change
 `status`; making a product Inactive needs a reason and stamps `inactiveSince` / `inactivatedBy` (kept while it stays

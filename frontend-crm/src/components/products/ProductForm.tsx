@@ -80,6 +80,7 @@ const DEFAULT_FORM: ProductFormData = {
     msp: '',
     contractCreate: 'No',
     tallySerialRequired: 'No',
+    multipleTallySerials: 'No',
     description: '',
     termsAndConditions: '',
     status: ACTIVE_PRODUCT_STATUS,
@@ -335,7 +336,14 @@ export default function ProductForm({
                             <RhfSelect<ProductFormData>
                                 name="tallySerialRequired"
                                 label="Tally Serial Required"
-                                hint="Yes: Closed Won opportunities need its Tally Serial No"
+                                hint="Yes: opportunity line items show and need its Tally Serial No"
+                                options={YES_NO_OPTIONS}
+                            />
+
+                            <RhfSelect<ProductFormData>
+                                name="multipleTallySerials"
+                                label="Multiple Tally Serials"
+                                hint="Yes: a line item can hold more than one Tally Serial No"
                                 options={YES_NO_OPTIONS}
                             />
                         </FormGrid>

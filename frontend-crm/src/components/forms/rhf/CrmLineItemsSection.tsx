@@ -7,6 +7,7 @@ import {
     Box,
     Button,
     Checkbox,
+    Chip,
     Divider,
     FormControl,
     Link,
@@ -19,6 +20,7 @@ import {
     TextField,
     Tooltip,
     Typography,
+    type AutocompleteRenderInputParams,
     type SxProps,
     type Theme,
 } from '@mui/material';
@@ -38,7 +40,7 @@ import { queryKeys } from '@/hooks/queries/queryKeys';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { recordLookupService, type TallySerialLookupItem } from '@/services/recordLookup.service';
-import { tallySerialIssue } from '@/utils/tallySerial';
+import { joinSerials, splitSerials, tallySerialIssue } from '@/utils/tallySerial';
 import { useDropdownOptionLabel, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { useCompanySettings } from '@/hooks/queries/useCompanySettings';
 import { useOrganization } from '@/hooks/queries/useOrganizations';
@@ -146,11 +148,10 @@ export interface CrmLineItemsEditorProps {
     locked?: boolean;
     lockedHint?: string;
     /**
-     * Opportunities (CRM-390): each line has a Tally Serial No, picked from the organization's serials
-     * (`organizationId`) or typed; marked required at Closed Won (`salesStage`) for a product whose Tally Serial
-     * Required is Yes (CRM-391).
+     * Opportunities (CRM-390): a line whose product has Tally Serial Required = Yes shows a required Tally Serial No
+     * (CRM-445), picked from the organization's serials (`organizationId`, CRM-448) or typed.
      */
-    tallySerial?: { organizationId?: string; salesStage?: string };
+    tallySerial?: { organizationId?: string };
 }
 
 export interface CrmLineItemsSectionProps {
@@ -201,8 +202,10 @@ type CatalogProduct = Pick<Product, 'id' | 'productName'> & {
     description?: string | null;
     status?: string | null;
     productCategory?: string | null;
-    /** Yes: the line needs a Tally Serial No at Closed Won (CRM-391). */
+    /** Yes: the line shows and needs a Tally Serial No (CRM-391 / CRM-445). */
     tallySerialRequired?: string | null;
+    /** Yes: the line may hold several Tally Serial Nos (CRM-443). */
+    multipleTallySerials?: string | null;
 };
 
 /** The catalog Rate of a product: its MRP (0 when it has none). */
@@ -304,31 +307,34 @@ function ProductNameInput({ value, onChange, onExactMatch, productId, onLookupCl
     );
 }
 
-/** The Sales Stage at which a Tally Serial No becomes required (CRM-391; backend opportunity.tallySerials.ts). */
-const CLOSED_WON_STAGE = 'Closed Won';
 const NO_SERIALS: TallySerialLookupItem[] = [];
+/** A typed serial: digits only, at most 9. */
+const serialDigits = (text: string) => text.replace(/\D/g, '').slice(0, FIELD_MAX_LENGTH.tallySerialNo);
 
 interface TallySerialInputProps {
+    /** The line's serial; several are comma separated (`multiple`, CRM-443). */
     value: string;
     onChange: (serial: string) => void;
-    /** The organization whose stored serials are offered (none: type one). */
+    /** The organization whose serials are offered (none: type one). */
     organizationId?: string;
     /** The line's product: its serials are listed first. */
     productId?: string;
-    /** The red mark: required now (Closed Won and the product asks for one). */
+    /** The product's Tally Serial Required is Yes (CRM-445): the red mark. */
     required: boolean;
-    /** The product asks for one, but only at Closed Won. */
-    requiredLater: boolean;
+    /** The product's Multiple Tally Serials is Yes (CRM-443): pick or type several. */
+    multiple: boolean;
     error?: string;
 }
 
 /**
- * A line's Tally Serial No (CRM-390 / CRM-393): pick one of the organization's serials (stored from its Closed Won
- * opportunities, the line's product first) or type a new one, 9 digits starting with 7. A typed value that isn't
- * the line's saved one or a listed one is checked as it is typed; the API checks again on save.
+ * A line's Tally Serial No (CRM-390 / CRM-393 / CRM-448): pick one of the serials already linked to the organization
+ * (stored from its Closed Won deals or on its other deals' lines, the line's product first) or type a new one, 9 digits
+ * starting with 7. A product with Multiple Tally Serials takes several, as chips (CRM-443). A typed value that isn't
+ * one of the line's saved serials or a listed one is checked as it is typed; the API checks again on save.
  */
-function TallySerialInput({ value, onChange, organizationId, productId, required, requiredLater, error }: TallySerialInputProps) {
-    const [saved] = useState(value);
+function TallySerialInput({ value, onChange, organizationId, productId, required, multiple, error }: TallySerialInputProps) {
+    const [saved] = useState(() => new Set(splitSerials(value)));
+    const [draft, setDraft] = useState('');
     const { data } = useQuery({
         queryKey: ['lookups', 'tally-serials', organizationId] as const,
         queryFn: ({ signal }) => recordLookupService.tallySerials(organizationId!, signal),
@@ -340,60 +346,89 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
         () => [...serials].sort((a, b) => Number(Boolean(productId) && b.productId === productId) - Number(Boolean(productId) && a.productId === productId)),
         [serials, productId],
     );
-    const typed = value.trim();
-    const formatIssue = typed && typed !== saved.trim() && !serials.some((s) => s.serialNo === typed) ? tallySerialIssue(typed) : null;
+    const chosen = splitSerials(value);
+    const issueOf = (serial: string) => (saved.has(serial) || serials.some((s) => s.serialNo === serial) ? null : tallySerialIssue(serial));
+    const formatIssue = (multiple ? [...chosen, draft.trim()] : [value.trim()]).filter(Boolean).map(issueOf).find(Boolean) ?? null;
     const message = error ?? formatIssue ?? undefined;
-    const hint = requiredLater && !required ? `Required at ${CLOSED_WON_STAGE}` : organizationId ? (serials.length ? 'Pick the organization’s serial or type a new one' : '9 digits, starts with 7') : '9 digits, starts with 7';
+    const typeHint = multiple ? '9 digits each, starts with 7; press Enter after each' : '9 digits, starts with 7';
+    const hint = organizationId && serials.length ? `Pick the organization’s serial or type a new one${multiple ? ' (several allowed)' : ''}` : typeHint;
+    const filterOptions = (list: TallySerialLookupItem[], input: string) => list.filter((o) => o.serialNo.includes(input.trim()));
+    const renderOption = ({ key, ...props }: React.HTMLAttributes<HTMLLIElement> & { key: React.Key }, option: TallySerialLookupItem) => (
+        <li key={key} {...props}>
+            <Box sx={{ minWidth: 0 }}>
+                <Typography sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--mui-palette-text-primary)', fontVariantNumeric: 'tabular-nums' }}>{option.serialNo}</Typography>
+                {(option.productName || option.opportunityCode) && (
+                    <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
+                        {[option.productName, option.opportunityCode].filter(Boolean).join(' · ')}
+                    </Typography>
+                )}
+            </Box>
+        </li>
+    );
+    const inputProps = (params: AutocompleteRenderInputParams) => ({
+        ...params,
+        placeholder: multiple && chosen.length ? '' : organizationId ? 'Pick or type a serial' : 'e.g. 765432109',
+        error: Boolean(message),
+        slotProps: { ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, inputMode: 'numeric' as const, 'aria-label': LABELS.tallySerialNo } },
+        sx: fieldSx,
+    });
 
     return (
-        <Box>
+        <Box sx={{ minWidth: 0 }}>
             <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mb: 0.5 }}>
                 {LABELS.tallySerialNo}
                 {required && requiredMark}
             </Typography>
-            <Autocomplete<TallySerialLookupItem, false, false, true>
-                freeSolo
-                size="small"
-                options={options}
-                value={null}
-                inputValue={value}
-                filterOptions={(list, state) => list.filter((o) => o.serialNo.includes(state.inputValue.trim()))}
-                getOptionLabel={(option) => (typeof option === 'string' ? option : option.serialNo)}
-                onInputChange={(_, next, reason) => {
-                    if (reason === 'reset') return;
-                    onChange(next.replace(/\D/g, '').slice(0, FIELD_MAX_LENGTH.tallySerialNo));
-                }}
-                onChange={(_, picked) => onChange(typeof picked === 'string' ? picked.replace(/\D/g, '') : (picked?.serialNo ?? ''))}
-                renderOption={({ key, ...props }, option) => (
-                    <li key={key} {...props}>
-                        <Box sx={{ minWidth: 0 }}>
-                            <Typography sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--mui-palette-text-primary)', fontVariantNumeric: 'tabular-nums' }}>{option.serialNo}</Typography>
-                            {(option.productName || option.opportunityCode) && (
-                                <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
-                                    {[option.productName, option.opportunityCode].filter(Boolean).join(' · ')}
-                                </Typography>
-                            )}
-                        </Box>
-                    </li>
-                )}
-                renderInput={(params) => (
-                    <TextField
-                        {...params}
-                        placeholder={organizationId ? 'Pick or type a serial' : 'e.g. 765432109'}
-                        error={Boolean(message)}
-                        slotProps={{
-                            ...params.slotProps,
-                            htmlInput: { ...params.slotProps.htmlInput, inputMode: 'numeric', 'aria-label': LABELS.tallySerialNo },
-                        }}
-                        sx={fieldSx}
-                    />
-                )}
-            />
-            {message ? (
-                <FormHelperText error>{message}</FormHelperText>
+            {multiple ? (
+                <Autocomplete<TallySerialLookupItem | string, true, false, true>
+                    multiple
+                    freeSolo
+                    autoSelect
+                    filterSelectedOptions
+                    size="small"
+                    options={options}
+                    value={chosen}
+                    inputValue={draft}
+                    isOptionEqualToValue={(option, picked) => (typeof option === 'string' ? option : option.serialNo) === (typeof picked === 'string' ? picked : picked.serialNo)}
+                    filterOptions={(list, state) => filterOptions(list.filter((o): o is TallySerialLookupItem => typeof o !== 'string' && !chosen.includes(o.serialNo)), state.inputValue)}
+                    getOptionLabel={(option) => (typeof option === 'string' ? option : option.serialNo)}
+                    onInputChange={(_, next, reason) => {
+                        if (reason !== 'reset') setDraft(serialDigits(next));
+                    }}
+                    onChange={(_, picked) => {
+                        setDraft('');
+                        const next = picked.map((p) => (typeof p === 'string' ? serialDigits(p) : p.serialNo)).filter(Boolean);
+                        onChange(joinSerials([...new Set(next)]));
+                    }}
+                    renderOption={(props, option) => (typeof option === 'string' ? null : renderOption(props, option))}
+                    renderValue={(picked, getItemProps) =>
+                        picked.map((p, index) => {
+                            const { key, ...itemProps } = getItemProps({ index });
+                            const serial = typeof p === 'string' ? p : p.serialNo;
+                            return <Chip key={key} {...itemProps} size="small" label={serial} color={issueOf(serial) ? 'error' : 'default'} sx={{ fontVariantNumeric: 'tabular-nums' }} />;
+                        })
+                    }
+                    renderInput={(params) => <TextField {...inputProps(params)} />}
+                />
             ) : (
-                <FormHelperText sx={{ color: requiredLater ? 'var(--mui-palette-warning-main)' : 'var(--mui-palette-text-muted)' }}>{hint}</FormHelperText>
+                <Autocomplete<TallySerialLookupItem, false, false, true>
+                    freeSolo
+                    size="small"
+                    options={options}
+                    value={null}
+                    inputValue={value}
+                    filterOptions={(list, state) => filterOptions(list, state.inputValue)}
+                    getOptionLabel={(option) => (typeof option === 'string' ? option : option.serialNo)}
+                    onInputChange={(_, next, reason) => {
+                        if (reason === 'reset') return;
+                        onChange(serialDigits(next));
+                    }}
+                    onChange={(_, picked) => onChange(typeof picked === 'string' ? serialDigits(picked) : (picked?.serialNo ?? ''))}
+                    renderOption={renderOption}
+                    renderInput={(params) => <TextField {...inputProps(params)} />}
+                />
             )}
+            {message ? <FormHelperText error>{message}</FormHelperText> : <FormHelperText sx={{ color: 'var(--mui-palette-text-muted)' }}>{hint}</FormHelperText>}
         </Box>
     );
 }
@@ -797,8 +832,11 @@ export function CrmLineItemsEditor({
         return map;
     }, [lineProducts, pickedProducts]);
     const productOf = (item: LineItem) => (item.productId ? productById.get(item.productId) : undefined);
+    // The Product Catalog decides the line's Tally Serial No (CRM-445 / CRM-443): shown and required for a product with
+    // Tally Serial Required = Yes (a line that already holds one keeps showing it), several for Multiple Tally Serials.
     const serialRequired = (item: LineItem) => productOf(item)?.tallySerialRequired === 'Yes';
-    const closedWon = (tallySerial?.salesStage ?? '').trim() === CLOSED_WON_STAGE;
+    const multipleSerials = (item: LineItem) => productOf(item)?.multipleTallySerials === 'Yes';
+    const showSerial = (item: LineItem) => Boolean(tallySerial) && (serialRequired(item) || Boolean(item.tallySerialNo?.trim()));
     const rateLocked = (item: LineItem) => catalogRate(productOf(item)) > 0;
     const taxLocked = (item: LineItem) => Boolean(catalogTaxRate(productOf(item)));
     // A linked product whose catalog values are still on their way: Rate and GST wait read-only (no flash of an
@@ -1324,34 +1362,23 @@ export function CrmLineItemsEditor({
                                         )}
                                     </Box>
 
-                                    {/* Tally Serial No (opportunities), Description and Note (optional) under each line */}
+                                    {/*
+                                      * Description, then the Tally Serial No and a half-height Note stacked beside it (CRM-444). The serial shows
+                                      * only for a product whose Tally Serial Required is Yes (CRM-445), or a line that already holds one.
+                                      */}
                                     <Box
                                         sx={{
                                             display: 'grid',
-                                            // One column on phones, side by side from tablets up.
-                                            gridTemplateColumns: tallySerial
-                                                ? { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)', md: 'minmax(200px, 240px) minmax(0, 1fr) minmax(0, 1fr)' }
-                                                : { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' },
+                                            // One column on phones (Description, Serial, Note), side by side from tablets up.
+                                            gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' },
                                             gap: 2,
+                                            rowGap: showSerial(item) ? 1 : 2,
                                             pt: 1,
                                             pl: showActions ? { xs: 0, sm: 5.5 } : 0,
                                             borderTop: '1px dashed var(--mui-palette-border-main)',
                                         }}
                                     >
-                                        {tallySerial && (
-                                            <Box data-field={`lineItems.${index}.tallySerialNo`} sx={{ minWidth: 0 }}>
-                                                <TallySerialInput
-                                                    value={item.tallySerialNo ?? ''}
-                                                    onChange={(serial) => updateLine(item.id, { tallySerialNo: serial })}
-                                                    organizationId={tallySerial.organizationId}
-                                                    productId={item.productId}
-                                                    required={closedWon && serialRequired(item)}
-                                                    requiredLater={serialRequired(item)}
-                                                    error={errs.tallySerialNo}
-                                                />
-                                            </Box>
-                                        )}
-                                        <Box data-field={`lineItems.${index}.description`}>
+                                        <Box data-field={`lineItems.${index}.description`} sx={{ minWidth: 0, gridRow: { sm: showSerial(item) ? 'span 2' : 'auto' } }}>
                                             <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mb: 0.5 }}>{LABELS.description}</Typography>
                                             <LongTextInput
                                                 label={LABELS.description}
@@ -1361,7 +1388,20 @@ export function CrmLineItemsEditor({
                                                 error={errs.description}
                                             />
                                         </Box>
-                                        <Box data-field={`lineItems.${index}.note`}>
+                                        {tallySerial && showSerial(item) && (
+                                            <Box data-field={`lineItems.${index}.tallySerialNo`} sx={{ minWidth: 0 }}>
+                                                <TallySerialInput
+                                                    value={item.tallySerialNo ?? ''}
+                                                    onChange={(serial) => updateLine(item.id, { tallySerialNo: serial })}
+                                                    organizationId={tallySerial.organizationId}
+                                                    productId={item.productId}
+                                                    required={serialRequired(item)}
+                                                    multiple={multipleSerials(item)}
+                                                    error={errs.tallySerialNo}
+                                                />
+                                            </Box>
+                                        )}
+                                        <Box data-field={`lineItems.${index}.note`} sx={{ minWidth: 0 }}>
                                             <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mb: 0.5 }}>{LABELS.note}</Typography>
                                             <LongTextInput
                                                 label={LABELS.note}
@@ -1369,6 +1409,8 @@ export function CrmLineItemsEditor({
                                                 value={item.note || ''}
                                                 onChange={(value) => updateLine(item.id, { note: value })}
                                                 error={errs.note}
+                                                // Half height beside the serial (CRM-444); it still grows as the user types.
+                                                minRows={showSerial(item) ? 1 : undefined}
                                             />
                                         </Box>
                                     </Box>
@@ -1556,7 +1598,7 @@ function RhfLineItemsConnected({
     lockedHint,
     withTallySerial = false,
 }: Pick<CrmLineItemsSectionProps, 'withCurrency' | 'followProductCategory' | 'productCategoryHint' | 'locked' | 'lockedHint' | 'withTallySerial'>) {
-    const { control, setValue, getValues } = useFormContext<CrmLineItemsValues & CustomerAddressValues & ProductCategoryValues & { salesStage?: string }>();
+    const { control, setValue, getValues } = useFormContext<CrmLineItemsValues & CustomerAddressValues & ProductCategoryValues>();
     const { errors, isSubmitted } = useFormState({ control, name: ['lineItems', 'exchangeRate'] });
 
     const currency = useWatch({ control, name: 'currency' });
@@ -1565,11 +1607,11 @@ function RhfLineItemsConnected({
     const lumpSumDiscount = useWatch({ control, name: 'lumpSumDiscount' });
     const roundOff = useWatch({ control, name: 'roundOff' });
     const stored = useWatch({ control, name: ['gstType', ...WRITTEN_TOTALS] });
-    const [organizationId, organizationName, billingState, shippingState, copyAddressFromBilling, salesStage] = useWatch({
+    const [organizationId, organizationName, billingState, shippingState, copyAddressFromBilling] = useWatch({
         control,
-        name: ['organizationId', 'organizationName', 'billingState', 'shippingState', 'copyAddressFromBilling', 'salesStage'],
+        name: ['organizationId', 'organizationName', 'billingState', 'shippingState', 'copyAddressFromBilling'],
     });
-    const tallySerial = useMemo(() => (withTallySerial ? { organizationId: organizationId || undefined, salesStage } : undefined), [withTallySerial, organizationId, salesStage]);
+    const tallySerial = useMemo(() => (withTallySerial ? { organizationId: organizationId || undefined } : undefined), [withTallySerial, organizationId]);
     // Quotations (the ones with a currency) carry their own address; opportunities take their organization's.
     const { gstType } = useLineItemGst(
         { organizationId, organizationName, billingState, shippingState, copyAddressFromBilling },
