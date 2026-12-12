@@ -44,6 +44,7 @@ import { useRegisterRightPanel } from '@/components/layout/rightPanelStore';
 import { usePermissions } from '@/hooks/usePermissions';
 import type { OwnedRecord } from '@/utils/permissions';
 import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
+import { RaisedLayer } from '../RaisedLayer';
 
 const CHANGES_TAB_ID = 'changes-tab';
 const ACTIVITIES_TAB_ID = 'activities-tab';
@@ -401,6 +402,8 @@ export function EntityDetailDrawer({
                     },
                 }}
             >
+            {/* Dialogs, menus and toasts opened from the drawer sit above it (the drawer stack is z-index 1310–1400). */}
+            <RaisedLayer>
             {/* ── Top Header Section ────────────────────────────────────────────── */}
             <Box
                 sx={{
@@ -669,6 +672,7 @@ export function EntityDetailDrawer({
                     {toastMessage}
                 </Alert>
             </Snackbar>
+            </RaisedLayer>
         </Drawer>
         </>
     );

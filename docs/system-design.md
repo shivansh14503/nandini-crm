@@ -5836,3 +5836,16 @@ A helpdesk team's support mailbox opens tickets and threads replies into them. C
   `email-to-ticket` in the audit log.
 - **Shown** on the ticket's Emails tab (drawer and record page): received emails, replies and acknowledgements with
   their files (`GET /api/tickets/:id/emails`), above the customer emails sent from the CRM.
+
+### 8.48 Dialogs open beside an open record drawer (CRM-440)
+
+A dialog opened while a record detail drawer (`EntityDetailDrawer`) is open never runs under the drawer:
+
+- **Above the drawer**: the drawer's content is wrapped in `RaisedLayer`, so every dialog, menu, popover and toast
+  opened from inside it sits at z-index 1450, above the drawer stack (1310–1400) and its bookmark tab (1410).
+- **Beside the drawer on wide screens (`lg`, 1200 px and up)**: while a drawer is docked, `rightPanelStore` sets
+  `--crm-right-panel-space` on `<html>` (the drawer's width plus its 12 px inset). The theme's `MuiDialog` `container`
+  pads its right side by it, so the dialog centres in the free space left of the drawer, keeping its 32 px margin from
+  the page edge and from the drawer, and shrinks to fit. Full-screen dialogs are not padded.
+- Below `lg` the drawer leaves too little room, so the dialog stays centred on the screen (over the drawer).
+- New dialogs get this for free: use MUI `Dialog`; don't position dialogs by hand.
