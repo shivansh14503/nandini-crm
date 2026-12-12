@@ -1597,7 +1597,7 @@ Tickets under the Opportunities epic (CRM-25), raised by the sales team.
 
 ### Phase 23 — Lead and organisation submodules (CRM-299, CRM-303, 2026-12-12)
 
-Tickets from Vishal on the lead and organisation record pages
+Tickets on the lead and organisation record pages
 ([system design §8.26](system-design.md#826-detail-view-submodules-form-builder--submodules-crm-280)).
 
 - [x] A module is never its own submodule, on every form (no Leads on a lead, no Organizations on an organization);
