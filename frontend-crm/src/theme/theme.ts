@@ -214,6 +214,18 @@ export const theme = createTheme({
             defaultProps: { disableScrollLock: true },
             // Phones: a 12px margin (the floating chrome's inset) instead of MUI's 32px, so dialogs get the screen's width.
             styleOverrides: {
+                // Wide screens with a record drawer docked on the right (rightPanelStore sets the variable): centre the
+                // dialog in the space left of the drawer, so it keeps its 32px margin from the page edge and the drawer
+                // instead of running under it. Full-screen dialogs still cover the screen.
+                container: ({ theme, ownerState }) =>
+                    ownerState.fullScreen
+                        ? {}
+                        : {
+                              [theme.breakpoints.up('lg')]: {
+                                  paddingRight: 'var(--crm-right-panel-space, 0px)',
+                                  transition: 'padding-right 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                              },
+                          },
                 paper: ({ theme }) => ({
                     [theme.breakpoints.down('sm')]: { margin: 12, maxWidth: 'calc(100% - 24px)', maxHeight: 'calc(100% - 24px)' },
                 }),
