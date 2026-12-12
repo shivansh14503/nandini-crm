@@ -47,6 +47,11 @@ export interface LongTextInputProps {
     size?: TextFieldProps['size'];
     /** Draws the field with the CRM form styling (default true); off for pages with their own input look. */
     crmFieldStyle?: boolean;
+    /**
+     * Stretches the field's box to the height of its parent (a flex column or grid cell), so it lines up with taller
+     * fields beside it; the text still grows from `minRows` and the box grows with it.
+     */
+    fillHeight?: boolean;
     sx?: SxProps<Theme>;
 }
 
@@ -78,6 +83,7 @@ export function LongTextInput({
     htmlInputProps,
     size = 'small',
     crmFieldStyle = true,
+    fillHeight = false,
     sx,
 }: LongTextInputProps) {
     const [editorOpen, setEditorOpen] = React.useState(false);
@@ -90,7 +96,7 @@ export function LongTextInput({
     const describedBy = [htmlInputProps?.['aria-describedby'], maxLength ? counterId : undefined].filter(Boolean).join(' ') || undefined;
 
     return (
-        <Box sx={{ minWidth: 0, width: '100%' }}>
+        <Box sx={{ minWidth: 0, width: '100%', ...(fillHeight ? { flex: 1, display: 'flex', flexDirection: 'column' } : {}) }}>
             <TextField
                 fullWidth
                 multiline
@@ -142,7 +148,12 @@ export function LongTextInput({
                           }
                         : undefined,
                 }}
-                sx={[crmFieldStyle && fieldSx, { '& textarea': { resize: 'none', lineHeight: 1.5 } }, ...(Array.isArray(sx) ? sx : [sx])]}
+                sx={[
+                    crmFieldStyle && fieldSx,
+                    { '& textarea': { resize: 'none', lineHeight: 1.5 } },
+                    fillHeight && { flex: 1, '& .MuiInputBase-root': { height: '100%', alignItems: 'flex-start' } },
+                    ...(Array.isArray(sx) ? sx : [sx]),
+                ]}
             />
             {(message || maxLength) && (
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1, mt: '3px', mx: '14px' }}>

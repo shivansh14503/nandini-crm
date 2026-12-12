@@ -27,6 +27,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import ClearIcon from '@mui/icons-material/Clear';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useFormContext, useFormState, useWatch, type FieldErrors, type Path, type PathValue } from 'react-hook-form';
 
@@ -331,6 +332,8 @@ interface TallySerialInputProps {
  * (stored from its Closed Won deals or on its other deals' lines, the line's product first) or type a new one, checked
  * like the Tally Serial No field (Form Builder › Validations, CRM-449: by default 9 digits starting with 7). A product with Multiple Tally Serials takes several, as chips (CRM-443). A typed value that isn't
  * one of the line's saved serials or a listed one is checked as it is typed; the API checks again on save.
+ * The field stays one line tall so it lines up beside the Description (CRM-450): how to fill it is in the ⓘ tooltip by
+ * its label, not a hint line, and many chips scroll inside the box.
  */
 function TallySerialInput({ value, onChange, organizationId, productId, required, multiple, error }: TallySerialInputProps) {
     const [saved] = useState(() => new Set(splitSerials(value)));
@@ -359,7 +362,7 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
     const message = error ?? formatIssue ?? undefined;
     const rule = serialRules.hint;
     const typeHint = multiple ? `${rule ? `${rule} each; ` : ''}press Enter after each` : (rule ?? 'Type the serial');
-    const hint = organizationId && serials.length ? `Pick the organization’s serial or type a new one${multiple ? ' (several allowed)' : ''}` : typeHint;
+    const hint = organizationId && serials.length ? `Pick the organization’s serial or type a new one${multiple ? ' (several allowed)' : ''}.${rule ? ` ${rule}.` : ''}` : typeHint;
     const filterOptions = (list: TallySerialLookupItem[], input: string) => list.filter((o) => o.serialNo.includes(input.trim()));
     const renderOption = ({ key, ...props }: React.HTMLAttributes<HTMLLIElement> & { key: React.Key }, option: TallySerialLookupItem) => (
         <li key={key} {...props}>
@@ -378,20 +381,26 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
         placeholder: multiple && chosen.length ? '' : organizationId ? 'Pick or type a serial' : 'e.g. 765432109',
         error: Boolean(message),
         slotProps: { ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, ...(serialRules.digitsOnly ? { inputMode: 'numeric' as const } : {}), 'aria-label': LABELS.tallySerialNo } },
-        sx: fieldSx,
+        sx: [fieldSx, multiple && { '& .MuiAutocomplete-inputRoot': { maxHeight: 40, overflowY: 'auto' } }],
     });
 
     return (
         <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mb: 0.5 }}>
-                {LABELS.tallySerialNo}
-                {required && requiredMark}
+            <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mb: 0.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <span>
+                    {LABELS.tallySerialNo}
+                    {required && requiredMark}
+                </span>
+                <Tooltip title={hint} placement="top" enterTouchDelay={0}>
+                    <InfoOutlinedIcon aria-label={hint} tabIndex={0} sx={{ fontSize: 13, color: 'var(--mui-palette-text-muted)', cursor: 'help', '&:hover, &:focus-visible': { color: 'var(--crm-text-blue-700)' } }} />
+                </Tooltip>
             </Typography>
             {multiple ? (
                 <Autocomplete<TallySerialLookupItem | string, true, false, true>
                     multiple
                     freeSolo
                     autoSelect
+                    limitTags={2}
                     filterSelectedOptions
                     size="small"
                     options={options}
@@ -436,7 +445,7 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
                     renderInput={(params) => <TextField {...inputProps(params)} />}
                 />
             )}
-            {message ? <FormHelperText error>{message}</FormHelperText> : <FormHelperText sx={{ color: 'var(--mui-palette-text-muted)' }}>{hint}</FormHelperText>}
+            {message && <FormHelperText error>{message}</FormHelperText>}
         </Box>
     );
 }
@@ -1371,14 +1380,17 @@ export function CrmLineItemsEditor({
                                     </Box>
 
                                     {/*
-                                      * Description, then the Tally Serial No and a half-height Note stacked beside it (CRM-444). The serial shows
-                                      * only for a product whose Tally Serial Required is Yes (CRM-445), or a line that already holds one.
+                                      * One row (CRM-444 / CRM-450): Description on the left, two units tall; Tally Serial No and Note stacked on
+                                      * the right, one unit each, their top and bottom edges level with the Description's. Longer Description text
+                                      * makes the Note taller with it. The serial shows only for a product whose Tally Serial Required is Yes
+                                      * (CRM-445), or a line that already holds one; without it Description and Note sit side by side.
                                       */}
                                     <Box
                                         sx={{
                                             display: 'grid',
                                             // One column on phones (Description, Serial, Note), side by side from tablets up.
                                             gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' },
+                                            ...(showSerial(item) ? { gridTemplateRows: { sm: 'auto 1fr' } } : {}),
                                             gap: 2,
                                             rowGap: showSerial(item) ? 1 : 2,
                                             pt: 1,
@@ -1386,7 +1398,10 @@ export function CrmLineItemsEditor({
                                             borderTop: '1px dashed var(--mui-palette-border-main)',
                                         }}
                                     >
-                                        <Box data-field={`lineItems.${index}.description`} sx={{ minWidth: 0, gridRow: { sm: showSerial(item) ? 'span 2' : 'auto' } }}>
+                                        <Box
+                                            data-field={`lineItems.${index}.description`}
+                                            sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gridRow: { sm: showSerial(item) ? 'span 2' : 'auto' } }}
+                                        >
                                             <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mb: 0.5 }}>{LABELS.description}</Typography>
                                             <LongTextInput
                                                 label={LABELS.description}
@@ -1394,6 +1409,7 @@ export function CrmLineItemsEditor({
                                                 value={item.description || ''}
                                                 onChange={(value) => updateLine(item.id, { description: value })}
                                                 error={errs.description}
+                                                fillHeight
                                             />
                                         </Box>
                                         {tallySerial && showSerial(item) && (
@@ -1409,7 +1425,7 @@ export function CrmLineItemsEditor({
                                                 />
                                             </Box>
                                         )}
-                                        <Box data-field={`lineItems.${index}.note`} sx={{ minWidth: 0 }}>
+                                        <Box data-field={`lineItems.${index}.note`} sx={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                                             <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mb: 0.5 }}>{LABELS.note}</Typography>
                                             <LongTextInput
                                                 label={LABELS.note}
@@ -1417,8 +1433,9 @@ export function CrmLineItemsEditor({
                                                 value={item.note || ''}
                                                 onChange={(value) => updateLine(item.id, { note: value })}
                                                 error={errs.note}
-                                                // Half height beside the serial (CRM-444); it still grows as the user types.
+                                                // One unit beside the serial (CRM-444 / CRM-450), filling down to the Description's bottom edge.
                                                 minRows={showSerial(item) ? 1 : undefined}
+                                                fillHeight
                                             />
                                         </Box>
                                     </Box>

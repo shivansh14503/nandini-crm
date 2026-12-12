@@ -5621,8 +5621,12 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
   takes a new one typed, checked like the Tally Serial No field (§8.49; by default digits only, 9 digits starting
   with 7). Tab / Enter pick the highlighted serial as in every
   dropdown (freeSolo). Quotation lines have no serial. The view page and drawer Line items block show it.
-- **Row layout** (CRM-444): Description first; beside it (tablet up) the Tally Serial No on top and the Note under it
-  at half height (`minRows` 1, still growing as typed). Without a serial, Description and Note sit side by side.
+- **Row layout** (CRM-444, aligned in CRM-450): one row, Description on the left two units tall; on the right (tablet
+  up) the Tally Serial No on top and the Note under it, one unit each (`minRows` 1), so the three fields' top and bottom
+  edges line up (grid rows `auto 1fr`, Description spanning both, `LongTextInput fillHeight`). Longer Description text
+  makes the Note grow with it. The serial has no hint line: how to fill it is in an ⓘ tooltip by its label, and
+  several serials (chips) show two plus "+N" and scroll inside the one-line box. Phones stack Description, Serial,
+  Note. Without a serial, Description and Note sit side by side.
 - **Required per product, shown only where required** (CRM-391 / CRM-445): Product Catalog › Pricing & Tax › **Tally
   Serial Required** (Yes / No, default No, a Form Builder field with a fixed dropdown) is the only switch. A line shows
   the serial only for such a product (or when it already holds one), always with a required mark; the API refuses any
