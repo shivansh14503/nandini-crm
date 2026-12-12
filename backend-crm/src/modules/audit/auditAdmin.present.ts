@@ -207,6 +207,7 @@ const MODULE_LABELS: Record<string, string> = {
     'auto-assignment': 'Auto-assignment',
     workflows: 'Workflows',
     approvals: 'Approvals',
+    'sla-policies': 'SLA Policies',
     'report-schedules': 'Scheduled Reports',
     jobs: 'Jobs Monitor',
 };

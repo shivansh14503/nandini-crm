@@ -67,6 +67,7 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
     def('workflow_alert', 'Records', 'Workflow alerts', 'A workflow rule notifies people about a record (Admin › Automation › Workflows).', 'The people the rule names'),
     def('approval_request', 'Records', 'Approval requests', 'A record waits for approval, with reminders and escalation (Admin › Automation › Approvals).', 'The people asked to approve'),
     def('approval_decision', 'Records', 'Approval decisions', 'An approval request is approved or rejected.', 'The person who asked'),
+    def('sla_alert', 'Records', 'SLA warnings', "A ticket's first response or resolution reaches 75% of its SLA time, or misses it (Admin › Service setup › SLA Policies).", "The assignee, the team lead and the assignee's manager"),
     def('dev_project_update', 'Development Projects', 'Project updates', 'Something happens on a development project: created, question, version sent or tested, on hold, cancelled.', 'The creator and the developer', DEV_PROJECT_EMAIL),
     def('dev_project_reminder', 'Development Projects', 'Project reminders', 'A version waits for its test, or a project is past its Expected Close Date.', 'The creator and the developer', DEV_PROJECT_EMAIL),
     def('calendar_sync_issue', 'Admin and monitoring', 'Calendar connection problems', "A calendar provider can't be used, and the nightly list of people whose calendar isn't syncing.", 'Admins of Channels and integrations'),

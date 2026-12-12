@@ -48,6 +48,7 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
     RecordEmail: ['body'],
     WorkflowRule: ['description'],
     ApprovalProcess: ['description'],
+    SlaPolicy: ['description'],
     ApprovalRequest: ['closeComment'],
     ApprovalTask: ['comment'],
     UserPreference: ['emailSignature'],

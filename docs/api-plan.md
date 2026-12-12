@@ -1982,6 +1982,26 @@ A helpdesk team is a Security Group marked as one; its members are the group's m
 | DELETE | `/api/admin/helpdesk-teams/:id` | Service setup area | The group stops being a team (it stays a Security Group) → the list above. `400 TEAM_QUEUE_NOT_EMPTY` while open tickets wait in its queue; archiving or deleting the group answers the same |
 | GET | `/api/helpdesk-teams` | signed in | `{ teams: [{ id, name }], mine: number[] }`: the ticket form's Helpdesk Team options (active teams) and the teams the reader is in or leads |
 
+### 2.30 SLA policies (AUT-04, Jira CRM-437)
+
+Nothing cached. Every change re-matches the open tickets in the background (`reapplySlaPolicies`).
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/admin/sla-policies` | Service setup area | The policies in order: `[{ id, name, description, isActive, conditions, firstResponseMinutes, resolutionMinutes, pauseStatuses, escalateTo, escalatePriority, sortOrder, createdBy, updatedBy, updatedAt }]` |
+| GET | `/api/admin/sla-policies/options` | Service setup area | `{ fields, statuses, priorities }`: condition fields (the ticket's, plus `organizationContractType`), the Ticket Status options that can pause (all but New, Resolved, Closed), the Ticket Priority options |
+| POST | `/api/admin/sla-policies` | Service setup area | `{ name, description?, isActive?, conditions?, firstResponseMinutes?, resolutionMinutes?, pauseStatuses?, escalateTo?, escalatePriority? }` (minutes 1–120000, business time) → the policy, 201. `400` (no target, first response longer than resolution, unknown status / priority, inactive person, bad conditions), `409 SLA_POLICY_LIMIT` (50) |
+| PUT | `/api/admin/sla-policies/order` | Service setup area | `{ ids }` (every policy once) → the list. `409 STALE_WRITE` |
+| PUT | `/api/admin/sla-policies/:id` | Service setup area | The policy plus `updatedAt` → the policy. `404`, `409 STALE_WRITE` |
+| PATCH | `/api/admin/sla-policies/:id/active` | Service setup area | `{ isActive, updatedAt }` |
+| DELETE | `/api/admin/sla-policies/:id` | Service setup area | 204 |
+
+A ticket read (`GET /api/tickets/:id`, the list rows, the create and update answers) carries `sla`: `null` when no
+policy covers it, else `{ policyName, paused, state, response, resolve }`, each clock `null` (no target) or
+`{ state: running | warning | paused | met | breached, dueAt, doneAt }`; `state` is the worse clock. The Tickets list
+has the pill `sla_breached` (open tickets with a missed clock) and the sort key `sla` (the next due time of a running
+clock; none last).
+
 ## 3. Rate limits
 
 | Key | Limit | Scope | On exceed |

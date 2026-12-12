@@ -21,7 +21,8 @@ import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefet
 import { assertNotInPast, type PastCheck } from '../../validators/notInPast.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
-import { TICKET_INCLUDE, toTicketData, toTicketDto, type TicketDto } from './ticket.mapper.js';
+import { applyTicketSla } from '../sla/sla.engine.js';
+import { TICKET_INCLUDE, TICKET_READ_INCLUDE, toTicketData, toTicketDto, type TicketDto } from './ticket.mapper.js';
 import { TICKET_CLOSED_STATUSES, TICKET_SORT_FIELDS, ticketInputSchema, ticketListQuerySchema, type TicketInput } from './ticket.validator.js';
 
 /** Columns the access checks read. */
@@ -138,6 +139,8 @@ export async function createTicketRecord(tx: TransactionClient, input: TicketInp
     const dto = toTicketDto(row);
     await auditService.record(tx, { entityType: 'Ticket', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
     if (autoAssigned) await writeAssignmentRun(tx, 'tickets', row.id, autoAssigned, user);
+    // The SLA timer starts (AUT-04) when a policy covers the new ticket.
+    await applyTicketSla(tx, dto);
     return dto;
 }
 
@@ -148,7 +151,7 @@ export const ticketService = {
      */
     async listByIds(ids: string[]): Promise<TicketDto[]> {
         if (ids.length === 0) return [];
-        const rows = await prisma.ticket.findMany({ where: { id: { in: ids }, isDeleted: false }, include: TICKET_INCLUDE });
+        const rows = await prisma.ticket.findMany({ where: { id: { in: ids }, isDeleted: false }, include: TICKET_READ_INCLUDE });
         return rows.map(toTicketDto);
     },
 
@@ -197,13 +200,13 @@ export const ticketService = {
 
         const [total, rows] = await Promise.all([
             prisma.ticket.count({ where }),
-            prisma.ticket.findMany({ where, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take, include: TICKET_INCLUDE }),
+            prisma.ticket.findMany({ where, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take, include: TICKET_READ_INCLUDE }),
         ]);
         return { data: rows.map(toTicketDto), total, page: page.page, limit: page.limit };
     },
 
     async getById(id: string, user: AuthUser): Promise<TicketDto> {
-        const row = await prisma.ticket.findFirst({ where: { id, isDeleted: false }, include: TICKET_INCLUDE });
+        const row = await prisma.ticket.findFirst({ where: { id, isDeleted: false }, include: TICKET_READ_INCLUDE });
         if (!row) throw notFound();
         assertTicketAccess(user, row, 'view');
         return toTicketDto(row);
@@ -216,7 +219,11 @@ export const ticketService = {
         const input = ticketInputSchema.parse(body);
         input.customFields = await validateModulePayload('tickets', asPayload(body), input.customFields, { notRequired: notRequiredFor(input) });
         assertNotInPast([dueDateCheck(input)]);
-        const created = await runInTransaction((tx) => createTicketRecord(tx, input, user));
+        const created = await runInTransaction(async (tx) => {
+            const dto = await createTicketRecord(tx, input, user);
+            // Read back with the SLA timer the save started.
+            return toTicketDto((await tx.ticket.findUniqueOrThrow({ where: { id: dto.id }, include: TICKET_READ_INCLUDE })));
+        });
         await cacheService.invalidateEntityCaches('tickets');
         return created;
     },
@@ -256,7 +263,9 @@ export const ticketService = {
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'Ticket', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
-            return after;
+            // The SLA timer follows the new status, and the policies are matched again (AUT-04).
+            await applyTicketSla(tx, after);
+            return toTicketDto(await tx.ticket.findUniqueOrThrow({ where: { id }, include: TICKET_READ_INCLUDE }));
         });
 
         await cacheService.invalidateEntityCaches('tickets');

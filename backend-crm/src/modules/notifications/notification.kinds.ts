@@ -62,6 +62,12 @@
  * entityModule `approvals`, entityId the request: opens the Approvals page on it. System kinds: no preference switch,
  * always delivered (an approval nobody hears about keeps a record locked).
  */
+/**
+ * `sla_alert` (AUT-04 SLA policies, sla/sla.engine.ts): a ticket's first response or resolution reached 75% of its SLA
+ * target, or missed it. Sent to the assignee, the helpdesk team's lead and the assignee's manager (entityModule
+ * `tickets`, entityId the ticket); dedupe key per ticket, clock, warning / breach, due time and person. Users may turn
+ * it off when the admin lets them.
+ */
 export const NOTIFICATION_KINDS = [
     'activity_reminder',
     'activity_assigned',
@@ -81,5 +87,6 @@ export const NOTIFICATION_KINDS = [
     'workflow_alert',
     'approval_request',
     'approval_decision',
+    'sla_alert',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
