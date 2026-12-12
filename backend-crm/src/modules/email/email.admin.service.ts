@@ -285,6 +285,7 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
     web_form_thank_you: 'Web form thank-you',
     notification: 'Notification',
     customer_email: 'Customer email',
+    ticket_acknowledgement: 'Ticket acknowledgement',
 };
 
 export interface EmailLogDto {

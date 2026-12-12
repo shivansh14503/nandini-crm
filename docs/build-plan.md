@@ -1161,7 +1161,7 @@ stays. Earlier entries below that mention partner companies are history.
 
 **Service configuration (SVC)**
 - [x] SVC-01 Helpdesk teams and queues — M, Should, P10. Jira CRM-435. **Done 2026-12-11.** A Security Group marked as a helpdesk team (Team Lead, Team Email; Admin › Service setup › Helpdesk Teams), `Ticket.teamId` with an empty Assigned to while the ticket waits in the team's queue, members see the queue and the lead the whole team, Tickets tab "Unassigned in my teams" (system design §8.45).
-- [ ] SVC-02 Email-to-ticket — L, Should, P10
+- [x] SVC-02 Email-to-ticket — L, Should, P10. Jira CRM-439. **Done 2026-12-12.** A helpdesk team's support mailbox (Google Workspace / Microsoft 365 mail connection) read every 2 minutes: new mail opens a ticket in the team's queue (contact matched by email, Source Email), replies with the ticket number or in the same conversation thread in (Resolved reopens, Closed opens a follow-up), attachments virus scanned and kept, acknowledgement with the ticket number, auto-reply / bounce / loop protection (system design §8.47).
 - [ ] SVC-03 Customer satisfaction — M, Later, P14
 
 **Communication channels (COM)**

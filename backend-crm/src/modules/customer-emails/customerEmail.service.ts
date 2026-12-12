@@ -15,6 +15,7 @@ import { ATTACHMENT_NAME_MAX, CUSTOMER_EMAIL_KIND, MAX_ATTACHMENT_BYTES, type Cu
 import { loadCustomerEmailSettings } from './customerEmail.setting.js';
 import { emailableAddresses, optedOutAddresses, safeFileName, textToEmailHtml, uniqueAddresses, type SuggestedAddress } from './customerEmail.text.js';
 import { draftBodySchema, recordParamSchema, sendBodySchema } from './customerEmail.validator.js';
+import { withTicketNumber } from '../email-to-ticket/emailToTicket.text.js';
 import { customerEmailTemplateService } from './customerEmailTemplate.service.js';
 
 /**
@@ -175,6 +176,13 @@ const outcomeMessage = (result: MailResult): string => {
     }
 };
 
+/** The ticket's number and its team's support address, while that team opens tickets from its mail (SVC-02). */
+async function ticketSupportMailbox(ticketId: string): Promise<{ ticketNumber: string; mailbox: string } | null> {
+    const ticket = await prisma.ticket.findUnique({ where: { id: ticketId }, select: { ticketNumber: true, team: { select: { emailToTicket: true, teamEmail: true, isActive: true } } } });
+    const team = ticket?.team;
+    return ticket && team?.emailToTicket && team.isActive && team.teamEmail ? { ticketNumber: ticket.ticketNumber, mailbox: team.teamEmail } : null;
+}
+
 export const customerEmailService = {
     /** GET /api/record-emails/:module/:recordId: the emails sent from the record, newest first (404 / 403 like opening it). */
     async list(params: unknown, user: AuthUser): Promise<RecordEmailDto[]> {
@@ -253,9 +261,14 @@ export const customerEmailService = {
         const ownMailbox =
             settings.sendAsUser && readiness.provider === 'gmail' && senderEmail && domainOf(senderEmail) === domainOf(readiness.fromEmail.toLowerCase()) ? senderEmail : null;
         const [first, ...moreTo] = to;
+        // A ticket whose team reads its support mailbox (SVC-02): the subject carries the ticket number and replies go
+        // to the support address, so the customer's answer joins the ticket.
+        const support = module === 'tickets' ? await ticketSupportMailbox(recordId) : null;
+        const subject = support ? withTicketNumber(input.subject, support.ticketNumber) : input.subject;
+        const replyTo = support ? support.mailbox : ownMailbox ? null : senderEmail;
         const result = await sendMail({
             to: first,
-            subject: input.subject,
+            subject,
             html: textToEmailHtml(input.body),
             text: input.body,
             kind: CUSTOMER_EMAIL_KIND,
@@ -263,7 +276,7 @@ export const customerEmailService = {
             extras: {
                 ...(moreTo.length ? { to: moreTo } : {}),
                 ...(cc.length ? { cc } : {}),
-                replyTo: ownMailbox ? null : senderEmail,
+                replyTo,
                 fromEmail: ownMailbox,
                 fromName,
                 ...(attachments.length ? { attachments } : {}),
@@ -279,7 +292,7 @@ export const customerEmailService = {
                 fromName,
                 toJson: JSON.stringify(to),
                 ccJson: JSON.stringify(cc),
-                subject: input.subject,
+                subject,
                 body: input.body,
                 attachmentsJson: attachments.length ? JSON.stringify(attachments.map((a) => ({ fileName: a.fileName, size: a.content.length }))) : null,
                 templateId,

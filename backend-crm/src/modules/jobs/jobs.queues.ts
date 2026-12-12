@@ -52,7 +52,7 @@ export const JOB_QUEUES: Readonly<Record<JobQueueKey, JobQueueEntry>> = {
     },
     calendarSync: {
         label: 'Calendar sync',
-        description: 'Pushes and pulls of company calendars, their checks, and email logging.',
+        description: 'Pushes and pulls of company calendars, their checks, email logging, and the helpdesk support mailboxes (email to ticket).',
         queue: calendarSyncQueue,
     },
     import: {

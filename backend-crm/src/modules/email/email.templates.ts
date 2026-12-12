@@ -24,6 +24,7 @@ export const EMAIL_TEMPLATE_KEYS = [
     'dev_project_reminder',
     'notification',
     'scheduled_report',
+    'ticket_acknowledgement',
 ] as const;
 export type EmailTemplateKey = (typeof EMAIL_TEMPLATE_KEYS)[number];
 
@@ -331,6 +332,31 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
             buttonLabel: null,
             afterButton: null,
             footer: '{{ownerName}} scheduled this email ({{schedule}}). Ask them, or an admin, to change who gets it.',
+        },
+    },
+    ticket_acknowledgement: {
+        key: 'ticket_acknowledgement',
+        name: 'Ticket acknowledgement',
+        description:
+            'Sent to whoever emailed a helpdesk team\'s support address when the email opened a new ticket (SVC-02), if the team\'s "Send an acknowledgement" switch is on (Admin › Service setup › Helpdesk Teams). It goes to people outside the company, from or with replies to the support address. The subject always carries the ticket number in brackets so replies join the ticket: it is added in front when the subject below leaves it out.',
+        status: 'active',
+        hasLink: false,
+        mergeFields: [
+            { key: 'appName', label: 'App name', sample: APP_NAME },
+            { key: 'firstName', label: 'First name', sample: 'Asha' },
+            { key: 'fullName', label: 'Full name', sample: 'Asha Kulkarni' },
+            { key: 'ticketNumber', label: 'Ticket number', sample: 'TKT-0042' },
+            { key: 'subject', label: 'Subject of their email', sample: 'Tally not opening after the update' },
+            { key: 'teamName', label: 'Helpdesk team', sample: 'Tally Support' },
+            { key: 'companyName', label: 'Company name', sample: 'Nandini Infosys' },
+        ],
+        defaults: {
+            subject: '[{{ticketNumber}}] {{subject}}',
+            heading: 'We have your request',
+            body: 'Hi {{firstName}},\n\nThank you for writing to {{companyName | us}}. Your request is ticket {{ticketNumber}} and our {{teamName}} team will get back to you soon.\n\nTo add anything, reply to this email and keep {{ticketNumber}} in the subject.',
+            buttonLabel: null,
+            afterButton: null,
+            footer: 'You get this email because you wrote to our support address. If that wasn\'t you, you can ignore it.',
         },
     },
 };

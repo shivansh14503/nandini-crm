@@ -23,6 +23,8 @@ export const NOTIFICATION_KINDS = [
     'approval_request',
     'approval_decision',
     'sla_alert',
+    'ticket_email',
+    'helpdesk_mailbox_issue',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -38,7 +40,9 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * its Expected Close Date); opens the project. workflow_alert (AUT-01, a workflow rule's "Notify people") is about a
  * record of any CRM module (`leads`, `opportunities`…) and opens it. `approvals`: approval_request / approval_decision
  * (AUT-03), the entity id is the approval request; opens the Approvals page on it. sla_alert (AUT-04, a ticket's SLA at
- * 75% or breached) is about a ticket (`tickets`) and opens it.
+ * 75% or breached) is about a ticket (`tickets`) and opens it. ticket_email (SVC-02, a new email ticket or a customer's
+ * reply) opens the ticket. `helpdesk-teams`: helpdesk_mailbox_issue (SVC-02, a support mailbox can't be read), the
+ * entity id is the team; opens Admin › Service setup › Helpdesk Teams.
  */
 export type NotificationEntityModule =
     | 'activities'
@@ -57,6 +61,7 @@ export type NotificationEntityModule =
     | 'system-health'
     | 'jobs'
     | 'approvals'
+    | 'helpdesk-teams'
     | '';
 
 /** One notification of the bell (named so it doesn't shadow the browser's own `Notification` type). */

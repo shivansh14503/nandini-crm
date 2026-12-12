@@ -68,6 +68,16 @@
  * `tickets`, entityId the ticket); dedupe key per ticket, clock, warning / breach, due time and person. Users may turn
  * it off when the admin lets them.
  */
+/**
+ * `ticket_email` (SVC-02 email to ticket, email-to-ticket/emailToTicket.engine.ts): an email to a helpdesk team's
+ * support address opened a ticket (to the team's lead and members) or a customer replied on a ticket (to its assignee,
+ * else the team). entityModule `tickets`, entityId the ticket; dedupe key per email and person. Users may turn it off
+ * when the admin lets them.
+ * `helpdesk_mailbox_issue` (SVC-02): a team's support mailbox can't be read (no mail connection for its domain, a
+ * missing mail permission, no such mailbox). Sent to the team's lead and the Service setup admins on the first failure
+ * (entityModule `helpdesk-teams`, entityId the team: opens Admin › Service setup › Helpdesk Teams); dedupe key per team,
+ * problem and business day. A system kind: no preference switch, always delivered.
+ */
 export const NOTIFICATION_KINDS = [
     'activity_reminder',
     'activity_assigned',
@@ -88,5 +98,7 @@ export const NOTIFICATION_KINDS = [
     'approval_request',
     'approval_decision',
     'sla_alert',
+    'ticket_email',
+    'helpdesk_mailbox_issue',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];

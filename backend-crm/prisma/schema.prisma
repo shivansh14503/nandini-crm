@@ -148,6 +148,10 @@ model SecurityGroup {
   teamLeadId     Int?
   /// The team's support address, lower-cased (SVC-02 reads mail sent to it).
   teamEmail      String? @db.NVarChar(120)
+  /// SVC-02 email to ticket: mail sent to teamEmail opens tickets in the team's queue and replies thread into them.
+  emailToTicket    Boolean @default(false)
+  /// SVC-02: the sender of an email that opened a ticket gets an acknowledgement with the ticket number.
+  emailAcknowledge Boolean @default(true)
   createdAt   DateTime  @default(now())
   createdBy   String?   @db.NVarChar(50)
   updatedAt   DateTime  @default(now()) @updatedAt
@@ -157,6 +161,7 @@ model SecurityGroup {
   children SecurityGroup[]       @relation("SecurityGroupParent")
   members  SecurityGroupMember[]
   tickets  Ticket[]
+  helpdeskMailbox HelpdeskMailbox?
 
   @@index([parentId])
   @@map("SecurityGroups")
@@ -1260,6 +1265,8 @@ model Ticket {
   team          SecurityGroup? @relation(fields: [teamId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   /// The ticket's SLA timer (AUT-04); none while no SLA policy covers the ticket.
   sla           TicketSla?
+  /// Emails received by the team's support mailbox and acknowledgements sent back (SVC-02).
+  emails        TicketEmail[]
 
   @@index([teamId, assignedTo])
   @@index([ticketStatus])
@@ -2264,6 +2271,7 @@ model RecordFile {
 
   documents Document[]
   developmentProjectFiles DevelopmentProjectFile[]
+  ticketEmailAttachments TicketEmailAttachment[]
 
   @@index([module, createdAt])
 }
@@ -3959,4 +3967,104 @@ model TicketSla {
   @@index([nextCheckAt])
   @@index([policyId])
   @@index([resolveDueAt])
+}
+
+// ── Email to ticket (SVC-02) ──────────────────────────────────────────────────
+
+/// Where the reading of a helpdesk team's support mailbox stands (SVC-02, modules/email-to-ticket). One row per team
+/// whose Email to ticket switch is on; switching it off deletes the row, so switching on again starts from that moment.
+model HelpdeskMailbox {
+  teamId              Int       @id
+  /// google | microsoft | fake: the provider serving the address's domain at the last run; NULL before the first.
+  provider            String?   @db.NVarChar(20)
+  /// The address read (the team's email when the row was made; a changed address starts a new row).
+  mailbox             String    @db.NVarChar(120)
+  /// Mail received before this is never read (the switch turned on).
+  startedAt           DateTime
+  /// The provider cursor (Gmail history id / Graph delta links), saved after a run's messages are stored.
+  cursorJson          String?   @db.NVarChar(Max)
+  /// idle (not read yet) | ok | error
+  status              String    @default("idle") @db.NVarChar(10)
+  lastErrorCode       String?   @db.NVarChar(40)
+  lastErrorMessage    String?   @db.NVarChar(500)
+  consecutiveFailures Int       @default(0)
+  lastRunAt           DateTime?
+  lastSuccessAt       DateTime?
+  nextRunAt           DateTime?
+  /// A run holds the mailbox while leaseUntil is ahead (two runs never read one mailbox together).
+  leaseId             String?   @db.NVarChar(50)
+  leaseUntil          DateTime?
+  /// Totals since the switch turned on.
+  ticketsOpened       Int       @default(0)
+  repliesAdded        Int       @default(0)
+  skipped             Int       @default(0)
+  updatedAt           DateTime  @default(now()) @updatedAt
+
+  team SecurityGroup @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([nextRunAt])
+}
+
+/// One email of a ticket (SVC-02): received by a team's support mailbox (`in`: the one that opened the ticket, or a
+/// reply), or the acknowledgement sent back (`out`). Hand-written filtered unique indexes (migration
+/// 20270306090000_email_to_ticket):
+///   UX_TicketEmail_messageIdHash (messageIdHash) WHERE messageIdHash IS NOT NULL
+///   UX_TicketEmail_providerKey (providerKey) WHERE providerKey IS NOT NULL
+model TicketEmail {
+  id               String   @id @default(uuid()) @db.NVarChar(50)
+  ticketId         String   @db.NVarChar(50)
+  /// The team whose mailbox received it (no foreign key: the team may be removed later).
+  teamId           Int?
+  /// in | out
+  direction        String   @db.NVarChar(3)
+  /// opened (opened the ticket) | reply | reopened (a reply that reopened a resolved ticket) | acknowledgement
+  kind             String   @db.NVarChar(20)
+  fromEmail        String   @db.NVarChar(254)
+  fromName         String?  @db.NVarChar(200)
+  /// MailAddress[] as JSON (at most 25 each).
+  toJson           String   @db.NVarChar(4000)
+  ccJson           String   @db.NVarChar(4000)
+  subject          String   @db.NVarChar(300)
+  /// Plain text: the new part of the message (quoted history cut off).
+  body             String   @db.NVarChar(Max)
+  sentAt           DateTime
+  /// sha256 of the Message-ID header and the sender (one ticket email per message, across teams).
+  messageIdHash    String?  @db.NVarChar(64)
+  /// sha256 of the Message-ID header alone: replies name it in In-Reply-To / References.
+  internetIdHash   String?  @db.NVarChar(64)
+  /// `<teamId>:<sha256 of the provider's message id>`: a mailbox message is stored once (a run that read it again).
+  providerKey      String?  @db.NVarChar(100)
+  /// Gmail thread id / Graph conversation id: later messages of the conversation join the same ticket.
+  providerThreadId String?  @db.NVarChar(200)
+  /// The acknowledgement's EmailLog row (its send status).
+  emailLogId       String?  @db.NVarChar(50)
+  createdAt        DateTime @default(now())
+
+  ticket      Ticket                  @relation(fields: [ticketId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  attachments TicketEmailAttachment[]
+
+  @@index([ticketId, sentAt])
+  @@index([teamId, providerThreadId])
+  @@index([internetIdHash])
+  @@index([fromEmail, kind, createdAt])
+}
+
+/// A file of a received ticket email (SVC-02): kept as a RecordFile (module `tickets`, encrypted, virus-scanned), or
+/// listed with why it wasn't kept.
+model TicketEmailAttachment {
+  id        String  @id @default(uuid()) @db.NVarChar(50)
+  emailId   String  @db.NVarChar(50)
+  /// NULL when it wasn't kept (`skipped` says why).
+  fileId    String? @db.NVarChar(50)
+  fileName  String  @db.NVarChar(200)
+  mimeType  String  @db.NVarChar(100)
+  sizeBytes Int
+  /// too_large | too_many | blocked_type | infected | not_scanned | unreadable; NULL = kept.
+  skipped   String? @db.NVarChar(20)
+
+  email TicketEmail @relation(fields: [emailId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file  RecordFile? @relation(fields: [fileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([emailId])
+  @@index([fileId])
 }

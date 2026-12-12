@@ -1,5 +1,10 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { authenticate } from '../../middlewares/authMiddleware.js';
+import { validateRequest } from '../../middlewares/validateRequest.js';
+import { sendSuccess } from '../../utils/apiResponse.js';
+import { requireUser } from '../../utils/requestContext.js';
+import { idParamSchema } from '../../validators/common.js';
+import { ticketEmailService } from '../email-to-ticket/emailToTicket.service.js';
 import { registerCrudRoutes } from '../shared/crud.js';
 import { registerListQueryRoutes } from '../shared/listQuery/listEngine.js';
 import { ticketController } from './ticket.controller.js';
@@ -14,6 +19,7 @@ import { ticketListQueries } from './ticket.listQuery.js';
  *   POST   /export       query body + optional { ids } → every matching row (≤ 10,000) for the CSV (Export permission)
  *   POST   /ids          query body → ids of every matching row (≤ 10,000), for "Select all matching"
  *   GET    /:id
+ *   GET    /:id/emails   the ticket's emails (SVC-02 email to ticket: received ones and acknowledgements), oldest first
  *   POST   /             (Nature of Call must exist in the master)
  *   PUT    /:id          (partial; PATCH is an alias)
  *   DELETE /:id          (soft delete)
@@ -23,6 +29,9 @@ const router = Router();
 router.use(authenticate);
 // Before the CRUD routes, so `/:id` doesn't capture them.
 registerListQueryRoutes(router, 'tickets', ticketListQueries);
+router.get('/:id/emails', validateRequest({ params: idParamSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await ticketEmailService.list(String(req.params.id), requireUser(req)));
+});
 registerCrudRoutes(router, ticketController, 'tickets');
 
 export default router;

@@ -68,9 +68,11 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
     def('approval_request', 'Records', 'Approval requests', 'A record waits for approval, with reminders and escalation (Admin › Automation › Approvals).', 'The people asked to approve'),
     def('approval_decision', 'Records', 'Approval decisions', 'An approval request is approved or rejected.', 'The person who asked'),
     def('sla_alert', 'Records', 'SLA warnings', "A ticket's first response or resolution reaches 75% of its SLA time, or misses it (Admin › Service setup › SLA Policies).", "The assignee, the team lead and the assignee's manager"),
+    def('ticket_email', 'Records', 'Email tickets and replies', "An email to a helpdesk team's support address opens a ticket, or a customer replies on a ticket by email.", "The team's lead and members for a new ticket; the assignee (else the team) for a reply"),
     def('dev_project_update', 'Development Projects', 'Project updates', 'Something happens on a development project: created, question, version sent or tested, on hold, cancelled.', 'The creator and the developer', DEV_PROJECT_EMAIL),
     def('dev_project_reminder', 'Development Projects', 'Project reminders', 'A version waits for its test, or a project is past its Expected Close Date.', 'The creator and the developer', DEV_PROJECT_EMAIL),
     def('calendar_sync_issue', 'Admin and monitoring', 'Calendar connection problems', "A calendar provider can't be used, and the nightly list of people whose calendar isn't syncing.", 'Admins of Channels and integrations'),
+    def('helpdesk_mailbox_issue', 'Admin and monitoring', 'Support mailbox problems', "A helpdesk team's support mailbox can't be read, so its email stops opening tickets (Admin › Service setup › Helpdesk Teams).", "Service setup admins and the team's lead"),
     def('integration_secret_expiring', 'Admin and monitoring', 'Provider secret expiring', "A calendar provider's client secret expires within 30 days.", 'Admins of Channels and integrations'),
     def('security_alert', 'Admin and monitoring', 'Security alerts', 'A security alert rule fired.', 'Monitoring admins', {
         email: 'own',

@@ -286,6 +286,8 @@ backfill). Module `backend-crm/src/modules/security-groups`. Teams / branches re
 | `isHelpdeskTeam` | BIT NOT NULL, default 0 | 1 = the group is a helpdesk team (SVC-01, migration `20270303090000_helpdesk_teams`; Admin › Service setup › Helpdesk Teams): tickets can sit with it (`Ticket.teamId`) |
 | `teamLeadId` | INT NULL | The team's lead (`Users.Id`); no FK (a second path to `Users` beside the members' cascade is refused by SQL Server), so a lead who no longer exists reads as none |
 | `teamEmail` | NVARCHAR(120) NULL | The team's support address, lower case; unique among teams (checked in code, `409 DUPLICATE_RECORD`) |
+| `emailToTicket` | BIT NOT NULL, default 0 | Email to ticket (SVC-02, migration `20270306090000_email_to_ticket`): the support mailbox `teamEmail` is read and opens tickets (§4.57). Needs `teamEmail` |
+| `emailAcknowledge` | BIT NOT NULL, default 1 | Send the acknowledgement (template `ticket_acknowledgement`) to the sender of a new email ticket |
 | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | | |
 
 `SecurityGroupMembers`
@@ -2157,6 +2159,59 @@ Instants are UTC.
 | `escalatedAt` | DATETIME2 NULL | When the breach actions ran (once) |
 | `nextCheckAt` | DATETIME2 NULL | The sweep's next moment for this timer (index); null = nothing to do or paused |
 | `updatedAt` | DATETIME2 | The sweep's claim token |
+
+### 4.57 `HelpdeskMailbox`, `TicketEmail`, `TicketEmailAttachment` (email to ticket, SVC-02)
+
+Migration `20270306090000_email_to_ticket` (Jira CRM-439; `modules/email-to-ticket`; system-design §8.47). The switches
+are on `SecurityGroups` (`emailToTicket`, `emailAcknowledge`, §4.1d).
+
+**`HelpdeskMailbox`**: where the reading of a team's support mailbox stands, one row per team with the switch on
+(`teamId` PK and FK to `SecurityGroups`, cascade). Created or reset (cursor cleared, `startedAt` now) when the switch
+turns on or the team's address changes; deleted when it turns off or the group stops being a team.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `provider`, `mailbox` | NVARCHAR(20) NULL, NVARCHAR(120) | The provider that served the last run; the address read (lower case) |
+| `startedAt` | DATETIME2 | Mail received before this is never read |
+| `cursorJson` | NVARCHAR(MAX) NULL | The mail adapter's cursor (Gmail history id / Graph delta links), saved only after a run stored its messages |
+| `status` | NVARCHAR(10), default `idle` | `idle`, `ok`, `error` |
+| `lastErrorCode`, `lastErrorMessage` | NVARCHAR(40) NULL, NVARCHAR(500) NULL | Email logging's failure codes plus `no_provider`; the admin sentence |
+| `consecutiveFailures` | INT | Backoff, and only the first failure of a streak tells anyone |
+| `lastRunAt`, `lastSuccessAt`, `nextRunAt` | DATETIME2 NULL | `nextRunAt` indexed (due mailboxes) |
+| `leaseId`, `leaseUntil` | NVARCHAR(50) NULL, DATETIME2 NULL | One run per mailbox at a time (10 minutes) |
+| `ticketsOpened`, `repliesAdded`, `skipped` | INT | Running totals since the switch turned on |
+| `updatedAt` | DATETIME2 | |
+
+**`TicketEmail`**: the emails of a ticket (FK `ticketId` → `Ticket`, cascade; index `(ticketId, sentAt)`). Not audited
+(the ticket's own CREATE / UPDATE is).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `teamId` | INT NULL | The team whose mailbox received it (no FK) |
+| `direction`, `kind` | NVARCHAR(3), NVARCHAR(20) | `in` / `out`; `opened`, `reply`, `reopened`, `acknowledgement` |
+| `fromEmail`, `fromName` | NVARCHAR(254), NVARCHAR(200) NULL | |
+| `toJson`, `ccJson` | NVARCHAR(4000) | `[{ email, name? }]`, at most 25 each |
+| `subject` | NVARCHAR(300) | |
+| `body` | NVARCHAR(MAX) | Plain text, the new part of the message only (quoted history cut); long text, no limit |
+| `sentAt` | DATETIME2 | |
+| `messageIdHash` | NVARCHAR(64) NULL | sha256 of Message-ID + sender (email logging's); filtered unique `UX_TicketEmail_messageIdHash` |
+| `internetIdHash` | NVARCHAR(64) NULL | sha256 of the Message-ID as sent (In-Reply-To / References lookups; index) |
+| `providerKey` | NVARCHAR(100) NULL | `<teamId>:<sha256 of the provider message id>`; filtered unique `UX_TicketEmail_providerKey` (a re-read stores nothing) |
+| `providerThreadId` | NVARCHAR(200) NULL | Gmail thread / Graph conversation; index `(teamId, providerThreadId)` |
+| `emailLogId` | NVARCHAR(50) NULL | The `EmailLog` row of a sent acknowledgement (its delivery status) |
+| `createdAt` | DATETIME2 | |
+
+**`TicketEmailAttachment`**: the files of a received email (FK `emailId` → `TicketEmail`, cascade). A kept file is a
+`RecordFile` with module `tickets` (FK `fileId`, no action; encrypted and virus scanned like every stored file), opened
+by whoever can see the ticket.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `fileId` | NVARCHAR(50) NULL | The kept file; null when not kept |
+| `fileName`, `mimeType`, `sizeBytes` | NVARCHAR(200), NVARCHAR(100), INT | |
+| `skipped` | NVARCHAR(20) NULL | Why it wasn't kept: `too_large`, `too_many`, `blocked_type`, `infected`, `not_scanned`, `unreadable` |
 
 ## 5. Index strategy
 

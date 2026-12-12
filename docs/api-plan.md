@@ -1977,8 +1977,8 @@ A helpdesk team is a Security Group marked as one; its members are the group's m
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| GET | `/api/admin/helpdesk-teams` | Service setup area | `{ teams: [{ id, name, isActive, leadId, leadName, email, members: [{ id, username, name, isActive }], openTickets, unassignedTickets }], groups: [{ id, name }], people: [...] }`: `groups` are the active groups that aren't teams yet, `people` the active users a lead can be |
-| PUT | `/api/admin/helpdesk-teams/:id` | Service setup area | `{ leadId \| null, email \| null }` → the list above. Makes group `id` a team when it isn't one. `400` (archived group, lead not an active person), `404`, `409 DUPLICATE_RECORD` on `email` (another team's address) |
+| GET | `/api/admin/helpdesk-teams` | Service setup area | `{ teams: [{ id, name, isActive, leadId, leadName, email, emailToTicket, emailAcknowledge, mailConnection, mailbox, members: [{ id, username, name, isActive }], openTickets, unassignedTickets }], groups: [{ id, name }], people: [...] }`: `groups` are the active groups that aren't teams yet, `people` the active users a lead can be. SVC-02: `mailConnection` is the mail provider serving `email`'s domain (`google` / `microsoft`, null = none), `mailbox` where the reading stands while Email to ticket is on: `{ status: idle \| ok \| error, startedAt, lastRunAt, lastSuccessAt, lastError, ticketsOpened, repliesAdded, skipped }` |
+| PUT | `/api/admin/helpdesk-teams/:id` | Service setup area | `{ leadId \| null, email \| null, emailToTicket?, emailAcknowledge? }` → the list above. `400` on `emailToTicket` without an `email`; turning it on or changing the address starts reading from that moment (SVC-02). Makes group `id` a team when it isn't one. `400` (archived group, lead not an active person), `404`, `409 DUPLICATE_RECORD` on `email` (another team's address) |
 | DELETE | `/api/admin/helpdesk-teams/:id` | Service setup area | The group stops being a team (it stays a Security Group) → the list above. `400 TEAM_QUEUE_NOT_EMPTY` while open tickets wait in its queue; archiving or deleting the group answers the same |
 | GET | `/api/helpdesk-teams` | signed in | `{ teams: [{ id, name }], mine: number[] }`: the ticket form's Helpdesk Team options (active teams) and the teams the reader is in or leads |
 
@@ -2002,6 +2002,16 @@ policy covers it, else `{ policyName, paused, state, response, resolve }`, each 
 `{ state: running | warning | paused | met | breached, dueAt, doneAt }`; `state` is the worse clock. The Tickets list
 has the pill `sla_breached` (open tickets with a missed clock) and the sort key `sla` (the next due time of a running
 clock; none last).
+
+### 2.31 Ticket emails (SVC-02 email to ticket, Jira CRM-439)
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/tickets/:id/emails` | whoever can see the ticket (`assertTicketAccess` view) | The emails of the ticket, oldest first, at most 200: `[{ id, direction: in \| out, kind: opened \| reply \| reopened \| acknowledgement, fromEmail, fromName, to, cc, subject, body, sentAt, attachments: [{ id, fileName, mimeType, sizeBytes, url, skipped }], status }]`. `url` is `/api/files/<id>` of a kept file (null when not kept; `skipped` says why); `status` is a sent acknowledgement's email log status. `404` |
+
+`GET /api/files/:id` serves a ticket email's file (module `tickets`) to whoever can see its ticket. A customer email
+sent from a ticket whose team has Email to ticket on (`POST /api/record-emails/tickets/:recordId/send`, COM-01) gets the ticket number in
+brackets in its subject and the team's address as Reply-To, so the answer threads back into the ticket.
 
 ## 3. Rate limits
 

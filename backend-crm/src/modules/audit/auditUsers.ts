@@ -84,6 +84,8 @@ export const WORKFLOW_USER = 'workflow';
 export const APPROVAL_USER = 'approval';
 /** The actor of the changes an SLA breach makes to a ticket (AUT-04, modules/sla): reassigned, priority raised. */
 export const SLA_USER = 'sla';
+/** The actor of the tickets email to ticket opens and the replies it adds (SVC-02, modules/email-to-ticket). */
+export const EMAIL_TICKET_USER = 'email-to-ticket';
 
 /** The CRM's own actors, listed once they have entries. */
 const BACKGROUND_ACTORS = [
@@ -91,6 +93,7 @@ const BACKGROUND_ACTORS = [
     { username: WORKFLOW_USER, name: 'Workflows', role: 'Workflow rules' },
     { username: APPROVAL_USER, name: 'Approvals', role: 'Approval processes' },
     { username: SLA_USER, name: 'SLA policies', role: 'SLA escalation' },
+    { username: EMAIL_TICKET_USER, name: 'Email to ticket', role: 'Support mailboxes' },
 ] as const;
 const BACKGROUND_KEYS: ReadonlySet<string> = new Set(BACKGROUND_ACTORS.map((a) => a.username));
 

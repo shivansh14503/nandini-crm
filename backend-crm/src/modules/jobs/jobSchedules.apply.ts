@@ -2,6 +2,7 @@ import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { auditLedgerQueue, calendarSyncQueue, isQueueAvailable, leadRatingQueue, mailQueue, remindersQueue } from '../../jobs/queues.js';
 import { CALENDAR_SYNC_JOBS, NIGHTLY_SCHEDULER as CALENDAR_NIGHTLY_SCHEDULER, POLL_SCHEDULER as CALENDAR_POLL_SCHEDULER } from '../calendar-sync/sync.constants.js';
+import { HELPDESK_MAIL_JOB, HELPDESK_MAIL_PATTERN } from '../email-to-ticket/emailToTicket.constants.js';
 import { settingsService } from '../settings/settings.service.js';
 import { JOB_SCHEDULES_SETTING, jobSchedules, morningCron, nightlyCron, setJobSchedulesSnapshot, windowCron, type JobSchedules } from './jobSchedules.setting.js';
 
@@ -70,6 +71,9 @@ export const SCHEDULE_QUEUES = {
         const queue = calendarSyncQueue();
         await queue.upsertJobScheduler(CALENDAR_POLL_SCHEDULER, { pattern: windowCron(value.calendarSync.start, value.calendarSync.end, value.calendarSync.pollMinutes), tz: tz() }, { name: CALENDAR_SYNC_JOBS.poll });
         await queue.upsertJobScheduler(CALENDAR_NIGHTLY_SCHEDULER, { pattern: nightlyCron(value.nightly, 'calendar'), tz: tz() }, { name: CALENDAR_SYNC_JOBS.nightly });
+        // Support mailboxes (SVC-02 email to ticket): ticks every 2 minutes day and night; outside the calendar sync hours
+        // only the half-hour ticks read anything (runHelpdeskMailTick).
+        await queue.upsertJobScheduler(HELPDESK_MAIL_JOB, { pattern: HELPDESK_MAIL_PATTERN, tz: tz() }, { name: HELPDESK_MAIL_JOB });
     },
 } satisfies Record<string, (value: JobSchedules) => Promise<void>>;
 

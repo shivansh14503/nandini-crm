@@ -12,6 +12,10 @@ export const helpdeskTeamSaveSchema = z.strictObject({
         (value) => (typeof value === 'string' ? value.trim().toLowerCase() || null : value),
         z.email({ error: 'Enter a valid email address.' }).max(120, { message: 'An email address cannot exceed 120 characters.' }).nullable(),
     ),
+    /** SVC-02: mail to the address opens tickets and threads replies (needs the address). Left out = unchanged. */
+    emailToTicket: z.boolean().optional(),
+    /** SVC-02: a new email ticket's sender gets an acknowledgement. Left out = unchanged. */
+    emailAcknowledge: z.boolean().optional(),
 });
 
 export type HelpdeskTeamSaveInput = z.infer<typeof helpdeskTeamSaveSchema>;
