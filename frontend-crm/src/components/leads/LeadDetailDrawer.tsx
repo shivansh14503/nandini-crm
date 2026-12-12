@@ -4,9 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
 // Icons
-import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import PublishedWithChangesIcon from '@mui/icons-material/PublishedWithChanges';
 
 import { ROUTES } from '@/config/constants';
 import { recordActivitiesContext } from '@/components/activities/activityLinks';
@@ -18,7 +16,7 @@ import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { AppToast } from '@/components/common/AppToast';
 import { AssignmentWhy } from '@/components/common/AssignmentWhy';
 import { LEAD_FORM_TABS } from './LeadForm';
-import { usePermissions } from '@/hooks/usePermissions';
+import { useLeadConvertAction } from './LeadConvertAction';
 
 export interface LeadDetailDrawerProps {
     lead: Lead | null;
@@ -38,7 +36,6 @@ export function LeadDetailDrawer({
     onShowToast,
 }: LeadDetailDrawerProps) {
     const router = useRouter();
-    const permissions = usePermissions();
 
     const { data: freshLead } = useLead(open && lead?.id ? lead.id : undefined);
 
@@ -62,27 +59,16 @@ export function LeadDetailDrawer({
     const view = useLayoutDrawerProps('leads', freshLead ?? lead, LEAD_FORM_TABS);
 
     const l = freshLead ?? lead;
-    if (!l) return null;
 
     const triggerToast = (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'error') => {
         setToast({ open: true, message, severity });
         onShowToast?.(message, severity);
     };
 
-    const handleConvertLead = () => {
-        const orgName = (l.organizationName || '').trim();
-        if (!orgName) {
-            triggerToast('Organisation Name is required.', 'error');
-            return;
-        }
+    // Convert Lead / Lead Converted, the same button as on the lead's page (CRM-438).
+    const convertAction = useLeadConvertAction(l, triggerToast);
 
-        if (l.status === 'Converted') {
-            triggerToast('This lead has already been converted.', 'info');
-            return;
-        }
-
-        router.push(ROUTES.LEAD_CONVERT(l.id));
-    };
+    if (!l) return null;
 
     const handleEdit = () => {
         if (onEdit) {
@@ -105,11 +91,6 @@ export function LeadDetailDrawer({
               ),
           }
         : view.tabContents;
-
-    const hasOrg = Boolean(l.organizationName && l.organizationName.trim().length > 0);
-    const isConverted = l.status === 'Converted';
-    // Admin › Roles: converting edits the lead and creates an opportunity.
-    const canConvert = permissions.canRecord('leads', 'edit', l) && permissions.can('opportunities', 'create');
 
     return (
         <>
@@ -141,37 +122,7 @@ export function LeadDetailDrawer({
                 onClick: handleEdit,
                 icon: <EditOutlinedIcon sx={{ fontSize: 16 }} />,
             }}
-            secondaryAction={!isConverted && !canConvert ? undefined : {
-                label: isConverted ? 'Lead Converted' : 'Convert Lead',
-                icon: isConverted ? (
-                    <CheckCircleOutlinedIcon sx={{ fontSize: 16, color: 'var(--crm-logo-green-text)' }} />
-                ) : (
-                    <PublishedWithChangesIcon sx={{ fontSize: 16 }} />
-                ),
-                onClick: handleConvertLead,
-                variant: 'outlined',
-                tooltip: !hasOrg
-                    ? 'Organisation Name is required to convert lead'
-                    : isConverted
-                    ? 'Lead has already been converted'
-                    : 'Convert Lead to Organization & Contact',
-                sx: {
-                    fontSize: '0.78rem',
-                    textTransform: 'none',
-                    fontWeight: 700,
-                    height: 36,
-                    px: 1.8,
-                    borderRadius: '6px',
-                    // Company-logo green in both themes; red while the lead has no organisation to convert to.
-                    color: isConverted || hasOrg ? 'var(--crm-logo-green-text)' : 'var(--mui-palette-error-main)',
-                    borderColor: isConverted || hasOrg ? 'var(--crm-logo-green-border)' : 'var(--crm-red-300)',
-                    backgroundColor: isConverted || hasOrg ? 'var(--crm-logo-green-soft)' : 'var(--mui-palette-error-soft)',
-                    '&:hover': {
-                        borderColor: isConverted || hasOrg ? 'var(--crm-logo-green-border-hover)' : 'var(--crm-red-500)',
-                        backgroundColor: isConverted || hasOrg ? 'var(--crm-logo-green-soft-hover)' : 'var(--crm-red-100)',
-                    },
-                },
-            }}
+            secondaryAction={convertAction ?? undefined}
         />
         <AppToast
             open={toast.open}
