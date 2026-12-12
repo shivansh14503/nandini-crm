@@ -220,6 +220,7 @@ const SAMPLE_PRODUCT: Record<string, unknown> = {
     discount: '10',
     contractCreate: 'Yes',
     tallySerialRequired: 'Yes',
+    multipleTallySerials: 'No',
     description: 'Unlimited users on one LAN, with remote access and a year of Tally Software Services.',
     termsAndConditions: 'Licence is non-transferable once activated.',
     customFields: {},

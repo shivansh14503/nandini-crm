@@ -20,7 +20,7 @@ import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefet
 import { assertReference } from '../shared/references.js';
 import { assertNotInPast, businessNow, nextFollowupCheck, type PastCheck } from '../../validators/notInPast.js';
 import { CLOSED_STAGES, loadResponseRules, planOpportunityFollowUp, type FollowUpPlan } from './opportunity.followUp.js';
-import { assertLineSerials, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
+import { assertLineSerials, isClosedWon, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
@@ -231,7 +231,7 @@ export async function createOpportunityRecord(
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
     // Discount policy (SAL-03): the saver's limits on line discounts, the lump sum and rates below MSP.
     await assertDiscountPolicy(tx, 'opportunities', user, { lineItems: input.lineItems, lumpSumDiscount: input.lumpSumDiscount });
-    await assertLineSerials(tx, { opportunityId: null, organizationId: links.organization.id }, input.lineItems, input.salesStage);
+    await assertLineSerials(tx, { opportunityId: null, organizationId: links.organization.id }, input.lineItems);
     // GST: IGST or CGST + SGST by the organization's state and the company's (Summary Breakdown, CRM-111).
     const gstType = await opportunityGstType(tx, links.organization.id);
     const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
@@ -430,8 +430,11 @@ export const opportunityService = {
                     { lineItems: before.lineItems, lumpSumDiscount: before.lumpSumDiscount },
                 );
             }
-            // Line serials (CRM-390/391): checked when the edit sends the lines or the Sales Stage.
-            if (lines || 'salesStage' in patch) await assertLineSerials(tx, { opportunityId: id, organizationId: links.organization.id }, input.lineItems, input.salesStage);
+            // Line serials (CRM-390/391/445): checked when the edit sends the lines, or moves the deal to Closed Won (an
+            // older deal saved before serials were required at every save can't be won without them).
+            if (lines || ('salesStage' in patch && isClosedWon(input.salesStage))) {
+                await assertLineSerials(tx, { opportunityId: id, organizationId: links.organization.id }, input.lineItems);
+            }
             // The GST split follows the organization's and the company's state at every save.
             const gstType = await opportunityGstType(tx, links.organization.id);
             const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });

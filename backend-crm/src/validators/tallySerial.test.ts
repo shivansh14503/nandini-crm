@@ -45,7 +45,7 @@ describe('optionalTallySerialNo', () => {
     });
 
     it('is the rule opportunity line items apply (CRM-390)', () => {
-        const issues = (serial: string) => lineSerialIssues([{ productName: 'TallyPrime Gold', tallySerialNo: serial }], { salesStage: 'Demo', required: new Set() });
+        const issues = (serial: string) => lineSerialIssues([{ productName: 'TallyPrime Gold', tallySerialNo: serial }], { required: new Set() });
         assert.deepEqual(issues('712345678'), []);
         assert.equal(issues('612345678')[0]?.message, 'Tally Serial No must start with 7.');
         assert.equal(issues('7123456789')[0]?.message, 'Tally Serial No must be exactly 9 digits (you entered 10).');

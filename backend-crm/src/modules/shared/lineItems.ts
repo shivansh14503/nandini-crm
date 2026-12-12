@@ -108,8 +108,8 @@ export const lineItemInputSchema = z.preprocess(
         description: optionalLongText(),
         note: optionalLongText(),
         // Opportunity lines only (CRM-390): its format is checked by opportunity.tallySerials.ts, which lets a line keep
-        // a serial saved before the 9-digit rule; quotations ignore it.
-        tallySerialNo: optionalText('Tally Serial No', 30),
+        // a serial saved before the 9-digit rule; quotations ignore it. Several serials are comma separated (CRM-443).
+        tallySerialNo: optionalText('Tally Serial No', 1000),
         // grossAmount / discountAmount / taxableAmount are derived; client values are ignored.
     }).superRefine((item, ctx) => {
         if (item.discountType === 'percentage' && item.discount > 100) {

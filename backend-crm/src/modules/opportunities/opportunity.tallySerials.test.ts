@@ -1,27 +1,41 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isClosedWon, lineSerialIssues, opportunityTallySerial, serialRequiredMessage, serialsToStore } from './opportunity.tallySerials.js';
+import { isClosedWon, lineSerialIssues, opportunityTallySerial, serialRequiredMessage, serialsToStore, singleSerialMessage, splitSerials } from './opportunity.tallySerials.js';
 
 const gold = { productId: 'p-gold', productName: 'TallyPrime Gold' };
 const amc = { productId: 'p-amc', productName: 'Tally AMC' };
 
-describe('lineSerialIssues (CRM-390 / CRM-391)', () => {
+describe('lineSerialIssues (CRM-390 / CRM-391 / CRM-443 / CRM-445)', () => {
     it('checks a typed serial: 9 digits starting with 7', () => {
-        const issues = lineSerialIssues([{ ...gold, tallySerialNo: '712345678' }, { ...amc, tallySerialNo: '61234' }], { salesStage: 'Demo', required: new Set() });
+        const issues = lineSerialIssues([{ ...gold, tallySerialNo: '712345678' }, { ...amc, tallySerialNo: '61234' }], { required: new Set() });
         assert.deepEqual(issues, [{ path: ['lineItems', '1', 'tallySerialNo'], message: 'Tally Serial No must be exactly 9 digits (you entered 5).' }]);
     });
 
     it('lets a serial saved before the rule keep saving', () => {
-        assert.deepEqual(lineSerialIssues([{ ...gold, tallySerialNo: 'TS-0042' }], { salesStage: 'Closed Won', required: new Set(['p-gold']), saved: new Set(['TS-0042']) }), []);
+        assert.deepEqual(lineSerialIssues([{ ...gold, tallySerialNo: 'TS-0042' }], { required: new Set(['p-gold']), saved: new Set(['TS-0042']) }), []);
     });
 
-    it('asks for the serial at Closed Won only, and only for products that need one', () => {
+    it('asks for the serial at every save, only for products that need one', () => {
         const lines = [gold, amc];
-        assert.deepEqual(lineSerialIssues(lines, { salesStage: 'Negotiation', required: new Set(['p-gold']) }), []);
-        assert.deepEqual(lineSerialIssues(lines, { salesStage: ' Closed Won ', required: new Set(['p-gold']) }), [
+        assert.deepEqual(lineSerialIssues(lines, { required: new Set(['p-gold']) }), [
             { path: ['lineItems', '0', 'tallySerialNo'], message: serialRequiredMessage('TallyPrime Gold') },
         ]);
-        assert.equal(serialRequiredMessage('TallyPrime Gold'), 'Tally Serial No is required for TallyPrime Gold when Sales Stage is Closed Won.');
+        assert.equal(serialRequiredMessage('TallyPrime Gold'), 'Tally Serial No is required for TallyPrime Gold.');
+    });
+
+    it('takes several serials only for a product with Multiple Tally Serials', () => {
+        const line = { ...gold, tallySerialNo: '712345678, 712345679' };
+        assert.deepEqual(lineSerialIssues([line], { required: new Set(['p-gold']), multiple: new Set(['p-gold']) }), []);
+        assert.deepEqual(lineSerialIssues([line], { required: new Set(['p-gold']) }), [{ path: ['lineItems', '0', 'tallySerialNo'], message: singleSerialMessage('TallyPrime Gold') }]);
+        // Each serial is checked.
+        assert.equal(lineSerialIssues([{ ...gold, tallySerialNo: '712345678, 61234' }], { required: new Set(), multiple: new Set(['p-gold']) })[0]?.message, 'Tally Serial No must be exactly 9 digits (you entered 5).');
+    });
+});
+
+describe('splitSerials', () => {
+    it('reads comma separated serials, each once', () => {
+        assert.deepEqual(splitSerials(' 712345678,712345679 , 712345678,, '), ['712345678', '712345679']);
+        assert.deepEqual(splitSerials(null), []);
     });
 });
 

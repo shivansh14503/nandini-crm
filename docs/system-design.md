@@ -5597,19 +5597,30 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
 
 - **Line item field** (CRM-390 / CRM-393): under each line, beside Description and Note, a Tally Serial No picker
   (`TallySerialInput` in `CrmLineItemsSection`, on when `OpportunityLineItemsSection` passes `withTallySerial`). It
-  lists the organization's stored serials (`GET /api/lookups/tally-serials`, the line's product first, each with its
-  product and source opportunity) and takes a new one typed (digits only, 9 digits starting with 7). Tab / Enter pick
-  the highlighted serial as in every dropdown (freeSolo). Quotation lines have no serial. The view page, drawer Line
-  items block and Products tab show it.
-- **Required per product** (CRM-391): Product Catalog › Pricing & Tax › **Tally Serial Required** (Yes / No, default
-  No, a Form Builder field with a fixed dropdown). A line with such a product shows "Required at Closed Won" and, once
-  the Sales Stage is Closed Won, a required mark; the API refuses the save without it and the form puts the message
-  under the line's field (Line Items tab).
+  lists every serial linked to the organization (`GET /api/lookups/tally-serials`, CRM-448: stored from its Closed Won
+  deals, then on its other deals' lines; the line's product first, each with its product and source opportunity) and
+  takes a new one typed (digits only, 9 digits starting with 7). Tab / Enter pick the highlighted serial as in every
+  dropdown (freeSolo). Quotation lines have no serial. The view page and drawer Line items block show it.
+- **Row layout** (CRM-444): Description first; beside it (tablet up) the Tally Serial No on top and the Note under it
+  at half height (`minRows` 1, still growing as typed). Without a serial, Description and Note sit side by side.
+- **Required per product, shown only where required** (CRM-391 / CRM-445): Product Catalog › Pricing & Tax › **Tally
+  Serial Required** (Yes / No, default No, a Form Builder field with a fixed dropdown) is the only switch. A line shows
+  the serial only for such a product (or when it already holds one), always with a required mark; the API refuses any
+  save without it (a stage-only change re-checks the lines only when moving to Closed Won) and the form puts the
+  message under the line's field (Line Items tab).
+- **Several per line** (CRM-443): **Multiple Tally Serials** (Yes / No, same section) lets the line pick or type several,
+  shown as chips and stored comma separated in `tallySerialNo` (`splitSerials` / `joinSerials`, front and back).
+  Without it a line takes one. Each serial is checked and stored on the organization separately.
 - **Stored on the organization** (CRM-392): `OrganizationTallySerial` (database-design §4.5), kept in step with the
   opportunity by `syncOpportunityTallySerials` after every save, delete and restore.
-- **Products tab** (CRM-394): an organization's Products / Line Items tab lists the lines of its Closed Won
-  opportunities (no longer its quotations'), one row per product and Tally Serial No, with a Tally Serial No column.
-- Contracts and Development Projects made from an opportunity take its first line item's serial (opportunity lookup
+- **Products submodule** (CRM-394 / CRM-446 / CRM-447): called just "Products" everywhere. It lists the catalogue
+  products the record's lines carry (an organization: the lines of its Closed Won opportunities), one row per product,
+  with the Product Catalog's columns only: no quantity, amount or Tally Serial No columns.
+- **Tally Serial No on the detail view** (CRM-446): the organization's and the opportunity's view page shows a read
+  only "Tally Serial No" card (`TallySerialNosSection`) listing every serial of the products linked to it, as chips
+  with their product (and deal) on hover: an organization's from `GET /api/lookups/tally-serials`, an opportunity's
+  from its own lines.
+- Contracts and Development Projects made from an opportunity take its first line item's (first) serial (opportunity lookup
   `tallySerialNo`, `opportunityTallySerial`). The old opportunity value moved to the first line item (migration
   `20270224090000_line_item_tally_serials`); an opportunity without lines keeps it in the legacy column.
 
