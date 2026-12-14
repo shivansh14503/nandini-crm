@@ -520,11 +520,12 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   and its list page shows a notice with the New / Import buttons the role still has; Create, Edit, Delete, Import and
   module rights don't depend on View, and Export (the list's) is No while View is None. Access checks ask `list` for
   the list (table, list routes, reports and dashboards, calendar, morning summary: View alone) or `view` for opening a
-  record (record page, drawer, search, pickers, related lists, duplicate matches): the most generous of View, Edit and
-  Delete (`openLevel`, All > Group > Own > None), so a record the role may edit or delete opens from search or a link.
-  Create alone opens nothing: after a save the user lands on the list page's notice with the saved message, and a
-  converted lead's opportunity opens only when the role may open opportunities. Duplicate matches the user can't open
-  stay "a record you can't open" (no details, no link).
+  record (record page, drawer, search, pickers, related lists, duplicate matches with their View link): `openLevel`.
+  With View All / Group / Own that is the most generous of View, Edit and Delete (All > Group > Own > None); with View
+  None and any other right on the module (Create, Edit, Delete, Import, a module right) it is **All** (CRM-486), so any
+  single record reached by search, a link or a duplicate check opens while the list stays hidden; a module with every
+  right None is off (its duplicate matches read "a record you can't open"). After a save a list-less user lands on the
+  list page's notice with the saved message; a converted lead's opportunity opens when the role may open opportunities.
 - **Super Admin** (`isSystem`): always full access and the admin panel; it can't be edited or deleted, and only a
   Super Admin can add, edit, deactivate, activate or reset the password of a Super Admin user, give / take the role,
   or move users to it (`403 SUPER_ADMIN_ONLY`).

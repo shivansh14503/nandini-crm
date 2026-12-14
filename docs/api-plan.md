@@ -1136,8 +1136,9 @@ tickets, referrals, activities, documents (view and export only), products (no o
 `frontend-crm/src/utils/permissions.ts`): a missing value is `none`. View is the module's list only (CRM-480): Create,
 Edit, Delete, Import and module rights are kept whatever View says; Export is forced to `none` while View is `none`.
 List routes (`POST /query`, `/summary`, `/ids`, `/count`, `/rows`, `/resolve`, the calendar, reports) answer 403 "Your
-role doesn't allow you to see the <Module> list." without View; a record (`GET /:id`, search, pickers, related lists)
-opens at the most generous of View, Edit and Delete. `exportRowLimit` is kept as saved while no module may export (the
+role doesn't allow you to see the <Module> list." without View; a record (`GET /:id`, search, pickers, related lists,
+duplicate matches) opens at `openLevel`: the most generous of View, Edit and Delete, or All when View is `none` and the
+role has any other right on the module (CRM-486); a module with every right `none` is off. `exportRowLimit` is kept as saved while no module may export (the
 editor hides it, CRM-483).
 
 | Method | Path | Description |
