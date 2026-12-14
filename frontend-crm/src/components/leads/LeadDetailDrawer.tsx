@@ -8,7 +8,6 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
-import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { Lead } from '@/types/lead.types';
 import { useLead } from '@/hooks/queries';
@@ -114,7 +113,6 @@ export function LeadDetailDrawer({
             formTabs={view.formTabs}
             tabContents={tabContents}
             auditEntity={{ type: 'leads', id: l.id }}
-            activities={recordActivitiesContext('leads', l)}
             emails={{ module: 'leads', id: l.id }}
             customerEmail={{ module: 'leads', id: l.id }}
             recordAudit={l}

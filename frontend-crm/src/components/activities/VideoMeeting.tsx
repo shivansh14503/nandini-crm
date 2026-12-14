@@ -200,12 +200,6 @@ export function providerOfJoinUrl(url: string): VideoProvider {
     return 'meet';
 }
 
-/** Small video icon (calendar entries, record rows); brand-coloured, with the provider as its title. */
-export function VideoMeetingIcon({ provider, size = 14 }: { provider?: string; size?: number }) {
-    const title = isVideoProvider(provider) ? VIDEO_PROVIDER_LABELS[provider] : 'Video meeting';
-    return <VideocamOutlinedIcon titleAccess={title} sx={{ fontSize: size, color: 'var(--crm-text-blue-600)', flexShrink: 0 }} />;
-}
-
 /** How often, and how many times, the drawer re-reads an activity whose link is being created. */
 const POLL_MS = 5_000;
 const POLL_TRIES = 12;

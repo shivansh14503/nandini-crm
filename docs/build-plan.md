@@ -360,7 +360,7 @@ keeps wall-clock times); all-day activities are entered as business-timezone day
       hidden), quick create dialog, detail drawer (mark complete, reschedule, cancel, delete, RSVP), Calendar page
       (FullCalendar v7 classic theme with CRM tokens; month / week / 3 days / day / agenda, drag and resize to
       reschedule, long press on touch, read-only follow-ups and renewals, user / type / source / status filters),
-      Activities tab in the Lead / Opportunity / Contact / Organization / Quotation / Ticket / Contract drawers and the
+      Activities tab in the record drawers (removed again in CRM-452: the record page Related tab lists them) and the
       related-records panels, nav items (the Activities menu keeps its Documents entry, Phase 15), Quick Create entry,
       Form Builder coded defaults, audit log links. Contract tests keep the frontend time-zone and schedule rules
       equal to the API's.

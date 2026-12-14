@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
-import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { ExtendedOrganization } from '@/types/organization.types';
 import { useOrganization } from '@/hooks/queries';
@@ -61,7 +60,6 @@ export function OrganizationDetailDrawer({ organization, open, onClose, onEdit, 
             formTabs={view.formTabs}
             tabContents={view.tabContents}
             auditEntity={{ type: 'organizations', id: org.id }}
-            activities={recordActivitiesContext('organizations', org)}
             recordAudit={org}
             includeChangesTab={true}
             primaryAction={{

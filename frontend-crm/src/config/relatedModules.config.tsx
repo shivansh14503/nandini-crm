@@ -190,7 +190,7 @@ export function builtInSubmodules(entityType: CrmEntityType): SubmoduleSettingEn
  * so no whole table is downloaded.
  */
 export interface RelatedRecordDatasets {
-    /** The record's activities (organizations and contacts roll up, as their Activities tab does). */
+    /** The record's activities (organizations and contacts roll up). */
     activities?: Activity[];
     auditRevisions?: AuditRevisionItem[];
     /** Emails of the record's Email History: sent from the CRM plus, while email logging is on, logged from mailboxes. */

@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useResetTab } from '@/hooks/useResetTab';
-import { useRecordActivities } from '@/hooks/queries/useActivities';
 import { useEmailLoggingOn } from '@/utils/emailLogging';
 import {
     Drawer,
@@ -27,7 +26,6 @@ import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
-import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
 import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -47,14 +45,8 @@ import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanne
 import { RaisedLayer } from '../RaisedLayer';
 
 const CHANGES_TAB_ID = 'changes-tab';
-const ACTIVITIES_TAB_ID = 'activities-tab';
 const EMAILS_TAB_ID = 'emails-tab';
 
-// Loaded on demand: it brings the activity drawer and quick-create dialog (which themselves use this drawer).
-const RecordActivitiesPanel = dynamic(() => import('./RecordActivitiesPanel').then((m) => m.RecordActivitiesPanel), {
-    ssr: false,
-    loading: () => <FormFieldsSkeleton fields={4} columns={1} />,
-});
 // The Emails tab (sent from the CRM, COM-01; logged from mailboxes, Calendar Phase 4): loaded when it opens.
 const RecordEmailsTab = dynamic(() => import('@/components/customer-emails/RecordEmailsTab').then((m) => m.RecordEmailsTab), {
     ssr: false,
@@ -111,7 +103,6 @@ export function EntityDetailDrawer({
     auditEntity,
     recordAudit,
     includeChangesTab = true,
-    activities,
     emails,
     customerEmail,
     changesTabLabel = 'Changes',
@@ -143,8 +134,6 @@ export function EntityDetailDrawer({
     const [toastMessage, setToastMessage] = useState<string | null>(null);
     const [internalCollapsed, setInternalCollapsed] = useState<boolean>(false);
     const stack = useDrawerStack();
-    // The Activities tab's count (the panel reads the same cached list).
-    const recordActivities = useRecordActivities(activities?.module ?? 'leads', activities?.id, { enabled: Boolean(activities) && open });
     // The Emails tab shows only while an admin has email logging on (the company switch reaches everyone in the form configs).
     const emailLoggingOn = useEmailLoggingOn();
 
@@ -262,15 +251,6 @@ export function EntityDetailDrawer({
         formTabs && tabContents ? buildDrawerTabs(formTabs, tabContents) : tabs;
 
     const allTabs: DrawerTabItem[] = [...resolvedBaseTabs];
-    if (activities) {
-        allTabs.push({
-            id: ACTIVITIES_TAB_ID,
-            label: 'Activities',
-            icon: <EventNoteOutlinedIcon sx={{ fontSize: 16 }} />,
-            badge: recordActivities.data?.length || undefined,
-            content: <RecordActivitiesPanel {...activities} />,
-        });
-    }
     const loggedEmails = emails && emailLoggingOn ? emails : undefined;
     if (customerEmail || loggedEmails) {
         allTabs.push({
