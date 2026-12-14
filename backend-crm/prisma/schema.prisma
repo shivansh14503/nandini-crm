@@ -1009,6 +1009,8 @@ model Opportunity {
   lineItems        OpportunityLineItem[]
   quotations       Quotation[]
   contracts        Contract[]
+  /// Invoices raised against part of its line items (CRM-472, sub-opportunities/).
+  subOpportunities SubOpportunity[]
   convertedLeads   Lead[]                @relation("LeadConvertedOpportunity")
   referredByRecord Referral?             @relation(fields: [referredById], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
@@ -1058,6 +1060,93 @@ model OpportunityLineItem {
   @@index([opportunityId])
   // Product usage counts (product.usage.ts) read distinct (productId, opportunityId) pairs; also serves lookups by productId.
   @@index([productId, opportunityId])
+}
+
+
+// ── Sub-opportunities ───────────────────────────────────────────────────────
+
+/// Sub-opportunity (CRM-389 plan, CRM-472): an invoice raised against part of an opportunity's line items, e.g. the
+/// finished half of a product. It shows the parent's details read-only and keeps its own copy of the parent's lines,
+/// which can only be removed or have their quantity lowered (never above what is left to bill on the parent line).
+/// The parent stays the whole deal: sub-opportunities never count in opportunity totals, scorecards or the pipeline.
+/// Status Draft → Invoiced (Invoice No + Date, everything frozen) or Cancelled (frees its lines). See
+/// sub-opportunities/subOpportunity.billing.ts and docs/system-design.md "Sub-opportunities".
+model SubOpportunity {
+  id                 String    @id @default(uuid()) @db.NVarChar(50)
+  /// The parent's number + `-S<sequence>` (OPP-0042-S1); a cancelled one keeps it, numbers aren't reused.
+  subOpportunityCode String    @unique @db.NVarChar(60)
+  opportunityId      String    @db.NVarChar(50)
+  sequence           Int
+  /// Draft | Invoiced | Cancelled.
+  status             String    @default("Draft") @db.NVarChar(20)
+  invoiceNo          String?   @db.NVarChar(30)
+  invoiceDate        DateTime? @db.Date
+  invoicedAt         DateTime?
+  invoicedBy         String?   @db.NVarChar(50)
+  cancellationReason String?   @db.NVarChar(Max)
+  cancelledAt        DateTime?
+  cancelledBy        String?   @db.NVarChar(50)
+  /// string[] as JSON: the parent's Product Category values its lines still hold (CRM-177 rule).
+  productCategoryJson String?  @db.NVarChar(Max)
+  /// The parent's details (organization, contact, addresses…) as they were at Mark as Invoiced; NULL while Draft
+  /// (a Draft shows the parent's current details).
+  frozenDetailsJson  String?   @db.NVarChar(Max)
+
+  // Line-item totals (shared/lineItemMath.ts lineItemSummary). The Lump Sum Discount is the parent's, shared out in
+  // proportion to this record's Total Taxable Amount; the one that bills the last of the parent takes what is left.
+  lumpSumDiscount Decimal @default(0) @db.Decimal(18, 2)
+  totalAmount     Decimal @default(0) @db.Decimal(18, 2)
+  totalDiscount   Decimal @default(0) @db.Decimal(18, 2)
+  subtotal        Decimal @default(0) @db.Decimal(18, 2)
+  actualBeforeTax Decimal @default(0) @db.Decimal(18, 2)
+  gstType         String? @db.NVarChar(10)
+  totalTax        Decimal @default(0) @db.Decimal(18, 2)
+  roundOff        Boolean @default(true)
+  roundOffAmount  Decimal @default(0) @db.Decimal(18, 2)
+  grandTotal      Decimal @default(0) @db.Decimal(18, 2)
+
+  createdBy String    @db.NVarChar(50)
+  updatedBy String?   @db.NVarChar(50)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+
+  opportunity Opportunity              @relation(fields: [opportunityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  lineItems   SubOpportunityLineItem[]
+
+  @@unique([opportunityId, sequence])
+  @@index([isDeleted, status, createdAt])
+  @@index([invoiceNo])
+}
+
+/// A line of a sub-opportunity: a copy of one parent line (`parentLineItemId`, no foreign key so a cancelled
+/// record's lines don't hold the parent line) with a quantity at most what is left to bill on it.
+model SubOpportunityLineItem {
+  id               String  @id @default(uuid()) @db.NVarChar(50)
+  subOpportunityId String  @db.NVarChar(50)
+  /// The OpportunityLineItem it bills.
+  parentLineItemId String  @db.NVarChar(50)
+  productId        String? @db.NVarChar(50)
+  productName      String  @db.NVarChar(200)
+  quantity         Decimal @db.Decimal(18, 2)
+  rate             Decimal @db.Decimal(18, 2)
+  grossAmount      Decimal @default(0) @db.Decimal(18, 2)
+  discount         Decimal @default(0) @db.Decimal(18, 2)
+  discountType     String  @default("percentage") @db.NVarChar(20)
+  discountAmount   Decimal @default(0) @db.Decimal(18, 2)
+  taxRate          String  @db.NVarChar(20)
+  taxableAmount    Decimal @default(0) @db.Decimal(18, 2)
+  description      String? @db.NVarChar(Max)
+  note             String? @db.NVarChar(Max)
+  /// The parent line's serial(s) this invoice carries (comma separated, as on the parent line).
+  tallySerialNo    String? @db.NVarChar(1000)
+  sortOrder        Int     @default(0)
+
+  subOpportunity SubOpportunity @relation(fields: [subOpportunityId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([subOpportunityId])
+  @@index([parentLineItemId])
 }
 
 // â”€â”€ Quotations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

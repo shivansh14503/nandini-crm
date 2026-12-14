@@ -9,6 +9,8 @@ export type AuditEntityType =
     | 'Contact'
     | 'Lead'
     | 'Opportunity'
+    /** An invoice raised against part of an opportunity (CRM-472): its own fields and lines; access follows the parent. */
+    | 'SubOpportunity'
     | 'Quotation'
     | 'Product'
     | 'Ticket'
@@ -300,6 +302,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     Contact: 'contacts',
     Lead: 'leads',
     Opportunity: 'opportunities',
+    SubOpportunity: 'opportunities',
     Quotation: 'quotations',
     Product: 'products',
     Ticket: 'tickets',
@@ -576,6 +579,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('name');
         case 'Opportunity':
             return pick('opportunityName', 'organizationName');
+        case 'SubOpportunity':
+            return pick('subOpportunityCode', 'invoiceNo');
         case 'Quotation':
             return pick('organizationName', 'contact');
         case 'Ticket':
