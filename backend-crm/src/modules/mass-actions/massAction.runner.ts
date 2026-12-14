@@ -18,6 +18,7 @@ import type { BulkDeleteResult } from '../shared/transactions.js';
 import { sameMassValue } from './massAction.fields.js';
 import { countOf, MASS_MODULES, UNDO_ACTION, type MassActionKind, type MassModuleInfo, type MassModuleKey, type MassRunAction } from './massAction.modules.js';
 import { parseLeaverItem, SERIES_ITEM, type LeaverModuleKey, type LeaverScope } from './leaver.items.js';
+import { canEditRecord, type EditableRow } from '../shared/recordEditAccess.js';
 
 /**
  * Runs a mass update (DAT-03) over its frozen ids. Every record goes through its module's own service as the admin
@@ -292,6 +293,9 @@ export function recordLabel(info: MassModuleInfo, id: string, record: object | n
 
 const sameUser = (a: unknown, b: string) => typeof a === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** Why a run skips a record the user can't edit. */
+export const VIEW_ONLY_SKIP_REASON = "You can only view this record (your role can't edit it)";
+
 /** Applies the run's action to one record through the module's service. */
 export async function applyRecord(
     module: MassModuleKey,
@@ -323,6 +327,9 @@ export async function applyRecord(
             return { kind: 'failed', label, reason: describeError(err) };
         }
     }
+
+    // A record the user can only view is left as it is, and listed with why (CRM-489); the update would refuse it too.
+    if (record && !canEditRecord(user, module, record as EditableRow)) return { kind: 'skipped', label, reason: VIEW_ONLY_SKIP_REASON };
 
     const current = record ?? {};
     let patch: Record<string, unknown>;

@@ -7,7 +7,7 @@ import { dayOf, formatCurrency, formatDate, formatDateTime, formatNumber, slugif
 import type { PdfAddress, PdfContext, PdfSampleKey } from '../pdf.types.js';
 import type { AuditEntityType } from '../../../services/audit.service.js';
 import type { AuthUser } from '../../../types/user.types.js';
-import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
+import type { ContextBuildInput, PdfModuleAdapter, PdfRecordAccess, RecordMeta } from './contextTypes.js';
 import { bankContext, buildAddress, formatCustomValue, sampleCustomValues } from './quotationContext.js';
 
 /**
@@ -303,7 +303,7 @@ export interface RecordPdfModule {
     shape: RecordShape;
     auditEntityType: AuditEntityType;
     /** 404 when missing / soft-deleted, 403 without access (see PdfModuleAdapter). */
-    loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta>;
+    loadRecordMeta(recordId: string, user: AuthUser, access?: PdfRecordAccess): Promise<RecordMeta>;
     loadSource(recordId: string): Promise<RecordSource>;
     sample: Omit<RecordSource, 'customValues'>;
     /** The long text the `long` sample repeats and the values the `sparse` one keeps. */

@@ -26,6 +26,7 @@ import { usePdfTemplates, usePrintButtons } from '@/hooks/queries/usePdfTemplate
 import { DEFAULT_PRINT_BUTTON_LABEL, type PdfModule, type PdfRecordKind } from '@/types/pdfTemplate.types';
 import { usePdfActions } from './usePdfActions';
 import { linkedTemplateChoices, useSelectedPdfTemplate } from './useSelectedPdfTemplate';
+import { useRecordEditable } from '@/components/common/RecordEditAccess';
 
 export interface PdfActionsButtonProps {
     module: PdfModule;
@@ -80,6 +81,8 @@ export function PdfActionsButton({ module, recordId, variant = 'split', disabled
     const { templates, preferredId } = useMemo(() => linkedTemplateChoices(templatesQuery.data, linkedTemplateIds), [templatesQuery.data, linkedTemplateIds]);
     const { selected, select } = useSelectedPdfTemplate(module, templates, preferredId);
     const { preview, download, print, busy, toast, closeToast } = usePdfActions({ module: recordKind, recordId });
+    // A record the user can only view isn't printed (CRM-489).
+    const editable = useRecordEditable();
 
     const label = buttonsQuery.data?.[module]?.label || DEFAULT_PRINT_BUTTON_LABEL;
     const tooltip = buttonsQuery.data?.[module]?.tooltip ?? '';
@@ -94,7 +97,7 @@ export function PdfActionsButton({ module, recordId, variant = 'split', disabled
     const choices = templates ?? [];
 
     // No button while the templates load, and none at all for a module without an active template (CRM-451).
-    if (!templatesQuery.isSuccess || choices.length === 0) return null;
+    if (!editable || !templatesQuery.isSuccess || choices.length === 0) return null;
 
     const trigger =
         variant === 'icon' ? (

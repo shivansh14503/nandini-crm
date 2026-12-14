@@ -18,6 +18,9 @@ import type { RelatedModuleItem } from './Drawer/RelatedModulesSidebar';
 import { RelatedSecondaryDrawer, type SecondaryDrawerEntity } from './RelatedSecondaryDrawer';
 import { useRelatedModulesForEntity, type CrmEntityType } from '@/config/relatedModules.config';
 import { useListOrigin } from '@/utils/listOrigin';
+import { RecordEditableProvider } from './RecordEditAccess';
+import type { OwnedRecord, PermissionModule } from '@/utils/permissions';
+import { usePermissions } from '@/hooks/usePermissions';
 
 /** The dock's pinned choice, remembered per browser (localStorage; falls back to in-memory when unavailable). */
 const DOCK_PINNED_KEY = 'crm.recordDock.pinned';
@@ -53,6 +56,18 @@ function subscribeDockPinned(listener: () => void) {
 /** The dock's first entry: the record's own details, shown again when a module table is closed this way (CRM-376). */
 const DETAILS_ID = '__details';
 const DETAILS_ITEM: RelatedModuleItem = { id: DETAILS_ID, label: 'Details', icon: <ArticleOutlinedIcon />, count: 0, hideCount: true };
+
+/** The permission module of each record page's record. */
+const ENTITY_MODULE: Record<CrmEntityType, PermissionModule> = {
+    organization: 'organizations',
+    contact: 'contacts',
+    lead: 'leads',
+    opportunity: 'opportunities',
+    product: 'products',
+    quotation: 'quotations',
+    ticket: 'tickets',
+    contract: 'contracts',
+};
 
 /** Width of the record drawer on desktop (EntityDetailDrawer's default `md` width). */
 const DRAWER_WIDTH = 580;
@@ -112,6 +127,10 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
     );
 
     const modules = useRelatedModulesForEntity(entityType, entity ?? null);
+    // A record the user can't edit is view-only (CRM-489): its related tables offer no Create … from it. Drawers opened
+    // here say so for their own record.
+    const { canRecord } = usePermissions();
+    const editable = canRecord(ENTITY_MODULE[entityType], 'edit', entity as OwnedRecord | null | undefined);
     const dockItems = useMemo(() => [DETAILS_ITEM, ...modules], [modules]);
     const dockWidth = useDockExpandedWidth(dockItems.map((m) => m.label));
     // Phones: the dock is a floating "Related" button, so the page keeps its full width.
@@ -140,7 +159,7 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
     );
 
     return (
-        <>
+        <RecordEditableProvider editable={editable}>
             <RelatedModulesSidebar
                 modules={dockItems}
                 activeModuleId={activeModuleId ?? DETAILS_ID}
@@ -198,6 +217,6 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
                     />
                 )}
             </DrawerStackContext.Provider>
-        </>
+        </RecordEditableProvider>
     );
 }

@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { assertRecordAccess } from '../../shared/accessControl.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { companyService } from '../../company-settings/company.service.js';
-import type { RecordMeta } from './contextTypes.js';
+import type { RecordMeta, PdfRecordAccess } from './contextTypes.js';
 import { issuerBranding } from './quotationContext.js';
 import {
     FIRST_EMAIL,
@@ -31,13 +31,13 @@ import {
 
 const notFound = () => HttpError.notFound('Lead not found');
 
-async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta> {
+async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
     const row = await prisma.lead.findFirst({
         where: { id: recordId, isDeleted: false },
         select: { id: true, leadCode: true, name: true, organizationName: true, updatedAt: true, assignedTo: true, createdBy: true },
     });
     if (!row) throw notFound();
-    assertRecordAccess(user, row, 'leads', 'view');
+    assertRecordAccess(user, row, 'leads', access);
     const [shown, owner, principal] = await Promise.all([
         shownNumberModules(),
         row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,

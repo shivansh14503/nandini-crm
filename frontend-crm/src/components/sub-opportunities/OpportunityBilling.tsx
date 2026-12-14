@@ -16,6 +16,7 @@ import { SUB_OPPORTUNITY_SALES_STAGES, type OpportunityBilling, type SubOpportun
 import { fmtDayOrRaw, fmtNumber } from '@/utils/formats';
 import { AmountTile, BillingStatusChip, money, SubOpportunityStatusChip } from './subOpportunityUi';
 import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
+import { useRecordEditable } from '@/components/common/RecordEditAccess';
 
 const buttonSx = {
     fontSize: '0.82rem',
@@ -52,7 +53,8 @@ export const billableStage = (salesStage: string | null | undefined) => SUB_OPPO
 export function CreateSubOpportunityButton({ opportunityId, salesStage }: { opportunityId?: string | null; salesStage?: string | null }) {
     const router = useRouter();
     const { can } = usePermissions();
-    const shown = Boolean(opportunityId) && billableStage(salesStage) && can('opportunities', 'create');
+    // Only from an opportunity the user may edit (CRM-489).
+    const shown = useRecordEditable() && Boolean(opportunityId) && billableStage(salesStage) && can('opportunities', 'create');
     const { data: billing } = useOpportunityBilling(opportunityId ?? undefined, { enabled: shown });
     if (!shown || !opportunityId) return null;
     const reason = billing && !billing.canCreate ? billing.reason : '';

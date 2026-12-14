@@ -124,7 +124,8 @@ export const pdfRenderService = {
         // A quotation that needs approval prints only once it has it (AUT-03).
         if (module === 'QUOTATION') await assertApproved('quotations', recordId);
         const adapter = params.adapter ?? PDF_MODULE_ADAPTERS[module];
-        const metaRead = adapter.loadRecordMeta(recordId, user);
+        // Printing is an action on the record: only someone who may edit it prints (CRM-489).
+        const metaRead = adapter.loadRecordMeta(recordId, user, 'edit');
         const [row, meta, customFields, formats, companyLogo] = await Promise.all([
             params.templateId
                 ? pdfTemplateService.resolveTemplate(module, params.templateId)

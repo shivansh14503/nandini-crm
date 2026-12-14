@@ -19,6 +19,7 @@ import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { FormSectionsSkeleton } from './skeletons';
 import { usePermissions } from '@/hooks/usePermissions';
 import { moduleKeyFrom } from '@/theme/moduleColors';
+import { RecordEditableProvider } from './RecordEditAccess';
 
 /** Tab id used when a form without tabs gets admin-created tabs: it stands for the form's own fields. */
 const FORM_FIELDS_TAB_ID = '__form_fields__';
@@ -390,12 +391,15 @@ export function CommonFormLayout({
     };
 
     if (mode === 'view' && recordView) {
+        // Admin › Roles: a record the role can't edit (Own: only the user's own or created records) is view-only: no
+        // Edit, and no PDF / Send email / Create … actions inside (RecordEditableProvider, CRM-489).
+        const editable = !viewModule || canRecord(viewModule, 'edit', recordView.audit);
         return (
+            <RecordEditableProvider editable={editable}>
             <CommonRecordDetailView
                 actions={headerExtra}
                 {...recordView}
-                // Admin › Roles: no Edit for a record the role can't edit (Own: only the user's own or created records).
-                editHref={viewModule && !canRecord(viewModule, 'edit', recordView.audit) ? undefined : recordView.editHref}
+                editHref={editable ? recordView.editHref : undefined}
                 breadcrumbItems={breadcrumbItems}
                 tabs={effectiveTabs.length > 0 ? effectiveTabs : tabs}
                 activeTab={effectiveActiveTab}
@@ -407,6 +411,7 @@ export function CommonFormLayout({
             >
                 {content(!disableContentPadding)}
             </CommonRecordDetailView>
+            </RecordEditableProvider>
         );
     }
 

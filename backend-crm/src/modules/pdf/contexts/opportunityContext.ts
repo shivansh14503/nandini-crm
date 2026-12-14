@@ -12,7 +12,7 @@ import { companyService } from '../../company-settings/company.service.js';
 import { BASE_CURRENCY } from '../../currencies/currency.catalog.js';
 import type { PdfContext, PdfSampleKey } from '../pdf.types.js';
 import { SAMPLE_QUOTATION, sampleQuotationSource } from '../sampleContext.js';
-import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
+import type { ContextBuildInput, PdfModuleAdapter, RecordMeta, PdfRecordAccess } from './contextTypes.js';
 import { assembleQuotationContext, issuerBranding, sampleCustomValues, type QuotationSource } from './quotationContext.js';
 import {
     amountValue,
@@ -57,13 +57,13 @@ const notFound = () => HttpError.notFound('Opportunity not found');
 
 export const LINE_PRODUCT_COLUMNS = { productCode: true, hsnCode: true, productCategory: true, type: true, manufacturer: true, customDataJson: true } as const;
 
-async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta> {
+async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
     const row = await prisma.opportunity.findFirst({
         where: { id: recordId, isDeleted: false },
         select: { id: true, opportunityCode: true, opportunityName: true, organizationName: true, contact: true, updatedAt: true, assignedTo: true, createdBy: true, organization: { select: { updatedAt: true } } },
     });
     if (!row) throw notFound();
-    assertRecordAccess(user, row, 'opportunities', 'view');
+    assertRecordAccess(user, row, 'opportunities', access);
     const [shown, products, owner, principal] = await Promise.all([
         shownNumberModules(),
         // The Product columns print the catalog's current values, so editing a line's product changes the PDF too.

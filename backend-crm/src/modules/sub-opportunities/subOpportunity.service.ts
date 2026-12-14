@@ -177,7 +177,8 @@ export const subOpportunityService = {
         const id = await runInTransaction(async (tx) => {
             await lockRecords(tx, 'opportunity', [opportunityId]);
             const parent = await loadParent(tx, opportunityId);
-            assertRecordAccess(user, parent, 'opportunities', 'view');
+            // Billing a part of the opportunity is an action on it: Edit on this opportunity (CRM-489).
+            assertRecordAccess(user, parent, 'opportunities', 'edit');
             const billingParent = toBillingParent(parent);
             const siblings = await loadSiblings(tx, opportunityId);
             const billing = lineBilling(billingParent.lines, siblings);

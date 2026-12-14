@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { assertTicketAccess } from '../../helpdesk-teams/helpdeskTeam.access.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { companyService } from '../../company-settings/company.service.js';
-import type { RecordMeta } from './contextTypes.js';
+import type { RecordMeta, PdfRecordAccess } from './contextTypes.js';
 import { issuerBranding } from './quotationContext.js';
 import {
     dateValue,
@@ -31,13 +31,13 @@ import {
 
 const notFound = () => HttpError.notFound('Ticket not found');
 
-async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta> {
+async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
     const row = await prisma.ticket.findFirst({
         where: { id: recordId, isDeleted: false },
         select: { id: true, ticketNumber: true, ticketSubject: true, organizationName: true, contact: true, updatedAt: true, assignedTo: true, createdBy: true, teamId: true, organization: { select: { updatedAt: true } } },
     });
     if (!row) throw notFound();
-    assertTicketAccess(user, row, 'view');
+    assertTicketAccess(user, row, access);
     const [shown, owner, principal] = await Promise.all([
         shownNumberModules(),
         row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,

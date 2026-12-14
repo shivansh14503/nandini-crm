@@ -7,6 +7,7 @@ import type { ConditionField } from '../conditions/core/conditions.js';
 import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
 import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { hasAdminArea } from '../shared/accessControl.js';
+import { assertRecordEditable, canEditRecord, type EditableRow } from '../shared/recordEditAccess.js';
 import { APPROVAL_USER, type ApprovalModule, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
 import { describeStep, type GateState } from './approval.core.js';
 import { approvalStanding } from './approval.engine.js';
@@ -254,7 +255,7 @@ export const approvalService = {
 
     /** A record's standing, for its drawer and page. The reader must be able to open the record. */
     async record(module: ApprovalModule, entityId: string, user: AuthUser): Promise<RecordApprovalDto> {
-        await MASS_RUNTIME[module].service.getById(entityId, user);
+        const dto = (await MASS_RUNTIME[module].service.getById(entityId, user)) as EditableRow;
         const standing = await approvalStanding(module, entityId);
         const rows = await prisma.approvalRequest.findMany({ where: { module, entityId }, include: { tasks: true }, orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }], take: 11 });
         if (!standing.enabled && rows.length === 0) return { enabled: false, state: 'open', request: null, history: [], canSubmit: false };
@@ -265,13 +266,14 @@ export const approvalService = {
             state: standing.state,
             request: current,
             history: dtos.filter((d) => d.id !== current?.id).slice(0, 10),
-            canSubmit: standing.state === 'needed' || standing.state === 'rejected' || standing.state === 'recalled',
+            // Only someone who may edit the record asks for its approval (CRM-489).
+            canSubmit: (standing.state === 'needed' || standing.state === 'rejected' || standing.state === 'recalled') && canEditRecord(user, module, dto),
         };
     },
 
-    /** "Send for approval": asks (again) for the record as it is now. The reader must be able to edit the record's module. */
+    /** "Send for approval": asks (again) for the record as it is now. The user must be able to edit this record (CRM-489). */
     async submit(module: ApprovalModule, entityId: string, user: AuthUser): Promise<RecordApprovalDto> {
-        await MASS_RUNTIME[module].service.getById(entityId, user);
+        assertRecordEditable(user, module, (await MASS_RUNTIME[module].service.getById(entityId, user)) as EditableRow);
         const standing = await approvalStanding(module, entityId, { create: true, force: true, submitter: user.username });
         if (!standing.enabled) throw HttpError.conflict('Approvals are switched off.');
         return this.record(module, entityId, user);

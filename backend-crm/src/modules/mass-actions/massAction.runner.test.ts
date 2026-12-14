@@ -10,7 +10,7 @@ import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { currentDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
 import { notificationsQuiet } from '../notifications/notification.quiet.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
-import { applyRecord, runMassAction, STALE_AFTER_MS, type MassDetail, type MassRecordService, type MassRunnerDeps } from './massAction.runner.js';
+import { applyRecord, runMassAction, STALE_AFTER_MS, VIEW_ONLY_SKIP_REASON, type MassDetail, type MassRecordService, type MassRunnerDeps } from './massAction.runner.js';
 import type { MassModuleKey } from './massAction.modules.js';
 import { memoryStore } from './testing/memoryStore.js';
 
@@ -398,6 +398,25 @@ describe('runMassAction', () => {
 });
 
 describe('applyRecord', () => {
+    it("skips a record the user can only view, with why, and doesn't try to change it (CRM-489)", async () => {
+        setSnapshotForTests([{ name: 'Reader', adminPanel: false, permissions: { contacts: { view: 'all', create: 'none', edit: 'own', delete: 'none' } } }]);
+        try {
+            const { service } = fakeService({ c1: { id: 'c1', name: 'Ravi', officePhone: '', assignedTo: 'nupur', createdBy: 'nupur' } });
+            let updates = 0;
+            service.update = async () => {
+                updates += 1;
+                throw new Error('not reached');
+            };
+            const reader = { id: 9, username: 'palak', role: 'Reader' };
+            const outcome = await applyRecord('contacts', 'update', { fieldKey: 'officePhone', fieldType: 'phone', value: '+919811234567' }, service, reader, 'c1');
+            assert.equal(outcome.kind, 'skipped');
+            assert.equal((outcome as { reason: string }).reason, VIEW_ONLY_SKIP_REASON);
+            assert.equal(updates, 0);
+        } finally {
+            setSnapshotForTests(null);
+        }
+    });
+
     it('reports a refused read as failed (an update needs the record)', async () => {
         const { service } = fakeService({});
         service.getById = async () => {
@@ -408,7 +427,7 @@ describe('applyRecord', () => {
     });
 
     it('updates under the changed-values-only duplicate policy (DAT-01 D15)', async () => {
-        const { service } = fakeService({ c1: { id: 'c1', name: 'Ravi', officePhone: '' } });
+        const { service } = fakeService({ c1: { id: 'c1', name: 'Ravi', officePhone: '', assignedTo: ADMIN.username } });
         let seen: ReturnType<typeof currentDuplicatePolicy> | undefined;
         const update = service.update;
         service.update = async (id, patch, user) => {
@@ -426,7 +445,7 @@ describe('applyRecord', () => {
     it('fails an item that hits a duplicate warning, with its message (a run cannot confirm it)', async () => {
         const message = 'Office phone +919811234567 is already on contact CON-12 (Ravi Kumar).';
         const warning = new HttpError(message, 409, { code: 'DUPLICATE_WARNING', errors: [{ message, path: ['officePhone'] }] });
-        const { service } = fakeService({ c1: { id: 'c1', name: 'Ravi', officePhone: '' } }, { c1: warning });
+        const { service } = fakeService({ c1: { id: 'c1', name: 'Ravi', officePhone: '', assignedTo: ADMIN.username } }, { c1: warning });
         const outcome = await applyRecord('contacts', 'update', { fieldKey: 'officePhone', fieldType: 'phone', value: '+919811234567' }, service, ADMIN, 'c1');
         assert.equal(outcome.kind, 'failed');
         assert.equal(outcome.kind === 'failed' && outcome.reason, message);

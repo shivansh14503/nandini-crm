@@ -18,6 +18,7 @@ import { OPPORTUNITY_FORM_TABS } from './OpportunityForm';
 import { useOpportunityQuoteAction } from './OpportunityQuoteAction';
 import { CreateDevProjectButton } from '@/components/development-projects/CreateDevProjectButton';
 import { CreateSubOpportunityButton } from '@/components/sub-opportunities/OpportunityBilling';
+import { usePermissions } from '@/hooks/usePermissions';
 
 export interface OpportunityDetailDrawerProps {
     opportunity: Opportunity | null;
@@ -61,7 +62,9 @@ export function OpportunityDetailDrawer({
     };
 
     // Create Quote / View Quote, shared with the opportunity's record page (CRM-378).
-    const quoteAction = useOpportunityQuoteAction(opp?.id, { enabled: open, notify: (message) => triggerToast(message, 'error') });
+    // Create Quote only on an opportunity the user may edit (CRM-489); View Quote to anyone who opens it.
+    const { canRecord } = usePermissions();
+    const quoteAction = useOpportunityQuoteAction(opp?.id, { enabled: open, editable: canRecord('opportunities', 'edit', opp), notify: (message) => triggerToast(message, 'error') });
 
     if (!opp) return null;
 

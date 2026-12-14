@@ -7,6 +7,7 @@ import { AppToast } from '@/components/common/AppToast';
 import { secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import type { CustomerEmailModule } from '@/types/customerEmail.types';
 import { EmailComposeDialog } from './EmailComposeDialog';
+import { useRecordEditable } from '@/components/common/RecordEditAccess';
 
 const headerIconSx = {
     width: 34,
@@ -27,6 +28,8 @@ const headerIconSx = {
 export function SendEmailButton({ module, recordId, variant = 'icon' }: { module: CustomerEmailModule; recordId: string; variant?: 'icon' | 'button' }) {
     const [open, setOpen] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
+    // A record the user can only view isn't emailed from (CRM-489).
+    if (!useRecordEditable()) return null;
     return (
         <>
             {variant === 'icon' ? (

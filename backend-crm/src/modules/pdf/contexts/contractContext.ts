@@ -10,7 +10,7 @@ import { BASE_CURRENCY } from '../../currencies/currency.catalog.js';
 import type { RawFieldValue } from '../document/fieldFormat.js';
 import { dayOf, formatCurrency, formatDate, formatDateTime, slugify } from '../format.js';
 import type { PdfAddress, PdfContext, PdfSampleKey } from '../pdf.types.js';
-import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
+import type { ContextBuildInput, PdfModuleAdapter, RecordMeta, PdfRecordAccess } from './contextTypes.js';
 import { bankContext, buildAddress, formatCustomValue, issuerBranding, sampleCustomValues } from './quotationContext.js';
 
 /**
@@ -159,7 +159,7 @@ function fileBaseName(number: string, organizationName: string, contactName: str
 /** The latest of the dates given (what the PDF cache key needs: the contract, or the organization / contact it prints). */
 const latest = (...dates: (Date | null | undefined)[]): Date => dates.filter((d): d is Date => Boolean(d)).reduce((a, b) => (b > a ? b : a));
 
-async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta> {
+async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
     const row = await prisma.contract.findFirst({
         where: { id: recordId, isDeleted: false },
         select: {
@@ -176,7 +176,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
         },
     });
     if (!row) throw notFound();
-    assertRecordAccess(user, row, 'contracts', 'view');
+    assertRecordAccess(user, row, 'contracts', access);
     const [shown, manager, principal] = await Promise.all([
         shownNumberModules(),
         row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
