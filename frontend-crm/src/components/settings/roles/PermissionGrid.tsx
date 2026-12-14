@@ -106,10 +106,14 @@ function LevelSelect({ module, action, value, view, disabled, onChange, fullWidt
     );
 }
 
-const ModuleName = ({ module }: { module: PermissionModuleDef }) => (
+/** A module's dot and name. In the table (`noWrap`) the name stays on one line and the column grows to fit it (CRM-491). */
+const ModuleName = ({ module, noWrap }: { module: PermissionModuleDef; noWrap?: boolean }) => (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, backgroundColor: getModuleColor(module.key).main }} />
-        <Typography component="span" sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
+        <Typography
+            component="span"
+            sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-slate-900)', ...(noWrap ? { whiteSpace: 'nowrap' } : { overflowWrap: 'anywhere' }) }}
+        >
             {module.label}
         </Typography>
     </Box>
@@ -239,10 +243,10 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
             {presets}
             {legend}
             <TableContainer sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '10px', overflowX: 'auto' }}>
-                <Table size="small" sx={{ minWidth: 1080 }}>
+                <Table size="small" sx={{ minWidth: 1180 }}>
                     <TableHead>
                         <TableRow>
-                            <TableCell sx={headCellSx}>Module</TableCell>
+                            <TableCell sx={{ ...headCellSx, minWidth: 170 }}>Module</TableCell>
                             {COMMON_ACTIONS.map((action) => (
                                 <TableCell key={action} sx={headCellSx} align="center">
                                     {PERMISSION_ACTION_LABELS[action]}
@@ -257,8 +261,8 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
                             const view = perms.view ?? 'none';
                             return (
                                 <TableRow key={module.key} sx={{ '&:hover': { backgroundColor: 'var(--mui-palette-background-hover)' }, '&:last-child td': { borderBottom: 0 } }}>
-                                    <TableCell sx={{ py: 0.75, borderColor: 'var(--mui-palette-border-light)' }}>
-                                        <ModuleName module={module} />
+                                    <TableCell sx={{ py: 0.75, borderColor: 'var(--mui-palette-border-light)', whiteSpace: 'nowrap' }}>
+                                        <ModuleName module={module} noWrap />
                                     </TableCell>
                                     {COMMON_ACTIONS.map((action) => (
                                         <TableCell key={action} align="center" sx={{ py: 0.75, borderColor: 'var(--mui-palette-border-light)' }}>
