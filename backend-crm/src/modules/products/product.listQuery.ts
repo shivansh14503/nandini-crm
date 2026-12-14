@@ -4,7 +4,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { col, escapeLike, likeContains, numberOf, optionsField, textField } from '../shared/listQuery/criteriaSql.js';
-import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
+import { createListQueries, labelRankSql, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { accessScopeSql, fieldScalar, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
 import { toProductDto, type ProductDto } from './product.mapper.js';
@@ -137,6 +137,8 @@ export const productListQueries = createListQueries<ProductDto, { showNumber: bo
     defaultSort: 'productName',
     sortExprFor,
     searchSql,
+    // A record picker's search: the label that is or starts with the text first (CRM-496).
+    searchRankSql: (search) => labelRankSql(col(P, 'productName'), search),
     loadExtra: async () => ({ showNumber: (await shownNumberModules()).has('product') }),
     extendFields: (fields, parts) => {
         // The Usage column's filter (Used / Unused over the opportunities the viewer may see).

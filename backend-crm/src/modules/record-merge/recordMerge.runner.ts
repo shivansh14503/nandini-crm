@@ -5,7 +5,7 @@ import { recordMergeQueue, tryEnqueue } from '../../jobs/queues.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { currentAuditOrigin, runWithAuditOrigin, type AuditOrigin } from '../../services/auditContext.js';
 import { cacheService, type CachedEntity } from '../../services/cache.service.js';
-import { recentViewsService } from '../../services/recentViews.service.js';
+import { isRecentViewModule, recentViewsService } from '../../services/recentViews.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import {
@@ -692,13 +692,13 @@ async function finishMerge(tx: TransactionClient, run: RecordMergeRow, user: Aut
     return { run: done, rows, synced, survivor: survivorDto, counts };
 }
 
-/** After commit: caches, the follow-up writes' notifications, the actor's recent views. */
+/** After commit: caches, the follow-up writes' notifications, the merged-away record's recent views. */
 async function afterCommit(outcome: MergeOutcome, user: AuthUser): Promise<void> {
     const module = outcome.run.module as MergeModule;
     const counts = outcome.counts ?? (JSON.parse(outcome.run.countsJson ?? '{}') as Record<string, number>);
     await Promise.allSettled([...cachesFor(module, counts).map((entity) => cacheService.invalidateEntityCaches(entity)), invalidateSyncedCaches(outcome.synced)]);
     await afterFollowUpCommit(outcome.rows, user);
-    if (module === 'organizations') await recentViewsService.forget('organizations', user.id, [outcome.run.loserId]).catch(() => undefined);
+    if (isRecentViewModule(module)) await recentViewsService.forget(module, [outcome.run.loserId]);
 }
 
 // ── Straggler sweeps ─────────────────────────────────────────────────────────

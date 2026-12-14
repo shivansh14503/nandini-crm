@@ -2,7 +2,7 @@ import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { col, likeContains, numberOf } from '../shared/listQuery/criteriaSql.js';
-import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
+import { createListQueries, labelRankSql, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { fieldScalar, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { phoneSearch } from '../shared/searchTerms.js';
 import { toReferralDto } from './referral.mapper.js';
@@ -112,6 +112,8 @@ export const referralListQueries = createListQueries({
     defaultSort: 'createdAt',
     sortExprFor,
     searchSql: (search) => referralSearchSql(search),
+    // A record picker's search: the label that is or starts with the text first (CRM-496).
+    searchRankSql: (search) => labelRankSql(col(R, 'name'), search),
     rowsByIds: (ids) =>
         loadRowsByIds(ids, (chunk) => prisma.referral.findMany({ where: { id: { in: chunk }, isDeleted: false }, include: referralInclude }), toReferralDto),
     // Referral pickers offer Active referrals only (useActiveReferrals), so only those resolve.

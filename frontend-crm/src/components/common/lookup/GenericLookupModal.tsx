@@ -27,11 +27,11 @@ import SearchIcon from '@mui/icons-material/Search';
 import AddIcon from '@mui/icons-material/Add';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
+import HistoryIcon from '@mui/icons-material/History';
+import ManageSearchIcon from '@mui/icons-material/ManageSearch';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { LockAdornment, lockedInputPaddingSx } from '@/components/forms/LockedField';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { splitMulti, joinMulti } from '@/types/lookup.types';
-import type { LookupServerSpec } from './lookupConfigs';
 import type {
     LookupColumn,
     LookupFilterField,
@@ -39,36 +39,38 @@ import type {
     LookupSearchPredicate,
 } from '@/types/lookup.types';
 
-/** What a server-mode picker asks for: its search box, filter values (locked ones applied) and column sort. */
+/** What a server-mode picker asks for: its search box and filter values (locked ones applied). */
 export interface LookupQueryState {
     /** The search box text, trimmed. */
     search: string;
     filters: LookupFilterValues;
-    sort: { id: string; dir: 'asc' | 'desc' } | null;
 }
 
 /**
- * Server mode: the parent fetches the rows (e.g. `useServerLookupModal` over `POST /api/<module>/lookup`) and the
- * dialog only renders them. Typed text filters and the search box reach `onQueryChange` once typing pauses; selects,
- * Clear and sorting at once. Each open starts with a call carrying the opening values.
+ * Server mode, search first (CRM-496): the parent fetches the rows (`useServerLookupModal`) and the dialog only renders
+ * them. The dialog never lists the whole module: it opens on the user's recently viewed records (or empty, when the
+ * admin turns them off) and asks for the top N matches only when Search is pressed (button or Enter). Each open starts
+ * with a call carrying the opening values; Search and Clear send the next ones. Column sorts reorder the rows shown.
  */
 export interface LookupServerSource<T> {
-    /** Rows loaded so far for the current query (filtered and sorted by the server). */
+    /** The rows of the current query: recently viewed records, or a search's top matches. */
     rows: T[];
-    /** Records the current query matches (the footer's "of N"). */
+    /** Records the current query matches (more than `rows` when a search finds more than the limit). */
     total: number;
     /** Every record the picker can offer, its locked filters applied (the count beside the title); defaults to `total`. */
     recordCount?: number;
-    hasMore: boolean;
-    /** First page of a new query loading (a spinner when there are no rows yet). */
+    /** `recent`: nothing searched yet (recently viewed records); `search`: the top matches of a search. */
+    mode: 'recent' | 'search';
+    /** The admin shows recently viewed records when a picker opens. */
+    showRecent: boolean;
+    /** Records a search shows at most (the admin's Records shown). */
+    resultLimit: number;
+    /** The current query is loading (a spinner when there are no rows yet). */
     loading: boolean;
-    /** Called when the list is scrolled near its end while `hasMore`. */
-    onLoadMore: () => void;
     onQueryChange: (state: LookupQueryState) => void;
+    /** A row was picked (it counts as a view of the record). */
+    onPicked?: (id: string) => void;
 }
-
-/** How long typed filters wait before a server-mode picker asks again. */
-const SERVER_TYPING_DELAY_MS = 250;
 
 export interface GenericLookupModalProps<T extends { id: string }> {
     open: boolean;
@@ -81,8 +83,6 @@ export interface GenericLookupModalProps<T extends { id: string }> {
     data?: T[];
     /** Rows come from the server instead of `data` (see LookupServerSource). */
     server?: LookupServerSource<T>;
-    /** The preset's server spec: with `server`, columns whose `sortBy` key is `null` can't be sorted (no sort arrow). */
-    serverSpec?: LookupServerSpec;
     filterFields?: LookupFilterField[];
     /** Filter values the dialog opens with (e.g. the text already typed in the field); "Clear" still resets to blank. */
     initialFilterValues?: LookupFilterValues;
@@ -99,6 +99,11 @@ export interface GenericLookupModalProps<T extends { id: string }> {
     emptyMessage?: string;
     /** What the count beside the title counts (default "record" / "records"). */
     recordLabel?: { one: string; other: string };
+    /**
+     * Server mode: the hint shown before any search when there are no recently viewed records (default "Type to search"
+     * with how to search), e.g. the Product Catalog's "Select a Product Category first".
+     */
+    idleMessage?: string;
     /** Optional button beside Search / Clear, e.g. "Create Contact" when the record isn't there yet. */
     createAction?: { label: string; onClick: () => void };
 }
@@ -167,9 +172,10 @@ const NO_DATA: never[] = [];
 const SCROLL_BATCH = 30;
 
 /**
- * Universal record picker dialog: filter bar and an infinitely scrolling results table, at one fixed size for every
- * picker (the Product Catalog's), so the dialog does not grow or shrink with the rows a filter leaves.
- * Clicking a row (or pressing Enter on it) calls `onSelect` and closes the dialog.
+ * Universal record picker dialog: filter bar and a results table, at one fixed size for every picker (the Product
+ * Catalog's), so the dialog does not grow or shrink with the rows a filter leaves. Client mode filters `data` as you
+ * type and scrolls infinitely; server mode is search first (see LookupServerSource). Clicking a row (or Enter on it)
+ * calls `onSelect` and closes the dialog; Up / Down move between rows, Down from a text box reaches the first one.
  */
 export function GenericLookupModal<T extends { id: string }>(props: GenericLookupModalProps<T>) {
     // Mount a fresh instance per open so filters and paging always start from their defaults.
@@ -184,7 +190,6 @@ function LookupDialog<T extends { id: string }>({
     columns,
     data = NO_DATA as T[],
     server,
-    serverSpec,
     filterFields = [],
     initialFilterValues,
     lockedFilterValues,
@@ -194,6 +199,7 @@ function LookupDialog<T extends { id: string }>({
     showSearchBox = true,
     loading = false,
     emptyMessage,
+    idleMessage,
     recordLabel = { one: 'record', other: 'records' },
     createAction,
 }: GenericLookupModalProps<T>) {
@@ -250,34 +256,45 @@ function LookupDialog<T extends { id: string }>({
         );
     }, [server, data, deferredQuery, filters, columns, matches, sort]);
 
-    // Server mode: the query reaches the parent (typed text once it settles; selects and sort at once).
-    const textKeys = useMemo(() => filterFields.filter((f) => f.type !== 'select' && f.type !== 'multiselect').map((f) => f.key), [filterFields]);
-    const typed = useMemo(() => JSON.stringify([query.trim(), textKeys.map((k) => (filters[k] ?? '').trim())]), [query, textKeys, filters]);
-    const settledTyped = useDebouncedValue(typed, SERVER_TYPING_DELAY_MS);
-    const serverState = useMemo<LookupQueryState>(() => {
-        const [search, texts] = JSON.parse(settledTyped) as [string, string[]];
-        const settledFilters = { ...filters };
-        textKeys.forEach((k, i) => {
-            settledFilters[k] = texts[i] ?? '';
-        });
-        return { search, filters: settledFilters, sort };
-    }, [settledTyped, textKeys, filters, sort]);
-    const serverStateKey = JSON.stringify(serverState);
+    // Server mode: the query reaches the parent when the dialog opens and on Search / Clear, never while typing.
+    const [submitted, setSubmitted] = useState<LookupQueryState>(() => ({ search: '', filters }));
+    const submittedKey = JSON.stringify(submitted);
     const onQueryChange = server?.onQueryChange;
     const onQueryChangeRef = useRef(onQueryChange);
     useEffect(() => {
         onQueryChangeRef.current = onQueryChange;
     }, [onQueryChange]);
     useEffect(() => {
-        onQueryChangeRef.current?.(JSON.parse(serverStateKey) as LookupQueryState);
-    }, [serverStateKey]);
+        onQueryChangeRef.current?.(JSON.parse(submittedKey) as LookupQueryState);
+    }, [submittedKey]);
+
+    // A server query's rows, in the column sort asked for (the server already picked the top ones).
+    const serverRows = useMemo(() => {
+        if (!server) return NO_DATA as T[];
+        const sortCol = sort && columns.find((c) => c.id === sort.id);
+        if (!sort || !sortCol) return server.rows;
+        const dir = sort.dir === 'asc' ? 1 : -1;
+        return [...server.rows].sort((a, b) => dir * cellText(a, sortCol).localeCompare(cellText(b, sortCol), undefined, { sensitivity: 'base' }));
+    }, [server, sort, columns]);
 
     const recordCount = server ? (server.recordCount ?? server.total) : clientRecordCount;
     const filteredTotal = server ? server.total : clientFiltered.length;
-    const visibleRows = server ? server.rows : clientFiltered.slice(0, visibleCount);
-    const hasMore = server ? server.hasMore : visibleRows.length < clientFiltered.length;
+    const visibleRows = server ? serverRows : clientFiltered.slice(0, visibleCount);
+    const hasMore = !server && visibleRows.length < clientFiltered.length;
     const loadingRows = server ? server.loading && server.rows.length === 0 : loading;
-    const onLoadMore = server?.onLoadMore;
+    /** What the server-mode results area shows above (or instead of) its rows. */
+    const searchFirst = server
+        ? server.mode === 'recent'
+            ? server.showRecent && visibleRows.length > 0
+                ? { heading: 'Recently viewed', note: null }
+                : { heading: null, note: null }
+            : {
+                  heading: 'Search results',
+                  note: server.total > server.rows.length ? `Showing the top ${server.rows.length} of ${server.total.toLocaleString()} matches. Refine your search to narrow them down.` : null,
+              }
+        : null;
+    /** Server mode, nothing searched yet and no recently viewed records to show: the "type to search" hint. */
+    const awaitingSearch = Boolean(server && server.mode === 'recent' && !loadingRows && visibleRows.length === 0);
 
     // Infinite scroll: when the marker under the last row comes into view (scrolled near the end, or the rows don't
     // fill the dialog yet), render the next batch.
@@ -288,15 +305,13 @@ function LookupDialog<T extends { id: string }>({
         const observer = new IntersectionObserver(
             (entries) => {
                 if (!entries.some((e) => e.isIntersecting)) return;
-                if (onLoadMore) onLoadMore();
-                else setVisibleCount((n) => n + SCROLL_BATCH);
+                setVisibleCount((n) => n + SCROLL_BATCH);
             },
             { root, rootMargin: '0px 0px 160px 0px' }
         );
         observer.observe(sentinel);
         return () => observer.disconnect();
-        // A server page landing (more rows) re-arms the observer, so a short page that leaves the marker in view loads on.
-    }, [hasMore, visibleCount, onLoadMore, visibleRows.length]);
+    }, [hasMore, visibleCount, visibleRows.length]);
 
     const updateFilter = (key: string, value: string) => {
         if (isLocked(key)) return;
@@ -310,14 +325,29 @@ function LookupDialog<T extends { id: string }>({
     };
 
     const handleReset = () => {
+        const blank = { ...initialFilters(filterFields), ...lockedFilterValues };
         setQuery('');
-        setFilters({ ...initialFilters(filterFields), ...lockedFilterValues });
+        setFilters(blank);
         restartList();
+        // Back to the opening view (recently viewed records, or the search hint).
+        if (server) setSubmitted({ search: '', filters: blank });
     };
 
     const choose = (row: T) => {
+        server?.onPicked?.(row.id);
         onSelect(row);
         onClose();
+    };
+
+    /** Up / Down move between the result rows (Down from a filter field goes to the first row). */
+    const moveFocus = (from: HTMLElement | null, step: 1 | -1) => {
+        const rows = Array.from(scrollRef.current?.querySelectorAll<HTMLElement>('tbody tr[tabindex="0"]') ?? []);
+        if (rows.length === 0) return false;
+        const at = from ? rows.indexOf(from) : -1;
+        const next = at === -1 ? (step === 1 ? 0 : -1) : at + step;
+        if (next < 0 || next >= rows.length) return false;
+        rows[next].focus();
+        return true;
     };
 
     return (
@@ -367,7 +397,16 @@ function LookupDialog<T extends { id: string }>({
                     component="form"
                     onSubmit={(e: React.FormEvent) => {
                         e.preventDefault();
-                        firstRowRef.current?.focus();
+                        if (server) {
+                            restartList();
+                            setSort(null);
+                            setSubmitted({ search: query.trim(), filters });
+                        } else firstRowRef.current?.focus();
+                    }}
+                    onKeyDown={(e: React.KeyboardEvent) => {
+                        // Down from a text box goes to the first result (a select's own menu keeps its arrows).
+                        if (e.key !== 'ArrowDown' || !(e.target instanceof HTMLInputElement)) return;
+                        if (moveFocus(null, 1)) e.preventDefault();
                     }}
                     sx={{ px: 3, py: 2, backgroundColor: 'var(--mui-palette-background-subtle)', borderBottom: '1px solid var(--mui-palette-border-main)' }}
                 >
@@ -522,14 +561,46 @@ function LookupDialog<T extends { id: string }>({
                     </Grid>
                 </Box>
 
+                {/* Search first (server mode): what the rows are, and whether the search found more than it shows. */}
+                {searchFirst?.heading && !loadingRows && (
+                    <Box
+                        role="status"
+                        sx={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                            columnGap: 1.5,
+                            rowGap: 0.25,
+                            px: 3,
+                            py: 1,
+                            borderBottom: '1px solid var(--mui-palette-border-light)',
+                        }}
+                    >
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                            {server?.mode === 'recent' ? (
+                                <HistoryIcon sx={{ fontSize: 16, color: 'var(--crm-text-blue-600)' }} />
+                            ) : (
+                                <SearchIcon sx={{ fontSize: 16, color: 'var(--crm-text-blue-600)' }} />
+                            )}
+                            <Typography component="h3" sx={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--crm-slate-900)', letterSpacing: 0.2 }}>
+                                {searchFirst.heading}
+                            </Typography>
+                        </Box>
+                        {searchFirst.note && (
+                            <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', minWidth: 0 }}>{searchFirst.note}</Typography>
+                        )}
+                    </Box>
+                )}
+
                 {/* Results */}
                 <TableContainer ref={scrollRef} sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+                    {!awaitingSearch && (
                     <Table size="small" stickyHeader>
                         <TableHead>
                             <TableRow>
                                 {columns.map((c) => (
                                     <TableCell key={c.id} align={c.align} sx={{ ...headCellSx, minWidth: c.minWidth, width: c.width }}>
-                                        {c.sortable && !(server && serverSpec?.sortBy?.[c.id] === null) ? (
+                                        {c.sortable ? (
                                             <TableSortLabel
                                                 active={sort?.id === c.id}
                                                 direction={sort?.id === c.id ? sort.dir : 'asc'}
@@ -559,6 +630,9 @@ function LookupDialog<T extends { id: string }>({
                                             if (e.key === 'Enter' || e.key === ' ') {
                                                 e.preventDefault();
                                                 choose(row);
+                                            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                                                e.preventDefault();
+                                                moveFocus(e.currentTarget, e.key === 'ArrowDown' ? 1 : -1);
                                             }
                                         }}
                                         sx={{
@@ -579,6 +653,7 @@ function LookupDialog<T extends { id: string }>({
                             })}
                         </TableBody>
                     </Table>
+                    )}
 
                     {hasMore && (
                         <Box ref={sentinelRef} sx={{ py: 1.5, display: 'flex', justifyContent: 'center' }}>
@@ -592,7 +667,21 @@ function LookupDialog<T extends { id: string }>({
                         </Box>
                     )}
 
-                    {!loadingRows && filteredTotal === 0 && visibleRows.length === 0 && (
+                    {awaitingSearch && (
+                        <Box sx={{ py: 6, px: 3, textAlign: 'center' }}>
+                            <ManageSearchIcon sx={{ fontSize: 38, color: 'var(--mui-palette-text-muted)' }} />
+                            <Typography sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-700)', mt: 1 }}>
+                                {idleMessage ?? 'Type to search'}
+                            </Typography>
+                            {!idleMessage && (
+                                <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-muted)', mt: 0.3, maxWidth: 420, mx: 'auto' }}>
+                                    Enter a name, number or other detail (or pick a filter) and press Search. The top {server?.resultLimit} matches are shown.
+                                </Typography>
+                            )}
+                        </Box>
+                    )}
+
+                    {!loadingRows && !awaitingSearch && filteredTotal === 0 && visibleRows.length === 0 && (
                         <Box sx={{ py: 6, textAlign: 'center' }}>
                             <SearchOffIcon sx={{ fontSize: 36, color: 'var(--crm-slate-300)' }} />
                             <Typography sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-700)', mt: 1 }}>
@@ -617,8 +706,13 @@ function LookupDialog<T extends { id: string }>({
                     }}
                 >
                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}>
-                        Showing {visibleRows.length} of {filteredTotal}
-                        {hasMore ? ' · scroll for more' : ''}
+                        {server
+                            ? server.mode === 'search'
+                                ? `Showing ${visibleRows.length} of ${filteredTotal.toLocaleString()} ${filteredTotal === 1 ? 'match' : 'matches'}`
+                                : visibleRows.length
+                                  ? `${visibleRows.length} recently viewed`
+                                  : 'Search to see records'
+                            : `Showing ${visibleRows.length} of ${filteredTotal}${hasMore ? ' · scroll for more' : ''}`}
                     </Typography>
                 </Box>
             </DialogContent>

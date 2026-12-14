@@ -20,6 +20,7 @@ import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { toReferralData, toReferralDto, type ReferralDto } from './referral.mapper.js';
 import { REFERRAL_SORT_FIELDS, referralInputSchema, referralListQuerySchema, type ReferralInput } from './referral.validator.js';
+import { recentViewsService } from '../../services/recentViews.service.js';
 
 /** Relations every referral DTO carries (the list rows of `referral.listQuery.ts` load the same). */
 export const referralInclude = { emailAddress: emailsInclude } as const;
@@ -101,6 +102,7 @@ export const referralService = {
         const row = await prisma.referral.findFirst({ where: { id, isDeleted: false }, include });
         if (!row) throw notFound();
         assertRecordAccess(user, row, 'referrals', 'view');
+        await recentViewsService.record(user.id, 'referrals', id);
         return toReferralDto(row);
     },
 

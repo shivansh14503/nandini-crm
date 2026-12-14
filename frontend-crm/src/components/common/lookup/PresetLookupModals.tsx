@@ -195,7 +195,8 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue, pro
             selectedId={selectedId}
             {...PRODUCT_LOOKUP_PRESET}
             subtitle={subtitle}
-            emptyMessage={canList ? PRODUCT_LOOKUP_PRESET.emptyMessage : 'Select a Product Category on the Basic tab to see its products.'}
+            emptyMessage={PRODUCT_LOOKUP_PRESET.emptyMessage}
+            idleMessage={canList ? undefined : 'Select a Product Category on the Basic tab to see its products.'}
             filterFields={filterFields}
         />
     );

@@ -99,8 +99,10 @@ plain `GET /` lists stay for other callers. Pickers and forms resolve records wi
 | --- | --- | --- |
 | `POST /query` | View | `{ page, limit ≤ 100, search, sortBy, sortOrder, criteria: { conditions } \| null, pill, bucket, card: { fieldKey, value } \| null }` → `{ data, total, page, limit }` |
 | `POST /summary` | View | `{ criteria, pill, groupBy, sumBy? }` → `{ groupBy, total, pills: { <pill>: n }, groups: [{ value, count, amount }], groupTotal, groupTotalAmount }` |
-| `POST /lookup` | Open (View, Edit or Delete) | the `/query` body → `{ data, total, page, limit }`: the same page, but over the live records the caller may **open** (`openLevel`), for a form's lookup popups and referral suggestions, so they still offer records when the role hides the list (View `none`; CRM-494) |
+| `POST /lookup` | Open (View, Edit or Delete) | the `/query` body → `{ data, total, page, limit }`: the same page, but over the live records the caller may **open** (`openLevel`), for a form's lookup popups and referral suggestions, so they still offer records when the role hides the list (View `none`; CRM-494). With `search` and no `sortBy`, the best label matches come first, then the caller's recently viewed records (a picker's top N, CRM-496) |
 | `POST /lookup/summary` | Open | the `/summary` body → the same counts over the records the caller may open (the Product Catalog popup's Product Category filter; CRM-494) |
+| `POST /lookup/recent` | Open | `{ criteria?, pill? }` → `{ data: Dto[], total }`: the caller's recently viewed records of the module (most recent first, at most the `customization.recordPickers` Records shown; none while Recently viewed is off) that are live, may be opened and that `criteria` / `pill` keep; `total` = how many such were found. Organizations, contacts, opportunities, products, referrals only (CRM-496) |
+| `POST /lookup/picked` | Open | `{ id }` → `{ recorded }`: a record picked in a picker counts as a view (only one the caller may open; CRM-496) |
 | `POST /export` | Export | the query body (+ `ids` for a selection) → `{ data, total, truncated }` (≤ 10,000 rows, the list's order; a selection is limited only by row-level access). Audited (SEC-12, 2026-12-04): one EXPORT entry on entity `ListExport` (id = the Audit Log module key, e.g. `leads`, filed under that module, category Security) with `{ module, rows, total, truncated, selection: 'ids' \| 'view' }`, and checked against the large export security alert; both best effort, after the rows are read (they never fail or slow the answer) |
 | `POST /ids` | View | the query body → `{ ids, total, truncated }` (≤ 10,000, "Select all matching") |
 | `POST /count` | View | `{ criteria }` → `{ total }`: live records the user may view that the criteria keep (the Filter dialog's live "N matching records"; CRM-153) |
@@ -2234,3 +2236,9 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | `GET /dashboard/*` | KPI aggregates (pipeline value by stage, follow-ups due, open tickets, conversion rate) | Use the reserved `cache:dashboard:*` namespace, already invalidated on every entity write; read it with `cacheService.getOrSetGuarded` |
 | `GET /opportunities/:id/pdf` etc. | PDFs for more modules (Quotations and Contracts have them) | Follow "Adding a module" in system design §6 |
 | Export (`GET /<entity>/export`) | Server-side CSV/XLSX export of a filtered list | Stream; respect row-level scope and the module's Export permission. As of 2026-11-28 every list exports CSV in the browser from the rows it has loaded (no API); this endpoint is only needed for XLSX or lists too large to load |
+
+### Record pickers (CRM-496)
+
+`/api/record-pickers` (any signed-in user): `GET /settings` → `{ showRecent, resultLimit }`, the company setting
+`customization.recordPickers` (edited through `/api/admin/settings`, Customization area; `resultLimit` 1–50, default 5;
+`showRecent` default on). The rows come from each module's `POST /lookup/recent`, `/lookup` and `/lookup/picked` above.

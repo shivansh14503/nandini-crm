@@ -56,6 +56,7 @@ import { autoAssignAdminRouter, autoAssignRouter } from './modules/auto-assignme
 import { workflowAdminRouter } from './modules/workflows/workflow.routes.js';
 import { approvalAdminRouter, approvalRouter } from './modules/approvals/approval.routes.js';
 import { discountPolicyAdminRouter, discountPolicyRouter } from './modules/discount-policy/discountPolicy.routes.js';
+import { recordPickersRouter } from './modules/record-pickers/recordPickers.routes.js';
 import { helpdeskTeamAdminRouter, helpdeskTeamRouter } from './modules/helpdesk-teams/helpdeskTeam.routes.js';
 import { slaPolicyAdminRouter } from './modules/sla/sla.routes.js';
 import { startRecycleBinPurge } from './modules/recycle-bin/recycleBin.purge.js';
@@ -241,6 +242,8 @@ app.use('/api/admin/approvals', approvalAdminRouter);
 app.use('/api/approvals', approvalRouter);
 app.use('/api/admin/discount-policy', discountPolicyAdminRouter);
 app.use('/api/discount-policy', discountPolicyRouter);
+// Record pickers (CRM-496): how many records a form's record picker shows, and whether it opens on recent views.
+app.use('/api/record-pickers', recordPickersRouter);
 app.use('/api/admin/helpdesk-teams', helpdeskTeamAdminRouter);
 app.use('/api/admin/sla-policies', slaPolicyAdminRouter);
 app.use('/api/helpdesk-teams', helpdeskTeamRouter);

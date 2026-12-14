@@ -1,138 +1,54 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { FilterCriteria } from '@/components/common/TableFilter/types';
 import type { LookupQueryState, LookupServerSource } from '@/components/common/lookup/GenericLookupModal';
 import type { LookupServerSpec } from '@/components/common/lookup/lookupConfigs';
 import type { ListQuery } from '@/services/listQuery.service';
 import type { LookupFilterField, LookupFilterValues } from '@/types/lookup.types';
-import { keepPreviousWithinScope } from './keepPreviousWithinScope';
 import { listEngineApi, listEngineListsKey, type ListEngineModule, type ListEngineRow } from './listEngine';
-
-/** Rows a lookup popup loads per page. */
-export const LOOKUP_PAGE_SIZE = 50;
+import { useRecordPickerSettings } from './useRecordPickerSettings';
 
 type Criteria = Pick<FilterCriteria, 'conditions'> | null | undefined;
 
-export interface ServerLookupRowsOptions {
-    /** Filter dialog criteria of the current query (the picker's filters, locked ones included). */
-    criteria?: Criteria;
-    /** The list's search box text. */
-    search?: string;
-    /** Quick view pill always applied (e.g. `'active'` referrals). */
-    pill?: string;
-    sortBy?: string;
-    sortOrder?: 'asc' | 'desc';
-    /**
-     * Criteria of everything the picker can offer (its locked filters only): when given, `recordCount` is the
-     * number of those records (one extra request of one row).
-     */
-    baseCriteria?: Criteria;
-    enabled?: boolean;
-    /** Rows per page (default 50). */
-    limit?: number;
-}
-
-export interface ServerLookupRows<T> {
-    rows: T[];
-    /** Records the query matches. */
-    total: number;
-    /** Records the picker can offer (`baseCriteria`); undefined until counted or without `baseCriteria`. */
-    recordCount: number | undefined;
-    hasMore: boolean;
-    /** Loads the next page (ignored while one is loading or when there is none). */
-    loadMore: () => void;
-    /** The first page of the current query is loading. */
-    isLoading: boolean;
-    isFetching: boolean;
-    isFetchingNextPage: boolean;
-}
-
 const NO_ROWS: never[] = [];
-
-/**
- * Pages of a module's records for a picker (`POST /api/<module>/lookup`, 50 rows a page): the server filters,
- * searches and sorts, so a lookup popup never downloads the whole table. It offers the records the user may open, so
- * a form's popup still lists them when the role hides the module's list (View None, CRM-494). Keyed under `queryKeys.<module>.lists()`, so the
- * module's writes refresh it. The previous query's rows stay on screen while the next one loads only when the
- * picker's scope (`baseCriteria` and `pill`) is unchanged: a search or filter change keeps them, a new scope (e.g.
- * another Product Category on the record) shows the loading state instead of the old scope's rows (CRM-180).
- */
-export function useServerLookupRows<M extends ListEngineModule>(module: M, options: ServerLookupRowsOptions = {}): ServerLookupRows<ListEngineRow<M>> {
-    const { criteria, search, pill, sortBy, sortOrder, baseCriteria, enabled = true, limit = LOOKUP_PAGE_SIZE } = options;
-    const api = listEngineApi(module);
-    const listsKey = listEngineListsKey(module);
-    const body: Omit<ListQuery, 'page'> = {
-        limit,
-        search: search?.trim() || undefined,
-        criteria: criteria && Object.keys(criteria.conditions).length ? { conditions: criteria.conditions } : undefined,
-        pill: pill ?? undefined,
-        sortBy,
-        sortOrder,
-    };
-    const countBody: ListQuery = {
-        page: 1,
-        limit: 1,
-        criteria: baseCriteria && Object.keys(baseCriteria.conditions).length ? { conditions: baseCriteria.conditions } : undefined,
-        pill: pill ?? undefined,
-    };
-    // What the picker can offer at all: the last key element, so rows of another scope are never kept on screen.
-    const scope = { criteria: countBody.criteria ?? null, pill: countBody.pill ?? null };
-    const pages = useInfiniteQuery({
-        queryKey: [...listsKey, 'lookup', body, scope] as const,
-        queryFn: ({ pageParam }) => api.lookup({ ...body, page: pageParam }),
-        initialPageParam: 1,
-        getNextPageParam: (last, all) => (all.reduce((n, p) => n + p.data.length, 0) < last.total && last.data.length > 0 ? all.length + 1 : undefined),
-        placeholderData: keepPreviousWithinScope(scope),
-        enabled,
-    });
-    // The count is the scope itself: another scope's count is never shown.
-    const count = useQuery({
-        queryKey: [...listsKey, 'lookup-count', countBody] as const,
-        queryFn: () => api.lookup(countBody),
-        enabled: enabled && baseCriteria !== undefined,
-    });
-
-    const rows = useMemo(() => pages.data?.pages.flatMap((p) => p.data) ?? (NO_ROWS as ListEngineRow<M>[]), [pages.data]);
-    const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
-    const loadMore = useCallback(() => {
-        if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-    }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-    return {
-        rows,
-        total: pages.data?.pages[0]?.total ?? 0,
-        recordCount: count.data?.total,
-        hasMore: Boolean(hasNextPage),
-        loadMore,
-        isLoading: pages.isPending && enabled,
-        isFetching: pages.isFetching,
-        isFetchingNextPage,
-    };
-}
 
 export interface ServerLookupModalOptions<M extends ListEngineModule, T> {
     /** The popup is open (nothing loads while it is closed). */
     open: boolean;
-    /** The preset's `serverSpec` (filters → criteria, fixed pill, column sort keys). */
+    /** The preset's `serverSpec` (filters → criteria, fixed pill). */
     spec: LookupServerSpec | undefined;
-    /** The popup's filter fields: blank values for the record count. */
+    /** The popup's filter fields: their defaults tell a search from an untouched popup. */
     filterFields?: LookupFilterField[];
-    /** The popup's locked filters (they bound the record count beside the title). */
+    /** The popup's locked filters (always applied; they bound the record count beside the title). */
     lockedFilterValues?: LookupFilterValues;
     /** Extra criteria always applied (e.g. a caller's own narrowing), merged over the filters'. */
     extraCriteria?: Criteria;
     /** Reshapes each row for the popup's columns (e.g. a contact's `organizationCustomerType` as `customerType`). */
     mapRow?: (row: ListEngineRow<M>) => T;
     /**
-     * While closed, keep the popup's opening query (its first page) loaded and up to date, so it opens straight on its
-     * rows. For a picker whose scope follows the form (the Product Catalog of a record's Product Category, CRM-180):
-     * a new category's products load as soon as it is picked, not when the popup opens.
+     * While closed, keep the popup's opening rows loaded and up to date, so it opens straight on them. For a picker whose
+     * scope follows the form (the Product Catalog of a record's Product Category, CRM-180).
      */
     prefetch?: boolean;
 }
 
+/** Whether a picker's query is untouched: nothing typed in Search and every filter at its default or locked value. */
+export function isBlankLookupQuery(state: LookupQueryState, filterFields: readonly LookupFilterField[], locked?: LookupFilterValues): boolean {
+    if (state.search.trim()) return false;
+    return filterFields.every((f) => (state.filters[f.key] ?? '').trim() === (locked?.[f.key] ?? f.defaultValue ?? '').trim());
+}
+
 /**
- * Everything GenericLookupModal's server mode needs, from a preset's `serverSpec`:
+ * Everything GenericLookupModal's server mode needs, from a preset's `serverSpec` (search first, CRM-496): a picker
+ * never lists the whole module.
+ *
+ * - Untouched (nothing typed, filters at their defaults): the user's recently viewed records of the module that the
+ *   picker's locked filters and pill keep (`POST /<module>/lookup/recent`), or nothing while the admin turns Recently
+ *   viewed off (Admin › Customization › Record Pickers).
+ * - A search (Search / Enter with text or a filter): its top N matches (`POST /<module>/lookup`, `limit` = the admin's
+ *   Records shown), best label matches first, with `total` for the "refine your search" note.
+ *
+ * Under the module's `lists()` key, so its writes refresh them.
  *
  * ```tsx
  * const server = useServerLookupModal('organizations', { open, spec: preset.serverSpec, filterFields: preset.filterFields, lockedFilterValues });
@@ -143,6 +59,9 @@ export function useServerLookupModal<M extends ListEngineModule, T = ListEngineR
     module: M,
     { open, spec, filterFields = [], lockedFilterValues, extraCriteria, mapRow, prefetch = false }: ServerLookupModalOptions<M, T>
 ): LookupServerSource<T> {
+    const api = listEngineApi(module);
+    const listsKey = listEngineListsKey(module);
+    const settings = useRecordPickerSettings();
     const [state, setState] = useState<LookupQueryState | null>(null);
     // Each open starts again from the popup's own first query (reset while rendering the close, not in an effect).
     const [wasOpen, setWasOpen] = useState(open);
@@ -159,39 +78,56 @@ export function useServerLookupModal<M extends ListEngineModule, T = ListEngineR
         [extraCriteria]
     );
     const baseFilters = useMemo(() => ({ ...Object.fromEntries(filterFields.map((f) => [f.key, ''])), ...lockedFilterValues }), [filterFields, lockedFilterValues]);
-    // The query the popup opens with (GenericLookupModal's defaults: empty search, default filters, no sort): with
-    // `prefetch`, loaded while closed and until the popup sends its own, under the same key, so opening finds its rows.
+    // The query the popup opens with (GenericLookupModal's defaults): with `prefetch`, loaded while closed and until the
+    // popup sends its own, under the same key, so opening finds its rows.
     const openingState = useMemo<LookupQueryState | null>(
-        () =>
-            prefetch
-                ? { search: '', filters: { ...Object.fromEntries(filterFields.map((f) => [f.key, f.defaultValue ?? ''])), ...lockedFilterValues }, sort: null }
-                : null,
+        () => (prefetch ? { search: '', filters: { ...Object.fromEntries(filterFields.map((f) => [f.key, f.defaultValue ?? ''])), ...lockedFilterValues } } : null),
         [prefetch, filterFields, lockedFilterValues]
     );
     const current = state ?? openingState;
+    const active = (open || prefetch) && current !== null && Boolean(spec);
+    const blank = current ? isBlankLookupQuery(current, filterFields, lockedFilterValues) : true;
+    const { showRecent, resultLimit } = settings.data;
     const criteria = current && spec ? merge(spec.toCriteria(current.filters)) : null;
-    const baseCriteria = spec ? merge(spec.toCriteria(baseFilters)) : null;
-    const sortKey = current?.sort ? (spec?.sortBy && current.sort.id in spec.sortBy ? spec.sortBy[current.sort.id] : current.sort.id) : undefined;
+    const pill = spec?.pill;
 
-    const result = useServerLookupRows(module, {
-        criteria,
-        search: current?.search,
-        pill: spec?.pill,
-        sortBy: sortKey ?? undefined,
-        sortOrder: sortKey ? current?.sort?.dir : undefined,
-        baseCriteria,
-        enabled: (open || prefetch) && current !== null && Boolean(spec),
+    const recentBody = { criteria: criteria ?? undefined, pill };
+    const recent = useQuery({
+        queryKey: [...listsKey, 'lookup-recent', recentBody, { showRecent, resultLimit }] as const,
+        queryFn: () => api.lookupRecent(recentBody),
+        enabled: active && blank && showRecent && settings.isFetched,
     });
-    const rows = useMemo(() => (mapRow ? result.rows.map(mapRow) : (result.rows as unknown as T[])), [result.rows, mapRow]);
+
+    const searchBody: ListQuery = { page: 1, limit: resultLimit, search: current?.search.trim() || undefined, criteria: criteria ?? undefined, pill };
+    const search = useQuery({
+        queryKey: [...listsKey, 'lookup', searchBody] as const,
+        queryFn: () => api.lookup(searchBody),
+        enabled: active && !blank && settings.isFetched,
+    });
+
+    // Every record the picker can offer (its locked filters only): the count beside the title (one row read).
+    const countBody: ListQuery = { page: 1, limit: 1, criteria: (spec ? merge(spec.toCriteria(baseFilters)) : null) ?? undefined, pill };
+    const count = useQuery({
+        queryKey: [...listsKey, 'lookup-count', countBody] as const,
+        queryFn: () => api.lookup(countBody),
+        enabled: open && Boolean(spec),
+    });
+
+    const source = blank ? recent : search;
+    const raw = (active && (blank ? showRecent : true) ? source.data?.data : undefined) ?? (NO_ROWS as ListEngineRow<M>[]);
+    const rows = useMemo(() => (mapRow ? raw.map(mapRow) : (raw as unknown as T[])), [raw, mapRow]);
+    const onPicked = useCallback((id: string) => void api.lookupPicked(id).catch(() => undefined), [api]);
 
     return {
         rows,
-        total: result.total,
-        recordCount: result.recordCount,
-        hasMore: result.hasMore,
-        // Until the popup's first query arrives, and while a query with no rows on screen yet loads.
-        loading: (open && current === null) || result.isLoading || (result.isFetching && !result.isFetchingNextPage && rows.length === 0),
-        onLoadMore: result.loadMore,
+        total: source.data?.total ?? 0,
+        recordCount: count.data?.total,
+        mode: blank ? 'recent' : 'search',
+        showRecent,
+        resultLimit,
+        // Until the popup's first query arrives and the settings are in, and while the current query loads.
+        loading: (open && current === null) || settings.isPending || (active && (blank ? showRecent : true) && source.isPending),
         onQueryChange: setState,
+        onPicked,
     };
 }

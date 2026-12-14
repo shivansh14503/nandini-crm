@@ -145,6 +145,8 @@ export const ROUTES = {
     ADMIN_WORKFLOWS: '/admin/workflows',
     ADMIN_APPROVALS: '/admin/approvals',
     ADMIN_DISCOUNT_POLICY: '/admin/discount-policy',
+    /** Admin › Record Pickers (CRM-496): what a form's record picker shows (recently viewed, records shown). */
+    ADMIN_RECORD_PICKERS: '/admin/record-pickers',
     ADMIN_HELPDESK_TEAMS: '/admin/helpdesk-teams',
     ADMIN_SLA_POLICIES: '/admin/sla-policies',
     /** Admin › Web Forms (SAL-05): web-to-lead forms, their link and embed code, and the submissions log. */

@@ -1,44 +1,72 @@
 import { logger } from '../config/logger.js';
-import { isRedisReady, redis } from '../config/redis.js';
+import { prisma } from '../config/prisma.js';
 
-const MAX_RECENT = 20;
-const RECENT_TTL_SECONDS = 30 * 24 * 60 * 60;
+/** Modules whose record views are kept: those a form's record pickers offer (CRM-496). */
+export const RECENT_VIEW_MODULES = ['organizations', 'contacts', 'opportunities', 'products', 'referrals'] as const;
+export type RecentViewModule = (typeof RECENT_VIEW_MODULES)[number];
 
-const recentKey = (userId: number, entity: string) => `recent:${userId}:${entity}`;
+export const isRecentViewModule = (value: string): value is RecentViewModule => (RECENT_VIEW_MODULES as readonly string[]).includes(value);
+
+/** Views kept per user per module (the newest). */
+export const MAX_RECENT_VIEWS = 50;
+
+/** Prisma's unique-constraint error: two views of the same new record at once (the other one wrote the row). */
+const isUniqueClash = (err: unknown) => (err as { code?: string } | null)?.code === 'P2002';
 
 /**
- * Per-user "recently viewed" records (a Redis sorted set scored by view time), behind flags such as
- * `ExtendedOrganization.isRecentlyViewed`. Without Redis nothing is recorded and lists report no recent views.
+ * Per-user "recently viewed" records (table RecentView, CRM-496): a form's record picker opens on them, and the
+ * Organizations list's Recently Viewed pill and `isRecentlyViewed` flag read them. Recorded when a record is opened
+ * (`GET /<module>/:id`) or picked in a picker. Readers keep only live records the user may still open (list engine
+ * `lookupRecent`), so a deleted or no longer visible record never shows. Never throws: a view that can't be written is
+ * logged and the request goes on.
  */
 export const recentViewsService = {
-    async record(userId: number, entity: string, recordId: string): Promise<void> {
-        if (!isRedisReady()) return;
-        const key = recentKey(userId, entity);
+    async record(userId: number, module: RecentViewModule, recordId: string): Promise<void> {
+        const key = { userId_module_recordId: { userId, module, recordId } };
         try {
-            await redis
-                .multi()
-                .zadd(key, Date.now(), recordId)
-                .zremrangebyrank(key, 0, -(MAX_RECENT + 1))
-                .expire(key, RECENT_TTL_SECONDS)
-                .exec();
+            const updated = await prisma.recentView.updateMany({ where: { userId, module, recordId }, data: { viewedAt: new Date() } });
+            if (updated.count > 0) return;
+            await prisma.recentView.upsert({ where: key, create: { userId, module, recordId }, update: { viewedAt: new Date() } });
+            // A new row: drop the ones past the newest MAX_RECENT_VIEWS.
+            const stale = await prisma.recentView.findMany({
+                where: { userId, module },
+                orderBy: [{ viewedAt: 'desc' }, { id: 'desc' }],
+                skip: MAX_RECENT_VIEWS,
+                select: { id: true },
+            });
+            if (stale.length) await prisma.recentView.deleteMany({ where: { id: { in: stale.map((r) => r.id) } } });
         } catch (err) {
-            logger.warn({ err: (err as Error).message }, 'Could not record recent view');
+            if (isUniqueClash(err)) return;
+            logger.warn({ err: (err as Error).message, module }, 'Could not record recent view');
         }
     },
 
-    /** Most recent first. */
-    async list(userId: number, entity: string): Promise<string[]> {
-        if (!isRedisReady()) return [];
+    /** Record ids, most recent first (at most `limit`, default every kept one). */
+    async list(userId: number, module: RecentViewModule, limit = MAX_RECENT_VIEWS): Promise<string[]> {
         try {
-            return await redis.zrevrange(recentKey(userId, entity), 0, MAX_RECENT - 1);
+            const rows = await prisma.recentView.findMany({
+                where: { userId, module },
+                orderBy: [{ viewedAt: 'desc' }, { id: 'desc' }],
+                take: Math.min(Math.max(limit, 0), MAX_RECENT_VIEWS),
+                select: { recordId: true },
+            });
+            return rows.map((r) => r.recordId);
         } catch (err) {
-            logger.warn({ err: (err as Error).message }, 'Could not read recent views');
+            logger.warn({ err: (err as Error).message, module }, 'Could not read recent views');
             return [];
         }
     },
 
-    async forget(entity: string, userId: number, recordIds: string[]): Promise<void> {
-        if (!isRedisReady() || recordIds.length === 0) return;
-        await redis.zrem(recentKey(userId, entity), ...recordIds).catch(() => undefined);
+    /** Forgets records for every user (deleted, merged away or purged). */
+    async forget(module: RecentViewModule, recordIds: string[]): Promise<void> {
+        if (recordIds.length === 0) return;
+        try {
+            // In chunks: SQL Server takes at most 2,100 parameters a statement.
+            for (let i = 0; i < recordIds.length; i += 1000) {
+                await prisma.recentView.deleteMany({ where: { module, recordId: { in: recordIds.slice(i, i + 1000) } } });
+            }
+        } catch (err) {
+            logger.warn({ err: (err as Error).message, module }, 'Could not forget recent views');
+        }
     },
 };

@@ -4,6 +4,7 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { isRedisReady, redis } from '../../config/redis.js';
 import { auditService, type AuditEntry } from '../../services/audit.service.js';
 import { cacheService, type CachedEntity } from '../../services/cache.service.js';
+import { isRecentViewModule } from '../../services/recentViews.service.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { BIN_MODULES, binSelect, inBinWhere, type BinModule } from './recycleBin.modules.js';
 import { loadRecycleBinSettings, type RecycleBinSettings } from './recycleBin.setting.js';
@@ -14,7 +15,7 @@ import { toBinItem } from './recycleBin.service.js';
  * process at a time with Redis), when the setting keeps deleted records N days, the records deleted more than N days
  * ago (not merged away) are deleted for good, oldest first, each in its own transaction with a PURGE audit entry
  * (`{ recycleBin: true, purgeAfterDays, code, name, deletedAt, deletedBy }`, entity = the record). Rows the record owns
- * go with it (database cascades: emails, line items, attendees); a record another record still points at (a deleted
+ * go with it (database cascades: emails, line items, attendees; its recent views, CRM-496); a record another record still points at (a deleted
  * quotation's opportunity, say) can't be removed and stays in the bin (skipped, counted). A record that survived a
  * merge (DAT-02) stays too, so the merge can still be undone. Never throws (logs).
  */
@@ -131,6 +132,7 @@ const liveDeps: PurgeDeps = {
     purgeOne: (module, id, entry) =>
         runInTransaction(async (tx) => {
             await module.delegate(tx).delete({ where: { id } });
+            if (isRecentViewModule(module.key)) await tx.recentView.deleteMany({ where: { module: module.key, recordId: id } });
             await auditService.record(tx, entry);
         }),
     invalidate: (entity) => cacheService.invalidateEntityCaches(entity),

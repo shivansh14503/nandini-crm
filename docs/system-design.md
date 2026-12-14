@@ -1486,7 +1486,7 @@ Merges two leads, contacts or organizations into one (api-plan §2.10, database-
   churn), or with the switch off moved by the plain repoint.
 - **Not done by a merge** (stated limits): moved children get no per-row audit entry and no calendar push (D11, D12);
   rows with no id link that only name the loser (Related fallbacks), files, documents, notifications, config tables,
-  audit / events and Redis recent views of other users stay; codes held outside the database stop resolving except
+  and audit / events stay (the merged-away record's recent views are removed, CRM-496); codes held outside the database stop resolving except
   through `getById`.
 - **Background job** above `MERGE_INLINE_LIMIT = 1500` estimated rows (relation counts + emails + name links): phase A
   (everything up to the emails and `MERGED_INTO`) in the request → 202; phase B moves each relation `TOP (500)` per
@@ -1594,7 +1594,6 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `cache:email-domain:{domain}` | JSON string (`mx`, `a_only`, `null_mx`, `not_found`) | 24 h | email checks (plain read) | DNS answer for a domain; TTL only (an `unknown` answer is dropped at once) |
 | `cache:notifications:unread:{username}` | number (briefly a `pending:<uuid>` placeholder while it is read) | 24 h (a safety net: it is dropped long before) | `GET /api/notifications/unread-count`; the list reads SQL and re-caches it | The bell's unread count (username lowercased), so a minute's polling from every open tab doesn't wake SQL Server; dropped by every write to that user's notifications, by the 00:20 nightly job and on every Redis reconnect (§4.2) |
 | `pdf:{MODULE}:{sha256}` | binary (PDF) | `PDF_CACHE_TTL_SECONDS` (600 s) | PDF render | Rendered PDFs; key (`pdfCacheKey`) covers template id + version, record id + `updatedAt`, custom-field definitions + company formats |
-| `recent:{userId}:{entity}` | sorted set (score = view time) | 30 days | `GET /api/organizations/:id` | "Recently viewed" (max 20 per user per entity) |
 | `bull:crm-import:*` | BullMQ internals | 1 day (completed) / 7 days (failed) | import queue | Import jobs, progress, results |
 | `bull:crm-audit:*` | BullMQ internals | 1 h (completed) / 7 days (failed) | audit queue | Async audit events |
 | `bull:crm-lead-rating:*` | BullMQ internals (job scheduler + runs) | 7 days (completed) / 30 days (failed) | lead rating worker | Nightly Rating ageing |
@@ -1675,7 +1674,6 @@ opens) always counts in SQL and re-caches that the same way.
 | Imports | ≤ 500 rows run synchronously inside the request; larger imports return `503 IMPORT_QUEUE_UNAVAILABLE` |
 | Import status polling | `503` |
 | Audit log export / Verify integrity | Run in the API process instead (the export after its response; one check at a time per process); the nightly digest doesn't run |
-| Recently viewed | Not recorded, lists report none |
 | Activity reminders, contract renewals, morning email | Delayed reminder jobs can't be queued and the schedulers don't fire. Each worker process runs one-minute in-process ticks instead: while `isQueueAvailable()` is false the reminders worker runs the reminder sweep (missed reminders + renewals), so **the database is queried every minute while Redis is down**, and the mail worker makes up a missed morning summary (between its time and noon). Duplicates across processes are harmless (claims and unique dedupe keys). The check is made on every tick, not once at start-up |
 | Redis comes back | On every `ready` of the shared client (start-up and each reconnect) the reminders worker upserts its two schedulers, re-arms every pending reminder (`armPendingReminders`, batches of 500, same job ids) and runs one sweep; the mail worker upserts `morning-summary` and makes up a missed morning summary; every API and worker process drops all cached unread counts |
 | Email logging (Calendar Phase 4) | `email-log` jobs can't be queued: the calendar worker's fallback tick (inside `CALENDAR_SYNC_HOURS`) runs **one** due mailbox in-process per minute, and an admin's "Log now" runs inline (bounded: ≤ 200 messages, ≤ 20 provider pages). Cursors live in SQL, so nothing is lost; the "Log now" limit falls back to an in-memory counter |
@@ -3487,13 +3485,11 @@ longer in it; the address master and libphonenumber remain there through the lea
   in `hooks/queries`, all keyed under `<module> › list` unless noted:
   - `listEngine.ts`: the module → list API / query keys registry (`listEngineApi`, `listEngineListsKey`), the 11
     list modules plus Activities and Documents.
-  - `useServerLookupRows(module, { criteria, search, pill, sortBy, sortOrder, baseCriteria })`: `useInfiniteQuery`
-    over `POST /lookup` (the records the user may open, CRM-494), 50 rows a page, with the picker's record count from `baseCriteria`. `useServerLookupModal`
-    feeds `GenericLookupModal`'s server mode (`server` prop: rows, total, `onLoadMore`, `onQueryChange`; typed
-    filters reach the server after 250 ms, selects and sort at once) from a preset's `serverSpec` in
+  - `useServerLookupModal(module, { open, spec, filterFields, lockedFilterValues, … })` feeds `GenericLookupModal`'s
+    server mode, **search first** (CRM-496, §8.54): recently viewed records (`POST /lookup/recent`) until a search,
+    then the search's top N (`POST /lookup`, `limit` = the admin's Records shown), from a preset's `serverSpec` in
     `lookupConfigs.tsx` (`toCriteria(filters)` with the browser predicate's matching, a fixed pill such as Active
-    referrals / products, column → sort key; a column whose sort key is `null` shows no sort arrow in server mode).
-    Pickers without a spec stay in client mode: users and Nature of Call over the master data.
+    referrals / products). Pickers without a spec stay in client mode: users and Nature of Call over the master data.
   - `useLookupSuggestions(kind, text, opts)`: type-ahead names from `GET /api/lookups/{organizations|contacts|
     opportunities|products}` (referrals: `POST /referrals/query`, Active as the
     list shows it, so a legacy blank status counts as Active, in the picker and in `/resolve` too; the old browser pool
@@ -4127,10 +4123,9 @@ lines from the version it revises count as already on the record. The opportunit
 - **No stale catalog rows** (CRM-180). The popup's first page loads as soon as a category is picked
   (`useServerLookupModal prefetch`: while closed it keeps the popup's opening query loaded under the same key), so it
   opens straight on the new category's products. Picker queries keep the previous rows on screen while the next ones
-  load only within one scope (`useServerLookupRows` keys on `{ criteria: baseCriteria, pill }` and uses
-  `keepPreviousWithinScope`, `hooks/queries/keepPreviousWithinScope.ts`): a search, filter or sort change keeps them,
-  a new scope (other categories, other locked filters in any picker) shows the loading state instead, with fresh
-  pages and infinite scroll.
+  load only within one scope: every picker query is keyed on its criteria and pill, so a new scope (other categories,
+  other locked filters) never shows another scope's rows. Since CRM-496 the catalog is search first (§8.54): it opens
+  on the recently viewed products of the record's categories and a search shows the top N.
 - **A category's last line goes, the category goes** (CRM-177): any line change that leaves a category without a
   line removes it from Product Category, the last one too (the field's required check then asks for one again).
   That is the Remove line ×, the Product field's clear ×, and picking a product of another category on a line;
@@ -6216,3 +6211,30 @@ input, `datePicked(day)` from its change.
 - In the columns, clicking an hour moves on to the minutes; clicking a minute completes the time and closes them.
 - Date-only fields are unchanged. A new date + time input must reuse these two components (or the hook) rather than a
   native `datetime-local`.
+
+### 8.54 Record pickers: recently viewed, then the top N of a search (CRM-496)
+
+A form's record picker (Select Organization, Contact, Opportunity, Referral and the Product Catalog: every
+`GenericLookupModal` in server mode) never lists the whole module.
+
+- **Opened with nothing typed** (filters at their default or locked values): the user's recently viewed records of
+  that module, most recent first, at most **Records shown**, that the picker's locked filters and fixed pill keep
+  (`POST /<module>/lookup/recent`), under a "Recently viewed" heading. With **Show recently viewed records** off, or
+  none to show, it shows the "Type to search" hint. A value already typed in the field (Organization Name) opens on
+  that search instead.
+- **Search** (the button, or Enter in any filter box) asks for the top N matches (`POST /<module>/lookup`, `limit` =
+  Records shown): label is the text, then label starts with it (`searchRankSql` / `labelRankSql`), then records the
+  user viewed lately, then the list's order. When more match, "Showing the top N of M matches. Refine your search…".
+  Typing and select changes do nothing until Search; Clear goes back to the opening view. Column sorts reorder the
+  rows shown. Up / Down move between rows (Down from a text box reaches the first one); Enter picks.
+- **Settings**: company setting `customization.recordPickers` `{ showRecent (default on), resultLimit (1–50, default
+  5) }`, Admin › Customization › Record Pickers (`/admin/record-pickers`); every user reads it through
+  `GET /api/record-pickers/settings`. One setting for every picker.
+- **Recent views** (table `RecentView`, `services/recentViews.service.ts`): one row per user per record, written by
+  `GET /<module>/:id` (record page and drawer) of organizations, contacts, opportunities, products and referrals and
+  by a pick (`POST /<module>/lookup/picked`, only for a record the user may open); the newest 50 per user per module
+  are kept. Reads keep only live records the user may still open (`view`, `openLevel`), so deleted, merged or hidden
+  records never show; purged and merged-away records and a deleted user's rows are removed. The Organizations list's
+  Recently Viewed pill reads the same table (it was a Redis sorted set of 20, not recorded without Redis).
+- Unchanged: type-ahead suggestions under a field, Convert Lead's matches, duplicate checks and the client-mode
+  pickers (users, Nature of Call).

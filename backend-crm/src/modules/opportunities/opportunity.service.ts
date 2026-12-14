@@ -49,6 +49,7 @@ import { moveQuotationsWithOpportunityOwner } from '../quotations/quotation.owne
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { assertNoLiveSubOpportunities, assertParentSaveAllowed, refreshDraftSubOpportunities } from '../sub-opportunities/subOpportunity.core.js';
+import { recentViewsService } from '../../services/recentViews.service.js';
 import {
     defaultCommissionType,
     hasCommission,
@@ -353,6 +354,7 @@ export const opportunityService = {
         const row = await prisma.opportunity.findFirst({ where: { id, isDeleted: false }, include });
         if (!row) throw notFound();
         assertRecordAccess(user, row, 'opportunities', 'view');
+        await recentViewsService.record(user.id, 'opportunities', id);
         return toOpportunityDto(row);
     },
 

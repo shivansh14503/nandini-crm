@@ -7,6 +7,8 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { sendPaginated, sendSuccess, type PaginatedResult } from '../../../utils/apiResponse.js';
 import { HttpError } from '../../../utils/httpError.js';
 import { requireUser } from '../../../utils/requestContext.js';
+import { isRecentViewModule, MAX_RECENT_VIEWS, recentViewsService } from '../../../services/recentViews.service.js';
+import { loadRecordPickerSettings } from '../../record-pickers/recordPickers.setting.js';
 import { formFieldsOf, type FormModuleKey } from '../../form-configs/virtualForms.js';
 import { formConfigService, type FormConfigsPayload } from '../../form-configs/formConfig.service.js';
 import { BUILT_IN_AMOUNT_PREFIX } from '../../scorecards/scorecard.validator.js';
@@ -18,7 +20,7 @@ import { exportRowLimitOf } from '../accessControl.js';
 import { distinctFieldLabels, type ConditionGroup, type ConditionProblem } from '../../conditions/core/conditions.js';
 import { childKey, childTotalSql, splitChildKey, type ChildTotal } from './childSql.js';
 import { compileConditionTree, conditionTreeProblems } from './conditionSql.js';
-import { andAll, col, compileCriteria, criteriaProblems, inJsonList, numberField, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
+import { andAll, col, compileCriteria, criteriaProblems, escapeLike, inJsonList, numberField, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
 import { LINKED_IDS, linkIdSql, linkPlan, relatedFilterField, relatedKey, splitRelatedKey, type LinkedIds, type LinkPlan, type RelatedLink, type RelatedSource } from './relatedSql.js';
 import { dayTextSql, measureSql, periodSql, utcOffsetMinutes, type DateBucket, type MeasureFn } from './reportSql.js';
 import {
@@ -50,6 +52,9 @@ import {
  *   POST /api/<module>/rows     { ids }      → Dto[]                        (list rows by id, CRM-153)
  *   POST /api/<module>/resolve  ResolveBody  → Dto[]                        (exact label → record, CRM-153; modules
  *                                                                           with a `resolver`)
+ *   POST /api/<module>/lookup/recent { criteria?, pill? } → { data, total } (a record picker's recently viewed
+ *                                                                           records, CRM-496; modules with recent views)
+ *   POST /api/<module>/lookup/picked { id } → { recorded }                  (a record picked in a picker, CRM-496)
  *
  * ListBody = { page, limit, search, sortBy, sortOrder, criteria, pill, bucket, card }.
  * ResolveBody = { value, criteria?, prefer?, limit? }.
@@ -126,7 +131,31 @@ export interface ListModuleDef<Dto, X = unknown, ExportDto = Dto> {
      * the pickers write into a field. Modules without one don't get the route.
      */
     resolver?: ListResolver<Dto, X>;
+    /**
+     * How well a record matches a record picker's search (CRM-496), best first (0 = the label is the text, 1 = it
+     * starts with it, 2 = any other match): a picker's search shows its top N, so the best ones must come first. See
+     * `labelRankSql`. Without it a search keeps the list's order.
+     */
+    searchRankSql?: (search: string, parts: ListParts<X>) => Prisma.Sql;
 }
+
+/**
+ * A record picker's search relevance on one label column (CRM-496): 0 when the label is the text, 1 when it starts
+ * with it, 2 otherwise (case-insensitive under the database collation).
+ */
+export function labelRankSql(label: Prisma.Sql, search: string): Prisma.Sql {
+    const text = search.trim();
+    return Prisma.sql`(CASE WHEN ${label} = ${text} THEN 0 WHEN ${label} LIKE ${`${escapeLike(text)}%`} THEN 1 ELSE 2 END)`;
+}
+
+/** `POST /<module>/lookup/recent` body: the picker's locked filters and fixed pill, as `/lookup` gets them. */
+export const recentLookupBodySchema = z.object({
+    criteria: listCriteriaSchema.nullish(),
+    pill: z.string().trim().min(1).max(250).nullish(),
+});
+
+/** `POST /<module>/lookup/picked` body. */
+export const pickedBodySchema = z.object({ id: z.string().trim().min(1).max(64) });
 
 /** A module's exact-label lookup (see `ListModuleDef.resolver`). */
 export interface ListResolver<Dto, X = unknown> {
@@ -451,6 +480,20 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         return orderBySql(shape, parts.configs, def.formModule, body.sortBy, body.sortOrder, def.defaultSort);
     }
 
+    /**
+     * A record picker's search order (CRM-496): the best matches (`searchRankSql`), then the records the user viewed
+     * lately, then the list's order. A column sort asked for wins.
+     */
+    async function lookupOrder(user: AuthUser, parts: ListParts<X>, body: ListBody): Promise<Prisma.Sql> {
+        const base = order(parts, body);
+        if (!body.search || body.sortBy) return base;
+        const rank = def.searchRankSql?.(body.search, parts);
+        const recent = isRecentViewModule(def.permissionModule) ? await recentViewsService.list(user.id, def.permissionModule) : [];
+        const viewed = recent.length ? Prisma.sql`CASE WHEN ${inJsonList(col(A, 'id'), recent)} THEN 0 ELSE 1 END` : null;
+        const first = [rank, viewed].filter((x): x is Prisma.Sql => x !== null && x !== undefined);
+        return first.length ? Prisma.sql`${Prisma.join(first, ', ')}, ${base}` : base;
+    }
+
     /** A report's order: its sort, then the related records its rows list, so a record's rows stay together and pages don't overlap. */
     function reportOrder(parts: ListParts<X>, body: Pick<ListBody, 'sortBy' | 'sortOrder'>): Prisma.Sql {
         const ids = parts.plan?.ids() ?? [];
@@ -565,8 +608,46 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         async query(body: unknown, user: AuthUser, action: AccessAction = 'list'): Promise<PaginatedResult<Dto>> {
             const input = listBodySchema.parse(body ?? {});
             const parts = await loadParts(user);
-            const { total, ids } = await idWindow(rowsWhere(user, parts, input, action), order(parts, input), (input.page - 1) * input.limit, input.limit);
+            const orderBy = action === 'view' ? await lookupOrder(user, parts, input) : order(parts, input);
+            const { total, ids } = await idWindow(rowsWhere(user, parts, input, action), orderBy, (input.page - 1) * input.limit, input.limit);
             return { data: await def.rowsByIds(ids, user), total, page: input.page, limit: input.limit };
+        },
+
+        /** Whether the module keeps recent views (a picker's `lookupRecent` / `picked`). */
+        hasRecentViews: isRecentViewModule(def.permissionModule),
+
+        /**
+         * A record picker opened with nothing typed (CRM-496): the user's recently viewed records of the module, most
+         * recent first, at most the admin's Records shown (`customization.recordPickers`), none while Recently viewed
+         * is off. Only live records the user may open (`view`) that the picker's own filters and pill keep, so a
+         * deleted, hidden or filtered-out record never shows. `total` = how many such records were found.
+         */
+        async lookupRecent(body: unknown, user: AuthUser): Promise<{ data: Dto[]; total: number }> {
+            const input = recentLookupBodySchema.parse(body ?? {});
+            const module = def.permissionModule;
+            if (!isRecentViewModule(module)) return { data: [], total: 0 };
+            const settings = await loadRecordPickerSettings();
+            if (!settings.showRecent) return { data: [], total: 0 };
+            const recent = await recentViewsService.list(user.id, module, MAX_RECENT_VIEWS);
+            if (recent.length === 0) return { data: [], total: 0 };
+            const parts = await loadParts(user);
+            const view = listBodySchema.parse({ criteria: input.criteria ?? undefined, pill: input.pill ?? undefined });
+            const where = andAll([rowsWhere(user, parts, view, 'view'), inJsonList(col(A, 'id'), recent)]);
+            const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT ${col(A, 'id')} AS [id] FROM ${FROM} WHERE ${where}`);
+            const found = new Set(rows.map((r) => r.id.toLowerCase()));
+            const ids = recent.filter((id) => found.has(id.toLowerCase()));
+            return { data: await def.rowsByIds(ids.slice(0, settings.resultLimit), user), total: ids.length };
+        },
+
+        /** A record picked in a picker (CRM-496): a view, when the user may open it. */
+        async picked(body: unknown, user: AuthUser): Promise<{ recorded: boolean }> {
+            const { id } = pickedBodySchema.parse(body ?? {});
+            const module = def.permissionModule;
+            if (!isRecentViewModule(module)) return { recorded: false };
+            const [visible] = await visibleIds(user, [id], 'view');
+            if (!visible) return { recorded: false };
+            await recentViewsService.record(user.id, module, visible);
+            return { recorded: true };
         },
 
         /** Pill counts (over the filtered records) and card counts (over the active pill). */
@@ -871,13 +952,15 @@ export type ListQueries = ReturnType<typeof createListQueries>;
  * View permission (the list) for paging, summary, counts and ids; Export permission for the export. A form's record
  * pickers ask for opening records instead (`view`: any of View / Edit / Delete, `openLevel`), so they still offer the
  * module's records when the role hides its list (CRM-494): `/lookup` and `/lookup/summary` (the lookup popups' pages
- * and filter counts), `/rows` (the records a form's fields hold) and `/resolve` (only for a module whose definition
- * has a `resolver`).
+ * and filter counts), `/lookup/recent` and `/lookup/picked` (recently viewed records, CRM-496; modules that keep
+ * them), `/rows` (the records a form's fields hold) and `/resolve` (only for a module whose definition has a
+ * `resolver`).
  */
 export function registerListQueryRoutes(
     router: Router,
     module: PermissionModule,
-    queries: Pick<ListQueries, 'query' | 'summary' | 'exportRows' | 'ids' | 'count'> & Partial<Pick<ListQueries, 'rows' | 'resolve' | 'canResolve' | 'prepareExportFile' | 'formModule'>>,
+    queries: Pick<ListQueries, 'query' | 'summary' | 'exportRows' | 'ids' | 'count'> &
+        Partial<Pick<ListQueries, 'rows' | 'resolve' | 'canResolve' | 'prepareExportFile' | 'formModule' | 'hasRecentViews' | 'lookupRecent' | 'picked'>>,
 ): void {
     router.post('/query', requirePermission(module, 'list'), async (req: Request, res: Response) => {
         sendPaginated(res, await queries.query(req.body, requireUser(req)));
@@ -891,6 +974,16 @@ export function registerListQueryRoutes(
     router.post('/lookup/summary', requirePermission(module, 'view'), async (req: Request, res: Response) => {
         sendSuccess(res, await queries.summary(req.body, requireUser(req), 'view'));
     });
+    const { lookupRecent, picked } = queries;
+    if (queries.hasRecentViews && lookupRecent && picked) {
+        router.post('/lookup/recent', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+            res.setHeader('Cache-Control', 'no-store');
+            sendSuccess(res, await lookupRecent(req.body, requireUser(req)));
+        });
+        router.post('/lookup/picked', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+            sendSuccess(res, await picked(req.body, requireUser(req)));
+        });
+    }
     router.post('/export', requirePermission(module, 'export'), async (req: Request, res: Response) => {
         const user = requireUser(req);
         const result = await queries.exportRows(req.body, user);
