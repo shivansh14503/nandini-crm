@@ -1630,6 +1630,14 @@ Tickets on the lead and organisation record pages
 - [x] Organisation: Create Contact and Create Opportunity on its Contacts and Opportunities submodules, with the
       organisation filled in (CRM-303).
 
+### Phase 24 — Contract form changes from the support team (CRM-458 to CRM-464, 2026-12-14)
+
+Vishal's subtasks under Contract (CRM-5).
+
+- [x] Opportunity Search (the contract's opportunity picker) shows Opp Number, Product Category, Sales Stage, Opp Type,
+      Assigned User and Date Created; while opportunity numbers are hidden, the Opportunity name takes the number's
+      place (CRM-460).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):
