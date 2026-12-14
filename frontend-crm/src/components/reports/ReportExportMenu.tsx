@@ -9,7 +9,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { exportCutNote } from '@/services/listQuery.service';
 import { reportService, type ReportExportFormat } from '@/services/report.service';
 import type { WidgetSource } from '@/types/dashboard.types';
-import type { ReportDefinition, ReportModule } from '@/types/report.types';
+import { reportPermissionModule, type ReportDefinition, type ReportModule } from '@/types/report.types';
 import { saveBlob } from '@/utils/csvExport';
 import { fmtCount } from '@/utils/formats';
 
@@ -71,7 +71,7 @@ export function ReportExportMenu({ module, name, definition, variant = 'button',
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [exporting, setExporting] = useState(false);
     const [toast, setToast] = useState<Toast | null>(null);
-    if (!can(module, 'export')) return null;
+    if (!can(reportPermissionModule(module), 'export')) return null;
 
     const exportAs = async (format: ReportExportFormat) => {
         setAnchor(null);

@@ -8,6 +8,7 @@ import { organizationListQueries } from '../organizations/organization.listQuery
 import { productListQueries } from '../products/product.listQuery.js';
 import { quotationListQueries } from '../quotations/quotation.listQuery.js';
 import { referralListQueries } from '../referrals/referral.listQuery.js';
+import { subOpportunityListQueries } from '../sub-opportunities/subOpportunity.listQuery.js';
 import { ticketListQueries } from '../tickets/ticket.listQuery.js';
 import type { ListQueries } from '../shared/listQuery/listEngine.js';
 import type { ReportModule } from './report.definition.js';
@@ -35,4 +36,6 @@ export const REPORT_QUERIES: Readonly<Record<ReportModule, ReportQueries>> = {
     referrals: referralListQueries,
     activities: activityListQueries,
     products: productListQueries,
+    // CRM-476: fields from form-configs/virtualForms.ts, access through the parent opportunity.
+    'sub-opportunities': subOpportunityListQueries,
 };

@@ -11,7 +11,7 @@ import { prisma } from '../../config/prisma.js';
 import { writeXlsx } from '../../utils/xlsxWriter.js';
 import { zonedDayOf } from '../../utils/zonedTime.js';
 import { CSV_BOM, csvLine } from '../audit/auditExport.format.js';
-import type { CrmModuleKey } from '../form-configs/formConfig.defaults.js';
+import type { FormModuleKey } from '../form-configs/virtualForms.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import {
     columnWidth,
@@ -61,7 +61,7 @@ const MIME: Record<ExportFileFormat, string> = {
 
 /** What the list engine hands over for one export file. */
 export interface PreparedListExport {
-    formModule: CrmModuleKey;
+    formModule: FormModuleKey;
     ids: string[];
     total: number;
     limitedBy: 'role' | 'system' | null;
@@ -91,7 +91,7 @@ export async function loadCellContext(configs: FormConfigsPayload): Promise<Expo
 
 /** The columns and the field set name (null: every column) an export uses. */
 export async function exportColumnsFor(
-    module: CrmModuleKey,
+    module: FormModuleKey,
     options: Pick<PreparedListExport['options'], 'fieldSetId' | 'allFields'>,
     configs: FormConfigsPayload,
 ): Promise<{ columns: ExportColumn[]; fieldSet: string | null }> {

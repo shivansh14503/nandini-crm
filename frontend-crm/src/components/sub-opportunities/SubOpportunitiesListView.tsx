@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Alert, Box, Button, InputAdornment, Skeleton, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
@@ -18,6 +19,7 @@ import { downloadCsv, type CsvColumn } from '@/utils/csvExport';
 import { SUB_OPPORTUNITY_STATUSES, type SubOpportunityListRow, type SubOpportunityStatus } from '@/types/subOpportunity.types';
 import { fmtDayOrRaw, fmtInstantDay } from '@/utils/formats';
 import { money, SubOpportunityStatusChip } from './subOpportunityUi';
+import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
 
 type StatusTab = 'all' | SubOpportunityStatus;
 type SortField = 'subOpportunityCode' | 'status' | 'invoiceNo' | 'invoiceDate' | 'grandTotal' | 'createdAt';
@@ -75,7 +77,10 @@ async function allRows(params: PaginationParams): Promise<SubOpportunityListRow[
  * No, or the opportunity's number, name and organization.
  */
 export function SubOpportunitiesListView() {
+    const router = useRouter();
     const [status, setStatus] = useState<StatusTab>('all');
+    // The row whose drawer is open (kept while it closes, so it slides out with its content).
+    const [drawer, setDrawer] = useState<{ row: SubOpportunityListRow; open: boolean } | null>(null);
     const [search, setSearch] = useState('');
     const debouncedSearch = useDebouncedValue(search.trim(), 300);
     const [page, setPage] = useState(0);
@@ -170,6 +175,7 @@ export function SubOpportunitiesListView() {
                 </Box>
             </Box>
             <AppToast open={Boolean(exportError)} message={exportError} severity="error" onClose={() => setExportError('')} />
+            <SubOpportunityDetailDrawer subOpportunity={drawer?.row ?? null} open={Boolean(drawer?.open)} onClose={() => setDrawer((d) => (d ? { ...d, open: false } : null))} />
 
             <Box sx={{ ...surfaceSx, p: 0, overflow: 'hidden', minWidth: 0 }}>
                 {list.isLoading ? (
@@ -205,14 +211,14 @@ export function SubOpportunitiesListView() {
                                 </TableHead>
                                 <TableBody>
                                     {rows.map((row) => (
-                                        <TableRow key={row.id} hover>
+                                        <TableRow key={row.id} hover onClick={() => setDrawer({ row, open: true })} sx={{ cursor: 'pointer' }}>
                                             <TableCell sx={cellSx}>
-                                                <RecordLink href={ROUTES.SUB_OPPORTUNITY_DETAIL(row.id)} sx={linkSx}>
+                                                <RecordLink href={ROUTES.SUB_OPPORTUNITY_DETAIL(row.id)} onOpen={() => setDrawer({ row, open: true })} sx={linkSx}>
                                                     {row.subOpportunityCode}
                                                 </RecordLink>
                                             </TableCell>
                                             <TableCell sx={cellSx}>
-                                                <RecordLink href={ROUTES.OPPORTUNITY_DETAIL(row.opportunityId)} sx={linkSx}>
+                                                <RecordLink href={ROUTES.OPPORTUNITY_DETAIL(row.opportunityId)} onOpen={() => router.push(ROUTES.OPPORTUNITY_DETAIL(row.opportunityId))} sx={linkSx}>
                                                     {row.opportunityCode}
                                                 </RecordLink>
                                                 {row.opportunityName && (
@@ -223,7 +229,7 @@ export function SubOpportunitiesListView() {
                                             </TableCell>
                                             <TableCell sx={cellSx}>
                                                 {row.organizationId ? (
-                                                    <RecordLink href={ROUTES.ORGANIZATION_DETAIL(row.organizationId)} sx={linkSx}>
+                                                    <RecordLink href={ROUTES.ORGANIZATION_DETAIL(row.organizationId)} onOpen={() => router.push(ROUTES.ORGANIZATION_DETAIL(row.organizationId))} sx={linkSx}>
                                                         {row.organizationName}
                                                     </RecordLink>
                                                 ) : (

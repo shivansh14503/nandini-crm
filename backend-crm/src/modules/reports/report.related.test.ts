@@ -135,7 +135,15 @@ describe('reportHops', () => {
                 ['leads:convertedOpportunityId', 'Converted Leads', 'leads', true],
                 [QUOTATIONS, 'Quotations', 'quotations', true],
                 ['activities:relatedTo', 'Activities', 'activities', true],
+                ['sub-opportunities:opportunityId', 'Sub-opportunities', 'sub-opportunities', true],
             ],
+        );
+    });
+
+    it('a sub-opportunity leads to its parent opportunity', () => {
+        assert.deepEqual(
+            reportHops(configs, 'sub-opportunities', everyone).map((h) => [h.hop, h.label, h.module, h.many]),
+            [['opportunityId', 'Opportunity', 'opportunities', false]],
         );
     });
 

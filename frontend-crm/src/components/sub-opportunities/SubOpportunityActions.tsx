@@ -130,8 +130,9 @@ function MarkInvoicedDialog({ record, open, onClose, notify }: { record: SubOppo
 /**
  * A sub-opportunity's status actions (CRM-473): Mark as Invoiced and Delete while Draft, Cancel once Invoiced (with a
  * reason; its lines can then be billed again). Shown to roles that may edit (delete) the parent opportunity.
+ * In a drawer, `onDeleted` runs after a delete instead of going to the parent's page.
  */
-export function SubOpportunityActions({ record, notify }: { record: SubOpportunity; notify: Notify }) {
+export function SubOpportunityActions({ record, notify, onDeleted }: { record: SubOpportunity; notify: Notify; onDeleted?: () => void }) {
     const router = useRouter();
     const { canRecord } = usePermissions();
     const [dialog, setDialog] = useState<'invoice' | 'cancel' | 'delete' | null>(null);
@@ -158,6 +159,12 @@ export function SubOpportunityActions({ record, notify }: { record: SubOpportuni
         setBusy(true);
         try {
             await subOpportunityService.delete(record.id);
+            if (onDeleted) {
+                close();
+                setBusy(false);
+                onDeleted();
+                return;
+            }
             setSaveFlash({ listPath: ROUTES.OPPORTUNITY_DETAIL(record.opportunityId), message: `${record.subOpportunityCode} was deleted.` });
             router.push(ROUTES.OPPORTUNITY_DETAIL(record.opportunityId));
         } catch (err) {

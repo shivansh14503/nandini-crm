@@ -1,12 +1,22 @@
 import type { ConditionGroup } from '@/lib/conditions/conditions';
-import type { CrmModuleKey } from './formConfig.types';
+import type { ModuleKey } from '@/theme/moduleColors';
+import { CRM_MODULE_KEYS, moduleNavLabel, type CrmModuleKey, type FormModuleKey } from './formConfig.types';
 
 /**
  * Reports (admin plan RPT-02, Jira CRM-314). Mirrors backend-crm/src/modules/reports: report.definition.ts (the
  * definition), report.catalog.ts (what a module offers) and report.service.ts (results and saved reports).
  */
 
-export type ReportModule = CrmModuleKey;
+export type ReportModule = FormModuleKey;
+/** Every module a report can be built on, in the order the New report picker lists them. */
+export const REPORT_MODULE_KEYS: readonly ReportModule[] = [...CRM_MODULE_KEYS.flatMap((m) => (m === 'opportunities' ? [m, 'sub-opportunities' as const] : [m]))];
+export const isReportModule = (module: string): module is ReportModule => (REPORT_MODULE_KEYS as readonly string[]).includes(module);
+/** A report module's name as menus show it ("Product Catalog", "Sub-opportunities"). */
+export const reportModuleLabel = (module: ReportModule): string => (module === 'sub-opportunities' ? 'Sub-opportunities' : moduleNavLabel(module));
+/** The identity colour a report module borrows (a sub-opportunity shows its opportunity's). */
+export const reportModuleColorKey = (module: ReportModule): ModuleKey => (module === 'sub-opportunities' ? 'opportunities' : module);
+/** The module whose permissions cover a report module's records (a sub-opportunity's are its opportunity's). */
+export const reportPermissionModule = (module: ReportModule): CrmModuleKey => (module === 'sub-opportunities' ? 'opportunities' : module);
 export type ReportKind = 'table' | 'summary';
 export type DateBucket = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'due';
 export type MeasureFn = 'sum' | 'avg' | 'min' | 'max';

@@ -10,10 +10,10 @@ import { secondaryButtonSx, surfaceSx } from '@/components/settings/form-customi
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
 import { hintSx } from '@/components/reports/reportUi';
 import { getModuleColor } from '@/theme/moduleColors';
-import { moduleNavLabel } from '@/types/formConfig.types';
 import { MAX_WIDGETS, WIDGET_SIZES, WIDGET_VIEWS, type WidgetDto } from '@/types/dashboard.types';
 import { widgetTitle } from './DashboardWidget';
 import { WidgetDialog, type WidgetDialogResult } from './WidgetDialog';
+import { reportModuleColorKey, reportModuleLabel } from '@/types/report.types';
 
 /**
  * A dashboard's widgets while it is being changed (RPT-01): drag a row by its grip to reorder (or pick its Position in
@@ -57,7 +57,7 @@ export function DashboardEditor({ widgets, onChange }: { widgets: WidgetDto[]; o
             {widgets.length === 0 && <Typography sx={{ ...hintSx, py: 2 }}>No widgets yet. Add one to show a report on this dashboard.</Typography>}
             {orderedItems.map((widget, idx) => {
                 const drag = getRowDragProps(widget);
-                const color = widget.report ? getModuleColor(widget.report.module) : null;
+                const color = widget.report ? getModuleColor(reportModuleColorKey(widget.report.module)) : null;
                 return (
                     <Box key={widget.id} ref={drag.ref} sx={{ ...surfaceSx, display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 1, minWidth: 0 }}>
                         <Tooltip title={canDrag ? 'Drag to reorder' : ''}>
@@ -85,7 +85,7 @@ export function DashboardEditor({ widgets, onChange }: { widgets: WidgetDto[]; o
                         <Box sx={{ flex: 1, minWidth: 0 }}>
                             <Typography sx={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{widgetTitle(widget)}</Typography>
                             <Typography sx={{ ...hintSx, fontSize: '0.72rem', overflowWrap: 'anywhere' }}>
-                                {widget.report ? `${moduleNavLabel(widget.report.module)} · ` : 'Report not available · '}
+                                {widget.report ? `${reportModuleLabel(widget.report.module)} · ` : 'Report not available · '}
                                 {labelOf(WIDGET_VIEWS, widget.view)} · {labelOf(WIDGET_SIZES, widget.size)}
                             </Typography>
                         </Box>

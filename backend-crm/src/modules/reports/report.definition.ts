@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { conditionGroupSchema } from '../conditions/conditions.validator.js';
 import type { ConditionGroup, ConditionRule } from '../conditions/core/conditions.js';
-import { CRM_MODULES, type CrmModuleKey } from '../form-configs/formConfig.defaults.js';
+import { CRM_MODULES } from '../form-configs/formConfig.defaults.js';
+import type { FormModuleKey } from '../form-configs/virtualForms.js';
 import { CHILD_FNS } from '../shared/listQuery/childSql.js';
 import { listCriteriaSchema } from '../shared/listQuery/listQuery.js';
 import { addDays, DATE_BUCKETS, MEASURE_FNS } from '../shared/listQuery/reportSql.js';
@@ -36,9 +37,12 @@ import { addDays, DATE_BUCKETS, MEASURE_FNS } from '../shared/listQuery/reportSq
  * A total is named `child.<id>` as a table column, the sort, a summary's total and in the report's conditions.
  */
 
-/** Modules a report can read: every module with a form (and a list engine). Documents have no form. */
-export const REPORT_MODULES = CRM_MODULES;
-export type ReportModule = CrmModuleKey;
+/**
+ * Modules a report can read: every module with a form (and a list engine), and sub-opportunities, whose fields are a
+ * fixed list (CRM-476, form-configs/virtualForms.ts). Documents have no form.
+ */
+export const REPORT_MODULES = [...CRM_MODULES, 'sub-opportunities'] as const satisfies readonly FormModuleKey[];
+export type ReportModule = FormModuleKey;
 
 export const MAX_REPORT_COLUMNS = 50;
 export const MAX_REPORT_GROUPS = 2;
@@ -54,7 +58,10 @@ export const reportModuleSchema = z.enum(REPORT_MODULES, {
 });
 
 /** "Development Projects" from `development-projects`. */
-export const moduleTitle = (module: ReportModule) => module.replace(/(^|-)(\w)/g, (_m, dash: string, c: string) => `${dash ? ' ' : ''}${c.toUpperCase()}`);
+/** Module titles that the key's words don't spell (`Sub Opportunities`). */
+const MODULE_TITLES: Partial<Record<ReportModule, string>> = { 'sub-opportunities': 'Sub-opportunities' };
+
+export const moduleTitle = (module: ReportModule) => MODULE_TITLES[module] ?? module.replace(/(^|-)(\w)/g, (_m, dash: string, c: string) => `${dash ? ' ' : ''}${c.toUpperCase()}`);
 
 const fieldKey = z.string().trim().min(1).max(200);
 

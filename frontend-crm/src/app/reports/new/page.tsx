@@ -8,8 +8,7 @@ import { PendingPage } from '@/components/layout/PendingPage';
 import { AppPageLayout } from '@/components/layout/AppPageLayout';
 import { ReportBuilder } from '@/components/reports/ReportBuilder';
 import { ROUTES } from '@/config/constants';
-import { CRM_MODULE_KEYS } from '@/types/formConfig.types';
-import type { ReportModule } from '@/types/report.types';
+import { isReportModule } from '@/types/report.types';
 
 /** /reports/new (RPT-02): builds a new report; `?module=leads` starts on that module. */
 function NewReportContent() {
@@ -21,7 +20,7 @@ function NewReportContent() {
     if (!user) return null;
 
     const asked = params?.get('module') ?? '';
-    const startModule = (CRM_MODULE_KEYS as readonly string[]).includes(asked) ? (asked as ReportModule) : undefined;
+    const startModule = isReportModule(asked) ? asked : undefined;
     return (
         <AppPageLayout breadcrumbItems={[{ label: 'Reports', href: ROUTES.REPORTS }, { label: 'New report' }]}>
             <ReportBuilder initialModule={startModule} />

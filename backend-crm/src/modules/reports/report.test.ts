@@ -104,6 +104,21 @@ describe('reportCatalog', () => {
             ['budget'],
         );
     });
+
+    it('covers sub-opportunities with their fixed fields (CRM-476), though they have no form', () => {
+        const subs = reportCatalog(configs, 'sub-opportunities');
+        const columns = subs.columns.map((c) => c.key);
+        assert.ok(columns.includes('record.number'));
+        assert.equal(subs.columns.find((c) => c.key === 'record.number')?.label, 'Sub-opportunity No.');
+        for (const key of ['status', 'invoiceNo', 'invoiceDate', 'grandTotal']) assert.ok(columns.includes(key), key);
+        assert.ok(subs.groupBy.some((g) => g.key === 'status'));
+        assert.ok(!subs.groupBy.some((g) => g.key === 'cancellationReason'));
+        assert.deepEqual(
+            subs.measures.filter((m) => m.key === 'grandTotal').map((m) => [m.label, m.money]),
+            [['Grand Total', true]],
+        );
+        assert.ok(!subs.measures.some((m) => m.key.startsWith('builtin.')));
+    });
 });
 
 describe('sortKeyOf', () => {

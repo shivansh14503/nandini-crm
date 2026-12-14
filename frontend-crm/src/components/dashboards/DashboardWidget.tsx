@@ -12,9 +12,8 @@ import { formatMeasure, hintSx } from '@/components/reports/reportUi';
 import { ROUTES } from '@/config/constants';
 import { useWidgetRun } from '@/hooks/queries/useDashboards';
 import { getModuleColor } from '@/theme/moduleColors';
-import { moduleNavLabel } from '@/types/formConfig.types';
 import type { WidgetDto, WidgetSize } from '@/types/dashboard.types';
-import type { ReportResult } from '@/types/report.types';
+import { reportModuleColorKey, reportModuleLabel, type ReportResult } from '@/types/report.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
 
 /**
@@ -82,7 +81,7 @@ function WidgetBody({ widget, result }: { widget: WidgetDto; result: ReportResul
 export function DashboardWidget({ widget }: { widget: WidgetDto }) {
     const available = Boolean(widget.report);
     const run = useWidgetRun(widget.source, widget.view, available);
-    const color = widget.report ? getModuleColor(widget.report.module) : null;
+    const color = widget.report ? getModuleColor(reportModuleColorKey(widget.report.module)) : null;
     return (
         <Box component="section" aria-label={widgetTitle(widget)} sx={{ ...surfaceSx, gridColumn: WIDGET_COLUMNS[widget.size], display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: { xs: 1.5, sm: 2 }, pt: 1.5, pb: 1, minWidth: 0 }}>
@@ -91,7 +90,7 @@ export function DashboardWidget({ widget }: { widget: WidgetDto }) {
                     <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
                         {widgetTitle(widget)}
                     </Typography>
-                    {widget.report && <Typography sx={{ ...hintSx, fontSize: '0.72rem' }}>{moduleNavLabel(widget.report.module)}</Typography>}
+                    {widget.report && <Typography sx={{ ...hintSx, fontSize: '0.72rem' }}>{reportModuleLabel(widget.report.module)}</Typography>}
                 </Box>
                 {widget.report && <ReportExportMenu variant="icon" module={widget.report.module} name={widget.report.name} definition={widgetDefinition(widget.source)} />}
                 {available && (

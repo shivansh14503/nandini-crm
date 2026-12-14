@@ -7,6 +7,7 @@ import { MAX_PAGE_SIZE, MAX_SEARCH_LENGTH } from '../../../utils/pagination.js';
 import { businessNow } from '../../../validators/notInPast.js';
 import type { CrmModuleKey } from '../../form-configs/formConfig.defaults.js';
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../../form-configs/formConfig.service.js';
+import { formFieldsOf, type FormModuleKey } from '../../form-configs/virtualForms.js';
 import { FILTER_OPERATORS } from '../../table-filters/tableFilter.validator.js';
 import { accessLevel, ownersFor, type AccessAction, type PermissionModule } from '../accessControl.js';
 import {
@@ -218,8 +219,8 @@ function formFilterField(shape: ModuleTableShape, field: FormFieldDefinitionDto,
 }
 
 /** The module's live form fields (active and on the form, as the dialog offers them). */
-export function liveFormFields(configs: FormConfigsPayload, module: CrmModuleKey): FormFieldDefinitionDto[] {
-    return (configs.fieldsByModule[module] ?? []).filter((f) => !f.isDeleted && f.isActive && f.isVisibleInForm);
+export function liveFormFields(configs: FormConfigsPayload, module: FormModuleKey): FormFieldDefinitionDto[] {
+    return formFieldsOf(configs, module).filter((f) => !f.isDeleted && f.isActive && f.isVisibleInForm);
 }
 
 /**
@@ -228,7 +229,7 @@ export function liveFormFields(configs: FormConfigsPayload, module: CrmModuleKey
  * pseudo fields) on top.
  */
 export function moduleFilterFields(
-    module: CrmModuleKey,
+    module: FormModuleKey,
     shape: ModuleTableShape,
     configs: FormConfigsPayload,
     ctx: ListQueryContext,
@@ -271,7 +272,7 @@ export function moduleFilterFields(
 export function orderBySql(
     shape: ModuleTableShape,
     configs: FormConfigsPayload,
-    module: CrmModuleKey | undefined,
+    module: FormModuleKey | undefined,
     sortBy: string | undefined,
     sortOrder: 'asc' | 'desc',
     defaultColumn = 'createdAt',
@@ -283,8 +284,8 @@ export function orderBySql(
 }
 
 /** What a sort key sorts by: a form field's value (custom ones through the JSON), else the column of that name; null when neither. */
-export function sortScalar(shape: ModuleTableShape, configs: FormConfigsPayload, module: CrmModuleKey | undefined, sortBy: string): Prisma.Sql | null {
-    const field = module ? (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === sortBy && !f.isDeleted) : undefined;
+export function sortScalar(shape: ModuleTableShape, configs: FormConfigsPayload, module: FormModuleKey | undefined, sortBy: string): Prisma.Sql | null {
+    const field = module ? formFieldsOf(configs, module).find((f) => f.fieldKey === sortBy && !f.isDeleted) : undefined;
     if (field) {
         const expr = fieldScalar(shape, field);
         // Custom number fields are JSON text: sort them as numbers (1,090 after 110), like the built-in decimals.
