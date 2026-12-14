@@ -111,7 +111,7 @@ export const ROUTES = {
     FORM_CUSTOMIZATION_FOR: (module: string, view?: string) =>
         `/admin/form-customization?module=${encodeURIComponent(module)}${view ? `&view=${encodeURIComponent(view)}` : ''}`,
     /** Admin › Rating & Response Rules: Form Customization on a form's rules, listing only the forms that have rules. */
-    RATING_RULES_FOR: (module: 'leads' | 'opportunities') => `/admin/form-customization?module=${module}&view=rules&scope=rules`,
+    RATING_RULES_FOR: (module: 'leads' | 'opportunities' | 'contracts') => `/admin/form-customization?module=${module}&view=rules&scope=rules`,
     DOCUMENT_SERIES: '/admin/document-series',
     /** Admin › Company formats: date, time and number display formats for everyone. */
     COMPANY_FORMATS: '/admin/company-formats',

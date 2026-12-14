@@ -12,6 +12,7 @@ import { EMAIL_LOGGING_SETTING_KEY, emailLoggingSettingsSchema } from '../email-
 import { SUBMODULE_FORMS, SUBMODULES_SETTING_KEY, submodulesSchemaFor } from './submodules.setting.js';
 import { isRecordLinkTarget } from './recordLinkFields.js';
 import { FIELD_RULE_FORMS, FIELD_RULES_SETTING_KEY, fieldRulesSchema } from './fieldRules.setting.js';
+import { CONTRACT_RENEWAL_SETTING_KEY, renewalReminderSettingSchema } from '../contracts/contract.renewal.js';
 import { normalizeFormattedText } from '../pdf/document/formattedText.js';
 
 /**
@@ -129,6 +130,8 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
     'contacts:convertSections': convertSectionsSchema,
     'organizations:convertSections': convertSectionsSchema,
     'opportunities:convertSections': convertSectionsSchema,
+    /** Form Builder › Contracts › Renewal Rules: days before the End Date the Renewal Reminder falls (CRM-463). */
+    [`contracts:${CONTRACT_RENEWAL_SETTING_KEY}`]: renewalReminderSettingSchema,
     /** Admin › Integrations company calendar-sync settings (integrations/calendarSyncSettings.ts). */
     [`activities:${CALENDAR_SYNC_SETTING_KEY}`]: calendarSyncSettingsSchema,
     /** Company booking-link settings: switch and who may create links (booking-links/bookingLink.settings.ts). */
@@ -143,15 +146,17 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
 
 /**
  * The admin area that may change each module setting (SEC-10), by the same `module:settingKey` keys as
- * MODULE_SETTING_SCHEMAS (formConfig.validator.test.ts checks): the new-lead Rating limits belong to Automation (the
- * Rating Rules page), Convert Lead sections to Customization, the company calendar / booking / email-logging switches
- * to Channels and integrations (Admin › Integrations), each form's Submodules and Field Rules to Customization.
+ * MODULE_SETTING_SCHEMAS (formConfig.validator.test.ts checks): the new-lead Rating limits (the Rating Rules page) and
+ * the contract Renewal Rules belong to Automation, Convert Lead sections to Customization, the company calendar /
+ * booking / email-logging switches to Channels and integrations (Admin › Integrations), each form's Submodules and
+ * Field Rules to Customization.
  */
 export const MODULE_SETTING_AREAS: Readonly<Record<string, AdminAreaKey>> = {
     'leads:ratingNewLead': 'automation',
     'contacts:convertSections': 'customization',
     'organizations:convertSections': 'customization',
     'opportunities:convertSections': 'customization',
+    [`contracts:${CONTRACT_RENEWAL_SETTING_KEY}`]: 'automation',
     [`activities:${CALENDAR_SYNC_SETTING_KEY}`]: 'channels',
     [`activities:${BOOKING_SETTING_KEY}`]: 'channels',
     [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: 'channels',

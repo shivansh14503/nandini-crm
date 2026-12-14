@@ -1,6 +1,6 @@
 'use client';
 
-import { NO_PAST_DATES } from '@/utils/pastDates';
+import { localNow, NO_PAST_DATES } from '@/utils/pastDates';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { organizationContactLookupFilters } from '@/components/common/lookup';
 import { useRouter } from 'next/navigation';
@@ -55,6 +55,7 @@ import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCusto
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { autoFilledTerm, contractEndDate, newContractTerm, renewalReminderFor, type AutoFilledTerm } from './contractDates';
 import { contractFillFromOpportunity, type OpportunityFilledField } from './contractFromOpportunity';
+import { useRenewalDaysBefore } from '@/utils/contractRenewal';
 
 // ─── Single Source of Truth for Contract Form Tabs ────────────────────────────
 export const CONTRACT_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
@@ -140,6 +141,8 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
 
     // Tally Serial No's checks (Form Builder › Validations, CRM-449): hint, typing limit, numeric keyboard.
     const tallySerialRules = useFieldChecks('contracts', 'tallySerialNo');
+    // Renewal Rules (CRM-463): the reminder is the admin's days before the End Date, worked out, not typed.
+    const reminderDays = useRenewalDaysBefore();
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useRhfForm<ContractFormData>({
         schema: contractFormSchema,
         noPastDates: NO_PAST_DATES.contract,
@@ -214,13 +217,23 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     }, [titleProducts.data, contractTitle]);
 
     // ── Term: Start Date / Period → End Date → Renewal Reminder ─────────────
-    // The reminder follows a new End Date while it still holds the value the form filled in.
+    // The reminder always follows the End Date (CRM-463); the API works out the same value when the contract is saved.
     const followEndDate = (endDate: string) => {
-        if (getValues('renewalReminderDate') !== filledTerm.current.renewalReminderDate) return;
-        const reminder = renewalReminderFor(endDate);
+        const reminder = renewalReminderFor(endDate, localNow(), reminderDays);
+        if (reminder === getValues('renewalReminderDate')) return;
         setValue('renewalReminderDate', reminder, touch);
         filledTerm.current.renewalReminderDate = reminder;
     };
+
+    // A new contract's reminder uses the admin's days once the configuration has loaded (the form opens with 15).
+    useEffect(() => {
+        if (mode !== 'create') return;
+        const reminder = renewalReminderFor(getValues('endDate') ?? '', localNow(), reminderDays);
+        if (reminder !== getValues('renewalReminderDate')) {
+            setValue('renewalReminderDate', reminder);
+            filledTerm.current.renewalReminderDate = reminder;
+        }
+    }, [mode, reminderDays, getValues, setValue]);
 
     const fillEndDate = (endDate: string) => {
         setValue('endDate', endDate, touch);
@@ -517,7 +530,8 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 dateName="renewalReminderDate"
                                 label="Renewal Reminder Date"
                                 combined
-                                hint="15 days before the End Date"
+                                disabled
+                                hint={`${reminderDays} days before the End Date, set by the admin`}
                             />
                             <RhfMultiAutocomplete<ContractFormData>
                                 name="contractType"

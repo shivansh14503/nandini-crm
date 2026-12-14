@@ -8,7 +8,8 @@ import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
 import { isClosedWon } from '../opportunities/opportunity.tallySerials.js';
-import { daysAgo } from '../../utils/mappers.js';
+import { daysAgo, wallClockNow } from '../../utils/mappers.js';
+import { ENV } from '../../config/env.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
@@ -19,6 +20,7 @@ import { assertNotInPast } from '../../validators/notInPast.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { toContractData, toContractDto, type ContractDto, type ContractLink, type ContractLinks } from './contract.mapper.js';
+import { contractRenewalReminder, loadRenewalDaysBefore } from './contract.renewal.js';
 import { CONTRACT_SORT_FIELDS, contractInputSchema, contractListQuerySchema, contractPastChecks, type ContractInput } from './contract.validator.js';
 
 /** Columns `assertRecordAccess` reads. */
@@ -109,6 +111,27 @@ const nameKey = (value: unknown) => (typeof value === 'string' ? value.trim().to
 const renamesLink = (patch: Record<string, unknown>, before: ContractDto, key: 'organizationName' | 'contact' | 'opportunity') =>
     key in patch && nameKey(patch[key]) !== nameKey(before[key]);
 
+/** The business wall clock now (`YYYY-MM-DDTHH:mm`). */
+const businessNow = () => wallClockNow(ENV.BUSINESS_TIMEZONE).toISOString().slice(0, 16);
+
+/**
+ * Sets the Renewal Reminder Date from the End Date and the admin's days-before setting (CRM-463): never what was
+ * sent. A changed setting applies to new contracts only (Shivansh, 2026-12-14): a saved contract keeps its stored
+ * reminder until its End Date changes, and only then takes the current setting.
+ */
+async function applyRenewalReminder(
+    tx: TransactionClient,
+    input: ContractInput,
+    before?: Pick<ContractDto, 'endDate' | 'renewalReminderDate'>,
+): Promise<void> {
+    if (before && (input.endDate ?? '') === (before.endDate ?? '')) {
+        input.renewalReminderDate = before.renewalReminderDate || undefined;
+        return;
+    }
+    const daysBefore = await loadRenewalDaysBefore(tx);
+    input.renewalReminderDate = contractRenewalReminder(input.endDate, daysBefore, businessNow()) || undefined;
+}
+
 /**
  * Inserts a contract inside the caller's transaction (used by `create` and the import); cache invalidation is the
  * caller's job. `verified`: see `VerifiedContractLinks`.
@@ -124,6 +147,7 @@ export async function createContractRecord(
     const contractNumber = await generateEntityCode(tx, 'CTR');
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const links = await resolveLinks(tx, input, undefined, lookups, verified);
+    await applyRenewalReminder(tx, input);
     const row = await tx.contract.create({
         data: { ...toContractData({ ...input, assignedTo }, links), contractNumber, createdBy: user.username },
     });
@@ -193,7 +217,8 @@ export const contractService = {
         const input = contractInputSchema.parse(body);
         // Status defaults to "Not Started" when omitted, so the configuration's required check sees the default.
         input.customFields = await validateModulePayload('contracts', { ...asPayload(body), status: input.status }, input.customFields);
-        assertNotInPast(contractPastChecks(input));
+        // The Renewal Reminder Date sent is not used: the create works it out from the End Date (CRM-463).
+        assertNotInPast(contractPastChecks({ ...input, renewalReminderDate: undefined }));
         const created = await runInTransaction((tx) => createContractRecord(tx, input, user));
         await cacheService.invalidateEntityCaches('contracts');
         return created;
@@ -220,6 +245,7 @@ export const contractService = {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
             });
+            await applyRenewalReminder(tx, input, before);
             assertNotInPast(contractPastChecks(input, before));
 
             const links = await resolveLinks(tx, input, existing);

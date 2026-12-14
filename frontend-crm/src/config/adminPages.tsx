@@ -277,14 +277,15 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'rating-rules',
         area: 'automation',
         title: 'Rating & Response Rules',
-        description: 'How a lead’s Rating (Hot, Warm, Cold) is worked out from its Customer Response and Status, and which Customer Responses each opportunity Sales Stage offers.',
+        description: 'How a lead’s Rating (Hot, Warm, Cold) is worked out from its Customer Response and Status, which Customer Responses each opportunity Sales Stage offers, and how many days before a contract’s End Date its renewal reminder falls.',
         icon: <LocalFireDepartmentOutlinedIcon />,
         href: ROUTES.RATING_RULES_FOR('leads'),
         highlights: ['Lead rating', 'Hot / Warm / Cold', 'Response rules'],
-        keywords: ['lead scoring', 'rating rules', 'response rules', 'customer response', 'sales stage'],
+        keywords: ['lead scoring', 'rating rules', 'response rules', 'customer response', 'sales stage', 'renewal rules'],
         settings: [
             { label: 'Lead rating rules', href: ROUTES.RATING_RULES_FOR('leads'), keywords: ['hot', 'warm', 'cold'] },
             { label: 'Opportunity response rules', href: ROUTES.RATING_RULES_FOR('opportunities'), keywords: ['customer response', 'sales stage'] },
+            { label: 'Contract renewal rules', href: ROUTES.RATING_RULES_FOR('contracts'), keywords: ['renewal reminder', 'days before end date'] },
         ],
     },
     {
