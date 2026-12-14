@@ -39,15 +39,19 @@ describe('normalizePermissions', () => {
         assert.deepEqual(p.contacts, { view: 'none', create: 'all', edit: 'all', delete: 'own', export: 'none', import: 'all' });
     });
 
-    it('opens a record at the most generous of View, Edit and Delete', () => {
+    it('opens single records: the most generous of View, Edit and Delete, or All with View None and another right (CRM-486)', () => {
         const p = normalizePermissions({
-            leads: { view: 'none', create: 'all', edit: 'group', delete: 'own' },
+            leads: { view: 'own', edit: 'group', delete: 'none' },
             contacts: { view: 'own', edit: 'none', delete: 'none' },
             organizations: { view: 'none', create: 'all' },
+            tickets: { view: 'none', edit: 'own' },
+            referrals: {},
         });
         assert.equal(openLevel(p, 'leads'), 'group');
         assert.equal(openLevel(p, 'contacts'), 'own');
-        assert.equal(openLevel(p, 'organizations'), 'none');
+        assert.equal(openLevel(p, 'organizations'), 'all');
+        assert.equal(openLevel(p, 'tickets'), 'all');
+        assert.equal(openLevel(p, 'referrals'), 'none');
         assert.equal(maxLevel('own', 'all'), 'all');
     });
 

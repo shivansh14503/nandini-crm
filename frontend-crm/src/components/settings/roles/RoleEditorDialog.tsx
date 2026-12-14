@@ -194,7 +194,7 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
                         All: every record. Group: records of anyone in the user’s security groups. Own: records the user is assigned to or created.
                         View is the module’s list only: set to None, the list and its menu item are hidden, while Create, Edit,
-                        Delete and Import still work (records open from search and links). Export needs View.
+                        Delete and Import still work, and single records open from search, links and duplicate checks. Export needs View.
                     </Typography>
                     <PermissionGrid value={values.permissions} onChange={(permissions) => set('permissions', permissions)} disabled={readOnly || saving} />
                     {fieldErrors.permissions && <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-error-main)', mt: 0.75 }}>{fieldErrors.permissions}</Typography>}

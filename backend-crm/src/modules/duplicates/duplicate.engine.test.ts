@@ -168,6 +168,17 @@ describe('duplicate rules engine: matches, redaction and acknowledgement', () =>
         assert.ok(!JSON.stringify(err.duplicates).includes('Ravi') && !JSON.stringify(err.duplicates).includes('CON-12'));
     });
 
+    it('shows the matched contact, with its id for the View link, to a role with View None and Create Yes (CRM-486)', async () => {
+        setSnapshotForTests([{ name: 'Creator', adminPanel: false, permissions: { contacts: { view: 'none', create: 'all' } } }]);
+        const creator: AuthUser = { id: 3, username: 'palak', role: 'Creator' };
+        const rows = [row('contacts', 'c1', { mobile: MOBILE }, { code: 'CON-12', name: 'Ravi', organizationName: 'ACME', assignedTo: 'asha', createdBy: 'asha' })];
+        const err = await refusal(enforce('contacts', { values: { mobile: MOBILE } }, rows, { user: creator, shown: ['contact'] }).run);
+        const match = err.duplicates!.matches[0];
+        assert.equal(match.visible, true);
+        assert.equal(match.id, 'c1');
+        assert.equal(match.name, 'Ravi');
+    });
+
     it("keeps no id or number of an acknowledged match the user can't open on the audit record", async () => {
         setSnapshotForTests([{ name: 'Rep', adminPanel: false, permissions: { contacts: { view: 'all', create: 'all', edit: 'all' }, leads: { view: 'own', create: 'all', edit: 'own' } } }]);
         const rep: AuthUser = { id: 2, username: 'palak', role: 'Rep' };

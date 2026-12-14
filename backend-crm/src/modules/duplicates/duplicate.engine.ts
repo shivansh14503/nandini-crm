@@ -121,7 +121,7 @@ export function plannedLockKeys(plan: readonly PlannedRule[]): string[] {
         .sort();
 }
 
-/** Whether `user` may open a matched record: its module's View scope (owned modules), or the View permission. */
+/** Whether `user` may open a matched record: its module's single-record scope (`openLevel`, CRM-486). */
 function canSee(user: AuthUser, row: CandidateRow): boolean {
     const module = permissionModuleOf(row.module);
     return PERMISSION_MODULE_BY_KEY[module].owned
