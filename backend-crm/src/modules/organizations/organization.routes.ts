@@ -25,14 +25,14 @@ import { bulkStatusSchema } from './organization.validator.js';
  *   PUT    /:id          (partial; PATCH is an alias)
  *   DELETE /:id          (soft delete)
  *   POST   /bulk-delete  { ids }
- *   PATCH  /bulk-status  { ids, status: 'Active' | 'Inactive', inactivityReason? }
+ *   PATCH  /bulk-status  { ids, status: 'Active' | 'Inactive', inactivityReason? }  (Edit and Bulk action, CRM-490)
  */
 const router = Router();
 router.use(authenticate);
 
 // Registered before the CRUD routes so `/check-unique` isn't captured by `GET /:id` and `/bulk-status` by `PATCH /:id`.
 router.get('/check-unique', organizationController.checkUnique);
-router.patch('/bulk-status', requirePermission('organizations', 'edit'), validateRequest({ body: bulkStatusSchema }), organizationController.updateStatusBulk);
+router.patch('/bulk-status', requirePermission('organizations', 'edit'), requirePermission('organizations', 'bulk'), validateRequest({ body: bulkStatusSchema }), organizationController.updateStatusBulk);
 // Server-side list (performance point 1, CRM-152): POST because the Filter dialog criteria are a JSON object.
 registerListQueryRoutes(router, 'organizations', organizationListQueries);
 registerRecordPdfRoute(router, 'ORGANIZATION');

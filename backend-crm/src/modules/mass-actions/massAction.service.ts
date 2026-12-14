@@ -12,7 +12,7 @@ import { activitySeriesService } from '../activities/activity.series.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { notify } from '../notifications/notification.producer.js';
 import { ensureFresh as ensureRolesFresh, isLoaded as rolesLoaded } from '../roles/roleRegistry.js';
-import { assertAssigneeValid, assertPermission, canDo, hasAdminArea } from '../shared/accessControl.js';
+import { assertAssigneeValid, assertPermission, hasAdminArea } from '../shared/accessControl.js';
 import { bulkActionShown, bulkUpdateHiddenFields } from '../form-configs/bulkActions.setting.js';
 import type { CriteriaProblem } from '../shared/listQuery/criteriaSql.js';
 import type { ListCriteria } from '../shared/listQuery/listEngine.js';
@@ -425,12 +425,16 @@ export function createMassActionService(deps: MassServiceDeps) {
         /**
          * GET /api/mass-actions/bulk-update/fields: the fields the module's Bulk update dialog offers, in form order
          * (`hidden` ones too, for Form Builder › Bulk Actions), and whether the list offers Bulk update at all. Needs
-         * Edit on the module, or the Customization admin area (the Form Builder tab).
+         * Edit and Bulk action on the module, or the Customization admin area (the Form Builder tab).
          */
         async bulkFields(query: unknown, user: AuthUser): Promise<{ module: MassModuleKey; enabled: boolean; fields: BulkFieldDto[] }> {
             const { module } = bulkFieldsQuerySchema.parse(query ?? {});
             const info = MASS_MODULES[module];
-            if (!canDo(user, info.permission, 'edit') && !hasAdminArea(user, 'customization')) assertPermission(user, info.permission, 'edit');
+            // The Form Builder tab (Customization area) reads the fields whatever the role; the list needs Edit and Bulk action.
+            if (!hasAdminArea(user, 'customization')) {
+                assertPermission(user, info.permission, 'edit');
+                assertPermission(user, info.permission, 'bulk');
+            }
             const configs = await deps.configs();
             return {
                 module,
@@ -441,7 +445,7 @@ export function createMassActionService(deps: MassServiceDeps) {
 
         /**
          * POST /api/mass-actions/bulk-update: sets the changed fields on the list's selected records (202). Checked once
-         * here: Edit on the module, Bulk update switched on for the form, every field offered by the dialog and its
+         * here: Edit and Bulk action (CRM-490) on the module, Bulk update switched on for the form, every field offered by the dialog and its
          * value (as Mass Update checks it; a required field can't be cleared), the new owner (SEC-07). Then each record
          * goes through its module's service as the user (row access, Field Rules, validations, duplicate rules,
          * approval locks), in the background: one run of the user's own at a time.
@@ -450,6 +454,7 @@ export function createMassActionService(deps: MassServiceDeps) {
             const { module, ids, values } = bulkUpdateBodySchema.parse(body ?? {});
             const info = MASS_MODULES[module];
             assertPermission(user, info.permission, 'edit');
+            assertPermission(user, info.permission, 'bulk');
             const configs = await deps.configs();
             if (!bulkActionShown(configs.moduleSettings, module, 'update')) {
                 throw HttpError.forbidden(`Bulk update is switched off for ${info.plural}. An admin can switch it on in Form Builder › Bulk Actions.`);
@@ -546,6 +551,8 @@ export function createMassActionService(deps: MassServiceDeps) {
             const module = run.module;
             const info = MASS_MODULES[module];
             assertPermission(user, info.permission, run.action === 'delete' ? 'delete' : 'edit');
+            // Undoing one's own list run is a bulk action too (CRM-490); Admin › Data › Mass Update keeps its own access.
+            if (!opts.admin && run.source === LIST_SOURCE) assertPermission(user, info.permission, 'bulk');
             const earlier = (await deps.store.undoRunsOf([run.id])).find((u) => u.status !== 'failed' && u.status !== 'cancelled');
             if (earlier) {
                 throw massError(

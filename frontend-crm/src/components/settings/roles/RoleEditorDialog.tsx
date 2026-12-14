@@ -195,6 +195,7 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
                         All: every record. Group: records of anyone in the user’s security groups. Own: records the user is assigned to or created.
                         View is the module’s list only: set to None, the list and its menu item are hidden, while Create, Edit,
                         Delete and Import still work, and single records open from search, links and duplicate checks. Export needs View.
+                        Bulk action No hides the list’s Bulk action menu.
                     </Typography>
                     <PermissionGrid value={values.permissions} onChange={(permissions) => set('permissions', permissions)} disabled={readOnly || saving} />
                     {fieldErrors.permissions && <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-error-main)', mt: 0.75 }}>{fieldErrors.permissions}</Typography>}

@@ -515,14 +515,16 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   organizations, opportunities, quotations, contracts, tickets, referrals, activities, documents, products, partner
   companies) the levels of View, Create, Edit, Delete, Export and Import: **All** (every record), **Group** (records
   assigned to or created by anyone who shares a security group with the user, see *Security groups* below), **Own**
-  (records the user is assigned to, `assignedTo`, or created, `createdBy`) or **None**. Create, Export and Import are Yes / No;
+  (records the user is assigned to, `assignedTo`, or created, `createdBy`) or **None**, and **Bulk action** (CRM-490,
+  every module but Documents): Yes shows the list's Bulk action menu (§8.50), No hides it and the API refuses bulk
+  runs. Create, Export, Import and Bulk action are Yes / No;
   products have no owner, so All or None. **View is the list only** (CRM-480): View None takes the module off the menu
   and its list page shows a notice with the New / Import buttons the role still has; Create, Edit, Delete, Import and
   module rights don't depend on View, and Export (the list's) is No while View is None. Access checks ask `list` for
   the list (table, list routes, reports and dashboards, calendar, morning summary: View alone) or `view` for opening a
   record (record page, drawer, search, pickers, related lists, duplicate matches with their View link): `openLevel`.
   With View All / Group / Own that is the most generous of View, Edit and Delete (All > Group > Own > None); with View
-  None and any other right on the module (Create, Edit, Delete, Import, a module right) it is **All** (CRM-486), so any
+  None and any other right on the module (Create, Edit, Delete, Import, a module right; not Bulk action) it is **All** (CRM-486), so any
   single record reached by search, a link or a duplicate check opens while the list stays hidden; a module with every
   right None is off (its duplicate matches read "a record you can't open"). After a save a list-less user lands on the
   list page's notice with the saved message; a converted lead's opportunity opens when the role may open opportunities.
@@ -6029,6 +6031,13 @@ Every module list has a **Bulk action** menu that works on the ticked records. `
   shown after the named ones in catalog order. The tab reorders by drag and drop (`useDragReorder`, §8.39), switches
   actions on / off, and switches each Bulk update field on / off. An action that is on still needs the role's right:
   Edit (update, mark active / inactive) or Delete; the menu hides what the role lacks.
+- **Bulk action right** (Admin › Roles, CRM-490): a role with Bulk action No on the module gets no Bulk action menu at
+  all (`useListBulkActions` `canBulk`); the API answers 403 to `POST /<module>/bulk-delete`, `PATCH
+  /organizations/bulk-status`, `POST /mass-actions/bulk-update`, `GET /mass-actions/bulk-update/fields` (unless the
+  Customization area, for the Form Builder tab) and `POST /mass-actions/:id/undo` of a list run. Yes still needs the
+  action's own right, and each record is checked as before. Admin › Data › Mass Update and its undo keep the Data area
+  access. Migration `20270315090000_role_bulk_action` gave every saved role Bulk action Yes where it had Edit or Delete
+  on the module, so no menu disappeared.
 - **Bulk update dialog** (`BulkUpdateDialog`): the form's fields that a bulk update can set, grouped in section cards in
   the form's order with the form's labels: the owner (Assigned To or its form label; SEC-07) and the mass-settable
   fields (`massSettableFieldDefs`, §5.7: no record numbers, unique values or fields with side effects such as Status,
