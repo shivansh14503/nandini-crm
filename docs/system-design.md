@@ -3614,11 +3614,11 @@ longer in it; the address master and libphonenumber remain there through the lea
   `type`, `status`, `subject`, `relatedModule`, `relatedId`, `start`, `end`, `allDay`; the form remounts for every
   query string and on every return, as Next keeps the page alive), `/activities/[id]` and `/[id]/edit`, and
   `/calendar?view=&date=&users=&activity=`. A quick-create dialog (same Form Builder fields) opens from a calendar
-  slot, the record drawers' Activities tab and the phone FAB, and hands what it holds to `/activities/new` ("Open the
+  slot and the phone FAB, and hands what it holds to `/activities/new` ("Open the
   full form"). `ActivityDetailDrawer` marks complete, reschedules, cancels and deletes (`viewer.canEdit`), and shows
   Accept / Maybe / Decline to anyone invited as a colleague, owner or not. The list hides Edit / Delete on rows the
-  user was only invited to and leaves them out of a bulk delete. Seven record drawers (lead, opportunity, contact,
-  organization, quotation, ticket, contract) get an Activities tab before Changes (`EntityDetailDrawer activities`).
+  user was only invited to and leaves them out of a bulk delete. Record drawers have no Activities tab (removed in
+  CRM-452); a record's activities are listed in its record page's Related tab (the Activities submodule).
 - **Time zone:** activities are true UTC instants; the screens show and enter them in the business timezone from
   `GET /api/activities/meta` (`Asia/Kolkata` by default), never the device's. `utils/zonedTime.ts` (Intl only, a copy
   of the backend's) converts wall clocks and days; `utils/activitySchedule.ts` holds the form's schedule rules
@@ -3638,12 +3638,10 @@ longer in it; the address master and libphonenumber remain there through the lea
   revert on error; follow-ups and renewals are read-only and open their record. Filters (users, types, sources,
   statuses) sit in a rail on desktops, a right drawer on tablets and a bottom sheet on phones.
 - **Follow-up activities** (as of 2026-11-26, P2-4): a lead / opportunity follow-up activity (`origin: 'followup'`)
-  shows a "Follow-up" chip tinted with its record's module hue (`FollowUpChip`, list subject column, Activities tabs,
+  shows a "Follow-up" chip tinted with its record's module hue (`FollowUpChip`, list subject column,
   drawer badge); its drawer replaces Mark complete / Reschedule / Cancel / Delete with **Record follow-up** (the
   record's edit page) and explains why; the activity form shows its `lockedFields` greyed out and `inert` with a note.
-  A record's Activities tab shows the open follow-up activity in the Next follow-up box (it opens the activity;
-  Reschedule opens the record) and leaves it out of Overdue / Upcoming; while the switch is off the box shows the
-  record's own date and an old follow-up activity is listed like any other. On the calendar it comes under the lead /
+  On the calendar it comes under the lead /
   opportunity follow-up source with that tint, opens the activity drawer and can't be dragged; the derived item of the
   same record is not sent. Lead / opportunity forms hint "Also in Activities & calendar" beside Next Followup Date
   while the switch is on, and the save message adds "Next follow-up added to the activities." (`utils/followUpActivities.ts`

@@ -81,7 +81,7 @@ export function useVideoOptions(owner: string, options: { enabled?: boolean } = 
 }
 
 /**
- * Activities of a record (its Activities tab). Organizations and contacts roll up: an organization's tab lists the
+ * Activities of a record (its Related tab's Activities list). Organizations and contacts roll up: an organization's tab lists the
  * activities that carry it or are related to it, a contact's those that carry it, are related to it or it attends.
  */
 export function useRecordActivities(module: ActivityRelatedModule, id: string | undefined, options: { enabled?: boolean } = {}) {

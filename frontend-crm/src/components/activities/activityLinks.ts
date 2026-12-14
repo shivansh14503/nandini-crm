@@ -1,6 +1,5 @@
 import { ROUTES } from '@/config/constants';
 import { ACTIVITY_RELATED_MODULE_LABELS, isActivityRelatedModule, type ActivityLinkTarget, type ActivityRelatedModule, type VideoProvider } from '@/types/activity.types';
-import type { RecordActivitiesContext } from '@/components/common/Drawer/types';
 import { opportunityLabel } from '@/utils/opportunityLabel';
 
 const DETAIL_ROUTES: Readonly<Record<ActivityRelatedModule, (id: string) => string>> = {
@@ -112,31 +111,3 @@ export function toLinkTarget(module: ActivityRelatedModule, record: AnyRecord): 
     }
 }
 
-/**
- * A record drawer's Activities tab context (`<EntityDetailDrawer activities={…}>`): the record as an activity links to
- * it, plus a lead's or opportunity's current next follow-up.
- */
-export function recordActivitiesContext(module: ActivityRelatedModule, row: { id: string }): RecordActivitiesContext {
-    const record = row as unknown as AnyRecord;
-    const t = toLinkTarget(module, record);
-    const date = text(record.nextFollowupDate).slice(0, 10);
-    return {
-        module,
-        id: record.id,
-        label: t.label,
-        code: t.code || undefined,
-        organizationId: t.organizationId,
-        organizationName: t.organizationName || undefined,
-        contactId: t.contactId,
-        contact: t.contact || undefined,
-        ...((module === 'leads' || module === 'opportunities') &&
-            date && {
-                nextFollowUp: {
-                    date,
-                    time: text(record.nextFollowupTime) || undefined,
-                    type: text(record.followupType) || undefined,
-                    editHref: relatedRecordEditHref(module, record.id),
-                },
-            }),
-    };
-}

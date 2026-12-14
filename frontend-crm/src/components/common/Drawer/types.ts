@@ -4,7 +4,6 @@ import React from 'react';
 import type { SxProps, Theme } from '@mui/material';
 import type { AuditEntityType } from '@/hooks/queries/useAuditLogs';
 import type { RecordAuditStamp } from './RecordAuditFooter';
-import type { ActivityRelatedModule } from '@/types/activity.types';
 import type { EmailLogModule } from '@/types/emailLog.types';
 
 export interface DrawerTabItem {
@@ -59,25 +58,6 @@ export interface DrawerActionButtonProps {
     sx?: SxProps<Theme>;
 }
 
-/** The record a drawer's Activities tab belongs to: its activities, and the context new ones start with. */
-export interface RecordActivitiesContext {
-    module: ActivityRelatedModule;
-    id: string;
-    /** The record's label as the "Related To" picker shows it (lead name, opportunity label …). */
-    label: string;
-    /** Record number (LD-0001 …). */
-    code?: string;
-    organizationId?: string;
-    organizationName?: string;
-    contactId?: string;
-    contact?: string;
-    /**
-     * Leads and opportunities: their current next follow-up, shown read-only at the top of the tab. It is
-     * rescheduled on the record's edit form (`editHref`), where the follow-up decision lives.
-     */
-    nextFollowUp?: { date: string; time?: string; type?: string; editHref: string };
-}
-
 export interface EntityDetailDrawerProps {
     /** CRM module of the record: tints the header with that module's identity color. */
     module?: ModuleKey;
@@ -106,9 +86,7 @@ export interface EntityDetailDrawerProps {
     /** Created At / Last Modified stamps shown at the bottom of the overview tab only. */
     recordAudit?: RecordAuditStamp;
     includeChangesTab?: boolean; // Default true: attaches the standardized 'Changes' tab (needs auditEntity)
-    /** Adds an 'Activities' tab (before Changes) listing the record's activities, with buttons to log new ones. */
-    activities?: RecordActivitiesContext;
-    /** Adds an 'Emails' tab (after Activities) with the emails logged on the record, while email logging is on (Calendar Phase 4). */
+    /** Adds an 'Emails' tab (before Changes) with the emails logged on the record, while email logging is on (Calendar Phase 4). */
     emails?: { module: EmailLogModule; id: string };
     /** Adds the Send email button (header) and the emails sent from the CRM to the Emails tab (COM-01). */
     customerEmail?: { module: CustomerEmailModule; id: string };
