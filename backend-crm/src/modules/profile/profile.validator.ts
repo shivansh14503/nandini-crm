@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
-import { optionalPhone, requiredPersonName } from '../../validators/common.js';
+import { optionalPhone, requiredPersonName, requiredPhone } from '../../validators/common.js';
 import { assetUploadSchema } from '../pdf/pdfTemplate.validator.js';
 
 /** Request schemas of /api/me (My Profile) and /api/user-photos. */
@@ -20,7 +20,7 @@ export const clearable = <T extends z.ZodType>(schema: T) => z.preprocess((value
 export const profileUpdateSchema = z.strictObject({
     firstName: requiredPersonName('First Name', L.personName).optional(),
     lastName: clearable(requiredPersonName('Last Name', L.personName)),
-    mobile: clearable(optionalPhone('Mobile')),
+    mobile: requiredPhone('Mobile').optional(),
     officePhone: clearable(optionalPhone('Office Phone')),
 });
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;

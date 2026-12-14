@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { createUserSchema, listUsersQuerySchema, updateUserSchema, userIdParamSchema } from './userAdmin.validator.js';
 import { normalizeUsername, usernameIssue, USERNAME_MAX_LENGTH } from './username.js';
 
-const base = { username: 'palak.sharma', firstName: 'palak', role: 'Sales Executive', email: 'palak@nandiniinfosys.com' };
+const base = { username: 'palak.sharma', firstName: 'palak', role: 'Sales Executive', email: 'palak@nandiniinfosys.com', mobile: '9811234567' };
 const firstIssue = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }) => result.error?.issues[0];
 
 describe('username rules', () => {
@@ -40,6 +40,21 @@ describe('username rules', () => {
 });
 
 describe('createUserSchema', () => {
+    it('requires Mobile (CRM-482): missing, blank and null are refused', () => {
+        for (const mobile of [undefined, '', '  ', null]) {
+            const issue = firstIssue(createUserSchema.safeParse({ ...base, mobile }));
+            assert.deepEqual(issue?.path, ['mobile']);
+            assert.equal(issue?.message, 'Mobile is required.');
+        }
+        assert.match(firstIssue(createUserSchema.safeParse({ ...base, mobile: '12345' }))?.message ?? '', /^Mobile must be a valid phone number/);
+    });
+
+    it('update: Mobile left out stays unchanged, but it cannot be cleared (CRM-482)', () => {
+        assert.equal(updateUserSchema.parse({ role: 'Sales Executive' }).mobile, undefined);
+        assert.equal(updateUserSchema.parse({ mobile: '9811234567' }).mobile, '+919811234567');
+        for (const mobile of ['', null]) assert.equal(firstIssue(updateUserSchema.safeParse({ mobile }))?.message, 'Mobile is required.');
+    });
+
     it('name-cases names, tidies labels and clears blanks', () => {
         const parsed = createUserSchema.parse({
             ...base,

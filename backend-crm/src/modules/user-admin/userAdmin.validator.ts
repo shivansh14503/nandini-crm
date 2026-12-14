@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
-import { optionalPhone, optionalText, requiredPersonName } from '../../validators/common.js';
+import { optionalPhone, optionalText, requiredPersonName, requiredPhone } from '../../validators/common.js';
 import { clearable } from '../profile/profile.validator.js';
 import { normalizeUserEmail, USER_EMAIL_MAX_LENGTH } from '../users/userEmail.service.js';
 import { ROLE_NAME_MAX_LENGTH } from './roles.js';
@@ -81,7 +81,8 @@ const editable = {
     department: clearable(label('Department', DEPARTMENT_MAX_LENGTH)),
     jobTitle: clearable(label('Job title', JOB_TITLE_MAX_LENGTH)),
     reportsToId: clearable(userId('Reports to')),
-    mobile: clearable(optionalPhone('Mobile')),
+    /** Required (CRM-482). On edit a key left out keeps the saved value, but it can't be cleared. */
+    mobile: requiredPhone('Mobile'),
     officePhone: clearable(optionalPhone('Office Phone')),
     isGroupUser: flag('Group user').optional(),
 };
@@ -102,6 +103,7 @@ export const updateUserSchema = z.strictObject({
     ...editable,
     firstName: editable.firstName.optional(),
     role: editable.role.optional(),
+    mobile: editable.mobile.optional(),
     onLeave: flag('On leave').optional(),
 });
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;

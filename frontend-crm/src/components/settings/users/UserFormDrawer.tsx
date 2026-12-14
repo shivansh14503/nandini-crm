@@ -20,10 +20,7 @@ import {
 } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
-import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
-import WorkOutlineRoundedIcon from '@mui/icons-material/WorkOutlineRounded';
-import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
@@ -224,7 +221,7 @@ function toCreatePayload(values: UserFormOutput): CreateAdminUserPayload {
         department: optional(values.department),
         jobTitle: optional(values.jobTitle),
         reportsToId: values.reportsToId ?? undefined,
-        mobile: optional(values.mobile),
+        mobile: values.mobile,
         officePhone: optional(values.officePhone),
         isGroupUser: values.isGroupUser || undefined,
     };
@@ -467,7 +464,7 @@ export function UserFormDrawer({
                 <FormProvider {...methods}>
                     <Box component="form" noValidate onSubmit={onSubmit} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
                         <Box sx={{ flex: 1, overflowY: 'auto', px: { xs: 2, sm: 2.5 }, py: 2.5, display: 'flex', flexDirection: 'column', gap: 3 }}>
-                            <Section icon={<BadgeOutlinedIcon sx={{ fontSize: 18 }} />} title="Name">
+                            <Section icon={<BadgeOutlinedIcon sx={{ fontSize: 18 }} />} title="Profile">
                                 <FormGrid columns={{ xs: 1, sm: 2 }}>
                                     <RhfTextField<UserFormData>
                                         name="firstName"
@@ -490,11 +487,6 @@ export function UserFormDrawer({
                                         disabled={saving}
                                         slotProps={{ htmlInput: { autoComplete: 'off' } }}
                                     />
-                                </FormGrid>
-                            </Section>
-
-                            <Section icon={<KeyOutlinedIcon sx={{ fontSize: 18 }} />} title="Sign-in">
-                                <FormGrid columns={{ xs: 1, sm: 2 }}>
                                     {user ? (
                                         <ReadOnlyField
                                             label="Username"
@@ -567,11 +559,6 @@ export function UserFormDrawer({
                                             />
                                         )}
                                     </Box>
-                                </FormGrid>
-                            </Section>
-
-                            <Section icon={<WorkOutlineRoundedIcon sx={{ fontSize: 18 }} />} title="Work">
-                                <FormGrid columns={{ xs: 1, sm: 2 }}>
                                     <RhfTextField<UserFormData>
                                         name="jobTitle"
                                         label="Job title"
@@ -628,6 +615,8 @@ export function UserFormDrawer({
                                             </FormField>
                                         )}
                                     />
+                                    <RhfPhoneField<UserFormData> name="mobile" label="Mobile" required placeholder="e.g. 9876543210" fieldSize="full" disabled={saving} />
+                                    <RhfPhoneField<UserFormData> name="officePhone" label="Office Phone" placeholder="e.g. 0112345678" fieldSize="full" disabled={saving} />
                                 </FormGrid>
                             </Section>
 
@@ -762,13 +751,6 @@ export function UserFormDrawer({
                                             );
                                         }}
                                     />
-                                </FormGrid>
-                            </Section>
-
-                            <Section icon={<PhoneOutlinedIcon sx={{ fontSize: 18 }} />} title="Contact">
-                                <FormGrid columns={{ xs: 1, sm: 2 }}>
-                                    <RhfPhoneField<UserFormData> name="mobile" label="Mobile" placeholder="e.g. 9876543210" fieldSize="full" disabled={saving} />
-                                    <RhfPhoneField<UserFormData> name="officePhone" label="Office Phone" placeholder="e.g. 0112345678" fieldSize="full" disabled={saving} />
                                 </FormGrid>
                             </Section>
 

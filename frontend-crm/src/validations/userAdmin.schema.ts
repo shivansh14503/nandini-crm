@@ -4,7 +4,7 @@ import { DEPARTMENT_MAX_LENGTH, JOB_TITLE_MAX_LENGTH } from '../types/userAdmin.
 import { formatPersonName } from '../utils/personName';
 import { ROLE_NAME_MAX_LENGTH } from '../utils/roleAccess';
 import { normalizeUsername, usernameIssue } from '../utils/username';
-import { optionalText, requiredText, zodEmailOptional, zodPhoneOptional } from './common';
+import { optionalText, requiredPhoneSchema, requiredText, zodEmailOptional, zodPhoneOptional } from './common';
 
 /**
  * Admin › Users › Add / Edit user. Mirrors backend `user-admin` validator: names in name case (the same rules as My
@@ -35,7 +35,8 @@ export function userFormSchema({ mode, companyDomains }: { mode: UserFormMode; c
             jobTitle: optionalText('Job title', JOB_TITLE_MAX_LENGTH),
             department: optionalText('Department', DEPARTMENT_MAX_LENGTH),
             reportsToId: z.number().int().positive().nullable(),
-            mobile: zodPhoneOptional,
+            /** Required on add and edit (CRM-482), like the API. */
+            mobile: requiredPhoneSchema('Mobile'),
             officePhone: zodPhoneOptional,
             isGroupUser: z.boolean(),
             onLeave: z.boolean(),
