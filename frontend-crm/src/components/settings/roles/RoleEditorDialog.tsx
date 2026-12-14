@@ -115,7 +115,7 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
             open={open}
             onClose={saving ? undefined : onClose}
             fullWidth
-            maxWidth="lg"
+            maxWidth="xl"
             fullScreen={phone}
             slotProps={{ paper: { sx: { borderRadius: phone ? 0 : '12px' } } }}
         >
