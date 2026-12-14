@@ -7,7 +7,7 @@ import { recordServiceFor } from '../audit/auditActions.service.js';
 import { planUndo, RECORD_ENTITY_TYPES, undoBlockFor } from '../audit/auditUndo.js';
 import { MASS_MODULES, type MassModuleInfo, type MassModuleKey } from '../mass-actions/massAction.modules.js';
 import { canAccessRecord, canDo, hasAdminArea, permissionDeniedMessage, type PermissionAction } from '../shared/accessControl.js';
-import { importRunIdParamSchema } from './importHistory.service.js';
+import { importRunIdParamSchema, isOwnImport } from './importHistory.service.js';
 import { importRunStore } from './importRun.store.js';
 import {
     buildUndoItems,
@@ -549,10 +549,25 @@ export async function undoGuard(run: ImportRun, admin: AuthUser, reader: UndoRea
     return { plan: await buildUndoPlan(run, admin, reader, items), items };
 }
 
-/** GET /api/admin/imports/:id/undo → ImportUndoPlanDto; 404 / 409 / 403 as `undoGuard`. */
-export async function getImportUndoPlan(params: unknown, admin: AuthUser, reader: UndoReader = prismaUndoReader, now = new Date()): Promise<ImportUndoPlanDto> {
+/**
+ * Who may undo `run` (CRM-475): a Data admin (the admin route; user imports also need the Users area), or with `own`
+ * (the importer's route, /api/import/runs) only the user who ran it. 404 IMPORT_NOT_FOUND otherwise.
+ */
+export function assertUndoAccess(run: ImportRun, user: AuthUser, own: boolean): void {
+    const allowed = own ? isOwnImport(run, user) : run.entity !== 'users' || hasAdminArea(user, 'users');
+    if (!allowed) throw new HttpError('Import not found', 404, { code: 'IMPORT_NOT_FOUND' });
+}
+
+/** GET /api/admin/imports/:id/undo (and the importer's GET /api/import/runs/:id/undo, `own`) → ImportUndoPlanDto; 404 / 409 / 403 as `undoGuard`. */
+export async function getImportUndoPlan(
+    params: unknown,
+    admin: AuthUser,
+    reader: UndoReader = prismaUndoReader,
+    now = new Date(),
+    opts: { own?: boolean } = {},
+): Promise<ImportUndoPlanDto> {
     const run = await loadUndoRun(params);
-    if (run.entity === 'users' && !hasAdminArea(admin, 'users')) throw new HttpError('Import not found', 404, { code: 'IMPORT_NOT_FOUND' });
+    assertUndoAccess(run, admin, Boolean(opts.own));
     const queueBusy = await importRunStore.liveUndoRunning(new Date(now.getTime() - IMPORT_UNDO_STALE_MS));
     return (await undoGuard(run, admin, reader, now, queueBusy)).plan;
 }

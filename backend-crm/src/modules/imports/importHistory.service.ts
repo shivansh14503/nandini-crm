@@ -36,6 +36,13 @@ export const importHistoryQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(MAX_PAGE).optional(),
 });
 
+/** The importer's own list (GET /api/import/runs, CRM-475): their imports of one module or all, newest first. */
+export const ownImportsQuerySchema = z.object({
+    entity: z.enum(IMPORT_ENTITIES, { error: `entity must be one of: ${IMPORT_ENTITIES.join(', ')}.` }).optional(),
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE).optional(),
+});
+
 export const importRunIdParamSchema = z.object({ id: z.string().trim().min(1).max(50) });
 
 /** One run in the history list (dates as ISO strings; `undo*` stay empty until "Undo this import", PR D). */
@@ -194,7 +201,31 @@ export function createImportHistoryService(deps: ImportHistoryDeps) {
             const names = await deps.names([run.requestedBy, run.undoRequestedBy ?? ''].filter(Boolean));
             return toImportRunDetailsDto(run, names);
         },
+
+        /** GET /api/import/runs?entity&cursor&limit: the user's own wizard imports (never user imports), newest first. */
+        async listOwn(query: unknown, user: AuthUser): Promise<{ items: ImportRunDto[]; nextCursor: string | null }> {
+            const q = ownImportsQuerySchema.parse(query);
+            const filter: ImportRunFilter = { entity: q.entity ?? { not: 'users' }, requestedById: user.id };
+            const take = q.limit ?? DEFAULT_PAGE;
+            const rows = await deps.store.list(filter, decodeCursor(q.cursor), take + 1);
+            const page = rows.slice(0, take);
+            const names = await deps.names([...new Set(page.flatMap((r) => [r.requestedBy, r.undoRequestedBy ?? '']).filter(Boolean))]);
+            return { items: page.map((r) => toImportRunDto(r, names)), nextCursor: rows.length > take ? encodeCursor(page[page.length - 1]) : null };
+        },
+
+        /** GET /api/import/runs/:id → ImportRunDetailsDto of one of the user's own imports; 404 IMPORT_NOT_FOUND otherwise. */
+        async getOwn(params: unknown, user: AuthUser): Promise<ImportRunDetailsDto> {
+            const { id } = importRunIdParamSchema.parse(params);
+            const run = await deps.store.get(id);
+            if (!run || !isOwnImport(run, user)) throw notFound();
+            const names = await deps.names([run.requestedBy, run.undoRequestedBy ?? ''].filter(Boolean));
+            return toImportRunDetailsDto(run, names);
+        },
     };
 }
+
+/** The user's own wizard import (CRM-475: the importer may open and undo it without the Data admin area). */
+export const isOwnImport = (run: Pick<ImportRunRow, 'requestedById' | 'entity'>, user: Pick<AuthUser, 'id'>): boolean =>
+    run.entity !== 'users' && run.requestedById === user.id;
 
 export const importHistoryService = createImportHistoryService({ store: importRunStore, names: userNames });

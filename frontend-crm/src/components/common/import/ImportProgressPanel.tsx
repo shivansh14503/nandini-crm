@@ -7,8 +7,10 @@ import { FileDownloadOutlined, HistoryRounded } from '@mui/icons-material';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import { hasAdminArea } from '@/utils/adminRoles';
+import { usePermissions } from '@/hooks/usePermissions';
 import { importTracker, isImportFinished, type TrackedImport } from '@/services/importTracker';
 import { ExistingRecordMatches } from '@/components/forms/ExistingRecordMatches';
+import { ImportUndoAction } from './ImportUndoAction';
 import { downloadImportErrors, importSkipReasons, importDuplicateRows, importProblemRows, importRowsNotListed, notListedText } from './importErrorsFile';
 
 const pluralize = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -101,6 +103,7 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
     const { user } = useAuth();
     // Admin › Data › Import history is open to admins with the Data area only (DAT-04).
     const canOpenHistory = hasAdminArea(user, 'data');
+    const { can } = usePermissions();
     const finished = isImportFinished(item);
     const now = useNow(!finished);
     const noun = item.plural.toLowerCase();
@@ -209,6 +212,14 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
         ...(warnedCreated ? [`${warnedCreated} created despite possible duplicates (recorded in the audit log).`] : []),
     ];
     if (duplicateNotes.length && item.phase !== 'failed' && item.phase !== 'lost') summary = `${summary} ${duplicateNotes.join(' ')}`;
+    // The importer's own "Undo this import" (CRM-475): once it ended, when it added or changed records and the user may
+    // delete what it added (Delete) and put back what it changed (Edit). The server checks it all again.
+    const canUndo =
+        (item.phase === 'completed' || item.phase === 'cancelled') &&
+        created + item.updated > 0 &&
+        (created === 0 || can(item.entity, 'delete')) &&
+        (item.updated === 0 || can(item.entity, 'edit'));
+    const showActions = canOpenHistory || canUndo;
 
     return (
         <Box sx={{ minWidth: 0 }}>
@@ -216,7 +227,7 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
                 {summary}
             </Alert>
             {(item.phase === 'completed' || item.phase === 'cancelled') && (
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: problems.length || duplicateRows.length || canOpenHistory || notListed ? 1.5 : 0 }}>
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: problems.length || duplicateRows.length || showActions || notListed ? 1.5 : 0 }}>
                     {updating && <Stat label="Updated" value={item.updated} color="var(--mui-palette-success-main)" />}
                     {updating && <Stat label="No change" value={item.unchanged} color="var(--crm-slate-900)" />}
                     {(!updating || created > 0) && <Stat label="Created" value={created} color="var(--mui-palette-success-main)" />}
@@ -228,25 +239,28 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
             )}
             {notListed > 0 && (
                 <Typography
-                    sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', mb: problems.length || duplicateRows.length || canOpenHistory ? 1.5 : 0 }}
+                    sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', mb: problems.length || duplicateRows.length || showActions ? 1.5 : 0 }}
                 >
                     {notListedText(notListed)}
                 </Typography>
             )}
-            {canOpenHistory && (
-                <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: problems.length || duplicateRows.length ? 1.5 : 0 }}>
-                    <Button
-                        size="small"
-                        component={Link}
-                        href={`${ROUTES.ADMIN_IMPORT_HISTORY}?import=${encodeURIComponent(item.importId)}`}
-                        // From the expanded background window (mounted app-wide), shrink it to its corner card first so it
-                        // doesn't stay open over the history page; for the wizard's own import this changes nothing.
-                        onClick={() => importTracker.minimize(item.importId)}
-                        startIcon={<HistoryRounded fontSize="small" />}
-                        sx={{ ...outlinedBtnSx, textDecoration: 'none' }}
-                    >
-                        Open in Import History
-                    </Button>
+            {showActions && (
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start', gap: 1, flexWrap: 'wrap', mb: problems.length || duplicateRows.length ? 1.5 : 0 }}>
+                    {canUndo && <ImportUndoAction importId={item.importId} />}
+                    {canOpenHistory && (
+                        <Button
+                            size="small"
+                            component={Link}
+                            href={`${ROUTES.ADMIN_IMPORT_HISTORY}?import=${encodeURIComponent(item.importId)}`}
+                            // From the expanded background window (mounted app-wide), shrink it to its corner card first so it
+                            // doesn't stay open over the history page; for the wizard's own import this changes nothing.
+                            onClick={() => importTracker.minimize(item.importId)}
+                            startIcon={<HistoryRounded fontSize="small" />}
+                            sx={{ ...outlinedBtnSx, textDecoration: 'none' }}
+                        >
+                            Open in Import History
+                        </Button>
+                    )}
                 </Box>
             )}
             {problems.length > 0 && (

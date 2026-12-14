@@ -9,12 +9,14 @@ import { undoTouchedEndpoints } from './importHistoryUi';
 
 export interface ImportUndoWatcherProps {
     importId: string;
+    /** Through the importer's own route (CRM-475) instead of Admin › Data's. */
+    own?: boolean;
     /** The undo ended (`undone`, `partly_undone` or `undo_failed`). Called once, after the screens were refreshed. */
     onSettled: (run: ImportRunDetailsDto) => void;
 }
 
 /**
- * Follows an "Undo this import" running in the background (DAT-04 PR D): polls GET /api/admin/imports/:id (every
+ * Follows an "Undo this import" running in the background (DAT-04 PR D): polls GET /api/admin/imports/:id (the importer's own: /api/import/runs/:id) (every
  * 1.5 s while the undo runs, `useImportRun`) and, when it ends, refreshes the lists of every module it touched
  * (`notifyCrmUpdate`) and the import history, then tells the caller. Renders nothing; the caller keeps it mounted at
  * page level (above any dialog) while the undo runs, so closing the undo dialog doesn't lose the refresh.
@@ -22,9 +24,9 @@ export interface ImportUndoWatcherProps {
  * Only data read after it mounted counts: a run undone partly before (and being undone again) must not settle at once
  * on its old status.
  */
-export function ImportUndoWatcher({ importId, onSettled }: ImportUndoWatcherProps) {
+export function ImportUndoWatcher({ importId, own = false, onSettled }: ImportUndoWatcherProps) {
     const queryClient = useQueryClient();
-    const run = useImportRun(importId);
+    const run = useImportRun(importId, own);
     const mountedAt = useRef(0);
     const settled = useRef(false);
     const onSettledRef = useRef(onSettled);
@@ -36,8 +38,8 @@ export function ImportUndoWatcher({ importId, onSettled }: ImportUndoWatcherProp
     useEffect(() => {
         mountedAt.current = Date.now();
         // Read it again now: the cached copy may predate the undo.
-        void queryClient.invalidateQueries({ queryKey: importRunKey(importId) });
-    }, [importId, queryClient]);
+        void queryClient.invalidateQueries({ queryKey: importRunKey(importId, own) });
+    }, [importId, own, queryClient]);
 
     const data = run.data;
     const updatedAt = run.dataUpdatedAt;

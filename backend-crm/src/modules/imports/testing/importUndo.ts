@@ -24,6 +24,8 @@ export const NO_DELETE_ADMIN = { id: 21, username: 'kiran', role: 'No Delete' } 
 export const OWN_DELETE_ADMIN = { id: 22, username: 'sam', role: 'Own Delete' } as AuthUser;
 /** No Data area any more. */
 export const EX_ADMIN = { id: 23, username: 'old', role: 'Sales Only' } as AuthUser;
+/** The importer of `finishedRun` (id 7): no admin panel, Leads full rights (CRM-475: undoes their own import). */
+export const IMPORTER = { id: 7, username: 'asha', role: 'Sales Only' } as AuthUser;
 /** Data area; Leads view / delete but no Edit. */
 export const NO_EDIT_ADMIN = { id: 24, username: 'nina', role: 'No Edit' } as AuthUser;
 

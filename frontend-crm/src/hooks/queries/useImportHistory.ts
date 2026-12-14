@@ -14,7 +14,8 @@ import { isImportRunActive, isImportUndoActive, type ImportHistoryFilters, type 
 export const IMPORT_HISTORY_KEY = ['import-history'] as const;
 const listKey = (filters: ImportHistoryFilters) =>
     [...IMPORT_HISTORY_KEY, 'list', filters.entity ?? null, filters.requestedBy ?? null, filters.status ?? null] as const;
-export const importRunKey = (id: string | null) => [...IMPORT_HISTORY_KEY, 'run', id] as const;
+/** `own`: read through the importer's own route (CRM-475); the two are cached apart (they answer different users). */
+export const importRunKey = (id: string | null, own = false) => [...IMPORT_HISTORY_KEY, own ? 'own-run' : 'run', id] as const;
 
 const HISTORY_POLL_MS = 5000;
 const HISTORY_IDLE_POLL_MS = 30_000;
@@ -51,27 +52,47 @@ export function useImportHistory(filters: ImportHistoryFilters) {
     });
 }
 
-/** One import with its details; polled until it (and any undo) has finished, or can't be loaded. */
-export function useImportRun(id: string | null) {
+/**
+ * The signed-in user's own imports (CRM-475, the import window's "Your imports"), newest first, a page at a time; read
+ * fresh each time it opens, then every 5 s while one of them (or its undo) is still going.
+ */
+export function useOwnImports(entity: ImportHistoryFilters['entity'] | null, enabled = true) {
+    return useInfiniteQuery({
+        queryKey: [...IMPORT_HISTORY_KEY, 'own', entity ?? null] as const,
+        queryFn: ({ pageParam, signal }) => importHistoryService.listOwn(entity, pageParam, signal),
+        initialPageParam: null as string | null,
+        getNextPageParam: (last: ImportHistoryPage) => last.nextCursor,
+        enabled,
+        staleTime: 0,
+        refetchOnMount: 'always',
+        refetchInterval: (q) => {
+            if (lost(q.state.error)) return false;
+            return q.state.data?.pages.some((p) => p.items.some(stillGoing)) ? HISTORY_POLL_MS : false;
+        },
+    });
+}
+
+/** One import with its details; polled until it (and any undo) has finished, or can't be loaded. `own`: the importer's route. */
+export function useImportRun(id: string | null, own = false) {
     return useQuery({
-        queryKey: importRunKey(id),
-        queryFn: ({ signal }) => importHistoryService.get(id!, signal),
+        queryKey: importRunKey(id, own),
+        queryFn: ({ signal }) => importHistoryService.get(id!, signal, own),
         enabled: Boolean(id),
         retry: (count, error) => !lost(error) && count < 2,
         refetchInterval: (q) => (lost(q.state.error) || (q.state.data && !stillGoing(q.state.data)) ? false : RUN_POLL_MS),
     });
 }
 
-export const importUndoPlanKey = (id: string | null) => [...IMPORT_HISTORY_KEY, 'undo-plan', id] as const;
+export const importUndoPlanKey = (id: string | null, own = false) => [...IMPORT_HISTORY_KEY, own ? 'own-undo-plan' : 'undo-plan', id] as const;
 
 /**
  * "Undo this import" plan (PR D): read fresh each time the dialog opens (records change), never retried on a refusal
  * (409) or missing rights (403).
  */
-export function useImportUndoPlan(id: string | null, enabled = true) {
+export function useImportUndoPlan(id: string | null, enabled = true, own = false) {
     return useQuery({
-        queryKey: importUndoPlanKey(id),
-        queryFn: ({ signal }) => importHistoryService.undoPlan(id!, signal),
+        queryKey: importUndoPlanKey(id, own),
+        queryFn: ({ signal }) => importHistoryService.undoPlan(id!, signal, own),
         enabled: Boolean(id) && enabled,
         staleTime: 0,
         gcTime: 0,
