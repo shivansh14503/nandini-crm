@@ -690,6 +690,11 @@ function LayoutBuilder({
                         You have unsaved form changes. New or renamed fields show up here once those changes are saved.
                     </Alert>
                 )}
+                {module === 'opportunities' && (
+                    <Alert severity="info" sx={{ borderRadius: '8px' }}>
+                        Sub-opportunity drawers use this layout too: they show the opportunity&apos;s details with their own Invoice No, Invoice Date, line items and totals.
+                    </Alert>
+                )}
                 {readOnly && (
                     <Alert severity="info" sx={{ borderRadius: '8px' }}>
                         Changing the drawer layout needs the Customization admin area. You can look around and preview it.
