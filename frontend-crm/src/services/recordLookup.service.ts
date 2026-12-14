@@ -130,6 +130,8 @@ export interface ProductLookupParams {
     name?: string;
     /** Search every live product, Active or Inactive (a list filter's options), not only what can be picked. */
     anyStatus?: boolean;
+    /** Only Active products with Contract Create = Yes (the contract form's Contract Title list, CRM-458). */
+    contractCreate?: boolean;
 }
 
 /** Most ids one `GET /api/lookups/products?ids=` request takes (larger lists are asked in chunks). */

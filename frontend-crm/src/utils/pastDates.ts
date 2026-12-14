@@ -61,7 +61,7 @@ export const NO_PAST_DATES = {
     contract: [
         { name: 'startDate', label: 'Contract Start Date', kind: 'date' },
         { name: 'endDate', label: 'Contract End Date', kind: 'date' },
-        { name: 'billDate', label: 'Bill Date', kind: 'date' },
+        // Bill Date is the opportunity's Invoice Date (CRM-464), a date in the past: not checked.
         { name: 'renewalReminderDate', label: 'Renewal Reminder Date', kind: 'dateTime' },
     ],
     developmentProject: [{ name: 'expectedCloseDate', label: 'Expected Close Date', kind: 'date' }],

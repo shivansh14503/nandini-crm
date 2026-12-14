@@ -21,6 +21,8 @@ export const PRODUCT_STATUSES = ['Active', 'Inactive'] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 export const ACTIVE_PRODUCT_STATUS: ProductStatus = 'Active';
 export const INACTIVE_PRODUCT_STATUS: ProductStatus = 'Inactive';
+/** Contract Create's Yes: the product is offered as a contract's Contract Title (CRM-458). */
+export const CONTRACT_CREATE_YES = 'Yes';
 /** Whether a stored status is Active (ignoring case and spaces, as the default SQL Server collation compares). */
 export const isActiveProductStatus = (status: string | null | undefined): boolean =>
     (status ?? '').trim().toLowerCase() === ACTIVE_PRODUCT_STATUS.toLowerCase();

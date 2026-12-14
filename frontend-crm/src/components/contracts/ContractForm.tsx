@@ -20,7 +20,6 @@ import { contractFormSchema } from '@/validations';
 import {
     CONTRACT_PERIODS,
     CONTRACT_STATUSES,
-    CONTRACT_TITLES,
     CONTRACT_TYPES,
     contractPeriodMonths,
     type ContractFormData,
@@ -28,7 +27,7 @@ import {
 import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
 import type { Opportunity } from '@/types/opportunity.types';
-import { opportunityTallySerial } from '@/utils/tallySerial';
+import { useContractTitleProducts } from '@/hooks/queries/useProducts';
 import { useFieldChecks } from '@/hooks/useFieldChecks';
 import { contactService, contractService, opportunityService } from '@/services';
 import { useContract } from '@/hooks/queries/useContracts';
@@ -47,7 +46,6 @@ import {
     RhfSelect,
     RhfLookup,
     RhfAmountField,
-    RhfAssignedUserCard,
     RhfDateTimeField,
     RhfMultiAutocomplete,
     useRhfForm,
@@ -56,6 +54,7 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { autoFilledTerm, contractEndDate, newContractTerm, renewalReminderFor, type AutoFilledTerm } from './contractDates';
+import { contractFillFromOpportunity, type OpportunityFilledField } from './contractFromOpportunity';
 
 // ─── Single Source of Truth for Contract Form Tabs ────────────────────────────
 export const CONTRACT_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
@@ -202,6 +201,15 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     const touch = { shouldDirty: true, shouldValidate: true } as const;
     const dirty = { shouldDirty: true } as const;
 
+    // Contract Title: the Product Catalog's Active products marked Contract Create = Yes (CRM-458). A title saved
+    // before (an old dropdown value, or a product since retired) stays offered so the record still shows it.
+    const titleProducts = useContractTitleProducts(editable);
+    const contractTitleOptions = useMemo(() => {
+        const names = titleProducts.data ?? [];
+        const current = contractTitle?.trim();
+        return current && !names.some((n) => sameName(n, current)) ? [current, ...names] : names;
+    }, [titleProducts.data, contractTitle]);
+
     // ── Term: Start Date / Period → End Date → Renewal Reminder ─────────────
     // The reminder follows a new End Date while it still holds the value the form filled in.
     const followEndDate = (endDate: string) => {
@@ -302,7 +310,31 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
         dropRecordsOutside({ id: contact.organizationId, name: contact.organizationName });
     };
 
-    // The opportunity brings its organization, contact and (when blank here) Tally serial number.
+    // ── Values taken from the opportunity ───────────────────────────────────
+    // Tally Serial No (CRM-461) and Bill Number / Bill Date (= its Invoice No / Invoice Date, CRM-464). Each is filled
+    // while blank or still holding what the form filled in before, so a value the user typed is never overwritten.
+    const filledFromOpportunity = useRef<Partial<Record<OpportunityFilledField, string>>>({});
+    /** The opportunity last picked, in full (its line items), so a new Contract Title can pick its serial again. */
+    const pickedOpportunity = useRef<Opportunity | null>(null);
+
+    const fillFromOpportunity = (opportunity: Opportunity, fields: readonly OpportunityFilledField[]) => {
+        const fill = contractFillFromOpportunity(opportunity, getValues('contractTitle') ?? '');
+        for (const field of fields) {
+            const current = (getValues(field) ?? '').trim();
+            if (current && current !== filledFromOpportunity.current[field]) continue;
+            if (!fill[field] || fill[field] === current) continue;
+            setValue(field, fill[field], touch);
+            filledFromOpportunity.current[field] = fill[field];
+        }
+    };
+
+    // The serial is the line item's whose product is the Contract Title, so a new title may pick another line's.
+    const handleContractTitleChange = () => {
+        const opportunity = pickedOpportunity.current;
+        if (opportunity && opportunity.id === getValues('opportunityId')) fillFromOpportunity(opportunity, ['tallySerialNo']);
+    };
+
+    // The opportunity brings its organization, contact, Tally serial number and bill details.
     const handleOpportunityPicked = (opportunity: Opportunity) => {
         setValue('opportunity', opportunityLabel(opportunity), touch);
         setValue('opportunityId', opportunity.id, dirty);
@@ -315,9 +347,21 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
             setValue('organizationId', opportunity.organizationId ?? '', dirty);
             dropRecordsOutside({ id: opportunity.organizationId, name: opportunity.organizationName });
         }
-        // Its first line item's Tally Serial No (CRM-390): the lookup sends it as `tallySerialNo`, a full record has its lines.
-        const serial = (opportunity as Opportunity & { tallySerialNo?: string }).tallySerialNo?.trim() || opportunityTallySerial(opportunity);
-        if (!getValues('tallySerialNo')?.trim() && serial) setValue('tallySerialNo', serial, touch);
+        // A picker row has no line items or invoice: those come from the full record, applied only while this
+        // opportunity is still the one picked.
+        pickedOpportunity.current = null;
+        void opportunityService
+            .getById(opportunity.id)
+            .then((full) => {
+                if (!full) throw new Error('Opportunity not found');
+                if (getValues('opportunityId') !== opportunity.id) return;
+                pickedOpportunity.current = full;
+                fillFromOpportunity(full, ['tallySerialNo', 'billNumber', 'billDate']);
+            })
+            .catch(() => {
+                // The row's own serial (the lookup sends the first line's as `tallySerialNo`) is better than none.
+                if (getValues('opportunityId') === opportunity.id) fillFromOpportunity(opportunity, ['tallySerialNo']);
+            });
     };
 
     const submit = createSubmitHandler(async (values) => {
@@ -383,12 +427,21 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 name="contractTitle"
                                 label="Contract Title"
                                 required
-                                options={CONTRACT_TITLES}
+                                options={contractTitleOptions}
+                                keepOptions
+                                onValueChange={handleContractTitleChange}
+                                hint="Products set to Contract Create = Yes"
                                 placeholder="Select Contract Title"
                             />
                             <RhfSelect<ContractFormData> name="status" label="Status" required options={[...CONTRACT_STATUSES]} placeholder="Select Status" />
                             <RhfAmountField<ContractFormData> name="contractValue" label="Contract Value" hint="Total contract amount (₹)" />
-                            <RhfAssignedUserCard<ContractFormData> name="assignedTo" label="Contract Manager" required roleBadge="" />
+                            <RhfLookup<ContractFormData, 'user'>
+                                name="assignedTo"
+                                label="Contract Manager"
+                                required
+                                lookupType="user"
+                                placeholder="Assign to user..."
+                            />
                             <RhfLookup<ContractFormData, 'organization'>
                                 name="organizationName"
                                 label="Organization Name"
@@ -417,7 +470,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 lookupFilters={opportunityFilters}
                                 onSelectRecord={handleOpportunityPicked}
                                 onClearRecord={() => setValue('opportunityId', '', dirty)}
-                                hint="Fills the organization and contact"
+                                hint="Fills the organization, contact, serial and bill"
                                 placeholder="Search or select opportunity..."
                             />
                             <RhfTextField<ContractFormData>
@@ -482,7 +535,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 maxLength={FIELD_MAX_LENGTH.shortCode}
                                 fieldSize="sm"
                             />
-                            <RhfTextField<ContractFormData> name="billDate" label="Bill Date" type="date" />
+                            <RhfTextField<ContractFormData> name="billDate" label="Bill Date" type="date" hint="The opportunity's Invoice Date" />
                             <RhfAmountField<ContractFormData> name="billAmount" label="Bill Amount" />
                             <FormGridItem span="full">
                                 <RhfTextField<ContractFormData>
