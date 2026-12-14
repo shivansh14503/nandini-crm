@@ -18,8 +18,8 @@ import { compileRulesDoc, defaultRulesDoc, RULES_DOC_VERSION, validateRulesDoc, 
 type Db = TransactionClient | typeof prisma;
 
 const lenientDocSchema = z.object({
-    // 1 is read and upgraded (`upgradeRulesDoc`); a save must send the current version.
-    version: z.union([z.literal(1), z.literal(2)]),
+    // 1 and 2 are read and upgraded (`upgradeRulesDoc`); a save must send the current version.
+    version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
     modules: z.record(z.string(), z.array(z.unknown())),
 }) as unknown as z.ZodType<DuplicateRulesDoc>;
 

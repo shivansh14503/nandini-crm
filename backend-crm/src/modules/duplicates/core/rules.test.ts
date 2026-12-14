@@ -14,6 +14,7 @@ import {
     validateModuleRules,
     validateRulesDoc,
     type DuplicateRule,
+    type DuplicateRulesDoc,
 } from './rules.js';
 
 const adminRule = (over: Partial<DuplicateRule> = {}): DuplicateRule => ({
@@ -55,7 +56,7 @@ describe('default duplicate rules', () => {
             'organizations.email': 'email/warn/whenChanged',
             'referrals.mobile': 'phone/warn/whenChanged',
             'referrals.email': 'email/warn/whenChanged',
-            'products.name': 'exact/block/never',
+            'products.name': 'exact/block/whenChanged',
         });
         // Lead targets are open leads.
         assert.equal(DEFAULT_RULES.contacts[0].targets.find((t) => t.module === 'leads')?.scope, 'open');
@@ -208,7 +209,7 @@ describe('upgradeRulesDoc (CRM-357)', () => {
     it("upgrades a version 1 lead GSTIN rule still on version 1's targets, keeping its name, action and switch", () => {
         const doc = { version: 1 as const, modules: { leads: leadsOf(v1Gstin({ label: 'GST taken', action: 'block', enabled: false })) } };
         const up = upgradeRulesDoc(doc);
-        assert.equal(up.version, 2);
+        assert.equal(up.version, RULES_DOC_VERSION);
         const rule = up.modules.leads!.find((r) => r.id === 'leads.gstin')!;
         assert.deepEqual(rule.targets.map((t) => t.module), ['leads', 'organizations']);
         assert.equal(rule.label, 'GST taken');
@@ -218,11 +219,42 @@ describe('upgradeRulesDoc (CRM-357)', () => {
         assert.deepEqual(compileRulesDoc(doc).modules.leads.find((r) => r.id === 'leads.gstin')!.targets.map((t) => t.module), ['leads', 'organizations']);
     });
 
-    it('keeps targets an admin changed, and leaves version 2 alone', () => {
+    it('keeps targets an admin changed, and leaves version 2 lead rules and the current version alone', () => {
         const live = v1Gstin({ targets: [{ module: 'leads', fields: ['gstNumber'], scope: 'live' }] });
         assert.deepEqual(upgradeRulesDoc({ version: 1 as const, modules: { leads: leadsOf(live) } }).modules.leads!.find((r) => r.id === 'leads.gstin')!.targets, live.targets);
         const v2 = { version: 2 as const, modules: { leads: leadsOf(v1Gstin()) } };
-        assert.equal(upgradeRulesDoc(v2), v2);
+        assert.deepEqual(upgradeRulesDoc(v2).modules.leads, v2.modules.leads);
+        const current: DuplicateRulesDoc = { version: RULES_DOC_VERSION, modules: { leads: leadsOf(v1Gstin()) } };
+        assert.equal(upgradeRulesDoc(current), current);
+    });
+});
+
+describe('upgradeRulesDoc (CRM-453)', () => {
+    const productsWith = (over: Partial<DuplicateRule>) => defaultRulesFor('products').map((r) => (r.id === 'products.name' ? { ...r, ...over } : r));
+    const nameRule = (doc: Partial<DuplicateRulesDoc>) => doc.modules!.products!.find((r) => r.id === 'products.name')!;
+
+    it('checks a product name on a rename by default', () => {
+        assert.equal(DEFAULT_RULES.products.find((r) => r.id === 'products.name')?.onUpdate, 'whenChanged');
+    });
+
+    it("upgrades version 1 and 2 'Same product name' rules still set to never run on an edit, keeping name, action and switch", () => {
+        for (const version of [1, 2] as const) {
+            const doc = { version, modules: { products: productsWith({ onUpdate: 'never', label: 'Name taken', action: 'warn', enabled: false }) } };
+            const rule = nameRule(upgradeRulesDoc(doc));
+            assert.equal(upgradeRulesDoc(doc).version, RULES_DOC_VERSION);
+            assert.equal(rule.onUpdate, 'whenChanged');
+            assert.equal(rule.label, 'Name taken');
+            assert.equal(rule.action, 'warn');
+            assert.equal(rule.enabled, false);
+        }
+        const compiled = compileRulesDoc({ version: 2, modules: { products: productsWith({ onUpdate: 'never' }) } });
+        assert.equal(compiled.modules.products.find((r) => r.id === 'products.name')!.onUpdate, 'whenChanged');
+    });
+
+    it("keeps an 'always' choice, and a 'never' saved on the current version", () => {
+        assert.equal(nameRule(upgradeRulesDoc({ version: 2 as const, modules: { products: productsWith({ onUpdate: 'always' }) } })).onUpdate, 'always');
+        const current: DuplicateRulesDoc = { version: RULES_DOC_VERSION, modules: { products: productsWith({ onUpdate: 'never' }) } };
+        assert.equal(nameRule(upgradeRulesDoc(current)).onUpdate, 'never');
     });
 });
 
