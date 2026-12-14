@@ -174,7 +174,8 @@ describe('billedLineIssues (the parent\'s save)', () => {
     const sent = (over: Partial<ParentLine>) => [{ ...saved[0], ...over }, saved[1]];
 
     it('lets unbilled lines and harmless changes through', () => {
-        assert.deepEqual(billedLineIssues(saved, billing, siblings, [{ ...saved[0], quantity: 2, description: 'new' }]), []);
+        const edited = { ...saved[0], quantity: 2, description: 'new' };
+        assert.deepEqual(billedLineIssues(saved, billing, siblings, [edited]), []);
     });
 
     it('refuses dropping a billed line, going below the billed quantity, changing its price or dropping a billed serial', () => {

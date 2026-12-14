@@ -37,7 +37,13 @@ export const queryKeys = {
         ...createEntityKeys('opportunities'),
         /** Create Quote prerequisites (GET /api/opportunities/:id/quote-readiness): refreshed by every CRM write. */
         quoteReadiness: (id: string) => ['opportunities', 'quote-readiness', id] as const,
+        /** Billing summary and sub-opportunities (GET /api/opportunities/:id/billing): every opportunity write refreshes it. */
+        billing: (id: string) => ['opportunities', 'billing', id] as const,
+        /** The sub-opportunity editor's live totals (POST /api/opportunities/:id/sub-opportunities/preview). */
+        subOpportunityPreview: (id: string, body: object) => ['opportunities', 'sub-opportunity-preview', id, body] as const,
     },
+    /** Sub-opportunities (CRM-473): their list, records and the parents' billing. */
+    subOpportunities: createEntityKeys('sub-opportunities'),
     quotations: createEntityKeys('quotations'),
     products: createEntityKeys('products'),
     referrals: createEntityKeys('referrals'),

@@ -49,7 +49,13 @@ export const NAV_ITEMS: readonly NavGroup[] = [
         label: 'Sales',
         items: [
             { label: 'Leads', href: '/leads', module: 'leads' },
-            { label: 'Opportunities', href: '/opportunities', module: 'opportunities' },
+            {
+                label: 'Opportunities',
+                href: '/opportunities',
+                module: 'opportunities',
+                // Invoices raised against part of an opportunity (CRM-473); not in the Opportunities list itself.
+                children: [{ label: 'Sub-opportunities', href: ROUTES.SUB_OPPORTUNITIES }],
+            },
             { label: 'Quotations', href: '/quotations', module: 'quotations' },
             { label: 'Organizations', href: '/organizations', module: 'organizations' },
             { label: 'Contacts', href: '/contacts', module: 'contacts' },

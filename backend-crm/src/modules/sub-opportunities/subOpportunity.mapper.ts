@@ -247,3 +247,32 @@ export interface OpportunityBillingDto extends BillingSummary {
     /** The parent's sub-opportunities (any status), newest first. */
     subOpportunities: SubOpportunityListDto[];
 }
+
+/** A parent line as the sub-opportunity editor offers it: its terms and what is left of it to bill. */
+export interface BillableParentLineDto extends ParentLine {
+    ordered: number;
+    billed: number;
+    left: number;
+    /** A line with several Tally serials: the ones no other live sub-opportunity carries. */
+    serialsLeft: string[];
+}
+
+/** POST /opportunities/:id/sub-opportunities/preview (the editor's live totals; nothing is saved). */
+export interface SubOpportunityPreviewDto {
+    /** Every line of the parent, with what is left (this Draft's own lines not counted). */
+    parentLines: BillableParentLineDto[];
+    /** The lines as they would be saved (amounts worked out). */
+    lineItems: Omit<SubOpportunityLineDto, 'id'>[];
+    lumpSumDiscount: number;
+    totalAmount: number;
+    totalDiscount: number;
+    subtotal: number;
+    actualBeforeTax: number;
+    gstType: GstType | null;
+    totalTax: number;
+    roundOff: boolean;
+    roundOffAmount: number;
+    grandTotal: number;
+    /** What the save would refuse (line problems, going over the parent); empty when it can be saved. */
+    issues: { path: string[]; message: string }[];
+}

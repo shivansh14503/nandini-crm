@@ -12,6 +12,7 @@ export * from './useDocuments';
 export * from './useReferrals';
 export * from './useLeads';
 export * from './useOpportunities';
+export * from './useSubOpportunities';
 export * from './useQuotations';
 export * from './useProducts';
 export * from './useMasterData';

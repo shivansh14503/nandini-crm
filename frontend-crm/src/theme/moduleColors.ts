@@ -87,6 +87,8 @@ export const moduleTableTintVars = (key: ModuleKey) => {
 const ROUTE_PREFIX: [string, ModuleKey][] = [
     ['/leads', 'leads'],
     ['/opportunities', 'opportunities'],
+    // Sub-opportunities bill part of an opportunity (CRM-473): the opportunity's hue.
+    ['/sub-opportunities', 'opportunities'],
     ['/quotations', 'quotations'],
     ['/organizations', 'organizations'],
     ['/contacts', 'contacts'],
