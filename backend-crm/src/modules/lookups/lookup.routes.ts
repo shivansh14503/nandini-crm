@@ -23,7 +23,7 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
  *   GET /contacts            ?search&limit&organizationId&organizationName&pickable&match → compact contacts the
  *                             caller may view (Contacts › View scope), with leftJob; id + name together also match
  *                             contacts tied to that organization by name only
- *   GET /opportunities       ?search&limit&organizationId&organizationName&match → compact opportunities the caller
+ *   GET /opportunities       ?search&limit&organizationId&organizationName&salesStage&match → compact opportunities the caller
  *                             may view (Opportunities › View scope), with their picker label (CRM-153)
  *   GET /products            ?search&limit&productCategory&productCategories (csv)&match (active products) | &ids (csv ≤ 100) | &name (exact)
  *                             | &anyStatus=true: any status | &contractCreate=true: Contract Create = Yes only (CRM-458)

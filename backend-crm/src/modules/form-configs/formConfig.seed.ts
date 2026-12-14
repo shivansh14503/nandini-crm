@@ -182,6 +182,7 @@ export async function ensureFormConfigsSeeded(): Promise<void> {
     }
 
     changed += await removeRetiredFields();
+    changed += await retireContractTitleDropdown();
 
     // Always: a migration run before this start-up may have changed the configuration behind the cache's back.
     await cacheService.invalidatePattern(`${CACHE_KEYS.lookups('form-configs')}*`);
@@ -216,6 +217,30 @@ async function removeRetiredFields(): Promise<number> {
         changed++;
     }
     if (changed > 0) logger.info({ changed, fields: hits.map((h) => `${h.module}:${h.fieldKey}`) }, 'Retired form fields removed');
+    return changed;
+}
+
+/** The Contract Title dropdown that the Product Catalog replaced (CRM-458). */
+const RETIRED_CONTRACT_TITLE_DROPDOWN = 'contract_title';
+
+/**
+ * Contract Title now lists the Product Catalog's products set to Contract Create = Yes (CRM-458), so its old dropdown
+ * goes: the field is unlinked and the dropdown tombstoned, keeping its options so nothing is lost. Contracts keep the
+ * title they were saved with. Runs on every start-up and changes nothing once done. Returns how many rows changed.
+ */
+async function retireContractTitleDropdown(): Promise<number> {
+    const category = await prisma.dropdownCategory.findFirst({ where: { key: RETIRED_CONTRACT_TITLE_DROPDOWN, module: 'contracts' } });
+    if (!category) return 0;
+    const unlinked = await prisma.formFieldDefinition.updateMany({
+        where: { module: 'contracts', fieldKey: 'contractTitle', isSystem: true, dropdownCategoryId: category.id },
+        data: { dropdownCategoryId: null },
+    });
+    let changed = unlinked.count;
+    if (!category.deletedAt) {
+        await prisma.dropdownCategory.update({ where: { id: category.id }, data: { deletedAt: new Date() } });
+        changed++;
+    }
+    if (changed > 0) logger.info({ changed }, 'Old Contract Title dropdown retired (Product Catalog now lists the titles)');
     return changed;
 }
 

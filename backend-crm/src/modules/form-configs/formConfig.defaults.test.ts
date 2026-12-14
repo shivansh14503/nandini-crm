@@ -109,10 +109,12 @@ describe('contracts defaults', () => {
 
     it("links each dropdown to a contracts category and starts Status on 'Not Started'", () => {
         const categories = new Map(DEFAULT_CATEGORIES.filter((c) => c.module === 'contracts').map((c) => [c.key, c]));
-        assert.deepEqual([...categories.keys()], ['contract_title', 'contract_status', 'contract_period', 'contract_type']);
+        assert.deepEqual([...categories.keys()], ['contract_status', 'contract_period', 'contract_type']);
         for (const f of DEFAULT_FIELDS.filter((field) => field.module === 'contracts' && field.dropdownCategoryKey)) {
             assert.ok(categories.has(f.dropdownCategoryKey!), `contracts:${f.fieldKey} uses a contracts dropdown`);
         }
+        // Contract Title lists the Product Catalog's Contract Create products instead (CRM-458).
+        assert.equal(byKey('contracts', 'contractTitle').dropdownCategoryKey, undefined);
         const system = categories.get('contract_status')!.options.filter((o) => typeof o !== 'string' && o.isSystem);
         assert.deepEqual(system.map((o) => (typeof o === 'string' ? o : o.value)), ['Not Started', 'Expired']);
         assert.deepEqual(DEFAULT_SELECTED_OPTIONS.contract_status, ['Not Started']);

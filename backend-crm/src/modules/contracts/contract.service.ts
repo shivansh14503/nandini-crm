@@ -7,6 +7,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
+import { isClosedWon } from '../opportunities/opportunity.tallySerials.js';
 import { daysAgo } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
@@ -32,14 +33,15 @@ const notFound = () => HttpError.notFound('Contract not found');
  */
 export interface VerifiedContractLinks {
     contact?: { id: string; name: string };
-    opportunity?: { id: string; opportunityName: string | null; productCategoryJson: string | null; organizationName: string };
+    opportunity?: { id: string; opportunityName: string | null; productCategoryJson: string | null; organizationName: string; salesStage: string };
 }
 
 /**
  * Resolves the organization, contact and opportunity links. An explicit organization / contact id must reference an
  * existing record (whose name then wins); otherwise the typed organization name links to the live organization with
  * that name, and the contact name to a live contact of that organization. An opportunity is linked only by id
- * (opportunities have no unique name): without one, the typed label is kept as plain text.
+ * (opportunities have no unique name), and a newly linked one must be Closed Won (CRM-461): without an id, the typed
+ * label is kept as plain text.
  */
 async function resolveLinks(
     tx: TransactionClient,
@@ -86,9 +88,15 @@ async function resolveLinks(
                 ? { ...verified.opportunity, isDeleted: false }
                 : await tx.opportunity.findUnique({
                       where: { id: input.opportunityId },
-                      select: { id: true, isDeleted: true, opportunityName: true, productCategoryJson: true, organizationName: true },
+                      select: { id: true, isDeleted: true, opportunityName: true, productCategoryJson: true, organizationName: true, salesStage: true },
                   });
         assertReference(found, input.opportunityId, previous?.opportunityId, 'opportunity', 'opportunity');
+        // Only a Closed Won opportunity becomes a contract (CRM-461); a link saved before stays as it is.
+        if (input.opportunityId !== previous?.opportunityId && !isClosedWon(found.salesStage)) {
+            throw HttpError.badRequest('Only a Closed Won opportunity can be linked to a contract.', [
+                { message: 'Pick a Closed Won opportunity.', path: ['opportunity'] },
+            ]);
+        }
         opportunity = { id: found.id, name: input.opportunity ?? opportunityLabel(found) };
     }
 

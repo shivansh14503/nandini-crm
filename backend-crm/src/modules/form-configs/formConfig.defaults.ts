@@ -773,7 +773,6 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
     },
 
     // ── Contracts ──
-    { key: 'contract_title', label: 'Contract Title', module: 'contracts', options: ['Tally TSS', 'Tally On Cloud', 'Tally On AWS', 'Other'] },
     {
         key: 'contract_status',
         label: 'Contract Status',
@@ -1218,7 +1217,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
 
     // ── Contracts ──
     ...section('contracts', 'overview', 'Contract Details', [
-        sel('contractTitle', 'Contract Title', 'contract_title', { req: true }),
+        // No dropdown: the titles are the Product Catalog's products set to Contract Create = Yes (CRM-458).
+        sel('contractTitle', 'Contract Title', undefined, { req: true }),
         sel('status', 'Status', 'contract_status', { req: true }),
         t('contractValue', 'Contract Value', { type: 'amount', soft: true }),
         t('assignedTo', 'Contract Manager', { type: 'lookup', req: true }),

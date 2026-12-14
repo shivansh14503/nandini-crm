@@ -89,6 +89,9 @@ export const DEFAULT_CONTRACT_FORM: ContractFormData = {
     description: '',
 };
 
+/** A contract is made from a Closed Won opportunity only (CRM-461): its picker and suggestions offer no other. */
+const CONTRACT_OPPORTUNITY_FILTERS = { salesStage: 'Closed Won' };
+
 /** The record id each lookup's name is linked to. */
 const LINKED_ID_FIELDS: Readonly<Record<string, 'organizationId' | 'contactId' | 'opportunityId'>> = {
     organizationName: 'organizationId',
@@ -468,9 +471,10 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 label="Opportunity"
                                 lookupType="opportunity"
                                 lookupFilters={opportunityFilters}
+                                lockedLookupFilters={CONTRACT_OPPORTUNITY_FILTERS}
                                 onSelectRecord={handleOpportunityPicked}
                                 onClearRecord={() => setValue('opportunityId', '', dirty)}
-                                hint="Fills the organization, contact, serial and bill"
+                                hint="Closed Won only. Fills the organization, contact, serial and bill"
                                 placeholder="Search or select opportunity..."
                             />
                             <RhfTextField<ContractFormData>

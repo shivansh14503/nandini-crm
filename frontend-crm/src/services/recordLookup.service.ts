@@ -113,6 +113,8 @@ export interface OpportunityLookupParams {
     organizationId?: string;
     /** Organization name contains (case-insensitive), as the opportunity picker's organization filter. */
     organizationName?: string;
+    /** Only these Sales Stages, comma separated (the contract form's Closed Won, CRM-461). */
+    salesStage?: string;
     match?: LookupMatch;
 }
 
