@@ -306,12 +306,17 @@ export function ModuleTargetsPicker({
     targets,
     onChange,
     linkedModules,
+    linkedReason = 'This form already has a field using this dropdown',
+    linkedBadge = 'Linked',
 }: {
     configs: FormConfigsPayload;
     targets: PlacementTargets;
     onChange: (next: PlacementTargets) => void;
-    /** Modules that already have a field using the dropdown. */
+    /** Modules that already have a field using the dropdown (or the shared field): they can't be picked. */
     linkedModules?: Set<string>;
+    /** Tooltip and badge of such a module. */
+    linkedReason?: string;
+    linkedBadge?: string;
 }) {
     const toggle = (module: CrmModuleKey, checked: boolean) => {
         const next = { ...targets };
@@ -329,7 +334,7 @@ export function ModuleTargetsPicker({
                     <Box sx={{ px: 1.5, py: 0.75, backgroundColor: placement ? 'var(--mui-palette-background-subtle)' : 'var(--mui-palette-background-paper)' }}>
                         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '190px minmax(0, 1fr)' }, alignItems: 'center', gap: 1 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                <Tooltip title={linked ? 'This form already has a field using this dropdown' : ''} arrow>
+                                <Tooltip title={linked ? linkedReason : ''} arrow>
                                     <span>
                                         <FormControlLabel
                                             sx={{ m: 0 }}
@@ -338,7 +343,7 @@ export function ModuleTargetsPicker({
                                         />
                                     </span>
                                 </Tooltip>
-                                {linked && <Badge tone="active">Linked</Badge>}
+                                {linked && <Badge tone="active">{linkedBadge}</Badge>}
                             </Box>
                             {placement && (
                                 <PlacementFields compact configs={configs} module={module} value={placement} onChange={(p) => onChange({ ...targets, [module]: p })} />

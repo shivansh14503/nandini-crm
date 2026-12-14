@@ -268,6 +268,24 @@ export interface FormFieldDefinitionDto {
     validationRules: Record<string, unknown> | null;
     /** A built-in field an admin deleted (kept as an inactive, hidden tombstone). */
     isDeleted?: boolean;
+    /**
+     * This form's copy of a shared field (Form Builder › Shared Fields, CRM-471): its label, key, type, dropdown, texts,
+     * default and checks are the shared field's, on every form; placement, width, Required and visibility are this form's.
+     */
+    sharedFieldId?: string | null;
+}
+
+/** A field defined once and placed on several forms (CRM-471). The forms it is on: the fields with its id. */
+export interface SharedFieldDto {
+    id: string;
+    fieldKey: string;
+    label: string;
+    fieldType: FieldType;
+    placeholder: string | null;
+    hint: string | null;
+    defaultValue: string | null;
+    dropdownCategoryKey: string | null;
+    validationRules: Record<string, unknown> | null;
 }
 
 export interface ModuleTabDefinition {
@@ -283,6 +301,8 @@ export interface FormConfigsPayload {
     moduleTabs: Record<CrmModuleKey, ModuleTabDefinition[]>;
     /** Module settings by module, then key (e.g. `leads.ratingNewLead`); missing = default. */
     moduleSettings?: Partial<Record<CrmModuleKey, Record<string, unknown>>>;
+    /** Shared fields (CRM-471), by label. */
+    sharedFields?: SharedFieldDto[];
 }
 
 /** A section of a module form, as configured. */
@@ -344,6 +364,21 @@ export interface CreateFieldPayload {
     dropdownCategoryKey?: string;
     newOptions?: string[];
     /** "Record link" fields: `{ linkModule }`, the module whose records the field holds (CRM-395). */
+    validationRules?: Record<string, unknown>;
+    /** Places this shared field on the form (CRM-471): the API takes its label, type, options, texts and checks from it. */
+    sharedFieldId?: string;
+}
+
+/** A new shared field (CRM-471), placed on forms afterwards with CreateFieldPayload.sharedFieldId. */
+export interface CreateSharedFieldPayload {
+    /** The API derives its key from it, the same on every form. */
+    label: string;
+    fieldType: CustomFieldType;
+    placeholder?: string;
+    hint?: string;
+    defaultValue?: string;
+    dropdownCategoryKey?: string;
+    newOptions?: string[];
     validationRules?: Record<string, unknown>;
 }
 

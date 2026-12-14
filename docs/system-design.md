@@ -6044,3 +6044,31 @@ Builder / record links CRM-474.
 - **Access** follows the parent: Opportunities permissions (no Roles row of its own), the parent's row-level access,
   the parent's owner. Audit entity `SubOpportunity` (module `opportunities`), its trail readable by those who can see
   the parent.
+
+### 8.52 Shared fields (Form Builder › Shared Fields, CRM-471)
+
+A **shared field** is defined once and placed on any number of forms, like a shared dropdown. Admins create one with
+the field editor's **Shared field** switch (Form Builder › Shared Fields › New, or Add Field on any form), pick the
+other forms it goes on, place an existing one with **Add Shared Field** on a form's Form Fields tab, or turn same-key
+fields into one with **Make Shared** (field editor, and the tab's "Same field on several forms" list).
+
+- **Storage**: `SharedField` (label, key, type, placeholder, hint, default, dropdown, checks) plus one
+  `FormFieldDefinition` row per form with `sharedFieldId`. The API copies the shared settings into every row on each
+  save (`syncSharedField` in `formConfig.service.ts`), so forms, drawers, lists, import / export, PDF merge fields,
+  reports, Field Rules and Bulk update read ordinary field rows and need no change. Values live under the same key in
+  each record's custom data.
+- **What is shared / per form**: label, key, type, options, placeholder, hint, default value and validations are the
+  shared field's (one field, one name and key everywhere). Tab, section, order (drag and drop), width, Required,
+  form / drawer visibility, Convert Lead settings and Field Rules are each form's own.
+- **Editing** a copy's shared settings on any form changes them on every form (the field editor says so; its
+  "apply to other forms" switch is hidden). A rename moves stored values on every form it is on.
+- **Keys**: a shared field's key may not be any other custom field's on any form, and a new or renamed field of one
+  form can't take a shared field's key (it is placed with Add Shared Field instead). Built-in fields are not shared.
+- **Removing / deleting**: removing a copy takes it off that form only; the shared field stays (also with no form).
+  Deleting the shared field (Shared Fields tab, with the list of its forms) deletes every copy; records keep their
+  values. Its dropdown stays while the shared field exists and can't be deleted on its own.
+- **Make Shared**: the admin picks whose settings win; the rows join, dropdowns they no longer use are released as
+  for a deleted field, and same-key fields of another kind of input stay separate (listed in the dialog).
+- **Draft**: `createSharedField`, `makeShared` and `deleteSharedField` ops, and `createField` with `sharedFieldId`, are
+  staged with the rest of the Form Builder and saved with Save Changes (`configDraft.ts`).
+

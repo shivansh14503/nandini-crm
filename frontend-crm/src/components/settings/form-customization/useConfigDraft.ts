@@ -8,6 +8,7 @@ import {
     type CreateCategoryPayload,
     type CreateFieldPayload,
     type CreateOptionPayload,
+    type CreateSharedFieldPayload,
     tabKeyFromLabel,
     type CrmModuleKey,
     type DropdownCategoryDto,
@@ -27,11 +28,14 @@ import {
     findCategoryByKey,
     findFieldById,
     findOptionById,
+    findSharedField,
     isTempId,
+    makeSharedGroup,
     newTempId,
     opRefersTo,
     renameDefaultValue,
     replayOps,
+    sharedFieldPlacements,
     tabLabelOf,
     uniqueKey,
     withoutDraftOption,
@@ -75,6 +79,12 @@ export interface ConfigDraftActions {
     deleteTab(module: CrmModuleKey, tabKey: string): number;
     /** A module setting (e.g. the new-lead Rating limits); repeated edits of one setting stay one change. */
     setModuleSetting(module: CrmModuleKey, key: string, value: unknown, summary: string): void;
+    /** A new shared field (CRM-471), on no form yet: place it with createField({ sharedFieldId }). */
+    createSharedField(payload: CreateSharedFieldPayload): { id: string; label: string };
+    /** Makes a saved custom field, with every same-key custom field of other forms, one shared field with its settings. */
+    makeShared(fieldId: string): { id: string };
+    /** Deletes a shared field and takes it off every form (records keep their values). */
+    deleteSharedField(sharedFieldId: string): void;
 }
 
 export interface ConfigDraft {
@@ -106,6 +116,25 @@ function fieldKeyFor(s: FormConfigsPayload, module: CrmModuleKey, label: string,
     const key = customFieldKeyFor(label);
     const other = (s.fieldsByModule[module] ?? []).find((f) => f.id !== selfId && f.fieldKey.toLowerCase() === key);
     if (other) clash(label, `${other.isSystem ? 'the built-in field' : 'the field'} "${other.label}" on ${moduleLabel(module)}`);
+    return key;
+}
+
+/** Refuses a name whose key is a shared field's (CRM-471): that field is added to the form instead. */
+function assertNotSharedKey(s: FormConfigsPayload, label: string, key: string, selfSharedId?: string | null): void {
+    const shared = s.sharedFields?.find((f) => f.id !== selfSharedId && f.fieldKey.toLowerCase() === key);
+    if (shared) fail(`"${label}" is the shared field "${shared.label}". Add it to the form with Add shared field, or choose a different name.`);
+}
+
+/**
+ * The key of a shared field named `label` (CRM-471): refused when another shared field has it, or a field of one form
+ * does (that field is made shared instead). `selfId`: the shared field being renamed.
+ */
+function sharedFieldKeyFor(s: FormConfigsPayload, label: string, selfId?: string): string {
+    const key = customFieldKeyFor(label);
+    assertNotSharedKey(s, label, key, selfId);
+    const plain = allFields(s).find((f) => !f.isSystem && !f.isDeleted && f.sharedFieldId !== selfId && f.fieldKey.toLowerCase() === key);
+    if (plain) fail(`"${label}" clashes with the field "${plain.label}" on ${moduleLabel(plain.module)}. Open that field and use Make shared, or choose a different name.`);
+    if (selfId) for (const f of sharedFieldPlacements(s, selfId)) fieldKeyFor(s, f.module, label, f.id);
     return key;
 }
 
@@ -321,6 +350,14 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
         const leftover: UpdateFieldPayload = {};
         for (const key of PLACEMENT_KEYS) if (payload[key] !== undefined) leftover[key] = payload[key];
         if (payload.dropdownCategoryKey !== undefined && created.categoryKey) leftover.dropdownCategoryKey = payload.dropdownCategoryKey;
+        // A shared field's own settings (CRM-471) aren't taken on create (the API copies the shared field's): they
+        // follow it as an edit, which every form's copy then takes.
+        if (created.payload.sharedFieldId) {
+            for (const key of ['label', 'fieldType', 'placeholder', 'hint', 'defaultValue', 'dropdownCategoryKey', 'validationRules'] as const) {
+                if (payload[key] !== undefined) Object.assign(leftover, { [key]: payload[key] });
+            }
+            payload = Object.fromEntries(Object.entries(payload).filter(([key]) => !(key in leftover))) as UpdateFieldPayload;
+        }
         // Convert Lead's own settings aren't taken on create: they follow it as an edit.
         if (payload.convertIsRequired !== undefined) leftover.convertIsRequired = payload.convertIsRequired;
         if (payload.convertFieldSize !== undefined) leftover.convertFieldSize = payload.convertFieldSize;
@@ -416,10 +453,20 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
                 commit([...rest, { kind: 'reorderOptions', categoryKey, optionIds, summary: `${category.label}: reordered options` }]);
             },
 
-            createField(payload) {
+            createField(input) {
                 const s = current();
+                // A shared field placed on the form (CRM-471) brings its own name, type and options.
+                const shared = input.sharedFieldId ? (findSharedField(s, input.sharedFieldId) ?? fail('Shared field not found.')) : undefined;
+                if (shared && sharedFieldPlacements(s, shared.id).some((f) => f.module === input.module)) {
+                    fail(`The shared field "${shared.label}" is already on the ${moduleLabel(input.module)} form.`);
+                }
+                const payload: CreateFieldPayload = shared
+                    ? { ...input, label: shared.label, fieldType: shared.fieldType as CreateFieldPayload['fieldType'], dropdownCategoryKey: shared.dropdownCategoryKey ?? undefined, newOptions: undefined }
+                    : input;
                 // The key the API derives from the label (the draft refers to the field by it until saved).
-                const fieldKey = fieldKeyFor(s, payload.module, payload.label);
+                const fieldKey = shared ? shared.fieldKey : fieldKeyFor(s, payload.module, payload.label);
+                if (shared) fieldKeyFor(s, payload.module, shared.label);
+                else assertNotSharedKey(s, payload.label, fieldKey);
                 const newOptions = payload.dropdownCategoryKey ? [] : [...new Set(payload.newOptions ?? [])];
                 // A dropdown created with the field takes the field's name.
                 const categoryKey = newOptions.length ? dropdownKeyFor(s, payload.label) : undefined;
@@ -433,7 +480,7 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
                     categoryKey,
                     optionIds: categoryKey ? newOptions.map(() => newTempId('opt')) : undefined,
                     payload: { ...payload, ...(tabLabel ? { tabLabel } : {}), newOptions: newOptions.length ? newOptions : undefined },
-                    summary: `${moduleLabel(payload.module)}: new field '${payload.label}'`,
+                    summary: `${moduleLabel(payload.module)}: ${shared ? 'added shared field' : 'new field'} '${payload.label}'`,
                 });
                 return { id, label: payload.label };
             },
@@ -451,6 +498,9 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
                 // A renamed builder-added field takes a key from its new label: refused when another field has it.
                 if (!field.isSystem && payload.label !== undefined && payload.label !== field.label) {
                     fieldKeyFor(s, field.module, payload.label, field.id);
+                    // A shared field's key is its own on every form it is on (CRM-471).
+                    if (field.sharedFieldId) sharedFieldKeyFor(s, payload.label, field.sharedFieldId);
+                    else assertNotSharedKey(s, payload.label, customFieldKeyFor(payload.label));
                 }
                 if (payload.fieldType !== undefined && payload.fieldType !== field.fieldType) {
                     if (field.isSystem) fail(`${field.label} is a built-in field; its type can't be changed.`);
@@ -607,6 +657,57 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
                 }
                 commit([...others, { kind: 'setModuleSetting', module, key, value, summary: `${moduleLabel(module)}: ${summary}` }]);
             },
+
+            createSharedField(payload) {
+                const s = current();
+                sharedFieldKeyFor(s, payload.label);
+                const newOptions = payload.dropdownCategoryKey ? [] : [...new Set(payload.newOptions ?? [])];
+                // A dropdown created with the shared field takes its name.
+                const categoryKey = newOptions.length ? dropdownKeyFor(s, payload.label) : undefined;
+                const id = newTempId('shared');
+                push({
+                    kind: 'createSharedField',
+                    id,
+                    categoryKey,
+                    optionIds: categoryKey ? newOptions.map(() => newTempId('opt')) : undefined,
+                    payload: { ...payload, newOptions: newOptions.length ? newOptions : undefined },
+                    summary: `New shared field '${payload.label}'`,
+                });
+                return { id, label: payload.label };
+            },
+
+            makeShared(fieldId) {
+                const s = current();
+                const field = findFieldById(s, fieldId) ?? fail('Field not found.');
+                if (isTempId(fieldId)) fail(`Save the new field '${field.label}' first, then make it shared.`);
+                if (field.isSystem) fail(`${field.label} is a built-in field; only fields added in the Form Builder can be shared.`);
+                if (field.sharedFieldId) fail(`${field.label} is already a shared field.`);
+                assertNotSharedKey(s, field.label, field.fieldKey.toLowerCase());
+                const id = newTempId('shared');
+                const forms = makeSharedGroup(s, field).group.length;
+                push({ kind: 'makeShared', id, fieldId, summary: `Made '${field.label}' a shared field (${forms} form${forms === 1 ? '' : 's'})` });
+                return { id };
+            },
+
+            deleteSharedField(sharedFieldId) {
+                const s = current();
+                const shared = findSharedField(s, sharedFieldId) ?? fail('Shared field not found.');
+                const rowIds = sharedFieldPlacements(s, sharedFieldId).map((f) => f.id);
+                const created = opsRef.current.find((op) => op.kind === 'createSharedField' && op.id === sharedFieldId);
+                const madeShared = opsRef.current.some((op) => op.kind === 'makeShared' && op.id === sharedFieldId);
+                if (madeShared) {
+                    // Not saved yet: its fields simply stay fields of their own forms.
+                    prune((op) => opRefersTo(op, sharedFieldId) && op.kind !== 'updateField', []);
+                    return;
+                }
+                // Its forms' copies go with it: edits staged on them are moot, new copies are never created.
+                prune((op) => opRefersTo(op, sharedFieldId) || rowIds.some((id) => opRefersTo(op, id)), rowIds);
+                if (created?.kind === 'createSharedField') {
+                    if (created.categoryKey) pruneCategoryOps(created.categoryKey, []);
+                    return;
+                }
+                push({ kind: 'deleteSharedField', sharedFieldId, summary: `Deleted shared field '${shared.label}'` });
+            },
         }),
         // eslint-disable-next-line react-hooks/exhaustive-deps -- the actions read the latest state through refs
         [],
@@ -680,6 +781,10 @@ export function changedIds(ops: DraftOp[]): Set<string> {
         if (op.kind === 'updateOption') set.add(op.optionId);
         if (op.kind === 'updateField') set.add(op.fieldId);
         if (op.kind === 'createCategory') op.optionIds.forEach((id) => set.add(id));
+        // Shared fields (CRM-471): a new one, one made from a field, and the shared field a form's copy belongs to.
+        if (op.kind === 'createSharedField' || op.kind === 'makeShared') set.add(op.id);
+        if (op.kind === 'makeShared') set.add(op.fieldId);
+        if (op.kind === 'createField' && op.payload.sharedFieldId) set.add(op.payload.sharedFieldId);
     }
     return set;
 }

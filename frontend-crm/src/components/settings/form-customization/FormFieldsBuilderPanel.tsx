@@ -54,6 +54,7 @@ import {
     surfaceSx,
 } from './builderUi';
 import { FieldEditorModal } from './FieldEditorModal';
+import { AddSharedFieldDialog } from './SharedFieldDialogs';
 import { useDragReorder, type GroupDragProps, type RowDragProps } from './useDragReorder';
 import { categoryAfterFieldRemoval, isTempId } from './configDraft';
 import { convertFieldUnavailableReason, hasOwnConvertSettings, isLockedOnConvert } from '@/utils/convertLeadFields';
@@ -156,6 +157,7 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
     // Falls back to the first tab when the module changes.
     const tabKey = tabs.some((t) => t.key === selectedTab) ? selectedTab : (tabs[0]?.key ?? 'overview');
     const [editor, setEditor] = useState<{ open: boolean; field?: FormFieldDefinitionDto; sectionKey?: string }>({ open: false });
+    const [addSharedOpen, setAddSharedOpen] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<FormFieldDefinitionDto | null>(null);
     const [newTabOpen, setNewTabOpen] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -293,6 +295,9 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                     {canEdit && (
                         <>
+                            <Button variant="outlined" size="small" startIcon={<ShareOutlinedIcon />} onClick={() => setAddSharedOpen(true)} sx={secondaryButtonSx}>
+                                Add Shared Field
+                            </Button>
                             <Button variant="contained" size="small" startIcon={<AddRoundedIcon />} onClick={() => setEditor({ open: true })} sx={primaryButtonSx}>
                                 Add Field
                             </Button>
@@ -406,6 +411,8 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                 />
             )}
 
+            {addSharedOpen && <AddSharedFieldDialog module={module} configs={configs} tabKey={tabKey} onClose={() => setAddSharedOpen(false)} notify={notify} />}
+
             {editor.open && (
             <FieldEditorModal
                 key={editor.field?.id ?? `new:${editor.sectionKey ?? ''}`}
@@ -423,8 +430,8 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
 
             <ConfirmDeleteDialog
                 open={Boolean(deleteTarget)}
-                title={`Delete '${deleteTarget?.label ?? ''}' permanently?`}
-                confirmLabel="Delete Field"
+                title={deleteTarget?.sharedFieldId ? `Remove '${deleteTarget.label}' from this form?` : `Delete '${deleteTarget?.label ?? ''}' permanently?`}
+                confirmLabel={deleteTarget?.sharedFieldId ? 'Remove from Form' : 'Delete Field'}
                 onClose={() => setDeleteTarget(null)}
                 onConfirm={() => {
                     const target = deleteTarget;
@@ -432,11 +439,18 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                     if (target) void run(() => draft.deleteField(target.id));
                 }}
             >
-                <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
-                    The field is removed from the {CRM_MODULE_LABELS[module]} form and drawer for good. Values already stored on records are no
-                    longer shown. To keep it but take it off the form, turn off its form visibility instead.
-                </Typography>
-                {deleteTarget?.dropdownCategoryKey && (
+                {deleteTarget?.sharedFieldId ? (
+                    <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
+                        The shared field is taken off the {CRM_MODULE_LABELS[module]} form and drawer. It stays on its other forms and under Shared
+                        Fields, so it can be added back later. Values already stored on records stay as they are.
+                    </Typography>
+                ) : (
+                    <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
+                        The field is removed from the {CRM_MODULE_LABELS[module]} form and drawer for good. Values already stored on records are no
+                        longer shown. To keep it but take it off the form, turn off its form visibility instead.
+                    </Typography>
+                )}
+                {deleteTarget?.dropdownCategoryKey && !deleteTarget.sharedFieldId && (
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>{dropdownFateMessage(configs, module, deleteTarget)}</Typography>
                 )}
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The deletion is applied when you click Save Changes.</Typography>
@@ -787,14 +801,18 @@ export function SectionBlock({
 // ── Field row ────────────────────────────────────────────────────────────────
 
 /** "Also on" line of a shared field: one chip per other form, tinted with that form's module colour. */
-function SharedPlaces({ places }: { places: FieldPlace[] }) {
+function SharedPlaces({ places, shared }: { places: FieldPlace[]; shared: boolean }) {
     return (
         <Box sx={{ mt: 0.4, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
             <Tooltip
                 arrow
                 title={
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-                        <span>Shared field: the same field is also on these forms. Its stored value is shared, but each form has its own label, placement and settings.</span>
+                        <span>
+                            {shared
+                                ? 'Shared field: also on these forms, with the same label, type, options, texts and validations. Placement, width, Required and visibility are each form\u2019s own.'
+                                : 'The same field (same key) is also on these forms. Its stored value is shared, but each form has its own label and settings: make it a shared field (Edit › Make Shared) to keep them the same.'}
+                        </span>
                         {places.map((p) => (
                             <span key={p.key}>• {describePlace(p)}</span>
                         ))}
@@ -907,6 +925,15 @@ export function FieldRow({
                             Locked
                         </Badge>
                     )}
+                    {field.sharedFieldId && (
+                        <Badge
+                            tone="shared"
+                            icon={<ShareOutlinedIcon sx={{ fontSize: 11 }} />}
+                            title="Shared field: its label, type, options, texts and validations are the same on every form it is on (Shared Fields tab)"
+                        >
+                            Shared
+                        </Badge>
+                    )}
                     {checkCount > 0 && (
                         <Badge tone="neutral" title={`Validations: ${checkCount} check${checkCount === 1 ? '' : 's'} on the value`}>
                             {checkCount} check{checkCount === 1 ? '' : 's'}
@@ -921,7 +948,7 @@ export function FieldRow({
                         <OwnConvertSettings field={field} disabled={!canEdit || busy} onReset={() => void onPatch({ convertIsRequired: null, convertFieldSize: null })} />
                     )}
                 </Box>
-                {places && places.length > 0 && <SharedPlaces places={places} />}
+                {places && places.length > 0 && <SharedPlaces places={places} shared={Boolean(field.sharedFieldId)} />}
             </Box>
 
             <Box>

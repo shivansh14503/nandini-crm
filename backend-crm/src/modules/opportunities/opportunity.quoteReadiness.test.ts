@@ -40,6 +40,7 @@ function field(overrides: Partial<FormFieldDefinitionDto> & Pick<FormFieldDefini
         dropdownCategoryKey: null,
         validationRules: null,
         isDeleted: false,
+        sharedFieldId: null,
         ...overrides,
     };
 }

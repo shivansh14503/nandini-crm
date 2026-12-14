@@ -1679,6 +1679,14 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       search, Form Builder form and drawer layout, Parent Opportunity record link, CSV export, Invoice No unique across
       opportunities and sub-opportunities (duplicate rules).
 
+### Phase 26 — Shared fields in the Form Builder (CRM-471, 2026-12-14)
+
+- [x] Admins define a field once and place it on several forms (Form Builder › Shared Fields, Add Shared Field, the
+      field editor's Shared field switch). Label, key, type, options, texts, default and validations are the same
+      everywhere; placement, width, Required and visibility are each form's. Same-key fields become one with Make
+      Shared; removing from a form keeps the shared field; deleting it lists its forms (system-design §8.52,
+      migration `20270313090000_shared_fields`, Shivansh 2026-12-14).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):

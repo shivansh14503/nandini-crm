@@ -3,11 +3,13 @@ import type {
     CreateCategoryPayload,
     CreateFieldPayload,
     CreateOptionPayload,
+    CreateSharedFieldPayload,
     CrmModuleKey,
     DropdownCategoryDto,
     DropdownOptionDto,
     FormConfigsPayload,
     FormFieldDefinitionDto,
+    SharedFieldDto,
     UpdateCategoryPayload,
     UpdateFieldPayload,
     UpdateOptionPayload,
@@ -61,6 +63,13 @@ export const formConfigService = {
         mutate(apiClient.patch<ApiResponse<FormFieldDefinitionDto>>(`${BASE}/fields/${enc(fieldId)}`, payload)),
     /** Permanent delete: a custom field's row is removed, a built-in field becomes a hidden tombstone. */
     deleteField:(fieldId: string) => mutate(apiClient.delete<ApiResponse<{ id: string }>>(`${BASE}/fields/${enc(fieldId)}`)),
+    // ── Shared fields (CRM-471) ──
+    createSharedField: (payload: CreateSharedFieldPayload) => mutate(apiClient.post<ApiResponse<SharedFieldDto>>(`${BASE}/shared-fields`, payload)),
+    /** The field and every same-key custom field of other forms become one shared field with this field's settings. */
+    makeFieldShared: (fieldId: string) =>
+        mutate(apiClient.post<ApiResponse<{ sharedField: SharedFieldDto; linked: number; leftOut: { module: string; label: string }[] }>>(`${BASE}/fields/${enc(fieldId)}/make-shared`)),
+    /** Deletes the shared field and takes it off every form (records keep their values). */
+    deleteSharedField: (sharedFieldId: string) => mutate(apiClient.delete<ApiResponse<{ id: string }>>(`${BASE}/shared-fields/${enc(sharedFieldId)}`)),
     reorderFields: (module: CrmModuleKey, fieldIds: string[]) =>
         mutate(apiClient.put<ApiResponse<FormFieldDefinitionDto[]>>(`${BASE}/modules/${enc(module)}/fields/reorder`, { fieldIds })),
     /** Convert Lead's own order of a contact / organization / opportunity's fields; [] → the record's form order again. */

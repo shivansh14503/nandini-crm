@@ -6,6 +6,7 @@ import {
     categoryKeyParamSchema,
     fieldIdParamSchema,
     moduleParamSchema,
+    sharedFieldIdParamSchema,
     moduleSettingParamSchema,
     optionIdParamSchema,
     sectionParamSchema,
@@ -30,6 +31,11 @@ import {
  *   POST   /fields                                    field added in the builder (key = its label in snake_case, e.g. po_number)
  *   PATCH  /fields/:fieldId                           (core-locked: can't hide / un-require; a custom field's key follows its label)
  *   DELETE /fields/:fieldId                           permanent delete of a custom field; blocked for built-in fields
+ *                                                     (a shared field's copy: takes it off that form only)
+ *   POST   /shared-fields                             { label, fieldType, placeholder?, hint?, defaultValue?, dropdownCategoryKey? | newOptions?,
+ *                                                       validationRules? }  shared field (CRM-471); placed with POST /fields { sharedFieldId }
+ *   POST   /fields/:fieldId/make-shared               the field and every same-key custom field of other forms become one shared field
+ *   DELETE /shared-fields/:sharedFieldId              deletes it and takes it off every form (records keep their values)
  *   PUT    /modules/:module/fields/reorder            { fieldIds }
  *   PATCH  /modules/:module/sections/:sectionKey      { sectionLabel }
  *   PUT    /modules/:module/settings/:settingKey      { value }  module setting, e.g. leads/ratingNewLead { hot, warm }
@@ -65,6 +71,9 @@ router.delete('/options/:optionId', admin, validateRequest({ params: optionIdPar
 router.post('/fields', admin, formConfigController.createField);
 router.patch('/fields/:fieldId', admin, validateRequest({ params: fieldIdParamSchema }), formConfigController.updateField);
 router.delete('/fields/:fieldId', admin, validateRequest({ params: fieldIdParamSchema }), formConfigController.deleteField);
+router.post('/fields/:fieldId/make-shared', admin, validateRequest({ params: fieldIdParamSchema }), formConfigController.makeFieldShared);
+router.post('/shared-fields', admin, formConfigController.createSharedField);
+router.delete('/shared-fields/:sharedFieldId', admin, validateRequest({ params: sharedFieldIdParamSchema }), formConfigController.deleteSharedField);
 router.put('/modules/:module/fields/reorder', admin, validateRequest({ params: moduleParamSchema }), formConfigController.reorderFields);
 router.put('/modules/:module/fields/convert-order', admin, validateRequest({ params: moduleParamSchema }), formConfigController.reorderConvertFields);
 router.patch('/modules/:module/sections/:sectionKey', admin, validateRequest({ params: sectionParamSchema }), formConfigController.renameSection);

@@ -178,6 +178,7 @@ export const moduleSchema = z.enum(CRM_MODULES, { error: `module must be one of:
 export const categoryKeyParamSchema = z.object({ categoryKey: z.string().trim().min(1).max(80) });
 export const optionIdParamSchema = z.object({ optionId: z.string().trim().min(1).max(50) });
 export const fieldIdParamSchema = z.object({ fieldId: z.string().trim().min(1).max(50) });
+export const sharedFieldIdParamSchema = z.object({ sharedFieldId: z.string().trim().min(1).max(50) });
 export const moduleParamSchema = z.object({ module: moduleSchema });
 export const sectionParamSchema = z.object({ module: moduleSchema, sectionKey: z.string().trim().min(1).max(80) });
 export const moduleSettingParamSchema = z.object({ module: moduleSchema, settingKey: z.string().trim().min(1).max(80) });
@@ -259,8 +260,14 @@ export const createFieldSchema = z
         /** … or options for a new category created with the field. */
         newOptions: z.array(label('Option', 200)).max(200).optional(),
         validationRules: z.record(z.string(), z.unknown()).optional(),
+        /**
+         * Places this shared field on the form (CRM-471): its label, type, dropdown, texts, default and checks come from
+         * the shared field (those sent are ignored); placement, width, Required and visibility from this body.
+         */
+        sharedFieldId: z.string().trim().min(1).max(50).optional(),
     })
     .superRefine((field, ctx) => {
+        if (field.sharedFieldId) return;
         const isChoice = field.fieldType === 'select' || field.fieldType === 'multiselect';
         if (isChoice && !field.dropdownCategoryKey && !(field.newOptions && field.newOptions.length > 0)) {
             ctx.addIssue({
@@ -275,6 +282,44 @@ export const createFieldSchema = z
         // A "Record link" field says which module's records it holds (CRM-395).
         if (field.fieldType === 'recordlink' && !isRecordLinkTarget(field.validationRules?.linkModule)) {
             ctx.addIssue({ code: 'custom', path: ['validationRules', 'linkModule'], message: 'Choose which module this field links to.' });
+        }
+    });
+
+/** A shared field (CRM-471): what every form it is placed on shows. Placed on forms with POST /fields { sharedFieldId }. */
+export const createSharedFieldSchema = z
+    .object({
+        /** Its key is derived from it (derivedKeys.ts), the same on every form. */
+        label: label('Label', 120),
+        fieldType: z.enum(CUSTOM_FIELD_TYPES, { error: `fieldType must be one of: ${CUSTOM_FIELD_TYPES.join(', ')}.` }),
+        placeholder: optionalTrimmed(200),
+        hint: optionalTrimmed(200),
+        defaultValue: optionalTrimmed(500),
+        dropdownCategoryKey: optionalTrimmed(80),
+        newOptions: z.array(label('Option', 200)).max(200).optional(),
+        validationRules: z.record(z.string(), z.unknown()).optional(),
+    })
+    .superRefine((field, ctx) => {
+        const isChoice = field.fieldType === 'select' || field.fieldType === 'multiselect';
+        if (isChoice && !field.dropdownCategoryKey && !(field.newOptions && field.newOptions.length > 0)) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['dropdownCategoryKey'],
+                message: 'Choose a dropdown category or add at least one option.',
+            });
+        }
+        if (!isChoice && (field.dropdownCategoryKey || field.newOptions?.length)) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['fieldType'],
+                message: 'Only select / multi-select fields have dropdown options.',
+            });
+        }
+        if (field.fieldType === 'recordlink' && !isRecordLinkTarget(field.validationRules?.linkModule)) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['validationRules', 'linkModule'],
+                message: 'Choose which module this field links to.',
+            });
         }
     });
 
@@ -326,6 +371,7 @@ export const reorderConvertFieldsSchema = z.object({
 
 export const renameSectionSchema = z.object({ sectionLabel: label('Section', 120) });
 
+export type CreateSharedFieldInput = z.infer<typeof createSharedFieldSchema>;
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
 export type CreateOptionInput = z.infer<typeof createOptionSchema>;

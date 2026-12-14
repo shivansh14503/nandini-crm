@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270313090000_shared_fields` (Jira CRM-471: new `SharedField` table, `FormFieldDefinition.sharedFieldId` with its
+> foreign key and index), as of 2026-12-14. Before it
 > `20270312090000_sub_opportunities` (Jira CRM-472: `SubOpportunity`, `SubOpportunityLineItem`, §4.5a), as of 2026-12-14.
 > Before it `20270311090000_mass_action_undo` (Jira CRM-469: `MassAction.undoOfId` and its index, §4.35), as of 2026-12-14. Before it
 > `20270310090000_mass_action_source` (Jira CRM-467: `MassAction.source` and the `(requestedById, status)` index, §4.35),
@@ -64,7 +66,7 @@
 | Referral master | `Referral` (Referred By of leads and opportunities) |
 | Reference masters | `NatureOfCall`, `Country`, `Subdivision`, `City` |
 | Numbering | `DocumentSeriesSettings`, `DocumentSeries`, `SequenceCounter` |
-| Customisation | `DropdownCategory`, `DropdownOption`, `FormFieldDefinition`, `ModuleSetting`, `DrawerLayout`, `DrawerPiece` |
+| Customisation | `DropdownCategory`, `DropdownOption`, `FormFieldDefinition`, `SharedField`, `ModuleSetting`, `DrawerLayout`, `DrawerPiece` |
 | Automation | `RecordEvents` (record events outbox, §4.34) |
 | Admin lists | `Holiday` (Admin › Holidays, shown on the Calendar) |
 | Company settings | `CompanyFormatSettings` (Admin › Company formats: date, time and number display) |
@@ -167,6 +169,8 @@ erDiagram
     City ||--o{ Quotation : "billing/shipping city"
     DropdownCategory ||--o{ DropdownOption : options
     DropdownCategory ||--o{ FormFieldDefinition : "feeds select fields"
+    DropdownCategory ||--o{ SharedField : "feeds shared select fields"
+    SharedField ||--o{ FormFieldDefinition : "placed on forms"
     Users ||--o| UserPhoto : "profile photo"
     Users ||--o| UserPreference : "notification preferences"
     Users ||--o{ Users : "reports to (reportsToId)"
@@ -756,7 +760,8 @@ codes already in use (e.g. imported) are skipped.
 | --- | --- | --- |
 | `DropdownCategory` | A named option list, e.g. `lead_status`. `module` = owning module or `shared` | `key` UNIQUE; `isSystem` for built-ins; `deletedAt` tombstone so startup seeding doesn't recreate a deleted built-in |
 | `DropdownOption` | One option (cascades from category) | UNIQUE `(categoryId, value)`; deleting removes the row (records keep the raw value, shown tagged "Removed"); `isSystem` options (e.g. lead `Converted`) can't be deleted or renamed; `isDefault` pre-selects; `metaJson` for extras |
-| `FormFieldDefinition` | One field of one module's form | UNIQUE `(module, fieldKey)`; tab/section placement, order, size, placeholder, hint, default; `isRequired`, `isCoreLocked`, `isSystem`, `isActive`, `isVisibleInForm`, `isVisibleInDrawer`, `opensRecordInNewTab` (default 0; fields that link to a record, `RECORD_LINK_FIELDS`: a click opens the linked record in a new tab, Jira CRM-380, migration `20270222090000_field_opens_record_in_new_tab`, which turns it on for the Opportunities Organization name), `isVisibleInConvert` (contacts / organizations / opportunities: shown on the Convert Lead form, set apart from the record's own form); Convert Lead's own `convertIsRequired`, `convertFieldSize` (a size or `auto`) and `convertSortOrder`, all nullable: `NULL` = the record's form setting applies, so changes made on that form reach Convert Lead (fields with a `convertSortOrder` fill, in that order, the places they hold on the form; others keep theirs); `convertSectionKey` (the field's Convert Lead section, see `ModuleSetting` `convertSections`; `NULL` = its section on the form); `dropdownCategoryId`; `validationRulesJson` (`min`, `max`, `minLength`, `maxLength`, `pattern`; `linkModule` for a `recordlink` custom field, CRM-395, whose values are stored in the record's custom data as `{ id, label }`). Custom fields have keys prefixed `cf_` |
+| `FormFieldDefinition` | One field of one module's form | UNIQUE `(module, fieldKey)`; tab/section placement, order, size, placeholder, hint, default; `isRequired`, `isCoreLocked`, `isSystem`, `isActive`, `isVisibleInForm`, `isVisibleInDrawer`, `opensRecordInNewTab` (default 0; fields that link to a record, `RECORD_LINK_FIELDS`: a click opens the linked record in a new tab, Jira CRM-380, migration `20270222090000_field_opens_record_in_new_tab`, which turns it on for the Opportunities Organization name), `isVisibleInConvert` (contacts / organizations / opportunities: shown on the Convert Lead form, set apart from the record's own form); Convert Lead's own `convertIsRequired`, `convertFieldSize` (a size or `auto`) and `convertSortOrder`, all nullable: `NULL` = the record's form setting applies, so changes made on that form reach Convert Lead (fields with a `convertSortOrder` fill, in that order, the places they hold on the form; others keep theirs); `convertSectionKey` (the field's Convert Lead section, see `ModuleSetting` `convertSections`; `NULL` = its section on the form); `dropdownCategoryId`; `validationRulesJson` (`min`, `max`, `minLength`, `maxLength`, `pattern`; `linkModule` for a `recordlink` custom field, CRM-395, whose values are stored in the record's custom data as `{ id, label }`). Custom fields have keys prefixed `cf_`; `sharedFieldId` (nullable FK to `SharedField`, indexed, Jira CRM-471: this form's copy of a shared field, whose label, key, type, placeholder, hint, default, dropdown and `validationRulesJson` the API keeps equal to the shared field's on every save) |
+| `SharedField` | A field defined once and placed on several forms (Form Builder › Shared Fields, Jira CRM-471) | UNIQUE `fieldKey` (no other custom field of any form may have it); `label`, `fieldType`, `placeholder`, `hint`, `defaultValue`, `dropdownCategoryId` (FK, NO ACTION), `validationRulesJson`. Its forms are the `FormFieldDefinition` rows with its id; removing it from a form deletes that row only. Deleting it deletes its rows (records keep their values) and its dropdown when nothing else uses it. A dropdown a shared field uses can't be deleted on its own |
 
 Index: `(module, isActive, sortOrder)` on fields; `(categoryId, isActive, sortOrder)` on options.
 Per the project's rules, deletes in the form builder are permanent (no reset/restore).
