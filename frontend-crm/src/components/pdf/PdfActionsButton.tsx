@@ -23,7 +23,7 @@ import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import { AppToast } from '@/components/common/AppToast';
 import { usePdfTemplates, usePrintButtons } from '@/hooks/queries/usePdfTemplates';
-import { DEFAULT_PRINT_BUTTON_LABEL, type PdfModule } from '@/types/pdfTemplate.types';
+import { DEFAULT_PRINT_BUTTON_LABEL, type PdfModule, type PdfRecordKind } from '@/types/pdfTemplate.types';
 import { usePdfActions } from './usePdfActions';
 import { linkedTemplateChoices, useSelectedPdfTemplate } from './useSelectedPdfTemplate';
 
@@ -35,6 +35,8 @@ export interface PdfActionsButtonProps {
     disabled?: boolean;
     /** The templates this record may print with (a quotation's issuing company's, CRM-359); empty = every active one. */
     linkedTemplateIds?: readonly string[];
+    /** A record printed with `module`'s templates through its own endpoint (a sub-opportunity, CRM-474). */
+    recordKind?: PdfRecordKind;
 }
 
 const gradient = 'linear-gradient(135deg, var(--crm-fill-blue-700) 0%, var(--crm-fill-blue-600) 100%)';
@@ -70,14 +72,14 @@ const iconButtonSx = {
  * template to use. Its text and tooltip are the admin's (Admin › PDF Templates › Print buttons, CRM-451). It shows
  * only once the module has an active template this record may print with: none (or all off) = no button at all.
  */
-export function PdfActionsButton({ module, recordId, variant = 'split', disabled, linkedTemplateIds }: PdfActionsButtonProps) {
+export function PdfActionsButton({ module, recordId, variant = 'split', disabled, linkedTemplateIds, recordKind = module }: PdfActionsButtonProps) {
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
     const [open, setOpen] = useState(false);
     const templatesQuery = usePdfTemplates({ module });
     const buttonsQuery = usePrintButtons();
     const { templates, preferredId } = useMemo(() => linkedTemplateChoices(templatesQuery.data, linkedTemplateIds), [templatesQuery.data, linkedTemplateIds]);
     const { selected, select } = useSelectedPdfTemplate(module, templates, preferredId);
-    const { preview, download, print, busy, toast, closeToast } = usePdfActions({ module, recordId });
+    const { preview, download, print, busy, toast, closeToast } = usePdfActions({ module: recordKind, recordId });
 
     const label = buttonsQuery.data?.[module]?.label || DEFAULT_PRINT_BUTTON_LABEL;
     const tooltip = buttonsQuery.data?.[module]?.tooltip ?? '';

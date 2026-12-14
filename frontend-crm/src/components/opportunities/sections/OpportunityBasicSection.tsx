@@ -3,7 +3,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Box, Typography } from '@mui/material';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
-import { useFormContext, useWatch } from 'react-hook-form';
+import { useFormContext, useWatch, type Path } from 'react-hook-form';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import MonetizationOnOutlinedIcon from '@mui/icons-material/MonetizationOnOutlined';
@@ -55,6 +55,7 @@ import {
 } from '@/types/lead.types';
 import { useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { useFormMode } from '@/context/FormModeContext';
+import { useOpportunityBilling } from '@/hooks/queries/useSubOpportunities';
 import { LINE_ITEM_TOTAL_LABELS } from '@/lib/line-items';
 import { fmtMoney } from '@/utils/formats';
 import { LINE_ITEM_CARD_AMOUNTS } from '@/components/common/scorecard/stageScorecard';
@@ -63,6 +64,8 @@ import { CLOSED_STAGES, useOpportunityResponseConfig } from '@/utils/opportunity
 import { FOLLOW_UP_ACTIVITY_HINT, FOLLOW_UP_ACTIVITY_SHORT_HINT, useFollowUpActivitiesOn } from '@/utils/followUpActivities';
 
 type F = OpportunityFormData;
+
+const BILLED_IN_PARTS_HINT = 'Billed in parts: each sub-opportunity has its own invoice';
 
 export interface OpportunityBasicSectionProps {
     /** Top-right toast of the form (e.g. "previous follow-up has expired"). */
@@ -105,6 +108,10 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     const { mode } = useFormMode();
     const isEdit = mode === 'edit';
     const editable = mode !== 'view';
+    // Billed in parts: a Draft or Invoiced sub-opportunity holds the invoice, so the deal's own Invoice No / Date lock.
+    const recordId = useWatch({ control, name: 'id' as Path<F> }) as string | undefined;
+    const { data: billing } = useOpportunityBilling(isEdit ? recordId : undefined);
+    const billedInParts = (billing?.subOpportunities ?? []).some((sub) => sub.status !== 'Cancelled');
 
     // Sales Stage → the Customer Responses that fit it → keep or reschedule the next follow-up (FollowUpDecision).
     // Closed Won / Lost take neither a response nor a follow-up; a "no follow-up" response (Do Not Contact) clears the
@@ -436,23 +443,26 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
             {/* ══════════════════════════════════════════════════════════════════════ */}
             <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing Details">
                 <FormGrid columns={3}>
-                    <RhfTextField<F>
-                        name="invoiceNo"
-                        label="Invoice No"
-                        hint="Reference number"
-                        placeholder="e.g. INV-2026-0982"
-                        fieldSize="sm"
-                        maxLength={FIELD_MAX_LENGTH.shortCode}
-                    />
+                    {/* Billed in parts (a live sub-opportunity, CRM-474): each part has its own invoice, so these stay empty. */}
+                    <LockedInputs locked={billedInParts}>
+                        <RhfTextField<F>
+                            name="invoiceNo"
+                            label="Invoice No"
+                            hint={billedInParts ? BILLED_IN_PARTS_HINT : 'Reference number'}
+                            placeholder="e.g. INV-2026-0982"
+                            fieldSize="sm"
+                            maxLength={FIELD_MAX_LENGTH.shortCode}
+                        />
 
-                    <RhfTextField<F>
-                        name="invoiceDate"
-                        label="Invoice Date"
-                        hint="Billing issue date"
-                        type="date"
-                        fieldSize="sm"
-                        allowPastDates
-                    />
+                        <RhfTextField<F>
+                            name="invoiceDate"
+                            label="Invoice Date"
+                            hint={billedInParts ? BILLED_IN_PARTS_HINT : 'Billing issue date'}
+                            type="date"
+                            fieldSize="sm"
+                            allowPastDates
+                        />
+                    </LockedInputs>
                 </FormGrid>
             </FormSection>
 

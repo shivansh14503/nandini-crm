@@ -111,6 +111,7 @@ export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 export const RECORD_LINK_TARGETS = [
     { module: 'leads', label: 'Lead', moduleLabel: 'Leads' },
     { module: 'opportunities', label: 'Opportunity', moduleLabel: 'Opportunities' },
+    { module: 'sub-opportunities', label: 'Sub-opportunity', moduleLabel: 'Sub-opportunities' },
     { module: 'quotations', label: 'Quotation', moduleLabel: 'Quotations' },
     { module: 'organizations', label: 'Organization', moduleLabel: 'Organizations' },
     { module: 'contacts', label: 'Contact', moduleLabel: 'Contacts' },

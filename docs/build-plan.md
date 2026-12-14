@@ -1677,9 +1677,12 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       page with trimmed lines and live totals (preview endpoint), the record page (Mark as Invoiced, Cancel, Delete,
       Changes), the parent's Billing card with its sub-opportunities, the Sub-opportunities list page. A drawer of its
       own comes with its Form Builder drawer layout in phase 3.
-- [ ] Phase 3, connections (CRM-474): printing with the opportunity PDF templates, report builder module, global
-      search, Form Builder form and drawer layout, Parent Opportunity record link, CSV export, Invoice No unique across
-      opportunities and sub-opportunities (duplicate rules).
+- [x] Phase 3, connections (CRM-474): printing with the opportunity PDF templates, global search (sub-opportunity
+      numbers and Invoice Nos), the parent's Invoice No / Date locked while billed in parts, Record Link target and
+      Audit Log links, CSV export of the list. Not in the Recycle Bin on purpose (restoring a Draft could double-bill).
+- [ ] Report builder module (CRM-476).
+- [ ] Invoice No unique across opportunities and sub-opportunities through the duplicate rules (CRM-477).
+- [ ] A drawer of its own with its Form Builder drawer layout (CRM-478).
 
 ### Phase 26 — Shared fields in the Form Builder (CRM-471, 2026-12-14)
 

@@ -10,6 +10,7 @@ import { AppToast } from '@/components/common/AppToast';
 import { AuditTrailTimeline } from '@/components/common/Drawer';
 import { FormGrid, ReadOnlyField, SectionCard } from '@/components/forms';
 import { CrmLineItemsReadOnly } from '@/components/forms/rhf/CrmLineItemsReadOnly';
+import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { ROUTES } from '@/config/constants';
 import { useSubOpportunity } from '@/hooks/queries/useSubOpportunities';
@@ -60,6 +61,7 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
             actions={
                 record ? (
                     <>
+                        <PdfActionsButton module="OPPORTUNITY" recordKind="SUB_OPPORTUNITY" recordId={record.id} />
                         <SubOpportunityActions record={record} notify={notify} />
                         <ViewOpportunityButton opportunityId={record.opportunityId} />
                     </>

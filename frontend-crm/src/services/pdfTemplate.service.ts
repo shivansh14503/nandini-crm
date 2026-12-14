@@ -6,6 +6,7 @@ import type {
     PdfDisposition,
     PdfFieldRegistry,
     PdfModule,
+    PdfRecordKind,
     PdfSampleKey,
     PdfTemplate,
     PdfTemplateCreateInput,
@@ -32,8 +33,8 @@ const ENDPOINT = '/api/pdf-templates';
 const ASSET_ENDPOINT = '/api/pdf-assets';
 const SAVED_ENDPOINT = '/api/pdf-saved-items';
 
-/** Record endpoints per PDF module (`GET <endpoint>/:id/pdf`). */
-const RECORD_ENDPOINTS: Record<PdfModule, string> = {
+/** Record endpoints per kind of record printed (`GET <endpoint>/:id/pdf`). */
+const RECORD_ENDPOINTS: Record<PdfRecordKind, string> = {
     QUOTATION: '/api/quotations',
     CONTRACT: '/api/contracts',
     OPPORTUNITY: '/api/opportunities',
@@ -42,6 +43,7 @@ const RECORD_ENDPOINTS: Record<PdfModule, string> = {
     CONTACT: '/api/contacts',
     TICKET: '/api/tickets',
     DEVELOPMENT_PROJECT: '/api/development-projects',
+    SUB_OPPORTUNITY: '/api/sub-opportunities',
 };
 
 /** PDFs can take a while for long quotations on a cold Chromium; matches the API's render timeout plus slack. */
@@ -172,7 +174,7 @@ export const pdfTemplateService = {
     },
 
     /** A record's PDF as a Blob plus the server's file name. */
-    fetchRecordPdf: async (module: PdfModule, id: string, templateId?: string, disposition: PdfDisposition = 'inline', signal?: AbortSignal): Promise<PdfBlobResult> => {
+    fetchRecordPdf: async (module: PdfRecordKind, id: string, templateId?: string, disposition: PdfDisposition = 'inline', signal?: AbortSignal): Promise<PdfBlobResult> => {
         const qs = new URLSearchParams({ disposition });
         if (templateId) qs.set('templateId', templateId);
         const res = await fetchBinary(`${RECORD_ENDPOINTS[module]}/${encodeURIComponent(id)}/pdf?${qs.toString()}`, { method: 'GET', accept: 'application/pdf' }, signal);

@@ -10,7 +10,7 @@ import { pdfErrorMessage, printRouteOf } from '@/components/pdf/usePdfActions';
 import { useRecordPdfUrl } from '@/components/pdf/useRecordPdfUrl';
 import { useSelectedPdfTemplate } from '@/components/pdf/useSelectedPdfTemplate';
 import { usePdfTemplates } from '@/hooks/queries/usePdfTemplates';
-import { PDF_MODULE_LABELS, type PdfModule } from '@/types/pdfTemplate.types';
+import { PDF_MODULE_LABELS, type PdfModule, type PdfRecordKind } from '@/types/pdfTemplate.types';
 
 interface RecordPrintPageProps {
     module: PdfModule;
@@ -19,20 +19,22 @@ interface RecordPrintPageProps {
     recordTitle: string;
     /** The record's page (Back, and Close when the tab can't close itself). */
     detailHref: string;
+    /** A record printed with `module`'s templates through its own endpoint (a sub-opportunity, CRM-474). */
+    recordKind?: PdfRecordKind;
 }
 
 /**
  * The print page of a record module whose PDFs print with any of its active templates (contracts and the record modules
  * of CRM-442): template picker, the PDF and Back / Close. Quotations have their own (templates per issuing company).
  */
-export function RecordPrintPage({ module, recordId, recordTitle, detailHref }: RecordPrintPageProps) {
+export function RecordPrintPage({ module, recordId, recordTitle, detailHref, recordKind = module }: RecordPrintPageProps) {
     const router = useRouter();
     const searchParams = useSearchParams();
     const { user, loading: authLoading, isAuthenticated } = useAuth();
 
     const templatesQuery = usePdfTemplates({ module }, { enabled: isAuthenticated });
     const { selected, select } = useSelectedPdfTemplate(module, templatesQuery.data, searchParams.get('templateId'));
-    const { current, retry } = useRecordPdfUrl({ module, recordId, templateId: selected?.id, enabled: isAuthenticated });
+    const { current, retry } = useRecordPdfUrl({ module: recordKind, recordId, templateId: selected?.id, enabled: isAuthenticated });
 
     useRequireAuth();
 
@@ -45,9 +47,9 @@ export function RecordPrintPage({ module, recordId, recordTitle, detailHref }: R
     const changeTemplate = useCallback(
         (nextId: string) => {
             select(nextId);
-            router.replace(printRouteOf(module, recordId, nextId));
+            router.replace(printRouteOf(recordKind, recordId, nextId));
         },
-        [module, recordId, router, select],
+        [recordKind, recordId, router, select],
     );
 
     const close = useCallback(() => {
@@ -59,7 +61,7 @@ export function RecordPrintPage({ module, recordId, recordTitle, detailHref }: R
     if (authLoading) return <LoadingScreen message="Loading..." />;
     if (!user) return null;
 
-    const noun = PDF_MODULE_LABELS[module];
+    const noun = recordKind === 'SUB_OPPORTUNITY' ? 'Sub-opportunity' : PDF_MODULE_LABELS[module];
     return (
         <PdfViewerPage
             title={recordTitle || `${noun} PDF`}

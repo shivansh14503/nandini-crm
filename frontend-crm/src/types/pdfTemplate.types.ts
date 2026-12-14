@@ -5,6 +5,12 @@ import type { PdfDocument, RecordBlockType, RecordFieldDefaults, SavedItemConten
 export const PDF_MODULES = ['QUOTATION', 'CONTRACT', 'OPPORTUNITY', 'LEAD', 'ORGANIZATION', 'CONTACT', 'TICKET', 'DEVELOPMENT_PROJECT'] as const;
 export type PdfModule = (typeof PDF_MODULES)[number];
 
+/**
+ * What a PDF is printed of: a module's own records, or sub-opportunities, which print with the opportunity templates
+ * (CRM-474) through their own endpoint and print page.
+ */
+export type PdfRecordKind = PdfModule | 'SUB_OPPORTUNITY';
+
 export const PDF_MODULE_LABELS: Record<PdfModule, string> = {
     QUOTATION: 'Quotation',
     CONTRACT: 'Contract',

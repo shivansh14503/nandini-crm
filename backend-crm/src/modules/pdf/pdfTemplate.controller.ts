@@ -3,6 +3,7 @@ import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { companyService } from '../company-settings/company.service.js';
 import { getFieldRegistry } from './fieldRegistry.js';
+import type { PdfModuleAdapter } from './contexts/contextTypes.js';
 import type { PdfModule } from './pdf.types.js';
 import { pdfAssetService } from './pdfAsset.service.js';
 import { contentDisposition, pdfRenderService } from './pdfRender.service.js';
@@ -114,10 +115,10 @@ export const pdfSavedItemController = {
 };
 
 /** GET /api/<module>/:id/pdf handler factory (mounted by each module's router). */
-export function recordPdfHandler(module: PdfModule) {
+export function recordPdfHandler(module: PdfModule, adapter?: PdfModuleAdapter) {
     return async (req: Request, res: Response): Promise<void> => {
         const { templateId, disposition } = recordPdfQuerySchema.parse(req.query);
-        const { buffer, fileName } = await pdfRenderService.renderRecordPdf({ module, recordId: param(req, 'id'), templateId, user: requireUser(req) });
+        const { buffer, fileName } = await pdfRenderService.renderRecordPdf({ module, recordId: param(req, 'id'), templateId, user: requireUser(req), adapter });
         sendBinary(res, buffer, {
             'Content-Type': 'application/pdf',
             'Content-Disposition': contentDisposition(disposition, fileName),

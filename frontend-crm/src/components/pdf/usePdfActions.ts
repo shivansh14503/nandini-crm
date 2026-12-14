@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ROUTES } from '@/config/constants';
 import { ApiClientError } from '@/services/apiClient';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
-import type { PdfModule } from '@/types/pdfTemplate.types';
+import type { PdfModule, PdfRecordKind } from '@/types/pdfTemplate.types';
 
-/** Print route per PDF module. */
-const PRINT_ROUTES: Record<PdfModule, (id: string, templateId?: string) => string> = {
+/** Print route per kind of record printed. */
+const PRINT_ROUTES: Record<PdfRecordKind, (id: string, templateId?: string) => string> = {
     QUOTATION: (id, templateId) => ROUTES.QUOTATION_PRINT(id, templateId),
     CONTRACT: (id, templateId) => ROUTES.CONTRACT_PRINT(id, templateId),
     OPPORTUNITY: (id, templateId) => ROUTES.OPPORTUNITY_PRINT(id, templateId),
@@ -16,10 +16,11 @@ const PRINT_ROUTES: Record<PdfModule, (id: string, templateId?: string) => strin
     CONTACT: (id, templateId) => ROUTES.CONTACT_PRINT(id, templateId),
     TICKET: (id, templateId) => ROUTES.TICKET_PRINT(id, templateId),
     DEVELOPMENT_PROJECT: (id, templateId) => ROUTES.DEVELOPMENT_PROJECT_PRINT(id, templateId),
+    SUB_OPPORTUNITY: (id, templateId) => ROUTES.SUB_OPPORTUNITY_PRINT(id, templateId),
 };
 
 /** A record's print page, on `templateId` when given. */
-export const printRouteOf = (module: PdfModule, id: string, templateId?: string): string => PRINT_ROUTES[module](id, templateId);
+export const printRouteOf = (module: PdfRecordKind, id: string, templateId?: string): string => PRINT_ROUTES[module](id, templateId);
 
 const STORAGE_PREFIX = 'pdf-template:';
 
@@ -87,7 +88,7 @@ export function saveBlob(blob: Blob, fileName: string): void {
  * pop-up blockers allow it); download and print fetch the PDF as a blob. Errors are reported through the
  * returned `toast` (render it with AppToast).
  */
-export function usePdfActions({ module, recordId }: { module: PdfModule; recordId: string | undefined }) {
+export function usePdfActions({ module, recordId }: { module: PdfRecordKind; recordId: string | undefined }) {
     const [busy, setBusy] = useState<PdfBusyAction>(null);
     const [toast, setToast] = useState<PdfToastState>({ open: false, message: '', severity: 'error' });
     const printFrameRef = useRef<HTMLIFrameElement | null>(null);
