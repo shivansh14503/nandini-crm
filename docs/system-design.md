@@ -526,7 +526,11 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   With View All / Group / Own that is the most generous of View, Edit and Delete (All > Group > Own > None); with View
   None and any other right on the module (Create, Edit, Delete, Import, a module right; not Bulk action) it is **All** (CRM-486), so any
   single record reached by search, a link or a duplicate check opens while the list stays hidden; a module with every
-  right None is off (its duplicate matches read "a record you can't open"). **No list, no drawer** (CRM-492): the drawer
+  right None is off (its duplicate matches read "a record you can't open"). **Pickers without the list** (CRM-494): a
+  form's record pickers (lookup popups, type-ahead suggestions, the record a field holds, a typed name resolved) read
+  the records the user may open (`POST /<module>/lookup`, `/lookup/summary`, `/rows`, `/resolve`, all `view`), never
+  the list routes, so a role with View None still picks an organization, contact, product… in a form; a module with
+  every right None stays off there too. **No list, no drawer** (CRM-492): the drawer
   belongs to the list, so a list-less user always gets a record's own page. After a save or Cancel the record forms go
   through `useRecordReturn(module)` (`hooks/useRecordReturn.ts`): with the list, back to it (the saved record's drawer
   opens there); without it, on to the saved record's page, whose toast `RecordPageSaveFlash` (root layout) shows from a
@@ -3450,7 +3454,9 @@ longer in it; the address master and libphonenumber remain there through the lea
   loader, and gets its endpoints: `POST /query` (a page), `/summary` (pill and card counts), `/export` and `/ids`
   (at most 10,000), `/count` (the Filter dialog's live "N matching records"), `/rows` (rows by id, in the order asked;
   unknown or hidden ids left out) and, on modules with a picker label, `/resolve` (the records a typed lookup value
-  names exactly, `criteria` / `prefer` / `limit` ≤ 5; CRM-153). All of them apply the caller's row-level access, so
+  names exactly, `criteria` / `prefer` / `limit` ≤ 5; CRM-153), plus `/lookup` and `/lookup/summary` (`/query` and
+  `/summary` for form pickers). The pickers' four (`/lookup`, `/lookup/summary`, `/rows`, `/resolve`) ask for opening
+  records (`view`), the rest for the list (CRM-494). All of them apply the caller's row-level access, so
   the last three never return a record the user couldn't open. Criteria compile with `criteriaSql.ts` (the SQL twin of
   `TableFilter/applyFilter.ts`: same operators, dates on the business timezone, custom fields through `OPENJSON`,
   user and country aliases); `listQuery.ts` maps form fields to SQL fields, row-level access and ORDER BY. Text
@@ -3482,7 +3488,7 @@ longer in it; the address master and libphonenumber remain there through the lea
   - `listEngine.ts`: the module → list API / query keys registry (`listEngineApi`, `listEngineListsKey`), the 11
     list modules plus Activities and Documents.
   - `useServerLookupRows(module, { criteria, search, pill, sortBy, sortOrder, baseCriteria })`: `useInfiniteQuery`
-    over `POST /query`, 50 rows a page, with the picker's record count from `baseCriteria`. `useServerLookupModal`
+    over `POST /lookup` (the records the user may open, CRM-494), 50 rows a page, with the picker's record count from `baseCriteria`. `useServerLookupModal`
     feeds `GenericLookupModal`'s server mode (`server` prop: rows, total, `onLoadMore`, `onQueryChange`; typed
     filters reach the server after 250 ms, selects and sort at once) from a preset's `serverSpec` in
     `lookupConfigs.tsx` (`toCriteria(filters)` with the browser predicate's matching, a fixed pill such as Active

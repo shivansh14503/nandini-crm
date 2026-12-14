@@ -48,7 +48,7 @@ export interface LookupQueryState {
 }
 
 /**
- * Server mode: the parent fetches the rows (e.g. `useServerLookupModal` over `POST /api/<module>/query`) and the
+ * Server mode: the parent fetches the rows (e.g. `useServerLookupModal` over `POST /api/<module>/lookup`) and the
  * dialog only renders them. Typed text filters and the search box reach `onQueryChange` once typing pauses; selects,
  * Clear and sorting at once. Each open starts with a call carrying the opening values.
  */

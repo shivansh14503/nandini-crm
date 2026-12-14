@@ -110,7 +110,7 @@ async function fetchSuggestions<K extends LookupSuggestionKind>(
         case 'product':
             return (await recordLookupService.products({ search: text, limit, match, productCategory: o.productCategory, productCategories: o.productCategories }, signal)) as LookupSuggestionItemMap[K][];
         case 'referral': {
-            const page = await referralService.query({
+            const page = await referralService.lookup({
                 page: 1,
                 limit,
                 pill: 'active',

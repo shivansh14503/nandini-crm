@@ -7,7 +7,7 @@ const NO_ROWS: never[] = [];
 
 /**
  * The list rows of these records (`POST /api/<module>/rows`), in the order of `ids`, with the list's derived fields
- * (quote flags, location, usage…). Only live records the user may view: unknown and hidden ids are left out. Keyed by
+ * (quote flags, location, usage…). Only live records the user may open (even with the module's list hidden, CRM-494): unknown and hidden ids are left out. Keyed by
  * the sorted ids under `queryKeys.<module>.lists()`, so the module's writes refresh it. Nothing is asked for an
  * empty list.
  *
@@ -41,10 +41,22 @@ export function useRecordsByIds<M extends ListEngineModule>(module: M, ids: read
  * const { data } = useModuleListSummary(module, { groupBy: scorecard.field.fieldKey, sumBy: scorecardSumBy(scorecard, module) });
  * ```
  */
-export function useModuleListSummary<M extends ListEngineModule>(module: M, body: ListSummaryQuery | null | undefined, options: { enabled?: boolean } = {}) {
+export function useModuleListSummary<M extends ListEngineModule>(
+    module: M,
+    body: ListSummaryQuery | null | undefined,
+    options: {
+        enabled?: boolean;
+        /**
+         * For a form's record picker (`POST /api/<module>/lookup/summary`): counts the records the user may open, so
+         * it works when the role hides the module's list (View None, CRM-494).
+         */
+        lookup?: boolean;
+    } = {}
+) {
+    const lookup = options.lookup ?? false;
     return useQuery({
-        queryKey: [...listEngineListsKey(module), 'summary', body ?? null] as const,
-        queryFn: () => listEngineApi(module).summary(body!),
+        queryKey: [...listEngineListsKey(module), lookup ? 'lookup-summary' : 'summary', body ?? null] as const,
+        queryFn: () => (lookup ? listEngineApi(module).lookupSummary(body!) : listEngineApi(module).summary(body!)),
         enabled: (options.enabled ?? true) && Boolean(body?.groupBy),
         placeholderData: keepPreviousData,
     });

@@ -43,7 +43,7 @@ export function ContactLookupModal({ open, onClose, onSelect, selectedValue, ini
         return CONTACT_LOOKUP_PRESET.filterFields.map((f) => (f.key === 'assignedTo' ? { ...f, options: owners } : f));
     }, [users]);
 
-    // Pages of POST /api/contacts/query (filtered and sorted on the server), only while open. Under the contacts list
+    // Pages of POST /api/contacts/lookup (filtered and sorted on the server), only while open. Under the contacts list
     // key, so contacts created or edited elsewhere show up without reopening.
     const server = useServerLookupModal('contacts', {
         open,

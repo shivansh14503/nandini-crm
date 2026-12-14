@@ -25,7 +25,7 @@ import type { LookupColumn, LookupCopy, LookupFilterField, LookupFilterValues, L
 import type { FilterCondition, FilterCriteria } from '@/components/common/TableFilter/types';
 
 /**
- * How a picker runs on the server (GenericLookupModal's server mode over `POST /api/<module>/query`, CRM-153): its
+ * How a picker runs on the server (GenericLookupModal's server mode over `POST /api/<module>/lookup`, CRM-153): its
  * filter values as list criteria with the same matching as `searchPredicate` (text filters contain, case-insensitive;
  * "Any Number" on digits; multiselects keep the picked values), plus a fixed quick view pill and the server sort key
  * of each sortable column.

@@ -56,6 +56,13 @@ export interface ListQueryApi<T, Pill extends string = string, Bucket extends st
     query: (body: ListQuery<Pill, Bucket>) => Promise<PaginatedResponse<T>>;
     /** Pill and card counts (POST /summary). */
     summary: (body: ListSummaryQuery<Pill>) => Promise<ListSummary<Pill>>;
+    /**
+     * One page for a form's record picker (POST /lookup): as `query`, but over the records the user may open, so a
+     * lookup popup still offers them when the role hides the module's list (View None, CRM-494).
+     */
+    lookup: (body: ListQuery<Pill, Bucket>) => Promise<PaginatedResponse<T>>;
+    /** `summary` for a record picker's filter counts (POST /lookup/summary), over the records the user may open. */
+    lookupSummary: (body: ListSummaryQuery<Pill>) => Promise<ListSummary<Pill>>;
     /** Every record matching the view (≤ 10,000), or just `ids`, in the list's order, for the CSV (POST /export). */
     exportRows: (body: ListView<Pill, Bucket> & { ids?: string[] }) => Promise<ListExportResult<T>>;
     /** Ids of every record matching the view (≤ 10,000), for "Select all matching" (POST /ids). */
@@ -64,7 +71,7 @@ export interface ListQueryApi<T, Pill extends string = string, Bucket extends st
     count: (criteria: Pick<FilterCriteria, 'conditions'>, signal?: AbortSignal) => Promise<number>;
     /**
      * The list rows of these records (POST /rows, at most 1,000 ids), in the order asked, with the list's derived
-     * fields. Only live records the user may view: unknown and hidden ids are dropped.
+     * fields. Only live records the user may open (even with the list hidden): unknown and hidden ids are dropped.
      */
     rows: (ids: readonly string[], signal?: AbortSignal) => Promise<T[]>;
     /**
@@ -127,7 +134,8 @@ export interface ResolveQuery {
 /**
  * Records whose picker label is the typed text (POST /resolve): organizations (by name, else the same legal name
  * written differently), contacts (by name, those still in their job first), opportunities (by `opportunityLabel`),
- * Active referrals (by name) and products (by name, any status). Within the user's View scope.
+ * Active referrals (by name) and products (by name, any status). Within the records the user may open (also
+ * when the role hides the module's list, CRM-494).
  */
 export interface ResolveApi<T> {
     resolve: (body: ResolveQuery, signal?: AbortSignal) => Promise<T[]>;
@@ -160,6 +168,8 @@ export function createListQueryApi<T, Pill extends string = string, Bucket exten
     return {
         query: (body) => apiClient.post<PaginatedResponse<T>>(`${endpoint}/query`, body),
         summary: async (body) => (await apiClient.post<ApiResponse<ListSummary<Pill>>>(`${endpoint}/summary`, body)).data,
+        lookup: (body) => apiClient.post<PaginatedResponse<T>>(`${endpoint}/lookup`, body),
+        lookupSummary: async (body) => (await apiClient.post<ApiResponse<ListSummary<Pill>>>(`${endpoint}/lookup/summary`, body)).data,
         exportRows: async (body) =>
             (await apiClient.post<ApiResponse<ListExportResult<T>>>(`${endpoint}/export`, { ...body, page: 1, limit: 1 })).data,
         exportFile: async (body, file, signal) => {

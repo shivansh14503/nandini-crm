@@ -352,9 +352,12 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
     const access = (user: AuthUser, action: AccessAction = 'list', repeated = false) =>
         def.accessSql ? def.accessSql(user, action) : accessScopeSql(user, def.permissionModule, A, action, repeated ? 0 : undefined);
 
-    /** Live, visible to the user, and kept by the Filter dialog: what the pills count. */
-    const baseWhere = (user: AuthUser, parts: ListParts<X>, criteria: ListCriteria) =>
-        andAll([live, access(user), ...compileCriteria(criteria, parts.fields, parts.ctx)]);
+    /**
+     * Live, visible to the user, and kept by the Filter dialog: what the pills count. Visible by the list's scope
+     * (`list`, View) or, for a form's record pickers, the scope records open at (`view`, `openLevel`, CRM-494).
+     */
+    const baseWhere = (user: AuthUser, parts: ListParts<X>, criteria: ListCriteria, action: AccessAction = 'list') =>
+        andAll([live, access(user, action), ...compileCriteria(criteria, parts.fields, parts.ctx)]);
 
     /** Live, visible to the user, and kept by a report's condition groups (and its chart mark, when drilled into). */
     const conditionsWhere = (user: AuthUser, parts: ListParts<X>, { conditions, drill = [] }: Pick<ReportScope, 'conditions' | 'drill'>) => {
@@ -425,10 +428,10 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         return view.bucket === 'all' || !def.bucketSql ? null : def.bucketSql(view.bucket, parts);
     }
 
-    function rowsWhere(user: AuthUser, parts: ListParts<X>, body: ListBody): Prisma.Sql {
+    function rowsWhere(user: AuthUser, parts: ListParts<X>, body: ListBody, action: AccessAction = 'list'): Prisma.Sql {
         return andAll(
             [
-                baseWhere(user, parts, body.criteria),
+                baseWhere(user, parts, body.criteria, action),
                 pillWhere(body.pill, user, parts),
                 cardWhere(body, parts),
                 body.search ? def.searchSql(body.search, parts, user) : null,
@@ -559,18 +562,18 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         canResolve: Boolean(def.resolver),
 
         /** One page of the list. */
-        async query(body: unknown, user: AuthUser): Promise<PaginatedResult<Dto>> {
+        async query(body: unknown, user: AuthUser, action: AccessAction = 'list'): Promise<PaginatedResult<Dto>> {
             const input = listBodySchema.parse(body ?? {});
             const parts = await loadParts(user);
-            const { total, ids } = await idWindow(rowsWhere(user, parts, input), order(parts, input), (input.page - 1) * input.limit, input.limit);
+            const { total, ids } = await idWindow(rowsWhere(user, parts, input, action), order(parts, input), (input.page - 1) * input.limit, input.limit);
             return { data: await def.rowsByIds(ids, user), total, page: input.page, limit: input.limit };
         },
 
         /** Pill counts (over the filtered records) and card counts (over the active pill). */
-        async summary(body: unknown, user: AuthUser): Promise<ListSummary> {
+        async summary(body: unknown, user: AuthUser, action: AccessAction = 'list'): Promise<ListSummary> {
             const input = summaryBodySchema.parse(body ?? {});
             const parts = await loadParts(user);
-            const base = baseWhere(user, parts, input.criteria);
+            const base = baseWhere(user, parts, input.criteria, action);
             const count = (pred: Prisma.Sql | null) => Prisma.sql`SUM(CASE WHEN ${pred ?? Prisma.sql`1 = 0`} THEN 1 ELSE 0 END)`;
             // Pill columns are aliased by position: pill keys never reach the SQL text.
             const pills = pillsOf(parts);
@@ -650,12 +653,13 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         },
 
         /**
-         * List rows for `ids` (at most 1,000): live records the user may view, in the order asked, with the list's
-         * derived fields (`rowsByIds`). Unknown, deleted and hidden ids are left out.
+         * List rows for `ids` (at most 1,000): live records the user may open (`view`: a form shows the record its
+         * field holds even when the module's list is hidden, CRM-494), in the order asked, with the list's derived
+         * fields (`rowsByIds`). Unknown, deleted and hidden ids are left out.
          */
         async rows(body: unknown, user: AuthUser): Promise<Dto[]> {
             const input = rowsBodySchema.parse(body ?? {});
-            return def.rowsByIds(await visibleIds(user, input.ids), user);
+            return def.rowsByIds(await visibleIds(user, input.ids, 'view'), user);
         },
 
         /**
@@ -670,15 +674,15 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
 
         /**
          * The records whose label is exactly `value` (trimmed, case-insensitive), at most `limit`, best first: those
-         * `prefer` keeps, then the module's tie-break, then newest. Only live records the user may view, kept by
-         * `criteria`. Falls back to the module's `fallback` when nothing matches exactly.
+         * `prefer` keeps, then the module's tie-break, then newest. Only live records the user may open (`view`, as the
+         * form pickers, CRM-494), kept by `criteria`. Falls back to the module's `fallback` when nothing matches exactly.
          */
         async resolve(body: unknown, user: AuthUser): Promise<Dto[]> {
             const resolver = def.resolver;
             if (!resolver) return [];
             const input = resolveBodySchema.parse(body ?? {});
             const parts = await loadParts(user);
-            const scope = baseWhere(user, parts, input.criteria);
+            const scope = baseWhere(user, parts, input.criteria, 'view');
             const preferParts = compileCriteria(input.prefer, parts.fields, parts.ctx);
             const orderBy = [
                 preferParts.length ? Prisma.sql`CASE WHEN ${andAll(preferParts)} THEN 0 ELSE 1 END` : null,
@@ -864,8 +868,11 @@ export type ListQueries = ReturnType<typeof createListQueries>;
 
 /**
  * Mount the list endpoints on a module router (before its CRUD routes, so `/:id` doesn't capture them).
- * View permission for paging, counts, ids, rows and resolve; Export permission for the export. `/resolve` only for a
- * module whose definition has a `resolver`.
+ * View permission (the list) for paging, summary, counts and ids; Export permission for the export. A form's record
+ * pickers ask for opening records instead (`view`: any of View / Edit / Delete, `openLevel`), so they still offer the
+ * module's records when the role hides its list (CRM-494): `/lookup` and `/lookup/summary` (the lookup popups' pages
+ * and filter counts), `/rows` (the records a form's fields hold) and `/resolve` (only for a module whose definition
+ * has a `resolver`).
  */
 export function registerListQueryRoutes(
     router: Router,
@@ -877,6 +884,12 @@ export function registerListQueryRoutes(
     });
     router.post('/summary', requirePermission(module, 'list'), async (req: Request, res: Response) => {
         sendSuccess(res, await queries.summary(req.body, requireUser(req)));
+    });
+    router.post('/lookup', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+        sendPaginated(res, await queries.query(req.body, requireUser(req), 'view'));
+    });
+    router.post('/lookup/summary', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+        sendSuccess(res, await queries.summary(req.body, requireUser(req), 'view'));
     });
     router.post('/export', requirePermission(module, 'export'), async (req: Request, res: Response) => {
         const user = requireUser(req);
@@ -924,12 +937,12 @@ export function registerListQueryRoutes(
     });
     const { rows, resolve } = queries;
     if (rows) {
-        router.post('/rows', requirePermission(module, 'list'), async (req: Request, res: Response) => {
+        router.post('/rows', requirePermission(module, 'view'), async (req: Request, res: Response) => {
             sendSuccess(res, await rows(req.body, requireUser(req)));
         });
     }
     if (resolve && queries.canResolve) {
-        router.post('/resolve', requirePermission(module, 'list'), async (req: Request, res: Response) => {
+        router.post('/resolve', requirePermission(module, 'view'), async (req: Request, res: Response) => {
             sendSuccess(res, await resolve(req.body, requireUser(req)));
         });
     }

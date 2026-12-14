@@ -86,7 +86,7 @@ export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue,
         [showNumber]
     );
 
-    // Pages of POST /api/opportunities/query (filters, search box and sort on the server), only while open. Under the
+    // Pages of POST /api/opportunities/lookup (filters, search box and sort on the server), only while open. Under the
     // opportunities list key, so opportunities created elsewhere show up without reopening.
     // Locked filters (a contract's Sales Stage = Closed Won, CRM-461) always apply and show locked.
     const server = useServerLookupModal('opportunities', { open, spec: OPPORTUNITY_LOOKUP_PRESET.serverSpec, filterFields, lockedFilterValues });
@@ -139,9 +139,9 @@ const sameCategory = (a: string, b: string) => a.trim().toLowerCase() === b.trim
 export function ProductLookupModal({ open, onClose, onSelect, selectedValue, productCategories, productCategoryHint }: ProductLookupModalProps) {
     const restricted = productCategories !== undefined;
     const allowed = React.useMemo(() => [...new Set((productCategories ?? []).map((c) => c.trim()).filter(Boolean))], [productCategories]);
-    // Category options: the distinct categories of Active products (POST /api/products/summary), not the rows; on a
+    // Category options: the distinct categories of Active products (POST /api/products/lookup/summary), not the rows; on a
     // record with a Product Category, its categories.
-    const { data: summary } = useModuleListSummary('products', ACTIVE_PRODUCT_CATEGORIES, { enabled: open && !restricted });
+    const { data: summary } = useModuleListSummary('products', ACTIVE_PRODUCT_CATEGORIES, { enabled: open && !restricted, lookup: true });
     const filterFields = React.useMemo(() => {
         const categories = restricted
             ? [...allowed].sort((a, b) => a.localeCompare(b))
@@ -166,7 +166,7 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue, pro
         };
     }, [restricted, allowed]);
 
-    // Pages of Active products (POST /api/products/query, pill status:Active). Under the products list key, so
+    // Pages of Active products (POST /api/products/lookup, pill status:Active). Under the products list key, so
     // products added elsewhere show up without reopening. Nothing loads without a category to show. On a record with
     // a Product Category the first page loads as soon as a category is picked (prefetch, CRM-180), so the popup opens
     // on that category's products; it never shows another category's rows while they load.
@@ -206,7 +206,7 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue, pro
  * a new Active referral is picked straight away (an Inactive one can't be Referred By, so the picker stays open).
  */
 export function ReferralLookupModal({ open, onClose, onSelect, selectedValue, initialFilterValues }: EntityLookupModalProps<Referral>) {
-    // Pages of Active referrals (POST /api/referrals/query, pill `active`), only while open. Under the referrals list
+    // Pages of Active referrals (POST /api/referrals/lookup, pill `active`), only while open. Under the referrals list
     // key, so a referral added or deactivated elsewhere is reflected without reopening.
     const server = useServerLookupModal('referrals', { open, spec: REFERRAL_LOOKUP_PRESET.serverSpec, filterFields: REFERRAL_LOOKUP_PRESET.filterFields });
     const [creating, setCreating] = React.useState(false);
