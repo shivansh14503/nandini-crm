@@ -4,6 +4,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
+import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded';
 import { PasswordRulesChecklist } from '@/components/common/PasswordRulesChecklist';
 import { PasswordInput } from '@/components/profile/ChangePasswordCard';
 import { ROUTES } from '@/config/constants';
@@ -15,12 +16,29 @@ import type { SetPasswordLinkInfo } from '@/types/auth.types';
 import { formatDateTime } from '@/utils/date';
 import { linkPasswordIssue } from '@/utils/passwordPolicy';
 
-/** The API's one answer for any link that can't be used (unknown, expired, used, revoked, account deactivated). */
+/** The API's answer for a link that can't be used (unknown, expired or replaced before use, account deactivated). */
 const INVALID_INVITE = 'INVALID_INVITE';
 const INVALID_LINK_TEXT =
     'This link is no longer valid. It may have expired or already been used. Request a new one with “Forgot password?” on the sign-in page, or ask your administrator.';
+/** A link that has done its job: used, or a password was set after it was sent (CRM-485). Offers Sign in only. */
+const INVITE_USED = 'INVITE_USED';
+const USED_LINK_TEXT =
+    'Your password is already set: this link was used, or a new password was chosen after it was sent. Sign in with your username and password.';
 
-type LinkState = { kind: 'checking' } | { kind: 'ready'; info: SetPasswordLinkInfo } | { kind: 'invalid'; message: string } | { kind: 'error'; message: string };
+type LinkState =
+    | { kind: 'checking' }
+    | { kind: 'ready'; info: SetPasswordLinkInfo }
+    | { kind: 'used'; message: string }
+    | { kind: 'invalid'; message: string }
+    | { kind: 'error'; message: string };
+
+/** The page's state for a link the API refused. */
+function refusedLink(err: unknown, fallback: string): LinkState | null {
+    const code = codeOf(err);
+    if (code === INVITE_USED) return { kind: 'used', message: messageOf(err, USED_LINK_TEXT) };
+    if (code === INVALID_INVITE) return { kind: 'invalid', message: messageOf(err, INVALID_LINK_TEXT) };
+    return fallback ? { kind: 'error', message: messageOf(err, fallback) } : null;
+}
 
 const codeOf = (err: unknown) => (err instanceof ApiClientError ? err.details?.code : undefined);
 const messageOf = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
@@ -88,9 +106,7 @@ export function SetPasswordForm() {
                 if (active) setLink({ kind: 'ready', info });
             })
             .catch((err: unknown) => {
-                if (!active) return;
-                if (codeOf(err) === INVALID_INVITE) setLink({ kind: 'invalid', message: messageOf(err, INVALID_LINK_TEXT) });
-                else setLink({ kind: 'error', message: messageOf(err, 'Could not check the link. Please try again.') });
+                if (active) setLink(refusedLink(err, 'Could not check the link. Please try again.')!);
             });
         return () => {
             active = false;
@@ -102,6 +118,39 @@ export function SetPasswordForm() {
             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5, py: 4 }} aria-live="polite">
                 <CircularProgress size={28} sx={{ color: 'var(--crm-text-blue-600)' }} />
                 <Typography sx={{ fontSize: '14px', color: 'var(--mui-palette-text-secondary)' }}>Checking your link…</Typography>
+            </Box>
+        );
+    }
+
+    if (link.kind === 'used') {
+        // The link has done its job: the user signs in. No new link is offered here (CRM-485).
+        return (
+            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1.5 }} role="status">
+                <Box
+                    aria-hidden
+                    sx={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: '12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: 'var(--mui-palette-success-soft)',
+                        border: '1px solid var(--mui-palette-success-softBorder)',
+                        color: 'var(--mui-palette-success-main)',
+                    }}
+                >
+                    <TaskAltRoundedIcon />
+                </Box>
+                <Typography component="h1" sx={{ fontSize: '20px', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
+                    This link has already been used
+                </Typography>
+                <Typography sx={{ fontSize: '14px', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.6 }}>{link.message}</Typography>
+                <Box sx={{ display: 'flex', justifyContent: 'center', width: '100%', mt: 1 }}>
+                    <Button variant="contained" onClick={() => router.push(ROUTES.LOGIN)} sx={{ ...solidSx, flex: { xs: '1 1 100%', sm: 'none' }, px: 3 }}>
+                        Go to sign in
+                    </Button>
+                </Box>
             </Box>
         );
     }
@@ -179,7 +228,8 @@ export function SetPasswordForm() {
             router.replace(ROUTES.DASHBOARD);
         } catch (err) {
             const code = codeOf(err);
-            if (code === INVALID_INVITE) setLink({ kind: 'invalid', message: messageOf(err, INVALID_LINK_TEXT) });
+            const refused = refusedLink(err, '');
+            if (refused) setLink(refused);
             else if (code === 'WEAK_PASSWORD') setFieldError(messageOf(err, 'Choose a stronger password.'));
             else setFormError(messageOf(err, 'Could not set your password. Please try again.'));
             setSaving(false);

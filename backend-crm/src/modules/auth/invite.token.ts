@@ -58,6 +58,20 @@ export interface InviteState {
 export const isInviteUsable = (row: InviteState, now: Date = new Date()): boolean =>
     row.usedAt === null && row.revokedAt === null && row.expiresAt.getTime() > now.getTime();
 
+/** What the user's account says about a link that no longer works. */
+export interface InviteOwnerState {
+    invitePending: boolean;
+    passwordChangedAt: Date | null;
+}
+
+/**
+ * Whether a link that no longer works has done its job (CRM-485): it was used, or the user has set a password since it
+ * was sent (with another link, My Profile, or an admin). Such a link must not offer "Request a new link": the page tells
+ * the user to sign in. A link that only expired or was replaced before any password was set is not "used".
+ */
+export const isInviteSpent = (row: Pick<InviteState, 'usedAt'> & { createdAt: Date }, owner: InviteOwnerState): boolean =>
+    row.usedAt !== null || (!owner.invitePending && owner.passwordChangedAt !== null && owner.passwordChangedAt.getTime() >= row.createdAt.getTime());
+
 /** `<APP_PUBLIC_URL>/set-password?token=…` (the frontend page that sets the password). */
 export function setPasswordUrl(appUrl: string, token: string): string {
     return `${appUrl.replace(/\/+$/, '')}/set-password?token=${encodeURIComponent(token)}`;

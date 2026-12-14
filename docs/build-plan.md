@@ -812,6 +812,8 @@ keeps wall-clock times); all-day activities are entered as business-timezone day
       `403 PASSWORD_CHANGE_REQUIRED`, `POST /admin/users/:id/reset-password` (now `/send-invite`). New audit actions
       `INVITE_SENT`, `PASSWORD_SET`. Deploy: `npm run db:deploy`; email must be on (`MAIL_ENABLED`, `SMTP_*`) and
       `APP_PUBLIC_URL` set to the CRM's public address.
+      2026-12-14 (CRM-485): a link that was used, or whose user set a password after it was sent, answers
+      `INVITE_USED` and the page offers only Sign in (no "Request a new link"); other bad links are unchanged.
 - [x] **Profile Phase 3: Notifications & preferences** (2026-11-26) — a **Notifications** tab on My Profile
       (`/profile?tab=notifications`, not in Form Builder; `GET` / `PATCH /api/me/preferences`), stored in a new 1:1
       `UserPreference` table (no row = defaults, so nothing is backfilled). A user can turn off each bell kind
