@@ -68,6 +68,8 @@ const OPPORTUNITY_SELECT = {
     organizationId: true,
     contact: true,
     contactId: true,
+    // A contract links only a Closed Won opportunity (CRM-461).
+    salesStage: true,
     // Its Tally Serial No: the first line item's (CRM-390), else the value saved on it before.
     tallySerialNo: true,
     lineItems: { select: { tallySerialNo: true }, where: { tallySerialNo: { not: null } }, orderBy: { sortOrder: 'asc' }, take: 1 },

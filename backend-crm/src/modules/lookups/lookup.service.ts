@@ -13,7 +13,7 @@ import { accessLevel, buildAccessScopeWhere, type PermissionModule } from '../sh
 import { accessScopeSql } from '../shared/listQuery/listQuery.js';
 import { businessToday } from '../../validators/notInPast.js';
 import { OUT_OF_OFFICE_SELECT, outOfOfficeOf, type OutOfOfficeColumns, type OutOfOfficeDto } from '../preferences/preferences.dto.js';
-import { ACTIVE_PRODUCT_STATUS } from '../products/product.validator.js';
+import { ACTIVE_PRODUCT_STATUS, CONTRACT_CREATE_YES } from '../products/product.validator.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
 import { isListed, loadAssignScope, mayAssign } from '../assignment/assignmentPolicy.js';
 import { opportunityTallySerial } from '../opportunities/opportunity.tallySerials.js';
@@ -234,12 +234,16 @@ export const productsLookupQuerySchema = lookupQuerySchema.extend({
     name: z.string().trim().max(200).optional().catch(undefined),
     /** Search every live product, Active or Inactive (a list filter's options), instead of only what can be picked. */
     anyStatus: booleanQuery,
+    /** Only products with Contract Create = Yes: the contract form's Contract Title list (CRM-458). */
+    contractCreate: booleanQuery,
     match: matchSchema,
 });
 export const opportunitiesLookupQuerySchema = lookupQuerySchema.extend({
     organizationId: z.string().trim().max(50).optional(),
     /** Organization name contains (case-insensitive), as the opportunity picker's organization filter. */
     organizationName: z.string().trim().max(200).optional().catch(undefined),
+    /** Only opportunities at these Sales Stages (comma separated), e.g. `Closed Won` for a contract's picker (CRM-461). */
+    salesStage: z.string().trim().max(500).optional().catch(undefined),
     match: matchSchema,
 });
 
@@ -419,7 +423,8 @@ export const lookupService = {
 
     /** Opportunities the user may view (never cached: always narrowed by the user's scope or a search). */
     async opportunities(query: unknown, user: AuthUser): Promise<OpportunityLookupDto[]> {
-        const { search, limit, organizationId, organizationName, match } = opportunitiesLookupQuerySchema.parse(query ?? {});
+        const { search, limit, organizationId, organizationName, salesStage, match } = opportunitiesLookupQuerySchema.parse(query ?? {});
+        const stages = (salesStage ?? '').split(',').map((s) => s.trim()).filter(Boolean);
         const nameless: Prisma.OpportunityWhereInput = { OR: [{ opportunityName: null }, { opportunityName: '' }] };
         const where: Prisma.OpportunityWhereInput = {
             isDeleted: false,
@@ -427,6 +432,7 @@ export const lookupService = {
                 scopeOf(user, 'opportunities'),
                 organizationId ? { organizationId } : {},
                 organizationName ? { organizationName: { contains: organizationName } } : {},
+                stages.length ? { salesStage: { in: stages } } : {},
                 search
                     ? match === 'name'
                         ? {
@@ -490,7 +496,7 @@ export const lookupService = {
     },
 
     async products(query: unknown): Promise<ProductLookupDto[]> {
-        const { search, limit, productCategory, productCategories, ids, name, match, anyStatus } = productsLookupQuerySchema.parse(query ?? {});
+        const { search, limit, productCategory, productCategories, ids, name, match, anyStatus, contractCreate } = productsLookupQuerySchema.parse(query ?? {});
         // Products already on a record (ids), a typed name or `anyStatus`: any status. Otherwise only what can be picked.
         const byKey = Boolean(ids?.length || name || anyStatus);
         const load = async () => {
@@ -502,6 +508,7 @@ export const lookupService = {
                 ...(name ? { productName: name } : {}),
                 ...(productCategory ? { productCategory } : {}),
                 ...(productCategories?.length ? { productCategory: { in: productCategories } } : {}),
+                ...(contractCreate ? { contractCreate: CONTRACT_CREATE_YES } : {}),
                 ...withSearch(
                     search,
                     match === 'name'
@@ -535,7 +542,7 @@ export const lookupService = {
                 multipleTallySerials: p.multipleTallySerials,
             }));
         };
-        return search || productCategory || productCategories?.length || byKey ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`products:${limit}`), ENTITY_TTL_SECONDS, load);
+        return search || productCategory || productCategories?.length || byKey || contractCreate ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`products:${limit}`), ENTITY_TTL_SECONDS, load);
     },
 
     /** `NatureOfCallItem[]` (active entries). */

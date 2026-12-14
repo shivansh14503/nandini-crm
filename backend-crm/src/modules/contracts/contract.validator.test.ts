@@ -98,16 +98,21 @@ describe('contract dates in the past', () => {
     const check = (input: Parameters<typeof contractPastChecks>[0], before?: Parameters<typeof contractPastChecks>[1]) =>
         pastValueIssues(contractPastChecks(input, before), NOW).map((issue) => issue.path[0]);
 
-    it('rejects past dates on every date field', () => {
+    it('rejects past dates on the term fields', () => {
         assert.deepEqual(
-            check({ startDate: '2026-11-24', endDate: '2026-11-24', billDate: '2026-11-01', renewalReminderDate: '2026-11-25T10:29' }),
-            ['startDate', 'endDate', 'billDate', 'renewalReminderDate'],
+            check({ startDate: '2026-11-24', endDate: '2026-11-24', renewalReminderDate: '2026-11-25T10:29' }),
+            ['startDate', 'endDate', 'renewalReminderDate'],
         );
-        assert.deepEqual(check({ startDate: '2026-11-25', endDate: '2027-11-25', billDate: '2026-11-25', renewalReminderDate: '2026-11-25T10:30' }), []);
+        assert.deepEqual(check({ startDate: '2026-11-25', endDate: '2027-11-25', renewalReminderDate: '2026-11-25T10:30' }), []);
+    });
+
+    it('takes a past Bill Date: it is the opportunity\'s Invoice Date (CRM-464)', () => {
+        const input = { startDate: '2026-11-25', endDate: '2027-11-25', billDate: '2026-11-01', renewalReminderDate: '' };
+        assert.deepEqual(check(input), []);
     });
 
     it('lets unchanged stored dates through, so old contracts stay editable', () => {
-        const stored = { startDate: '2025-04-01', endDate: '2026-03-31', billDate: '2025-04-02', renewalReminderDate: '2026-03-16T11:00' };
+        const stored = { startDate: '2025-04-01', endDate: '2026-03-31', renewalReminderDate: '2026-03-16T11:00' };
         assert.deepEqual(check(stored, stored), []);
         assert.deepEqual(check({ ...stored, endDate: '2026-04-30' }, stored), ['endDate']);
     });

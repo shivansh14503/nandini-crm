@@ -150,6 +150,8 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
         customerType: kind === 'organization' && lockedCustomerTypes.length ? lockedCustomerTypes : undefined,
         // Opportunities of the form's organization (contains, as the picker's filter); contacts who left their job aren't offered.
         organizationName: kind === 'opportunity' ? opportunityOrg || undefined : undefined,
+        // A picker locked to Sales Stages (a contract's: Closed Won, CRM-461) suggests opportunities at those only.
+        salesStage: kind === 'opportunity' ? lockedLookupFilters?.salesStage || undefined : undefined,
         pickable: kind === 'contact' ? true : undefined,
     });
     const serverNames = suggestionKind && !options ? serverSuggestions.names : undefined;

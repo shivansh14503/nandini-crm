@@ -59,7 +59,7 @@ export const NatureOfCallLookupModal = createPresetLookupModal<NatureOfCallItem>
     'NatureOfCallLookupModal'
 );
 
-export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue, initialFilterValues }: EntityLookupModalProps<Opportunity>) {
+export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue, initialFilterValues, lockedFilterValues }: EntityLookupModalProps<Opportunity>) {
     const stages = useDropdownOptions('opportunity_sales_stage', OPPORTUNITY_SALES_STAGES);
     const { users } = useMasterData();
     const showNumber = useShowRecordNumber()('opportunity');
@@ -88,7 +88,8 @@ export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue,
 
     // Pages of POST /api/opportunities/query (filters, search box and sort on the server), only while open. Under the
     // opportunities list key, so opportunities created elsewhere show up without reopening.
-    const server = useServerLookupModal('opportunities', { open, spec: OPPORTUNITY_LOOKUP_PRESET.serverSpec, filterFields });
+    // Locked filters (a contract's Sales Stage = Closed Won, CRM-461) always apply and show locked.
+    const server = useServerLookupModal('opportunities', { open, spec: OPPORTUNITY_LOOKUP_PRESET.serverSpec, filterFields, lockedFilterValues });
 
     // The opportunity the field names (its label), this form's organization first; else an exact label among the rows.
     const selected = selectedValue?.trim().toLowerCase();
@@ -113,6 +114,7 @@ export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue,
             columns={columns}
             filterFields={filterFields}
             initialFilterValues={initialFilterValues}
+            lockedFilterValues={lockedFilterValues}
         />
     );
 }

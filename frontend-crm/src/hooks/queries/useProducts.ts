@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchProductManufacturers, productService, type ProductListQuery, type ProductListSummaryQuery } from '@/services/product.service';
+import { recordLookupService } from '@/services/recordLookup.service';
 import { createEntityHooks } from './createEntityHooks';
 import { queryKeys } from './queryKeys';
 import { useServerListPage, useServerListSummary } from './useServerList';
@@ -18,6 +19,23 @@ export function useProductManufacturers(enabled = true) {
     return useQuery({
         queryKey: [...queryKeys.products.all, 'manufacturers'] as const,
         queryFn: ({ signal }) => fetchProductManufacturers(signal),
+        enabled,
+        staleTime: 60_000,
+    });
+}
+
+/** Most products the Contract Title list offers (the lookup's limit). */
+const CONTRACT_TITLE_PRODUCT_LIMIT = 200;
+
+/**
+ * Names of the Active products with Contract Create = Yes, A to Z: the contract form's Contract Title list (CRM-458).
+ * Under the products key, so a product write (a new product, Contract Create switched) refreshes the list.
+ */
+export function useContractTitleProducts(enabled = true) {
+    return useQuery({
+        queryKey: [...queryKeys.products.all, 'contract-titles'] as const,
+        queryFn: async ({ signal }) =>
+            (await recordLookupService.products({ contractCreate: true, limit: CONTRACT_TITLE_PRODUCT_LIMIT }, signal)).map((p) => p.productName),
         enabled,
         staleTime: 60_000,
     });

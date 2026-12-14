@@ -63,14 +63,16 @@ export const contractInputSchema = z
 
 export type ContractInput = z.infer<typeof contractInputSchema>;
 
-/** Dates users set on a contract can't be in the past (unchanged stored values pass, so old contracts stay editable). */
+/**
+ * Dates users set on a contract can't be in the past (unchanged stored values pass, so old contracts stay editable).
+ * Bill Date is left out: it records when the bill was made, the opportunity's Invoice Date (CRM-464).
+ */
 export const contractPastChecks = (
-    input: Pick<ContractInput, 'startDate' | 'endDate' | 'billDate' | 'renewalReminderDate'>,
-    before?: Pick<ContractInput, 'startDate' | 'endDate' | 'billDate' | 'renewalReminderDate'>,
+    input: Pick<ContractInput, 'startDate' | 'endDate' | 'renewalReminderDate'>,
+    before?: Pick<ContractInput, 'startDate' | 'endDate' | 'renewalReminderDate'>,
 ): PastCheck[] => [
     { kind: 'date', path: 'startDate', label: 'Contract Start Date', value: input.startDate, previous: before?.startDate },
     { kind: 'date', path: 'endDate', label: 'Contract End Date', value: input.endDate, previous: before?.endDate },
-    { kind: 'date', path: 'billDate', label: 'Bill Date', value: input.billDate, previous: before?.billDate },
     {
         kind: 'dateTime',
         path: 'renewalReminderDate',

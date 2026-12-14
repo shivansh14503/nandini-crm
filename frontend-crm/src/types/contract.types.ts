@@ -6,7 +6,7 @@ export interface ContractFormData {
     customFields?: Record<string, unknown>;
 
     // Contract Details
-    /** Option of the admin-customizable `contract_title` dropdown. */
+    /** A Product Catalog product set to Contract Create = Yes (CRM-458); older contracts keep the title they were saved with. */
     contractTitle: string;
     /** Option of the `contract_status` dropdown ('Not Started' and 'Expired' are system options). */
     status: string;
@@ -57,8 +57,6 @@ export const CONTRACT_STATUS_CATEGORY = 'contract_status';
 // Fallback option lists (the form configuration's defaults) for when the dropdowns haven't loaded.
 export const CONTRACT_STATUSES = ['Not Started', 'In Progress', 'Signed', 'Expired'] as const;
 export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
-
-export const CONTRACT_TITLES: string[] = ['Tally TSS', 'Tally On Cloud', 'Tally On AWS', 'Other'];
 
 export const CONTRACT_PERIODS: string[] = ['1 Year', '13 Months', 'Other'];
 

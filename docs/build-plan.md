@@ -1637,6 +1637,19 @@ Vishal's subtasks under Contract (CRM-5).
 - [x] Opportunity Search (the contract's opportunity picker) shows Opp Number, Product Category, Sales Stage, Opp Type,
       Assigned User and Date Created; while opportunity numbers are hidden, the Opportunity name takes the number's
       place (CRM-460).
+- [x] Contract Title offers the Product Catalog's Active products with Contract Create = Yes, not the Contract Title
+      dropdown (`GET /lookups/products?contractCreate=true`); a title saved before stays offered on its record (CRM-458).
+      The old `contract_title` dropdown is retired: start-up unlinks the field and tombstones the dropdown, keeping its
+      options. To add a title, set a product's Contract Create to Yes in the Product Catalog.
+- [x] Contract Manager is the same user field as Assigned To on the other forms (CRM-459).
+- [x] Picking the Opportunity fills the Tally Serial No from the full record: the line item whose product is the
+      Contract Title, else the first line with a serial; a new Contract Title picks its line's serial again while the
+      field still holds the filled value (CRM-461).
+- [x] A contract links only a Closed Won opportunity: the picker and its suggestions are locked to Sales Stage = Closed
+      Won (`GET /lookups/opportunities?salesStage=`), and the API refuses a newly linked opportunity at any other stage;
+      a contract already linked to one keeps it (CRM-461, Shivansh 2026-12-14).
+- [x] Picking the Opportunity fills Bill Number and Bill Date from its Invoice No and Invoice Date, while blank or still
+      holding what was filled; Bill Date takes past dates (an invoice is usually in the past) (CRM-464).
 
 ## Part 3 — Keeping these documents current
 
