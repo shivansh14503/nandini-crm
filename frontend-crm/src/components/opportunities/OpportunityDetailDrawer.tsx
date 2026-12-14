@@ -17,6 +17,7 @@ import { useOpportunity } from '@/hooks/queries';
 import { OPPORTUNITY_FORM_TABS } from './OpportunityForm';
 import { useOpportunityQuoteAction } from './OpportunityQuoteAction';
 import { CreateDevProjectButton } from '@/components/development-projects/CreateDevProjectButton';
+import { CreateSubOpportunityButton } from '@/components/sub-opportunities/OpportunityBilling';
 
 export interface OpportunityDetailDrawerProps {
     opportunity: Opportunity | null;
@@ -95,7 +96,12 @@ export function OpportunityDetailDrawer({
             customerEmail={{ module: 'opportunities', id: opp.id }}
             recordAudit={opp}
             includeChangesTab={true}
-            footerActions={<CreateDevProjectButton opportunityId={opp.id} salesStage={opp.salesStage} />}
+            footerActions={
+                <>
+                    <CreateDevProjectButton opportunityId={opp.id} salesStage={opp.salesStage} />
+                    <CreateSubOpportunityButton opportunityId={opp.id} salesStage={opp.salesStage} />
+                </>
+            }
             primaryAction={{
                 label: 'Edit Opportunity',
                 onClick: handleEdit,

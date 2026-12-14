@@ -34,6 +34,19 @@ export const subOpportunityUpdateSchema = z.object({
     invoiceDate: optionalDate('Invoice Date'),
 });
 
+/**
+ * POST /opportunities/:id/sub-opportunities/preview: what a sub-opportunity with these lines comes to, nothing saved.
+ * `subOpportunityId`: the Draft being edited (its own lines don't count as billed).
+ */
+export const subOpportunityPreviewSchema = z.object({
+    // A quantity being typed (empty, 0, above what is left) is a line problem the preview reports, not a refused request.
+    lineItems: z
+        .array(subOpportunityLineSchema.extend({ quantity: z.coerce.number().catch(0) }))
+        .max(MAX_LINES, { message: `At most ${MAX_LINES} line items are allowed.` })
+        .default([]),
+    subOpportunityId: z.string().trim().max(50).optional(),
+});
+
 /** POST /sub-opportunities/:id/invoice: Invoice No and Date may come with it; both are needed by then. */
 export const subOpportunityInvoiceSchema = z.object({
     invoiceNo: optionalText('Invoice No', L.shortCode),
@@ -55,4 +68,5 @@ export const subOpportunityListQuerySchema = z.object({
 });
 
 export type SubOpportunityCreateInput = z.infer<typeof subOpportunityCreateSchema>;
+export type SubOpportunityPreviewInput = z.infer<typeof subOpportunityPreviewSchema>;
 export type SubOpportunityUpdateInput = z.infer<typeof subOpportunityUpdateSchema>;

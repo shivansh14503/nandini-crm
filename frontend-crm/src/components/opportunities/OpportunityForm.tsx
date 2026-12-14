@@ -11,6 +11,7 @@ import { ApiClientError } from '@/services/apiClient';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 import { CreateDevProjectButton } from '@/components/development-projects/CreateDevProjectButton';
 import { OpportunityQuoteButton } from './OpportunityQuoteAction';
+import { CreateSubOpportunityButton, OpportunityBillingSection } from '@/components/sub-opportunities/OpportunityBilling';
 
 // Icons
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
@@ -242,6 +243,7 @@ export default function OpportunityForm({
     const opportunitySerials = useMemo(() => (load.complete ? lineItemSerials(watchedLines) : undefined), [load.complete, watchedLines]);
 
     // A lead conversion lands on the new opportunity's detail page with its message (see ConvertLeadForm).
+    // Also a sub-opportunity deleted from its page lands here (CRM-473).
     useSaveFlash(opportunityId ? ROUTES.OPPORTUNITY_DETAIL(opportunityId) : '', (flash) => showToast(flash.message, flash.severity));
 
     // ── Submit Logic with Validation ──────────────────────────────────────────
@@ -329,6 +331,7 @@ export default function OpportunityForm({
                                 {/* Create Quote / View Quote, as on the drawer (CRM-378). */}
                                 <OpportunityQuoteButton opportunityId={opportunityId} notify={(message) => showToast(message, 'error')} />
                                 <CreateDevProjectButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />
+                                <CreateSubOpportunityButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />
                             </>
                         ),
                     }}
@@ -352,6 +355,8 @@ export default function OpportunityForm({
 
                     <div hidden={activeTab !== 'line_items'}>
                         {load.complete ? <OpportunityLineItemsSection /> : <LineItemsPending load={load} />}
+                        {/* Billing in parts: invoiced / left, and its sub-opportunities (CRM-473). */}
+                        {mode === 'view' && opportunityId && <OpportunityBillingSection opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />}
                         <DynamicModuleCustomFields module="opportunities" tabKey="line_items" />
                     </div>
                 </CommonFormLayout>

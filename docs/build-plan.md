@@ -1673,8 +1673,10 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       billing math (what is left per line, Lump Sum Discount share, serials, never over the parent), the API
       (`/sub-opportunities`, `/opportunities/:id/billing`, `/opportunities/:id/sub-opportunities`), one way of billing
       per opportunity and the parent's guards.
-- [ ] Phase 2, screens (CRM-473): Create Sub-opportunity on the parent, the form with trimmed lines, drawer, record
-      page, the parent's Billing summary and Sub-opportunities tab, the Sub-opportunities list page.
+- [x] Phase 2, screens (CRM-473): Create Sub-opportunity on the parent (record page and drawer), the create / edit
+      page with trimmed lines and live totals (preview endpoint), the record page (Mark as Invoiced, Cancel, Delete,
+      Changes), the parent's Billing card with its sub-opportunities, the Sub-opportunities list page. A drawer of its
+      own comes with its Form Builder drawer layout in phase 3.
 - [ ] Phase 3, connections (CRM-474): printing with the opportunity PDF templates, report builder module, global
       search, Form Builder form and drawer layout, Parent Opportunity record link, CSV export, Invoice No unique across
       opportunities and sub-opportunities (duplicate rules).

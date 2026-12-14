@@ -9,6 +9,8 @@ export type AuditEntityType =
     | 'contacts'
     | 'leads'
     | 'opportunities'
+    /** Sub-opportunities (CRM-473): access follows the parent opportunity. */
+    | 'sub-opportunities'
     | 'quotations'
     | 'products'
     | 'tickets'

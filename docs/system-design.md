@@ -6044,6 +6044,20 @@ Builder / record links CRM-474.
 - **Access** follows the parent: Opportunities permissions (no Roles row of its own), the parent's row-level access,
   the parent's owner. Audit entity `SubOpportunity` (module `opportunities`), its trail readable by those who can see
   the parent.
+- **Screens (CRM-473, `frontend-crm/src/components/sub-opportunities/`):** **Create Sub-opportunity** on the parent's
+  record page and drawer footer (PO / Advance Received / Closed Won, Opportunities Create; disabled with the reason
+  when billed in full or nothing is left) opens `/opportunities/:id/sub-opportunity`; a Draft is edited at
+  `/sub-opportunities/:id/edit` and viewed at `/sub-opportunities/:id`. The BASIC tab is the parent's own form
+  (Form Builder layout, custom fields) in view mode with the sub-opportunity's Invoice No / Date, Product Category and
+  Actual (Before Tax); the Line Items tab ticks parent lines, lowers quantities (up to what is left), picks serials
+  and edits Description / Note, with amounts and the Summary Breakdown from
+  `POST /opportunities/:id/sub-opportunities/preview` (the server's own math, so the editor shows what the save
+  stores; nothing is saved or locked). The record page has Mark as Invoiced (asks for Invoice No / Date), Cancel
+  Invoice (reason), Delete (Draft), View Opportunity and a Changes tab. The parent's Line Items tab (view) shows a
+  **Billing** card (Billing Status, deal value / invoiced / in draft / left, per line ordered / invoiced / in draft /
+  left, its sub-opportunities). The list is `/sub-opportunities`, under Opportunities in the menu (Status tabs,
+  search, sort). Query keys: `subOpportunities`, `opportunities.billing(id)`; a sub-opportunity write refreshes the
+  parents' Billing cards, a parent write the sub-opportunities.
 
 ### 8.52 Shared fields (Form Builder › Shared Fields, CRM-471)
 

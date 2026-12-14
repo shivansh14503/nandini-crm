@@ -34,6 +34,8 @@ import { requireUser } from '../../utils/requestContext.js';
  *                         left, Billing Status, its sub-opportunities, and whether one can be made (canCreate, reason)
  *   POST   /:id/sub-opportunities  { lineItems?, invoiceNo?, invoiceDate? } → a Draft sub-opportunity (Create permission;
  *                         no lineItems = everything left). 409 NOT_BILLABLE · 409 OVER_BILLED (sub-opportunities/)
+ *   POST   /:id/sub-opportunities/preview  { lineItems, subOpportunityId? } → the parent's lines with what is left, and
+ *                         the lines, totals and issues a sub-opportunity with those lines would have (nothing saved)
  *   POST   /             (line-item totals are computed server-side)
  *   PUT    /:id          (partial; PATCH is an alias; line items replaced only when sent)
  *   DELETE /:id          (soft delete)
@@ -51,6 +53,9 @@ router.get('/:id/quote-readiness', requirePermission('opportunities', 'view'), v
 });
 router.get('/:id/billing', requirePermission('opportunities', 'view'), validateRequest({ params: idParamSchema }), async (req, res) => {
     sendSuccess(res, await subOpportunityService.billing(String(req.params.id), requireUser(req)));
+});
+router.post('/:id/sub-opportunities/preview', requirePermission('opportunities', 'view'), validateRequest({ params: idParamSchema }), async (req, res) => {
+    sendSuccess(res, await subOpportunityService.preview(String(req.params.id), req.body, requireUser(req)));
 });
 router.post('/:id/sub-opportunities', requirePermission('opportunities', 'create'), validateRequest({ params: idParamSchema }), async (req, res) => {
     sendCreated(res, await subOpportunityService.create(String(req.params.id), req.body, requireUser(req)), 'Sub-opportunity created successfully');

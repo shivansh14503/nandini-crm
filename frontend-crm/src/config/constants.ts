@@ -38,6 +38,11 @@ export const ROUTES = {
         `/opportunities/${id}/print${templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''}`,
     OPPORTUNITY_EDIT: (id: string | number) => `/opportunities/${id}/edit`,
     OPPORTUNITY_CREATE_QUOTE: (id: string | number) => `/opportunities/${id}/quote`,
+    /** "Create Sub-opportunity": bill part of the opportunity's lines (CRM-473). */
+    OPPORTUNITY_CREATE_SUB_OPPORTUNITY: (id: string | number) => `/opportunities/${id}/sub-opportunity`,
+    SUB_OPPORTUNITIES: '/sub-opportunities',
+    SUB_OPPORTUNITY_DETAIL: (id: string | number) => `/sub-opportunities/${id}`,
+    SUB_OPPORTUNITY_EDIT: (id: string | number) => `/sub-opportunities/${id}/edit`,
     QUOTATIONS: '/quotations',
     QUOTATION_DETAIL: (id: string | number) => `/quotations/${id}`,
     QUOTATION_EDIT: (id: string | number) => `/quotations/${id}/edit`,

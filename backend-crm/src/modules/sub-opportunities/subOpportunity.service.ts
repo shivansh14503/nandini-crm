@@ -9,17 +9,23 @@ import { HttpError } from '../../utils/httpError.js';
 import { fromOptionalDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
+import { lineItemAmounts } from '../shared/lineItemMath.js';
 import { lockRecords, runInTransaction, softDeleteData } from '../shared/transactions.js';
 import { opportunityInclude } from '../opportunities/opportunity.service.js';
 import { toOpportunityDto } from '../opportunities/opportunity.mapper.js';
 import {
     billingSummary,
+    billsRestOfParent,
+    buildSubLines,
     CANCELLED,
     DRAFT,
     INVOICED,
     isBillableStage,
     lineBilling,
+    overParentMessage,
+    subOpportunityTotals,
     toSubOpportunityStatus,
+    type LineBilling,
     type RequestedLine,
 } from './subOpportunity.billing.js';
 import { asRequested, computedData, computeSubOpportunity, loadSiblings, toBillingParent, writeSubLines } from './subOpportunity.core.js';
@@ -32,6 +38,7 @@ import {
     type ParentSummaryRow,
     type SubOpportunityDto,
     type SubOpportunityListDto,
+    type SubOpportunityPreviewDto,
 } from './subOpportunity.mapper.js';
 import {
     SUB_OPPORTUNITY_SORT_FIELDS,
@@ -39,6 +46,7 @@ import {
     subOpportunityCreateSchema,
     subOpportunityInvoiceSchema,
     subOpportunityListQuerySchema,
+    subOpportunityPreviewSchema,
     subOpportunityUpdateSchema,
 } from './subOpportunity.validator.js';
 
@@ -129,6 +137,33 @@ export const subOpportunityService = {
         const summary = billingSummary({ grandTotal: billingParent.grandTotal, invoiceNo: parent.invoiceNo ?? '', lines: billingParent.lines }, siblings);
         const reason = whyNotBillable(parent, summary.lines.some((line) => line.left > 0));
         return { ...summary, canCreate: reason === '', reason, subOpportunities: subs.map((row) => toSubOpportunityListDto(row, parent)) };
+    },
+
+    /**
+     * POST /opportunities/:id/sub-opportunities/preview: the parent's lines with what is left of each, and what a
+     * sub-opportunity billing the lines sent comes to (lines, Summary Breakdown, what a save would refuse). Nothing is
+     * saved or locked: the save checks everything again.
+     */
+    async preview(opportunityId: string, body: unknown, user: AuthUser): Promise<SubOpportunityPreviewDto> {
+        const input = subOpportunityPreviewSchema.parse(body ?? {});
+        const parent = await loadParent(prisma, opportunityId);
+        assertRecordAccess(user, parent, 'opportunities', 'view');
+        const billingParent = toBillingParent(parent);
+        const siblings = await loadSiblings(prisma, opportunityId, input.subOpportunityId);
+        const billing = lineBilling(billingParent.lines, siblings);
+        const { lines, issues } = buildSubLines(billingParent.lines, billing, input.lineItems);
+        const { totals, overBy } = subOpportunityTotals(lines, billingParent, siblings, billsRestOfParent(billing, lines));
+        return {
+            parentLines: billingParent.lines.map((line) => {
+                const left = billing.get(line.id) as LineBilling;
+                return { ...line, ordered: left.ordered, billed: left.billed, left: left.left, serialsLeft: left.serialsLeft };
+            }),
+            lineItems: lines.map((line) => ({ ...line, productId: line.productId ?? '', ...lineItemAmounts(line) })),
+            ...totals,
+            gstType: billingParent.gstType,
+            roundOff: billingParent.roundOff,
+            issues: overBy > 0 ? [...issues, { path: ['lineItems'], message: overParentMessage(overBy) }] : issues,
+        };
     },
 
     /**

@@ -123,6 +123,13 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
             invalidate(queryKeys.opportunities.details());
         }
     }
+    // A sub-opportunity bills its parent's lines (CRM-473): the parents' Billing cards and the editor's totals follow.
+    // A parent's save refreshes its Draft sub-opportunities (the parent's details and terms) on the server.
+    if (key === 'subOpportunities') {
+        invalidate([...queryKeys.opportunities.all, 'billing']);
+        invalidate([...queryKeys.opportunities.all, 'sub-opportunity-preview']);
+    }
+    if (key === 'opportunities') invalidate(queryKeys.subOpportunities.all);
     // The Contacts list rows carry Location (worked out on the server from the contact's organization).
     if (key === 'organizations') invalidate(queryKeys.contacts.lists());
     // Create Quote needs the organization's complete address (CRM-279).
