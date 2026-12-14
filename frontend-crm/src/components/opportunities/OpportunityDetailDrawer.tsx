@@ -92,7 +92,6 @@ export function OpportunityDetailDrawer({
             formTabs={view.formTabs}
             tabContents={view.tabContents}
             auditEntity={{ type: 'opportunities', id: opp.id }}
-            emails={{ module: 'opportunities', id: opp.id }}
             customerEmail={{ module: 'opportunities', id: opp.id }}
             recordAudit={opp}
             includeChangesTab={true}

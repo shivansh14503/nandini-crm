@@ -61,7 +61,6 @@ export function ContactDetailDrawer({ contact, open, onClose, onEdit }: ContactD
             formTabs={view.formTabs}
             tabContents={view.tabContents}
             auditEntity={{ type: 'contacts', id: c.id }}
-            emails={{ module: 'contacts', id: c.id }}
             customerEmail={{ module: 'contacts', id: c.id }}
             recordAudit={c}
             includeChangesTab={true}

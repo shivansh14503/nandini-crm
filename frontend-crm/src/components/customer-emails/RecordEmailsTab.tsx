@@ -85,7 +85,7 @@ function SentEmails({ module, recordId }: { module: CustomerEmailModule; recordI
 }
 
 /**
- * A record's Emails tab: on a ticket, the emails its support mailbox received and the acknowledgements sent (SVC-02);
+ * A record's Email History (record page Related tab): on a ticket, the emails its support mailbox received and the acknowledgements sent (SVC-02);
  * the emails sent from the CRM (COM-01, with Send email) and, while email logging is on for leads, contacts and
  * opportunities, the emails logged from employees' mailboxes (Calendar Phase 4).
  */

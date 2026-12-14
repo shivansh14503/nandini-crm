@@ -4,7 +4,6 @@ import React from 'react';
 import type { SxProps, Theme } from '@mui/material';
 import type { AuditEntityType } from '@/hooks/queries/useAuditLogs';
 import type { RecordAuditStamp } from './RecordAuditFooter';
-import type { EmailLogModule } from '@/types/emailLog.types';
 
 export interface DrawerTabItem {
     id: string;
@@ -86,9 +85,7 @@ export interface EntityDetailDrawerProps {
     /** Created At / Last Modified stamps shown at the bottom of the overview tab only. */
     recordAudit?: RecordAuditStamp;
     includeChangesTab?: boolean; // Default true: attaches the standardized 'Changes' tab (needs auditEntity)
-    /** Adds an 'Emails' tab (before Changes) with the emails logged on the record, while email logging is on (Calendar Phase 4). */
-    emails?: { module: EmailLogModule; id: string };
-    /** Adds the Send email button (header) and the emails sent from the CRM to the Emails tab (COM-01). */
+    /** Adds the Send email button to the header (COM-01). The record's emails are in its record page's Email History. */
     customerEmail?: { module: CustomerEmailModule; id: string };
     changesTabLabel?: string; // Default 'Changes'
     defaultTabIndex?: number;
