@@ -6,7 +6,7 @@ import { useController, type FieldPath, type FieldValues } from 'react-hook-form
 import { FormField, fieldSx } from '../FormField';
 import { useFormMode } from '@/context/FormModeContext';
 import type { FieldSize } from '../fieldSizing';
-import { DATE_TIME_COLUMNS, TimePicker } from '../TimePicker';
+import { DATE_TIME_COLUMNS, TimePicker, useDateThenTime } from '../TimePicker';
 import { localNow, localToday } from '@/utils/pastDates';
 import { fmtDay, fmtTime, fmtWallClock, getDisplayFormats, useDisplayFormats } from '@/utils/formats';
 import { FieldErrorOrNote } from '../DuplicateNotices';
@@ -56,6 +56,8 @@ export function RhfDateTimeField<T extends FieldValues>({
     const error = date.fieldState.error?.message ?? (timeName && !combined ? time.fieldState.error?.message : undefined);
 
     const { mode } = useFormMode();
+    // Picking a day from the calendar moves straight on to the time.
+    const { timeRef, onDateKeyDown, datePicked } = useDateThenTime();
     // View text is built here, so re-render when the company formats change.
     useDisplayFormats();
     if (combined) {
@@ -79,7 +81,11 @@ export function RhfDateTimeField<T extends FieldValues>({
                         inputRef={date.field.ref}
                         onBlur={date.field.onBlur}
                         value={datePart}
-                        onChange={(e) => setDate(e.target.value)}
+                        onChange={(e) => {
+                            setDate(e.target.value);
+                            datePicked(e.target.value);
+                        }}
+                        onKeyDown={onDateKeyDown}
                         type="date"
                         fullWidth
                         size="small"
@@ -91,6 +97,7 @@ export function RhfDateTimeField<T extends FieldValues>({
                         sx={fieldSx}
                     />
                     <TimePicker
+                        pickerRef={timeRef}
                         value={timePart}
                         valueFormat="24h"
                         onChange={setTime}
@@ -120,6 +127,11 @@ export function RhfDateTimeField<T extends FieldValues>({
                 <TextField
                     {...date.field}
                     value={date.field.value ?? ''}
+                    onChange={(e) => {
+                        date.field.onChange(e);
+                        if (timeName) datePicked(e.target.value);
+                    }}
+                    onKeyDown={onDateKeyDown}
                     type="date"
                     fullWidth
                     size="small"
@@ -133,6 +145,7 @@ export function RhfDateTimeField<T extends FieldValues>({
                 />
                 {timeName && (
                     <TimePicker
+                        pickerRef={timeRef}
                         name={time.field.name}
                         value={typeof time.field.value === 'string' ? time.field.value : ''}
                         onChange={time.field.onChange}

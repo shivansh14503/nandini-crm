@@ -6156,3 +6156,17 @@ fields into one with **Make Shared** (field editor, and the tab's "Same field on
 - **Draft**: `createSharedField`, `makeShared` and `deleteSharedField` ops, and `createField` with `sharedFieldId`, are
   staged with the rest of the Form Builder and saved with Save Changes (`configDraft.ts`).
 
+
+### 8.53 Date + time fields move on to the time (CRM-487)
+
+Every date-and-time pair (`RhfDateTimeField`, both the separate date + time and the `combined` value, and the activity
+`RhfScheduleField` in timed mode) opens its `TimePicker` columns, hours focused, as soon as a day is picked from the
+date field's calendar (mouse, touch, or the phone's date dialog). The shared `useDateThenTime()` hook
+(`components/forms/TimePicker.tsx`) wires it: `timeRef` → the TimePicker's `pickerRef`, `onDateKeyDown` → the date
+input, `datePicked(day)` from its change.
+
+- A date **typed** with the keyboard (a change within 500 ms of a key press in the date field) stays in the date field,
+  so its segments can still be typed; Tab moves on as before.
+- In the columns, clicking an hour moves on to the minutes; clicking a minute completes the time and closes them.
+- Date-only fields are unchanged. A new date + time input must reuse these two components (or the hook) rather than a
+  native `datetime-local`.

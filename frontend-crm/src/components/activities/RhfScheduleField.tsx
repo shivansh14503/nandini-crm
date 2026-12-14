@@ -4,7 +4,7 @@ import React from 'react';
 import { Box, FormHelperText, TextField } from '@mui/material';
 import { useController, useWatch, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField, fieldSx } from '@/components/forms/FormField';
-import { DATE_TIME_COLUMNS, TimePicker } from '@/components/forms/TimePicker';
+import { DATE_TIME_COLUMNS, TimePicker, useDateThenTime } from '@/components/forms/TimePicker';
 import { useFormMode } from '@/context/FormModeContext';
 import { formatFormValue } from './activityTime';
 import { HolidayNotice } from './HolidayNotice';
@@ -53,6 +53,8 @@ export function RhfScheduleField<T extends FieldValues>({
     const { mode } = useFormMode();
     const raw = typeof field.value === 'string' ? field.value : '';
     const other = useWatch<T>({ name: (sameDayAs ?? name) as FieldPath<T> });
+    // Picking a day from the calendar moves straight on to the time (timed mode).
+    const { timeRef, onDateKeyDown, datePicked } = useDateThenTime();
 
     if (mode === 'view') {
         return (
@@ -83,8 +85,12 @@ export function RhfScheduleField<T extends FieldValues>({
             onChange={(e) => {
                 const day = e.target.value;
                 if (allDay) set(day);
-                else set(day ? `${day}T${timePart || defaultTime(day)}` : '');
+                else {
+                    set(day ? `${day}T${timePart || defaultTime(day)}` : '');
+                    datePicked(day);
+                }
             }}
+            onKeyDown={onDateKeyDown}
             type="date"
             fullWidth
             size="small"
@@ -102,6 +108,7 @@ export function RhfScheduleField<T extends FieldValues>({
                 <Box sx={{ display: 'grid', gridTemplateColumns: DATE_TIME_COLUMNS, gap: 1, minWidth: 0 }}>
                     {dateInput}
                     <TimePicker
+                        pickerRef={timeRef}
                         value={timePart}
                         valueFormat="24h"
                         onChange={(t) => set(t ? `${datePart || today}T${t}` : datePart)}
