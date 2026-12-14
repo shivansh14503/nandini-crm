@@ -68,6 +68,15 @@ describe('duplicate finder scan: validation and paging', () => {
         assert.equal(more.calls[0].params[0], '+91');
     });
 
+    it('groups products on an HSN code or manufacturer rule (CRM-456)', () => {
+        const productRule = (field: string): DuplicateRule => ({ ...rule('products', 'products.name'), id: 'r_abcdefghij', builtIn: false, field, targets: [{ module: 'products', fields: [field], scope: 'live' }] });
+        for (const field of ['hsnCode', 'manufacturer']) {
+            const plan = supported(scanPlan('products', productRule(field)));
+            assert.match(plan.sources[0], new RegExp(`LTRIM\\(RTRIM\\(o\\.\\[${field}\\]\\)\\) AS \\[k\\] FROM \\[dbo\\]\\.\\[Product\\]`));
+            assert.match(plan.sources[0], /CAST\(NULL AS NVARCHAR\(50\)\) AS \[assignedTo\]/);
+        }
+    });
+
     it('answers NOT_SUPPORTED for similar names and for the unique legal name', async () => {
         const fuzzy: DuplicateRule = { ...rule('contacts', 'contacts.mobile'), id: 'r_similar001', field: 'name', method: 'fuzzyName', targets: [{ module: 'contacts', fields: ['name'], scope: 'live' }] };
         assert.deepEqual(scanPlan('contacts', fuzzy), { supported: false, reason: SCAN_UNSUPPORTED.fuzzyName });

@@ -285,7 +285,7 @@ const GROUPABLE_COLUMNS: Partial<Record<DupModule, { table: string; columns: Rec
     contacts: { table: 'Contact', columns: { mobile: 'mobile', officePhone: 'officePhone', name: 'name' } },
     organizations: { table: 'Organization', columns: { organizationName: 'organizationName', tradeName: 'tradeName', gstNumber: 'gstNumber', panNumber: 'panNumber' } },
     referrals: { table: 'Referral', columns: { mobile: 'mobile', name: 'name' } },
-    products: { table: 'Product', columns: { productName: 'productName' } },
+    products: { table: 'Product', columns: { productName: 'productName', hsnCode: 'hsnCode', manufacturer: 'manufacturer' } },
 };
 
 const EMAIL_OWNER_COLUMN: Partial<Record<DupModule, { column: string; table: string }>> = {

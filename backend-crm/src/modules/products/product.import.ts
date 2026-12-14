@@ -41,7 +41,7 @@ export const chunkRecord = (data: KeptProduct['data']): ChunkRecord => ({
     organizationName: null,
     assignedTo: null,
     createdBy: data.createdBy ?? null,
-    values: { productName: data.productName },
+    values: { productName: data.productName, hsnCode: data.hsnCode ?? null, manufacturer: data.manufacturer ?? null },
 });
 
 /**

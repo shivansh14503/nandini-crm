@@ -65,7 +65,7 @@ const YES_NO_OPTIONS = ['Yes', 'No'];
 
 // ─── Default Form State ────────────────────────────────────────────────────────
 /** The product form's fields a duplicate rule can be on. */
-const PRODUCT_DUPLICATE_FIELDS = ['productName'] as const;
+const PRODUCT_DUPLICATE_FIELDS = ['productName', 'manufacturer', 'hsnCode'] as const;
 
 const DEFAULT_FORM: ProductFormData = {
     productName: '',
@@ -124,7 +124,8 @@ export default function ProductForm({
     const { reset, control, formState } = methods;
     // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).
     const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
-    // The product name is checked against the duplicate rules as it is typed, like every record form's rule fields.
+    // The product name, manufacturer and HSN code are checked against the duplicate rules as they are typed, like every
+    // record form's rule fields.
     const { notices: duplicateNotices } = useDuplicateFieldCheck(methods, { module: 'products', fields: PRODUCT_DUPLICATE_FIELDS, recordId: productId, enabled: mode !== 'view' });
     const { isDirty, isSubmitting } = formState;
     const productName = useWatch({ control, name: 'productName' });
@@ -275,11 +276,13 @@ export default function ProductForm({
                                 loading={manufacturersLoading && manufacturerSuggestions.length === 0}
                                 fieldSize="md"
                                 maxLength={FIELD_MAX_LENGTH.personName}
+                                notice={duplicateNotices.manufacturer}
                             />
                             <RhfTextField<ProductFormData>
                                 name="hsnCode"
                                 label="HSN Code"
                                 placeholder="e.g. 84715000"
+                                notice={duplicateNotices.hsnCode}
                             />
                         </FormGrid>
                     </FormSection>

@@ -98,7 +98,7 @@ export async function loadRecordValues(db: Db, module: DupModule, id: string): P
             return { values: { ...rest, emailAddress: flat(emailAddress) }, owner: { assignedTo, createdBy }, isDeleted, links: {} };
         }
         case 'products': {
-            const row = await db.product.findUnique({ where: { id }, select: { productName: true, createdBy: true, isDeleted: true } });
+            const row = await db.product.findUnique({ where: { id }, select: { productName: true, hsnCode: true, manufacturer: true, createdBy: true, isDeleted: true } });
             if (!row) return null;
             const { createdBy, isDeleted, ...rest } = row;
             return { values: rest, owner: { assignedTo: null, createdBy }, isDeleted, links: {} };

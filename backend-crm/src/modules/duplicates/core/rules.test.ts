@@ -66,6 +66,15 @@ describe('default duplicate rules', () => {
 });
 
 describe('validateModuleRules', () => {
+    it('takes Product Catalog rules on HSN code, manufacturer and similar product names (CRM-456)', () => {
+        const product = (over: Partial<DuplicateRule>) => validateModuleRules('products', [...defaultRulesFor('products'), adminRule({ label: 'Same product', ...over })]);
+        assert.deepEqual(product({ field: 'hsnCode', method: 'exact', targets: [{ module: 'products', fields: ['hsnCode'], scope: 'live' }] }), []);
+        assert.deepEqual(product({ field: 'manufacturer', method: 'exact', action: 'block', targets: [{ module: 'products', fields: ['manufacturer'], scope: 'live' }] }), []);
+        assert.deepEqual(product({ field: 'productName', method: 'fuzzyName', targets: [{ module: 'products', fields: ['productName'], scope: 'live' }] }), []);
+        // An HSN code is never compared with another field's column.
+        assert.match(messages(product({ field: 'hsnCode', method: 'exact', targets: [{ module: 'products', fields: ['manufacturer'], scope: 'live' }] })), /can only be compared on HSN code/);
+    });
+
     it("doesn't let a similar-name rule block", () => {
         const fuzzy = adminRule({ field: 'name', method: 'fuzzyName', targets: [{ module: 'contacts', fields: ['name'], scope: 'live' }], action: 'block' });
         assert.match(messages(validateModuleRules('contacts', [...defaultRulesFor('contacts'), fuzzy])), /only warn or allow/);
