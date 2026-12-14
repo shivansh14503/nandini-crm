@@ -31,6 +31,7 @@ import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import LockResetRoundedIcon from '@mui/icons-material/LockResetRounded';
 import ForwardToInboxOutlinedIcon from '@mui/icons-material/ForwardToInboxOutlined';
 import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined';
@@ -55,6 +56,7 @@ import type { AdminUserDto, AdminUserListParams, SendInviteResult, UserStatusFil
 import { SendInviteDialog } from './SendInviteDialog';
 import { SignInAsDialog } from './SignInAsDialog';
 import { TransferRecordsDialog } from './TransferRecordsDialog';
+import { UserDetailsDrawer } from './UserDetailsDrawer';
 import { UserFormDrawer } from './UserFormDrawer';
 import { UserStatusDialog } from './UserStatusDialog';
 import { DeleteUserDialog } from './DeleteUserDialog';
@@ -151,6 +153,8 @@ export function UsersView() {
     const [inviteTarget, setInviteTarget] = useState<{ user: AdminUserDto; error: string | null } | null>(null);
     /** "Sign in as" (SEC-11c): the user the confirm dialog is for. */
     const [signInAsTarget, setSignInAsTarget] = useState<AdminUserDto | null>(null);
+    /** "Details" (CRM-497): the read-only drawer; `user` stays set while it closes so its content doesn't blank. */
+    const [detailsOf, setDetailsOf] = useState<{ open: boolean; user: AdminUserDto | null }>({ open: false, user: null });
     /** "Bulk add" from a sheet (SEC-11b). */
     const [bulkOpen, setBulkOpen] = useState(false);
     const [toast, setToast] = useState<Toast>({ open: false, message: '', severity: 'success' });
@@ -605,6 +609,19 @@ export function UsersView() {
                 slotProps={{ paper: { sx: { borderRadius: '10px', minWidth: 220, border: '1px solid var(--mui-palette-border-main)' } } }}
             >
                 <MenuItem
+                    onClick={() => {
+                        const u = menuUser;
+                        closeMenu();
+                        if (u) setDetailsOf({ open: true, user: u });
+                    }}
+                    sx={menuItemSx}
+                >
+                    <ListItemIcon>
+                        <InfoOutlinedIcon fontSize="small" />
+                    </ListItemIcon>
+                    <ListItemText primary="Details" secondary="Everything about this user" />
+                </MenuItem>
+                <MenuItem
                     disabled={menuLocked}
                     onClick={() => {
                         const u = menuUser;
@@ -751,6 +768,14 @@ export function UsersView() {
                     ]
                 )}
             </Menu>
+
+            <UserDetailsDrawer
+                open={detailsOf.open}
+                user={detailsOf.user}
+                onClose={() => setDetailsOf((d) => ({ ...d, open: false }))}
+                roleAdminAreas={detailsOf.user ? roleOfUser(detailsOf.user)?.adminAreas : undefined}
+                roleFullAdmin={detailsOf.user ? roleOfUser(detailsOf.user)?.fullAdmin : undefined}
+            />
 
             {editing.open || editing.key > 0 ? (
                 <UserFormDrawer

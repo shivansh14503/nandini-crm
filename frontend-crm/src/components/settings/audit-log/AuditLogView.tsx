@@ -188,6 +188,26 @@ export function AuditLogView() {
         }
     }
 
+    // `?user=<username>` (Admin › Users › Details' "Full log"): the Users tab with that user's activity log open, then
+    // the link is taken off the address.
+    const linkUser = params.get('user');
+    const [usedUserLink, setUsedUserLink] = useState<string | null>(null);
+    if (linkUser !== usedUserLink) {
+        setUsedUserLink(linkUser);
+        if (linkUser) {
+            setTab('users');
+            setActiveUser(linkUser);
+            setUserCategory('all');
+            setSelectedId(null);
+            setAlertId(null);
+            setSearchInput('');
+            setQ('');
+        }
+    }
+    useEffect(() => {
+        if (linkUser) router.replace(ROUTES.AUDIT_LOG, { scroll: false });
+    }, [linkUser, router]);
+
     // Search applies after a short pause in typing.
     useEffect(() => {
         const timer = setTimeout(() => setQ(searchInput.trim()), 400);

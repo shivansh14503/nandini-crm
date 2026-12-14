@@ -18,6 +18,7 @@ import type {
     UserImportBody,
     UserImportCheck,
     UserImportCommit,
+    UserDetailsDto,
     UserRecordsDto,
 } from '../types/userAdmin.types';
 import { USER_IMPORT_COMMIT_TIMEOUT_MS } from '../types/userAdmin.types';
@@ -99,6 +100,10 @@ export const userAdminService = {
         broadcast();
         notifyCrmUpdate(SECURITY_GROUP_ADMIN_ENDPOINT);
         return res.data;
+    },
+    /** Everything Admin › Users › Details shows (read-only; any Users admin, also for users they can't manage). */
+    async details(id: number): Promise<UserDetailsDto> {
+        return (await apiClient.get<ApiResponse<UserDetailsDto>>(`${BASE}/${enc(id)}/details`)).data;
     },
     /** What the user owns per module (all / open), and the latest transfer of their records. */
     async records(id: number): Promise<UserRecordsDto> {

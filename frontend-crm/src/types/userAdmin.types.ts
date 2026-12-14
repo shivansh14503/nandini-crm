@@ -8,6 +8,7 @@ import type { RoleAccess } from '../utils/roleAccess';
 import type { UserEmailIssue } from './integration.types';
 import type { AdminAreaKey } from '../config/adminPages';
 import type { MassActionDto } from './massActions.types';
+import type { AuditListItem } from '../services/auditAdmin.service';
 
 export type { RoleAccess };
 
@@ -251,6 +252,33 @@ export interface UserRecordsDto {
     isActive: boolean;
     modules: UserRecordsModule[];
     latestTransfer: MassActionDto | null;
+}
+
+/** A user named in the details (who added or deactivated them); `id` null when no user has that username any more. */
+export interface UserDetailsRef {
+    username: string;
+    name: string;
+    id: number | null;
+}
+
+/** GET /:id/details (CRM-497): Admin › Users › Details, read-only. */
+export interface UserDetailsDto {
+    user: AdminUserDto;
+    createdBy: UserDetailsRef | null;
+    /** Who deactivated them and when; null while active. */
+    deactivated: { at: string; by: UserDetailsRef | null } | null;
+    /** Their newest audit entry; null when none. */
+    lastActivity: { at: string; label: string } | null;
+    signIns: { days: number; succeeded: number; failed: number };
+    /** Signed-in sessions now; null when they can't be read. */
+    activeSessions: number | null;
+    directReports: { id: number; name: string; isActive: boolean }[];
+    records: { total: number; open: number; modules: { module: string; label: string; all: number; open: number; series?: number }[] };
+    latestTransfer: MassActionDto | null;
+    /** Changes made to the user (newest first, up to 15). */
+    changesToUser: AuditListItem[];
+    /** What they did (newest first, up to 15). */
+    activity: AuditListItem[];
 }
 
 /** POST /:id/transfer (and `transfer` of POST /:id/deactivate): the new owner (username) per module; a module left out keeps its owner. */

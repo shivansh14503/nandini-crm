@@ -12,6 +12,7 @@ import { leaverService } from '../mass-actions/leaver.service.js';
 import { securityGroupService } from '../security-groups/securityGroup.service.js';
 import { setUserSecurityGroupsSchema, type SetUserSecurityGroupsInput } from '../security-groups/securityGroup.validator.js';
 import { userImportService } from './userAdmin.import.js';
+import { userDetails } from './userAdmin.details.js';
 import { userAdminService } from './userAdmin.service.js';
 import {
     createUserSchema,
@@ -78,6 +79,14 @@ import {
  *                                message } | null }   400 SELF_LOCKOUT · 400 LAST_ADMIN · 404. A transfer is checked before
  *                                anything changes (its 400 / 403 answer, nobody is deactivated); one that can't start after
  *                                the deactivation (409 MASS_ACTION_RUNNING, MASS_ACTION_NOTHING) comes back as transferError.
+ *   GET    /:id/details         (CRM-497, Admin › Users › Details, read-only; any Users admin, also for users they can't manage)
+ *                                → { user: AdminUserDto, createdBy: { username, name, id | null } | null, deactivated: { at,
+ *                                  by: { username, name, id | null } | null } | null, lastActivity: { at, label } | null,
+ *                                  signIns: { days: 30, succeeded, failed }, activeSessions: number | null (no Redis),
+ *                                  directReports: [{ id, name, isActive }], records: { total, open, modules: [{ module,
+ *                                  label, all, open, series? }] }, latestTransfer: MassActionDto | null,
+ *                                  changesToUser: AuditListItem[] (15, newest first), activity: AuditListItem[] (15, what
+ *                                  they did, newest first) }   404
  *   GET    /:id/records         → { userId, username, fullName, isActive, modules: [{ module, label, plural, all, open,
  *                                series? (activities: repeating series), canTransfer, reason }], latestTransfer: MassActionDto | null }
  *                                What the user owns per module (leaver record transfer, SEC-11)   404
@@ -185,6 +194,10 @@ router.post('/:id/deactivate', validateRequest({ params: userIdParamSchema }), a
 
 router.delete('/:id', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await leaverService.remove(requireUser(req), idOf(req)), 'User deleted');
+});
+
+router.get('/:id/details', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await userDetails(requireUser(req), idOf(req)));
 });
 
 router.get('/:id/records', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
