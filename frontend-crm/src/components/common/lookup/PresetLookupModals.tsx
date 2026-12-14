@@ -80,9 +80,9 @@ export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue,
     }, [stages, users]);
 
     // Numbers stay hidden until an admin adds the opportunity series, like everywhere else (the server's search box
-    // matches the number only then, too).
+    // matches the number only then, too). Rows then read by the opportunity's label (Opportunity column) instead.
     const columns = React.useMemo(
-        () => (showNumber ? OPPORTUNITY_LOOKUP_PRESET.columns : OPPORTUNITY_LOOKUP_PRESET.columns.filter((c) => c.id !== 'opportunityCode')),
+        () => OPPORTUNITY_LOOKUP_PRESET.columns.filter((c) => c.id !== (showNumber ? 'opportunityName' : 'opportunityCode')),
         [showNumber]
     );
 

@@ -19,6 +19,7 @@ import { findCrmUser } from '@/services/masterData.store';
 import { UserAwayChip } from '@/components/common/UserAwayChip';
 import { fmtMoney } from '@/utils/formats';
 import { opportunityLabel } from '@/utils/opportunityLabel';
+import { formatDateTime } from '@/utils/date';
 import { splitMulti } from '@/types/lookup.types';
 import type { LookupColumn, LookupCopy, LookupFilterField, LookupFilterValues, LookupSearchPredicate } from '@/types/lookup.types';
 import type { FilterCondition, FilterCriteria } from '@/components/common/TableFilter/types';
@@ -440,14 +441,16 @@ export const OPPORTUNITY_LOOKUP_PRESET: LookupPreset<Opportunity> = {
     subtitle: 'Select an opportunity. Click a row to choose it.',
     searchPlaceholder: 'Name, organization, contact or number',
     emptyMessage: 'No opportunities found matching search criteria',
+    // Vishal's columns (CRM-460): Opp Number, Product Category, Sales Stage, Opp Type, Assigned User, Date Created.
     columns: [
-        // Only while opportunity numbers are shown (OpportunityLookupModal drops it otherwise).
-        { id: 'opportunityCode', label: 'Number', minWidth: 120, sortable: true },
-        { id: 'opportunityName', label: 'Name', minWidth: 220, sortable: true, getValue: opportunityLabel, render: (o) => <PrimaryText>{opportunityLabel(o)}</PrimaryText> },
-        { id: 'organizationName', label: 'Organization', minWidth: 200, sortable: true },
-        { id: 'contact', label: 'Contact', minWidth: 150, sortable: true },
+        // Only while opportunity numbers are shown; OpportunityLookupModal shows the Opportunity column in its place otherwise.
+        { id: 'opportunityCode', label: 'Opp Number', minWidth: 130, sortable: true, render: (o) => <PrimaryText>{o.opportunityCode}</PrimaryText> },
+        { id: 'opportunityName', label: 'Opportunity', minWidth: 220, sortable: true, getValue: opportunityLabel, render: (o) => <PrimaryText>{opportunityLabel(o)}</PrimaryText> },
+        { id: 'productCategory', label: 'Product Category', minWidth: 180, getValue: (o) => (o.productCategory ?? []).join(', ') },
         { id: 'salesStage', label: 'Sales Stage', minWidth: 140, sortable: true },
-        { id: 'assignedTo', label: 'Assigned to', minWidth: 140, sortable: true, getValue: (o) => userName(o.assignedTo) },
+        { id: 'type', label: 'Opp Type', minWidth: 130, sortable: true, getValue: (o) => o.type || '' },
+        { id: 'assignedTo', label: 'Assigned User', minWidth: 150, sortable: true, getValue: (o) => userName(o.assignedTo) },
+        { id: 'createdAt', label: 'Date Created', minWidth: 170, sortable: true, getValue: (o) => formatDateTime(o.createdAt) },
     ],
     filterFields: [
         { key: 'organizationName', label: 'Organization Name', type: 'text', width: 4, placeholder: 'Organization...' },
