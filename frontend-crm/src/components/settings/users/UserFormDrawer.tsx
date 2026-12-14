@@ -21,6 +21,7 @@ import {
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
+import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import WorkOutlineRoundedIcon from '@mui/icons-material/WorkOutlineRounded';
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
@@ -571,6 +572,67 @@ export function UserFormDrawer({
 
                             <Section icon={<WorkOutlineRoundedIcon sx={{ fontSize: 18 }} />} title="Work">
                                 <FormGrid columns={{ xs: 1, sm: 2 }}>
+                                    <RhfTextField<UserFormData>
+                                        name="jobTitle"
+                                        label="Job title"
+                                        maxLength={JOB_TITLE_MAX_LENGTH}
+                                        placeholder="e.g. Senior Sales Engineer"
+                                        fieldSize="full"
+                                        disabled={saving}
+                                        slotProps={{ htmlInput: { autoComplete: 'off' } }}
+                                    />
+                                    <Controller
+                                        control={control}
+                                        name="department"
+                                        render={({ field, fieldState }) => (
+                                            <FormField name="department" label="Department" size="full" fit={null}>
+                                                <Autocomplete
+                                                    freeSolo
+                                                    // Typed text is a valid value; the top matching suggestion is highlighted while typing (Tab / Enter pick it,
+                                                    // Escape keeps the typed text).
+                                                    options={departmentOptions}
+                                                    value={field.value ?? ''}
+                                                    inputValue={field.value ?? ''}
+                                                    onInputChange={(_, v, reason) => {
+                                                        if (reason !== 'reset') field.onChange(v.slice(0, DEPARTMENT_MAX_LENGTH));
+                                                    }}
+                                                    onChange={(_, v) => field.onChange(typeof v === 'string' ? v : '')}
+                                                    disabled={saving}
+                                                    renderOption={(props, option) => {
+                                                        const { key, ...rest } = props as typeof props & { key: React.Key };
+                                                        const count = departmentCounts.get(option) ?? 0;
+                                                        return (
+                                                            <Box component="li" key={key} {...rest} sx={optionRowSx}>
+                                                                <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                                                                    {option}
+                                                                </Box>
+                                                                <Box component="span" sx={countSx}>
+                                                                    {count} {count === 1 ? 'user' : 'users'}
+                                                                </Box>
+                                                            </Box>
+                                                        );
+                                                    }}
+                                                    renderInput={(params) => (
+                                                        <TextField
+                                                            {...params}
+                                                            inputRef={field.ref}
+                                                            onBlur={field.onBlur}
+                                                            size="small"
+                                                            placeholder="Pick or type a department"
+                                                            error={Boolean(fieldState.error)}
+                                                            helperText={fieldState.error?.message}
+                                                            sx={fieldSx}
+                                                        />
+                                                    )}
+                                                />
+                                            </FormField>
+                                        )}
+                                    />
+                                </FormGrid>
+                            </Section>
+
+                            <Section icon={<AdminPanelSettingsOutlinedIcon sx={{ fontSize: 18 }} />} title="Access">
+                                <FormGrid columns={{ xs: 1, sm: 2 }}>
                                     <Controller
                                         control={control}
                                         name="role"
@@ -626,62 +688,6 @@ export function UserFormDrawer({
                                                             onBlur={field.onBlur}
                                                             size="small"
                                                             placeholder="Pick a role"
-                                                            error={Boolean(fieldState.error)}
-                                                            helperText={fieldState.error?.message}
-                                                            sx={fieldSx}
-                                                        />
-                                                    )}
-                                                />
-                                            </FormField>
-                                        )}
-                                    />
-                                    <RhfTextField<UserFormData>
-                                        name="jobTitle"
-                                        label="Job title"
-                                        maxLength={JOB_TITLE_MAX_LENGTH}
-                                        placeholder="e.g. Senior Sales Engineer"
-                                        fieldSize="full"
-                                        disabled={saving}
-                                        slotProps={{ htmlInput: { autoComplete: 'off' } }}
-                                    />
-                                    <Controller
-                                        control={control}
-                                        name="department"
-                                        render={({ field, fieldState }) => (
-                                            <FormField name="department" label="Department" size="full" fit={null}>
-                                                <Autocomplete
-                                                    freeSolo
-                                                    // Typed text is a valid value; the top matching suggestion is highlighted while typing (Tab / Enter pick it,
-                                                    // Escape keeps the typed text).
-                                                    options={departmentOptions}
-                                                    value={field.value ?? ''}
-                                                    inputValue={field.value ?? ''}
-                                                    onInputChange={(_, v, reason) => {
-                                                        if (reason !== 'reset') field.onChange(v.slice(0, DEPARTMENT_MAX_LENGTH));
-                                                    }}
-                                                    onChange={(_, v) => field.onChange(typeof v === 'string' ? v : '')}
-                                                    disabled={saving}
-                                                    renderOption={(props, option) => {
-                                                        const { key, ...rest } = props as typeof props & { key: React.Key };
-                                                        const count = departmentCounts.get(option) ?? 0;
-                                                        return (
-                                                            <Box component="li" key={key} {...rest} sx={optionRowSx}>
-                                                                <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                                                                    {option}
-                                                                </Box>
-                                                                <Box component="span" sx={countSx}>
-                                                                    {count} {count === 1 ? 'user' : 'users'}
-                                                                </Box>
-                                                            </Box>
-                                                        );
-                                                    }}
-                                                    renderInput={(params) => (
-                                                        <TextField
-                                                            {...params}
-                                                            inputRef={field.ref}
-                                                            onBlur={field.onBlur}
-                                                            size="small"
-                                                            placeholder="Pick or type a department"
                                                             error={Boolean(fieldState.error)}
                                                             helperText={fieldState.error?.message}
                                                             sx={fieldSx}

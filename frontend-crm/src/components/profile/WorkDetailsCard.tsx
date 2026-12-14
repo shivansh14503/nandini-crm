@@ -7,7 +7,7 @@ import { ReadOnlyField } from '@/components/forms/ReadOnlyField';
 import type { ProfileDto } from '@/types/profile.types';
 import { ProfileCard, formatLongDate } from './profileUi';
 
-/** My Profile › Work details: account facts only an admin can change. */
+/** My Profile › Work details: the job facts only an admin can change (sign-in and reporting line: AccessDetailsCard). */
 export function WorkDetailsCard({ profile }: { profile: ProfileDto }) {
     return (
         <ProfileCard
@@ -22,11 +22,8 @@ export function WorkDetailsCard({ profile }: { profile: ProfileDto }) {
             }
         >
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, columnGap: 3, rowGap: 2.25 }}>
-                <ReadOnlyField label="Username" value={profile.username} copyable />
-                <ReadOnlyField label="Role" value={profile.role} />
                 <ReadOnlyField label="Job title" value={profile.jobTitle ?? ''} />
                 <ReadOnlyField label="Department" value={profile.department ?? ''} />
-                <ReadOnlyField label="Reports to" value={profile.reportsTo?.name ?? ''} />
                 <ReadOnlyField label="Member since" value={formatLongDate(profile.createdAt)} />
                 {/* Full row: an email address is long and should not break mid-word in a half-width column. */}
                 <ReadOnlyField

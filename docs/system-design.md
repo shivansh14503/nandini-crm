@@ -3774,8 +3774,8 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   (`?tab=notifications`, `?tab=connected-accounts`, `?tab=security`; anything else opens Profile). A tab switch keeps
   the other query params.
 - **Profile tab:** "Personal details" (first name, last name, mobile, office phone; `PATCH /api/me/profile`, field
-  errors mapped back to the inputs) and read-only "Work details" (username, work email, role, department, member
-  since: admin-managed). User fields are not in Form Builder (they are treated like admin settings).
+  errors mapped back to the inputs) and two read-only admin-managed cards, "Work details" (job title, department,
+  member since, work email) and "Access" (username, role, reports to; CRM-479). User fields are not in Form Builder (they are treated like admin settings).
 - **Notifications tab** (Profile Phase 3, as of 2026-11-26; `GET` / `PATCH /api/me/preferences`): cards with their own Save — which bell kinds appear (one "In app" switch per
   kind; an Email column appears only once a kind can email), the morning summary email switch with its preview,
   the **default reminder** for activities the user creates (company default, No reminder or a reminder label; it only
@@ -3808,9 +3808,9 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   actions (Edit, Resend invite / Send password reset link, Deactivate / Activate, and Sign out all sessions for an inactive user), pagination. `GET /api/admin/users` + `GET /api/admin/users/meta`
   (roles with their access, departments, managers, company domains).
 - **Add / edit drawer:** name, sign-in (username read-only after creation; email, required on create because the invite goes there, with "allow another domain" outside
-  the company domains; no password: the user sets their own from the emailed link), work
-  (role picker with its access hint from `utils/roleAccess.ts`, job title, department, reports to), contact
-  (mobile, office phone), flags (group login, on leave). API field errors map to the inputs.
+  the company domains; no password: the user sets their own from the emailed link), work (job title, department),
+  access (role picker with its access hint from `utils/roleAccess.ts`, reports to; CRM-479 split them out of Work),
+  contact (mobile, office phone), flags (group login, on leave). API field errors map to the inputs.
 - **Invite status:** the Status column shows **Invited** (with "Invite expired" / "Invite not sent" when the newest
   link expired or there is none) or Active, and "Reset link sent" while a reset link is outstanding.
   `SendInviteDialog` sends a new link (Resend invite / Send password reset link); when the email can't be sent the
