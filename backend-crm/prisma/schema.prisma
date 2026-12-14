@@ -2674,8 +2674,12 @@ model MassAction {
   /// Leaver record transfer: per-module counts `{ module: { succeeded, skipped, failed } }` (JSON), written with the
   /// progress so they stay exact past the 500 details and across a resume. Null for every other run.
   moduleCountsJson String?  @db.NVarChar(Max)
+  /// Where the run was started: `admin` (Admin › Data › Mass Update, Admin › Users leaver transfer; one at a time across
+  /// the app) or `list` (a list's Bulk action › Bulk update, CRM-467; one at a time per user, Edit rights only).
+  source          String    @default("admin") @db.NVarChar(20)
 
   @@index([status])
+  @@index([requestedById, status])
   @@index([createdAt])
   @@index([subjectUserId])
 }

@@ -6,6 +6,8 @@ import type {
     MassFieldsResponse,
     MassPreview,
     StartMassActionBody,
+    BulkFieldsResponse,
+    StartBulkUpdateBody,
 } from '../types/massActions.types';
 import { apiClient } from './apiClient';
 
@@ -38,5 +40,26 @@ export const massActionsService = {
     /** A queued run is cancelled at once; a running one stops after its current chunk. */
     async cancel(id: string): Promise<MassActionDto> {
         return (await apiClient.post<ApiResponse<MassActionDto>>(`${BASE}/${encodeURIComponent(id)}/cancel`)).data;
+    },
+};
+
+const BULK = '/api/mass-actions';
+
+/** A list's Bulk action › Bulk update (CRM-467): /api/mass-actions, the module's Edit right. */
+export const bulkUpdateService = {
+    /** The Bulk update dialog's fields in form order (hidden ones flagged) and whether the form offers it. */
+    async fields(module: MassActionModule): Promise<BulkFieldsResponse> {
+        return (await apiClient.get<ApiResponse<BulkFieldsResponse>>(`${BULK}/bulk-update/fields`, { params: { module } })).data;
+    },
+    /** Starts the run (202) over the selected ids; it runs in the background. */
+    async start(body: StartBulkUpdateBody): Promise<MassActionDto> {
+        return (await apiClient.post<ApiResponse<MassActionDto>>(`${BULK}/bulk-update`, body)).data;
+    },
+    /** The user's own run with its per-record results. */
+    async get(id: string): Promise<MassActionDto> {
+        return (await apiClient.get<ApiResponse<MassActionDto>>(`${BULK}/${encodeURIComponent(id)}`)).data;
+    },
+    async cancel(id: string): Promise<MassActionDto> {
+        return (await apiClient.post<ApiResponse<MassActionDto>>(`${BULK}/${encodeURIComponent(id)}/cancel`)).data;
     },
 };

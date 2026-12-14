@@ -35,6 +35,9 @@ import { FormLivePreviewPanel } from './FormLivePreviewPanel';
 import { RatingRulesPanel } from './RatingRulesPanel';
 import { RenewalRulesPanel } from './RenewalRulesPanel';
 import { SubmodulesPanel } from './SubmodulesPanel';
+import { BulkActionsPanel } from './BulkActionsPanel';
+import { BULK_ACTION_FORMS, BULK_ACTIONS_SETTING, orderedBulkActions } from '@/config/bulkActions.config';
+import PlaylistAddCheckRoundedIcon from '@mui/icons-material/PlaylistAddCheckRounded';
 import { FieldRulesPanel } from './FieldRulesPanel';
 import { FIELD_RULES_SETTING_KEY } from '@/lib/conditions/fieldRules';
 import { storedModuleFieldRules } from '@/utils/fieldRules';
@@ -53,8 +56,8 @@ import { CONTRACT_RENEWAL_SETTING } from '@/utils/contractRenewal';
 
 const NO_CODED_DEFAULTS: CodedFieldDefaultsMap = {};
 
-type BuilderView = 'dropdowns' | 'fields' | 'fieldRules' | 'rules' | 'preview' | 'drawer' | 'submodules';
-const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'fieldRules', 'rules', 'preview', 'drawer', 'submodules'];
+type BuilderView = 'dropdowns' | 'fields' | 'fieldRules' | 'rules' | 'preview' | 'drawer' | 'submodules' | 'bulkActions';
+const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'fieldRules', 'rules', 'preview', 'drawer', 'submodules', 'bulkActions'];
 
 /**
  * `?module=leads&view=rules` (admin home and search links, ROUTES.FORM_CUSTOMIZATION_FOR): the form and view to open
@@ -98,6 +101,8 @@ const VIEWS = [
     { key: 'drawer' as const, label: 'Drawer Layout', icon: <ViewSidebarOutlinedIcon sx={{ fontSize: 17 }} /> },
     // Which related submodules the record's detail view sidebar lists (forms with a detail view only).
     { key: 'submodules' as const, label: 'Submodules', icon: <AccountTreeOutlinedIcon sx={{ fontSize: 17 }} /> },
+    // Which actions the list's Bulk action menu offers, in what order, and the Bulk update dialog's fields (CRM-468).
+    { key: 'bulkActions' as const, label: 'Bulk Actions', icon: <PlaylistAddCheckRoundedIcon sx={{ fontSize: 17 }} /> },
 ];
 
 /**
@@ -234,6 +239,9 @@ export function FormCustomizationView() {
     /** The detail view whose sidebar the Submodules tab sets (forms without a detail view have no such tab). */
     const submodulesEntity = module && !convert ? entityOfForm(module) : null;
     const submodulesTouched = ops.some((op) => op.kind === 'setModuleSetting' && op.module === module && op.key === SUBMODULES_SETTING);
+    /** Forms whose list has a Bulk action menu (not Convert Lead). */
+    const showBulkActions = Boolean(module && !convert && BULK_ACTION_FORMS.includes(module));
+    const bulkActionsTouched = ops.some((op) => op.kind === 'setModuleSetting' && op.module === module && op.key === BULK_ACTIONS_SETTING);
     const fieldRulesTouched = ops.some((op) => op.kind === 'setModuleSetting' && op.module === module && op.key === FIELD_RULES_SETTING_KEY);
     const shownSubmodules = useMemo(
         () => (submodulesEntity && configs ? orderedSubmodules(submodulesEntity, configs).filter((s) => s.shown).length : undefined),
@@ -244,6 +252,7 @@ export function FormCustomizationView() {
         (selectedView === 'rules' && !showRules) ||
         (selectedView === 'drawer' && !showDrawer) ||
         (selectedView === 'submodules' && !submodulesEntity) ||
+        (selectedView === 'bulkActions' && !showBulkActions) ||
         (selectedView === 'fieldRules' && convert)
             ? 'dropdowns'
             : selectedView;
@@ -252,7 +261,7 @@ export function FormCustomizationView() {
         setView(next);
     };
     const viewItems = VIEWS.filter(
-        (v) => (v.key !== 'rules' || showRules) && (v.key !== 'drawer' || showDrawer) && (v.key !== 'submodules' || submodulesEntity) && (v.key !== 'fieldRules' || !convert),
+        (v) => (v.key !== 'rules' || showRules) && (v.key !== 'drawer' || showDrawer) && (v.key !== 'submodules' || submodulesEntity) && (v.key !== 'bulkActions' || showBulkActions) && (v.key !== 'fieldRules' || !convert),
     ).map((v) => ({
         ...v,
         label: v.key === 'rules' ? rulesLabel : v.label,
@@ -265,9 +274,11 @@ export function FormCustomizationView() {
                     ? fieldsCountOf(module)
                     : v.key === 'submodules'
                       ? shownSubmodules
-                      : v.key === 'fieldRules'
-                        ? storedModuleFieldRules(configs, module).length
-                        : undefined,
+                      : v.key === 'bulkActions'
+                        ? orderedBulkActions(module, configs).filter((a) => a.shown).length
+                        : v.key === 'fieldRules'
+                          ? storedModuleFieldRules(configs, module).length
+                          : undefined,
         hasUnsaved:
             v.key === 'dropdowns'
                 ? viewsTouched.dropdowns
@@ -277,9 +288,11 @@ export function FormCustomizationView() {
                     ? rulesTouched
                     : v.key === 'submodules'
                       ? submodulesTouched
-                      : v.key === 'fieldRules'
-                        ? fieldRulesTouched
-                        : false,
+                      : v.key === 'bulkActions'
+                        ? bulkActionsTouched
+                        : v.key === 'fieldRules'
+                          ? fieldRulesTouched
+                          : false,
         unsavedTooltip:
             v.key === 'dropdowns'
                 ? 'Unsaved dropdown changes on this form'
@@ -287,9 +300,11 @@ export function FormCustomizationView() {
                   ? `Unsaved ${rulesLabel} changes`
                   : v.key === 'submodules'
                     ? 'Unsaved submodule changes on this form'
-                    : v.key === 'fieldRules'
-                      ? 'Unsaved field rule changes on this form'
-                      : 'Unsaved field, section or tab changes on this form',
+                    : v.key === 'bulkActions'
+                      ? 'Unsaved bulk action changes on this form'
+                      : v.key === 'fieldRules'
+                        ? 'Unsaved field rule changes on this form'
+                        : 'Unsaved field, section or tab changes on this form',
     }));
 
     return (
@@ -542,6 +557,9 @@ export function FormCustomizationView() {
                                         )}
                                         {view === 'submodules' && submodulesEntity && (
                                             <SubmodulesPanel module={module} entityType={submodulesEntity} configs={configs} canEdit={canEdit && !saving} notify={notify} />
+                                        )}
+                                        {view === 'bulkActions' && showBulkActions && (
+                                            <BulkActionsPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} />
                                         )}
                                     </>
                                 )}

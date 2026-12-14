@@ -51,17 +51,21 @@ export interface MassValueInputProps {
     value: MassFieldValue | undefined;
     onChange: (value: MassFieldValue | undefined) => void;
     disabled?: boolean;
+    /** The input's label (default `New <field label>`; the list's Bulk update dialog uses the form's own label). */
+    label?: string;
+    /** Shown while empty (the Bulk update dialog: "Will be cleared"). */
+    placeholder?: string;
 }
 
 /**
  * The control for the new value of "Set a field", by field type: dropdowns are MUI Autocompletes over the module's
  * active options (the option value is stored), Yes / No a Select, long text the shared LongTextInput (no limit).
  */
-export function MassValueInput({ module, field, value, onChange, disabled }: MassValueInputProps) {
+export function MassValueInput({ module, field, value, onChange, disabled, label: labelProp, placeholder }: MassValueInputProps) {
     const options = useDropdownOptions(field.dropdownCategoryKey ?? '', NO_FALLBACK, module);
     const labelOf = useDropdownOptionLabel(field.dropdownCategoryKey ?? '');
     const today = useBusinessToday();
-    const label = `New ${field.label}`;
+    const label = labelProp ?? `New ${field.label}`;
 
     switch (field.fieldType) {
         case 'select':
@@ -73,7 +77,7 @@ export function MassValueInput({ module, field, value, onChange, disabled }: Mas
                     onChange={(_, v) => onChange(v ?? undefined)}
                     getOptionLabel={(v) => labelOf(v)}
                     disabled={disabled}
-                    renderInput={(params) => <TextField {...params} label={label} placeholder="Pick an option" />}
+                    renderInput={(params) => <TextField {...params} label={label} placeholder={placeholder ?? 'Pick an option'} />}
                     sx={{ ...inputSx, width: '100%', maxWidth: 420 }}
                 />
             );
@@ -88,7 +92,7 @@ export function MassValueInput({ module, field, value, onChange, disabled }: Mas
                     getOptionLabel={(v) => labelOf(v)}
                     disableCloseOnSelect
                     disabled={disabled}
-                    renderInput={(params) => <TextField {...params} label={label} placeholder={Array.isArray(value) && value.length ? '' : 'Pick options'} />}
+                    renderInput={(params) => <TextField {...params} label={label} placeholder={Array.isArray(value) && value.length ? '' : (placeholder ?? 'Pick options')} />}
                     sx={{ ...inputSx, width: '100%', maxWidth: 520 }}
                 />
             );
@@ -128,6 +132,7 @@ export function MassValueInput({ module, field, value, onChange, disabled }: Mas
                 <LongTextInput
                     label={label}
                     inputLabel={label}
+                    placeholder={placeholder}
                     value={typeof value === 'string' ? value : ''}
                     onChange={(v) => onChange(v === '' ? undefined : v)}
                     disabled={disabled}
@@ -142,6 +147,7 @@ export function MassValueInput({ module, field, value, onChange, disabled }: Mas
                         type="number"
                         size="small"
                         label={field.fieldType === 'percentage' ? `${label} (%)` : label}
+                        placeholder={placeholder}
                         value={typeof value === 'number' ? String(value) : ''}
                         onChange={(e) => {
                             const n = e.target.value === '' ? NaN : Number(e.target.value);
@@ -157,6 +163,7 @@ export function MassValueInput({ module, field, value, onChange, disabled }: Mas
                     size="small"
                     label={label}
                     type={field.fieldType === 'email' ? 'email' : 'text'}
+                    placeholder={placeholder}
                     value={typeof value === 'string' ? value : ''}
                     onChange={(e) => {
                         const next = field.fieldType === 'uppercase' ? e.target.value.toUpperCase() : e.target.value;

@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270227090000_company_branding` (Jira CRM-417: `Company.logoAssetKey`, `sealAssetKey`, `brandColor`), as of
+> `20270310090000_mass_action_source` (Jira CRM-467: `MassAction.source` and the `(requestedById, status)` index, §4.35),
+> as of 2026-12-14. Before it `20270227090000_company_branding` (Jira CRM-417: `Company.logoAssetKey`, `sealAssetKey`, `brandColor`), as of
 > 2026-12-11. Before it `20270226090000_field_rules_built_in` (Jira CRM-410: the leads, organizations and opportunities `fieldRules` settings
 > get the starting rules that replace the coded conditional fields; no schema change), as of 2026-12-10. Before it
 > `20270225090000_field_rules_advance_amount` (Jira CRM-407 / CRM-387: `Opportunity.advanceAmount`, the Opportunities
@@ -1473,7 +1474,8 @@ dialog selection kept (migration `20270111090000_mass_actions`; system-design §
 - `total`, `processed` (index of the next id in `idsJson`, so a resumed run carries on there), `succeeded`, `skipped`,
   `failed` INT.
 - `detailsJson` NVARCHAR(MAX), default `[]`: the first 500 failures and skips, `{ id, label, reason, kind }` (leaver
-  runs add `module`).
+  runs add `module`; a record a duplicate rule refused adds `matches`, the 409's `DuplicateMatchDto[]` as the
+  requester could see them, served to the requester only).
 - `message` NVARCHAR(500) NULL: why the run failed, or who cancelled it.
 - `cancelRequested` BIT: Cancel on a running run; it stops before its next chunk.
 - `originJson` NVARCHAR(MAX) NULL: the starting request's audit origin (IP, browser, screen, session).
@@ -1482,6 +1484,12 @@ dialog selection kept (migration `20270111090000_mass_actions`; system-design §
   running run whose heartbeat is older than 2 minutes is picked up again), `claimToken` NVARCHAR(36) NULL (set by the runner
   that claims the run; its progress and finish writes require it, so a runner whose run was taken over writes nothing
   more).
+- `source` NVARCHAR(20), default `admin` (migration `20270310090000_mass_action_source`, Jira CRM-467): `admin` for runs
+  of Admin › Data › Mass Update and Admin › Users (one queued / running at a time across the app), `list` for a list's
+  Bulk action › Bulk update (one at a time per `requestedById`, beside the admin runs; the runner needs only the
+  module's Edit right). A list run's `paramsJson` is `{ changes: [{ fieldKey, fieldType, isCustom, value }],
+  assignTo?, assignToName? }` and its `criteriaJson` `{ "conditions": {} }` (the ids are the list's selection). Index
+  `(requestedById, status)`.
 - `subjectUserId` INT NULL (migration `20270114090000_mass_action_subject_user`): a leaver run's user (the leaver whose
   records it moves), so Admin › Users shows that user's latest transfer; null for every other run. A plain id like
   `requestedById` (no foreign key).

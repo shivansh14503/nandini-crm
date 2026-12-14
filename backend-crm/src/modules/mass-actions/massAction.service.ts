@@ -12,10 +12,21 @@ import { activitySeriesService } from '../activities/activity.series.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { notify } from '../notifications/notification.producer.js';
 import { ensureFresh as ensureRolesFresh, isLoaded as rolesLoaded } from '../roles/roleRegistry.js';
-import { assertAssigneeValid, assertPermission } from '../shared/accessControl.js';
+import { assertAssigneeValid, assertPermission, canDo, hasAdminArea } from '../shared/accessControl.js';
+import { bulkActionShown, bulkUpdateHiddenFields } from '../form-configs/bulkActions.setting.js';
 import type { CriteriaProblem } from '../shared/listQuery/criteriaSql.js';
 import type { ListCriteria } from '../shared/listQuery/listEngine.js';
-import { massSettableFieldDefs, massSettableFields, massValueLabel, normalizeMassValue, ownerLabelOf, type MassFieldDto } from './massAction.fields.js';
+import {
+    bulkUpdateFields,
+    massSettableFieldDefs,
+    massSettableFields,
+    massValueLabel,
+    normalizeMassValue,
+    OWNER_FIELD_KEY,
+    ownerLabelOf,
+    type BulkFieldDto,
+    type MassFieldDto,
+} from './massAction.fields.js';
 import { countOf, MASS_MODULES, type MassModuleKey } from './massAction.modules.js';
 import { MASS_RUNTIME } from './massAction.registry.js';
 import { leaverSeriesLeftovers } from './leaver.selection.js';
@@ -23,6 +34,7 @@ import {
     isLeaverParams,
     isMassModule,
     LEAVER_MODULE,
+    LIST_SOURCE,
     leaverMovedAny,
     massRunAuditEntries,
     ownerNotices,
@@ -32,13 +44,16 @@ import {
     staleBefore,
     type MassActionStore,
     type MassDetail,
+    type MassFieldChange,
     type MassParams,
     type MassRunnerDeps,
     type OwnerNotice,
     storedModuleCounts,
 } from './massAction.runner.js';
-import { prismaMassActionStore, runningConflict } from './massAction.store.js';
+import { listRunningConflict, prismaMassActionStore, runningConflict } from './massAction.store.js';
 import {
+    bulkFieldsQuerySchema,
+    bulkUpdateBodySchema,
     MAX_MASS_RECORDS,
     massFieldsQuerySchema,
     massHistoryQuerySchema,
@@ -72,6 +87,8 @@ export interface MassActionDto {
     details: MassDetail[];
     message: string | null;
     cancelRequested: boolean;
+    /** `admin` (Admin › Data › Mass Update, Admin › Users) or `list` (a list's Bulk update, CRM-467). */
+    source: string;
     requestedBy: string;
     requestedByName: string;
     /** Leaver record transfer (`module = 'leaver'`): the user whose records it moves; null otherwise. */
@@ -138,9 +155,15 @@ const parseJson = (json: string | null): unknown => {
     }
 };
 
-/** A run as the API returns it (`names`: lowercased username → full name, for `requestedByName`). */
-export function toMassActionDto(row: MassAction, names: Map<string, string>, withDetails: boolean): MassActionDto {
-    const details = withDetails ? parseJson(row.detailsJson) : [];
+/**
+ * A run as the API returns it (`names`: lowercased username → full name, for `requestedByName`). A detail's duplicate
+ * `matches` name records as the requester was allowed to see them, so they go to the requester only (`readerId`).
+ */
+export function toMassActionDto(row: MassAction, names: Map<string, string>, withDetails: boolean, readerId?: number): MassActionDto {
+    const parsed = withDetails ? parseJson(row.detailsJson) : [];
+    const details = Array.isArray(parsed)
+        ? (parsed as MassDetail[]).map((d) => (d.matches && readerId !== row.requestedById ? (({ matches: _matches, ...rest }) => rest)(d) : d))
+        : [];
     return {
         id: row.id,
         module: row.module,
@@ -153,9 +176,10 @@ export function toMassActionDto(row: MassAction, names: Map<string, string>, wit
         succeeded: row.succeeded,
         skipped: row.skipped,
         failed: row.failed,
-        details: Array.isArray(details) ? (details as MassDetail[]) : [],
+        details,
         message: row.message,
         cancelRequested: row.cancelRequested,
+        source: row.source,
         requestedBy: row.requestedBy,
         requestedByName: names.get(row.requestedBy.toLowerCase()) || row.requestedBy,
         subjectUserId: row.subjectUserId ?? null,
@@ -168,9 +192,35 @@ export function toMassActionDto(row: MassAction, names: Map<string, string>, wit
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 3)}...` : text);
 
 export function createMassActionService(deps: MassServiceDeps) {
-    async function dtos(rows: MassAction[], withDetails: boolean): Promise<MassActionDto[]> {
+    async function dtos(rows: MassAction[], withDetails: boolean, readerId?: number): Promise<MassActionDto[]> {
         const names = await deps.userNames([...new Set(rows.map((r) => r.requestedBy))]);
-        return rows.map((row) => toMassActionDto(row, names, withDetails));
+        return rows.map((row) => toMassActionDto(row, names, withDetails, readerId));
+    }
+
+    /** A list run (CRM-467) its requester (or a Data admin) may follow and cancel; 404 for anyone else. */
+    async function loadOwnRun(params: unknown, user: AuthUser): Promise<MassAction> {
+        const row = await loadRun(params);
+        if (row.requestedById !== user.id && !hasAdminArea(user, 'data')) throw HttpError.notFound('Bulk update not found');
+        return row;
+    }
+
+    /**
+     * Cancels a run: a queued one at once, a running one after its current chunk (its runner ends it), and a running
+     * one nobody processes (heartbeat older than STALE_AFTER_MS: its process died) at once. A run ended here gets its
+     * summary entry and, when it changed records, its modules' caches dropped.
+     */
+    async function cancelRun(row: MassAction, user: AuthUser): Promise<MassAction> {
+        const message = `Cancelled by ${user.username}.`;
+        const now = deps.now();
+        if ((await deps.store.cancelQueued(row.id, message, now)) || (await deps.store.cancelStale(row.id, message, now, staleBefore(now)))) {
+            await runEndedWithoutRunner((await deps.store.get(row.id)) ?? row, message, user.username);
+        } else if (!(await deps.store.requestCancel(row.id, message))) {
+            const current = await deps.store.get(row.id);
+            if (current && current.status !== 'queued' && current.status !== 'running') {
+                throw massError('This mass update has already finished.', 'MASS_ACTION_FINISHED', 409);
+            }
+        }
+        return (await deps.store.get(row.id)) ?? row;
     }
 
     async function loadRun(params: unknown): Promise<MassAction> {
@@ -338,8 +388,8 @@ export function createMassActionService(deps: MassServiceDeps) {
         },
 
         /** GET /:id: one run with its failure / skip details (polled while it runs). */
-        async get(params: unknown): Promise<MassActionDto> {
-            return (await dtos([await loadRun(params)], true))[0];
+        async get(params: unknown, user?: AuthUser): Promise<MassActionDto> {
+            return (await dtos([await loadRun(params)], true, user?.id))[0];
         },
 
         /**
@@ -348,18 +398,121 @@ export function createMassActionService(deps: MassServiceDeps) {
          * once. A run ended here gets its summary entry and, when it changed records, its modules' caches dropped.
          */
         async cancel(params: unknown, user: AuthUser): Promise<MassActionDto> {
-            const row = await loadRun(params);
-            const message = `Cancelled by ${user.username}.`;
-            const now = deps.now();
-            if ((await deps.store.cancelQueued(row.id, message, now)) || (await deps.store.cancelStale(row.id, message, now, staleBefore(now)))) {
-                await runEndedWithoutRunner((await deps.store.get(row.id)) ?? row, message, user.username);
-            } else if (!(await deps.store.requestCancel(row.id, message))) {
-                const current = await deps.store.get(row.id);
-                if (current && current.status !== 'queued' && current.status !== 'running') {
-                    throw massError('This mass update has already finished.', 'MASS_ACTION_FINISHED', 409);
-                }
+            return (await dtos([await cancelRun(await loadRun(params), user)], true, user.id))[0];
+        },
+
+        // ── A list's Bulk update (CRM-467) ───────────────────────────────────
+
+        /**
+         * GET /api/mass-actions/bulk-update/fields: the fields the module's Bulk update dialog offers, in form order
+         * (`hidden` ones too, for Form Builder › Bulk Actions), and whether the list offers Bulk update at all. Needs
+         * Edit on the module, or the Customization admin area (the Form Builder tab).
+         */
+        async bulkFields(query: unknown, user: AuthUser): Promise<{ module: MassModuleKey; enabled: boolean; fields: BulkFieldDto[] }> {
+            const { module } = bulkFieldsQuerySchema.parse(query ?? {});
+            const info = MASS_MODULES[module];
+            if (!canDo(user, info.permission, 'edit') && !hasAdminArea(user, 'customization')) assertPermission(user, info.permission, 'edit');
+            const configs = await deps.configs();
+            return {
+                module,
+                enabled: bulkActionShown(configs.moduleSettings, module, 'update'),
+                fields: bulkUpdateFields(module, configs, info.hasOwner, bulkUpdateHiddenFields(configs.moduleSettings, module)),
+            };
+        },
+
+        /**
+         * POST /api/mass-actions/bulk-update: sets the changed fields on the list's selected records (202). Checked once
+         * here: Edit on the module, Bulk update switched on for the form, every field offered by the dialog and its
+         * value (as Mass Update checks it; a required field can't be cleared), the new owner (SEC-07). Then each record
+         * goes through its module's service as the user (row access, Field Rules, validations, duplicate rules,
+         * approval locks), in the background: one run of the user's own at a time.
+         */
+        async startBulkUpdate(body: unknown, user: AuthUser): Promise<MassActionDto> {
+            const { module, ids, values } = bulkUpdateBodySchema.parse(body ?? {});
+            const info = MASS_MODULES[module];
+            assertPermission(user, info.permission, 'edit');
+            const configs = await deps.configs();
+            if (!bulkActionShown(configs.moduleSettings, module, 'update')) {
+                throw HttpError.forbidden(`Bulk update is switched off for ${info.plural}. An admin can switch it on in Form Builder › Bulk Actions.`);
             }
-            return (await dtos([(await deps.store.get(row.id)) ?? row], true))[0];
+            const offered = new Map(
+                bulkUpdateFields(module, configs, info.hasOwner, bulkUpdateHiddenFields(configs.moduleSettings, module))
+                    .filter((f) => !f.hidden)
+                    .map((f) => [f.key, f]),
+            );
+            const defs = new Map(massSettableFieldDefs(module, configs).map((f) => [f.fieldKey, f]));
+            const changes: MassFieldChange[] = [];
+            const said: string[] = [];
+            let owner: { assignTo: string; assignToName: string } | null = null;
+            for (const [key, raw] of Object.entries(values)) {
+                const field = offered.get(key);
+                if (!field) {
+                    const message = `"${key}" can't be changed by a bulk update.`;
+                    throw new HttpError(message, 400, { code: 'VALIDATION_ERROR', errors: [{ message, path: ['values', key] }] });
+                }
+                if (key === OWNER_FIELD_KEY) {
+                    if (typeof raw !== 'string' || !raw.trim()) {
+                        const message = `Pick the new ${field.label}.`;
+                        throw new HttpError(message, 400, { code: 'VALIDATION_ERROR', errors: [{ message, path: ['values', key] }] });
+                    }
+                    let assignTo: string;
+                    try {
+                        assignTo = await deps.assertAssignee(raw, user);
+                    } catch (err) {
+                        if (err instanceof HttpError && err.errors) err.errors = err.errors.map((e) => (e.path[0] === 'assignTo' ? { ...e, path: ['values', key] } : e));
+                        throw err;
+                    }
+                    const assignToName = (await deps.userNames([assignTo])).get(assignTo.toLowerCase()) || assignTo;
+                    owner = { assignTo, assignToName };
+                    said.push(`${field.label} to ${assignToName}`);
+                    continue;
+                }
+                const def = defs.get(key)!;
+                let value: unknown;
+                try {
+                    value = normalizeMassValue(def, raw ?? null, configs, deps.today());
+                } catch (err) {
+                    if (err instanceof HttpError && err.errors) err.errors = err.errors.map((e) => (e.path[0] === 'value' ? { ...e, path: ['values', key] } : e));
+                    throw err;
+                }
+                changes.push({ fieldKey: key, fieldType: def.fieldType, isCustom: !def.isSystem, value });
+                const cleared = value === null || value === false || (Array.isArray(value) && value.length === 0);
+                said.push(cleared && def.fieldType !== 'checkbox' ? `clear ${field.label}` : `${field.label} to ${massValueLabel(def, value, configs)}`);
+            }
+            if (!owner && changes.length === 0) {
+                throw new HttpError('Change at least one field.', 400, { code: 'VALIDATION_ERROR', errors: [{ message: 'Change at least one field.', path: ['values'] }] });
+            }
+            if ((await deps.store.countActive({ listUserId: user.id })) > 0) {
+                await resumeStale();
+                throw listRunningConflict();
+            }
+            const params: MassParams = { changes, ...(owner ?? {}) };
+            const origin = deps.origin();
+            const row = await deps.store.createExclusive({
+                module,
+                action: 'update',
+                criteriaJson: JSON.stringify({ conditions: {} }),
+                paramsJson: JSON.stringify(params),
+                summary: clip(`Bulk update of ${countOf(info, ids.length)}: ${said.join(', ')}`, 300),
+                idsJson: JSON.stringify(ids),
+                total: ids.length,
+                originJson: origin ? JSON.stringify(origin) : null,
+                requestedById: user.id,
+                requestedBy: user.username,
+                source: LIST_SOURCE,
+            });
+            await deps.dispatch(row.id);
+            return (await dtos([(await deps.store.get(row.id)) ?? row], true, user.id))[0];
+        },
+
+        /** GET /api/mass-actions/:id: the user's own list run with its per-record results (polled while it runs). */
+        async getOwn(params: unknown, user: AuthUser): Promise<MassActionDto> {
+            return (await dtos([await loadOwnRun(params, user)], true, user.id))[0];
+        },
+
+        /** POST /api/mass-actions/:id/cancel: the user's own list run. */
+        async cancelOwn(params: unknown, user: AuthUser): Promise<MassActionDto> {
+            return (await dtos([await cancelRun(await loadOwnRun(params, user), user)], true, user.id))[0];
         },
     };
 }

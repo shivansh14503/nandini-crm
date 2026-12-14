@@ -42,7 +42,7 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 router.get('/:id', async (req: Request, res: Response) => {
-    sendSuccess(res, await massActionService.get(req.params));
+    sendSuccess(res, await massActionService.get(req.params, requireUser(req)));
 });
 
 router.post('/:id/cancel', async (req: Request, res: Response) => {

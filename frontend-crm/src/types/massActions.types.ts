@@ -1,4 +1,5 @@
 import type { FilterCriteria } from '@/components/common/TableFilter/types';
+import type { DuplicateMatch } from './duplicates.types';
 import type { CrmModuleKey, FieldType } from './formConfig.types';
 
 // ─── Admin › Mass Update (DAT-03) ─────────────────────────────────────────────
@@ -87,6 +88,8 @@ export interface MassActionDetail {
     label: string;
     reason: string;
     kind: 'failed' | 'skipped';
+    /** A record refused by a duplicate rule: what it matched (sent to the person who started the run only). */
+    matches?: DuplicateMatch[];
 }
 
 export interface MassActionDto {
@@ -106,7 +109,9 @@ export interface MassActionDto {
     details: MassActionDetail[];
     message: string | null;
     cancelRequested: boolean;
-    /** Username of the admin who started the run. */
+    /** `admin` (Admin › Data › Mass Update, Admin › Users) or `list` (a list's Bulk update, CRM-467). */
+    source: MassRunSource;
+    /** Username of the person who started the run. */
     requestedBy: string;
     requestedByName: string;
     /** Leaver transfer runs (`module: 'leaver'`): the user whose records the run moves; null for every other run. */
@@ -117,3 +122,35 @@ export interface MassActionDto {
 }
 
 export const isMassActionActive = (run: Pick<MassActionDto, 'status'>): boolean => run.status === 'queued' || run.status === 'running';
+
+/** Where a run was started: Admin › Data / Admin › Users, or a list's Bulk action › Bulk update (CRM-467). */
+export type MassRunSource = 'admin' | 'list';
+
+// ─── A list's Bulk update (CRM-467) ───────────────────────────────────────────
+// Mirrors backend-crm/src/modules/mass-actions/bulkUpdate.routes.ts (/api/mass-actions, the module's Edit right).
+
+/** The owner field's type in the Bulk update dialog (Assigned To, Contract Manager…). */
+export const BULK_OWNER_FIELD_TYPE = 'user' as const;
+
+/** One field of the Bulk update dialog, in the form's order, with its section. */
+export interface BulkFieldDto extends Omit<MassFieldDto, 'fieldType'> {
+    fieldType: FieldType | typeof BULK_OWNER_FIELD_TYPE;
+    sectionKey: string;
+    sectionLabel: string;
+    /** Taken out of the dialog by an admin (Form Builder › Bulk Actions). */
+    hidden: boolean;
+}
+
+export interface BulkFieldsResponse {
+    module: MassActionModule;
+    /** False: an admin switched Bulk update off for this form. */
+    enabled: boolean;
+    fields: BulkFieldDto[];
+}
+
+/** The owner field's value is a username; every other field's value is a MassFieldValue. */
+export interface StartBulkUpdateBody {
+    module: MassActionModule;
+    ids: string[];
+    values: Record<string, MassFieldValue>;
+}
