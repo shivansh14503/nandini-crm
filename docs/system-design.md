@@ -5195,7 +5195,7 @@ and how we build it"). Built in five steps (Jira CRM-307 to CRM-311); step 1 (CR
 ### 8.32 Reports (RPT-02, CRM-314)
 
 The Reports page saves **reports** (`Report` table, `modules/reports`, api-plan §2.20): a table or summary report on one
-module (every module with a form). Nothing new is queried directly: every run goes through the module's server-side
+module (every module with a form, and Sub-opportunities with its fixed fields, §8.51). Nothing new is queried directly: every run goes through the module's server-side
 list engine (`createListQueries`, §8 list engine), so the module's filter fields, row-level access (own / group / all)
 and the role's export limit apply exactly as on the list screen.
 
@@ -6088,7 +6088,17 @@ Builder / record links CRM-474.
   - *Not in the Recycle Bin.* Only a Draft can be deleted, and bringing one back could bill lines that later parts
     have billed since, so deleted Drafts aren't offered for restore; make a new one instead.
   - *Invoice No unique (CRM-477):* duplicate rules `opportunities.invoiceNo` / `sub-opportunities.invoiceNo` (§8.17).
-  - *Still to come (CRM-476, CRM-478):* the report builder module, and a drawer with its Form Builder drawer layout.
+  - *Reports (CRM-476):* Sub-opportunities is a report module (§8.32), listed after Opportunities. It has no Form
+    Builder form, so its fields are a fixed list (`form-configs/virtualForms.ts`: Status, Invoice No / Date, Invoiced /
+    Cancelled On and By, Cancellation Reason, and the totals Gross Amount … Grand Total) that every report piece reads
+    through `formFieldsOf` / `formTabsOf` (export columns, filter fields, groupings, totals, sort). The form-configs
+    payload carries them as `virtualFieldsByModule` for the builder's condition fields. Rows come from the list engine
+    over a derived table (`subOpportunity.listQuery.ts`: the sub-opportunity joined to its parent; deleted when either
+    is; access is the parent's owner or creator under Opportunities). The column link `opportunityId` leads to the
+    parent opportunity, and back from an opportunity to its "Sub-opportunities" (related fields and child totals:
+    how many parts, the sum of their Grand Totals). Rights: View / Export on Opportunities. A sub-opportunity's
+    lines are not a report module.
+  - *Still to come (CRM-478):* a drawer with its Form Builder drawer layout.
 
 ### 8.52 Shared fields (Form Builder › Shared Fields, CRM-471)
 

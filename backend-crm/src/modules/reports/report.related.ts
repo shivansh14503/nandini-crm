@@ -1,10 +1,9 @@
-import { CRM_MODULES } from '../form-configs/formConfig.defaults.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import type { RecordLinkSpec } from '../form-configs/recordLinkFields.js';
 import { LINKED_RECORDS, type ExportColumn, type LinkedRecords } from '../exports/exportColumns.js';
 import { liveFormFields } from '../shared/listQuery/listQuery.js';
 import { LINKED_IDS, relatedKey, type LinkedIds } from '../shared/listQuery/relatedSql.js';
-import type { ReportModule } from './report.definition.js';
+import { REPORT_MODULES, type ReportModule } from './report.definition.js';
 
 /**
  * Fields from related modules in a report (RPT-06, Jira CRM-399): a report on one module can show, test and group by
@@ -32,7 +31,7 @@ export interface ReportLink {
     inValue?: boolean;
 }
 
-const isReportModule = (module: string): module is ReportModule => (CRM_MODULES as readonly string[]).includes(module);
+const isReportModule = (module: string): module is ReportModule => (REPORT_MODULES as readonly string[]).includes(module);
 
 /**
  * Links a record keeps in a column of its own with no form field to show them (CRM-406): a quotation's opportunity, the
@@ -41,6 +40,7 @@ const isReportModule = (module: string): module is ReportModule => (CRM_MODULES 
  */
 const COLUMN_LINKS: Readonly<Partial<Record<ReportModule, readonly { key: string; label: string; module: ReportModule; childLabel?: string }[]>>> = {
     quotations: [{ key: 'opportunityId', label: 'Opportunity', module: 'opportunities' }],
+    'sub-opportunities': [{ key: 'opportunityId', label: 'Opportunity', module: 'opportunities', childLabel: 'Sub-opportunities' }],
     leads: [
         { key: 'convertedOrganizationId', label: 'Converted Organization', module: 'organizations', childLabel: 'Converted Leads' },
         { key: 'convertedContactId', label: 'Converted Contact', module: 'contacts', childLabel: 'Converted Leads' },

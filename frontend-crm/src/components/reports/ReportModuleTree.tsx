@@ -11,8 +11,9 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import WorkspacesOutlinedIcon from '@mui/icons-material/WorkspacesOutlined';
 import { Badge, inputSx } from '@/components/settings/form-customization/builderUi';
 import { getModuleColor } from '@/theme/moduleColors';
-import { moduleNavLabel } from '@/types/formConfig.types';
 import {
+    reportModuleColorKey,
+    reportModuleLabel,
     MAX_PATH_LINKS,
     MAX_REPORT_COLUMNS,
     MAX_REPORT_GROUPS,
@@ -84,7 +85,7 @@ function TreeNode({
     const children = useMemo(() => childNodes(graph, node), [graph, node]);
     const isOpen = open.has(id);
     const isSelected = selected === node.path;
-    const color = getModuleColor(node.module);
+    const color = getModuleColor(reportModuleColorKey(node.module));
     return (
         <Box role="treeitem" aria-expanded={children.length ? isOpen : undefined} aria-selected={isSelected}>
             <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, pl: `${node.depth * 16}px` }}>
@@ -163,7 +164,7 @@ export function ReportModuleTree({
     onOpen: (path: string) => void;
     onChange: (definition: ReportDefinition) => void;
 }) {
-    const root = useMemo((): PathNode => ({ path: null, label: moduleNavLabel(module), module, many: false, depth: 0 }), [module]);
+    const root = useMemo((): PathNode => ({ path: null, label: reportModuleLabel(module), module, many: false, depth: 0 }), [module]);
     // The report's module starts open, and so does every module the report already names.
     const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(['', ...[...used].flatMap((path) => pathAndAncestors(path).slice(0, -1))]));
     const [selected, setSelected] = useState<PathNode>(root);

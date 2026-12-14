@@ -6,9 +6,8 @@ import { inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settin
 import { chartSummary } from '@/components/reports/reportChart';
 import { fieldLabelSx, hintSx } from '@/components/reports/reportUi';
 import { useReports, useStandardReports } from '@/hooks/queries/useReports';
-import { moduleNavLabel } from '@/types/formConfig.types';
 import { WIDGET_SIZES, WIDGET_VIEWS, type Widget, type WidgetDto, type WidgetSize, type WidgetView } from '@/types/dashboard.types';
-import type { ReportChart, ReportKind, ReportModule } from '@/types/report.types';
+import { reportModuleLabel, type ReportChart, type ReportKind, type ReportModule } from '@/types/report.types';
 
 /**
  * Adds a widget to a dashboard or changes one (RPT-01): the report it shows (a standard report or a saved report the
@@ -140,7 +139,7 @@ export function WidgetDialog({
                                     <Box sx={{ minWidth: 0 }}>
                                         <Box sx={{ fontSize: '0.84rem', overflowWrap: 'anywhere' }}>{option.name}</Box>
                                         <Box sx={{ ...hintSx, fontSize: '0.72rem' }}>
-                                            {moduleNavLabel(option.module)} · {option.kind === 'summary' ? 'Summary' : 'Table'}
+                                            {reportModuleLabel(option.module)} · {option.kind === 'summary' ? 'Summary' : 'Table'}
                                         </Box>
                                     </Box>
                                 </li>

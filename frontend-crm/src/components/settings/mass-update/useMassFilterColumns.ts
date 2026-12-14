@@ -12,7 +12,7 @@ import { useContractColumns } from '@/components/contracts/contractColumns';
 import { useProductColumns } from '@/components/products/master/productColumns';
 import { useActivityColumns } from '@/components/activities/activityColumns';
 import { useReferralColumns } from '@/components/referrals/master/referralColumns';
-import type { MassActionModule } from '@/types/massActions.types';
+import type { FormModuleKey } from '@/types/formConfig.types';
 
 const noop = () => {};
 
@@ -21,9 +21,10 @@ const noop = () => {};
  * Total, …) as the list screen (as RelatedRecordsTableView does). Every hook runs (rules of hooks); only the module's
  * own set is returned.
  */
-export function useMassFilterColumns(module: MassActionModule): DataTableColumn<unknown>[] | undefined {
+export function useMassFilterColumns(module: FormModuleKey): DataTableColumn<unknown>[] | undefined {
     const [now] = useState(() => Date.now());
-    const columns: Partial<Record<MassActionModule, DataTableColumn<never>[]>> = {
+    // A module without a list of its own here (sub-opportunities, CRM-476) has no extra columns.
+    const columns: Partial<Record<FormModuleKey, DataTableColumn<never>[]>> = {
         leads: useLeadColumns(noop),
         opportunities: useOpportunityColumns(noop),
         quotations: useQuotationColumns(noop),

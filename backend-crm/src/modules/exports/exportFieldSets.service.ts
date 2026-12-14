@@ -6,6 +6,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
 import { CRM_MODULES, type CrmModuleKey } from '../form-configs/formConfig.defaults.js';
+import type { FormModuleKey } from '../form-configs/virtualForms.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { exportColumnCatalog } from './exportColumns.js';
@@ -148,7 +149,7 @@ export function createExportFieldSetsService(deps: ExportFieldSetsDeps = default
 
     return {
         /** The module's sets, default first, then by name. */
-        async list(module: CrmModuleKey): Promise<ExportFieldSetDto[]> {
+        async list(module: FormModuleKey): Promise<ExportFieldSetDto[]> {
             const rows = (await deps.db.exportFieldSet.findMany({ where: { module }, orderBy: [{ isDefault: 'desc' }, { name: 'asc' }] })) as ExportFieldSetRow[];
             return rows.map(toFieldSetDto);
         },
@@ -159,7 +160,7 @@ export function createExportFieldSetsService(deps: ExportFieldSetsDeps = default
         },
 
         /** A set by id for an export of `module` (null when it's gone or of another module). */
-        async find(id: string, module: CrmModuleKey): Promise<ExportFieldSetRow | null> {
+        async find(id: string, module: FormModuleKey): Promise<ExportFieldSetRow | null> {
             const row = (await deps.db.exportFieldSet.findUnique({ where: { id } })) as ExportFieldSetRow | null;
             return row && row.module === module ? row : null;
         },

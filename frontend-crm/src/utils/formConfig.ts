@@ -4,7 +4,9 @@ import type {
     DropdownCategoryDto,
     FormConfigsPayload,
     FormFieldDefinitionDto,
+    FormModuleKey,
 } from '@/types/formConfig.types';
+import { isVirtualFormModule } from '@/types/formConfig.types';
 import { isActivityOnlyFollowupType } from '@/utils/followupTypes';
 import { fmtDay, fmtMoney } from '@/utils/formats';
 import { fieldRuleContext, fieldRuleFormIssues, formRuleEffects } from './fieldRules';
@@ -155,8 +157,10 @@ export function optionLabelMap(category: DropdownCategoryDto | undefined): Recor
     return Object.keys(map).length > 0 ? map : undefined;
 }
 
-export function moduleFields(configs: FormConfigsPayload | null | undefined, module: CrmModuleKey): FormFieldDefinitionDto[] {
-    return [...(configs?.fieldsByModule[module] ?? [])].filter((f) => !f.isDeleted).sort((a, b) => a.sortOrder - b.sortOrder);
+/** A module's live fields in form order (a module without a form: its fixed fields, CRM-476). */
+export function moduleFields(configs: FormConfigsPayload | null | undefined, module: FormModuleKey): FormFieldDefinitionDto[] {
+    const fields = isVirtualFormModule(module) ? configs?.virtualFieldsByModule?.[module] : configs?.fieldsByModule[module];
+    return [...(fields ?? [])].filter((f) => !f.isDeleted).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
 /** Like moduleFields, but keeps deleted (tombstoned) built-in fields, so the hand-built forms know to hide them. */

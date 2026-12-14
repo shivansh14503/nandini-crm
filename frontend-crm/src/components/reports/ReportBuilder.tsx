@@ -19,9 +19,11 @@ import { ROUTES } from '@/config/constants';
 import { useReportCatalog, useReportLinks, useReportMutations, useReportRun } from '@/hooks/queries/useReports';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { usePermissions } from '@/hooks/usePermissions';
-import { CRM_MODULE_KEYS, moduleNavLabel } from '@/types/formConfig.types';
 import { validateConditions } from '@/lib/conditions/conditions';
 import {
+    REPORT_MODULE_KEYS,
+    reportModuleLabel,
+    reportPermissionModule,
     childKey,
     MAX_REPORT_COLUMNS,
     REPORT_VIEWS,
@@ -78,7 +80,7 @@ interface Toast {
 /** The modules the user may report on (View on the module). */
 export function useReportModules(): ReportModule[] {
     const { can } = usePermissions();
-    return CRM_MODULE_KEYS.filter((m) => can(m, 'view'));
+    return REPORT_MODULE_KEYS.filter((m) => can(reportPermissionModule(m), 'view'));
 }
 
 export function ReportBuilder({ report, initialModule }: { report?: ReportDto; initialModule?: ReportModule }) {
@@ -318,7 +320,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                                 >
                                     {modules.map((m) => (
                                         <MenuItem key={m} value={m}>
-                                            {moduleNavLabel(m)}
+                                            {reportModuleLabel(m)}
                                         </MenuItem>
                                     ))}
                                 </TextField>
@@ -361,7 +363,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                                 <ConditionSummary group={conditions} fields={conditionFields} />
                             </Box>
                         ) : (
-                            <Typography sx={hintSx}>Every {moduleNavLabel(module).toLowerCase()} record your role can view. Use Conditions to narrow it down, with AND and OR.</Typography>
+                            <Typography sx={hintSx}>Every {reportModuleLabel(module).toLowerCase()} record your role can view. Use Conditions to narrow it down, with AND and OR.</Typography>
                         )}
                     </SectionCard>
 
@@ -402,7 +404,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                             <TotalsSetup
                                 catalog={catalog.data}
                                 totals={totals}
-                                recordsLabel={moduleNavLabel(module).toLowerCase()}
+                                recordsLabel={reportModuleLabel(module).toLowerCase()}
                                 onAdd={() => {
                                     const total = newTotal(catalog.data, totals);
                                     if (total) setDialog({ kind: 'total', total });
@@ -475,7 +477,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                 <ReportConditionsDialog
                     value={conditions}
                     fields={conditionFields}
-                    recordsLabel={moduleNavLabel(module).toLowerCase()}
+                    recordsLabel={reportModuleLabel(module).toLowerCase()}
                     onApply={(next) => {
                         setConditions(next);
                         setDialog(null);
@@ -484,7 +486,7 @@ function ReportEditor({ module, modules, onModuleChange, report }: { module: Rep
                 />
             )}
             {dialog?.kind === 'total' && catalog.data && (
-                <ReportTotalDialog catalog={catalog.data} value={dialog.total} recordsLabel={moduleNavLabel(module).toLowerCase()} onApply={applyTotal} onClose={() => setDialog(null)} />
+                <ReportTotalDialog catalog={catalog.data} value={dialog.total} recordsLabel={reportModuleLabel(module).toLowerCase()} onApply={applyTotal} onClose={() => setDialog(null)} />
             )}
             {dialog?.kind === 'create' && (
                 <SaveReportDialog title="Save report" confirmLabel="Save" initial={{ name: '', description: null, sharedRoleIds: [] }} onSave={create} onClose={() => setDialog(null)} />

@@ -16,8 +16,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useReports, useStandardReports } from '@/hooks/queries/useReports';
 import { usePermissions } from '@/hooks/usePermissions';
 import { getModuleColor } from '@/theme/moduleColors';
-import { moduleNavLabel } from '@/types/formConfig.types';
-import { SIGN_INS_REPORT_ID, type ReportDto, type StandardReportDto } from '@/types/report.types';
+import { reportModuleColorKey, reportModuleLabel, reportPermissionModule, SIGN_INS_REPORT_ID, type ReportDto, type StandardReportDto } from '@/types/report.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtInstantDay, useDisplayFormats } from '@/utils/formats';
 import { useReportModules } from './ReportBuilder';
@@ -39,7 +38,7 @@ type PageTab = 'reports' | 'scheduled';
  */
 function WithExport({ children, ...menu }: { children: React.ReactNode } & Pick<ReportExportMenuProps, 'module' | 'name' | 'definition'>) {
     const { can } = usePermissions();
-    if (!can(menu.module, 'export')) return <>{children}</>;
+    if (!can(reportPermissionModule(menu.module), 'export')) return <>{children}</>;
     return (
         // The card (a link) fills the grid cell and leaves room at the right of its title for the button.
         <Box sx={{ position: 'relative', display: 'flex', minWidth: 0, '& > a': { flex: 1, pr: { xs: 5, sm: 5.5 } } }}>
@@ -52,7 +51,7 @@ function WithExport({ children, ...menu }: { children: React.ReactNode } & Pick<
 }
 
 function ReportCard({ report }: { report: ReportDto }) {
-    const color = getModuleColor(report.module);
+    const color = getModuleColor(reportModuleColorKey(report.module));
     const summary = report.definition?.kind === 'summary';
     return (
         <WithExport module={report.module} name={report.name} definition={report.definition}>
@@ -95,7 +94,7 @@ function ReportCard({ report }: { report: ReportDto }) {
                             {report.name}
                         </Typography>
                         <Typography sx={{ ...hintSx, fontSize: '0.74rem' }}>
-                            {moduleNavLabel(report.module)} · {summary ? 'Summary' : 'Table'} · updated {fmtInstantDay(report.updatedAt)}
+                            {reportModuleLabel(report.module)} · {summary ? 'Summary' : 'Table'} · updated {fmtInstantDay(report.updatedAt)}
                         </Typography>
                     </Box>
                 </Box>
@@ -134,7 +133,7 @@ const cardLinkSx = {
 
 /** A ready-made report (RPT-03): opens read only in the builder. */
 function StandardCard({ href, name, description, module, icon }: { href: string; name: string; description: string; module?: StandardReportDto['module']; icon: React.ReactNode }) {
-    const color = module ? getModuleColor(module) : null;
+    const color = module ? getModuleColor(reportModuleColorKey(module)) : null;
     return (
         <Box component={Link} href={href} sx={cardLinkSx}>
             <Box
@@ -159,7 +158,7 @@ function StandardCard({ href, name, description, module, icon }: { href: string;
                     {name}
                 </Typography>
                 <Typography sx={{ ...hintSx, fontSize: '0.74rem', overflowWrap: 'anywhere' }}>
-                    {module ? `${moduleNavLabel(module)} · ` : ''}
+                    {module ? `${reportModuleLabel(module)} · ` : ''}
                     {description}
                 </Typography>
             </Box>
@@ -223,7 +222,7 @@ export function ReportsListView() {
         return all.filter(
             (r) =>
                 (scope === 'all' || (scope === 'mine') === r.isOwner) &&
-                (!q || r.name.toLowerCase().includes(q) || (r.description ?? '').toLowerCase().includes(q) || moduleNavLabel(r.module).toLowerCase().includes(q))
+                (!q || r.name.toLowerCase().includes(q) || (r.description ?? '').toLowerCase().includes(q) || reportModuleLabel(r.module).toLowerCase().includes(q))
         );
     }, [all, scope, search]);
 

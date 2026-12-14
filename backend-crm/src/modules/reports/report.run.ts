@@ -1,4 +1,5 @@
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
+import { formFieldsOf } from '../form-configs/virtualForms.js';
 import type { ExportCellContext } from '../exports/exportColumns.js';
 import { periodLabel, type DateBucket, type MeasureFn } from '../shared/listQuery/reportSql.js';
 import type { AggregateResult } from '../shared/listQuery/listEngine.js';
@@ -177,4 +178,4 @@ export function measureCell(value: number | null, money: boolean): string {
 
 /** Module key → its Form Builder field of `fieldKey` (live or not). */
 export const fieldOf = (configs: Pick<FormConfigsPayload, 'fieldsByModule'>, module: ReportModule, fieldKey: string) =>
-    (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === fieldKey && !f.isDeleted);
+    formFieldsOf(configs, module).find((f) => f.fieldKey === fieldKey && !f.isDeleted);
