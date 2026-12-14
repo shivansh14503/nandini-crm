@@ -36,7 +36,7 @@ function useUserAdminMutation<TArgs, TResult>(
     /** More queries the write changes (security groups, mass update runs). */
     alsoInvalidate: readonly QueryKey[] = [],
     /** The write can change the signed-in admin's own access (their teammates) whoever it targets. */
-    alwaysRefreshSelf = false,
+    alwaysRefreshSelf: (args: TArgs) => boolean = () => false,
 ) {
     const queryClient = useQueryClient();
     const { user, refreshUser } = useAuth();
@@ -47,14 +47,24 @@ function useUserAdminMutation<TArgs, TResult>(
             void queryClient.invalidateQueries({ queryKey: queryKeys.integrations.people() });
             for (const queryKey of alsoInvalidate) void queryClient.invalidateQueries({ queryKey });
             const self = Boolean(user) && affectedId(args) === user?.id;
-            if (self || alwaysRefreshSelf) void refreshUser();
+            if (self || alwaysRefreshSelf(args)) void refreshUser();
             if (self) void queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
             await queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
         },
     });
 }
 
-export const useCreateAdminUser = () => useUserAdminMutation((payload: CreateAdminUserPayload) => userAdminService.create(payload), () => null);
+/**
+ * Security groups picked in the form (`groupIds`) are saved with the user: they also refresh Admin › Security Groups
+ * (members) and re-read the signed-in admin (their teammates change when someone joins or leaves one of their groups).
+ */
+export const useCreateAdminUser = () =>
+    useUserAdminMutation(
+        (payload: CreateAdminUserPayload) => userAdminService.create(payload),
+        () => null,
+        [SECURITY_GROUPS_QUERY_KEY],
+        (payload) => Boolean(payload.groupIds?.length),
+    );
 
 /** One batch of a bulk add from a sheet (the check is a plain query: it saves nothing). */
 export const useImportAdminUsers = () =>
@@ -64,6 +74,8 @@ export const useUpdateAdminUser = () =>
     useUserAdminMutation(
         ({ id, payload }: { id: number; payload: UpdateAdminUserPayload }) => userAdminService.update(id, payload),
         ({ id }) => id,
+        [SECURITY_GROUPS_QUERY_KEY],
+        ({ payload }) => payload.groupIds !== undefined,
     );
 
 /** Pass the id alone, or `{ id, transfer }` to also move their records (one background run). */
@@ -84,18 +96,6 @@ export const useDeleteAdminUser = () => useUserAdminMutation((id: number) => use
 export const useUnlockAdminUser = () => useUserAdminMutation((id: number) => userAdminService.unlock(id), (id) => id);
 
 export const useSendAdminUserInvite = () => useUserAdminMutation((id: number) => userAdminService.sendInvite(id), (id) => id);
-
-/**
- * Replaces the user's security groups; also refreshes Admin › Security Groups (members) and re-reads the signed-in
- * admin (their teammates change when someone joins or leaves one of their groups), as every group write does.
- */
-export const useSetUserSecurityGroups = () =>
-    useUserAdminMutation(
-        ({ id, groupIds }: { id: number; groupIds: number[] }) => userAdminService.setSecurityGroups(id, groupIds),
-        ({ id }) => id,
-        [SECURITY_GROUPS_QUERY_KEY],
-        true,
-    );
 
 // ─── Leaver record transfer (SEC-11a) ─────────────────────────────────────────
 // Under `users.all`, so user writes refresh them too.

@@ -9,8 +9,6 @@ import { HttpError } from '../../utils/httpError.js';
 import { setAuthCookie } from '../auth/cookie.util.js';
 import { impersonationService } from '../auth/impersonation.service.js';
 import { leaverService } from '../mass-actions/leaver.service.js';
-import { securityGroupService } from '../security-groups/securityGroup.service.js';
-import { setUserSecurityGroupsSchema, type SetUserSecurityGroupsInput } from '../security-groups/securityGroup.validator.js';
 import { userImportService } from './userAdmin.import.js';
 import { userDetails } from './userAdmin.details.js';
 import { userAdminService } from './userAdmin.service.js';
@@ -39,7 +37,7 @@ import {
  *                                   (active, non-group), companyDomains }
  *   GET    /:id                 → AdminUserDto   404
  *   POST   /                    { username, firstName, lastName?, email, allowOtherDomain?, role, department?, jobTitle?,
- *                                 reportsToId?, mobile?, officePhone?, isGroupUser? }   (email required: the invite goes there)
+ *                                 reportsToId?, mobile?, officePhone?, isGroupUser?, groupIds? }   (email required: the invite goes there)
  *                                → 201 { user: AdminUserDto (invitePending: true), invite: { status: sent | failed |
  *                                  mail_disabled, purpose, sentTo, expiresAt? , error? } }   (added even when the email failed)
  *                                409 DUPLICATE_RECORD (username | email) · 400 VALIDATION_ERROR · 400 INVALID_MANAGER
@@ -66,9 +64,14 @@ import {
  *                                VALIDATION_ERROR (rows: > 200, > 10 when adding, or a rowNumber twice) ·
  *                                429 after 60 adding requests / 10 min per admin (dry runs aren't counted)
  *   PATCH  /:id                 { firstName?, lastName?, email?, allowOtherDomain?, role?, department?, jobTitle?, reportsToId?,
- *                                 mobile?, officePhone?, isGroupUser?, onLeave? } → AdminUserDto (+ signedOutSessions when the
+ *                                 mobile?, officePhone?, isGroupUser?, onLeave?, groupIds? } → AdminUserDto (+ signedOutSessions when the
  *                                 role changed: the user is signed out so the new role applies)
  *                                400 INVALID_MANAGER · 400 SELF_LOCKOUT · 400 LAST_ADMIN · 409 DUPLICATE_RECORD (email) · 404
+ *                                groupIds (POST and PATCH, CRM-499): the user's whole list of Admin › Security Groups (≤ 500),
+ *                                saved in the same transaction as the fields (the drawer's one Save; left out on PATCH =
+ *                                unchanged). Audited per touched group (SecurityGroup UPDATE membersAdded / membersRemoved)
+ *                                and on the user (UPDATE securityGroups { from, to }). 400 VALIDATION_ERROR on groupIds
+ *                                (unknown group, a new archived group, any new group for an inactive user).
  *   DELETE /:id                 (CRM-465) deletes a deactivated user who owns no records → { id, username }. Their sign-in
  *                                data, notifications, saved filters and mailbox row go; records and history keep the
  *                                username as text. Audited as User DELETE. 400 SELF_LOCKOUT · 400 USER_ACTIVE · 409
@@ -100,11 +103,6 @@ import {
  *   GET    /:id/transfer        → the user's latest transfer, MassActionDto with details (poll while queued / running)   404
  *   POST   /:id/transfer/cancel → MassActionDto (cancels the latest transfer)   409 MASS_ACTION_FINISHED · 404
  *   POST   /:id/activate        → AdminUserDto + { signedOutSessions: null }   409 DUPLICATE_RECORD (email) · 404
- *   PUT    /:id/security-groups { groupIds: number[] (≤ 500, the whole list) } → AdminUserDto (with securityGroups)
- *                                Sets the Admin › Security Groups the user is in. Audited per touched group (SecurityGroup
- *                                UPDATE membersAdded / membersRemoved) and on the user (UPDATE securityGroups { from, to }).
- *                                400 VALIDATION_ERROR (groupIds: unknown group, a new archived group, any new group for an
- *                                inactive user) · 404
  *   POST   /:id/unlock          ("Unlock account") ends a lock after too many wrong passwords and resets the count
  *                                → AdminUserDto (lockedUntil: null) + { unlocked } (false: nothing to clear)   404
  *                                Audited as ACCOUNT_UNLOCKED.
@@ -218,12 +216,6 @@ router.post('/:id/transfer/cancel', validateRequest({ params: userIdParamSchema 
 
 router.post('/:id/activate', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await userAdminService.activate(requireUser(req), idOf(req)), 'User activated');
-});
-
-router.put('/:id/security-groups', validateRequest({ params: userIdParamSchema, body: setUserSecurityGroupsSchema }), async (req: Request, res: Response) => {
-    const id = idOf(req);
-    await securityGroupService.setUserGroups(requireUser(req), id, (req.body as SetUserSecurityGroupsInput).groupIds);
-    sendSuccess(res, await userAdminService.get(id), 'Groups saved');
 });
 
 router.post('/:id/unlock', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {

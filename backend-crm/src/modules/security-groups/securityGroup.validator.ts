@@ -47,19 +47,16 @@ export const updateSecurityGroupSchema = z.strictObject({
 export const setSecurityGroupMembersSchema = z.strictObject({ memberIds: userIds });
 
 /**
- * PUT /api/admin/users/:id/security-groups: the whole list of groups one user is in (the user drawer's picker), each
- * id at most once.
+ * The whole list of groups one user is in (Admin › Users' Add / Edit user, `groupIds` on POST / PATCH
+ * /api/admin/users), each id at most once.
  */
-export const setUserSecurityGroupsSchema = z.strictObject({
-    groupIds: z
-        .array(z.number().int().positive())
-        .max(500)
-        .transform((ids) => [...new Set(ids)]),
-});
+export const userGroupIdsSchema = z
+    .array(z.number().int().positive())
+    .max(500)
+    .transform((ids) => [...new Set(ids)]);
 
 export const securityGroupIdParamSchema = z.object({ id: z.coerce.number().int().positive() });
 
 export type CreateSecurityGroupInput = z.infer<typeof createSecurityGroupSchema>;
 export type UpdateSecurityGroupInput = z.infer<typeof updateSecurityGroupSchema>;
 export type SetSecurityGroupMembersInput = z.infer<typeof setSecurityGroupMembersSchema>;
-export type SetUserSecurityGroupsInput = z.infer<typeof setUserSecurityGroupsSchema>;

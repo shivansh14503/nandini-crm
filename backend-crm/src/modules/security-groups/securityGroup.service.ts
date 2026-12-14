@@ -6,7 +6,7 @@ import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
 import { assertTeamQueueEmpty } from '../helpdesk-teams/helpdeskTeam.service.js';
 import { refresh as refreshAccessSnapshot } from '../roles/roleRegistry.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { assertMayManageUser, userLockKey } from '../user-admin/manageGuard.js';
+import { assertMayManageUser } from '../user-admin/manageGuard.js';
 import { invalidateUserCaches } from '../users/userEmail.service.js';
 import { descendantIds, wouldCreateCycle } from './securityGroup.tree.js';
 import type { CreateSecurityGroupInput, SetSecurityGroupMembersInput, UpdateSecurityGroupInput } from './securityGroup.validator.js';
@@ -19,7 +19,7 @@ import type { CreateSecurityGroupInput, SetSecurityGroupMembersInput, UpdateSecu
  * signed-in users at once (other API instances within 15 s).
  *
  * Adding or removing a member follows the Admin › Users rule of who may manage whom (`assertMayManageUser`: 403
- * SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD), on this page and from the user drawer (`setUserGroups`) alike.
+ * SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD), on this page and from the Add / Edit user drawer (`applyUserGroups`) alike.
  */
 
 const LOCK_KEY = 'security-groups';
@@ -176,6 +176,58 @@ async function assertMayManageMembers(tx: TransactionClient, actor: AuthUser, ch
 const archivedMessage = (names: readonly string[]) =>
     `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} archived. Restore ${names.length === 1 ? 'it' : 'them'} on Admin › Security Groups first.`;
 
+/** The lock every security group membership write takes (this page, the helpdesk teams, Admin › Users). */
+export const SECURITY_GROUPS_LOCK = LOCK_KEY;
+
+/**
+ * Sets the groups one user is in, inside the caller's transaction: Admin › Users' Add / Edit user saves them with the
+ * other fields (one Save, CRM-499). The caller holds SECURITY_GROUPS_LOCK and the user's lock, and drops the user caches
+ * after commit when this answers true. 404 (user) · 403 SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD · 400 VALIDATION_ERROR on
+ * `groupIds`: an unknown group, a new archived group (staying in one is fine), or any new group for an inactive user
+ * (removing is always fine). Each touched group is audited as on the Security Groups page (`membersAdded` /
+ * `membersRemoved`), plus one User UPDATE `securityGroups: { from, to }` (names). No change: no write, no audit (false).
+ */
+export async function applyUserGroups(tx: TransactionClient, actor: AuthUser, userId: number, groupIds: readonly number[]): Promise<boolean> {
+    const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { id: true, username: true, role: true, isActive: true, securityGroups: { select: { group: { select: { id: true, name: true, isActive: true } } } } },
+    });
+    if (!user) throw HttpError.notFound('User not found.');
+    await assertMayManageUser(tx, actor, user.role, null, 'groupIds');
+
+    const wanted = [...new Set(groupIds)];
+    const next = wanted.length ? await tx.securityGroup.findMany({ where: { id: { in: wanted } }, select: { id: true, name: true, isActive: true } }) : [];
+    if (next.length !== wanted.length) {
+        throw fieldError('Some of the selected groups no longer exist.', StatusCodes.BAD_REQUEST, 'VALIDATION_ERROR', 'groupIds');
+    }
+    const current = user.securityGroups.map((m) => m.group);
+    const currentIds = new Set(current.map((g) => g.id));
+    const nextIds = new Set(next.map((g) => g.id));
+    const added = next.filter((g) => !currentIds.has(g.id)).sort(byName);
+    const removed = current.filter((g) => !nextIds.has(g.id)).sort(byName);
+    if (added.length === 0 && removed.length === 0) return false;
+    if (added.length && !user.isActive) {
+        throw fieldError("Inactive users can't join groups. Activate the user first.", StatusCodes.BAD_REQUEST, 'VALIDATION_ERROR', 'groupIds');
+    }
+    const archived = added.filter((g) => !g.isActive);
+    if (archived.length) throw fieldError(archivedMessage(archived.map((g) => g.name)), StatusCodes.BAD_REQUEST, 'VALIDATION_ERROR', 'groupIds');
+
+    if (removed.length) await tx.securityGroupMember.deleteMany({ where: { userId, groupId: { in: removed.map((g) => g.id) } } });
+    if (added.length) await tx.securityGroupMember.createMany({ data: added.map((g) => ({ groupId: g.id, userId, addedBy: actor.username })) });
+    const touched = [...added, ...removed];
+    await tx.securityGroup.updateMany({ where: { id: { in: touched.map((g) => g.id) } }, data: { updatedBy: actor.username, updatedAt: new Date() } });
+    for (const g of added) await audit(tx, actor, g.id, 'UPDATE', { membersAdded: [user.username] });
+    for (const g of removed) await audit(tx, actor, g.id, 'UPDATE', { membersRemoved: [user.username] });
+    await auditService.record(tx, {
+        entityType: 'User',
+        entityId: String(userId),
+        action: 'UPDATE',
+        changedBy: actor.username,
+        changes: { securityGroups: { from: groupNames(current), to: groupNames(next) } },
+    });
+    return true;
+}
+
 export const securityGroupService = {
     /** Every group, by name, with its members. */
     async list(): Promise<SecurityGroupDto[]> {
@@ -279,59 +331,6 @@ export const securityGroupService = {
         });
         await refreshAccessSnapshot();
         return this.get(id);
-    },
-
-    /**
-     * Sets the groups one user is in (Admin › Users drawer). 404 (user) · 403 SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD ·
-     * 400 VALIDATION_ERROR on `groupIds`: an unknown group, a new archived group (staying in one is fine), or any new
-     * group for an inactive user (removing is always fine). Each touched group is audited as on the Security Groups
-     * page (`membersAdded` / `membersRemoved`), plus one User UPDATE `securityGroups: { from, to }` (names). No
-     * change: no write, no audit.
-     */
-    async setUserGroups(actor: AuthUser, userId: number, groupIds: readonly number[]): Promise<void> {
-        const changed = await runInTransaction(async (tx) => {
-            await acquireLocks(tx, [LOCK_KEY, userLockKey(userId)]);
-            const user = await tx.user.findUnique({
-                where: { id: userId },
-                select: { id: true, username: true, role: true, isActive: true, securityGroups: { select: { group: { select: { id: true, name: true, isActive: true } } } } },
-            });
-            if (!user) throw HttpError.notFound('User not found.');
-            await assertMayManageUser(tx, actor, user.role, null, 'groupIds');
-
-            const wanted = [...new Set(groupIds)];
-            const next = wanted.length ? await tx.securityGroup.findMany({ where: { id: { in: wanted } }, select: { id: true, name: true, isActive: true } }) : [];
-            if (next.length !== wanted.length) {
-                throw fieldError('Some of the selected groups no longer exist.', StatusCodes.BAD_REQUEST, 'VALIDATION_ERROR', 'groupIds');
-            }
-            const current = user.securityGroups.map((m) => m.group);
-            const currentIds = new Set(current.map((g) => g.id));
-            const nextIds = new Set(next.map((g) => g.id));
-            const added = next.filter((g) => !currentIds.has(g.id)).sort(byName);
-            const removed = current.filter((g) => !nextIds.has(g.id)).sort(byName);
-            if (added.length === 0 && removed.length === 0) return false;
-            if (added.length && !user.isActive) {
-                throw fieldError("Inactive users can't join groups. Activate the user first.", StatusCodes.BAD_REQUEST, 'VALIDATION_ERROR', 'groupIds');
-            }
-            const archived = added.filter((g) => !g.isActive);
-            if (archived.length) throw fieldError(archivedMessage(archived.map((g) => g.name)), StatusCodes.BAD_REQUEST, 'VALIDATION_ERROR', 'groupIds');
-
-            if (removed.length) await tx.securityGroupMember.deleteMany({ where: { userId, groupId: { in: removed.map((g) => g.id) } } });
-            if (added.length) await tx.securityGroupMember.createMany({ data: added.map((g) => ({ groupId: g.id, userId, addedBy: actor.username })) });
-            const touched = [...added, ...removed];
-            await tx.securityGroup.updateMany({ where: { id: { in: touched.map((g) => g.id) } }, data: { updatedBy: actor.username, updatedAt: new Date() } });
-            for (const g of added) await audit(tx, actor, g.id, 'UPDATE', { membersAdded: [user.username] });
-            for (const g of removed) await audit(tx, actor, g.id, 'UPDATE', { membersRemoved: [user.username] });
-            await auditService.record(tx, {
-                entityType: 'User',
-                entityId: String(userId),
-                action: 'UPDATE',
-                changedBy: actor.username,
-                changes: { securityGroups: { from: groupNames(current), to: groupNames(next) } },
-            });
-            return true;
-        });
-        // invalidateUserCaches also re-reads the access snapshot (teammates), as every group write does.
-        if (changed) await invalidateUserCaches();
     },
 
     /** Deletes the group and its memberships. 400 HAS_SUB_GROUPS while groups sit under it · 404. */
