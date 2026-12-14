@@ -8,7 +8,7 @@ import type {
     SubOpportunityPreview,
 } from '../types/subOpportunity.types';
 import { apiClient } from './apiClient';
-import { createCrudService } from './base.service';
+import { createCrudService, type WriteOptions } from './base.service';
 import { notifyCrmUpdate } from './crmSync';
 
 /** `/api/sub-opportunities` (CRM-472): list, record, Draft edit, Mark as Invoiced, Cancel, Delete. */
@@ -19,8 +19,9 @@ const base = createCrudService<SubOpportunity, SubOpportunityInput, SubOpportuni
 const opportunityPath = (opportunityId: string, path: string) => `${OPPORTUNITY_ENDPOINT}/${encodeURIComponent(opportunityId)}/${path}`;
 
 /** A status change: the saved record goes into this tab's caches, as a save does. */
-async function action(id: string, path: 'invoice' | 'cancel', body: object): Promise<SubOpportunity> {
-    const saved = (await apiClient.post<ApiResponse<SubOpportunity>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/${path}`, body)).data;
+async function action(id: string, path: 'invoice' | 'cancel', body: object, options?: WriteOptions): Promise<SubOpportunity> {
+    const saved = (await apiClient.post<ApiResponse<SubOpportunity>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/${path}`, body, { duplicateAck: options?.duplicateAck }))
+        .data;
     notifyCrmUpdate(SUB_OPPORTUNITY_ENDPOINT, id, saved);
     return saved;
 }
@@ -31,17 +32,17 @@ export const subOpportunityService = {
     list: (params?: PaginationParams) => apiClient.get<PaginatedResponse<SubOpportunityListRow>>(SUB_OPPORTUNITY_ENDPOINT, { params }),
     getById: base.getById,
     /** Draft only: its lines, Invoice No and Invoice Date. */
-    update: (id: string, data: SubOpportunityInput) => base.update(id, data),
+    update: (id: string, data: SubOpportunityInput, options?: WriteOptions) => base.update(id, data, options),
     /** Draft only. */
     delete: base.delete,
     /** Draft → Invoiced (Invoice No and Date needed by then); the parent's details are frozen. */
-    markInvoiced: (id: string, body: { invoiceNo?: string; invoiceDate?: string }) => action(id, 'invoice', body),
+    markInvoiced: (id: string, body: { invoiceNo?: string; invoiceDate?: string }, options?: WriteOptions) => action(id, 'invoice', body, options),
     /** Invoiced → Cancelled, with a reason: its lines can be billed again. */
     cancel: (id: string, cancellationReason: string) => action(id, 'cancel', { cancellationReason }),
 
     /** A new Draft billing part of opportunity `opportunityId` (POST /api/opportunities/:id/sub-opportunities). */
-    create: async (opportunityId: string, data: SubOpportunityInput): Promise<SubOpportunity> => {
-        const saved = (await apiClient.post<ApiResponse<SubOpportunity>>(opportunityPath(opportunityId, 'sub-opportunities'), data)).data;
+    create: async (opportunityId: string, data: SubOpportunityInput, options?: WriteOptions): Promise<SubOpportunity> => {
+        const saved = (await apiClient.post<ApiResponse<SubOpportunity>>(opportunityPath(opportunityId, 'sub-opportunities'), data, { duplicateAck: options?.duplicateAck })).data;
         notifyCrmUpdate(SUB_OPPORTUNITY_ENDPOINT, undefined, saved);
         return saved;
     },

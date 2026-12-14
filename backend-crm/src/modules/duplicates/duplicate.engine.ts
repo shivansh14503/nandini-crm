@@ -19,6 +19,7 @@ import { decide } from './match/decide.js';
 import { lockKeysFor, ruleValues, valueLockKeys, type NormalisedValue } from './match/normalise.js';
 import { MODULE_TABLES, sqlLiteral, valueKeySql, valueSourceSql } from './match/valueSql.js';
 
+import { permissionModuleOf } from './duplicate.types.js';
 export type { AckEntry, DuplicateHit } from './duplicate.types.js';
 export { DuplicateError, isDuplicateError } from './duplicate.errors.js';
 
@@ -122,9 +123,10 @@ export function plannedLockKeys(plan: readonly PlannedRule[]): string[] {
 
 /** Whether `user` may open a matched record: its module's View scope (owned modules), or the View permission. */
 function canSee(user: AuthUser, row: CandidateRow): boolean {
-    return PERMISSION_MODULE_BY_KEY[row.module].owned
-        ? canAccessRecord(user, { assignedTo: row.assignedTo, createdBy: row.createdBy }, row.module, 'view')
-        : canDo(user, row.module, 'view');
+    const module = permissionModuleOf(row.module);
+    return PERMISSION_MODULE_BY_KEY[module].owned
+        ? canAccessRecord(user, { assignedTo: row.assignedTo, createdBy: row.createdBy }, module, 'view')
+        : canDo(user, module, 'view');
 }
 
 const STRENGTH = { block: 3, warn: 2, allow: 1 } as const;

@@ -1681,7 +1681,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       numbers and Invoice Nos), the parent's Invoice No / Date locked while billed in parts, Record Link target and
       Audit Log links, CSV export of the list. Not in the Recycle Bin on purpose (restoring a Draft could double-bill).
 - [ ] Report builder module (CRM-476).
-- [ ] Invoice No unique across opportunities and sub-opportunities through the duplicate rules (CRM-477).
+- [x] Invoice No unique across opportunities and sub-opportunities through the duplicate rules (CRM-477): locked
+      Block rules `opportunities.invoiceNo` and `sub-opportunities.invoiceNo`, with the matched bill and a View link.
 - [ ] A drawer of its own with its Form Builder drawer layout (CRM-478).
 
 ### Phase 26 — Shared fields in the Form Builder (CRM-471, 2026-12-14)

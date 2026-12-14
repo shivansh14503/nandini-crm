@@ -1231,7 +1231,15 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   mobile / email warn; products `name` block, `whenChanged` (CRM-453: product names are unique, a rename is checked;
   version 2's "Same product name" still on `never` gets `whenChanged` on read, doc version 3). Product rules may be on
   Product name (exact or similar name), HSN code or Manufacturer (exact text, CRM-456), and since CRM-462 on any other
-  product form field ("Same value"); the product form shows their live notes. Floors can't be disabled, lowered or
+  product form field ("Same value"); the product form shows their live notes. Opportunities and sub-opportunities
+  (CRM-477) have one rule each, `invoiceNo` (exact, block, **locked floor**), comparing the Invoice No with both
+  modules: a number is used once, on an opportunity billed in full or on one sub-opportunity. Their catalog is the
+  Invoice No only (`FIXED_FIELDS_ONLY`: no "Same value" rules on other opportunity fields; a sub-opportunity has no
+  form). A sub-opportunity match takes its organization and owner columns from its parent (`PARENT_SELECT`), and its
+  access is the parent's Opportunities access (`permissionModuleOf`). Checked on opportunity create (form, Convert
+  Lead, import), update (form, mass update), restore, and on sub-opportunity create, Draft edit and Mark as Invoiced;
+  the opportunity form, the sub-opportunity editor (live note under Invoice No) and the Mark as Invoiced dialog show
+  the matched bill with a View link (`DuplicateWarningDialog`). The duplicate finder doesn't group them. Floors can't be disabled, lowered or
   re-targeted; built-ins can't be deleted. Two **enabled** rules on the same field and method that both compare with
   one column of one module contradict each other and can't be saved (`validateModuleRules` strict, the admin page and
   the `PUT` alike, CRM-357); compiling the stored rules skips that check (`{ strict: false }`), so a list saved before
@@ -6079,9 +6087,8 @@ Builder / record links CRM-474.
     list API, up to 10,000 rows).
   - *Not in the Recycle Bin.* Only a Draft can be deleted, and bringing one back could bill lines that later parts
     have billed since, so deleted Drafts aren't offered for restore; make a new one instead.
-  - *Still to come (CRM-476, CRM-477, CRM-478):* the report builder module, Invoice No unique across opportunities
-    and sub-opportunities through the duplicate rules (opportunities aren't a duplicate-rule module yet), and a drawer
-    with its Form Builder drawer layout.
+  - *Invoice No unique (CRM-477):* duplicate rules `opportunities.invoiceNo` / `sub-opportunities.invoiceNo` (§8.17).
+  - *Still to come (CRM-476, CRM-478):* the report builder module, and a drawer with its Form Builder drawer layout.
 
 ### 8.52 Shared fields (Form Builder › Shared Fields, CRM-471)
 
