@@ -19,6 +19,9 @@ import { massActionService } from './massAction.service.js';
  *   GET  /:id                  → MassActionDto with `details` (each failed record's reason, and a duplicate rule's
  *                              `matches`); the requester's own runs (a Data admin: any), else 404
  *   POST /:id/cancel           → MassActionDto; 409 MASS_ACTION_FINISHED
+ *   POST /:id/undo             → 202 MassActionDto of the undo run (CRM-469: action 'undo', undoOfId = :id): puts back
+ *                              every record the run changed (fields changed again since are left alone); 400
+ *                              MASS_ACTION_NOT_UNDOABLE / MASS_ACTION_NOTHING, 409 MASS_ACTION_UNDONE / MASS_ACTION_RUNNING
  */
 const router = Router();
 
@@ -38,6 +41,10 @@ router.get('/:id', async (req: Request, res: Response) => {
 
 router.post('/:id/cancel', async (req: Request, res: Response) => {
     sendSuccess(res, await massActionService.cancelOwn(req.params, requireUser(req)), 'Bulk update cancelled');
+});
+
+router.post('/:id/undo', async (req: Request, res: Response) => {
+    sendSuccess(res, await massActionService.startUndo(req.params, requireUser(req)), 'Undo started', StatusCodes.ACCEPTED);
 });
 
 export default router;

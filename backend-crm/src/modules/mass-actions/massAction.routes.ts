@@ -18,6 +18,7 @@ import { massActionService } from './massAction.service.js';
  *   GET  /:id                → MassActionDto with `details` (poll while queued / running)
  *   POST /:id/cancel         → MassActionDto (queued → cancelled; running → cancelRequested, stops after its chunk);
  *                              409 MASS_ACTION_FINISHED when it has ended
+ *   POST /:id/undo           → 202 MassActionDto of the undo run (CRM-469), any run (Data area): see bulkUpdate.routes.ts
  *   The history and GET / cancel also cover leaver record transfers started from Admin › Users (SEC-11; module
  *   'leaver', subjectUserId = the leaver, details with their `module`): leaver.service.ts.
  */
@@ -47,6 +48,10 @@ router.get('/:id', async (req: Request, res: Response) => {
 
 router.post('/:id/cancel', async (req: Request, res: Response) => {
     sendSuccess(res, await massActionService.cancel(req.params, requireUser(req)), 'Mass update cancelled');
+});
+
+router.post('/:id/undo', async (req: Request, res: Response) => {
+    sendSuccess(res, await massActionService.startUndo(req.params, requireUser(req), { admin: true }), 'Undo started', StatusCodes.ACCEPTED);
 });
 
 export default router;

@@ -78,6 +78,8 @@ export const prismaMassActionStore: MassActionStore = {
         return result.count === 1;
     },
 
+    undoRunsOf: (runIds) => (runIds.length ? prisma.massAction.findMany({ where: { undoOfId: { in: runIds } }, orderBy: { createdAt: 'asc' } }) : Promise.resolve([])),
+
     latestForSubject: (userId) => prisma.massAction.findFirst({ where: { subjectUserId: userId }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }),
 
     async findStale(staleBefore) {

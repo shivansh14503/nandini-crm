@@ -2521,7 +2521,7 @@ events outbox** (`RecordEvents`, database-design §4.34). They never hook into t
 
 Admin › Data › Mass Update (`/admin/mass-update`, admin area `data`) changes the owner of, sets a field on, or
 soft-deletes every record of one module that a Filter dialog selection keeps. The same engine runs a list's Bulk action › Bulk update
-(`source: 'list'`, §8.49). Code: `modules/mass-actions/`
+(`source: 'list'`, §8.50). A finished run can be undone as a whole (§8.50). Code: `modules/mass-actions/`
 (service, runner, store, field rules), `jobs/workers/massAction.worker.ts`. API: [api-plan §2.7 Mass update](api-plan.md);
 table: [database design `MassAction`](database-design.md).
 
@@ -5958,7 +5958,7 @@ list on those fields. The field list shows "N checks" on fields with checks.
 - Uniqueness stays in Admin › Data › Duplicate Rules (§8.17), linked from the card. Conditional and two-field checks
   stay in Field Rules (§8.42).
 
-### 8.49 Bulk actions and Bulk update (CRM-467, CRM-468)
+### 8.50 Bulk actions, Bulk update and undo (CRM-467, CRM-468, CRM-469)
 
 Every module list has a **Bulk action** menu that works on the ticked records. `useListBulkActions`
 (`components/common/bulk-update/`), called by `CommonMasterView`, builds it from the list's own items and the form's
@@ -5985,4 +5985,13 @@ Every module list has a **Bulk action** menu that works on the ticked records. `
 - **Results**: the dialog follows the run (progress, Stop) and then lists each record skipped or not changed with the
   reason; a duplicate rule's refusal shows the matched record with a View link through `ExistingRecordMatches` (§8.17).
   The run also shows in Admin › Data › Mass Update's history.
+- **Undo this bulk update** (CRM-469, `massAction.undo.ts`): a finished update, transfer or delete run that changed
+  at least one record offers Undo (result dialog for its starter, Admin › Data › Mass Update history and the run's
+  Audit Log entry for Data admins). Undo is a new run (`action: 'undo'`, `undoOfId` = the original, same `source`, same
+  queue and per-record results) that walks the original's audit entries (request id = run id, not already reverted):
+  an UPDATE entry goes back through the Audit Log's per-entry undo (`revertEntry`) as the user, so a field changed
+  again since then is left as it is and reported ("Changed again since the bulk update"), and row access, validations,
+  duplicate rules (`changedOnly`) and approval locks apply; a DELETE entry is restored from the Recycle Bin. A run that
+  has a queued / running / finished undo can't be undone again (409 `MASS_ACTION_UNDONE`); a failed or stopped undo can
+  be started again and skips what it already put back.
 

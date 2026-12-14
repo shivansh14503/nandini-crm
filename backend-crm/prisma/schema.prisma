@@ -2677,8 +2677,11 @@ model MassAction {
   /// Where the run was started: `admin` (Admin › Data › Mass Update, Admin › Users leaver transfer; one at a time across
   /// the app) or `list` (a list's Bulk action › Bulk update, CRM-467; one at a time per user, Edit rights only).
   source          String    @default("admin") @db.NVarChar(20)
+  /// An undo run (action `undo`, CRM-469): the run whose changes it puts back. Null for every other run.
+  undoOfId        String?   @db.NVarChar(50)
 
   @@index([status])
+  @@index([undoOfId])
   @@index([requestedById, status])
   @@index([createdAt])
   @@index([subjectUserId])

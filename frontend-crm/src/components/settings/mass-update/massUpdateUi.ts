@@ -1,5 +1,5 @@
 import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
-import { LEAVER_RUN_MODULE, type MassActionDetail, type MassActionKind, type MassActionModule, type MassActionStatus, type MassRunModule } from '@/types/massActions.types';
+import { LEAVER_RUN_MODULE, type MassActionDetail, type MassActionDto, type MassActionModule, type MassActionStatus, type MassRunAction, type MassRunModule } from '@/types/massActions.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
 
 /** Modules a mass run can change, in navbar order (documents are read-only and not offered). */
@@ -29,11 +29,16 @@ export const runModules = (module: MassRunModule): readonly CrmModuleKey[] =>
 export const detailRecordLabel = (detail: Pick<MassActionDetail, 'id' | 'label' | 'module'>): string =>
     detail.module ? `${moduleNavLabel(detail.module)} · ${detail.label || detail.id}` : detail.label || detail.id;
 
-export const ACTION_LABEL: Record<MassActionKind, string> = {
+export const ACTION_LABEL: Record<MassRunAction, string> = {
     transfer: 'Change owner',
     update: 'Set a field',
     delete: 'Delete',
+    undo: 'Undo',
 };
+
+/** A run's action as listed ("Bulk update" for a list's run, CRM-467). */
+export const runActionLabel = (run: Pick<MassActionDto, 'action' | 'source'>): string =>
+    run.source === 'list' && run.action === 'update' ? 'Bulk update' : (ACTION_LABEL[run.action] ?? run.action);
 
 export const STATUS_STYLE: Record<MassActionStatus, { label: string; color: string; bg: string; border: string }> = {
     queued: { label: 'Waiting to start', color: 'var(--mui-palette-info-main)', bg: 'var(--mui-palette-info-soft)', border: 'var(--mui-palette-info-softBorder)' },

@@ -14,6 +14,7 @@ import type { ImportRunDetailsDto } from '@/types/importHistory.types';
 import { MergeDetailsDialog } from '@/components/record-merge/MergeDetailsDialog';
 import { MergeUndoDialog } from '@/components/record-merge/MergeUndoDialog';
 import { MergeUndoWatcher } from '@/components/record-merge/MergeUndoWatcher';
+import { MassRunDetailsDialog } from '@/components/settings/mass-update/MassHistory';
 import { Badge, errorMessage, primaryButtonSx, secondaryButtonSx, type BadgeTone } from '@/components/settings/form-customization/builderUi';
 import { ApiClientError } from '@/services/apiClient';
 import { auditAdminService, type AuditEntryResponse, type UndoField, type UndoFieldStatus, type UndoResult } from '@/services/auditAdmin.service';
@@ -305,6 +306,8 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
     const [mergeUndone, setMergeUndone] = useState<'undoing' | 'undone' | 'undo_failed' | null>(null);
     const [undoResult, setUndoResult] = useState<UndoResult | null>(null);
     const [restored, setRestored] = useState(false);
+    // A bulk update / mass update run's summary entry (CRM-469): the run opened, with its Undo.
+    const [runId, setRunId] = useState<string | null>(null);
 
     const afterChange = () => {
         setDialog(null);
@@ -455,6 +458,29 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
                         }}
                     />
                 )}
+            </>
+        );
+    }
+
+    if (entry.entityType === 'MassAction' && entry.action === 'MASS_ACTION') {
+        return (
+            <>
+                <ActionBand
+                    icon={<UndoRoundedIcon />}
+                    text={
+                        canMerge
+                            ? 'This entry sums up a bulk update or mass update run. Open the run to see each record it skipped or could not change, and to undo it.'
+                            : 'This entry sums up a bulk update or mass update run. Runs are opened and undone in Admin › Data › Mass Update, which needs the Data admin area; the person who ran a bulk update can also undo it from its list.'
+                    }
+                    action={
+                        canMerge ? (
+                            <Button size="small" variant="outlined" sx={secondaryButtonSx} startIcon={<UndoRoundedIcon />} onClick={() => setRunId(entry.entityId)}>
+                                Open run
+                            </Button>
+                        ) : undefined
+                    }
+                />
+                {canMerge && <MassRunDetailsDialog id={runId} onClose={() => setRunId(null)} onOpenRun={setRunId} />}
             </>
         );
     }
