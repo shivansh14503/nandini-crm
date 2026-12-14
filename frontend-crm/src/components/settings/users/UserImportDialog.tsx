@@ -91,7 +91,7 @@ export const USER_IMPORT_CONFIG: ImportEntityConfig = {
             sample: ['', 'Asha Kulkarni'],
             hint: 'Username, email or full name of a current user, or of a person in a row above.',
         },
-        { key: 'mobile', label: 'Mobile', required: false, aliases: ['phone', 'mobile number', 'mobile no', 'phone number', 'cell', 'contact number'], sample: ['9876543210', '+91 98765 43211'], hint: '10 digits get +91.' },
+        { key: 'mobile', label: 'Mobile', required: true, aliases: ['phone', 'mobile number', 'mobile no', 'phone number', 'cell', 'contact number'], sample: ['9876543210', '+91 98765 43211'], hint: '10 digits get +91.' },
         { key: 'officePhone', label: 'Office Phone', required: false, aliases: ['office', 'landline', 'office number', 'work phone', 'office phone number'], sample: ['', ''] },
         {
             key: 'isGroupUser',

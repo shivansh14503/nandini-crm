@@ -104,7 +104,7 @@ export function PersonalDetailsCard({ profile, notify }: { profile: ProfileDto; 
                             fieldSize="full"
                             slotProps={{ htmlInput: { autoComplete: 'family-name' } }}
                         />
-                        <RhfPhoneField<ProfileFormData> name="mobile" label="Mobile" placeholder="e.g. 9876543210" fieldSize="full" />
+                        <RhfPhoneField<ProfileFormData> name="mobile" label="Mobile" required placeholder="e.g. 9876543210" fieldSize="full" />
                         <RhfPhoneField<ProfileFormData> name="officePhone" label="Office Phone" placeholder="e.g. 0112345678" fieldSize="full" />
                     </FormGrid>
                     <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', flexWrap: 'wrap', mt: 2.5 }}>

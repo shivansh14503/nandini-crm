@@ -61,7 +61,8 @@ function context(overrides: Partial<UserImportContext> = {}): UserImportContext 
 }
 
 let nextRow = 2;
-const row = (values: UserImportRow['values'], rowNumber = nextRow++): UserImportRow => ({ rowNumber, values });
+/** Every row has a mobile (required, CRM-482) unless the test gives one, blank included. */
+const row = (values: UserImportRow['values'], rowNumber = nextRow++): UserImportRow => ({ rowNumber, values: { mobile: '9811234567', ...values } });
 const person = (first: string, last: string, extra: UserImportRow['values'] = {}, rowNumber?: number) =>
     row({ firstName: first, lastName: last, email: `${first}.${last}@nandini.com`.toLowerCase(), role: 'Sales Executive', ...extra }, rowNumber);
 
@@ -70,6 +71,12 @@ const classify = (rows: UserImportRow[], ctx = context(), options = OPTIONS) => 
 const errorsOf = (r: { errors: { field: string; message: string }[] }, field: string) => r.errors.filter((e) => e.field === field).map((e) => e.message);
 
 describe('classifyUserImportRows', () => {
+    it('a row without a mobile is refused on Mobile (CRM-482)', () => {
+        const [blank] = classify([person('Asha', 'Rao', { mobile: '' })]);
+        assert.equal(blank.outcome, 'error');
+        assert.deepEqual(errorsOf(blank, 'mobile'), ['Mobile is required.']);
+    });
+
     it('a ready row: name-cased, canonical role and department, username made from the name', () => {
         const [r] = classifyUserImportRows([row({ firstName: 'asha', lastName: 'rao', email: ' Asha.Rao@Nandini.com ', role: 'sales executive', department: 'SALES', jobTitle: ' Field   Engineer ' })], context(), OPTIONS);
         assert.equal(r.result.outcome, 'ready');

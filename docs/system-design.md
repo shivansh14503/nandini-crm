@@ -3787,7 +3787,7 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   tabs, **Profile**, **Notifications**, **Connected accounts** and **Security**, kept in the URL
   (`?tab=notifications`, `?tab=connected-accounts`, `?tab=security`; anything else opens Profile). A tab switch keeps
   the other query params.
-- **Profile tab:** "Personal details" (first name, last name, mobile, office phone; `PATCH /api/me/profile`, field
+- **Profile tab:** "Personal details" (first name, last name, mobile (required, CRM-482), office phone; `PATCH /api/me/profile`, field
   errors mapped back to the inputs) and two read-only admin-managed cards, "Work details" (job title, department,
   member since, work email) and "Access" (username, role, reports to; CRM-479). User fields are not in Form Builder (they are treated like admin settings).
 - **Notifications tab** (Profile Phase 3, as of 2026-11-26; `GET` / `PATCH /api/me/preferences`): cards with their own Save — which bell kinds appear (one "In app" switch per
@@ -3821,10 +3821,15 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   role, department), a table in its own `overflowX: auto` container on tablets and desktops and cards on phones, row
   actions (Edit, Resend invite / Send password reset link, Deactivate / Activate, and Sign out all sessions for an inactive user), pagination. `GET /api/admin/users` + `GET /api/admin/users/meta`
   (roles with their access, departments, managers, company domains).
-- **Add / edit drawer:** name, sign-in (username read-only after creation; email, required on create because the invite goes there, with "allow another domain" outside
-  the company domains; no password: the user sets their own from the emailed link), work (job title, department),
-  access (role picker with its access hint from `utils/roleAccess.ts`, reports to; CRM-479 split them out of Work),
-  contact (mobile, office phone), flags (group login, on leave). API field errors map to the inputs.
+- **Add / edit drawer:** a **Profile** section card (CRM-481 merged the old Name, Sign-in, Work and Contact cards):
+  first / last name, username (read-only after creation), email (required on create because the invite goes there,
+  with "allow another domain" outside the company domains; no password: the user sets their own from the emailed
+  link), job title, department, **mobile (required, CRM-482)** and office phone; then **Access** (role picker with its
+  access hint from `utils/roleAccess.ts`, reports to; CRM-479), flags (group login, on leave), security groups and,
+  for an inactive user, record transfer. The layout is in code: user fields are not in Form Builder. API field errors
+  map to the inputs. Mobile is required on add, edit, My Profile and Bulk add (frontend `requiredPhoneSchema`, backend
+  `requiredPhone`): an existing user saved without one must be given a mobile the next time their form is saved, while
+  other API writes that leave `mobile` out (deactivate, role-only `PATCH`) are unaffected.
 - **Invite status:** the Status column shows **Invited** (with "Invite expired" / "Invite not sent" when the newest
   link expired or there is none) or Active, and "Reset link sent" while a reset link is outstanding.
   `SendInviteDialog` sends a new link (Resend invite / Send password reset link); when the email can't be sent the
@@ -3842,7 +3847,7 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
 - **Bulk add (SEC-11b, CRM-222):** "Bulk add" in the header opens `UserImportDialog` (loaded on first open with
   `next/dynamic`), modelled on Admin › Holidays' import: upload an .xlsx / .csv (parsed in the browser with the shared
   import kit), map its columns (First Name*, Last Name, Email*, Username, Role, Department, Job Title, Reports To,
-  Mobile, Office Phone, Group User), then a server check (`POST /api/admin/users/import` with `dryRun: true`, up to 200
+  Mobile*, Office Phone, Group User), then a server check (`POST /api/admin/users/import` with `dryRun: true`, up to 200
   rows) with a "Role for rows without one" picker and the "allow another domain" option for every row (shown, as in the
   user form, whenever an email is outside the company domains, so every time when none are set). Every row
   follows Add user's rules, read once per request (`userAdmin.import.ts`, a pure classifier plus lookups): a blank

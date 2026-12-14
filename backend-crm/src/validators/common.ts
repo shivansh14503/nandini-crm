@@ -138,6 +138,13 @@ export const phone = (field: string) =>
         z.string({ error: `${field} is required.` }).refine(isValidE164, { message: PHONE_MESSAGE(field) }),
     );
 
+/**
+ * A phone that must be given (the user Mobile, CRM-482): blank, null and missing all read "<field> is required.".
+ * Add `.optional()` for a PATCH body, so a key left out stays unchanged while a blank value is still refused.
+ */
+export const requiredPhone = (field: string) =>
+    z.preprocess((value) => (value === null || (typeof value === 'string' && value.trim() === '') ? undefined : value), phone(field));
+
 export const optionalPhone = (field: string) =>
     z.preprocess(
         (value) => (value === null || (typeof value === 'string' && value.trim() === '') ? undefined : normalizePhone(value)),

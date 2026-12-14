@@ -52,10 +52,17 @@ describe('profileUpdateSchema', () => {
     });
 
     it("turns '' / null into null (clear) for the optional fields", () => {
-        const input = profileUpdateSchema.parse({ lastName: '  ', mobile: '', officePhone: null });
+        const input = profileUpdateSchema.parse({ lastName: '  ', officePhone: null });
         assert.equal(input.lastName, null);
-        assert.equal(input.mobile, null);
         assert.equal(input.officePhone, null);
+    });
+
+    it('Mobile is required (CRM-482): it may be left out, but not cleared', () => {
+        assert.equal(profileUpdateSchema.parse({ firstName: 'Asha' }).mobile, undefined);
+        for (const mobile of ['', ' ', null]) {
+            const [issue] = issues(profileUpdateSchema.safeParse({ mobile }));
+            assert.deepEqual({ path: issue?.path, message: issue?.message }, { path: 'mobile', message: 'Mobile is required.' });
+        }
     });
 
     it('normalizes phones to E.164 and refuses invalid ones', () => {
