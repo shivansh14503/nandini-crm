@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Box, FormHelperText, TextField } from '@mui/material';
+import { Box, TextField } from '@mui/material';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField, fieldSx } from '../FormField';
 import { useFormMode } from '@/context/FormModeContext';
@@ -9,6 +9,7 @@ import type { FieldSize } from '../fieldSizing';
 import { DATE_TIME_COLUMNS, TimePicker } from '../TimePicker';
 import { localNow, localToday } from '@/utils/pastDates';
 import { fmtDay, fmtTime, fmtWallClock, getDisplayFormats, useDisplayFormats } from '@/utils/formats';
+import { FieldErrorOrNote } from '../DuplicateNotices';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -99,7 +100,7 @@ export function RhfDateTimeField<T extends FieldValues>({
                         ariaLabel={`${label} time`}
                     />
                 </Box>
-                {error && <FormHelperText error>{error}</FormHelperText>}
+                <FieldErrorOrNote name={dateName} error={error ? { type: date.fieldState.error?.type, message: error } : undefined} />
             </FormField>
         );
     }
@@ -143,7 +144,7 @@ export function RhfDateTimeField<T extends FieldValues>({
                     />
                 )}
             </Box>
-            {error && <FormHelperText error>{error}</FormHelperText>}
+            <FieldErrorOrNote name={dateName} error={error ? { type: date.fieldState.error?.type, message: error } : undefined} />
         </FormField>
     );
 }

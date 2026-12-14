@@ -17,16 +17,36 @@ export type ValueKind =
     | 'personName'
     | 'productName'
     | 'hsnCode'
-    | 'manufacturer';
+    | 'manufacturer'
+    /** Any other form field (CRM-462): compared with the same field of the same module by `value` rules. */
+    | 'value';
+
+/**
+ * How a `value` rule's field holds its value (CRM-462), from its Form Builder type: text (any case), a number, a date,
+ * a ticked box, a set of picked options, a linked record (custom Record Link fields) or a phone number (E.164).
+ */
+export type ValueType = 'text' | 'number' | 'date' | 'yesNo' | 'options' | 'record' | 'phone';
 
 export interface CatalogField {
     label: string;
     kind: ValueKind;
     /** The match methods a rule on this field may use. */
     methods: MatchMethod[];
+    /** Form fields outside the fixed catalog (`value` rules): how the value is held. */
+    valueType?: ValueType;
+    /** A Form Builder custom field (its value is in the record's custom data). */
+    custom?: boolean;
 }
 
-/** The fields a rule may be **on** (the saved record's field), per module. Custom fields aren't allowed in v1. */
+/** One module's rule fields by key. */
+export type ModuleFieldCatalog = Record<string, CatalogField>;
+/** Every module's rule fields: the fixed catalog plus the forms' other fields (`buildRuleFieldCatalog`). */
+export type RuleFieldCatalog = Record<DupModule, ModuleFieldCatalog>;
+
+/**
+ * The fields with their own comparison (phone, email, GSTIN, PAN, names), per module. Every other field of a module's
+ * form can have a "Same value" rule too (CRM-462, `buildRuleFieldCatalog`).
+ */
 export const FIELD_CATALOG: Record<DupModule, Record<string, CatalogField>> = {
     leads: {
         mobile: { label: 'Mobile', kind: 'phone', methods: ['phone'] },
@@ -74,6 +94,8 @@ export const TARGET_FIELDS: Record<ValueKind, Partial<Record<DupModule, string[]
     productName: { products: ['productName'] },
     hsnCode: { products: ['hsnCode'] },
     manufacturer: { products: ['manufacturer'] },
+    // A `value` rule compares its own field of its own module (`allowedTargetFields`).
+    value: {},
 };
 
 /** The modules a module's rules may compare with: leads and contacts look at each other (and organizations). */
@@ -97,6 +119,90 @@ export function valueKindOf(method: MatchMethod, fieldKind: ValueKind): ValueKin
         default:
             return fieldKind;
     }
+}
+
+/**
+ * The columns of `targetModule` a rule on `field` (of `module`, `fieldDef`) compared by `method` may look at. A `value`
+ * rule looks at the same field of the same module only.
+ */
+export function allowedTargetFields(module: DupModule, field: string, fieldDef: CatalogField, method: MatchMethod, targetModule: DupModule): string[] {
+    if (method === 'value') return targetModule === module ? [field] : [];
+    return TARGET_FIELDS[valueKindOf(method, fieldDef.kind)][targetModule] ?? [];
+}
+
+// ── Form fields (CRM-462) ────────────────────────────────────────────────────
+
+/** A form field as the Form Builder defines it (what `buildRuleFieldCatalog` needs of it). */
+export interface FormFieldInfo {
+    fieldKey: string;
+    label: string;
+    fieldType: string;
+    /** Built-in (a column of the record); false for a Form Builder custom field. */
+    isSystem: boolean;
+}
+
+/** A form field no rule can be on, and why (the admin page lists it greyed out with the reason). */
+export interface UnavailableField {
+    key: string;
+    label: string;
+    reason: string;
+}
+
+/** Form field types whose values can't be compared, and why. */
+export const UNMATCHABLE_FIELD_TYPES: Readonly<Record<string, string>> = {
+    file: "An uploaded file can't be compared with other records' files.",
+};
+
+/** How a form field type holds its value, for `value` rules; null when it can't be compared. */
+export function valueTypeOf(fieldType: string): ValueType | null {
+    switch (fieldType) {
+        case 'number':
+        case 'amount':
+        case 'percentage':
+            return 'number';
+        case 'date':
+        case 'datetime':
+            return 'date';
+        case 'checkbox':
+            return 'yesNo';
+        case 'multiselect':
+            return 'options';
+        case 'recordlink':
+            return 'record';
+        case 'phone':
+            return 'phone';
+        default:
+            return fieldType in UNMATCHABLE_FIELD_TYPES ? null : 'text';
+    }
+}
+
+/**
+ * Every module's rule fields: the fixed catalog, then each other field of the module's form (built-in or custom, in
+ * form order) as a "Same value" field, plus the form fields no rule can be on. Pure: the server builds it from the
+ * form configuration, the admin page from the same configuration it loads.
+ */
+export function buildRuleFieldCatalog(formFields: Partial<Record<DupModule, readonly FormFieldInfo[]>>): {
+    fields: RuleFieldCatalog;
+    unavailable: Record<DupModule, UnavailableField[]>;
+} {
+    const fields = {} as RuleFieldCatalog;
+    const unavailable = {} as Record<DupModule, UnavailableField[]>;
+    for (const key of Object.keys(FIELD_CATALOG) as DupModule[]) {
+        const own: ModuleFieldCatalog = { ...FIELD_CATALOG[key] };
+        const out: UnavailableField[] = [];
+        for (const field of formFields[key] ?? []) {
+            if (own[field.fieldKey]) continue;
+            const valueType = valueTypeOf(field.fieldType);
+            if (!valueType) {
+                out.push({ key: field.fieldKey, label: field.label, reason: UNMATCHABLE_FIELD_TYPES[field.fieldType] });
+                continue;
+            }
+            own[field.fieldKey] = { label: field.label, kind: 'value', methods: ['value'], valueType, ...(field.isSystem ? {} : { custom: true }) };
+        }
+        fields[key] = own;
+        unavailable[key] = out;
+    }
+    return { fields, unavailable };
 }
 
 export const MODULE_LABELS: Record<DupModule, string> = {
@@ -124,6 +230,7 @@ export const METHOD_LABELS: Record<MatchMethod, string> = {
     pan: 'PAN',
     companyName: 'Company name',
     fuzzyName: 'Similar name',
+    value: 'Same value',
 };
 
 /** How a method compares, completing "Compares X with Y: …". */
@@ -135,6 +242,18 @@ export const METHOD_DESCRIPTIONS: Record<MatchMethod, string> = {
     pan: 'same PAN, ignoring spaces and case',
     companyName: 'same company name, treating "Pvt Ltd" and "Private Limited" alike',
     fuzzyName: 'similar names (a score of 0.75 or more)',
+    value: 'the same value',
+};
+
+/** How a `value` rule compares, per kind of field (completes "Compares X with Y: …"). */
+export const VALUE_TYPE_DESCRIPTIONS: Record<ValueType, string> = {
+    text: 'same text, ignoring case and spaces at the ends',
+    number: 'same number',
+    date: 'same date',
+    yesNo: 'both ticked',
+    options: 'same options picked',
+    record: 'same linked record',
+    phone: 'same number in E.164 format',
 };
 
 export const ACTION_LABELS: Record<DupAction, string> = { block: 'Block', warn: 'Warn', allow: 'Allow' };
@@ -155,6 +274,6 @@ export const ON_UPDATE_LABELS: Record<OnUpdate, string> = {
 export const SCOPE_LABELS: Record<TargetScope, string> = { live: 'Live records', open: 'Open leads' };
 
 /** The label of a target column: the catalog label of that module's field, else the key. */
-export function targetFieldLabel(module: DupModule, field: string): string {
-    return FIELD_CATALOG[module][field]?.label ?? field;
+export function targetFieldLabel(module: DupModule, field: string, catalog: Partial<RuleFieldCatalog> = FIELD_CATALOG): string {
+    return catalog[module]?.[field]?.label ?? FIELD_CATALOG[module][field]?.label ?? field;
 }

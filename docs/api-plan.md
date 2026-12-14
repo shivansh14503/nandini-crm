@@ -1221,14 +1221,16 @@ restore of those six modules, lead conversion, audit undo / restore, mass update
 **Rules.** The company setting `data.duplicateRules` (`GET` / `PUT` / `DELETE /api/admin/settings/data.duplicateRules`,
 §2.7, area Data): `{ version: 2, modules: { <module>: DuplicateRule[] } }` (CRM-357: a stored version 1 reads upgraded;
 a `PUT` with another version is 400 on `value.version`, "Reload it and save again"), a rule being `{ id, label, enabled, field,
-method: exact|phone|email|gstin|pan|companyName|fuzzyName, targets: [{ module, fields, scope: live|open|all }], action:
+method: exact|phone|email|gstin|pan|companyName|fuzzyName|value, targets: [{ module, fields, scope: live|open|all }], action:
 block|warn|allow, onUpdate: whenChanged|always|never, builtIn, locked? }`. A save is validated by the shared core
 (`validateRulesDoc`: 400 `VALIDATION_ERROR` on `value.modules.<module>.<index>.<field>`): built-in rules can't be
 deleted or change field / method; the **floor** (`organizations.legalName`, `locked`,
 mirroring a database unique index) can't be disabled, lowered or re-targeted; fuzzy rules can't block; at most 20
-rules per module; custom fields can't be used; two enabled rules with the same field and method can't both compare
+rules per module; a rule may be on any live field of the module's form, custom fields included (CRM-462: fields
+outside the fixed catalog take method `value`, "Same value", and compare with the same field of the same module only;
+file uploads can't); two enabled rules with the same field and method can't both compare
 with one column of one module (CRM-357; the stored rules are read without this check). A stored module list that no longer validates reads as that module's
-defaults (logged).
+defaults (logged); a rule whose field has left the form is left out (logged), the module's other rules stay.
 
 **409 contract.** A refused save answers `409 DUPLICATE_RECORD` (something blocks; `ackToken: null`) or
 `409 DUPLICATE_WARNING` (only warn matches), with `errors[]` one entry per refused field (`path: [field]`; the message
@@ -1269,7 +1271,8 @@ mobiles and every GSTIN / PAN went from a hard refusal to a warning.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/duplicates/check` | `{ module, recordId? (≤ 50), values: { <field>: string \| string[] } (≤ 10 fields, lists ≤ 20 like a record's emails, each ≤ 320), excludeRecords?: [{ module, id }] (≤ 5) }` → `{ matches: DuplicateMatch[] (every action, ≤ 6 per rule), ackToken, expiresAt, normalised: { <field>: string[] } }`. What the save would find, without locks. Needs the module's Create permission (Edit with `recordId`, `403`); with `recordId` the record must exist (`404`) and be editable by the caller (`403`), and its stored values are the "before" values, so unchanged legacy twins aren't reported. A field outside the module's rule catalog is `400`. `ackToken` covers the warn matches (the save re-verifies it). A POST so numbers and emails stay out of URLs and logs; `Cache-Control: no-store` |
+| POST | `/duplicates/check` | `{ module, recordId? (≤ 50), values: { <field>: string \| string[] } (≤ 20 fields, keys ≤ 80; a value has no length limit, lists ≤ 20 like a record's emails, each ≤ 320; a multi-select's options as one JSON list text, a ticked box as `true`, a Record Link as its id, CRM-462), excludeRecords?: [{ module, id }] (≤ 5) }` → `{ matches: DuplicateMatch[] (every action, ≤ 6 per rule), ackToken, expiresAt, normalised: { <field>: string[] } }`. What the save would find, without locks. Needs the module's Create permission (Edit with `recordId`, `403`); with `recordId` the record must exist (`404`) and be editable by the caller (`403`), and its stored values are the "before" values, so unchanged legacy twins aren't reported. A field no rule of the module can be on (the fixed catalog plus the module's live form fields, custom ones by their `cf_` key) is `400`. `ackToken` covers the warn matches (the save re-verifies it). A POST so numbers and emails stay out of URLs and logs; `Cache-Control: no-store` |
+| GET | `/duplicates/rule-fields?module=` | `{ fields: [{ key, label, custom, valueType? }] }`: the fields the module's enabled rules are on (CRM-462), so a form checks them as typed; `valueType` (`text`, `number`, `date`, `yesNo`, `options`, `record`, `phone`) only for "Same value" fields. Needs the module's Create or Edit permission (`403`) |
 | POST | `/admin/duplicate-rules/test` 🔐 | Admin area Data. `{ module, values, rules? }` → `{ normalised, matches }`: the matches under `rules` (the page's draft list of that module, validated: `400` on `rules.<index>.<field>`), or the saved rules; every action, redacted as above; `Cache-Control: no-store` |
 | POST | `/leads/:id/convert/preview` | What Convert would link (§2.2 `/leads`) |
 

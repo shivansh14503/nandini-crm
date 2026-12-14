@@ -44,6 +44,7 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { ProductStatusSection, type SavedProductStatus } from './ProductStatusSection';
 import { LINE_ITEM_TAX_RATE_CATEGORY, LINE_ITEM_TAX_RATES } from '@/lib/line-items';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
+import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
 
 // ─── Option Lists ──────────────────────────────────────────────────────────────
 // Fallbacks only: inside the FormConfigProvider every dropdown offers the admin's options. Product Category is the
@@ -212,176 +213,178 @@ export default function ProductForm({
 
     return (
         <FormProvider {...methods}>
-            <FormConfigProvider module="products">
-                <CommonFormLayout
-                    loading={load.loading}
-                    isDirty={isDirty}
-                    {...recordSaveGate(mode, load)}
-                    breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
-                    tabs={PRODUCT_FORM_TABS}
-                    activeTab="overview"
-                    onCancel={handleDiscard}
-                    onSave={mode === 'view' ? () => router.push(ROUTES.PRODUCT_EDIT(productId!)) : handleSave}
-                    submitting={isSubmitting}
-                    saveLabel={mode === 'view' ? 'Edit Product' : mode === 'edit' ? 'Update Product' : 'Save Product'}
-                    stepwise={stepwise}
-                    cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
-                    recordView={{
-                        title: productName || '',
-                        code: showNumber('product') ? recordCode : undefined,
-                        editHref: productId ? ROUTES.PRODUCT_EDIT(productId) : undefined,
-                        editLabel: 'Edit Product',
-                        backHref: ROUTES.PRODUCTS,
-                    }}
-                    mode={mode}
-                    toast={
-                        <AppToast
-                            open={toast.open}
-                            message={toast.message}
-                            severity={toast.severity}
-                            onClose={closeToast}
-                        />
-                    }
-                >
-                    {/* ════════════════════════════════════════════════
-                        Section 1: Product Information
-                       ════════════════════════════════════════════════ */}
-                    <FormSection icon={<LocalOfferOutlinedIcon sx={{ fontSize: 18 }} />} label="Product Information">
-                        <FormGrid columns={3}>
-                            <RhfTextField<ProductFormData>
-                                name="productName"
-                                label="Product Name"
-                                required
-                                placeholder="Enter product name"
-                                notice={duplicateNotices.productName}
+            <DuplicateNoticesProvider notices={duplicateNotices}>
+                <FormConfigProvider module="products">
+                    <CommonFormLayout
+                        loading={load.loading}
+                        isDirty={isDirty}
+                        {...recordSaveGate(mode, load)}
+                        breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
+                        tabs={PRODUCT_FORM_TABS}
+                        activeTab="overview"
+                        onCancel={handleDiscard}
+                        onSave={mode === 'view' ? () => router.push(ROUTES.PRODUCT_EDIT(productId!)) : handleSave}
+                        submitting={isSubmitting}
+                        saveLabel={mode === 'view' ? 'Edit Product' : mode === 'edit' ? 'Update Product' : 'Save Product'}
+                        stepwise={stepwise}
+                        cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
+                        recordView={{
+                            title: productName || '',
+                            code: showNumber('product') ? recordCode : undefined,
+                            editHref: productId ? ROUTES.PRODUCT_EDIT(productId) : undefined,
+                            editLabel: 'Edit Product',
+                            backHref: ROUTES.PRODUCTS,
+                        }}
+                        mode={mode}
+                        toast={
+                            <AppToast
+                                open={toast.open}
+                                message={toast.message}
+                                severity={toast.severity}
+                                onClose={closeToast}
                             />
-                            <RhfSelect<ProductFormData>
-                                name="productCategory"
-                                label="Product Category"
-                                placeholder="Select Product Category"
-                                options={PRODUCT_CATEGORIES}
-                            />
-                            <RhfSelect<ProductFormData>
-                                name="type"
-                                label="Type"
-                                placeholder="Select Type"
-                                options={PRODUCT_TYPES}
-                            />
-                            {/* Pick a manufacturer of the dropdown, or type a new one (saving adds it to the dropdown). */}
-                            <RhfSuggestField<ProductFormData>
-                                name="manufacturer"
-                                label="Manufacturer"
-                                placeholder="Pick or type a manufacturer"
-                                suggestions={manufacturerSuggestions}
-                                loading={manufacturersLoading && manufacturerSuggestions.length === 0}
-                                fieldSize="md"
-                                maxLength={FIELD_MAX_LENGTH.personName}
-                                notice={duplicateNotices.manufacturer}
-                            />
-                            <RhfTextField<ProductFormData>
-                                name="hsnCode"
-                                label="HSN Code"
-                                placeholder="e.g. 84715000"
-                                notice={duplicateNotices.hsnCode}
-                            />
-                        </FormGrid>
-                    </FormSection>
-
-
-                    {/* ════════════════════════════════════════════════
-                        Section 2: Pricing & Tax
-                       ════════════════════════════════════════════════ */}
-                    <FormSection icon={<LocalOfferOutlinedIcon sx={{ fontSize: 18 }} />} label="Pricing & Tax">
-                        <FormGrid columns={3}>
-                            {/* ── Prices ── */}
-                            <RhfAmountField<ProductFormData>
-                                name="cost"
-                                label="Cost (₹)"
-                                hint="Purchase / landed cost"
-                                placeholder="0.00"
-                                fieldSize="sm"
-                            />
-                            <RhfAmountField<ProductFormData>
-                                name="mrp"
-                                label="MRP (₹)"
-                                hint="Maximum Retail Price"
-                                placeholder="0.00"
-                                fieldSize="sm"
-                            />
-                            <RhfAmountField<ProductFormData>
-                                name="msp"
-                                label="MSP (₹)"
-                                hint="Minimum Selling Price"
-                                placeholder="0.00"
-                                fieldSize="sm"
-                            />
-
-                            {/* ── Tax ── */}
-                            <RhfSelect<ProductFormData>
-                                name="taxRate"
-                                label="Tax Rate"
-                                placeholder="Select Tax Rate"
-                                options={taxRateOptions}
-                            />
-                            <RhfPercentageField<ProductFormData>
-                                name="discount"
-                                label="Discount (%)"
-                                hint="e.g. 10 for 10%"
-                                placeholder="0"
-                            />
-
-                            <RhfSelect<ProductFormData>
-                                name="contractCreate"
-                                label="Contract Create"
-                                options={YES_NO_OPTIONS}
-                            />
-
-                            <RhfSelect<ProductFormData>
-                                name="tallySerialRequired"
-                                label="Tally Serial Required"
-                                hint="Yes: opportunity line items show and need its Tally Serial No"
-                                options={YES_NO_OPTIONS}
-                            />
-
-                            <RhfSelect<ProductFormData>
-                                name="multipleTallySerials"
-                                label="Multiple Tally Serials"
-                                hint="Yes: a line item can hold more than one Tally Serial No"
-                                options={YES_NO_OPTIONS}
-                            />
-                        </FormGrid>
-                    </FormSection>
-
-
-                    {/* ════════════════════════════════════════════════
-                        Section 3: Description & Terms
-                       ════════════════════════════════════════════════ */}
-                    <FormSection icon={<DescriptionOutlinedIcon sx={{ fontSize: 18 }} />} label="Description & Terms">
-                        <FormGrid columns={2}>
-                            <FormGridItem>
+                        }
+                    >
+                        {/* ════════════════════════════════════════════════
+                            Section 1: Product Information
+                           ════════════════════════════════════════════════ */}
+                        <FormSection icon={<LocalOfferOutlinedIcon sx={{ fontSize: 18 }} />} label="Product Information">
+                            <FormGrid columns={3}>
                                 <RhfTextField<ProductFormData>
-                                    name="description"
-                                    label="Description"
-                                    multiline
-                                    placeholder="Enter product description..."
+                                    name="productName"
+                                    label="Product Name"
+                                    required
+                                    placeholder="Enter product name"
+                                    notice={duplicateNotices.productName}
                                 />
-                            </FormGridItem>
-                            <FormGridItem>
+                                <RhfSelect<ProductFormData>
+                                    name="productCategory"
+                                    label="Product Category"
+                                    placeholder="Select Product Category"
+                                    options={PRODUCT_CATEGORIES}
+                                />
+                                <RhfSelect<ProductFormData>
+                                    name="type"
+                                    label="Type"
+                                    placeholder="Select Type"
+                                    options={PRODUCT_TYPES}
+                                />
+                                {/* Pick a manufacturer of the dropdown, or type a new one (saving adds it to the dropdown). */}
+                                <RhfSuggestField<ProductFormData>
+                                    name="manufacturer"
+                                    label="Manufacturer"
+                                    placeholder="Pick or type a manufacturer"
+                                    suggestions={manufacturerSuggestions}
+                                    loading={manufacturersLoading && manufacturerSuggestions.length === 0}
+                                    fieldSize="md"
+                                    maxLength={FIELD_MAX_LENGTH.personName}
+                                    notice={duplicateNotices.manufacturer}
+                                />
                                 <RhfTextField<ProductFormData>
-                                    name="termsAndConditions"
-                                    label="Terms and Conditions"
-                                    multiline
-                                    placeholder="Enter terms and conditions..."
+                                    name="hsnCode"
+                                    label="HSN Code"
+                                    placeholder="e.g. 84715000"
+                                    notice={duplicateNotices.hsnCode}
                                 />
-                            </FormGridItem>
-                        </FormGrid>
-                    </FormSection>
-                    {/* A new product starts Active: the Status is changed when editing (Admins only). */}
-                    {mode !== 'create' && <ProductStatusSection saved={savedStatus} />}
-                    <DynamicModuleCustomFields module="products" tabKey="overview" sx={{ px: 0, pb: 0 }} />
-                </CommonFormLayout>
-                {duplicateDialog}
-            </FormConfigProvider>
+                            </FormGrid>
+                        </FormSection>
+
+
+                        {/* ════════════════════════════════════════════════
+                            Section 2: Pricing & Tax
+                           ════════════════════════════════════════════════ */}
+                        <FormSection icon={<LocalOfferOutlinedIcon sx={{ fontSize: 18 }} />} label="Pricing & Tax">
+                            <FormGrid columns={3}>
+                                {/* ── Prices ── */}
+                                <RhfAmountField<ProductFormData>
+                                    name="cost"
+                                    label="Cost (₹)"
+                                    hint="Purchase / landed cost"
+                                    placeholder="0.00"
+                                    fieldSize="sm"
+                                />
+                                <RhfAmountField<ProductFormData>
+                                    name="mrp"
+                                    label="MRP (₹)"
+                                    hint="Maximum Retail Price"
+                                    placeholder="0.00"
+                                    fieldSize="sm"
+                                />
+                                <RhfAmountField<ProductFormData>
+                                    name="msp"
+                                    label="MSP (₹)"
+                                    hint="Minimum Selling Price"
+                                    placeholder="0.00"
+                                    fieldSize="sm"
+                                />
+
+                                {/* ── Tax ── */}
+                                <RhfSelect<ProductFormData>
+                                    name="taxRate"
+                                    label="Tax Rate"
+                                    placeholder="Select Tax Rate"
+                                    options={taxRateOptions}
+                                />
+                                <RhfPercentageField<ProductFormData>
+                                    name="discount"
+                                    label="Discount (%)"
+                                    hint="e.g. 10 for 10%"
+                                    placeholder="0"
+                                />
+
+                                <RhfSelect<ProductFormData>
+                                    name="contractCreate"
+                                    label="Contract Create"
+                                    options={YES_NO_OPTIONS}
+                                />
+
+                                <RhfSelect<ProductFormData>
+                                    name="tallySerialRequired"
+                                    label="Tally Serial Required"
+                                    hint="Yes: opportunity line items show and need its Tally Serial No"
+                                    options={YES_NO_OPTIONS}
+                                />
+
+                                <RhfSelect<ProductFormData>
+                                    name="multipleTallySerials"
+                                    label="Multiple Tally Serials"
+                                    hint="Yes: a line item can hold more than one Tally Serial No"
+                                    options={YES_NO_OPTIONS}
+                                />
+                            </FormGrid>
+                        </FormSection>
+
+
+                        {/* ════════════════════════════════════════════════
+                            Section 3: Description & Terms
+                           ════════════════════════════════════════════════ */}
+                        <FormSection icon={<DescriptionOutlinedIcon sx={{ fontSize: 18 }} />} label="Description & Terms">
+                            <FormGrid columns={2}>
+                                <FormGridItem>
+                                    <RhfTextField<ProductFormData>
+                                        name="description"
+                                        label="Description"
+                                        multiline
+                                        placeholder="Enter product description..."
+                                    />
+                                </FormGridItem>
+                                <FormGridItem>
+                                    <RhfTextField<ProductFormData>
+                                        name="termsAndConditions"
+                                        label="Terms and Conditions"
+                                        multiline
+                                        placeholder="Enter terms and conditions..."
+                                    />
+                                </FormGridItem>
+                            </FormGrid>
+                        </FormSection>
+                        {/* A new product starts Active: the Status is changed when editing (Admins only). */}
+                        {mode !== 'create' && <ProductStatusSection saved={savedStatus} />}
+                        <DynamicModuleCustomFields module="products" tabKey="overview" sx={{ px: 0, pb: 0 }} />
+                    </CommonFormLayout>
+                    {duplicateDialog}
+                </FormConfigProvider>
+            </DuplicateNoticesProvider>
         </FormProvider>
     );
 }

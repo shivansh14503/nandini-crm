@@ -42,6 +42,7 @@ import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCusto
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
+import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
 
 export type LeadTabKey = 'overview' | 'address';
 
@@ -315,56 +316,58 @@ export default function LeadForm({
 
     return (
         <FormProvider {...methods}>
-            <FormConfigProvider module="leads">
-                <CommonFormLayout
-                    loading={load.loading}
-                    isDirty={isDirty}
-                    {...recordSaveGate(mode, load)}
-                    breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
-                    tabs={LEAD_FORM_TABS}
-                    activeTab={activeTab}
-                    onTabChange={(tabId) => setActiveTab(tabId as LeadTabKey)}
-                    onCancel={handleDiscard}
-                    onSave={mode === 'view' ? () => router.push(ROUTES.LEAD_EDIT(leadId!)) : handleSave}
-                    submitting={isSubmitting}
-                    saveLabel={mode === 'view' ? 'Edit Lead' : mode === 'edit' ? 'Update Lead' : 'Save Lead'}
-                    stepwise={{ ...stepwise, fieldTab: (path) => (/^(primary|other)/.test(path) ? 'address' : undefined) }}
-                    cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
-                    headerExtra={mode === 'view' && leadId ? <PdfActionsButton module="LEAD" recordId={leadId} /> : undefined}
-                    recordView={{
-                        title: leadName || '',
-                        code: showNumber('lead') ? recordCode : undefined,
-                        editHref: leadId ? ROUTES.LEAD_EDIT(leadId) : undefined,
-                        editLabel: 'Edit Lead',
-                        backHref: ROUTES.LEADS,
-                        audit,
-                        // Convert Lead / Lead Converted, as on the drawer (CRM-438).
-                        actions: <LeadConvertButton lead={leadQuery.data} notify={showToast} />,
-                    }}
-                    mode={mode}
-                    disableContentPadding
-                    toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
-                >
-                    {/* Keep both panels mounted so validation state of hidden tab is preserved */}
-                    <div hidden={activeTab !== 'overview'}>
-                        <LeadOverviewSection
-                            notify={showToast}
-                            onDecisionPendingChange={setFollowUpPending}
-                            onDecisionChange={setFollowUpDecision}
-                            savedStatus={saved.status}
-                            savedRating={saved.rating}
-                            duplicateNotices={duplicateNotices}
-                            autoAssign={autoAssign}
-                        />
-                        <DynamicModuleCustomFields module="leads" tabKey="overview" />
-                    </div>
-                    <div hidden={activeTab !== 'address'}>
-                        <LeadAddressSection />
-                        <DynamicModuleCustomFields module="leads" tabKey="address" />
-                    </div>
-                </CommonFormLayout>
-                {duplicateDialog}
-            </FormConfigProvider>
+            <DuplicateNoticesProvider notices={duplicateNotices.notices}>
+                <FormConfigProvider module="leads">
+                    <CommonFormLayout
+                        loading={load.loading}
+                        isDirty={isDirty}
+                        {...recordSaveGate(mode, load)}
+                        breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
+                        tabs={LEAD_FORM_TABS}
+                        activeTab={activeTab}
+                        onTabChange={(tabId) => setActiveTab(tabId as LeadTabKey)}
+                        onCancel={handleDiscard}
+                        onSave={mode === 'view' ? () => router.push(ROUTES.LEAD_EDIT(leadId!)) : handleSave}
+                        submitting={isSubmitting}
+                        saveLabel={mode === 'view' ? 'Edit Lead' : mode === 'edit' ? 'Update Lead' : 'Save Lead'}
+                        stepwise={{ ...stepwise, fieldTab: (path) => (/^(primary|other)/.test(path) ? 'address' : undefined) }}
+                        cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
+                        headerExtra={mode === 'view' && leadId ? <PdfActionsButton module="LEAD" recordId={leadId} /> : undefined}
+                        recordView={{
+                            title: leadName || '',
+                            code: showNumber('lead') ? recordCode : undefined,
+                            editHref: leadId ? ROUTES.LEAD_EDIT(leadId) : undefined,
+                            editLabel: 'Edit Lead',
+                            backHref: ROUTES.LEADS,
+                            audit,
+                            // Convert Lead / Lead Converted, as on the drawer (CRM-438).
+                            actions: <LeadConvertButton lead={leadQuery.data} notify={showToast} />,
+                        }}
+                        mode={mode}
+                        disableContentPadding
+                        toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
+                    >
+                        {/* Keep both panels mounted so validation state of hidden tab is preserved */}
+                        <div hidden={activeTab !== 'overview'}>
+                            <LeadOverviewSection
+                                notify={showToast}
+                                onDecisionPendingChange={setFollowUpPending}
+                                onDecisionChange={setFollowUpDecision}
+                                savedStatus={saved.status}
+                                savedRating={saved.rating}
+                                duplicateNotices={duplicateNotices}
+                                autoAssign={autoAssign}
+                            />
+                            <DynamicModuleCustomFields module="leads" tabKey="overview" />
+                        </div>
+                        <div hidden={activeTab !== 'address'}>
+                            <LeadAddressSection />
+                            <DynamicModuleCustomFields module="leads" tabKey="address" />
+                        </div>
+                    </CommonFormLayout>
+                    {duplicateDialog}
+                </FormConfigProvider>
+            </DuplicateNoticesProvider>
         </FormProvider>
     );
 }

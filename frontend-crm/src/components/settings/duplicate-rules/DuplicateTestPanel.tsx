@@ -5,16 +5,19 @@ import { Alert, Box, Button, CircularProgress, TextField, Typography } from '@mu
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
 import { ExistingRecordMatches } from '@/components/forms/ExistingRecordMatches';
 import { errorMessage, inputSx, primaryButtonSx } from '@/components/settings/form-customization/builderUi';
-import { FIELD_CATALOG } from '@/lib/duplicates/catalog';
+import type { CatalogField, ModuleFieldCatalog } from '@/lib/duplicates/catalog';
 import type { DupAction, DuplicateRule, DupModule } from '@/lib/duplicates/rules';
 import { duplicateService } from '@/services/duplicate.service';
+import { storedRules } from './duplicateRulesUi';
 import type { DuplicateMatch, DuplicateRulesTestResult } from '@/types/duplicates.types';
 
 export interface DuplicateTestPanelProps {
     module: DupModule;
     /** The draft rule list of the module (tested as it would be saved). */
     rules: DuplicateRule[];
-    /** Only these fields (e.g. the rule being edited); default: every field rules can be on. */
+    /** The fields rules may be on in this module. */
+    catalog: ModuleFieldCatalog;
+    /** Only these fields (e.g. the rule being edited); default: the fields of the module's rules. */
     fields?: string[];
     /** Unique prefix for the inputs' ids. */
     idPrefix: string;
@@ -23,23 +26,52 @@ export interface DuplicateTestPanelProps {
 const ACTION_TITLES: Record<DupAction, string> = { block: 'Blocks the save', warn: 'Warns before saving', allow: 'Similar' };
 const ACTION_ORDER: DupAction[] = ['block', 'warn', 'allow'];
 
-/** Email fields take several addresses, separated by commas or spaces. */
-const valueFor = (kind: string, raw: string): string | string[] =>
-    kind === 'email'
-        ? raw
-              .split(/[\s,;]+/)
-              .map((v) => v.trim())
-              .filter(Boolean)
-        : raw.trim();
+/**
+ * Email fields take several addresses, separated by commas or spaces; a multi-select several options, separated by
+ * commas (sent as one JSON list, as a form sends it).
+ */
+const valueFor = (def: CatalogField, raw: string): string | string[] => {
+    if (def.kind === 'email') {
+        return raw
+            .split(/[\s,;]+/)
+            .map((v) => v.trim())
+            .filter(Boolean);
+    }
+    if (def.valueType === 'options') {
+        return JSON.stringify(
+            raw
+                .split(',')
+                .map((v) => v.trim())
+                .filter(Boolean),
+        );
+    }
+    return raw.trim();
+};
+
+/** What to type in a field's test input. */
+function placeholderFor(def: CatalogField): string | undefined {
+    if (def.kind === 'email') return 'One or more addresses';
+    switch (def.valueType) {
+        case 'options':
+            return 'Options, separated by commas';
+        case 'date':
+            return 'YYYY-MM-DD';
+        case 'yesNo':
+            return 'Yes';
+        case 'record':
+            return 'The linked record id';
+        default:
+            return undefined;
+    }
+}
 
 /**
  * "Test a value" (Admin › Duplicate Rules, DAT-01): type values, see what a save would find under the draft rules
  * (POST /api/admin/duplicate-rules/test), with each value as the rules compare it, e.g.
  * "Mobile +91 98450 12345 → +919845012345 · 2 matches".
  */
-export function DuplicateTestPanel({ module, rules, fields, idPrefix }: DuplicateTestPanelProps) {
-    const catalog = FIELD_CATALOG[module];
-    const shown = useMemo(() => (fields ?? Object.keys(catalog)).filter((f) => catalog[f]), [fields, catalog]);
+export function DuplicateTestPanel({ module, rules, catalog, fields, idPrefix }: DuplicateTestPanelProps) {
+    const shown = useMemo(() => [...new Set(fields ?? rules.map((r) => r.field))].filter((f) => catalog[f]), [fields, rules, catalog]);
     const [values, setValues] = useState<Record<string, string>>({});
     const [result, setResult] = useState<{ sent: Record<string, string>; answer: DuplicateRulesTestResult } | null>(null);
     const [error, setError] = useState<unknown>(null);
@@ -55,8 +87,8 @@ export function DuplicateTestPanel({ module, rules, fields, idPrefix }: Duplicat
         try {
             const answer = await duplicateService.testRules({
                 module,
-                values: Object.fromEntries(filled.map((f) => [f, valueFor(catalog[f].kind, values[f])])),
-                rules,
+                values: Object.fromEntries(filled.map((f) => [f, valueFor(catalog[f], values[f])])),
+                rules: storedRules(rules),
             });
             setResult({ sent, answer });
         } catch (err) {
@@ -91,9 +123,10 @@ export function DuplicateTestPanel({ module, rules, fields, idPrefix }: Duplicat
                         label={catalog[field].label}
                         value={values[field] ?? ''}
                         onChange={(e) => setValues((prev) => ({ ...prev, [field]: e.target.value }))}
-                        placeholder={catalog[field].kind === 'email' ? 'One or more addresses' : undefined}
+                        placeholder={placeholderFor(catalog[field])}
                         sx={inputSx}
-                        slotProps={{ htmlInput: { maxLength: catalog[field].kind === 'email' ? 3300 : 320 } }}
+                        // "Same value" fields may be long text, which has no limit (CRM-462).
+                        slotProps={{ htmlInput: { maxLength: catalog[field].kind === 'email' ? 3300 : catalog[field].kind === 'value' ? undefined : 320 } }}
                     />
                 ))}
                 <Box sx={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>

@@ -24,7 +24,7 @@ import {
 import { enforceWith, MAX_HITS_PER_RULE, plannedLockKeys, planRules, resolveSubject, ruleRequests, type PlannedRule } from './duplicate.engine.js';
 import type { AckEntry } from './duplicate.types.js';
 import { currentDuplicatePolicy } from './duplicatePolicy.js';
-import { loadDuplicateRules } from './duplicateRules.setting.js';
+import { BULK_METHODS, loadDuplicateRules } from './duplicateRules.setting.js';
 import { matchKindOf, phoneMatchVariants, type NormalisedValue } from './match/normalise.js';
 
 /**
@@ -43,9 +43,9 @@ import { matchKindOf, phoneMatchVariants, type NormalisedValue } from './match/n
  *    stored records and those rows together (`sameNamedWithChunk`): one exact match, else one capped candidate list,
  *    one winner, and only then the rule's target columns.
  *
- * Similar-name (`fuzzyName`) rules aren't batched: an enabled one sends the import row by row (`bulkSaveAllowed`, once
- * per import), and `findDuplicatesBatch` sends the chunk row by row itself (`BulkFallback`), as the rules can be
- * reloaded during a long import.
+ * Similar-name (`fuzzyName`) and "Same value" (`value`, CRM-462) rules aren't batched: an enabled one sends the import
+ * row by row (`bulkSaveAllowed`, once per import), and `findDuplicatesBatch` sends the chunk row by row itself
+ * (`BulkFallback`), as the rules can be reloaded during a long import.
  */
 
 /** A row of the chunk already kept by the writer (not yet inserted): what a later row's duplicate check compares with. */
@@ -97,7 +97,7 @@ export async function findDuplicatesBatch(
     // Checked per chunk, before any read or lock: the rules can be reloaded mid-import (`resetImportMemo` after a failed
     // chunk), and `chunkMatches` can't compare a chunk's own rows by similarity. The writer's savepoint is rolled back
     // and the chunk goes through the create path row by row.
-    if (rules.some((rule) => rule.enabled && rule.method === 'fuzzyName')) throw new BulkFallback('a similar-name duplicate rule is on');
+    if (rules.some((rule) => rule.enabled && !BULK_METHODS.has(rule.method))) throw new BulkFallback('a similar-name or same-value duplicate rule is on');
     const source = options.source ?? prismaCandidateSource(tx);
     const policy = currentDuplicatePolicy();
     const plans: PlannedRule[][] = [];
@@ -232,7 +232,7 @@ function chunkValueMatches(method: CandidateRequest['method'], stored: string, i
  */
 export function chunkMatches(req: Omit<CandidateRequest, 'limit'>, module: DupModule, earlier: readonly ChunkRecord[]): CandidateRow[] {
     if (req.target.module !== module || earlier.length === 0) return [];
-    if (req.method === 'companyName' || req.method === 'fuzzyName') throw new BulkFallback(`${req.method} matches among a chunk's rows`);
+    if (req.method === 'companyName' || req.method === 'fuzzyName' || req.method === 'value') throw new BulkFallback(`${req.method} matches among a chunk's rows`);
     const excluded = new Set(req.exclude.filter((e) => e.module === module).map((e) => e.id));
     const records = earlier.filter((r) => !excluded.has(r.id));
     const out: CandidateRow[] = [];

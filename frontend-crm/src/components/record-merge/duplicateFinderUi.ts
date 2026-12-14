@@ -1,4 +1,4 @@
-import { MODULE_LABELS, MODULE_NOUNS } from '@/lib/duplicates/catalog';
+import { FIELD_CATALOG, MODULE_LABELS, MODULE_NOUNS } from '@/lib/duplicates/catalog';
 import { DEFAULT_RULES, describeRule } from '@/lib/duplicates/rules';
 import type { SeriesModule } from '@/types/documentSeries.types';
 import type { FinderModule, FinderRule } from '@/types/duplicates.types';
@@ -25,7 +25,13 @@ export const hiddenRecordLabel = (module: FinderModule): string => {
 /** The rule's plain-language description: from its targets when the server sends them, else from the built-in rule. */
 export function finderRuleDescription(module: FinderModule, rule: FinderRule): string | null {
     const targets = rule.targets ?? DEFAULT_RULES[module].find((r) => r.id === rule.id)?.targets;
-    return targets && targets.length > 0 ? describeRule({ field: rule.field, method: rule.method, targets }, module) : null;
+    if (!targets || targets.length === 0) return null;
+    // A "Same value" rule's field comes from the form (CRM-462): its label and kind travel with the rule.
+    const catalog =
+        rule.fieldLabel && rule.valueType
+            ? { [module]: { ...FIELD_CATALOG[module], [rule.field]: { label: rule.fieldLabel, kind: 'value' as const, methods: ['value' as const], valueType: rule.valueType } } }
+            : FIELD_CATALOG;
+    return describeRule({ field: rule.field, method: rule.method, targets }, module, catalog);
 }
 
 /** Most of a phone number or email hidden, for the Dismissed list ("+91•••••4567", "ra•••@acme.in"). */

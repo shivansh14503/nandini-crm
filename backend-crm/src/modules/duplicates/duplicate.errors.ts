@@ -63,7 +63,7 @@ export function toMatchDto(hit: DuplicateHit, acknowledged: boolean, ctx: MatchC
         action: hit.rule.action,
         acknowledged,
         field: hit.field,
-        fieldLabel: FIELD_CATALOG[hit.subjectModule][hit.field]?.label ?? hit.field,
+        fieldLabel: FIELD_CATALOG[hit.subjectModule][hit.field]?.label ?? hit.rule.fieldSpec?.label ?? hit.field,
         method: hit.rule.method,
         value: hit.value,
         module: hit.target.module,
@@ -131,7 +131,9 @@ export async function duplicateError(db: Db, hits: readonly DuplicateHit[], deci
     for (const hit of refused) byField.set(hit.field, [...(byField.get(hit.field) ?? []), hit]);
     const errors: ApiFieldError[] = [...byField].map(([field, list]) => {
         const first = duplicateMessage(list[0], ctx.shown);
-        return { message: list.length > 1 ? `${first} (and ${list.length - 1} more)` : first, path: [field] };
+        // A custom field is `customFields.<key>` on the form (CRM-462).
+        const path = list[0].rule.fieldSpec?.custom ? ['customFields', field] : [field];
+        return { message: list.length > 1 ? `${first} (and ${list.length - 1} more)` : first, path };
     });
 
     const blockOrWarn = hits.filter((h) => h.rule.action !== 'allow');

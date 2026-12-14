@@ -72,7 +72,8 @@ const isDuplicateMatch = (m: DuplicateMatch | ExistingRecordMatch): m is Duplica
 
 /** "Matched on Mobile: +919811234567 (Office phone)". */
 export function matchedOnText(match: DuplicateMatch): string {
-    const column = targetFieldLabel(match.module, match.matchedField);
+    // A "Same value" rule (CRM-462) matches the same field, named by `fieldLabel`.
+    const column = match.method === 'value' ? match.fieldLabel : targetFieldLabel(match.module, match.matchedField);
     const suffix = column && column !== match.fieldLabel ? ` (${column})` : '';
     return `${match.fieldLabel}: ${match.value}${suffix}`;
 }

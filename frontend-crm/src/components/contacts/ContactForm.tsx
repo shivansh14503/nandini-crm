@@ -40,6 +40,7 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
+import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
 
 // ─── Single Source of Truth for Contact Form Tabs ──────────────────────────────
 export const CONTACT_FORM_TABS: FormTabDefinition[] = [
@@ -175,51 +176,53 @@ export default function ContactForm({
 
     return (
         <FormProvider {...methods}>
-            <FormConfigProvider module="contacts">
-                <CommonFormLayout
-                    loading={load.loading}
-                    isDirty={isDirty}
-                    {...recordSaveGate(mode, load)}
-                    breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
-                    tabs={CONTACT_FORM_TABS}
-                    activeTab="overview"
-                    onCancel={handleDiscard}
-                    onSave={mode === 'view' ? () => router.push(ROUTES.CONTACT_EDIT(contactId!)) : handleSave}
-                    submitting={isSubmitting}
-                    saveLabel={mode === 'view' ? 'Edit Contact' : mode === 'edit' ? 'Update Contact' : 'Save Contact'}
-                    stepwise={stepwise}
-                    cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
-                    headerExtra={mode === 'view' && contactId ? <PdfActionsButton module="CONTACT" recordId={contactId} /> : undefined}
-                    recordView={{
-                        title: contactName || '',
-                        code: showNumber('contact') ? recordCode : undefined,
-                        editHref: contactId ? ROUTES.CONTACT_EDIT(contactId) : undefined,
-                        editLabel: 'Edit Contact',
-                        backHref: ROUTES.CONTACTS,
-                        audit,
-                    }}
-                    mode={mode}
-                    toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
-                >
-                    <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Contact Details & Association">
-                        <ContactBasicInfoSection notices={duplicateNotices} />
-                    </FormSection>
+            <DuplicateNoticesProvider notices={duplicateNotices}>
+                <FormConfigProvider module="contacts">
+                    <CommonFormLayout
+                        loading={load.loading}
+                        isDirty={isDirty}
+                        {...recordSaveGate(mode, load)}
+                        breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
+                        tabs={CONTACT_FORM_TABS}
+                        activeTab="overview"
+                        onCancel={handleDiscard}
+                        onSave={mode === 'view' ? () => router.push(ROUTES.CONTACT_EDIT(contactId!)) : handleSave}
+                        submitting={isSubmitting}
+                        saveLabel={mode === 'view' ? 'Edit Contact' : mode === 'edit' ? 'Update Contact' : 'Save Contact'}
+                        stepwise={stepwise}
+                        cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
+                        headerExtra={mode === 'view' && contactId ? <PdfActionsButton module="CONTACT" recordId={contactId} /> : undefined}
+                        recordView={{
+                            title: contactName || '',
+                            code: showNumber('contact') ? recordCode : undefined,
+                            editHref: contactId ? ROUTES.CONTACT_EDIT(contactId) : undefined,
+                            editLabel: 'Edit Contact',
+                            backHref: ROUTES.CONTACTS,
+                            audit,
+                        }}
+                        mode={mode}
+                        toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
+                    >
+                        <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Contact Details & Association">
+                            <ContactBasicInfoSection notices={duplicateNotices} />
+                        </FormSection>
 
-                    <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Alternate Communication Channels">
-                        <ContactPhonesEmailsSection emailNotices={listNotices.emailAddress} />
-                    </FormSection>
+                        <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Alternate Communication Channels">
+                            <ContactPhonesEmailsSection emailNotices={listNotices.emailAddress} />
+                        </FormSection>
 
-                    <FormSection icon={<BusinessOutlinedIcon sx={{ fontSize: 18 }} />} label="Internal Assignment & Department Role">
-                        <ContactAssignmentSection />
-                    </FormSection>
+                        <FormSection icon={<BusinessOutlinedIcon sx={{ fontSize: 18 }} />} label="Internal Assignment & Department Role">
+                            <ContactAssignmentSection />
+                        </FormSection>
 
-                    <FormSection icon={<TuneOutlinedIcon sx={{ fontSize: 18 }} />} label="Notes">
-                        <ContactPreferencesSection />
-                    </FormSection>
-                    <DynamicModuleCustomFields module="contacts" tabKey="overview" sx={{ px: 0, pb: 0 }} />
-                </CommonFormLayout>
-                {duplicateDialog}
-            </FormConfigProvider>
+                        <FormSection icon={<TuneOutlinedIcon sx={{ fontSize: 18 }} />} label="Notes">
+                            <ContactPreferencesSection />
+                        </FormSection>
+                        <DynamicModuleCustomFields module="contacts" tabKey="overview" sx={{ px: 0, pb: 0 }} />
+                    </CommonFormLayout>
+                    {duplicateDialog}
+                </FormConfigProvider>
+            </DuplicateNoticesProvider>
         </FormProvider>
     );
 }

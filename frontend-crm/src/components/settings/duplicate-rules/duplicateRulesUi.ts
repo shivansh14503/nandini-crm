@@ -1,5 +1,14 @@
-import { ALLOWED_TARGET_MODULES, FIELD_CATALOG, TARGET_FIELDS, valueKindOf } from '@/lib/duplicates/catalog';
-import type { DupAction, DuplicateRule, DuplicateTarget, DupModule, MatchMethod } from '@/lib/duplicates/rules';
+import { useMemo } from 'react';
+import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
+import {
+    ALLOWED_TARGET_MODULES,
+    allowedTargetFields,
+    buildRuleFieldCatalog,
+    type ModuleFieldCatalog,
+    type RuleFieldCatalog,
+    type UnavailableField,
+} from '@/lib/duplicates/catalog';
+import { DUP_MODULES, type DupAction, type DuplicateRule, type DuplicateTarget, type DupModule, type MatchMethod } from '@/lib/duplicates/rules';
 
 /** Admin › Data › Duplicate Rules (DAT-01): shared styles and helpers of the rule cards, editor and test panel. */
 
@@ -38,23 +47,49 @@ export const deleteIconButtonSx = {
     },
 } as const;
 
+/** The fields rules may be on, per module, and the form fields they can't be on (with why). */
+export interface RuleFields {
+    fields: RuleFieldCatalog;
+    unavailable: Record<DupModule, UnavailableField[]>;
+}
+
+/**
+ * Every module's rule fields (CRM-462): the fixed catalog plus every other live field of the module's form (built-in
+ * or custom), from the form configuration, as the server builds them. Null until the configuration has loaded.
+ */
+export function useRuleFields(): RuleFields | null {
+    const configs = useFormConfigs();
+    return useMemo(() => {
+        if (!configs) return null;
+        const live = (module: DupModule) => (configs.fieldsByModule[module] ?? []).filter((f) => !f.isDeleted && f.isActive !== false && f.isVisibleInForm);
+        return buildRuleFieldCatalog(Object.fromEntries(DUP_MODULES.map((module) => [module, live(module)])));
+    }, [configs]);
+}
+
+/** The rules as stored: without the field details compiling adds (`fieldSpec`). */
+export const storedRules = (rules: readonly DuplicateRule[]): DuplicateRule[] =>
+    rules.map((rule) => {
+        const copy = { ...rule };
+        delete copy.fieldSpec;
+        return copy;
+    });
+
 /** The columns a rule's method can compare with in a target module (empty: that module can't be a target). */
-export function targetFieldsFor(module: DupModule, field: string, method: MatchMethod, target: DupModule): string[] {
-    const def = FIELD_CATALOG[module][field];
-    if (!def) return [];
-    return TARGET_FIELDS[valueKindOf(method, def.kind)][target] ?? [];
+export function targetFieldsFor(catalog: ModuleFieldCatalog, module: DupModule, field: string, method: MatchMethod, target: DupModule): string[] {
+    const def = catalog[field];
+    return def ? allowedTargetFields(module, field, def, method, target) : [];
 }
 
 /** Target modules a rule on `field` / `method` may compare with (allowed, and with at least one column). */
-export function targetModulesFor(module: DupModule, field: string, method: MatchMethod): DupModule[] {
-    return ALLOWED_TARGET_MODULES[module].filter((target) => targetFieldsFor(module, field, method, target).length > 0);
+export function targetModulesFor(catalog: ModuleFieldCatalog, module: DupModule, field: string, method: MatchMethod): DupModule[] {
+    return ALLOWED_TARGET_MODULES[module].filter((target) => targetFieldsFor(catalog, module, field, method, target).length > 0);
 }
 
 /** Default targets for a field / method: the module itself when it can be compared, else the first allowed one; every column. */
-export function defaultTargets(module: DupModule, field: string, method: MatchMethod): DuplicateTarget[] {
-    const modules = targetModulesFor(module, field, method);
+export function defaultTargets(catalog: ModuleFieldCatalog, module: DupModule, field: string, method: MatchMethod): DuplicateTarget[] {
+    const modules = targetModulesFor(catalog, module, field, method);
     const first = modules.includes(module) ? module : modules[0];
-    return first ? [{ module: first, fields: targetFieldsFor(module, field, method, first), scope: 'live' }] : [];
+    return first ? [{ module: first, fields: targetFieldsFor(catalog, module, field, method, first), scope: 'live' }] : [];
 }
 
 /** `r_` plus 10 lower-case letters / digits (the admin rule id format). */
@@ -66,8 +101,8 @@ export function newRuleId(): string {
 }
 
 /** A new admin rule on the module's first field. */
-export function newRule(module: DupModule): DuplicateRule {
-    const [field, def] = Object.entries(FIELD_CATALOG[module])[0];
+export function newRule(catalog: ModuleFieldCatalog, module: DupModule): DuplicateRule {
+    const [field, def] = Object.entries(catalog)[0];
     const method = def.methods[0];
     return {
         id: newRuleId(),
@@ -75,7 +110,7 @@ export function newRule(module: DupModule): DuplicateRule {
         enabled: true,
         field,
         method,
-        targets: defaultTargets(module, field, method),
+        targets: defaultTargets(catalog, module, field, method),
         action: 'warn',
         onUpdate: 'whenChanged',
         builtIn: false,

@@ -1,13 +1,14 @@
 'use client';
 
 import React from 'react';
-import { Box, Chip, FormHelperText, Tooltip } from '@mui/material';
+import { Box, Chip, Tooltip } from '@mui/material';
 import CheckIcon from '@mui/icons-material/Check';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField } from '../FormField';
 import { useFormMode } from '@/context/FormModeContext';
 import { useFieldOverride } from '@/context/FormConfigContext';
 import { ReadOnlyField } from '../ReadOnlyField';
+import { FieldErrorOrNote } from '../DuplicateNotices';
 
 export interface RhfChipGroupProps<T extends FieldValues> {
     name: FieldPath<T>;
@@ -105,7 +106,7 @@ export function RhfChipGroup<T extends FieldValues>({
                     );
                 })}
             </Box>
-            {fieldState.error && <FormHelperText error>{fieldState.error.message}</FormHelperText>}
+            <FieldErrorOrNote name={name} error={fieldState.error} />
         </FormField>
     );
 }

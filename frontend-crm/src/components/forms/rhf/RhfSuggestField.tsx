@@ -7,6 +7,7 @@ import { FormField, fieldSx } from '../FormField';
 import { fieldHelperText } from '../FieldNotice';
 import { resolveFieldMaxLength, resolveFieldSize, type FieldSize } from '../fieldSizing';
 import { useFieldOverride } from '@/context/FormConfigContext';
+import { useDuplicateNotice } from '../DuplicateNotices';
 
 /** One value offered while typing, with an optional note on the right (e.g. "3 products"). */
 export interface SuggestOption {
@@ -50,6 +51,8 @@ export function RhfSuggestField<T extends FieldValues>({
     notice,
 }: RhfSuggestFieldProps<T>) {
     const { field, fieldState } = useController<T>({ name });
+    // A duplicate rule's note on this field (any field may have a rule, CRM-462).
+    const contextNotice = useDuplicateNotice(name);
     const override = useFieldOverride(name, { label, placeholder });
     const value: string = typeof field.value === 'string' ? field.value : '';
     const limit = resolveFieldMaxLength(name, maxLength);
@@ -106,7 +109,7 @@ export function RhfSuggestField<T extends FieldValues>({
                         size="small"
                         placeholder={override ? override.placeholder : placeholder}
                         error={Boolean(fieldState.error)}
-                        helperText={fieldHelperText(fieldState.error, notice)}
+                        helperText={fieldHelperText(fieldState.error, notice ?? contextNotice)}
                         slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps?.htmlInput, ...(limit ? { maxLength: limit } : {}) } }}
                         sx={fieldSx}
                     />

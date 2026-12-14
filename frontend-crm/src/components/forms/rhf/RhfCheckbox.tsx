@@ -1,11 +1,12 @@
 'use client';
 
 import React from 'react';
-import { Box, Checkbox, FormControlLabel, FormHelperText, Typography } from '@mui/material';
+import { Box, Checkbox, FormControlLabel, Typography } from '@mui/material';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { useFormMode } from '@/context/FormModeContext';
 import { useFieldOverride, useRuleLockedValue } from '@/context/FormConfigContext';
 import { ReadOnlyField } from '../ReadOnlyField';
+import { FieldErrorOrNote } from '../DuplicateNotices';
 
 export interface RhfCheckboxProps<T extends FieldValues> {
     name: FieldPath<T>;
@@ -52,7 +53,7 @@ export function RhfCheckbox<T extends FieldValues>({ name, label: baseLabel, ali
                     </Typography>
                 }
             />
-            {fieldState.error && <FormHelperText error>{fieldState.error.message}</FormHelperText>}
+            <FieldErrorOrNote name={name} error={fieldState.error} />
         </Box>
     );
 }

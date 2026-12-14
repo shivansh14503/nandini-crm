@@ -27,7 +27,7 @@ import { fmtInstant } from '@/utils/formats';
 import { DuplicateRuleCard } from './DuplicateRuleCard';
 import { DuplicateRuleDialog } from './DuplicateRuleDialog';
 import { DuplicateTestPanel } from './DuplicateTestPanel';
-import { DUPLICATE_RULES_SETTING_KEY, newRule } from './duplicateRulesUi';
+import { DUPLICATE_RULES_SETTING_KEY, newRule, storedRules, useRuleFields } from './duplicateRulesUi';
 
 const LEAVE_MESSAGE = 'You have unsaved duplicate rule changes. Leave this page and lose them?';
 
@@ -47,6 +47,8 @@ export function DuplicateRulesView() {
     const theme = useTheme();
     const wide = useMediaQuery(theme.breakpoints.up('md'));
     const { query, save } = useAdminSetting<DuplicateRulesDoc>(DUPLICATE_RULES_SETTING_KEY);
+    // Every field of each module's form can have a rule (CRM-462): the rules are read once the forms have loaded.
+    const ruleFields = useRuleFields();
     const [module, setModule] = useState<DupModule>('leads');
     const [draft, setDraft] = useState<Draft | null>(null);
     const [fallbacks, setFallbacks] = useState<DupModule[]>([]);
@@ -57,17 +59,18 @@ export function DuplicateRulesView() {
 
     // Take the server copy on first load and after every save ("adjust state while rendering").
     const [syncedFrom, setSyncedFrom] = useState<AdminSettingDto<DuplicateRulesDoc> | undefined>(undefined);
-    if (query.data && query.data !== syncedFrom) {
+    if (query.data && ruleFields && query.data !== syncedFrom) {
         // The rules in force: a stored module that no longer validates falls back to its defaults.
-        const compiled = compileRulesDoc(query.data.value);
+        const compiled = compileRulesDoc(query.data.value, ruleFields.fields);
         setSyncedFrom(query.data);
         setDraft(compiled.modules);
         setFallbacks(compiled.fallbacks);
         setConflict(false);
     }
 
-    const saved = useMemo(() => (query.data ? compileRulesDoc(query.data.value).modules : null), [query.data]);
-    const dirty = Boolean(draft && saved && JSON.stringify(draft) !== JSON.stringify(saved));
+    const saved = useMemo(() => (query.data && ruleFields ? compileRulesDoc(query.data.value, ruleFields.fields).modules : null), [query.data, ruleFields]);
+    const asStored = (doc: Draft) => Object.fromEntries(DUP_MODULES.map((m) => [m, storedRules(doc[m])])) as Draft;
+    const dirty = Boolean(draft && saved && JSON.stringify(asStored(draft)) !== JSON.stringify(asStored(saved)));
     useLeaveGuard(dirty, LEAVE_MESSAGE);
     // A stored module list that fell back to its defaults is still stored as it was: Save writes the repaired rules,
     // even with nothing edited (the fallback clears once the saved copy validates).
@@ -76,12 +79,12 @@ export function DuplicateRulesView() {
 
     const issuesByModule = useMemo(() => {
         const out = {} as Record<DupModule, ReturnType<typeof validateModuleRules>>;
-        if (draft) for (const m of DUP_MODULES) out[m] = validateModuleRules(m, draft[m]);
+        if (draft && ruleFields) for (const m of DUP_MODULES) out[m] = validateModuleRules(m, draft[m], { fields: ruleFields.fields[m] });
         return out;
-    }, [draft]);
+    }, [draft, ruleFields]);
     const invalidModules = DUP_MODULES.filter((m) => (issuesByModule[m]?.length ?? 0) > 0);
 
-    if (query.isPending || (!draft && !query.isError)) {
+    if (query.isPending || (!draft && !query.isError) || !ruleFields) {
         return (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} aria-busy="true">
                 <Skeleton variant="rounded" height={84} sx={{ borderRadius: '12px' }} />
@@ -128,7 +131,7 @@ export function DuplicateRulesView() {
             return;
         }
         try {
-            await save.mutateAsync({ version: RULES_DOC_VERSION, modules: draft });
+            await save.mutateAsync({ version: RULES_DOC_VERSION, modules: asStored(draft) });
             setToast({ open: true, severity: 'success', message: 'Duplicate rules saved. They apply to the next record anyone saves.' });
         } catch (err) {
             if (isConflict(err)) setConflict(true);
@@ -259,7 +262,7 @@ export function DuplicateRulesView() {
                             variant="contained"
                             startIcon={<AddRoundedIcon />}
                             disabled={pending || rules.length >= MAX_RULES_PER_MODULE}
-                            onClick={() => setEditing(newRule(module))}
+                            onClick={() => setEditing(newRule(ruleFields.fields[module], module))}
                             sx={{ ...primaryButtonSx, ...buttonSize }}
                         >
                             Add rule
@@ -281,6 +284,7 @@ export function DuplicateRulesView() {
                                 key={rule.id}
                                 module={module}
                                 rule={rule}
+                                fields={ruleFields.fields}
                                 disabled={pending}
                                 issues={ruleIssues(index)}
                                 onChange={replaceRule}
@@ -302,7 +306,7 @@ export function DuplicateRulesView() {
                     </Typography>
                 </Box>
                 <Box sx={{ p: { xs: 1.5, md: 2 } }}>
-                    <DuplicateTestPanel key={module} module={module} rules={rules} idPrefix="duplicate-rules-test" />
+                    <DuplicateTestPanel key={module} module={module} rules={rules} catalog={ruleFields.fields[module]} idPrefix="duplicate-rules-test" />
                 </Box>
             </Box>
 
@@ -351,6 +355,7 @@ export function DuplicateRulesView() {
                     module={module}
                     rule={editing}
                     rules={rules}
+                    ruleFields={ruleFields}
                     onClose={() => setEditing(null)}
                     onSave={(rule) => {
                         replaceRule(rule);

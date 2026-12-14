@@ -2262,8 +2262,9 @@ by whoever can see the ticket.
   `Lead(name)` (similar-name rules: `name LIKE 'first word%'`), `Contact(officePhone)`, `Organization(panNumber)`,
   `Organization(tradeName)`; already indexed: `Lead.mobile`,
   `Contact.mobile` / `name`, `Referral.mobile` / `name`, `Organization.gstNumber` / `organizationName`,
-  `Product.productName`, `EntityEmail.email` and the partner name unique. Custom fields can't be used in rules
-  (`customDataJson` has no index). Product HSN Code and Manufacturer rules (CRM-456): `Product(manufacturer)` was
+  `Product.productName`, `EntityEmail.email` and the partner name unique. Rules on any other form field
+  ("Same value", CRM-462), custom fields included, read unindexed columns or `customDataJson` (no index possible): no
+  migration; each such rule scans the module's live rows on a save. Product HSN Code and Manufacturer rules (CRM-456): `Product(manufacturer)` was
   indexed already, `Product(hsnCode)` added (migration `20270309090000_product_hsn_code_index`).
 
 - **Duplicate finder** (DAT-02, migration `20270123090000_duplicate_finder`): indexes are **added, never replaced**

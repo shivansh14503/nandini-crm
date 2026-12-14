@@ -9,6 +9,7 @@ import { MERGE_MODULES, type MergeModule } from '../record-merge/recordMerge.mod
 import { ADMIN_AREA_DENIED_MESSAGE } from '../roles/adminAreas.js';
 import { accessLevel, canAccessRecord, hasAdminArea, ownersFor } from '../shared/accessControl.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
+import type { ValueType } from './core/catalog.js';
 import type { DuplicateRule, DuplicateTarget } from './core/rules.js';
 import {
     GROUP_MEMBER_CAP,
@@ -90,6 +91,9 @@ export interface FinderRuleDto {
     label: string;
     method: DuplicateRule['method'];
     field: string;
+    /** "Same value" rules (CRM-462): the field's form label and kind, for the rule's description. */
+    fieldLabel?: string;
+    valueType?: ValueType;
     /** Where the rule looks (the page describes the rule with `describeRule`). */
     targets: DuplicateTarget[];
     enabled: boolean;
@@ -303,6 +307,7 @@ export const duplicateFinderService = {
                 label: rule.label,
                 method: rule.method,
                 field: rule.field,
+                ...(rule.fieldSpec ? { fieldLabel: rule.fieldSpec.label, valueType: rule.fieldSpec.valueType } : {}),
                 targets: rule.targets,
                 enabled: rule.enabled,
                 supported: plan.supported,

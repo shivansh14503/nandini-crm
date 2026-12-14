@@ -3,7 +3,6 @@
 import { formatPersonName } from '@/utils/personName';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { FormHelperText } from '@mui/material';
 import { get as getFieldValue, useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField } from '../FormField';
 import { LookupField } from '../LookupField';
@@ -16,6 +15,7 @@ import { useLookupSuggestions, type LookupSuggestionKind } from '@/hooks/queries
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { splitMulti, type LookupCopy, type LookupFilterValues, type LookupKind, type LookupRecordMap, type UserPickerPool } from '@/types/lookup.types';
 import { useConfiguredPlaceholder } from '@/context/FormConfigContext';
+import { FieldErrorOrNote } from '../DuplicateNotices';
 
 /** How long typing must pause before typed text is resolved to its record. */
 const RESOLVE_TYPING_DELAY_MS = 250;
@@ -269,11 +269,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
                 optionAdornment={kind === 'user' ? (option) => <UserAwayChip user={findCrmUser(option)} /> : undefined}
             />
             </span>
-            {fieldState.error && (
-                <FormHelperText error sx={{ mx: 1.75 }}>
-                    {fieldState.error.message}
-                </FormHelperText>
-            )}
+            <FieldErrorOrNote name={name} error={fieldState.error} sx={{ mx: 1.75 }} />
             {kind && !plain && (
                 <RecordLookupModal<K>
                     kind={kind}

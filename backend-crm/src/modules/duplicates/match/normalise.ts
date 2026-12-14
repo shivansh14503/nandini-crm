@@ -1,5 +1,6 @@
 import { canonicalizeOrgName, normalizeOrgText } from '../../../utils/organizationName.js';
 import { isValidE164, normalizePhone } from '../../../validators/common.js';
+import type { ValueType } from '../core/catalog.js';
 import type { DuplicateRule, MatchMethod } from '../core/rules.js';
 
 /**
@@ -59,7 +60,118 @@ function normaliseOne(method: MatchMethod, raw: string): NormalisedValue | null 
             const text = normalizeOrgText(trimmed);
             return text ? { value: trimmed, key: text } : null;
         }
+        case 'value':
+            // Text value (`normaliseFieldValues` handles the other kinds of `value` fields).
+            return { value: trimmed, key: trimmed.toLowerCase() };
     }
+}
+
+// ── "Same value" fields (CRM-462) ────────────────────────────────────────────
+
+/** A stored or typed scalar as text: strings, numbers, booleans, dates and Decimals (`toString`). */
+function scalarText(raw: unknown): string | null {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw === 'string') return raw;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? String(raw) : null;
+    if (typeof raw === 'boolean') return raw ? 'true' : 'false';
+    if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.toISOString();
+    if (typeof raw === 'object' && !Array.isArray(raw) && typeof (raw as { toFixed?: unknown }).toFixed === 'function') return String(raw);
+    return null;
+}
+
+/** A list value: an array, or a JSON array as text (how list columns are stored). */
+function listOf(raw: unknown): unknown[] | null {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+        try {
+            const parsed: unknown = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed : null;
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
+
+/** The canonical text of a number (as SQL `FORMAT(…, 'G29')` writes it: no trailing zeros, no grouping). */
+export function numberKey(text: string): string | null {
+    const cleaned = text.trim().replace(/,/g, '');
+    if (!cleaned || !/^[-+]?(\d+\.?\d*|\.\d+)$/.test(cleaned)) return null;
+    const n = Number(cleaned);
+    if (!Number.isFinite(n)) return null;
+    const fixed = n.toFixed(10).replace(/\.?0+$/, '');
+    return fixed === '-0' ? '0' : fixed;
+}
+
+const TRUTHY = new Set(['true', 'yes', '1', 'on']);
+
+/** One scalar of a `value` field, or null when it has no value to compare (blank, unticked, not a number…). */
+function normaliseScalar(valueType: ValueType, raw: unknown): NormalisedValue | null {
+    if (valueType === 'record') {
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+            const { id, label } = raw as { id?: unknown; label?: unknown };
+            if (typeof id !== 'string' || !id.trim()) return null;
+            return { value: typeof label === 'string' && label.trim() ? label.trim() : id.trim(), key: id.trim().toLowerCase() };
+        }
+        const id = scalarText(raw)?.trim();
+        return id ? { value: id, key: id.toLowerCase() } : null;
+    }
+    const text = scalarText(raw)?.trim();
+    if (!text) return null;
+    switch (valueType) {
+        case 'number': {
+            const key = numberKey(text);
+            return key === null ? null : { value: key, key };
+        }
+        case 'date': {
+            const day = /^\d{4}-\d{2}-\d{2}/.exec(text)?.[0];
+            return day ? { value: day, key: day } : null;
+        }
+        case 'yesNo':
+            return TRUTHY.has(text.toLowerCase()) ? { value: 'Yes', key: 'yes' } : null;
+        case 'phone': {
+            const e164 = normalizePhone(text);
+            return typeof e164 === 'string' && isValidE164(e164) ? { value: e164, key: e164 } : null;
+        }
+        default:
+            return { value: text, key: text.toLowerCase() };
+    }
+}
+
+/** Separates the picked options of a multi-select key (`optionsKey`). */
+export const OPTIONS_SEPARATOR = '|';
+
+/** The key of a set of picked options: each trimmed and lower-cased, de-duplicated, sorted, joined. */
+export function optionsKey(options: readonly string[]): string {
+    return [...new Set(options.map((o) => o.trim().toLowerCase()).filter(Boolean))].sort().join(OPTIONS_SEPARATOR);
+}
+
+/**
+ * The values of a `value` rule's field (CRM-462), de-duplicated by key. A multi-select is one value (its set of
+ * picked options); a Yes / No box counts only when ticked; other lists give one value per item. Blank → [].
+ */
+export function normaliseFieldValues(valueType: ValueType, raw: unknown): NormalisedValue[] {
+    const list = listOf(raw);
+    if (valueType === 'options') {
+        const options = (list ?? [raw]).map(scalarText).filter((o): o is string => typeof o === 'string' && o.trim() !== '');
+        if (options.length === 0) return [];
+        const shown = [...new Set(options.map((o) => o.trim()))];
+        return [{ value: shown.join(', '), key: optionsKey(options) }];
+    }
+    const seen = new Set<string>();
+    const out: NormalisedValue[] = [];
+    for (const item of list ?? [raw]) {
+        const one = normaliseScalar(valueType, item);
+        if (!one || seen.has(one.key)) continue;
+        seen.add(one.key);
+        out.push(one);
+    }
+    return out;
+}
+
+/** The values of a rule's field: by its method, or for a `value` rule by its field's kind (`fieldSpec`). */
+export function ruleValues(rule: Pick<DuplicateRule, 'method' | 'fieldSpec'>, raw: unknown): NormalisedValue[] {
+    return rule.method === 'value' ? normaliseFieldValues(rule.fieldSpec?.valueType ?? 'text', raw) : normaliseValues(rule.method, raw);
 }
 
 /** The values of one raw field value for `method`, de-duplicated by key, in input order. Blank → []. */
@@ -97,7 +209,7 @@ export function phoneMatchVariants(e164: string): string[] {
 }
 
 /** Lock spaces: one per kind of key, shared by every module (a contact and a lead with one mobile queue together). */
-export type DupLockSpace = 'phone' | 'email' | 'gstin' | 'pan' | 'org' | 'exact' | 'name';
+export type DupLockSpace = 'phone' | 'email' | 'gstin' | 'pan' | 'org' | 'exact' | 'name' | 'value';
 
 /** `dup:<space>:<key>`, the application lock a duplicate check takes for a value (acquireLocks adds `crm:`). */
 export const dupLockKey = (space: DupLockSpace, key: string): string => `dup:${space}:${key}`;
@@ -105,13 +217,18 @@ export const dupLockKey = (space: DupLockSpace, key: string): string => `dup:${s
 const ORG_NAME_FIELDS = new Set(['organizationName', 'tradeName']);
 const PERSON_NAME_FIELDS = new Set(['name']);
 
+/** The lock keys of a "Same value" rule's values: one space per field, so keys of two fields never collide. */
+export const valueLockKeys = (field: string, values: readonly NormalisedValue[]): string[] => values.map((v) => dupLockKey('value', `${field}:${v.key}`));
+
 /**
  * The lock keys of a rule's value. None for `fuzzyName` (a similar name can't be locked exactly). Organization names
  * always lock on the company-name key (`exact` rules on `organizationName` / `tradeName` too), so the legal-name floor,
  * the company-name rule and the import's bulk save queue behind one another.
  */
-export function lockKeysFor(rule: Pick<DuplicateRule, 'method' | 'field'>, raw: unknown): string[] {
+export function lockKeysFor(rule: Pick<DuplicateRule, 'method' | 'field' | 'fieldSpec'>, raw: unknown): string[] {
     switch (rule.method) {
+        case 'value':
+            return valueLockKeys(rule.field, ruleValues(rule, raw));
         case 'fuzzyName':
             return [];
         case 'phone':
@@ -149,6 +266,6 @@ export function matchKindOf(method: MatchMethod, stored: string, input: string):
 }
 
 /** A record's keys for one rule (the DAT-02 group scan's seam). `record` maps field keys to raw values. Pure. */
-export function matchKeysFor(rule: Pick<DuplicateRule, 'method' | 'field'>, record: Record<string, unknown>): string[] {
-    return normaliseFor(rule.method, record[rule.field]);
+export function matchKeysFor(rule: Pick<DuplicateRule, 'method' | 'field' | 'fieldSpec'>, record: Record<string, unknown>): string[] {
+    return ruleValues(rule, record[rule.field]).map((v) => v.key);
 }

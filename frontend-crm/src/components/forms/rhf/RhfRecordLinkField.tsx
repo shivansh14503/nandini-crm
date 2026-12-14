@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Autocomplete, Box, CircularProgress, FormHelperText, TextField, Typography } from '@mui/material';
+import { Autocomplete, Box, CircularProgress, TextField, Typography } from '@mui/material';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField, fieldSx } from '../FormField';
 import { LOOKUP_FIELD_SIZE, resolveFieldSize, type FieldSize } from '../fieldSizing';
@@ -13,6 +13,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { recordLookupService, type RecordTargetItem } from '@/services/recordLookup.service';
 import type { RecordLinkTarget } from '@/types/formConfig.types';
 import { recordLinkValueOf, type RecordLinkValue } from '@/utils/formConfig';
+import { FieldErrorOrNote } from '../DuplicateNotices';
 
 const SEARCH_DELAY_MS = 250;
 
@@ -163,11 +164,7 @@ export function RhfRecordLinkField<T extends FieldValues>({
                     />
                 )}
             />
-            {fieldState.error && (
-                <FormHelperText error sx={{ mx: 1.75 }}>
-                    {fieldState.error.message}
-                </FormHelperText>
-            )}
+            <FieldErrorOrNote name={name} error={fieldState.error} sx={{ mx: 1.75 }} />
         </FormField>
     );
 }

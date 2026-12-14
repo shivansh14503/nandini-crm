@@ -1197,8 +1197,25 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   `duplicate.routes.ts` / `duplicateRules.admin.routes.ts`.
 - **Rules.** One company setting, `data.duplicateRules` (§3.8; `{ version: 2, modules: Record<module, DuplicateRule[]> }`;
   a stored version 1 is upgraded when read by `upgradeRulesDoc`, a save must send version 2, CRM-357),
-  no table. A rule is on one field of the saved record (`FIELD_CATALOG`; custom fields not allowed in v1: no index),
-  with a method (`exact`, `phone` (E.164), `email`, `gstin`, `pan`, `companyName` (the "Pvt Ltd" canonical name and
+  no table. A rule is on one field of the saved record: a field of the fixed catalog (`FIELD_CATALOG`, with its own
+  comparisons below) or, since CRM-462, **any other live field of the module's form, built-in or custom** (method
+  `value`, "Same value": compared with the same field of the same module only; `buildRuleFieldCatalog` over the form
+  config, the server's `loadRuleFieldCatalog` and the admin page's `useRuleFields` alike). A "Same value" field's kind
+  comes from its Form Builder type: text (trimmed, any case; select, lookup, uppercase, PIN, email and long text too),
+  number (`number` / `amount` / `percentage`, as `FORMAT(…, 'G29')` writes it), date (its day), Yes / No box (only a
+  ticked box is a value), multi-select (the same set of options, any order), Record Link (the same record id) and phone
+  (E.164, any stored form). File uploads can't have a rule (listed greyed out with the reason). The value is read from
+  its column, a built-in multi-select's JSON list column (`LIST_COLUMNS`) or the custom data (`customDataJson`), with
+  the SQL key built in `match/valueSql.ts`; these reads aren't indexed (custom data can't be), so each such rule scans
+  the module's live rows on a save. Compiling sets each `value` rule's `fieldSpec` (kind, custom, label); a rule whose
+  field has left the form (deleted, archived or hidden) is left out (`dropped`, logged) instead of resetting the
+  module. A save of the setting checks the rules against the forms as they are (`validateSave`, a settings registry
+  hook for checks that need the database). Forms ask `GET /api/duplicates/rule-fields` which fields have enabled rules
+  and check them as typed (`useDuplicateFieldCheck`); every shared field shows its note through
+  `DuplicateNoticesProvider` (custom fields under `customFields.<key>`, the 409's `errors[].path` too). The import's
+  bulk save and the duplicate finder treat "Same value" rules like similar names (row by row) and like exact rules
+  (grouped on the SQL key) respectively. The rule's other parts are
+  a method (`exact`, `phone` (E.164), `email`, `gstin`, `pan`, `companyName` (the "Pvt Ltd" canonical name and
   the trade name), `fuzzyName` (similar names, warn / allow only, never locked)), targets (modules and their columns,
   `TARGET_FIELDS`; leads and contacts may compare with each other and organizations, other modules with themselves;
   scope `live`, `open` = not Converted (lead targets only), `all` = deleted too (the partner name floor only)), an
@@ -1213,8 +1230,8 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   companies `name` (exact, scope `all`, block, **locked floor** mirroring the `@unique`), GSTIN / PAN warn; referrals
   mobile / email warn; products `name` block, `whenChanged` (CRM-453: product names are unique, a rename is checked;
   version 2's "Same product name" still on `never` gets `whenChanged` on read, doc version 3). Product rules may be on
-  Product name (exact or similar name), HSN code or Manufacturer (exact text, CRM-456); the product form shows their
-  live notes. Floors can't be disabled, lowered or
+  Product name (exact or similar name), HSN code or Manufacturer (exact text, CRM-456), and since CRM-462 on any other
+  product form field ("Same value"); the product form shows their live notes. Floors can't be disabled, lowered or
   re-targeted; built-ins can't be deleted. Two **enabled** rules on the same field and method that both compare with
   one column of one module contradict each other and can't be saved (`validateModuleRules` strict, the admin page and
   the `PUT` alike, CRM-357); compiling the stored rules skips that check (`{ strict: false }`), so a list saved before
