@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Box, ClickAwayListener, InputAdornment, Paper, Popper, TextField } from '@mui/material';
 import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined';
 import { localNow, parseTimeOfDay } from '@/utils/pastDates';
@@ -103,6 +103,35 @@ const COLUMN_MIN_WIDTHS = [84, 52] as const;
 const ITEM_HEIGHT = 32;
 const VISIBLE_ROWS = 7;
 
+/** Lets a date field beside the picker move the user on to the time (see `useDateThenTime`). */
+export interface TimePickerHandle {
+    /** Opens the columns with the hours focused. */
+    open: () => void;
+}
+
+/** A change this soon after a key press in the date field was typed, not picked from its calendar. */
+const TYPED_CHANGE_MS = 500;
+
+/**
+ * Moves a date + time pair on to the time once a day is picked: wire `timeRef` to the TimePicker's `pickerRef`,
+ * `onDateKeyDown` to the date input and call `datePicked(day)` from its change. A day picked from the calendar
+ * (mouse, touch, the phone's date dialog) opens the time columns on the hours; a date typed with the keyboard
+ * stays in the date field so its segments can still be typed (Tab moves on as usual).
+ */
+export function useDateThenTime() {
+    const timeRef = useRef<TimePickerHandle>(null);
+    const lastKeyAt = useRef(0);
+    const onDateKeyDown = useCallback(() => {
+        lastKeyAt.current = Date.now();
+    }, []);
+    const datePicked = useCallback((day: string) => {
+        if (!day || Date.now() - lastKeyAt.current < TYPED_CHANGE_MS) return;
+        // After the new date (and any default time) has rendered.
+        setTimeout(() => timeRef.current?.open(), 0);
+    }, []);
+    return { timeRef, onDateKeyDown, datePicked };
+}
+
 export interface TimePickerProps {
     value: string;
     onChange: (value: string) => void;
@@ -125,13 +154,16 @@ export interface TimePickerProps {
     name?: string;
     placeholder?: string;
     disabled?: boolean;
+    /** Handle for opening the columns from outside (a date field that has just been picked). */
+    pickerRef?: React.Ref<TimePickerHandle>;
 }
 
 /**
  * Time-of-day picker: a 24-hour `HH:mm` text field that opens two scrollable columns (hours 00–23, minutes).
  * Each hour carries its 12-hour reading (`16 · 4 PM`) and the field shows the picked time in 12-hour form too,
  * so nobody has to convert in their head (once the company time format is saved as 24-hour, the field already reads
- * the company's way and the 12-hour hints are left out). Clicking an item updates the value at once. Typing a time
+ * the company's way and the 12-hour hints are left out). Clicking an item updates the value at once: an hour moves on
+ * to the minutes, and a minute completes the time and closes the columns. Typing a time
  * (`16:15`, `4:15 pm`) is accepted on blur / Enter.
  * Keyboard: ↓ (or Alt+↓) opens and focuses the columns, ↑/↓ move, ←/→ or Tab switch columns, Enter/Space picks,
  * Escape closes. A stored value that has already passed stays as it is, so older records keep it.
@@ -148,6 +180,7 @@ export function TimePicker({
     placeholder = 'HH:mm',
     disabled,
     now: nowProp,
+    pickerRef,
 }: TimePickerProps) {
     const current = useMemo(() => parseTimeOfDay(value), [value]);
     // The 12-hour hints help readers of 12-hour times; a company on 24-hour reads the field as it is.
@@ -250,6 +283,9 @@ export function TimePicker({
         setFocus(null);
         if (refocusInput) inputRef.current?.focus();
     };
+
+    // Not memoised: `open()` must see the latest `disabled` and columns.
+    useImperativeHandle(pickerRef, () => ({ open: () => openPanel(true) }));
 
     // Keep the chosen items in view while the value changes, or a time is typed, with the panel open.
     useEffect(() => {
@@ -477,8 +513,11 @@ export function TimePicker({
                                                 aria-label={hourHintText ? `${pad(HOURS[index])}, ${hourHintText}` : undefined}
                                                 tabIndex={isFocused || (!focus && isSelected) ? 0 : -1}
                                                 onClick={() => {
-                                                    setFocus({ col, index });
+                                                    if (isDisabled) return;
                                                     pick(col, index);
+                                                    // Hour → on to the minutes; minute → the time is complete.
+                                                    if (col === 0) focusColumn(1);
+                                                    else close();
                                                 }}
                                                 onKeyDown={(e) => onItemKeyDown(e, col, index)}
                                                 sx={{
