@@ -1,12 +1,13 @@
 'use client';
 
 import React from 'react';
-import { FormHelperText, type SxProps, type Theme } from '@mui/material';
+import { type SxProps, type Theme } from '@mui/material';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField, useFieldAutoSize } from '../FormField';
 import { StyledSelect } from '../StyledSelect';
 import { useFieldOverride } from '@/context/FormConfigContext';
 import { longestOptionChars, resolveFieldSize, resolveOptionsFieldSize, type FieldContentFit, type FieldSize } from '../fieldSizing';
+import { FieldErrorOrNote } from '../DuplicateNotices';
 
 const SELECT_PROMPT = 'Select';
 /** Dropdown arrow plus its gap. */
@@ -76,11 +77,7 @@ export function RhfSelect<T extends FieldValues>({
                 placeholder={placeholder && !(narrow && placeholder.length > fit.chars) ? placeholder : narrow ? SELECT_PROMPT : undefined}
                 disabled={disabled}
             />
-            {fieldState.error && (
-                <FormHelperText error sx={{ mx: 1.75 }}>
-                    {fieldState.error.message}
-                </FormHelperText>
-            )}
+            <FieldErrorOrNote name={name} error={fieldState.error} sx={{ mx: 1.75 }} />
         </FormField>
     );
 }

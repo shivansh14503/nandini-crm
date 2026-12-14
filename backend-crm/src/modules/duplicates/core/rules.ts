@@ -1,11 +1,14 @@
 import {
     ALLOWED_TARGET_MODULES,
+    allowedTargetFields,
     FIELD_CATALOG,
     METHOD_DESCRIPTIONS,
     MODULE_LABELS,
-    TARGET_FIELDS,
     targetFieldLabel,
-    valueKindOf,
+    VALUE_TYPE_DESCRIPTIONS,
+    type ModuleFieldCatalog,
+    type RuleFieldCatalog,
+    type ValueType,
 } from './catalog.js';
 
 /**
@@ -18,7 +21,8 @@ import {
 export const DUP_MODULES = ['leads', 'contacts', 'organizations', 'referrals', 'products'] as const;
 /** The same keys as the permission modules (roles/permissions.ts). */
 export type DupModule = (typeof DUP_MODULES)[number];
-export const MATCH_METHODS = ['exact', 'phone', 'email', 'gstin', 'pan', 'companyName', 'fuzzyName'] as const;
+/** `value` (CRM-462): any other form field, compared with the same field of the same module. */
+export const MATCH_METHODS = ['exact', 'phone', 'email', 'gstin', 'pan', 'companyName', 'fuzzyName', 'value'] as const;
 export type MatchMethod = (typeof MATCH_METHODS)[number];
 /** `allow` = a hint while typing; never refuses a save. */
 export const DUP_ACTIONS = ['block', 'warn', 'allow'] as const;
@@ -52,6 +56,19 @@ export interface DuplicateRule {
     builtIn: boolean;
     /** A floor: mirrors a database unique index, so it always blocks. */
     locked?: boolean;
+    /**
+     * Set when the rules are compiled, never stored: how a `value` rule's field holds its value and whether it is a
+     * custom field (`withFieldSpecs`).
+     */
+    fieldSpec?: FieldSpec;
+}
+
+/** How a `value` rule's field is read and compared (from the rule field catalog). */
+export interface FieldSpec {
+    valueType: ValueType;
+    custom: boolean;
+    /** The field's form label (for messages). */
+    label: string;
 }
 
 /**
@@ -155,7 +172,7 @@ const asRecord = (value: unknown): Record<string, unknown> | undefined =>
     value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 
 /** Issues of one target; `path` is the target's own path. */
-function targetIssues(module: DupModule, rule: Record<string, unknown>, raw: unknown, path: (string | number)[], seen: Set<string>): RuleIssue[] {
+function targetIssues(module: DupModule, rule: Record<string, unknown>, raw: unknown, path: (string | number)[], seen: Set<string>, catalog: ModuleFieldCatalog): RuleIssue[] {
     const target = asRecord(raw);
     if (!target) return [{ path, message: 'Each target must say which module and fields to compare with.' }];
     const issues: RuleIssue[] = [];
@@ -164,15 +181,16 @@ function targetIssues(module: DupModule, rule: Record<string, unknown>, raw: unk
     }
     if (seen.has(target.module)) issues.push({ path: [...path, 'module'], message: `${MODULE_LABELS[target.module]} is listed twice.` });
     seen.add(target.module);
-    const fieldDef = typeof rule.field === 'string' ? FIELD_CATALOG[module][rule.field] : undefined;
-    const allowedFields = fieldDef && isOneOf(MATCH_METHODS, rule.method) ? (TARGET_FIELDS[valueKindOf(rule.method, fieldDef.kind)][target.module] ?? []) : [];
+    const fieldDef = typeof rule.field === 'string' ? catalog[rule.field] : undefined;
+    const allowedFields = fieldDef && isOneOf(MATCH_METHODS, rule.method) ? allowedTargetFields(module, rule.field as string, fieldDef, rule.method, target.module) : [];
     const fields = Array.isArray(target.fields) ? target.fields : [];
     if (fields.length === 0) {
         issues.push({ path: [...path, 'fields'], message: `Choose at least one field of ${MODULE_LABELS[target.module]} to compare with.` });
     } else if (fieldDef) {
         if (allowedFields.length === 0) issues.push({ path: [...path, 'module'], message: `${MODULE_LABELS[target.module]} has no field this rule can compare with.` });
         else if (fields.some((f) => typeof f !== 'string' || !allowedFields.includes(f))) {
-            issues.push({ path: [...path, 'fields'], message: `${MODULE_LABELS[target.module]} can only be compared on ${allowedFields.map((f) => targetFieldLabel(target.module as DupModule, f)).join(', ')}.` });
+            const labels = allowedFields.map((f) => (target.module === module ? catalog[f]?.label : undefined) ?? targetFieldLabel(target.module as DupModule, f));
+            issues.push({ path: [...path, 'fields'], message: `${MODULE_LABELS[target.module]} can only be compared on ${labels.join(', ')}.` });
         } else if (new Set(fields).size !== fields.length) {
             issues.push({ path: [...path, 'fields'], message: 'A field is listed twice.' });
         }
@@ -186,7 +204,7 @@ function targetIssues(module: DupModule, rule: Record<string, unknown>, raw: unk
 }
 
 /** Issues of one rule (shape, catalog, targets, action, floors). `path` is relative to the module's list. */
-function ruleIssues(module: DupModule, raw: unknown, index: number): RuleIssue[] {
+function ruleIssues(module: DupModule, raw: unknown, index: number, catalog: ModuleFieldCatalog): RuleIssue[] {
     const rule = asRecord(raw);
     if (!rule) return [{ path: [index], message: 'A rule must be an object.' }];
     const issues: RuleIssue[] = [];
@@ -209,7 +227,7 @@ function ruleIssues(module: DupModule, raw: unknown, index: number): RuleIssue[]
     if (!isOneOf(DUP_ACTIONS, rule.action)) issues.push({ path: at('action'), message: 'Choose Block, Warn or Allow.' });
     if (!isOneOf(ON_UPDATE_OPTIONS, rule.onUpdate)) issues.push({ path: at('onUpdate'), message: 'Choose when the rule runs on an edit.' });
 
-    const fieldDef = typeof rule.field === 'string' ? FIELD_CATALOG[module][rule.field] : undefined;
+    const fieldDef = typeof rule.field === 'string' ? catalog[rule.field] : undefined;
     if (!fieldDef) issues.push({ path: at('field'), message: `This field can't be used in a ${MODULE_LABELS[module]} rule.` });
     if (!isOneOf(MATCH_METHODS, rule.method)) issues.push({ path: at('method'), message: 'Choose how values are compared.' });
     else if (fieldDef && !fieldDef.methods.includes(rule.method)) issues.push({ path: at('method'), message: `${fieldDef.label} can't be compared that way.` });
@@ -221,7 +239,7 @@ function ruleIssues(module: DupModule, raw: unknown, index: number): RuleIssue[]
         issues.push({ path: at('targets'), message: 'Choose at least one module to compare with.' });
     } else {
         const seen = new Set<string>();
-        rule.targets.forEach((target, i) => issues.push(...targetIssues(module, rule, target, at('targets', i), seen)));
+        rule.targets.forEach((target, i) => issues.push(...targetIssues(module, rule, target, at('targets', i), seen, catalog)));
     }
 
     if (builtInDefault) {
@@ -246,13 +264,13 @@ function ruleIssues(module: DupModule, raw: unknown, index: number): RuleIssue[]
  * column of one module. Which of them decides a match would depend on their actions alone, so the admin page and the
  * server refuse to save it (CRM-357): one rule per field, comparison and column.
  */
-function overlapIssues(module: DupModule, rules: readonly unknown[]): RuleIssue[] {
+function overlapIssues(module: DupModule, rules: readonly unknown[], catalog: ModuleFieldCatalog): RuleIssue[] {
     const issues: RuleIssue[] = [];
     const seen = new Map<string, { index: number; label: string }>();
     rules.forEach((raw, index) => {
         const rule = asRecord(raw);
         if (!rule || rule.enabled !== true || typeof rule.field !== 'string' || typeof rule.method !== 'string' || !Array.isArray(rule.targets)) return;
-        const fieldLabel = FIELD_CATALOG[module][rule.field]?.label ?? rule.field;
+        const fieldLabel = catalog[rule.field]?.label ?? rule.field;
         const reported = new Set<number>();
         rule.targets.forEach((rawTarget) => {
             const target = asRecord(rawTarget);
@@ -267,7 +285,8 @@ function overlapIssues(module: DupModule, rules: readonly unknown[]): RuleIssue[
                 }
                 if (earlier.index === index || reported.has(earlier.index)) continue;
                 reported.add(earlier.index);
-                const what = `${fieldLabel} with ${MODULE_LABELS[target.module]} (${targetFieldLabel(target.module, column)})`;
+                const columnLabel = (target.module === module ? catalog[column]?.label : undefined) ?? targetFieldLabel(target.module, column);
+                const what = `${fieldLabel} with ${MODULE_LABELS[target.module]} (${columnLabel})`;
                 const label = typeof rule.label === 'string' ? rule.label.trim() : '';
                 // On both rules, so whichever one the admin opens says why.
                 issues.push(
@@ -286,16 +305,21 @@ export interface ValidateOptions {
      * stored rules are compiled, so a list saved before this check keeps working until an admin saves it again.
      */
     strict?: boolean;
+    /**
+     * The fields a rule of this module may be on (`buildRuleFieldCatalog`: the fixed catalog plus the form's other
+     * fields). Default: the fixed catalog only.
+     */
+    fields?: ModuleFieldCatalog;
 }
 
 /** Issues of one module's rule list (paths relative to the list). Pure. */
-export function validateModuleRules(module: DupModule, rules: unknown, { strict = true }: ValidateOptions = {}): RuleIssue[] {
+export function validateModuleRules(module: DupModule, rules: unknown, { strict = true, fields = FIELD_CATALOG[module] }: ValidateOptions = {}): RuleIssue[] {
     if (!Array.isArray(rules)) return [{ path: [], message: 'The rules must be a list.' }];
     const issues: RuleIssue[] = [];
     if (rules.length > MAX_RULES_PER_MODULE) issues.push({ path: [], message: `A module can have at most ${MAX_RULES_PER_MODULE} rules.` });
     const ids = new Map<string, number>();
     rules.forEach((rule, index) => {
-        issues.push(...ruleIssues(module, rule, index));
+        issues.push(...ruleIssues(module, rule, index, fields));
         const id = asRecord(rule)?.id;
         if (typeof id === 'string') {
             if (ids.has(id)) issues.push({ path: [index, 'id'], message: 'Two rules have the same id.' });
@@ -305,12 +329,15 @@ export function validateModuleRules(module: DupModule, rules: unknown, { strict 
     for (const rule of DEFAULT_RULES[module]) {
         if (!ids.has(rule.id)) issues.push({ path: [], message: `The built-in rule "${rule.label}" can't be deleted; turn it off instead.` });
     }
-    if (strict) issues.push(...overlapIssues(module, rules));
+    if (strict) issues.push(...overlapIssues(module, rules, fields));
     return issues;
 }
 
-/** Issues of the whole document (paths start with the module key). Ids are unique across the document. Pure. */
-export function validateRulesDoc(doc: unknown): RuleIssue[] {
+/**
+ * Issues of the whole document (paths start with the module key). Ids are unique across the document. `catalog`: the
+ * fields rules may be on (default: the fixed catalog). Pure.
+ */
+export function validateRulesDoc(doc: unknown, catalog: Partial<RuleFieldCatalog> = FIELD_CATALOG): RuleIssue[] {
     const modules = asRecord(asRecord(doc)?.modules);
     if (!modules) return [{ path: [], message: 'The rules must list each module.' }];
     const issues: RuleIssue[] = [];
@@ -320,7 +347,7 @@ export function validateRulesDoc(doc: unknown): RuleIssue[] {
             issues.push({ path: [key], message: `"${key}" is not a module duplicate rules apply to.` });
             continue;
         }
-        issues.push(...validateModuleRules(key, rules).map((issue) => ({ ...issue, path: [key, ...issue.path] })));
+        issues.push(...validateModuleRules(key, rules, { fields: catalog[key] ?? FIELD_CATALOG[key] }).map((issue) => ({ ...issue, path: [key, ...issue.path] })));
         if (!Array.isArray(rules)) continue;
         rules.forEach((rule, index) => {
             const id = asRecord(rule)?.id;
@@ -395,30 +422,54 @@ export interface CompiledRules {
     modules: Record<DupModule, DuplicateRule[]>;
     /** Modules whose stored rules no longer validate: their defaults apply. */
     fallbacks: DupModule[];
+    /** Admin rules left out because their field is no longer on the form (deleted or archived since). */
+    dropped: { module: DupModule; ruleId: string; field: string }[];
+}
+
+/**
+ * The rules with each `value` rule's `fieldSpec` set from the catalog (copies; other rules unchanged). Pure.
+ */
+export function withFieldSpecs(rules: readonly DuplicateRule[], fields: ModuleFieldCatalog): DuplicateRule[] {
+    return rules.map((rule) => {
+        const def = rule.method === 'value' ? fields[rule.field] : undefined;
+        return def?.valueType ? { ...rule, fieldSpec: { valueType: def.valueType, custom: def.custom === true, label: def.label } } : rule;
+    });
 }
 
 /**
  * The rules in force: per module, the stored list when it validates, else that module's defaults (listed in
- * `fallbacks`); a missing module uses its defaults. Floors are always present and unaltered. Pure.
+ * `fallbacks`); a missing module uses its defaults. Floors are always present and unaltered. An admin rule on a field
+ * the form no longer has (`catalog`; a custom field deleted or archived since) is left out (`dropped`) instead of
+ * resetting the module. Pure.
  */
-export function compileRulesDoc(doc: Partial<DuplicateRulesDoc> | null | undefined): CompiledRules {
+export function compileRulesDoc(doc: Partial<DuplicateRulesDoc> | null | undefined, catalog: Partial<RuleFieldCatalog> = FIELD_CATALOG): CompiledRules {
     const stored = asRecord(upgradeRulesDoc(doc)?.modules) ?? {};
     const fallbacks: DupModule[] = [];
+    const dropped: CompiledRules['dropped'] = [];
     const modules = {} as Record<DupModule, DuplicateRule[]>;
     for (const key of DUP_MODULES) {
-        const rules = stored[key];
-        if (rules === undefined) {
+        const fields = catalog[key] ?? FIELD_CATALOG[key];
+        const list = stored[key];
+        if (list === undefined) {
             modules[key] = defaultRulesFor(key);
             continue;
         }
-        if (validateModuleRules(key, rules, { strict: false }).length > 0) {
+        const rules = Array.isArray(list)
+            ? list.filter((raw) => {
+                  const rule = asRecord(raw);
+                  if (!rule || rule.builtIn === true || typeof rule.field !== 'string' || fields[rule.field]) return true;
+                  dropped.push({ module: key, ruleId: String(rule.id), field: rule.field });
+                  return false;
+              })
+            : list;
+        if (validateModuleRules(key, rules, { strict: false, fields }).length > 0) {
             fallbacks.push(key);
             modules[key] = defaultRulesFor(key);
             continue;
         }
-        modules[key] = ensureFloors(key, rules as DuplicateRule[]);
+        modules[key] = withFieldSpecs(ensureFloors(key, rules as DuplicateRule[]), fields);
     }
-    return { modules, fallbacks };
+    return { modules, fallbacks, dropped };
 }
 
 const behaviour = (rule: DuplicateRule) =>
@@ -439,15 +490,17 @@ export function rulesEqualDefaults(rules: readonly DuplicateRule[], module: DupM
  * The plain-language sentence the admin card shows, e.g. "Compares Mobile with Leads (Mobile, Other phone, open
  * leads) and Contacts (Mobile, Office phone): same number in E.164 format". Pure.
  */
-export function describeRule(rule: Pick<DuplicateRule, 'field' | 'method' | 'targets'>, module?: DupModule): string {
-    const fieldLabel = (module && FIELD_CATALOG[module][rule.field]?.label) || findFieldLabel(rule.field);
+export function describeRule(rule: Pick<DuplicateRule, 'field' | 'method' | 'targets'>, module?: DupModule, catalog: Partial<RuleFieldCatalog> = FIELD_CATALOG): string {
+    const fieldDef = module ? (catalog[module]?.[rule.field] ?? FIELD_CATALOG[module][rule.field]) : undefined;
+    const fieldLabel = fieldDef?.label || findFieldLabel(rule.field);
     const targets = rule.targets.map((target) => {
-        const parts = target.fields.map((f) => targetFieldLabel(target.module, f));
+        const parts = target.fields.map((f) => targetFieldLabel(target.module, f, catalog));
         if (target.scope === 'open') parts.push('open leads');
         return `${MODULE_LABELS[target.module]} (${parts.join(', ')})`;
     });
     const list = targets.length <= 1 ? targets.join('') : `${targets.slice(0, -1).join(', ')} and ${targets[targets.length - 1]}`;
-    return `Compares ${fieldLabel} with ${list}: ${METHOD_DESCRIPTIONS[rule.method]}`;
+    const how = rule.method === 'value' && fieldDef?.valueType ? VALUE_TYPE_DESCRIPTIONS[fieldDef.valueType] : METHOD_DESCRIPTIONS[rule.method];
+    return `Compares ${fieldLabel} with ${list}: ${how}`;
 }
 
 function findFieldLabel(field: string): string {

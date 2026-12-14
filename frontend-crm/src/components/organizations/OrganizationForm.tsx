@@ -49,6 +49,7 @@ import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components
 import { useOrganization } from '@/hooks/queries/useOrganizations';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
+import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
 
 // ─── Single Source of Truth for Organization Form Tabs ──────────────────────────
 export const ORGANIZATION_FORM_TABS: (FormTabDefinition & { id: TabKey })[] = [
@@ -571,103 +572,105 @@ export default function OrganizationForm({
 
     return (
         <FormProvider {...methods}>
-            <FormConfigProvider module="organizations">
-                <CommonFormLayout
-                    loading={load.loading}
-                    // Fields written straight to the form (custom fields, selects) count as edits too.
-                    isDirty={isDirty || methods.formState.isDirty}
-                    onDiscard={handleGuardDiscard}
-                    breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
-                    tabs={ORGANIZATION_FORM_TABS}
-                    activeTab={activeTab}
-                    onTabChange={(tabId) => setActiveTab(tabId as TabKey)}
-                    onCancel={handleDiscard}
-                    onSave={effectiveMode === 'view' ? () => router.push(ROUTES.ORGANIZATION_EDIT(organizationId!)) : () => handleSubmit(true)}
-                    stepwise={isLocked ? undefined : stepwise}
-                    recordView={{
-                        title: form.organizationName,
-                        code: showNumber('organization') ? recordCode : undefined,
-                        subtitle: [form.tradeName, [form.billingCity, form.billingState].filter(Boolean).join(', ')]
-                            .filter(Boolean)
-                            .join(' • '),
-                        avatarIcon: <ApartmentIcon sx={{ fontSize: 28 }} />,
-                        verified: form.accountVerified,
-                        statusLabel: form.accountStatus || undefined,
-                        statusColor: form.accountStatus === 'Inactive' ? 'var(--mui-palette-text-secondary)' : 'var(--mui-palette-success-main)',
-                        editHref: organizationId ? ROUTES.ORGANIZATION_EDIT(organizationId) : undefined,
-                        editLabel: 'Edit Organization',
-                        editDisabled: isLocked,
-                        editDisabledTooltip: 'Only admins with Data access can edit inactive organizations',
-                        backHref: ROUTES.ORGANIZATIONS,
-                        audit,
-                    }}
-                    saveDisabled={isLocked || saveGate.saveDisabled}
-                    saveDisabledTooltip={isLocked ? 'Only admins with Data access can edit inactive organizations' : saveGate.saveDisabledTooltip}
-                    banner={
-                        isLocked ? (
-                            <Alert severity="warning" sx={{ mb: 2.5, borderRadius: '8px' }}>
-                                <Typography sx={{ fontWeight: 700, fontSize: '0.85rem' }}>This organization is Inactive</Typography>
-                                <Typography sx={{ fontSize: '0.8rem', mt: 0.5 }}>
-                                    <strong>Reason:</strong> {form.inactivityReason || 'No reason specified'}
-                                </Typography>
-                                <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', mt: 0.5 }}>
-                                    This record is locked. Only admins with <strong>Data</strong> access can edit or reactivate this account.
-                                </Typography>
-                            </Alert>
-                        ) : isInactive ? (
-                            <Alert severity="info" sx={{ mb: 2.5, borderRadius: '8px' }}>
-                                <strong>Inactive Organization (Admin Override):</strong> Reason: {form.inactivityReason || 'N/A'}. You have administrative privileges to edit or reactivate this organization.
-                            </Alert>
-                        ) : undefined
-                    }
-                    submitting={submitting}
-                    saveLabel={effectiveMode === 'view' ? 'Edit Organization' : mode === 'edit' ? 'Update Organization' : 'Save Organization'}
-                    cancelLabel={effectiveMode === 'view' ? 'Back' : 'Cancel'}
-                    headerExtra={effectiveMode === 'view' && organizationId ? <PdfActionsButton module="ORGANIZATION" recordId={organizationId} /> : undefined}
-                    mode={effectiveMode}
-                    disableContentPadding
-                    toast={
-                        <AppToast
-                            open={toast.open}
-                            message={toast.message}
-                            severity={toast.severity}
-                            onClose={() => setToast((t) => ({ ...t, open: false }))}
-                        />
-                    }
-                >
-                    {/* ── Tab Content Panels ────────────────────────────────────── */}
-                    {activeTab === 'overview' && (
-                        <OverviewTab
-                            form={form}
-                            set={set}
-                            organizationId={organizationId}
-                        />
-                    )}
-                    {/* Every Tally serial linked to the organization through its deals' line items, read only (CRM-446). */}
-                    {activeTab === 'overview' && effectiveMode === 'view' && <TallySerialNosSection serials={organizationSerials} />}
+            <DuplicateNoticesProvider notices={taxIdNotices}>
+                <FormConfigProvider module="organizations">
+                    <CommonFormLayout
+                        loading={load.loading}
+                        // Fields written straight to the form (custom fields, selects) count as edits too.
+                        isDirty={isDirty || methods.formState.isDirty}
+                        onDiscard={handleGuardDiscard}
+                        breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
+                        tabs={ORGANIZATION_FORM_TABS}
+                        activeTab={activeTab}
+                        onTabChange={(tabId) => setActiveTab(tabId as TabKey)}
+                        onCancel={handleDiscard}
+                        onSave={effectiveMode === 'view' ? () => router.push(ROUTES.ORGANIZATION_EDIT(organizationId!)) : () => handleSubmit(true)}
+                        stepwise={isLocked ? undefined : stepwise}
+                        recordView={{
+                            title: form.organizationName,
+                            code: showNumber('organization') ? recordCode : undefined,
+                            subtitle: [form.tradeName, [form.billingCity, form.billingState].filter(Boolean).join(', ')]
+                                .filter(Boolean)
+                                .join(' • '),
+                            avatarIcon: <ApartmentIcon sx={{ fontSize: 28 }} />,
+                            verified: form.accountVerified,
+                            statusLabel: form.accountStatus || undefined,
+                            statusColor: form.accountStatus === 'Inactive' ? 'var(--mui-palette-text-secondary)' : 'var(--mui-palette-success-main)',
+                            editHref: organizationId ? ROUTES.ORGANIZATION_EDIT(organizationId) : undefined,
+                            editLabel: 'Edit Organization',
+                            editDisabled: isLocked,
+                            editDisabledTooltip: 'Only admins with Data access can edit inactive organizations',
+                            backHref: ROUTES.ORGANIZATIONS,
+                            audit,
+                        }}
+                        saveDisabled={isLocked || saveGate.saveDisabled}
+                        saveDisabledTooltip={isLocked ? 'Only admins with Data access can edit inactive organizations' : saveGate.saveDisabledTooltip}
+                        banner={
+                            isLocked ? (
+                                <Alert severity="warning" sx={{ mb: 2.5, borderRadius: '8px' }}>
+                                    <Typography sx={{ fontWeight: 700, fontSize: '0.85rem' }}>This organization is Inactive</Typography>
+                                    <Typography sx={{ fontSize: '0.8rem', mt: 0.5 }}>
+                                        <strong>Reason:</strong> {form.inactivityReason || 'No reason specified'}
+                                    </Typography>
+                                    <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', mt: 0.5 }}>
+                                        This record is locked. Only admins with <strong>Data</strong> access can edit or reactivate this account.
+                                    </Typography>
+                                </Alert>
+                            ) : isInactive ? (
+                                <Alert severity="info" sx={{ mb: 2.5, borderRadius: '8px' }}>
+                                    <strong>Inactive Organization (Admin Override):</strong> Reason: {form.inactivityReason || 'N/A'}. You have administrative privileges to edit or reactivate this organization.
+                                </Alert>
+                            ) : undefined
+                        }
+                        submitting={submitting}
+                        saveLabel={effectiveMode === 'view' ? 'Edit Organization' : mode === 'edit' ? 'Update Organization' : 'Save Organization'}
+                        cancelLabel={effectiveMode === 'view' ? 'Back' : 'Cancel'}
+                        headerExtra={effectiveMode === 'view' && organizationId ? <PdfActionsButton module="ORGANIZATION" recordId={organizationId} /> : undefined}
+                        mode={effectiveMode}
+                        disableContentPadding
+                        toast={
+                            <AppToast
+                                open={toast.open}
+                                message={toast.message}
+                                severity={toast.severity}
+                                onClose={() => setToast((t) => ({ ...t, open: false }))}
+                            />
+                        }
+                    >
+                        {/* ── Tab Content Panels ────────────────────────────────────── */}
+                        {activeTab === 'overview' && (
+                            <OverviewTab
+                                form={form}
+                                set={set}
+                                organizationId={organizationId}
+                            />
+                        )}
+                        {/* Every Tally serial linked to the organization through its deals' line items, read only (CRM-446). */}
+                        {activeTab === 'overview' && effectiveMode === 'view' && <TallySerialNosSection serials={organizationSerials} />}
 
-                    {activeTab === 'address' && (
-                        <AddressTab
-                            form={form}
-                            set={set}
-                            handleCopyAddressToggle={handleCopyAddressToggle}
-                        />
-                    )}
+                        {activeTab === 'address' && (
+                            <AddressTab
+                                form={form}
+                                set={set}
+                                handleCopyAddressToggle={handleCopyAddressToggle}
+                            />
+                        )}
 
-                    {activeTab === 'tax_bank' && (
-                        <TaxBankTab
-                            form={form}
-                            set={set}
-                            taxIdNotices={taxIdNotices}
-                        />
-                    )}
+                        {activeTab === 'tax_bank' && (
+                            <TaxBankTab
+                                form={form}
+                                set={set}
+                                taxIdNotices={taxIdNotices}
+                            />
+                        )}
 
-                    {/* Admin-added custom fields of the active tab */}
-                    <DynamicModuleCustomFields key={activeTab} module="organizations" tabKey={activeTab} />
+                        {/* Admin-added custom fields of the active tab */}
+                        <DynamicModuleCustomFields key={activeTab} module="organizations" tabKey={activeTab} />
 
-                </CommonFormLayout>
-                {duplicateDialog}
-            </FormConfigProvider>
+                    </CommonFormLayout>
+                    {duplicateDialog}
+                </FormConfigProvider>
+            </DuplicateNoticesProvider>
         </FormProvider>
     );
 }

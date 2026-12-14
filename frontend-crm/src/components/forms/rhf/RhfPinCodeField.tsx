@@ -15,6 +15,8 @@ import {
 import { FormField, fieldSx } from '../FormField';
 import { getPostalCodeConfig } from '../AddressPrimitives';
 import type { FieldSize } from '../fieldSizing';
+import { useDuplicateNotice } from '../DuplicateNotices';
+import { fieldHelperText } from '../FieldNotice';
 
 export interface RhfPinCodeFieldProps<T extends FieldValues> {
     name: FieldPath<T>;
@@ -49,6 +51,7 @@ export function RhfPinCodeField<T extends FieldValues>({
 }: RhfPinCodeFieldProps<T>) {
     const { control } = useFormContext<T>();
     const { field, fieldState } = useController<T>({ name });
+    const contextNotice = useDuplicateNotice(name);
     // useWatch must always run; it watches this field itself when no country field is configured (value ignored).
     const watchedCountry = useWatch({ control, name: (countryFieldName ?? name) as Path<T> });
     const country = countryFieldName ? (watchedCountry as string | undefined) : countryCode;
@@ -69,7 +72,7 @@ export function RhfPinCodeField<T extends FieldValues>({
                 placeholder={resolvedPlaceholder}
                 disabled={disabled}
                 error={Boolean(fieldState.error)}
-                helperText={fieldState.error?.message}
+                helperText={fieldHelperText(fieldState.error, contextNotice)}
                 slotProps={{
                     htmlInput: {
                         maxLength: config.maxLength,

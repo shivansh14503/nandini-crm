@@ -1,3 +1,4 @@
+import type { ValueType } from '@/lib/duplicates/catalog';
 import type { DupAction, DuplicateTarget, DupModule, MatchMethod } from '@/lib/duplicates/rules';
 
 /**
@@ -92,6 +93,9 @@ export interface FinderRule {
     label: string;
     method: MatchMethod;
     field: string;
+    /** "Same value" rules (CRM-462): the field's form label and kind, for the rule's description. */
+    fieldLabel?: string;
+    valueType?: ValueType;
     /** False: the rule can't group records (similar names, the unique legal name, no same-module column). */
     supported: boolean;
     /** Why an unsupported rule can't group, e.g. "Names are unique". */
@@ -179,4 +183,15 @@ export interface DuplicateDismissal {
 export interface DuplicateDismissalsPage {
     items: DuplicateDismissal[];
     nextCursor: string | null;
+}
+
+/**
+ * GET /api/duplicates/rule-fields: a field an enabled duplicate rule is on (CRM-462): its form label, whether it is a
+ * custom field (`customFields.<key>` on the form), and for "Same value" fields how it holds its value.
+ */
+export interface DuplicateRuleField {
+    key: string;
+    label: string;
+    custom: boolean;
+    valueType?: ValueType;
 }

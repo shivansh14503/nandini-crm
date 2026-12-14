@@ -23,6 +23,7 @@ import {
 import { getPreferredCountry, setPreferredCountry, subscribePreferredCountry } from '@/utils/phoneCountryStore';
 import { PhoneActions } from '@/components/common/ContactActions';
 import { formatPhoneDisplay, joinPhone, maxNationalDigits, parsePastedPhone, splitPhone } from '@/utils/phone';
+import { useDuplicateNotice } from '../DuplicateNotices';
 
 export type RhfPhoneFieldProps<T extends FieldValues = FieldValues> = Omit<RhfTextFieldProps<T>, 'numericOnly'> & {
     /** ISO-2 country preselected for empty values and legacy numbers without a country code. Defaults to India. */
@@ -82,6 +83,8 @@ export function RhfPhoneField<T extends FieldValues>({
     void _maxLength;
     const placeholder = useConfiguredPlaceholder(name, codedPlaceholder);
     const { field, fieldState } = useController<T>({ name });
+    // A duplicate rule's note on this field (any field may have a rule, CRM-462).
+    const contextNotice = useDuplicateNotice(name);
     const inputRef = React.useRef<HTMLInputElement | null>(null);
     const [open, setOpen] = React.useState(false);
     const { control } = useFormContext<T>();
@@ -207,7 +210,7 @@ export function RhfPhoneField<T extends FieldValues>({
                 fullWidth
                 size="small"
                 error={Boolean(fieldState.error)}
-                helperText={fieldHelperText(fieldState.error, notice)}
+                helperText={fieldHelperText(fieldState.error, notice ?? contextNotice)}
                 sx={{ ...fieldSx, ...sx }}
                 slotProps={{
                     ...slotProps,

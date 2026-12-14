@@ -67,7 +67,8 @@ export function importDuplicateMatchText(match: DuplicateMatch): string {
     if (!match.visible || !match.name) return `${what} ${verb} a record you can't open`;
     const who = [match.code, match.name].filter(Boolean).join(' · ');
     const org = match.organizationName ? ` (${match.organizationName})` : '';
-    const column = targetFieldLabel(match.module, match.matchedField);
+    // A "Same value" rule (CRM-462) matches the same field, named by `fieldLabel`.
+    const column = match.method === 'value' ? match.fieldLabel : targetFieldLabel(match.module, match.matchedField);
     const where = column && column !== match.fieldLabel ? `, in ${column}` : '';
     return `${what} ${verb} ${MODULE_NOUNS[match.module].noun} ${who}${org}${where}`;
 }

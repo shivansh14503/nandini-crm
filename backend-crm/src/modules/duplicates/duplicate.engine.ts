@@ -6,7 +6,7 @@ import { canAccessRecord, canDo } from '../shared/accessControl.js';
 import { gstinRegistrationSql } from '../shared/registrationType.js';
 import { acquireLocks } from '../shared/transactions.js';
 import { CONVERTED_STATUS } from '../leads/lead.validator.js';
-import { FIELD_CATALOG, TARGET_FIELDS, valueKindOf } from './core/catalog.js';
+import { allowedTargetFields, FIELD_CATALOG, valueKindOf } from './core/catalog.js';
 import type { DuplicateRule, DupModule } from './core/rules.js';
 import { ackCoverage, matchRef } from './duplicateAck.js';
 import { prismaCandidateSource, type CandidateRequest, type CandidateRow, type CandidateSource } from './duplicate.candidates.js';
@@ -16,7 +16,8 @@ import type { AckEntry, DuplicateHit } from './duplicate.types.js';
 import { currentDuplicatePolicy, reportAcknowledged, type ResolvedPolicy } from './duplicatePolicy.js';
 import { loadDuplicateRules } from './duplicateRules.setting.js';
 import { decide } from './match/decide.js';
-import { lockKeysFor, normaliseValues, type NormalisedValue } from './match/normalise.js';
+import { lockKeysFor, ruleValues, valueLockKeys, type NormalisedValue } from './match/normalise.js';
+import { MODULE_TABLES, sqlLiteral, valueKeySql, valueSourceSql } from './match/valueSql.js';
 
 export type { AckEntry, DuplicateHit } from './duplicate.types.js';
 export { DuplicateError, isDuplicateError } from './duplicate.errors.js';
@@ -97,12 +98,12 @@ export function planRules(
     for (const rule of rules) {
         if (!rule.enabled) continue;
         if (rule.action === 'allow' && (!includeAllow || trigger === 'restore')) continue;
-        let current = normaliseValues(rule.method, values[rule.field]);
+        let current = ruleValues(rule, values[rule.field]);
         if (trigger === 'update') {
             if (rule.onUpdate === 'never') continue;
             const onlyChanged = rule.onUpdate === 'whenChanged' || policy.updateMode === 'changedOnly';
             if (onlyChanged && previous) {
-                const before = new Set(normaliseValues(rule.method, previous[rule.field]).map((v) => cmp(v.key)));
+                const before = new Set(ruleValues(rule, previous[rule.field]).map((v) => cmp(v.key)));
                 current = current.filter((v) => !before.has(cmp(v.key)));
             }
         }
@@ -115,7 +116,7 @@ export function planRules(
 export function plannedLockKeys(plan: readonly PlannedRule[]): string[] {
     return plan
         .filter((p) => p.rule.action !== 'allow' && p.rule.method !== 'fuzzyName')
-        .flatMap((p) => lockKeysFor(p.rule, p.values.map((v) => v.value)))
+        .flatMap((p) => (p.rule.method === 'value' ? valueLockKeys(p.rule.field, p.values) : lockKeysFor(p.rule, p.values.map((v) => v.value))))
         .sort();
 }
 
@@ -148,13 +149,15 @@ function toHit(rule: DuplicateRule, subjectModule: DupModule, row: CandidateRow,
  * ones its value kind can compare with; targets left with none are skipped.
  */
 export function ruleRequests(rule: DuplicateRule, subjectModule: DupModule, values: NormalisedValue[], exclude: ResolvedSubject['exclude']): Omit<CandidateRequest, 'limit'>[] {
-    const fieldKind = FIELD_CATALOG[subjectModule][rule.field]?.kind;
-    if (!fieldKind) return [];
-    const kind = valueKindOf(rule.method, fieldKind);
+    // A "Same value" rule's field comes from the form (its `fieldSpec`, set when the rules are compiled).
+    const fieldDef = rule.method === 'value' ? (rule.fieldSpec ? { kind: 'value' as const, label: rule.fieldSpec.label, methods: ['value' as const] } : undefined) : FIELD_CATALOG[subjectModule][rule.field];
+    if (!fieldDef) return [];
+    const kind = valueKindOf(rule.method, fieldDef.kind);
     return rule.targets.flatMap((target) => {
-        const allowed = TARGET_FIELDS[kind][target.module] ?? [];
+        const allowed = allowedTargetFields(subjectModule, rule.field, fieldDef, rule.method, target.module);
         const fields = target.fields.filter((f) => allowed.includes(f));
-        return fields.length === 0 ? [] : [{ method: rule.method, kind, target: { ...target, fields }, values, exclude }];
+        if (fields.length === 0) return [];
+        return [{ method: rule.method, kind, target: { ...target, fields }, values, exclude, ...(rule.fieldSpec ? { spec: rule.fieldSpec } : {}) }];
     });
 }
 
@@ -315,8 +318,6 @@ export const SCAN_UNSUPPORTED = {
 /** How a rule's groups are read: the SQL sources (one per key column) whose rows are `(id, owner columns, createdAt, k)`. */
 export type ScanPlan = { supported: true; sources: string[]; union: 'UNION' | 'UNION ALL' } | { supported: false; reason: string };
 
-const sqlText = (value: string) => `N'${value.replace(/'/g, "''")}'`;
-
 /**
  * The SQL sources of a rule's groups within `module` (pure). The key columns are the rule's **same-module** target
  * columns (a lead's Other Phone groups with another lead's Mobile), mapped through the fixed maps above (unknown columns
@@ -325,7 +326,7 @@ const sqlText = (value: string) => `N'${value.replace(/'/g, "''")}'`;
  * GSTIN counts only for a GST registration type (as `subjectValues` compares it). Company names group on the stored
  * `nameKey` / `tradeNameKey`; similar names don't group at all.
  */
-export function scanPlan(module: DupModule, rule: Pick<DuplicateRule, 'method' | 'targets'>): ScanPlan {
+export function scanPlan(module: DupModule, rule: Pick<DuplicateRule, 'method' | 'targets' | 'field' | 'fieldSpec'>): ScanPlan {
     if (rule.method === 'fuzzyName') return { supported: false, reason: SCAN_UNSUPPORTED.fuzzyName };
     const target = rule.targets.find((t) => t.module === module);
     if (!target) return { supported: false, reason: SCAN_UNSUPPORTED.noColumns };
@@ -333,10 +334,21 @@ export function scanPlan(module: DupModule, rule: Pick<DuplicateRule, 'method' |
         OWNERLESS.has(module)
             ? `${alias}.[id] AS [id], CAST(NULL AS NVARCHAR(50)) AS [assignedTo], ${alias}.[createdBy] AS [createdBy], ${alias}.[createdAt] AS [createdAt]`
             : `${alias}.[id] AS [id], ${alias}.[assignedTo] AS [assignedTo], ${alias}.[createdBy] AS [createdBy], ${alias}.[createdAt] AS [createdAt]`;
-    const leadOpen = module === 'leads' && target.scope === 'open' ? ` AND o.[status] <> ${sqlText(CONVERTED_STATUS)}` : '';
+    const leadOpen = module === 'leads' && target.scope === 'open' ? ` AND o.[status] <> ${sqlLiteral(CONVERTED_STATUS)}` : '';
     // Live records only, whatever the target scope: a deleted record can't be merged, and a merged one is deleted too.
     const where = (...parts: string[]) => `WHERE ${['o.[isDeleted] = 0', ...parts].join(' AND ')}${leadOpen}`;
 
+    if (rule.method === 'value') {
+        // "Same value" (CRM-462): the field's match key, as the save check makes it (`valueKeySql`).
+        const source = rule.fieldSpec && target.fields.includes(rule.field) ? valueSourceSql(module, rule.field, rule.fieldSpec, 'o') : null;
+        if (!rule.fieldSpec || !source) return { supported: false, reason: SCAN_UNSUPPORTED.noColumns };
+        const key = valueKeySql(source, rule.fieldSpec.valueType);
+        return {
+            supported: true,
+            union: 'UNION ALL',
+            sources: [`SELECT x.* FROM (SELECT ${owner('o')}, ${key} AS [k] FROM [dbo].[${MODULE_TABLES[module]}] o ${where()}) AS x WHERE x.[k] IS NOT NULL AND x.[k] <> N''`],
+        };
+    }
     if (rule.method === 'email') {
         const emails = EMAIL_OWNER_COLUMN[module];
         if (!emails) return { supported: false, reason: SCAN_UNSUPPORTED.noColumns };

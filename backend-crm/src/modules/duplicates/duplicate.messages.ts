@@ -25,7 +25,7 @@ export function shownCode(module: DupModule, code: string | null, shown: Readonl
 }
 
 export interface MessageHit {
-    rule: { id: string };
+    rule: { id: string; fieldSpec?: { label: string } };
     /** The saved record's module and field. */
     subjectModule: DupModule;
     field: string;
@@ -46,7 +46,7 @@ function taxHolder(hit: MessageHit, code: string | null): string {
 }
 
 export function duplicateMessage(hit: MessageHit, shown: ReadonlySet<string>): string {
-    const fieldLabel = FIELD_CATALOG[hit.subjectModule][hit.field]?.label ?? hit.field;
+    const fieldLabel = FIELD_CATALOG[hit.subjectModule][hit.field]?.label ?? hit.rule.fieldSpec?.label ?? hit.field;
     const { noun, article } = MODULE_NOUNS[hit.target.module];
     if (!hit.visible) return `${fieldLabel} ${hit.value} is already on ${article} ${noun} you can't open.`;
     const code = shownCode(hit.target.module, hit.target.code, shown);

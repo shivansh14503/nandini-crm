@@ -1,15 +1,18 @@
 import { z } from 'zod';
 import { MAX_EMAILS_PER_RECORD } from '../shared/entityEmails.js';
 import { MERGE_MODULES } from '../record-merge/recordMerge.modules.js';
-import { DUP_MODULES } from './core/rules.js';
+import { DUP_MODULES, MAX_RULES_PER_MODULE } from './core/rules.js';
 
 /** POST /api/duplicates/check and the admin test panel: request bodies. */
 
-// A list (emails) holds at most as many values as a record may (20), so checking a full record never answers 400.
-const fieldValue = z.union([z.string().max(320), z.array(z.string().max(320)).max(MAX_EMAILS_PER_RECORD)]);
+// A list (emails) holds at most as many values as a record may (20), so checking a full record never answers 400. A
+// multi-select's picked options travel as one JSON text. A value has no length limit: a rule may be on a long text
+// field (CRM-462).
+const fieldValue = z.union([z.string(), z.array(z.string().max(320)).max(MAX_EMAILS_PER_RECORD)]);
+// Field keys are form field keys (custom ones up to 80 characters); a rule may be on any field of the form.
 const values = z
-    .record(z.string().max(60), fieldValue)
-    .refine((v) => Object.keys(v).length <= 10, { message: 'Send at most 10 fields.' });
+    .record(z.string().max(80), fieldValue)
+    .refine((v) => Object.keys(v).length <= MAX_RULES_PER_MODULE, { message: `Send at most ${MAX_RULES_PER_MODULE} fields.` });
 
 export const duplicateCheckSchema = z.object({
     module: z.enum(DUP_MODULES),
@@ -21,6 +24,9 @@ export const duplicateCheckSchema = z.object({
         .optional(),
 });
 export type DuplicateCheckInput = z.infer<typeof duplicateCheckSchema>;
+
+/** GET /api/duplicates/rule-fields?module= */
+export const duplicateRuleFieldsQuerySchema = z.object({ module: z.enum(DUP_MODULES) });
 
 export const duplicateRulesTestSchema = z.object({
     module: z.enum(DUP_MODULES),

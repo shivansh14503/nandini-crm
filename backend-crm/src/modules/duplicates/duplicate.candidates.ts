@@ -2,8 +2,9 @@ import type { prisma, TransactionClient } from '../../config/prisma.js';
 import { diceSimilarity, findSimilarOrganizations, normalizeOrgText } from '../../utils/organizationName.js';
 import { CONVERTED_STATUS } from '../leads/lead.validator.js';
 import type { ValueKind } from './core/catalog.js';
-import type { DuplicateTarget, DupModule, MatchMethod } from './core/rules.js';
-import { matchKindOf, phoneMatchVariants, type MatchKind, type NormalisedValue } from './match/normalise.js';
+import type { DuplicateTarget, DupModule, FieldSpec, MatchMethod } from './core/rules.js';
+import { matchKindOf, OPTIONS_SEPARATOR, phoneMatchVariants, type MatchKind, type NormalisedValue } from './match/normalise.js';
+import { LIST_ITEM_KEY, MODULE_TABLES, storedSql, valueKeySql, valueSourceSql } from './match/valueSql.js';
 
 /**
  * Duplicate rules (DAT-01): the records a rule's values match in one target module. Every query leaves out the
@@ -24,6 +25,8 @@ export interface CandidateRequest {
     exclude: { module: DupModule; id: string }[];
     /** At most this many rows. */
     limit: number;
+    /** "Same value" rules: how the field holds its value (`DuplicateRule.fieldSpec`). */
+    spec?: FieldSpec;
 }
 
 export interface CandidateRow {
@@ -307,6 +310,64 @@ async function findSimilarNames(db: Db, req: CandidateRequest): Promise<Candidat
     return scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, req.limit);
 }
 
+/** A stored value as shown: a list's items joined, a linked record's name, else the text. */
+function shownStored(stored: unknown, spec: FieldSpec): string {
+    const text = typeof stored === 'string' ? stored.trim() : stored === null || stored === undefined ? '' : String(stored);
+    if (spec.valueType !== 'options' && spec.valueType !== 'record') return text;
+    try {
+        const parsed: unknown = JSON.parse(text);
+        if (Array.isArray(parsed)) return parsed.map(String).join(', ');
+        if (parsed && typeof parsed === 'object' && typeof (parsed as { label?: unknown }).label === 'string') return (parsed as { label: string }).label;
+    } catch {
+        // Not JSON: shown as stored.
+    }
+    return text;
+}
+
+/**
+ * "Same value" (CRM-462): records whose field holds the same value, by the key `valueKeySql` makes of it (a phone: any
+ * stored form of the number; a multi-select: the same options picked, in any order). One field of the subject's own
+ * module; live records, the target's scope and the exclusions, oldest first.
+ */
+async function findSameValues(db: Db, req: CandidateRequest): Promise<CandidateRow[]> {
+    const { module, fields, scope } = req.target;
+    const field = fields[0];
+    const spec = req.spec;
+    const source = spec && field ? valueSourceSql(module, field, spec, 'o') : null;
+    if (!spec || !source || req.values.length === 0) return [];
+    const params: unknown[] = [];
+    const param = (value: unknown) => `@P${params.push(value)}`;
+    const where = ['o.[isDeleted] = 0'];
+    if ('list' in source) {
+        // The same set of options, whatever their order: as many distinct options as picked, all of them picked.
+        const picked = req.values[0].key.split(OPTIONS_SEPARATOR);
+        const count = (extra: string) => `(SELECT COUNT(DISTINCT ${LIST_ITEM_KEY}) FROM OPENJSON(${source.list}) AS [j] WHERE ${LIST_ITEM_KEY} <> N''${extra})`;
+        where.push(`${count('')} = ${picked.length}`, `${count(` AND ${LIST_ITEM_KEY} IN (${picked.map(param).join(', ')})`)} = ${picked.length}`);
+    } else {
+        const wanted = spec.valueType === 'phone' ? [...new Set(req.values.flatMap((v) => phoneMatchVariants(v.key)))] : req.values.map((v) => v.key);
+        if (wanted.length === 0) return [];
+        where.push(`${valueKeySql(source, spec.valueType)} IN (${wanted.map(param).join(', ')})`);
+    }
+    if (scope === 'open' && module === 'leads') where.push(`o.[status] <> ${param(CONVERTED_STATUS)}`);
+    const excluded = req.exclude.filter((e) => e.module === module).map((e) => e.id);
+    if (excluded.length > 0) where.push(`o.[id] NOT IN (${excluded.map(param).join(', ')})`);
+    const select = Object.keys(selectFor(module, [])).map((c) => `o.[${c}]`);
+    const sql = `SELECT TOP (${Math.max(1, Math.floor(req.limit))}) ${select.join(', ')}, ${storedSql(source)} AS [__stored]
+FROM [dbo].[${MODULE_TABLES[module]}] AS o
+WHERE ${where.join(' AND ')}
+ORDER BY o.[createdAt], o.[id]`;
+    const rows = await db.$queryRawUnsafe<Row[]>(sql, ...params);
+    return rows.map((row) => {
+        const stored = shownStored(row.__stored, spec);
+        const input =
+            (spec.valueType === 'phone' ? req.values.find((v) => phoneMatchVariants(v.key).includes(stored)) : undefined) ??
+            req.values.find((v) => v.key === stored.toLowerCase()) ??
+            req.values[0];
+        const matchKind: MatchKind = spec.valueType === 'phone' ? matchKindOf('phone', stored, input.value) : 'exact';
+        return toCandidate(module, row, { matchedField: field, stored, input, matchKind });
+    });
+}
+
 /**
  * Organization name matches come from the name check's own select, which has no owner columns: read them. Rows not
  * stored (the import's bulk save passes its chunk's unsaved rows along) keep theirs.
@@ -339,6 +400,8 @@ export function prismaCandidateSource(db: Db): CandidateSource {
                     return findCompanyNames(db, req);
                 case 'fuzzyName':
                     return findSimilarNames(db, req);
+                case 'value':
+                    return findSameValues(db, req);
             }
         },
         async findAll(req) {

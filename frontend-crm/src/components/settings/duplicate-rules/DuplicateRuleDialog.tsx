@@ -31,11 +31,11 @@ import {
     ACTION_DESCRIPTIONS,
     ACTION_LABELS,
     ALLOWED_TARGET_MODULES,
-    FIELD_CATALOG,
     METHOD_LABELS,
     MODULE_LABELS,
     ON_UPDATE_LABELS,
     targetFieldLabel,
+    VALUE_TYPE_DESCRIPTIONS,
 } from '@/lib/duplicates/catalog';
 import {
     DUP_ACTIONS,
@@ -51,7 +51,7 @@ import {
     type OnUpdate,
     type TargetScope,
 } from '@/lib/duplicates/rules';
-import { defaultTargets, targetFieldsFor } from './duplicateRulesUi';
+import { defaultTargets, targetFieldsFor, type RuleFields } from './duplicateRulesUi';
 import { DuplicateTestPanel } from './DuplicateTestPanel';
 
 export interface DuplicateRuleDialogProps {
@@ -60,6 +60,8 @@ export interface DuplicateRuleDialogProps {
     rule: DuplicateRule;
     /** The module's draft rule list (the edited rule is replaced in it for validation and testing). */
     rules: DuplicateRule[];
+    /** The fields rules may be on (every field of the module's form, CRM-462) and the ones they can't be on. */
+    ruleFields: RuleFields;
     onSave: (rule: DuplicateRule) => void;
     onClose: () => void;
 }
@@ -73,7 +75,7 @@ const hintSx = { fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)'
  * `validateModuleRules` rejects shows inline. A built-in rule keeps its field and comparison; a floor (a database
  * index) only its name can change.
  */
-export function DuplicateRuleDialog({ module, rule, rules, onSave, onClose }: DuplicateRuleDialogProps) {
+export function DuplicateRuleDialog({ module, rule, rules, ruleFields, onSave, onClose }: DuplicateRuleDialogProps) {
     const theme = useTheme();
     const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
     const [draft, setDraft] = useState<DuplicateRule>(rule);
@@ -82,13 +84,24 @@ export function DuplicateRuleDialog({ module, rule, rules, onSave, onClose }: Du
     const floor = Boolean(draft.locked);
     const builtIn = draft.builtIn;
     const fuzzy = draft.method === 'fuzzyName';
-    const catalog = FIELD_CATALOG[module];
+    const catalog = ruleFields.fields[module];
     const fieldDef = catalog[draft.field];
+    // Every field of the form: built-in fields, then custom fields, then the ones no rule can be on (greyed out, with why).
+    const unavailable = useMemo(() => new Map(ruleFields.unavailable[module].map((f) => [f.key, f])), [ruleFields, module]);
+    const fieldGroup = (field: string) => (unavailable.has(field) ? "Can't have a rule" : catalog[field]?.custom ? 'Custom fields' : 'Form fields');
+    const fieldOptions = useMemo(() => {
+        const keys = [...Object.keys(catalog), ...unavailable.keys()];
+        const order = ['Form fields', 'Custom fields', "Can't have a rule"];
+        return keys.map((key, i) => ({ key, i })).sort((a, b) => order.indexOf(fieldGroup(a.key)) - order.indexOf(fieldGroup(b.key)) || a.i - b.i).map((o) => o.key);
+        // fieldGroup reads `catalog` and `unavailable` only.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [catalog, unavailable]);
+    const fieldLabel = (field: string) => catalog[field]?.label ?? unavailable.get(field)?.label ?? field;
 
     const index = rules.findIndex((r) => r.id === rule.id);
     const list = useMemo(() => (index >= 0 ? rules.map((r, i) => (i === index ? draft : r)) : [...rules, draft]), [rules, index, draft]);
     const position = index >= 0 ? index : rules.length;
-    const issues = useMemo(() => validateModuleRules(module, list), [module, list]);
+    const issues = useMemo(() => validateModuleRules(module, list, { fields: catalog }), [module, list, catalog]);
     const mine = issues.filter((issue) => issue.path[0] === position);
     const listIssues = issues.filter((issue) => issue.path.length === 0);
     const issueAt = (...path: (string | number)[]) =>
@@ -103,7 +116,7 @@ export function DuplicateRuleDialog({ module, rule, rules, onSave, onClose }: Du
             ...d,
             field,
             method,
-            targets: defaultTargets(module, field, method),
+            targets: defaultTargets(catalog, module, field, method),
             action: method === 'fuzzyName' && d.action === 'block' ? 'warn' : d.action,
         }));
     };
@@ -115,9 +128,9 @@ export function DuplicateRuleDialog({ module, rule, rules, onSave, onClose }: Du
             // Keep the targets that still fit; fill in the defaults when none do.
             targets: (() => {
                 const kept = d.targets
-                    .map((t) => ({ ...t, fields: t.fields.filter((f) => targetFieldsFor(module, d.field, method, t.module).includes(f)) }))
+                    .map((t) => ({ ...t, fields: t.fields.filter((f) => targetFieldsFor(catalog, module, d.field, method, t.module).includes(f)) }))
                     .filter((t) => t.fields.length > 0);
-                return kept.length > 0 ? kept : defaultTargets(module, d.field, method);
+                return kept.length > 0 ? kept : defaultTargets(catalog, module, d.field, method);
             })(),
             action: method === 'fuzzyName' && d.action === 'block' ? 'warn' : d.action,
         }));
@@ -186,9 +199,19 @@ export function DuplicateRuleDialog({ module, rule, rules, onSave, onClose }: Du
                     <Autocomplete
                         size="small"
                         disableClearable
-                        options={Object.keys(catalog)}
+                        options={fieldOptions}
                         value={draft.field}
-                        getOptionLabel={(field) => catalog[field]?.label ?? field}
+                        groupBy={fieldGroup}
+                        getOptionLabel={fieldLabel}
+                        getOptionDisabled={(field) => unavailable.has(field)}
+                        renderOption={({ key, ...props }, field) => (
+                            <li key={key} {...props}>
+                                <Box sx={{ minWidth: 0 }}>
+                                    <Typography sx={{ fontSize: '0.84rem' }}>{fieldLabel(field)}</Typography>
+                                    {unavailable.has(field) && <Typography sx={hintSx}>{unavailable.get(field)?.reason}</Typography>}
+                                </Box>
+                            </li>
+                        )}
                         onChange={(_, field) => field && setField(field)}
                         disabled={builtIn}
                         renderInput={(params) => (
@@ -197,7 +220,14 @@ export function DuplicateRuleDialog({ module, rule, rules, onSave, onClose }: Du
                                 label="Field"
                                 sx={inputSx}
                                 error={Boolean(show(issueAt('field')))}
-                                helperText={show(issueAt('field')) ?? (builtIn ? "A built-in rule's field can't change." : 'The field of the record being saved.')}
+                                helperText={
+                                    show(issueAt('field')) ??
+                                    (builtIn
+                                        ? "A built-in rule's field can't change."
+                                        : fieldDef?.valueType
+                                          ? `Compared with the same field of other ${MODULE_LABELS[module]} records: ${VALUE_TYPE_DESCRIPTIONS[fieldDef.valueType]}.`
+                                          : 'Any field of the form. The field of the record being saved.')
+                                }
                             />
                         )}
                     />
@@ -218,7 +248,7 @@ export function DuplicateRuleDialog({ module, rule, rules, onSave, onClose }: Du
                     <Typography sx={sectionTitleSx}>Compare with</Typography>
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
                         {ALLOWED_TARGET_MODULES[module].map((target) => {
-                            const columns = targetFieldsFor(module, draft.field, draft.method, target);
+                            const columns = targetFieldsFor(catalog, module, draft.field, draft.method, target);
                             const current = targetOf(target);
                             const unavailable = columns.length === 0;
                             const fieldsIssue = current ? show(issueAt('targets', draft.targets.indexOf(current), 'fields')) : undefined;
@@ -265,7 +295,7 @@ export function DuplicateRuleDialog({ module, rule, rules, onSave, onClose }: Du
                                             disableClearable
                                             options={columns}
                                             value={current?.fields ?? []}
-                                            getOptionLabel={(f) => targetFieldLabel(target, f)}
+                                            getOptionLabel={(f) => targetFieldLabel(target, f, ruleFields.fields)}
                                             disabled={floor || !current}
                                             onChange={(_, fields) => current && setTarget(target, { ...current, fields })}
                                             renderInput={(params) => (
@@ -297,7 +327,7 @@ export function DuplicateRuleDialog({ module, rule, rules, onSave, onClose }: Du
                             {show(issueAt('targets'))}
                         </Typography>
                     )}
-                    {draft.targets.length > 0 && <Typography sx={{ ...hintSx, mt: 0.75 }}>{describeRule(draft, module)}</Typography>}
+                    {draft.targets.length > 0 && <Typography sx={{ ...hintSx, mt: 0.75 }}>{describeRule(draft, module, ruleFields.fields)}</Typography>}
                 </Box>
 
                 <Box>
@@ -371,7 +401,7 @@ export function DuplicateRuleDialog({ module, rule, rules, onSave, onClose }: Du
                     </Button>
                     <Collapse in={testOpen} unmountOnExit>
                         <Box sx={{ pt: 1.5 }}>
-                            <DuplicateTestPanel module={module} rules={list} fields={[draft.field]} idPrefix={`duplicate-rule-test-${draft.id}`} />
+                            <DuplicateTestPanel module={module} rules={list} catalog={catalog} fields={[draft.field]} idPrefix={`duplicate-rule-test-${draft.id}`} />
                         </Box>
                     </Collapse>
                 </Box>

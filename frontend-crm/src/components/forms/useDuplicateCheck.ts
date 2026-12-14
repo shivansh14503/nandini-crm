@@ -19,9 +19,11 @@ export interface UseDuplicateCheckOptions {
     recordId?: string;
     /**
      * Field → value: a string, a list of strings, or email rows (`{ email }`). Only fields in the module's rule
-     * catalog are sent.
+     * catalog, and the "Same value" fields in `valueFields`, are sent.
      */
     values: Record<string, unknown>;
+    /** Other form fields a rule is on ("Same value", CRM-462), by key; their values come as text already. */
+    valueFields?: ReadonlySet<string>;
     /** Field → the value the record was loaded with: on edit, an unchanged value isn't checked. */
     loaded?: Record<string, unknown>;
     /** Records never reported (e.g. a lead's own conversion records). */
@@ -66,6 +68,8 @@ export function isCompleteValue(kind: ValueKind, value: string): boolean {
             return GST_REGEX.test(value.replace(/\s/g, '').toUpperCase());
         case 'pan':
             return PAN_REGEX.test(value.replace(/\s/g, '').toUpperCase());
+        case 'value':
+            return value.length > 0;
         default:
             return value.length >= MIN_NAME_LENGTH;
     }
@@ -79,16 +83,22 @@ const comparable = (kind: ValueKind, value: string) =>
 const MAX_LIST_VALUES = 20;
 
 /** The values worth sending: complete, in the catalog and (on edit) changed since load. */
-function valuesToCheck(module: DupModule, values: Record<string, unknown>, loaded: Record<string, unknown> | undefined, recordId: string | undefined) {
+function valuesToCheck(
+    module: DupModule,
+    values: Record<string, unknown>,
+    loaded: Record<string, unknown> | undefined,
+    recordId: string | undefined,
+    valueFields: ReadonlySet<string> | undefined,
+) {
     const out: Record<string, string | string[]> = {};
     const catalog = FIELD_CATALOG[module];
     for (const [field, raw] of Object.entries(values)) {
-        const def = catalog[field];
-        if (!def) continue;
-        const before = recordId && loaded ? new Set(texts(loaded[field]).map((v) => comparable(def.kind, v))) : undefined;
+        const kind: ValueKind | undefined = catalog[field]?.kind ?? (valueFields?.has(field) ? 'value' : undefined);
+        if (!kind) continue;
+        const before = recordId && loaded ? new Set(texts(loaded[field]).map((v) => comparable(kind, v))) : undefined;
         // At most as many values as the server takes per list (a record's email limit), so one long list can't turn the
         // whole request, mobile included, into a 400.
-        const list = [...new Set(texts(raw))].filter((v) => isCompleteValue(def.kind, v) && !before?.has(comparable(def.kind, v))).slice(0, MAX_LIST_VALUES);
+        const list = [...new Set(texts(raw))].filter((v) => isCompleteValue(kind, v) && !before?.has(comparable(kind, v))).slice(0, MAX_LIST_VALUES);
         if (list.length === 0) continue;
         out[field] = Array.isArray(raw) ? list.sort() : list[0];
     }
@@ -112,12 +122,13 @@ export function useDuplicateCheck({
     module,
     recordId,
     values,
+    valueFields,
     loaded,
     excludeRecords,
     enabled = true,
     debounceMs = DEFAULT_DEBOUNCE_MS,
 }: UseDuplicateCheckOptions): DuplicateCheckState {
-    const toCheck = valuesToCheck(module, values, loaded, recordId);
+    const toCheck = valuesToCheck(module, values, loaded, recordId, valueFields);
     const body = Object.keys(toCheck).length > 0 ? { module, recordId, values: toCheck, excludeRecords: excludeRecords?.length ? excludeRecords : undefined } : null;
     const key = body ? JSON.stringify(body) : '';
     const active = enabled && Boolean(body);

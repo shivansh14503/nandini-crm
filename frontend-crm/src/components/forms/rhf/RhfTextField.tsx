@@ -19,6 +19,7 @@ import { digitsOnly, emailText, rewriteValueKeepingCaret, setInputValueIfChanged
 import { formatPersonName } from '@/utils/personName';
 import { LongTextInput } from '../LongTextInput';
 import { fieldHelperText } from '../FieldNotice';
+import { useDuplicateNotice } from '../DuplicateNotices';
 
 /** Native date / time pickers: fixed-length display value plus the picker icon. */
 const PICKER_FIT: Record<string, FieldContentFit> = {
@@ -93,6 +94,8 @@ export function RhfTextField<T extends FieldValues>({
     ...inputProps
 }: RhfTextFieldProps<T>) {
     const { field, fieldState } = useController<T>({ name });
+    // A duplicate rule's note on this field (any field may have a rule, CRM-462).
+    const contextNotice = useDuplicateNotice(name);
     // Admin placeholder override (label / required / hint / size are applied by FormField).
     const override = useFieldOverride(name, { label, placeholder: inputProps.placeholder });
 
@@ -258,7 +261,7 @@ export function RhfTextField<T extends FieldValues>({
                 size="small"
                 slotProps={mergedSlotProps}
                 error={Boolean(fieldState.error)}
-                helperText={fieldHelperText(fieldState.error, notice)}
+                helperText={fieldHelperText(fieldState.error, notice ?? contextNotice)}
                 sx={{ ...fieldSx, ...sx }}
             />
         </FormField>

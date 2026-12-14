@@ -45,6 +45,11 @@ export interface SettingDefinition<T> {
      * setting's other fields aren't reset to the default.
      */
     saveSchema?: z.ZodType<T>;
+    /**
+     * Checks of a save that need the database (e.g. the form fields a value may name), run after `saveSchema`: each
+     * issue is reported like a schema issue, at `value.<path>` (400 VALIDATION_ERROR).
+     */
+    validateSave?: (value: T) => Promise<{ path: (string | number)[]; message: string }[]>;
     /** A fresh default each call, so callers can't mutate a shared object. */
     defaultValue: () => T;
     /**

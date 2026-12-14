@@ -6,13 +6,15 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { Badge, surfaceSx } from '@/components/settings/form-customization/builderUi';
-import { ACTION_LABELS, ON_UPDATE_LABELS } from '@/lib/duplicates/catalog';
+import { ACTION_LABELS, ON_UPDATE_LABELS, type RuleFieldCatalog } from '@/lib/duplicates/catalog';
 import { DUP_ACTIONS, describeRule, type DupAction, type DuplicateRule, type DupModule } from '@/lib/duplicates/rules';
 import { ACTION_CHIP_SX, deleteIconButtonSx, iconButtonSx } from './duplicateRulesUi';
 
 export interface DuplicateRuleCardProps {
     module: DupModule;
     rule: DuplicateRule;
+    /** The fields rules may be on (for the rule's description). */
+    fields: RuleFieldCatalog;
     onChange: (rule: DuplicateRule) => void;
     onEdit: () => void;
     onDelete: () => void;
@@ -28,7 +30,7 @@ const FLOOR_TOOLTIP = 'A database unique index enforces this rule.';
  * it runs on an edit. A floor (a rule a database index enforces) always blocks and can't be turned off; built-in
  * rules can't be deleted.
  */
-export function DuplicateRuleCard({ module, rule, onChange, onEdit, onDelete, disabled, issues = [] }: DuplicateRuleCardProps) {
+export function DuplicateRuleCard({ module, rule, fields, onChange, onEdit, onDelete, disabled, issues = [] }: DuplicateRuleCardProps) {
     const floor = Boolean(rule.locked);
     const fuzzy = rule.method === 'fuzzyName';
     const labelId = `duplicate-rule-${rule.id}-label`;
@@ -99,7 +101,7 @@ export function DuplicateRuleCard({ module, rule, onChange, onEdit, onDelete, di
                         )}
                     </Box>
                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', mt: 0.5, lineHeight: 1.5, wordBreak: 'break-word' }}>
-                        {describeRule(rule, module)}
+                        {describeRule(rule, module, fields)}
                     </Typography>
                 </Box>
                 <Tooltip title={floor ? FLOOR_TOOLTIP : rule.enabled ? 'Turn off' : 'Turn on'} enterTouchDelay={0}>

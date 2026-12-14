@@ -35,6 +35,7 @@ import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
+import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
 
 // ─── Single Source of Truth for Referral Form Tabs ─────────────────────────────
 export const REFERRAL_FORM_TABS: FormTabDefinition[] = [
@@ -85,7 +86,7 @@ export function ReferralFormFields({ referralId, readOnly = false }: { referralI
     const methods = useFormContext<ReferralFormData>();
     const { notices, listNotices } = useDuplicateFieldCheck(methods, { module: 'referrals', fields: REFERRAL_DUPLICATE_FIELDS, recordId: referralId, enabled: !readOnly });
     return (
-        <>
+        <DuplicateNoticesProvider notices={notices}>
             <FormSection icon={<ContactPhoneOutlinedIcon sx={{ fontSize: 18 }} />} label="Referral Details">
                 <FormGrid columns={3}>
                     <RhfTextField<ReferralFormData> name="name" label="Name" required personName placeholder="e.g. Rajesh Kumar" notice={notices.name} />
@@ -115,7 +116,7 @@ export function ReferralFormFields({ referralId, readOnly = false }: { referralI
                 </FormGrid>
             </FormSection>
             <DynamicModuleCustomFields module="referrals" tabKey="overview" sx={{ px: 0, pb: 0 }} />
-        </>
+        </DuplicateNoticesProvider>
     );
 }
 

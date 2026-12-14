@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Autocomplete, Box, Checkbox, Chip, FormHelperText, TextField, Tooltip } from '@mui/material';
+import { Autocomplete, Box, Checkbox, Chip, TextField, Tooltip } from '@mui/material';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
@@ -10,6 +10,7 @@ import type { FieldSize } from '../fieldSizing';
 import { useFormMode } from '@/context/FormModeContext';
 import { useFieldOverride } from '@/context/FormConfigContext';
 import { ReadOnlyField } from '../ReadOnlyField';
+import { FieldErrorOrNote } from '../DuplicateNotices';
 
 const chipSx = { fontSize: '0.74rem', fontWeight: 600, height: 24, color: 'var(--crm-text-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' } as const;
 const removedChipSx = { ...chipSx, color: 'var(--crm-amber-700)', backgroundColor: 'var(--crm-amber-100)', border: '1px dashed var(--mui-palette-warning-softBorder)' } as const;
@@ -202,7 +203,7 @@ export function RhfMultiAutocomplete<T extends FieldValues>({
                 inputRef={field.ref}
                 disabled={disabled}
             />
-            {fieldState.error && <FormHelperText error>{fieldState.error.message}</FormHelperText>}
+            <FieldErrorOrNote name={name} error={fieldState.error} />
         </FormField>
     );
 }

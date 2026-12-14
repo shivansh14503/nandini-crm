@@ -8,6 +8,7 @@ import type {
     DuplicateGroupsPage,
     DuplicateGroupsRequest,
     DuplicatePayload,
+    DuplicateRuleField,
     DuplicateRulesTestResult,
     FinderModule,
     FinderRulesResult,
@@ -37,6 +38,12 @@ export const duplicateService = {
     /** POST /api/duplicates/check: what a save would find for these values (every action; never cached). */
     async check(body: DuplicateCheckRequest, signal?: AbortSignal): Promise<DuplicateCheckResult> {
         return (await apiClient.post<ApiResponse<DuplicateCheckResult>>('/api/duplicates/check', body, { signal })).data;
+    },
+
+    /** GET /api/duplicates/rule-fields: the fields the module's enabled rules are on (the forms check them as typed). */
+    async ruleFields(module: DupModule, signal?: AbortSignal): Promise<DuplicateRuleField[]> {
+        const payload = (await apiClient.get<ApiResponse<{ fields?: DuplicateRuleField[] }>>('/api/duplicates/rule-fields', { params: { module }, signal })).data;
+        return payload?.fields ?? [];
     },
 
     /** POST /api/admin/duplicate-rules/test (Data admins): the matches `values` get under a draft rule list. */
