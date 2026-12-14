@@ -944,7 +944,7 @@ Removed in P2-2b: `POST /:provider/start`, `GET /oauth/:provider/callback` (and 
 | POST | `/actions` | `{ action: accept | markBounced | remove, emails }` → `{ affectedRecords }`. `accept` = status `valid` (reason `admin_accepted`); `markBounced` ticks "Invalid Bounce"; `remove` deletes the address from every record (next address becomes primary). Each action writes an UPDATE to each affected record's audit log (`accept`: one per record whose result changed) |
 
 **Bulk update from a list** — `/mass-actions` 🔐 signed in; the module's Edit right (a list's Bulk action › Bulk update,
-Jira CRM-467; [system design §8.49](system-design.md))
+Jira CRM-467; [system design §8.50](system-design.md))
 
 The Mass Update engine started from a list's selection by anyone with Edit on the module: same runner, queue, resume,
 audit and per-record results; `source: 'list'`. Form Builder › Bulk Actions (`ModuleSetting <form>/bulkActions`,
@@ -957,6 +957,7 @@ take fields out of its dialog.
 | POST | `/bulk-update` | `{ module, ids: string[] (1..10,000, deduplicated), values: { [fieldKey]: value \| null } }` → **202** `MassActionDto` (queued, `source: 'list'`). Values as in Mass Update's `value`; the owner's value is a username (SEC-07: 400 `ASSIGNEE_NOT_ALLOWED`). 403 no Edit / switched off; 400 `VALIDATION_ERROR` on `values.<key>` (a field the dialog doesn't offer, a bad value, a required field cleared) or on `values` (nothing changed); 409 `MASS_ACTION_RUNNING` while the user's previous bulk update is queued or running. Each record: only the fields it doesn't already hold, in one save through its module's service as the user (row access, Field Rules, validations, duplicate rules, approval locks); a record with nothing to change is skipped "Already set" |
 | GET | `/:id` | The user's own run with `details` (a Data admin: any run); 404 otherwise |
 | POST | `/:id/cancel` | As `/admin/mass-actions/:id/cancel`, for the user's own run |
+| POST | `/:id/undo` | Undo the user's own finished run (CRM-469) → **202** `MassActionDto` (`action: 'undo'`, `undoOfId`). 400 `MASS_ACTION_NOT_UNDOABLE` (not an update / transfer / delete run, not finished, or nothing changed); 409 `MASS_ACTION_UNDONE` (already undone or being undone), `MASS_ACTION_RUNNING` (another run of the user's is active); 400 `MASS_ACTION_NOTHING` (no record left to put back). Each record: its UPDATE audit entry reverted as the user (fields changed again since are left alone and reported), or a deleted record restored |
 
 **Mass update** — `/admin/mass-actions` 🔐 Data area (Admin › Data › Mass Update, DAT-03, CRM-221; [system design §5.7](system-design.md))
 
@@ -971,11 +972,14 @@ products (not documents). `criteria` is the list engine's `{ conditions }` (no s
 | POST | `/` | `{ module, criteria, action: 'transfer' \| 'update' \| 'delete', assignTo?, fieldKey?, value?, confirmCount? }` → **202** `MassActionDto` (queued). Needs the module's Edit permission (transfer, update) or Delete (delete), else 403. transfer: `assignTo` an active user the admin may assign to (400 `VALIDATION_ERROR` / `ASSIGNEE_NOT_ALLOWED` on `assignTo`; products 400). update: `fieldKey` one of `/fields` (400 on `fieldKey`), `value` per type: select → option value; multiselect → option values `string[]`; checkbox → boolean; date → `YYYY-MM-DD` (custom dates not in the past); number / amount / percentage → number; text kinds → string; `null` clears (400 on `value` for a required field). delete: at least one condition (400 on `criteria`) and `confirmCount` = the matches now (400 `MASS_ACTION_CONFIRM`). The matching ids are frozen on the run and their number is its `total` (what `confirmCount` must equal): 0 → 400 `MASS_ACTION_NOTHING`, over 10,000 → 400 `MASS_ACTION_TOO_MANY`. Another run queued or running → 409 `MASS_ACTION_RUNNING` |
 | GET | `/?limit` | `{ data: MassActionDto[] }` (the response's `data` holds this object), newest first; `limit` ≤ 50, default 20; `details` is `[]` here. Every admin with the Data area sees every run |
 | GET | `/:id` | `MassActionDto` with `details` (poll every 1.5 s while `queued` / `running`); 404 unknown id |
+| POST | `/:id/undo` | Undo a finished run (CRM-469), as `/mass-actions/:id/undo` but for any run → **202** `MassActionDto` (`action: 'undo'`, `undoOfId`, the original's `source`) |
 | POST | `/:id/cancel` | → `MassActionDto`. Queued → `cancelled` at once (its `MASS_ACTION` summary entry, outcome `cancelled`); running → `cancelRequested: true`, it stops after its current chunk (records already changed stay changed; the runner writes the end); running but nobody processes it (no heartbeat for 2 minutes) → `cancelled` at once with its summary entry, and the module's caches dropped when it changed any record; ended → 409 `MASS_ACTION_FINISHED` |
 
 `MassActionDto = { id, module, action, summary, criteria, status: queued|running|completed|cancelled|failed, total,
 processed, succeeded, skipped, failed, details: { id, label, reason, kind: 'failed' | 'skipped', module?, matches? }[], message: string | null,
-cancelRequested, source: 'admin' | 'list', requestedBy, requestedByName, subjectUserId: number | null, createdAt, startedAt, finishedAt }`
+cancelRequested, source: 'admin' | 'list', requestedBy, requestedByName, subjectUserId: number | null, undoOfId: string | null,
+undoneBy: { id, status } | null, canUndo: boolean, createdAt, startedAt, finishedAt }`
+(`action` may also be `undo`; `undoOfId`: the run an undo run puts back; `undoneBy`: the newest undo of this run; `canUndo`: it can be undone now, CRM-469)
 (`matches`: a record a duplicate rule refused, its `DuplicateMatchDto[]`, sent only to the person who started the run) (dates ISO strings, `startedAt` /
 `finishedAt` null until then). `summary` is the run in words ("Change Assigned To to Asha Rao on 128 leads", "Set Lead
 Type to Hot on 40 leads", "Clear Designation on 3 leads", "Delete 12 tickets"); `message` says why it failed or who

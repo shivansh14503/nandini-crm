@@ -1,6 +1,7 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270311090000_mass_action_undo` (Jira CRM-469: `MassAction.undoOfId` and its index, §4.35), as of 2026-12-14. Before it
 > `20270310090000_mass_action_source` (Jira CRM-467: `MassAction.source` and the `(requestedById, status)` index, §4.35),
 > as of 2026-12-14. Before it `20270227090000_company_branding` (Jira CRM-417: `Company.logoAssetKey`, `sealAssetKey`, `brandColor`), as of
 > 2026-12-11. Before it `20270226090000_field_rules_built_in` (Jira CRM-410: the leads, organizations and opportunities `fieldRules` settings
@@ -1490,6 +1491,9 @@ dialog selection kept (migration `20270111090000_mass_actions`; system-design §
   module's Edit right). A list run's `paramsJson` is `{ changes: [{ fieldKey, fieldType, isCustom, value }],
   assignTo?, assignToName? }` and its `criteriaJson` `{ "conditions": {} }` (the ids are the list's selection). Index
   `(requestedById, status)`.
+- `undoOfId` NVARCHAR(50) NULL (migration `20270311090000_mass_action_undo`, Jira CRM-469): on an undo run (`action:
+  'undo'`, `paramsJson` `{ undoAction: 'update' | 'transfer' | 'delete' }`), the run it puts back; index `(undoOfId)`. A
+  run with a queued, running or completed undo can't be undone again.
 - `subjectUserId` INT NULL (migration `20270114090000_mass_action_subject_user`): a leaver run's user (the leaver whose
   records it moves), so Admin › Users shows that user's latest transfer; null for every other run. A plain id like
   `requestedById` (no foreign key).

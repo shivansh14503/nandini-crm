@@ -27,7 +27,8 @@ import { EmptyState, errorMessage, panelHeaderSx, secondaryButtonSx, surfaceSx }
 import { useMassAction, useMassActionHistory } from '@/hooks/queries/useMassActions';
 import type { MassActionDto } from '@/types/massActions.types';
 import { fmtCount } from '@/utils/formats';
-import { ACTION_LABEL, cellSx, countOf, detailRecordLabel, formatWhen, headCellSx, hintSx, moduleLabel, sectionTitleSx } from './massUpdateUi';
+import { UndoRunButton } from '@/components/common/bulk-update/UndoRunButton';
+import { cellSx, countOf, detailRecordLabel, formatWhen, headCellSx, hintSx, moduleLabel, runActionLabel, sectionTitleSx } from './massUpdateUi';
 import { MassStatusPill } from './MassStatusPill';
 
 /** Recent runs of every admin with the Data area: status, who, when, module, action and counts. */
@@ -73,7 +74,7 @@ export function MassHistory({ onDetails }: { onDetails: (id: string) => void }) 
                                     <TableCell sx={{ ...cellSx, whiteSpace: 'nowrap' }}>{formatWhen(run.createdAt)}</TableCell>
                                     <TableCell sx={{ ...cellSx, whiteSpace: 'nowrap' }}>{moduleLabel(run.module)}</TableCell>
                                     <TableCell sx={{ ...cellSx, minWidth: 220 }}>
-                                        <Typography sx={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>{ACTION_LABEL[run.action] ?? run.action}</Typography>
+                                        <Typography sx={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>{runActionLabel(run)}</Typography>
                                         <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>{run.summary}</Typography>
                                     </TableCell>
                                     <TableCell sx={cellSx}>
@@ -114,7 +115,7 @@ function DetailsBody({ run }: { run: MassActionDto }) {
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                 <MassStatusPill status={run.status} />
                 <Typography sx={{ ...hintSx, flex: '1 1 240px' }}>
-                    {moduleLabel(run.module)} · {ACTION_LABEL[run.action] ?? run.action} · started {formatWhen(run.startedAt ?? run.createdAt)} by{' '}
+                    {moduleLabel(run.module)} · {runActionLabel(run)} · started {formatWhen(run.startedAt ?? run.createdAt)} by{' '}
                     {run.requestedByName || run.requestedBy}
                     {run.finishedAt ? ` · finished ${formatWhen(run.finishedAt)}` : ''}
                 </Typography>
@@ -127,6 +128,11 @@ function DetailsBody({ run }: { run: MassActionDto }) {
             {run.message && (
                 <Alert severity={run.status === 'failed' ? 'error' : 'info'} sx={{ fontSize: '0.8rem' }}>
                     {run.message}
+                </Alert>
+            )}
+            {run.undoneBy && (
+                <Alert severity="info" sx={{ fontSize: '0.8rem' }}>
+                    {run.undoneBy.status === 'queued' || run.undoneBy.status === 'running' ? 'This run is being undone.' : 'This run was undone.'}
                 </Alert>
             )}
             {shown.length === 0 ? (
@@ -160,8 +166,11 @@ function DetailsBody({ run }: { run: MassActionDto }) {
     );
 }
 
-/** One run's per-record failures and skips (record + reason); full screen on phones. */
-export function MassRunDetailsDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
+/**
+ * One run's per-record failures and skips (record + reason); full screen on phones. An ended run that changed records
+ * offers Undo (CRM-469); the undo run then opens here (`onOpenRun`).
+ */
+export function MassRunDetailsDialog({ id, onClose, onOpenRun }: { id: string | null; onClose: () => void; onOpenRun: (id: string) => void }) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
     const run = useMassAction(id);
@@ -192,7 +201,8 @@ export function MassRunDetailsDialog({ id, onClose }: { id: string | null; onClo
                     <Alert severity="error">{errorMessage(run.error, 'Could not load the run.')}</Alert>
                 )}
             </DialogContent>
-            <DialogActions sx={{ px: 3, py: 1.5 }}>
+            <DialogActions sx={{ px: 3, py: 1.5, gap: 1, flexWrap: 'wrap' }}>
+                {run.data && <UndoRunButton run={run.data} admin onStarted={(undoRun) => onOpenRun(undoRun.id)} />}
                 <Button variant="outlined" sx={secondaryButtonSx} onClick={onClose}>
                     Close
                 </Button>

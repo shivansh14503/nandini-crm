@@ -255,6 +255,111 @@ describe('Form Builder › Bulk Actions setting', () => {
     });
 });
 
+describe('undo this bulk update (CRM-469)', () => {
+    beforeEach(() =>
+        setSnapshotForTests([
+            { name: 'Sales', adminPanel: false, adminAreas: [], permissions: { leads: FULL } },
+            { name: 'Viewer', adminPanel: false, adminAreas: [], permissions: { leads: { ...FULL, edit: 'none' } } },
+        ]),
+    );
+    afterEach(() => setSnapshotForTests(null));
+
+    const ended = { id: 'r1', module: 'leads', action: 'update', source: 'list', requestedById: SALES.id, requestedBy: 'ravi', status: 'completed', succeeded: 2, summary: 'Bulk update of 2 leads: Lead Type to Hot' };
+
+    function undoService(rows: Parameters<typeof memoryStore>[0], entries = ['101', '102']) {
+        const t = service({ rows });
+        const deps = t as unknown as { svc: ReturnType<typeof createMassActionService> };
+        // Rebuild with runEntries (service() leaves it out).
+        const store = t.store;
+        const dispatched: string[] = [];
+        const svc = createMassActionService({
+            store,
+            configs: async () => configs(),
+            select: async () => ({ problems: [], total: 0, ids: [] }),
+            rows: async () => [],
+            assertAssignee: async (u) => u,
+            userNames: async (names) => new Map(names.map((n) => [n.toLowerCase(), n])),
+            runEntries: async () => entries,
+            dispatch: async (id) => {
+                dispatched.push(id);
+            },
+            audit: async () => undefined,
+            origin: () => undefined,
+            today: () => '2026-12-14',
+            now: () => new Date('2026-12-14T10:00:00.000Z'),
+        });
+        void deps;
+        return { svc, store, dispatched };
+    }
+
+    it('starts an undo run over the entries the run wrote, once, for its requester', async () => {
+        const { svc, store, dispatched } = undoService([ended]);
+        const before = await svc.getOwn({ id: 'r1' }, SALES);
+        assert.equal(before.canUndo, true);
+        await rejects(svc.startUndo({ id: 'r1' }, OTHER), 404, 'NOT_FOUND');
+        const undo = await svc.startUndo({ id: 'r1' }, SALES);
+        assert.equal(undo.action, 'undo');
+        assert.equal(undo.undoOfId, 'r1');
+        assert.equal(undo.source, 'list');
+        assert.equal(undo.summary, 'Undo: Bulk update of 2 leads: Lead Type to Hot');
+        assert.deepEqual(JSON.parse((await store.get(undo.id))!.idsJson), ['101', '102']);
+        assert.deepEqual(dispatched, [undo.id]);
+        const after = await svc.getOwn({ id: 'r1' }, SALES);
+        assert.equal(after.canUndo, false);
+        assert.deepEqual(after.undoneBy, { id: undo.id, status: 'queued' });
+        // Not twice, and an undo is never undone itself.
+        await store.put({ ...(await store.get(undo.id))!, status: 'completed', succeeded: 2 });
+        await rejects(svc.startUndo({ id: 'r1' }, SALES), 409, 'MASS_ACTION_UNDONE');
+        await rejects(svc.startUndo({ id: undo.id }, SALES), 400, 'MASS_ACTION_NOT_UNDOABLE');
+    });
+
+    it('refuses a run still going, one that changed nothing, and a user without Edit', async () => {
+        const { svc } = undoService([
+            { ...ended, id: 'going', status: 'running', heartbeatAt: new Date('2026-12-14T09:59:50.000Z') },
+            { ...ended, id: 'none', succeeded: 0 },
+            { ...ended, id: 'viewer', requestedById: VIEWER.id, requestedBy: 'kiran' },
+        ]);
+        await rejects(svc.startUndo({ id: 'going' }, SALES), 400, 'MASS_ACTION_NOT_UNDOABLE');
+        await rejects(svc.startUndo({ id: 'none' }, SALES), 400, 'MASS_ACTION_NOT_UNDOABLE');
+        await rejects(svc.startUndo({ id: 'viewer' }, VIEWER), 403, 'FORBIDDEN');
+    });
+
+    it('a failed undo can be tried again', async () => {
+        const { svc } = undoService([ended, { id: 'u0', module: 'leads', action: 'undo', undoOfId: 'r1', status: 'failed', source: 'list', requestedById: SALES.id }]);
+        assert.equal((await svc.getOwn({ id: 'r1' }, SALES)).canUndo, true);
+        assert.equal((await svc.startUndo({ id: 'r1' }, SALES)).status, 'queued');
+    });
+
+    it('the runner puts back each entry through undoEntry, as the user', async () => {
+        const store = memoryStore([
+            { id: 'u1', module: 'leads', action: 'undo', source: 'list', requestedById: SALES.id, requestedBy: 'ravi', undoOfId: 'r1', idsJson: JSON.stringify(['101', '102']), total: 2, paramsJson: JSON.stringify({ undoAction: 'update' }) },
+        ]);
+        const seen: [string, string][] = [];
+        await runMassAction('u1', {
+            store,
+            services: () => {
+                throw new Error('not used');
+            },
+            loadActor: async () => ({ ...SALES, isActive: true }),
+            loadRoles: async () => true,
+            audit: async () => undefined,
+            invalidate: async () => undefined,
+            undoEntry: async (_module, entryId, user) => {
+                seen.push([entryId, user.username]);
+                return entryId === '101' ? { kind: 'succeeded', label: 'LD-1' } : { kind: 'skipped', label: 'LD-2', reason: 'Changed again since the bulk update, so left as it is: Lead Type.' };
+            },
+            now: () => new Date(),
+        });
+        const run = (await store.get('u1'))!;
+        assert.equal(run.status, 'completed');
+        assert.deepEqual([run.succeeded, run.skipped], [1, 1]);
+        assert.deepEqual(seen, [
+            ['101', 'ravi'],
+            ['102', 'ravi'],
+        ]);
+    });
+});
+
 // Keep the AuthUser shape honest for the fake users above.
 const _users: AuthUser[] = [SALES, OTHER, VIEWER];
 void _users;

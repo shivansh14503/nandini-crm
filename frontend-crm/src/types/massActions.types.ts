@@ -21,6 +21,8 @@ export const isLeaverRun = (run: Pick<MassActionDto, 'module'>): boolean => run.
 
 /** transfer = change owner (Assigned To), update = set a field, delete = soft delete. */
 export type MassActionKind = 'transfer' | 'update' | 'delete';
+/** What a run does: an action above, or `undo` (CRM-469: puts back what another run changed). */
+export type MassRunAction = MassActionKind | 'undo';
 
 export type MassActionStatus = 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
 
@@ -95,7 +97,7 @@ export interface MassActionDetail {
 export interface MassActionDto {
     id: string;
     module: MassRunModule;
-    action: MassActionKind;
+    action: MassRunAction;
     /** Human text for the history list ("Change Assigned To to Asha Rao"). */
     summary: string;
     criteria: MassCriteria;
@@ -111,6 +113,12 @@ export interface MassActionDto {
     cancelRequested: boolean;
     /** `admin` (Admin › Data › Mass Update, Admin › Users) or `list` (a list's Bulk update, CRM-467). */
     source: MassRunSource;
+    /** An undo run (CRM-469): the run it puts back. */
+    undoOfId: string | null;
+    /** The run that undoes (or is undoing) this one. */
+    undoneBy: { id: string; status: MassActionStatus } | null;
+    /** "Undo" can be offered: an ended update / owner change / delete that changed records, not undone yet. */
+    canUndo: boolean;
     /** Username of the person who started the run. */
     requestedBy: string;
     requestedByName: string;

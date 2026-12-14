@@ -137,7 +137,7 @@ export function MassUpdateView() {
 
             <MassHistory onDetails={setDetailsId} />
 
-            <MassRunDetailsDialog id={detailsId} onClose={() => setDetailsId(null)} />
+            <MassRunDetailsDialog id={detailsId} onClose={() => setDetailsId(null)} onOpenRun={setDetailsId} />
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
         </Box>
     );

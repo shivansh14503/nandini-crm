@@ -132,3 +132,16 @@ export function useCancelBulkRun() {
             queryClient.setQueryData<MassActionDto>(bulkRunKey(run.id), (old) => ({ ...run, details: run.details?.length ? run.details : (old?.details ?? []) })),
     });
 }
+
+/**
+ * "Undo this bulk update" (CRM-469): starts the undo run of a run (`admin`: any run, through Admin › Data's route;
+ * else the user's own bulk update) and returns it, so the caller can follow it.
+ */
+export function useUndoMassRun(admin: boolean) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) => (admin ? massActionsService.undo(id) : bulkUpdateService.undo(id)),
+        onSuccess: (run) => queryClient.setQueryData(admin ? runKey(run.id) : bulkRunKey(run.id), run),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: MASS_ACTIONS_KEY }),
+    });
+}
