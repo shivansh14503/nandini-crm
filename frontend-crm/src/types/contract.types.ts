@@ -34,9 +34,9 @@ export interface ContractFormData {
     contractType: string[];
 
     // Billing
-    billNumber: string;
+    invoiceNo: string;
     /** `YYYY-MM-DD` or `''`. */
-    billDate: string;
+    invoiceDate: string;
     billAmount: string;
     description: string;
 }

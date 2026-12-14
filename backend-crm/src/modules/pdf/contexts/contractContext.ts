@@ -33,8 +33,8 @@ export interface ContractSource {
     renewalReminderDate: Date | string | null;
     opportunity: string;
     tallySerialNo: string;
-    billNumber: string;
-    billDate: Date | string | null;
+    invoiceNo: string;
+    invoiceDate: Date | string | null;
     billAmount: number | null;
     description: string;
     /** The principal company's details; null = the template's company details print. */
@@ -65,7 +65,7 @@ export function assembleContractContext(source: ContractSource, input: ContextBu
         if (day) raw[path] = { kind: 'date', value: day };
     };
     for (const prefix of ['contract', 'record']) {
-        for (const key of ['startDate', 'endDate', 'renewalReminderDate', 'billDate'] as const) rawDate(`${prefix}.${key}`, source[key]);
+        for (const key of ['startDate', 'endDate', 'renewalReminderDate', 'invoiceDate'] as const) rawDate(`${prefix}.${key}`, source[key]);
         for (const key of ['contractValue', 'billAmount'] as const) {
             const value = source[key];
             if (value !== null) raw[`${prefix}.${key}`] = { kind: 'amount', value };
@@ -98,8 +98,8 @@ export function assembleContractContext(source: ContractSource, input: ContextBu
         renewalReminderDate: formatDate(source.renewalReminderDate, formats),
         opportunity: source.opportunity,
         tallySerialNo: source.tallySerialNo,
-        billNumber: source.billNumber,
-        billDate: formatDate(source.billDate, formats),
+        invoiceNo: source.invoiceNo,
+        invoiceDate: formatDate(source.invoiceDate, formats),
         billAmount: money(source.billAmount),
         description: source.description,
     };
@@ -235,8 +235,8 @@ async function loadSource(recordId: string): Promise<ContractSource> {
         renewalReminderDate: row.renewalReminderDate,
         opportunity: text(row.opportunity),
         tallySerialNo: text(row.tallySerialNo),
-        billNumber: text(row.billNumber),
-        billDate: row.billDate,
+        invoiceNo: text(row.invoiceNo),
+        invoiceDate: row.invoiceDate,
         billAmount: row.billAmount === null ? null : decimalToNumber(row.billAmount),
         description: text(row.description),
         issuer,
@@ -300,8 +300,8 @@ export const SAMPLE_CONTRACT: Omit<ContractSource, 'customValues'> = {
     renewalReminderDate: '2027-03-01T10:00:00',
     opportunity: 'OP-00117 · Tally renewal',
     tallySerialNo: '7654321098',
-    billNumber: 'INV/2026/0412',
-    billDate: '2026-04-02',
+    invoiceNo: 'INV/2026/0412',
+    invoiceDate: '2026-04-02',
     billAmount: 54000,
     description: 'Annual Tally Software Services subscription for 3 users, with remote support during business hours.\nIncludes product upgrades released during the contract period.',
     issuer: null,
@@ -338,8 +338,8 @@ export function sampleContractSource(base: Omit<ContractSource, 'customValues'>,
                 renewalReminderDate: null,
                 opportunity: '',
                 tallySerialNo: '',
-                billNumber: '',
-                billDate: null,
+                invoiceNo: '',
+                invoiceDate: null,
                 billAmount: null,
                 description: '',
                 bankAccounts: [],

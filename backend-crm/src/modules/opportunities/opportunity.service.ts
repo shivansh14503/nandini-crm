@@ -180,11 +180,11 @@ async function replaceLineItems(
  * Inserts an opportunity with its line items (totals computed server-side) inside the caller's
  * transaction. Used by `create` and by lead conversion; cache invalidation is the caller's job.
  */
-/** Dates users set on an opportunity can't be in the past (unchanged stored values pass). */
-const opportunityPastChecks = (input: OpportunityInput, before?: OpportunityDto): PastCheck[] => [
-    nextFollowupCheck(input, before),
-    { kind: 'date', path: 'invoiceDate', label: 'Invoice Date', value: input.invoiceDate, previous: before?.invoiceDate },
-];
+/**
+ * Dates users set on an opportunity can't be in the past (unchanged stored values pass). Invoice Date is left out: it
+ * records when the invoice was made, as on contracts (CRM-464, CRM-470).
+ */
+const opportunityPastChecks = (input: OpportunityInput, before?: OpportunityDto): PastCheck[] => [nextFollowupCheck(input, before)];
 
 /**
  * Values the field rules read that the server works out rather than takes from the request: Actual (Before Tax) from

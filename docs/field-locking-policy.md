@@ -142,7 +142,7 @@ Tally Serial No, Contract Start / End Date, Renewal Reminder Date, Description.
 | Contract Value | ⭐ | Business preference; the status cards total it (blank adds nothing) |
 | Contract Period | ⭐ | Business preference; a length such as `1 Year` also fills End Date in the form |
 | Contract Type | ⭐ | Classification |
-| Bill Number / Bill Date / Bill Amount | ⭐ | Billing completeness |
+| Invoice No / Invoice Date / Bill Amount | ⭐ | Billing completeness |
 
 ### Activities
 

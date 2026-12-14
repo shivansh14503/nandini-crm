@@ -888,7 +888,8 @@ module `contract`, legacy prefix `CTR`), `contractTitle`, `status` (default `Not
 `assignedTo` (the Contract Manager; row-level scope), `organizationName` (uppercase) + `organizationId`, `contact` +
 `contactId`, `opportunity` (the opportunity's label when picked, cut to 200 characters with "…" when its product list runs longer, or typed text) + `opportunityId` → `Opportunity`,
 `tallySerialNo` (9 digits starting with 7, checked by the API), term (`startDate`, `endDate` DATE, `contractPeriod`, `renewalReminderDate` wall-clock DATETIME2),
-`contractTypeJson`, billing (`billNumber`, `billDate`, `billAmount`), `description`, `customDataJson`,
+`contractTypeJson`, billing (`invoiceNo`, `invoiceDate`, `billAmount`; `invoiceNo` / `invoiceDate` were `billNumber` / `billDate` until migration
+`20270311090000_contract_invoice_fields`, CRM-470: one field with the opportunity's), `description`, `customDataJson`,
 audit/soft-delete. `contractValue` / `billAmount` are DECIMAL(18,2), returned as strings by the API. All three links
 are `NO ACTION`; organization and contact renames are written through.
 

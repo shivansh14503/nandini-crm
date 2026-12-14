@@ -88,7 +88,7 @@ describe('contract input', () => {
         // Its format (9 digits starting with 7 by default) is the field's Form Builder checks (CRM-449), run by checkModulePayload.
         assert.equal(issues({ ...minimal, tallySerialNo: '7'.repeat(31) }).tallySerialNo, 'Tally Serial No cannot exceed 30 characters.');
         assert.equal(contractInputSchema.safeParse({ ...minimal, tallySerialNo: '712345678' }).success, true);
-        assert.equal(issues({ ...minimal, billNumber: 'x'.repeat(31) }).billNumber, 'Bill Number cannot exceed 30 characters.');
+        assert.equal(issues({ ...minimal, invoiceNo: 'x'.repeat(31) }).invoiceNo, 'Invoice No cannot exceed 30 characters.');
         assert.equal(issues({ ...minimal, contractTitle: 'x'.repeat(101) }).contractTitle, 'Contract Title cannot exceed 100 characters.');
     });
 });
@@ -106,8 +106,8 @@ describe('contract dates in the past', () => {
         assert.deepEqual(check({ startDate: '2026-11-25', endDate: '2027-11-25', renewalReminderDate: '2026-11-25T10:30' }), []);
     });
 
-    it('takes a past Bill Date: it is the opportunity\'s Invoice Date (CRM-464)', () => {
-        const input = { startDate: '2026-11-25', endDate: '2027-11-25', billDate: '2026-11-01', renewalReminderDate: '' };
+    it('takes a past Invoice Date: it is the opportunity\'s (CRM-464)', () => {
+        const input = { startDate: '2026-11-25', endDate: '2027-11-25', invoiceDate: '2026-11-01', renewalReminderDate: '' };
         assert.deepEqual(check(input), []);
     });
 

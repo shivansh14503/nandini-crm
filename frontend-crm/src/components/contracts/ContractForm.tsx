@@ -84,8 +84,8 @@ export const DEFAULT_CONTRACT_FORM: ContractFormData = {
     contractPeriod: '',
     renewalReminderDate: '',
     contractType: [],
-    billNumber: '',
-    billDate: '',
+    invoiceNo: '',
+    invoiceDate: '',
     billAmount: '',
     description: '',
 };
@@ -327,7 +327,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     };
 
     // ── Values taken from the opportunity ───────────────────────────────────
-    // Tally Serial No (CRM-461) and Bill Number / Bill Date (= its Invoice No / Invoice Date, CRM-464). Each is filled
+    // Tally Serial No (CRM-461) and the opportunity's own Invoice No / Invoice Date (CRM-464, one field since CRM-470). Each is filled
     // while blank or still holding what the form filled in before, so a value the user typed is never overwritten.
     const filledFromOpportunity = useRef<Partial<Record<OpportunityFilledField, string>>>({});
     /** The opportunity last picked, in full (its line items), so a new Contract Title can pick its serial again. */
@@ -372,7 +372,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                 if (!full) throw new Error('Opportunity not found');
                 if (getValues('opportunityId') !== opportunity.id) return;
                 pickedOpportunity.current = full;
-                fillFromOpportunity(full, ['tallySerialNo', 'billNumber', 'billDate']);
+                fillFromOpportunity(full, ['tallySerialNo', 'invoiceNo', 'invoiceDate']);
             })
             .catch(() => {
                 // The row's own serial (the lookup sends the first line's as `tallySerialNo`) is better than none.
@@ -547,13 +547,13 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                     <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing">
                         <FormGrid columns={3}>
                             <RhfTextField<ContractFormData>
-                                name="billNumber"
-                                label="Bill Number"
+                                name="invoiceNo"
+                                label="Invoice No"
                                 placeholder="e.g. INV-2026-0982"
                                 maxLength={FIELD_MAX_LENGTH.shortCode}
                                 fieldSize="sm"
                             />
-                            <RhfTextField<ContractFormData> name="billDate" label="Bill Date" type="date" hint="The opportunity's Invoice Date" />
+                            <RhfTextField<ContractFormData> name="invoiceDate" label="Invoice Date" type="date" hint="Filled from the opportunity" allowPastDates />
                             <RhfAmountField<ContractFormData> name="billAmount" label="Bill Amount" />
                             <FormGridItem span="full">
                                 <RhfTextField<ContractFormData>
