@@ -4,8 +4,9 @@ import { prisma } from '../../config/prisma.js';
 import { auditService, type AuditEntry } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
-import { securityGroupService } from './securityGroup.service.js';
-import { setUserSecurityGroupsSchema } from './securityGroup.validator.js';
+import { runInTransaction } from '../shared/transactions.js';
+import { applyUserGroups, securityGroupService } from './securityGroup.service.js';
+import { userGroupIdsSchema } from './securityGroup.validator.js';
 
 /** SecurityGroup / SecurityGroupMember / User / Role doubles on the real Prisma client (restored after each test). */
 interface UserRow {
@@ -200,21 +201,23 @@ afterEach(() => {
     mock.restoreAll();
 });
 
-describe('setUserSecurityGroupsSchema', () => {
-    it('takes the whole list, each id once, and refuses unknown keys and bad ids', () => {
-        assert.deepEqual(setUserSecurityGroupsSchema.parse({ groupIds: [2, 2, 1] }), { groupIds: [2, 1] });
-        assert.deepEqual(setUserSecurityGroupsSchema.parse({ groupIds: [] }), { groupIds: [] });
-        assert.equal(setUserSecurityGroupsSchema.safeParse({ groupIds: [0] }).success, false);
-        assert.equal(setUserSecurityGroupsSchema.safeParse({ groupIds: [1.5] }).success, false);
-        assert.equal(setUserSecurityGroupsSchema.safeParse({ groupIds: Array.from({ length: 501 }, (_, i) => i + 1) }).success, false);
-        assert.equal(setUserSecurityGroupsSchema.safeParse({ groupIds: [1], memberIds: [] }).success, false);
-        assert.equal(setUserSecurityGroupsSchema.safeParse({}).success, false);
+describe('userGroupIdsSchema', () => {
+    it('takes the whole list, each id once, and refuses bad ids', () => {
+        assert.deepEqual(userGroupIdsSchema.parse([2, 2, 1]), [2, 1]);
+        assert.deepEqual(userGroupIdsSchema.parse([]), []);
+        assert.equal(userGroupIdsSchema.safeParse([0]).success, false);
+        assert.equal(userGroupIdsSchema.safeParse([1.5]).success, false);
+        assert.equal(userGroupIdsSchema.safeParse(Array.from({ length: 501 }, (_, i) => i + 1)).success, false);
+        assert.equal(userGroupIdsSchema.safeParse(undefined).success, false);
     });
 });
 
-describe('securityGroupService.setUserGroups', () => {
+/** The user drawer's save runs it inside the user write's transaction. */
+const setUserGroups = (actor: AuthUser, userId: number, groupIds: number[]) => runInTransaction((tx) => applyUserGroups(tx, actor, userId, groupIds));
+
+describe('applyUserGroups', () => {
     it('adds and removes only the difference, keeps an archived group the user is already in, and audits each group and the user', async () => {
-        await securityGroupService.setUserGroups(admin, 7, [3, 4, 2]);
+        await setUserGroups(admin, 7, [3, 4, 2]);
         assert.deepEqual(groupIdsOf(7), [2, 3, 4]);
         assert.equal(members.find((m) => m.userId === 7 && m.groupId === 2)?.addedBy, 'admin');
         assert.equal(groupOf(2).updatedBy, 'admin');
@@ -235,26 +238,26 @@ describe('securityGroupService.setUserGroups', () => {
     });
 
     it('writes and audits nothing when the list is unchanged', async () => {
-        await securityGroupService.setUserGroups(admin, 7, [3, 1]);
+        await setUserGroups(admin, 7, [3, 1]);
         assert.equal(writes, 0);
         assert.deepEqual(audits, []);
     });
 
     it('removes every group with an empty list', async () => {
-        await securityGroupService.setUserGroups(admin, 7, []);
+        await setUserGroups(admin, 7, []);
         assert.deepEqual(groupIdsOf(7), []);
         assert.deepEqual(audits.at(-1)?.changes, { securityGroups: { from: ['North Zone', 'Old Branch'], to: [] } });
     });
 
     it('refuses an unknown group, and a new archived group', async () => {
-        await rejectsWith(securityGroupService.setUserGroups(admin, 7, [1, 99]), 400, 'VALIDATION_ERROR', 'groupIds');
-        await assert.rejects(securityGroupService.setUserGroups(admin, 10, [3]), /Old Branch is archived/);
+        await rejectsWith(setUserGroups(admin, 7, [1, 99]), 400, 'VALIDATION_ERROR', 'groupIds');
+        await assert.rejects(setUserGroups(admin, 10, [3]), /Old Branch is archived/);
         assert.deepEqual(groupIdsOf(10), []);
         assert.deepEqual(audits, []);
     });
 
     it("lets an inactive user leave groups but not join one", async () => {
-        await assert.rejects(securityGroupService.setUserGroups(admin, 8, [1, 2]), (err: unknown) => {
+        await assert.rejects(setUserGroups(admin, 8, [1, 2]), (err: unknown) => {
             assert.ok(err instanceof HttpError);
             assert.equal(err.code, 'VALIDATION_ERROR');
             assert.deepEqual(err.errors?.[0]?.path, ['groupIds']);
@@ -262,22 +265,22 @@ describe('securityGroupService.setUserGroups', () => {
             return true;
         });
         assert.deepEqual(groupIdsOf(8), [1]);
-        await securityGroupService.setUserGroups(admin, 8, []);
+        await setUserGroups(admin, 8, []);
         assert.deepEqual(groupIdsOf(8), []);
     });
 
     it('404s for an unknown user', async () => {
-        await rejectsWith(securityGroupService.setUserGroups(admin, 404, [1]), 404, 'NOT_FOUND');
+        await rejectsWith(setUserGroups(admin, 404, [1]), 404, 'NOT_FOUND');
     });
 
     it('follows the Admin › Users manage rule', async () => {
-        await rejectsWith(securityGroupService.setUserGroups(admin, 9, []), 403, 'SUPER_ADMIN_ONLY', 'groupIds');
-        await rejectsWith(securityGroupService.setUserGroups(usersAdmin, 10, [2]), 403, 'ADMIN_AREA_NOT_HELD', 'groupIds');
+        await rejectsWith(setUserGroups(admin, 9, []), 403, 'SUPER_ADMIN_ONLY', 'groupIds');
+        await rejectsWith(setUserGroups(usersAdmin, 10, [2]), 403, 'ADMIN_AREA_NOT_HELD', 'groupIds');
         assert.deepEqual(groupIdsOf(9), [1]);
         assert.deepEqual(groupIdsOf(10), []);
-        await securityGroupService.setUserGroups({ id: 9, username: 'boss', role: 'Super Admin' }, 9, [1, 2]);
+        await setUserGroups({ id: 9, username: 'boss', role: 'Super Admin' }, 9, [1, 2]);
         assert.deepEqual(groupIdsOf(9), [1, 2]);
-        await securityGroupService.setUserGroups(usersAdmin, 7, [1, 2, 3]);
+        await setUserGroups(usersAdmin, 7, [1, 2, 3]);
         assert.deepEqual(groupIdsOf(7), [1, 2, 3]);
     });
 });

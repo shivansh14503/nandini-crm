@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
 import { optionalPhone, optionalText, requiredPersonName, requiredPhone } from '../../validators/common.js';
 import { clearable } from '../profile/profile.validator.js';
+import { userGroupIdsSchema } from '../security-groups/securityGroup.validator.js';
 import { normalizeUserEmail, USER_EMAIL_MAX_LENGTH } from '../users/userEmail.service.js';
 import { ROLE_NAME_MAX_LENGTH } from './roles.js';
 import { normalizeUsername, usernameIssue } from './username.js';
@@ -95,6 +96,8 @@ export const createUserSchema = z.strictObject({
     username,
     ...editable,
     email: inviteEmail,
+    /** Security groups to put the new user in (active groups only), saved with the user (CRM-499). */
+    groupIds: userGroupIdsSchema.optional(),
 });
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 
@@ -105,6 +108,8 @@ export const updateUserSchema = z.strictObject({
     role: editable.role.optional(),
     mobile: editable.mobile.optional(),
     onLeave: flag('On leave').optional(),
+    /** The user's whole list of security groups, saved with the other fields (CRM-499). Left out: unchanged. */
+    groupIds: userGroupIdsSchema.optional(),
 });
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 

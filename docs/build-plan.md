@@ -1041,6 +1041,8 @@ changes for users until an admin turns them on.
       - [x] Security groups on the user (2026-12-02, CRM-222): shown and edited in the Admin › Users drawer
             (`PUT /api/admin/users/:id/security-groups`), audited on each group and on the user; adding or removing a
             member follows the manage rule on both screens (system-design §8.7b).
+      - [x] One Save for the user's groups (2026-12-14, CRM-499): no separate "Save groups" button; Save changes /
+            Add user stores the picked groups with the other fields (`groupIds` on POST / PATCH /api/admin/users).
       - [x] Bulk add users from a sheet (2026-12-02, CRM-222): Admin › Users › Bulk add uploads an .xlsx / .csv, maps
             its columns, checks every row on the server with Add user's rules (blank usernames made from the name,
             Reports to by username / email / name, managers in the same sheet above their people) and adds the ready

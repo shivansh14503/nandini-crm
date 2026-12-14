@@ -73,6 +73,7 @@ const FORM_FIELDS = [
     'officePhone',
     'isGroupUser',
     'onLeave',
+    'groupIds',
 ] as const;
 
 /** Wait after the last keystroke before checking which usernames are taken. */
@@ -160,6 +161,7 @@ const EMPTY_VALUES: UserFormData = {
     officePhone: '',
     isGroupUser: false,
     onLeave: false,
+    groupIds: [],
 };
 
 /** `companyDomains` is null while the meta is still loading (or failed): nothing is pre-allowed then. */
@@ -181,8 +183,11 @@ function toFormValues(user: AdminUserDto | null, companyDomains: readonly string
         officePhone: user.officePhone ?? '',
         isGroupUser: user.isGroupUser,
         onLeave: user.onLeave,
+        groupIds: (user.securityGroups ?? []).map((g) => g.id),
     };
 }
+
+const sameIds = (a: readonly number[], b: readonly number[]) => a.length === b.length && [...a].sort((x, y) => x - y).join(',') === [...b].sort((x, y) => x - y).join(',');
 
 /** Only the fields that changed ('' clears an optional text, null clears the manager). */
 function changedFields(values: UserFormOutput, initial: UserFormData): UpdateAdminUserPayload {
@@ -206,6 +211,7 @@ function changedFields(values: UserFormOutput, initial: UserFormData): UpdateAdm
     if ((values.officePhone ?? '') !== text(initial.officePhone)) out.officePhone = values.officePhone ?? '';
     if (values.isGroupUser !== initial.isGroupUser) out.isGroupUser = values.isGroupUser;
     if (values.onLeave !== initial.onLeave) out.onLeave = values.onLeave;
+    if (!sameIds(values.groupIds, initial.groupIds ?? [])) out.groupIds = values.groupIds;
     return out;
 }
 
@@ -224,6 +230,7 @@ function toCreatePayload(values: UserFormOutput): CreateAdminUserPayload {
         mobile: values.mobile,
         officePhone: optional(values.officePhone),
         isGroupUser: values.isGroupUser || undefined,
+        groupIds: values.groupIds.length ? values.groupIds : undefined,
     };
 }
 
@@ -309,16 +316,13 @@ export function UserFormDrawer({
         methods.resetField('allowOtherDomain', { defaultValue: needsOtherDomain(user.email ?? '', meta.companyDomains) });
     }, [meta, user, methods]);
 
-    // Security group picks not saved yet ("Save groups") are unsaved work too.
-    const [groupsDirty, setGroupsDirty] = useState(false);
-    const hasUnsaved = isDirty || groupsDirty;
     // A saved user that still misses a required field (e.g. one imported without it): Save stays on, and clicking it
     // shows the missing fields like any incomplete save, instead of "nothing to update" (CRM-273).
     const savedIncomplete = mode === 'edit' && !isDirty && !schema.safeParse(methods.getValues()).success;
-    useLeaveGuard(open && hasUnsaved && !saving, LEAVE_MESSAGE);
+    useLeaveGuard(open && isDirty && !saving, LEAVE_MESSAGE);
     // The leave prompt is off while saving, but the draft still counts as unsaved work until the save lands: a Save
     // answered 401 (the session ended) then opens the sign-in dialog over the drawer instead of unmounting it.
-    const holdDraft = open && hasUnsaved;
+    const holdDraft = open && isDirty;
     useEffect(() => (holdDraft ? holdUnsavedWork() : undefined), [holdDraft]);
 
     // Only a Super Admin may give the Super Admin role (the API answers 403 SUPER_ADMIN_ONLY otherwise), and only roles
@@ -355,7 +359,7 @@ export function UserFormDrawer({
 
     const requestClose = () => {
         if (saving) return;
-        if (hasUnsaved) setConfirmDiscard(true);
+        if (isDirty) setConfirmDiscard(true);
         else onClose();
     };
 
@@ -367,11 +371,6 @@ export function UserFormDrawer({
                     const result = await createUser.mutateAsync(toCreatePayload(values));
                     onCreated(result);
                 } else {
-                    // Saving closes the drawer: group picks would be lost without a word (they have their own save).
-                    if (groupsDirty) {
-                        setFormError('Save or undo the security group changes first (“Save groups”).');
-                        return;
-                    }
                     const payload = changedFields(values, initialValues);
                     if (Object.keys(payload).length === 0) {
                         onClose();
@@ -796,13 +795,9 @@ export function UserFormDrawer({
                                 </Box>
                             </Section>
 
-                            {/* Saved on its own ("Save groups"), not with the form. */}
+                            {/* Saved with the other fields by Save changes / Add user (CRM-499). */}
                             <Section icon={<GroupsOutlinedIcon sx={{ fontSize: 18 }} />} title="Security groups">
-                                {user ? (
-                                    <UserSecurityGroupsField user={user} lockedReason={lockedReason} onDirtyChange={setGroupsDirty} />
-                                ) : (
-                                    <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-muted)' }}>Add groups after the user is created.</Typography>
-                                )}
+                                <UserSecurityGroupsField savedGroups={user?.securityGroups ?? []} userActive={user?.isActive ?? true} lockedReason={lockedReason} disabled={saving} />
                             </Section>
 
                             {user && !user.isActive && (

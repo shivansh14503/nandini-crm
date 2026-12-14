@@ -151,6 +151,8 @@ export interface CreateAdminUserPayload {
     mobile?: string;
     officePhone?: string;
     isGroupUser?: boolean;
+    /** Security groups to put the new user in, saved with the user (CRM-499). */
+    groupIds?: number[];
 }
 
 /** PATCH /api/admin/users/:id: only the keys that changed; '' (or null) clears an optional field. */
@@ -167,6 +169,8 @@ export interface UpdateAdminUserPayload {
     officePhone?: string;
     isGroupUser?: boolean;
     onLeave?: boolean;
+    /** The user's whole list of security groups, saved with the other fields (CRM-499). Left out: unchanged. */
+    groupIds?: number[];
 }
 
 /** PATCH /:id answer: a role change signs the user out (so the new role applies) and says how many sessions ended. */

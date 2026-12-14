@@ -122,6 +122,12 @@ describe('updateUserSchema', () => {
             assert.equal(updateUserSchema.safeParse({ [key]: 'x' }).success, false, key);
         }
         assert.equal(updateUserSchema.safeParse({ onLeave: 'yes' }).success, false);
+    });    it('takes the security groups with the fields (CRM-499), each id once', () => {
+        assert.deepEqual(updateUserSchema.parse({ groupIds: [3, 3, 1] }), { groupIds: [3, 1] });
+        assert.deepEqual(updateUserSchema.parse({ groupIds: [] }), { groupIds: [] });
+        assert.equal(updateUserSchema.safeParse({ groupIds: [0] }).success, false);
+        assert.deepEqual(createUserSchema.parse({ ...base, groupIds: [2] }).groupIds, [2]);
+        assert.equal(createUserSchema.parse(base).groupIds, undefined);
     });
 });
 

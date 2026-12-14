@@ -55,6 +55,7 @@ export const userAdminService = {
     async create(payload: CreateAdminUserPayload): Promise<CreateAdminUserResult> {
         const res = await apiClient.post<ApiResponse<CreateAdminUserResult>>(BASE, payload);
         broadcast();
+        if (payload.groupIds?.length) notifyCrmUpdate(SECURITY_GROUP_ADMIN_ENDPOINT);
         return res.data;
     },
     /**
@@ -72,10 +73,11 @@ export const userAdminService = {
         if (!body.dryRun) broadcast();
         return res.data;
     },
-    /** A role change also signs the user out everywhere, so the new role applies at once. */
+    /** A role change also signs the user out everywhere, so the new role applies at once. `groupIds` sets their security groups too. */
     async update(id: number, payload: UpdateAdminUserPayload): Promise<AdminUserUpdateResult> {
         const res = await apiClient.patch<ApiResponse<AdminUserUpdateResult>>(`${BASE}/${enc(id)}`, payload);
         broadcast();
+        if (payload.groupIds !== undefined) notifyCrmUpdate(SECURITY_GROUP_ADMIN_ENDPOINT);
         return res.data;
     },
     /**
@@ -92,13 +94,6 @@ export const userAdminService = {
     async remove(id: number): Promise<{ id: number; username: string }> {
         const res = await apiClient.delete<ApiResponse<{ id: number; username: string }>>(`${BASE}/${enc(id)}`);
         broadcast();
-        return res.data;
-    },
-    /** Replaces the user's security groups (PUT /:id/security-groups); answers the refreshed user. */
-    async setSecurityGroups(id: number, groupIds: number[]): Promise<AdminUserDto> {
-        const res = await apiClient.put<ApiResponse<AdminUserDto>>(`${BASE}/${enc(id)}/security-groups`, { groupIds });
-        broadcast();
-        notifyCrmUpdate(SECURITY_GROUP_ADMIN_ENDPOINT);
         return res.data;
     },
     /** Everything Admin › Users › Details shows (read-only; any Users admin, also for users they can't manage). */

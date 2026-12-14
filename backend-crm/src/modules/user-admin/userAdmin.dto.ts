@@ -149,7 +149,7 @@ export interface AdminUserDto {
     emailIssue: UserEmailIssue | null;
     /**
      * Admin › Security Groups the user is in, by name (archived ones included, `isActive: false`). Set from the user
-     * drawer with PUT /api/admin/users/:id/security-groups.
+     * drawer with the other fields (`groupIds` on POST / PATCH /api/admin/users, CRM-499).
      */
     securityGroups: AdminUserGroupDto[];
 }

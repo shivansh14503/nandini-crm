@@ -13,6 +13,7 @@ import { sessionService } from '../auth/session.service.js';
 import { hasLockoutState, isLocked, LOCKOUT_CLEARED } from '../auth/accountLockout.js';
 import { loadCalendarSettings } from '../integrations/integration.settings.js';
 import { joinFullName, photoUrlOf, resolveNameParts } from '../profile/profile.dto.js';
+import { applyUserGroups, SECURITY_GROUPS_LOCK } from '../security-groups/securityGroup.service.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { calendarConnectionUserLockKey } from '../calendar-sync/connection.constants.js';
 import { reconcileUserQuietly } from '../calendar-sync/enrolment.js';
@@ -256,6 +257,7 @@ export async function createUserRecord(
             checksEmail ? userEmailLockKey(email) : null,
             input.reportsToId ? REPORTS_TO_LOCK : null,
             importRow ? importRowLock(importRow) : null,
+            input.groupIds?.length ? SECURITY_GROUPS_LOCK : null,
         ]);
         if (importRow) {
             const seen = await tx.userImportRow.findUnique({
@@ -301,6 +303,8 @@ export async function createUserRecord(
         });
         // A snapshot of the new user: no password or hash.
         await audit(tx, actor, created.id, 'CREATE', adminUserAuditSnapshot(created));
+        // Groups picked on Add user (CRM-499): saved with the user, so a refused group adds no user.
+        if (input.groupIds?.length) await applyUserGroups(tx, actor, created.id, input.groupIds);
         if (importRow) await tx.userImportRow.create({ data: { ...importRow, userId: created.id } });
         return { replayed: false as const, user: created, adminGrant: grantIn(grants, role) };
     });
@@ -450,10 +454,17 @@ export const userAdminService = {
         const companyDomains = input.email !== undefined ? (await loadCalendarSettings()).companyDomains : [];
 
         const outcome = await runInTransaction(async (tx) => {
-            await acquireLocks(tx, [userLock(id), input.role !== undefined ? ADMIN_ROSTER_LOCK : null, input.reportsToId ? REPORTS_TO_LOCK : null]);
+            await acquireLocks(tx, [
+                userLock(id),
+                input.role !== undefined ? ADMIN_ROSTER_LOCK : null,
+                input.reportsToId ? REPORTS_TO_LOCK : null,
+                input.groupIds !== undefined ? SECURITY_GROUPS_LOCK : null,
+            ]);
             const before = await tx.user.findUnique({ where: { id }, select: ADMIN_USER_SELECT });
             if (!before) throw userNotFound();
             await assertMayManage(tx, actor, before.role, null);
+            // The security groups picked in the drawer, saved with the fields in this transaction (CRM-499).
+            const saveGroups = () => (input.groupIds !== undefined ? applyUserGroups(tx, actor, id, input.groupIds) : Promise.resolve(false));
 
             // Names as shown (split from fullName when the stored parts are stale), so an edit of other fields keeps them.
             const shown = resolveNameParts(before);
@@ -511,15 +522,21 @@ export const userAdminService = {
                 onLeave: input.onLeave ?? before.onLeave,
             };
             const changes = diffRecords(adminUserAuditSnapshot(before), adminUserAuditSnapshot({ ...before, ...next }));
-            if (Object.keys(changes).length === 0) return { row: before, changed: false, roleChanged: false, grantChange: null };
+            if (Object.keys(changes).length === 0) {
+                const groupsChanged = await saveGroups();
+                const row = groupsChanged ? await tx.user.findUniqueOrThrow({ where: { id }, select: ADMIN_USER_SELECT }) : before;
+                return { row, changed: groupsChanged, roleChanged: false, grantChange: null };
+            }
 
             // Only the columns that change: one this edit leaves alone is never written back from `before`, so a concurrent
             // write to it (the People screen's email, which doesn't take this user's lock) isn't reverted.
             const data = Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== before[key as keyof typeof next])) as Partial<typeof next>;
             // A link already emailed went to the old address: it stops working (send a new one to the new address).
             if ('email' in data) await revokeOutstandingInvites(tx, id);
-            const after = await tx.user.update({ where: { id }, data, select: ADMIN_USER_SELECT });
+            let after = await tx.user.update({ where: { id }, data, select: ADMIN_USER_SELECT });
             await audit(tx, actor, id, 'UPDATE', changes);
+            // Groups after the fields: the manage rule then checks the user's new role too.
+            if (await saveGroups()) after = await tx.user.findUniqueOrThrow({ where: { id }, select: ADMIN_USER_SELECT });
             return { row: after, changed: true, roleChanged: 'role' in changes, grantChange };
         });
 

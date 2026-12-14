@@ -3963,8 +3963,9 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
 - **Data:** `services/securityGroup.service.ts`, `hooks/queries/useSecurityGroups.ts` (key `['securityGroups']`);
   writes re-read the signed-in user so the admin's own teammates update at once.
 - **Groups on the user** (SEC-11): `AdminUserDto.securityGroups` lists the groups a user is in (archived ones too), and
-  the Admin › Users drawer sets them with `PUT /api/admin/users/:id/security-groups { groupIds }`
-  (`securityGroupService.setUserGroups`). It writes only the difference under the `security-groups` lock plus the
+  the Admin › Users Add / Edit user drawer saves them with the other fields: `groupIds` on `POST` / `PATCH
+  /api/admin/users`, one Save changes / Add user button (CRM-499; the separate "Save groups" button and `PUT
+  …/:id/security-groups` are gone), applied by `applyUserGroups` inside the user write's transaction. It writes only the difference under the `security-groups` lock plus the
   user's `user:id:<id>` lock, so it can't lose a change made meanwhile on this page (unlike re-sending a group's whole
   member list). Rules, the same wherever members change: the admin must be allowed to manage the person
   (`assertMayManageUser`; on this page only the members added or removed are checked, so a group holding a Super

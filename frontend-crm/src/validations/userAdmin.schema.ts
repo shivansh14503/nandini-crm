@@ -40,6 +40,8 @@ export function userFormSchema({ mode, companyDomains }: { mode: UserFormMode; c
             officePhone: zodPhoneOptional,
             isGroupUser: z.boolean(),
             onLeave: z.boolean(),
+            /** Security groups (ids), saved with the other fields (CRM-499). */
+            groupIds: z.array(z.number().int().positive()),
         })
         .superRefine((values, ctx) => {
             if (mode === 'create') {
