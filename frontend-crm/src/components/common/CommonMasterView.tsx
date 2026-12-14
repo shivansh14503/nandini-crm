@@ -562,8 +562,8 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
                         }}
                     >
                         {canAdd
-                            ? `Your role doesn’t show the ${moduleLabel} list, but you can still add records here. Records you may edit open from search and links.`
-                            : `Your role doesn’t show the ${moduleLabel} list. Records you may edit open from search and links; ask an administrator if you need the list.`}
+                            ? `Your role doesn’t show the ${moduleLabel} list, but you can still add records here. Single records open from search, links and duplicate checks.`
+                            : `Your role doesn’t show the ${moduleLabel} list. Single records open from search, links and duplicate checks; ask an administrator if you need the list.`}
                         {canAdd && resolvedHeaderActions && <Box sx={{ display: 'flex', justifyContent: 'center', maxWidth: '100%' }}>{resolvedHeaderActions}</Box>}
                     </Paper>
                     {children}

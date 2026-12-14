@@ -186,8 +186,8 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
         <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.6 }}>
             <b>All</b>: every record. <b>Group</b>: records assigned to or created by anyone in the user’s security groups (and their sub-groups;
             set up in Admin › Security Groups). <b>Own</b>: records the user is assigned to or created. <b>None</b>: not allowed. <b>View</b> is the
-            module’s list: with View None the list and its menu item are hidden, but Create, Edit, Delete and Import still work, and records
-            the role may edit or delete open from search and links. Export needs View. Create, Export and Import are Yes or No. Products have no owner, so they are All or None. Documents are read-only: View and Export only.
+            module’s list: with View None the list and its menu item are hidden, but Create, Edit, Delete and Import still work, and any
+            single record opens from search, links and duplicate checks (a module with every right None is off). Export needs View. Create, Export and Import are Yes or No. Products have no owner, so they are All or None. Documents are read-only: View and Export only.
             Development Projects add two rights: <b>Send versions</b> (the user can be picked as a project’s Developer) and <b>Test &amp;
             close</b> (tests versions and closes projects).
         </Typography>

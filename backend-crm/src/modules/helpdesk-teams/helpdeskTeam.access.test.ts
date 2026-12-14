@@ -57,8 +57,8 @@ describe('ticket access through a helpdesk team', () => {
         assert.equal(canAccessTicket(user, { teamId: null, assignedTo: 'asha', createdBy: 'web' }, 'view'), true);
     });
 
-    it('gives nothing to a role that can neither view, edit nor delete Tickets', () => {
-        withTeams({ member: [1], lead: [1] }, { ...OWN, view: 'none', edit: 'none', delete: 'none' });
+    it('gives nothing to a role with no right on Tickets', () => {
+        withTeams({ member: [1], lead: [1] }, { view: 'none', create: 'none', edit: 'none', delete: 'none', export: 'none', import: 'none' });
         assert.equal(canAccessTicket(user, { teamId: 1, assignedTo: '', createdBy: 'web' }, 'view'), false);
     });
 

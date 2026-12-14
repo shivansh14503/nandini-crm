@@ -130,7 +130,7 @@ describe('Admin › Roles permissions', () => {
         assert.doesNotThrow(() => assertPermission(u, 'leads', 'import'));
     });
 
-    it('keeps the list to View, while Edit or Delete opens the records they cover (CRM-480)', () => {
+    it('keeps the list to View, while single records open without it (CRM-480, CRM-486)', () => {
         setSnapshotForTests([
             { name: 'Editor', adminPanel: false, permissions: { leads: { view: 'none', create: 'all', edit: 'all' }, contacts: { view: 'own', delete: 'group' } } },
         ]);
@@ -143,6 +143,12 @@ describe('Admin › Roles permissions', () => {
         assert.equal(accessLevel(u, 'contacts', 'view'), 'group');
         assert.equal(accessLevel(u, 'organizations', 'view'), 'none');
         assert.throws(() => assertPermission(u, 'leads', 'list'), (err: unknown) => isForbidden(err) && /Leads list/.test((err as Error).message));
+        // View None and Create Yes (the phone duplicate case): the list stays shut, a matched contact opens.
+        setSnapshotForTests([{ name: 'Creator', adminPanel: false, permissions: { contacts: { view: 'none', create: 'all' } } }]);
+        const creator = user('Creator');
+        assert.equal(canDo(creator, 'contacts', 'list'), false);
+        assert.equal(canAccessRecord(creator, { assignedTo: 'nupur', createdBy: 'nupur' }, 'contacts', 'view'), true);
+        assert.doesNotThrow(() => assertRecordAccess(creator, { assignedTo: 'nupur' }, 'contacts', 'view'));
     });
 
     it('gives Super Admin full access whatever is stored, and the admin panel from the role', () => {

@@ -165,10 +165,18 @@ export function levelOf(permissions: RolePermissions, module: PermissionModule, 
 }
 
 /**
- * The records of `module` the role may open (record page, drawer, search, pickers): the most generous of View, Edit
- * and Delete, since a record the role may edit or delete must open. The module's list follows View alone (CRM-480).
+ * The records of `module` the role may open one at a time (record page, drawer, search, links, pickers, related lists,
+ * duplicate matches). View is only the list (CRM-480, CRM-486):
+ *   - View All / Group / Own: the most generous of View, Edit and Delete (a record the role may edit or delete opens);
+ *   - View None while the role has any other right on the module (Create, Edit, Delete, Import, a module right): All,
+ *     so any record reached by search, a link or a duplicate check opens, though the list stays hidden;
+ *   - nothing at all on the module: None (the module is off for the role).
  */
 export function openLevel(permissions: RolePermissions, module: PermissionModule): AccessLevel {
+    const levels = permissions[module] ?? {};
+    if ((levels.view ?? 'none') === 'none') {
+        return Object.values(levels).some((level) => level && level !== 'none') ? 'all' : 'none';
+    }
     return (['view', 'edit', 'delete'] as const).reduce<AccessLevel>((level, action) => maxLevel(level, levelOf(permissions, module, action)), 'none');
 }
 
