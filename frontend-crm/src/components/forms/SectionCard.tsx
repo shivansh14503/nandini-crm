@@ -127,8 +127,9 @@ export interface FormSectionProps extends Omit<SectionCardProps, 'label'> {
 
 /**
  * A built-in section of a record form (create, edit and view). Inside a FormConfigProvider an admin-renamed section
- * shows its new name; a section the admin deleted loses its card and heading, but its children stay rendered (each
- * field hides or moves on its own), exactly as the old heading + divider layout behaved.
+ * shows its new name; a section the admin deleted (or emptied by moving its fields elsewhere) loses its card and
+ * heading, but its children stay rendered (each field hides or moves on its own), exactly as the old heading +
+ * divider layout behaved.
  */
 export function FormSection({ label: baseLabel, ...rest }: FormSectionProps) {
     const label = useSectionLabelOverride(baseLabel);
