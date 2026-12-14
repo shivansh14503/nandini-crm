@@ -17,6 +17,8 @@ export type ValueKind =
     | 'productName'
     | 'hsnCode'
     | 'manufacturer'
+    /** An opportunity's or sub-opportunity's Invoice No (CRM-477). */
+    | 'invoiceNo'
     /** Any other form field (CRM-462): compared with the same field of the same module by `value` rules. */
     | 'value';
 
@@ -80,7 +82,20 @@ export const FIELD_CATALOG: Record<DupModule, Record<string, CatalogField>> = {
         hsnCode: { label: 'HSN code', kind: 'hsnCode', methods: ['exact'] },
         manufacturer: { label: 'Manufacturer', kind: 'manufacturer', methods: ['exact'] },
     },
+    // CRM-477: only the Invoice No, which an opportunity and its sub-opportunities share (FIXED_FIELDS_ONLY).
+    opportunities: {
+        invoiceNo: { label: 'Invoice No', kind: 'invoiceNo', methods: ['exact'] },
+    },
+    'sub-opportunities': {
+        invoiceNo: { label: 'Invoice No', kind: 'invoiceNo', methods: ['exact'] },
+    },
 };
+
+/**
+ * Modules whose rules are on the fixed catalog only, without "Same value" rules on their other form fields: an
+ * opportunity's other fields are shared by many deals by design, and a sub-opportunity has no form of its own.
+ */
+export const FIXED_FIELDS_ONLY: ReadonlySet<DupModule> = new Set(['opportunities', 'sub-opportunities']);
 
 /** The columns a kind of value can be matched **against**, per target module. */
 export const TARGET_FIELDS: Record<ValueKind, Partial<Record<DupModule, string[]>>> = {
@@ -93,6 +108,7 @@ export const TARGET_FIELDS: Record<ValueKind, Partial<Record<DupModule, string[]
     productName: { products: ['productName'] },
     hsnCode: { products: ['hsnCode'] },
     manufacturer: { products: ['manufacturer'] },
+    invoiceNo: { opportunities: ['invoiceNo'], 'sub-opportunities': ['invoiceNo'] },
     // A `value` rule compares its own field of its own module (`allowedTargetFields`).
     value: {},
 };
@@ -104,6 +120,8 @@ export const ALLOWED_TARGET_MODULES: Record<DupModule, DupModule[]> = {
     organizations: ['organizations'],
     referrals: ['referrals'],
     products: ['products'],
+    opportunities: ['opportunities', 'sub-opportunities'],
+    'sub-opportunities': ['sub-opportunities', 'opportunities'],
 };
 
 /** The kind of value a method compares: its own, or (exact, fuzzyName) the kind of the rule's field. */
@@ -189,7 +207,7 @@ export function buildRuleFieldCatalog(formFields: Partial<Record<DupModule, read
     for (const key of Object.keys(FIELD_CATALOG) as DupModule[]) {
         const own: ModuleFieldCatalog = { ...FIELD_CATALOG[key] };
         const out: UnavailableField[] = [];
-        for (const field of formFields[key] ?? []) {
+        for (const field of FIXED_FIELDS_ONLY.has(key) ? [] : (formFields[key] ?? [])) {
             if (own[field.fieldKey]) continue;
             const valueType = valueTypeOf(field.fieldType);
             if (!valueType) {
@@ -210,6 +228,8 @@ export const MODULE_LABELS: Record<DupModule, string> = {
     organizations: 'Organizations',
     referrals: 'Referrals',
     products: 'Product Catalog',
+    opportunities: 'Opportunities',
+    'sub-opportunities': 'Sub-opportunities',
 };
 
 /** One record of a module, lower-case, for sentences ("a contact you can't open"). */
@@ -219,6 +239,8 @@ export const MODULE_NOUNS: Record<DupModule, { noun: string; article: 'a' | 'an'
     organizations: { noun: 'organization', article: 'an' },
     referrals: { noun: 'referral', article: 'a' },
     products: { noun: 'product', article: 'a' },
+    opportunities: { noun: 'opportunity', article: 'an' },
+    'sub-opportunities': { noun: 'sub-opportunity', article: 'a' },
 };
 
 export const METHOD_LABELS: Record<MatchMethod, string> = {

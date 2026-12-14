@@ -48,7 +48,7 @@ const strictDocSchema = (lenientDocSchema as z.ZodType<DuplicateRulesDoc>).super
 
 /** The rule fields of every module, from a form config payload: the fixed catalog plus the forms' other live fields. */
 export function ruleFieldCatalogOf(configs: FormConfigsPayload): RuleFieldCatalog {
-    return buildRuleFieldCatalog(Object.fromEntries(DUP_MODULES.map((module) => [module, liveFormFields(configs, module)]))).fields;
+    return buildRuleFieldCatalog(Object.fromEntries(DUP_MODULES.map((module) => [module, module === 'sub-opportunities' ? [] : liveFormFields(configs, module)]))).fields;
 }
 
 /** The rule fields in force (the form config is cached; read once per import). */

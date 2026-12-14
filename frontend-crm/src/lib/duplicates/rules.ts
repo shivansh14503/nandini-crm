@@ -19,8 +19,11 @@ import {
  * it to frontend-crm/src/lib/duplicates for the admin page (Admin › Data › Duplicate Rules).
  */
 
-export const DUP_MODULES = ['leads', 'contacts', 'organizations', 'referrals', 'products'] as const;
-/** The same keys as the permission modules (roles/permissions.ts). */
+export const DUP_MODULES = ['leads', 'contacts', 'organizations', 'referrals', 'products', 'opportunities', 'sub-opportunities'] as const;
+/**
+ * The same keys as the permission modules (roles/permissions.ts), except `sub-opportunities` (CRM-477), whose records
+ * follow their parent opportunity's Opportunities access.
+ */
 export type DupModule = (typeof DUP_MODULES)[number];
 /** `value` (CRM-462): any other form field, compared with the same field of the same module. */
 export const MATCH_METHODS = ['exact', 'phone', 'email', 'gstin', 'pan', 'companyName', 'fuzzyName', 'value'] as const;
@@ -143,6 +146,30 @@ const DEFAULT_SEEDS: Record<DupModule, RuleSeed[]> = {
         // A product name is unique (CRM-453): a create, a restore and a rename are checked. An edit that keeps the name
         // isn't, so a product that already shares its name (from before) can still be edited.
         { id: 'products.name', label: 'Same product name', field: 'productName', method: 'exact', action: 'block', targets: [['products', ['productName']]] },
+    ],
+    // An Invoice No is used once (CRM-477): on an opportunity billed in full or on one sub-opportunity (a part bill),
+    // never on both or on two of either. Locked: a reused invoice number would be a billing error, not a judgement call.
+    opportunities: [
+        {
+            id: 'opportunities.invoiceNo',
+            label: 'Same Invoice No',
+            field: 'invoiceNo',
+            method: 'exact',
+            action: 'block',
+            locked: true,
+            targets: [['opportunities', ['invoiceNo']], ['sub-opportunities', ['invoiceNo']]],
+        },
+    ],
+    'sub-opportunities': [
+        {
+            id: 'sub-opportunities.invoiceNo',
+            label: 'Same Invoice No',
+            field: 'invoiceNo',
+            method: 'exact',
+            action: 'block',
+            locked: true,
+            targets: [['sub-opportunities', ['invoiceNo']], ['opportunities', ['invoiceNo']]],
+        },
     ],
 };
 

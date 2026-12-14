@@ -46,6 +46,8 @@ import {
 } from '../activities/activity.followUp.js';
 import { syncQuotationsToSalesStage } from '../quotations/quotation.stageRules.js';
 import { moveQuotationsWithOpportunityOwner } from '../quotations/quotation.ownerFollow.js';
+import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
+import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { assertNoLiveSubOpportunities, assertParentSaveAllowed, refreshDraftSubOpportunities } from '../sub-opportunities/subOpportunity.core.js';
 import {
     defaultCommissionType,
@@ -228,6 +230,8 @@ export async function createOpportunityRecord(
 ): Promise<OpportunityDto> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const opportunityCode = await generateEntityCode(tx, 'OPP');
+    // Duplicate rules (CRM-477): an Invoice No is used once across opportunities and sub-opportunities.
+    const { acknowledged } = await enforceDuplicateRules(tx, { module: 'opportunities', trigger: 'create', values: input }, user);
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const links = await resolveLinks(tx, input, undefined, lookups);
     // Referred By must be an active referral (imports and Convert Lead name one; the form picks one).
@@ -254,7 +258,7 @@ export async function createOpportunityRecord(
     await syncOpportunityTallySerials(tx, [row.id], user.username);
 
     const dto = toOpportunityDto(await tx.opportunity.findUniqueOrThrow({ where: { id: row.id }, include }));
-    await auditService.record(tx, { entityType: 'Opportunity', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: dto });
+    await auditService.record(tx, { entityType: 'Opportunity', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: { ...dto, ...ackChanges(acknowledged) } });
     if (followUp) {
         const now = new Date();
         const target = opportunityFollowUpTarget(row);
@@ -453,6 +457,8 @@ export const opportunityService = {
                 roundOff: input.roundOff,
                 lineItems: lines ? input.lineItems : undefined,
             });
+            // Duplicate rules (CRM-477): a new Invoice No mustn't be on another opportunity or a sub-opportunity.
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'opportunities', trigger: 'update', recordId: id, values: input, previous: { ...before } }, user);
             // The GST split follows the organization's and the company's state at every save.
             const gstType = await opportunityGstType(tx, links.organization.id);
             const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
@@ -468,7 +474,7 @@ export const opportunityService = {
             // Its Draft sub-opportunities take the new Lump Sum Discount share, Round Off and GST split.
             await refreshDraftSubOpportunities(tx, saved, user.username);
             const after = toOpportunityDto(saved);
-            const changes = diffRecords(before, after);
+            const changes = { ...diffRecords(before, after), ...ackChanges(acknowledged) };
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
@@ -526,8 +532,10 @@ export const opportunityService = {
             runInTransaction(async (tx) => {
                 await lockRecords(tx, 'opportunity', [id]);
                 assertDeletedRow(await tx.opportunity.findUnique({ where: { id }, select: { isDeleted: true } }), 'Opportunity');
+                // Its Invoice No may have been used on another bill since it was deleted (CRM-477).
+                const { acknowledged } = await enforceDuplicateRules(tx, { module: 'opportunities', trigger: 'restore', recordId: id }, user);
                 const restored = await tx.opportunity.update({ where: { id }, data: restoreData(user), select: OPPORTUNITY_FOLLOW_UP_SELECT });
-                await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId });
+                await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId, changes: restoreAckChanges(acknowledged) });
                 await syncOpportunityTallySerials(tx, [id], user.username);
                 // Re-creates the follow-up activity when the opportunity is open with a slot (the cancelled one stays as history).
                 return reconcileRecordFollowUp(tx, opportunityFollowUpTarget(restored), NO_OUTCOME, user.username, new Date(), { context, notify: true });

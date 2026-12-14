@@ -57,7 +57,12 @@ describe('default duplicate rules', () => {
             'referrals.mobile': 'phone/warn/whenChanged',
             'referrals.email': 'email/warn/whenChanged',
             'products.name': 'exact/block/whenChanged',
+            'opportunities.invoiceNo': 'exact/block/whenChanged/locked',
+            'sub-opportunities.invoiceNo': 'exact/block/whenChanged/locked',
         });
+        // An Invoice No is compared across opportunities and sub-opportunities both ways (CRM-477).
+        assert.deepEqual(DEFAULT_RULES.opportunities[0].targets.map((t) => t.module), ['opportunities', 'sub-opportunities']);
+        assert.deepEqual(DEFAULT_RULES['sub-opportunities'][0].targets.map((t) => t.module), ['sub-opportunities', 'opportunities']);
         // Lead targets are open leads.
         assert.equal(DEFAULT_RULES.contacts[0].targets.find((t) => t.module === 'leads')?.scope, 'open');
         // No fuzzy rule is on by default.

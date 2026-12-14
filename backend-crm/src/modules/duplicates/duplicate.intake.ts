@@ -39,7 +39,8 @@ export interface IntakeResult {
 
 /** What the module's own `create` does after its commit: caches, email checks, follow-up work. */
 async function afterCreate(module: DupModule, id: string, user: AuthUser, followUpRows: ActivityCommitRow[] = []): Promise<void> {
-    await cacheService.invalidateEntityCaches(module satisfies CachedEntity);
+    // Intake makes leads, contacts and organizations only.
+    await cacheService.invalidateEntityCaches(module as CachedEntity);
     const emailOwner: Partial<Record<DupModule, EmailOwner>> = {
         leads: { leadId: id },
         contacts: { contactId: id },

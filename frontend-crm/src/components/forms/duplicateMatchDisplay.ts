@@ -3,11 +3,14 @@ import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
 import AssignmentIndOutlinedIcon from '@mui/icons-material/AssignmentIndOutlined';
 import RecordVoiceOverOutlinedIcon from '@mui/icons-material/RecordVoiceOverOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
+import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
 import { ROUTES } from '@/config/constants';
 import { MODULE_NOUNS, targetFieldLabel } from '@/lib/duplicates/catalog';
 import type { DupAction, DupModule } from '@/lib/duplicates/rules';
 import type { ExistingRecordMatch } from '@/services/lead.service';
 import type { SeriesModule } from '@/types/documentSeries.types';
+import type { ModuleKey } from '@/theme/moduleColors';
 import type { DuplicateMatch } from '@/types/duplicates.types';
 
 /**
@@ -22,6 +25,8 @@ export const DUPLICATE_MODULE_ROUTE: Record<DupModule, (id: string) => string> =
     organizations: ROUTES.ORGANIZATION_DETAIL,
     referrals: ROUTES.REFERRAL_DETAIL,
     products: ROUTES.PRODUCT_DETAIL,
+    opportunities: ROUTES.OPPORTUNITY_DETAIL,
+    'sub-opportunities': ROUTES.SUB_OPPORTUNITY_DETAIL,
 };
 
 /** The Document Series module whose "show number" switch decides whether the code shows; referrals have none. */
@@ -30,6 +35,9 @@ export const DUPLICATE_MODULE_SERIES: Partial<Record<DupModule, SeriesModule>> =
     contacts: 'contact',
     organizations: 'organization',
     products: 'product',
+    opportunities: 'opportunity',
+    // A sub-opportunity's number is its parent's plus `-S<n>` (CRM-477).
+    'sub-opportunities': 'opportunity',
 };
 
 export const DUPLICATE_MODULE_ICON: Record<DupModule, typeof ApartmentIcon> = {
@@ -38,7 +46,12 @@ export const DUPLICATE_MODULE_ICON: Record<DupModule, typeof ApartmentIcon> = {
     organizations: ApartmentIcon,
     referrals: RecordVoiceOverOutlinedIcon,
     products: Inventory2OutlinedIcon,
+    opportunities: TrendingUpOutlinedIcon,
+    'sub-opportunities': ReceiptLongOutlinedIcon,
 };
+
+/** The module colour of a matched record (a sub-opportunity is tinted as its parent opportunity). */
+export const duplicateModuleColorKey = (module: DupModule): ModuleKey => (module === 'sub-opportunities' ? 'opportunities' : module);
 
 /** "Lead", "Organization"… for chips. */
 export const duplicateModuleChipLabel = (module: DupModule): string => {

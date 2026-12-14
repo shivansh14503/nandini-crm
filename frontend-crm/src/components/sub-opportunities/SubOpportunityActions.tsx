@@ -8,9 +8,11 @@ import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 
 import { CommonActionModal } from '@/components/common/CommonActionModal';
+import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { ConfirmDeleteDialog } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
 import { usePermissions } from '@/hooks/usePermissions';
+import { ApiClientError } from '@/services/apiClient';
 import { subOpportunityService } from '@/services/subOpportunity.service';
 import type { SubOpportunity } from '@/types/subOpportunity.types';
 import { setSaveFlash } from '@/utils/saveFlash';
@@ -55,6 +57,9 @@ function MarkInvoicedDialog({ record, open, onClose, notify }: { record: SubOppo
     const [invoiceDate, setInvoiceDate] = useState(record.invoiceDate);
     const [submitted, setSubmitted] = useState(false);
     const [busy, setBusy] = useState(false);
+    // An Invoice No already used on another bill (CRM-477): the refusal lists that bill with a View link.
+    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
+    const [invoiceNoError, setInvoiceNoError] = useState('');
     const missingNo = !invoiceNo.trim();
     const missingDate = !invoiceDate;
 
@@ -63,10 +68,13 @@ function MarkInvoicedDialog({ record, open, onClose, notify }: { record: SubOppo
         if (missingNo || missingDate) return;
         setBusy(true);
         try {
-            await subOpportunityService.markInvoiced(record.id, { invoiceNo: invoiceNo.trim(), invoiceDate });
+            const saved = await saveWithDuplicateConfirm((duplicateAck) => subOpportunityService.markInvoiced(record.id, { invoiceNo: invoiceNo.trim(), invoiceDate }, { duplicateAck }));
+            if (saved === undefined) return;
             notify(`${record.subOpportunityCode} is marked as invoiced.`, 'success');
             onClose();
         } catch (err) {
+            const invoiceError = err instanceof ApiClientError ? (err.details?.errors ?? []).find((e) => e.path?.[0] === 'invoiceNo') : undefined;
+            if (invoiceError) setInvoiceNoError(invoiceError.message);
             notify(err instanceof Error ? err.message : 'It could not be marked as invoiced.');
         } finally {
             setBusy(false);
@@ -86,9 +94,12 @@ function MarkInvoicedDialog({ record, open, onClose, notify }: { record: SubOppo
                     label="Invoice No"
                     required
                     value={invoiceNo}
-                    onChange={(e) => setInvoiceNo(e.target.value)}
-                    error={submitted && missingNo}
-                    helperText={submitted && missingNo ? 'Invoice No is required.' : undefined}
+                    onChange={(e) => {
+                        setInvoiceNo(e.target.value);
+                        setInvoiceNoError('');
+                    }}
+                    error={(submitted && missingNo) || Boolean(invoiceNoError)}
+                    helperText={submitted && missingNo ? 'Invoice No is required.' : invoiceNoError || undefined}
                     autoFocus
                 />
                 <TextField
@@ -111,6 +122,7 @@ function MarkInvoicedDialog({ record, open, onClose, notify }: { record: SubOppo
                     Mark as Invoiced
                 </Button>
             </DialogActions>
+            {duplicateDialog}
         </Dialog>
     );
 }

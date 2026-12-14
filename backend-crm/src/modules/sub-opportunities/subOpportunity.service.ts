@@ -8,7 +8,9 @@ import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { HttpError } from '../../utils/httpError.js';
 import { fromOptionalDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
+import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
+import { ackChanges } from '../shared/duplicateAudit.js';
 import { lineItemAmounts } from '../shared/lineItemMath.js';
 import { lockRecords, runInTransaction, softDeleteData } from '../shared/transactions.js';
 import { opportunityInclude } from '../opportunities/opportunity.service.js';
@@ -189,6 +191,8 @@ export const subOpportunityService = {
                     return left > 0 ? [{ parentLineItemId: line.id, quantity: left }] : [];
                 });
             const computed = await computeSubOpportunity(tx, billingParent, siblings, requested);
+            // Duplicate rules (CRM-477): an Invoice No is used once across opportunities and sub-opportunities.
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'sub-opportunities', trigger: 'create', values: { invoiceNo: input.invoiceNo } }, user);
             const last = await tx.subOpportunity.findFirst({ where: { opportunityId }, orderBy: { sequence: 'desc' }, select: { sequence: true } });
             const sequence = (last?.sequence ?? 0) + 1;
             const row = await tx.subOpportunity.create({
@@ -207,7 +211,7 @@ export const subOpportunityService = {
             });
             await writeSubLines(tx, row.id, computed.lines, { isNew: true });
             const dto = await toDto(tx, row.id);
-            await auditService.record(tx, { entityType: 'SubOpportunity', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: auditSnapshot(dto) });
+            await auditService.record(tx, { entityType: 'SubOpportunity', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: { ...auditSnapshot(dto), ...ackChanges(acknowledged) } });
             await auditService.record(tx, {
                 entityType: 'Opportunity',
                 entityId: opportunityId,
@@ -269,18 +273,23 @@ export const subOpportunityService = {
             const billingParent = toBillingParent(parent);
             const requested = input.lineItems ?? asRequested(row.lineItems);
             const computed = await computeSubOpportunity(tx, billingParent, await loadSiblings(tx, parent.id, id), requested);
+            const invoice = invoiceFields(body, input);
+            const { acknowledged } =
+                'invoiceNo' in invoice
+                    ? await enforceDuplicateRules(tx, { module: 'sub-opportunities', trigger: 'update', recordId: id, values: { invoiceNo: invoice.invoiceNo }, previous: { invoiceNo: row.invoiceNo } }, user)
+                    : { acknowledged: [] };
             await tx.subOpportunity.update({
                 where: { id },
                 data: {
                     ...computedData(computed),
                     roundOff: billingParent.roundOff,
                     gstType: billingParent.gstType,
-                    ...invoiceFields(body, input),
+                    ...invoice,
                     updatedBy: user.username,
                 },
             });
             await writeSubLines(tx, id, computed.lines);
-            const changes = diffRecords(auditSnapshot(before), auditSnapshot(await toDto(tx, id)));
+            const changes = { ...diffRecords(auditSnapshot(before), auditSnapshot(await toDto(tx, id))), ...ackChanges(acknowledged) };
             if (Object.keys(changes).length > 0) await auditService.record(tx, { entityType: 'SubOpportunity', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
         });
         await cacheService.invalidateEntityCaches('opportunities');
@@ -305,6 +314,7 @@ export const subOpportunityService = {
                 ...(invoiceDate ? [] : [{ path: ['invoiceDate'], message: 'Invoice Date is required to mark it as invoiced.' }]),
             ];
             if (issues.length > 0) throw HttpError.badRequest(issues[0].message, issues);
+            const { acknowledged } = await enforceDuplicateRules(tx, { module: 'sub-opportunities', trigger: 'update', recordId: id, values: { invoiceNo }, previous: { invoiceNo: row.invoiceNo } }, user);
             const billingParent = toBillingParent(parent);
             const computed = await computeSubOpportunity(tx, billingParent, await loadSiblings(tx, parent.id, id), asRequested(row.lineItems));
             await tx.subOpportunity.update({
@@ -323,7 +333,7 @@ export const subOpportunityService = {
                 },
             });
             await writeSubLines(tx, id, computed.lines);
-            const changes = diffRecords(auditSnapshot(before), auditSnapshot(await toDto(tx, id)));
+            const changes = { ...diffRecords(auditSnapshot(before), auditSnapshot(await toDto(tx, id))), ...ackChanges(acknowledged) };
             await auditService.record(tx, { entityType: 'SubOpportunity', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
         });
         await cacheService.invalidateEntityCaches('opportunities');
