@@ -229,6 +229,8 @@ export interface ImportRunDb {
 export interface ImportRunFilter {
     entity?: string | { not: string };
     requestedBy?: string;
+    /** Only this user's imports (the importer's own list, CRM-475). */
+    requestedById?: number;
     status?: string;
 }
 
@@ -356,6 +358,7 @@ export function createImportRunStore(db: () => ImportRunDb = () => prisma as unk
                 where: {
                     ...(filter.entity ? { entity: filter.entity } : {}),
                     ...(filter.requestedBy ? { requestedBy: filter.requestedBy } : {}),
+                    ...(filter.requestedById !== undefined ? { requestedById: filter.requestedById } : {}),
                     ...(filter.status ? { status: filter.status } : {}),
                     ...(cursor ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { gt: cursor.id } }] } : {}),
                 },

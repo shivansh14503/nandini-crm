@@ -8,7 +8,7 @@ import type { ImportRunRow } from './importRun.store.js';
 import { parseUndoCounts, parseUndoDetails, undoRefusal } from './importUndo.items.js';
 import { PRIMARY_KEPT, UNDO_REASONS } from './importUndo.plan.js';
 import { createImportUndoService, resumeStaleUndos, revertOutcome, runImportUndoWith } from './importUndo.runner.js';
-import { entry, EX_ADMIN, finishedRun, live, NO_DELETE_ADMIN, NO_EDIT_ADMIN, NOW, runnerDeps, UNDO_ADMIN, UNDO_ROLES, world } from './testing/importUndo.js';
+import { entry, EX_ADMIN, finishedRun, IMPORTER, live, NO_DELETE_ADMIN, NO_EDIT_ADMIN, NOW, runnerDeps, UNDO_ADMIN, UNDO_ROLES, world } from './testing/importUndo.js';
 
 /** DAT-04 PR D: the undo runner (re-checks at act time, resume, claim, cancel) and the start / cancel calls. */
 
@@ -186,6 +186,20 @@ describe('the runner', () => {
         assert.equal(run.undoStatus, 'undo_failed');
         assert.match(parseUndoDetails(run.undoDetailsJson)[0].reason ?? '', /no longer has the Data admin area/);
         assert.deepEqual(w.calls, []);
+    });
+
+    it("lets the importer undo their own import without the Data area (CRM-475); others get 404", async () => {
+        const env = await finishedRun();
+        const w = scenario();
+        const service = createImportUndoService({ store: env.store, reader: w.reader, dispatch: async () => undefined, audit: async () => undefined, now: () => NOW });
+        await assert.rejects(service.start({ id: 'imp-1' }, {}, EX_ADMIN, { own: true }), (err: HttpError) => err.code === 'IMPORT_NOT_FOUND');
+        assert.deepEqual(await service.start({ id: 'imp-1' }, {}, IMPORTER, { own: true }), { undoStatus: 'queued' });
+        assert.equal(env.row('imp-1').undoRequestedBy, 'asha');
+        await runImportUndoWith('imp-1', runnerDeps(w, env.store, IMPORTER).deps);
+        // Runs to the end (l2 / l3 kept: changed and linked since), not stopped for a missing Data area.
+        assert.equal(env.row('imp-1').undoStatus, 'partly_undone');
+        assert.equal(parseUndoCounts(env.row('imp-1').undoCountsJson).deleted, 1);
+        assert.ok(!parseUndoDetails(env.row('imp-1').undoDetailsJson).some((d) => /Data admin area/.test(d.reason ?? '')));
     });
 
     it('is picked up again by the sweep when stale', async () => {

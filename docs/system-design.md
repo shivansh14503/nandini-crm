@@ -2720,7 +2720,9 @@ imports, undos are resumable.
 ### 5.11 Undo this import (`crm-import-undo`, DAT-04 PR D)
 
 Admin › Data › Import history's **Undo** (API plan §2.11; spec decisions D12-D14) takes back what one import wrote,
-within 30 days of its finish. There is no manifest table: every audit entry an import writes carries the import id as
+within 30 days of its finish. The importer can undo their own import too (CRM-475): the same plan and runner through
+`/api/import/runs/:id/undo` (`assertUndoAccess(run, user, own)`: own route = `requestedById` is the user, never a user
+import), and the runner's per-chunk check accepts the user who asked when they hold the Data area **or** ran the import. There is no manifest table: every audit entry an import writes carries the import id as
 `requestId`, and audit entries are kept forever, so `imports/importUndo.items.ts` reads them back. CREATE entries of the
 import's module are the records to delete; UPDATE / STATUS_CHANGE / FOLLOW_UP entries on records the import did not
 create (update rows, a contact import's primary-contact demotion, a quotation import's opportunity stage move) are the
@@ -4385,7 +4387,15 @@ level above the dialogs, polls the run and, on end (data read after it mounted o
 end it early), calls `notifyCrmUpdate` for the module (plus opportunities for quotation imports, activities for leads
 and opportunities) and refreshes the history; the page shows a progress card per running undo and a notice when one
 ends. Admin › Audit Log offers **Undo this import…** on the import's `IMPORT` summary entry (`actions.undoImport`)
-through the same dialog and watcher; without the Data admin area it shows a note instead.
+through the same dialog and watcher; without the Data admin area it shows a note instead, unless the viewer ran the
+import (then it undoes through their own route).
+
+**The importer's own undo (CRM-475, 2026-12-14).** `ImportUndoDialog` / `ImportUndoWatcher` / `useImportRun` /
+`useImportUndoPlan` take `own` and then call `/api/import/runs/:id` (cached under separate keys). The import result
+(`ImportProgressPanel`, wizard and background card) shows **Undo this import** (`ImportUndoAction`) once the import
+ended and added or changed records, when the user holds the module's Delete (added) / Edit (updated). The import
+window's header has **Your imports** (`OwnImportsDialog`, `useOwnImports`): the user's imports of that module newest
+first, each with its status pill, counts and the `importUndoOffer` button. Deleted records go to the Recycle Bin.
 
 ### 8.19 Export governance (DAT-05, CRM-262)
 
