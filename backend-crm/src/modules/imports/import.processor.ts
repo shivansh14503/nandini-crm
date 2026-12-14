@@ -21,6 +21,7 @@ import { createOrganizationRecord } from '../organizations/organization.service.
 import { organizationInputSchema } from '../organizations/organization.validator.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { applyFollowUpPlan, createNotRequiredKeys, createOpportunityRecord, ruleDerivedValues } from '../opportunities/opportunity.service.js';
+import { loadCommissionDefault } from '../opportunities/opportunity.defaults.js';
 import { loadResponseRules, planOpportunityFollowUp, type ResponseRules } from '../opportunities/opportunity.followUp.js';
 import { buildImportPayload, splitDateTime } from './importValues.js';
 import { newMatchFileState, resolveMatches, type ImportMatchBy, type MatchedRecord } from './importMatch.js';
@@ -212,8 +213,6 @@ const OPPORTUNITY_IMPORT_DEFAULTS = {
     leadSource: 'Other',
     followupType: 'Call',
     remarks: 'Imported via bulk import',
-    // Same "no commission" option lead conversion uses for new opportunities.
-    commission: 'No',
 } as const;
 const TICKET_IMPORT_DEFAULTS = {
     ticketPriority: 'Normal',
@@ -270,6 +269,8 @@ interface ImportContext {
     followUp?: FollowUpContext;
     /** Opportunity imports: the Customer Response rules (Sales Stages a response is allowed at, no follow-up). */
     responseRules?: ResponseRules;
+    /** Opportunity imports: the Commission a blank cell takes, the admin's default option (none: left empty, CRM-495). */
+    commissionDefault?: string;
     /** Quotation imports: the admin's dropdown defaults of the quotation form (builders/quotations.ts). */
     quotationDefaults?: QuotationDropdownDefaults;
     /** Contract imports: the admin's dropdown defaults of the contract form (builders/contracts.ts). */
@@ -295,12 +296,13 @@ async function loadImportContext(data: ImportJobData): Promise<ImportContext> {
     const autoAssign = data.entity === 'leads' || data.entity === 'tickets' ? (await loadAutoAssignment())[data.entity].enabled : false;
     const followUp = data.entity === 'leads' || data.entity === 'opportunities' ? await loadFollowUpContext() : undefined;
     const responseRules = data.entity === 'opportunities' ? await loadResponseRules(prisma) : undefined;
+    const commissionDefault = data.entity === 'opportunities' ? await loadCommissionDefault() : undefined;
     const quotationDefaults = data.entity === 'quotations' ? await loadQuotationDropdownDefaults() : undefined;
     const contractDefaults = data.entity === 'contracts' ? await loadContractDropdownDefaults() : undefined;
     const activityConfig = data.entity === 'activities' ? await loadActivityConfig() : undefined;
     // The importing person's assignment rules (SEC-07), once for every row.
     const assignScope = await loadAssignScope(data.user);
-    return { fieldConfig, lookups: { activeUsernames, organizationsByName, assignScope }, ratingConfig, autoAssign, followUp, responseRules, quotationDefaults, contractDefaults, activityConfig };
+    return { fieldConfig, lookups: { activeUsernames, organizationsByName, assignScope }, ratingConfig, autoAssign, followUp, responseRules, commissionDefault, quotationDefaults, contractDefaults, activityConfig };
 }
 
 /**
@@ -399,7 +401,7 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
             nextFollowupTime: followUp.time,
             followupType: orDefault(payload.followupType, OPPORTUNITY_IMPORT_DEFAULTS.followupType),
             remarks: remarksOr(payload.remarks, OPPORTUNITY_IMPORT_DEFAULTS.remarks),
-            commission: orDefault(payload.commission, OPPORTUNITY_IMPORT_DEFAULTS.commission),
+            commission: text(payload.commission).trim() || ctx.commissionDefault,
             assignedTo: orDefault(payload.assignedTo, user.username),
             customFields,
         };

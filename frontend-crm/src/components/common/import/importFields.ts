@@ -78,7 +78,7 @@ export const IMPORT_DEFAULTS: Record<ImportEntityType, Record<string, string>> =
         followupType: 'Call',
         nextFollowupDate: 'today',
         remarks: 'Imported via bulk import',
-        commission: 'No',
+        commission: "the dropdown's default option (none set: the cell must be filled)",
         leadGivenBy: YOU,
         assignedTo: YOU,
     },

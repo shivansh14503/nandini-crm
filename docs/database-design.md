@@ -461,7 +461,7 @@ required field for leads (closed leads have none).
 `leadGivenBy`, `nextFollowupDate`/`Time`, `followupType`, `customerResponse` (as on leads), `remarks`, `description`, `assignedTo`,
 billing (`invoiceNo`, `invoiceDate`; `tallySerialNo` is legacy since CRM-390: the serial is on each line item, the
 column keeps only the value of an opportunity that had no line item when migration
-`20270224090000_line_item_tally_serials` moved the others to their first line, and is never written), `commission` (fixed `Yes` / `No`, default `No`) with
+`20270224090000_line_item_tally_serials` moved the others to their first line, and is never written), `commission` (fixed `Yes` / `No`; NULL until picked when the admin's dropdown has no default option, CRM-495) with
 `commissionAmount` (DECIMAL(18,2), shown and required above 0 while `Yes` and emptied otherwise by starting Field Rules, CRM-410), `advanceAmount` (DECIMAL(18,2) NULL, Jira CRM-387 / migration `20270225090000_field_rules_advance_amount`: shown, required and capped at Actual (Before Tax) by the Field Rules, not by the column), `commissionType` (fixed `Self` /
 `Other` while `Yes`; not editable: always `Self` up to 1,000 and `Other` above, set by the API from the amount), the commission payee's bank details shown, required and
 kept only while `Other` (starting Field Rule) (`accountName`, `accountNo`, `bankName`, `ifscCode`, `panNumber`: the Organization columns' sizes and

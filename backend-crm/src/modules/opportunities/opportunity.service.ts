@@ -57,6 +57,7 @@ import {
     opportunityListQuerySchema,
     type OpportunityInput,
 } from './opportunity.validator.js';
+import { loadCommissionDefault } from './opportunity.defaults.js';
 
 /** What a full opportunity row loads (line items, the Documentation document): the record, search hits and the CSV export. */
 export const opportunityInclude = { lineItems: lineItemsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE } as const;
@@ -357,6 +358,8 @@ export const opportunityService = {
 
     async create(body: unknown, user: AuthUser): Promise<OpportunityDto> {
         const input = opportunityInputSchema.parse(body);
+        // A Commission left out starts on the admin's default, as the form pre-selects it (none: stays empty, CRM-495).
+        input.commission ??= await loadCommissionDefault();
         assertHasLineItems(input.lineItems, 'opportunity');
         // Sales Stage → Customer Response → follow-up (opportunity.followUp.ts): a closed stage stores neither.
         const plan = planOpportunityFollowUp(input, Boolean(input.customerResponse?.trim()), await loadResponseRules(prisma), businessNow());

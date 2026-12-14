@@ -211,7 +211,7 @@ export function toOpportunityData(
         assignedTo: input.assignedTo,
         invoiceNo: nullable(input.invoiceNo),
         invoiceDate: input.invoiceDate ? fromDateOnly(input.invoiceDate) : null,
-        commission: input.commission,
+        commission: input.commission ?? null,
         commissionAmount: input.commissionAmount ?? null,
         ...commissionColumns(input),
         // The document itself is written to the Document table (syncOpportunityDocument).
