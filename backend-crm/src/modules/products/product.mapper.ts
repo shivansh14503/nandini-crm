@@ -1,6 +1,6 @@
 import type { Prisma, Product } from '../../generated/prisma/client.js';
 import { decimalToString, nullable, parseCustomFields, serializeCustomFields, text, toIso } from '../../utils/mappers.js';
-import type { ProductInput } from './product.validator.js';
+import { CONTRACT_CREATE_YES, type ProductInput } from './product.validator.js';
 import type { ProductUsage } from './product.usage.js';
 
 /** `Product` from frontend-crm/src/types/product.types.ts (prices are strings there). */
@@ -18,6 +18,8 @@ export interface ProductDto {
     mrp: string;
     msp: string;
     contractCreate: string;
+    /** The title a contract for this product takes (CRM-466); empty unless Contract Create = Yes. */
+    contractTitle: string;
     /** Yes / No (CRM-391). */
     tallySerialRequired: string;
     /** Yes / No (CRM-443). */
@@ -56,6 +58,7 @@ export function toProductDto(row: Product): ProductDto {
         mrp: decimalToString(row.mrp),
         msp: decimalToString(row.msp),
         contractCreate: row.contractCreate,
+        contractTitle: text(row.contractTitle),
         tallySerialRequired: row.tallySerialRequired,
         multipleTallySerials: row.multipleTallySerials,
         description: text(row.description),
@@ -90,6 +93,8 @@ export function toProductData(input: ProductInput): Omit<Prisma.ProductUnchecked
         mrp: input.mrp ?? null,
         msp: input.msp ?? null,
         contractCreate: input.contractCreate,
+        // Only a product with Contract Create = Yes carries a Contract Title.
+        contractTitle: input.contractCreate === CONTRACT_CREATE_YES ? nullable(input.contractTitle) : null,
         tallySerialRequired: input.tallySerialRequired,
         multipleTallySerials: input.multipleTallySerials,
         description: nullable(input.description),

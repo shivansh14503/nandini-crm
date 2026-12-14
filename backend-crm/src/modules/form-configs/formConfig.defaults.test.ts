@@ -113,7 +113,7 @@ describe('contracts defaults', () => {
         for (const f of DEFAULT_FIELDS.filter((field) => field.module === 'contracts' && field.dropdownCategoryKey)) {
             assert.ok(categories.has(f.dropdownCategoryKey!), `contracts:${f.fieldKey} uses a contracts dropdown`);
         }
-        // Contract Title lists the Product Catalog's Contract Create products instead (CRM-458).
+        // Contract Title lists the Contract Titles saved on Contract Create products instead (CRM-458, CRM-466).
         assert.equal(byKey('contracts', 'contractTitle').dropdownCategoryKey, undefined);
         const system = categories.get('contract_status')!.options.filter((o) => typeof o !== 'string' && o.isSystem);
         assert.deepEqual(system.map((o) => (typeof o === 'string' ? o : o.value)), ['Not Started', 'Expired']);

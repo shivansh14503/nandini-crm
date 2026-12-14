@@ -1171,6 +1171,9 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('taxRate', 'Tax Rate', 'product_tax_rate'),
         t('discount', 'Discount (%)', { type: 'percentage' }),
         sel('contractCreate', 'Contract Create', 'product_contract_create'),
+        // CRM-466: the title contracts for this product take (the contract form's Contract Title list); the form shows
+        // and requires it while Contract Create is Yes.
+        t('contractTitle', 'Contract Title'),
         // CRM-391 / CRM-445: Yes shows the opportunity line item's Tally Serial No and makes it required.
         sel('tallySerialRequired', 'Tally Serial Required', 'product_tally_serial_required'),
         // CRM-443: Yes lets that line hold several Tally Serial Nos.

@@ -21,7 +21,7 @@ export const PRODUCT_STATUSES = ['Active', 'Inactive'] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 export const ACTIVE_PRODUCT_STATUS: ProductStatus = 'Active';
 export const INACTIVE_PRODUCT_STATUS: ProductStatus = 'Inactive';
-/** Contract Create's Yes: the product is offered as a contract's Contract Title (CRM-458). */
+/** Contract Create's Yes: the product's Contract Title is offered in the contract form's Contract Title list (CRM-458, CRM-466). */
 export const CONTRACT_CREATE_YES = 'Yes';
 /** Whether a stored status is Active (ignoring case and spaces, as the default SQL Server collation compares). */
 export const isActiveProductStatus = (status: string | null | undefined): boolean =>
@@ -46,6 +46,8 @@ export const productInputSchema = z
         mrp: optionalAmountString('MRP'),
         msp: optionalAmountString('MSP'),
         contractCreate: enumWithDefault('Contract Create', ['Yes', 'No'], 'No'),
+        // CRM-466: the title a contract for this product takes; required with Contract Create = Yes, dropped with No.
+        contractTitle: optionalText('Contract Title', L.option),
         // CRM-391 / CRM-445: Yes shows the opportunity line item's Tally Serial No and makes it required at every save.
         tallySerialRequired: enumWithDefault('Tally Serial Required', ['Yes', 'No'], 'No'),
         // CRM-443: Yes lets that line hold several Tally Serial Nos.
@@ -58,6 +60,9 @@ export const productInputSchema = z
         customFields: customFieldsSchema,
     })
     .superRefine((product, ctx) => {
+        if (product.contractCreate === CONTRACT_CREATE_YES && !product.contractTitle?.trim()) {
+            ctx.addIssue({ code: 'custom', path: ['contractTitle'], message: 'Contract Title is required when Contract Create is Yes.' });
+        }
         if (product.msp !== undefined && product.mrp !== undefined && Number(product.msp) > Number(product.mrp)) {
             ctx.addIssue({ code: 'custom', path: ['msp'], message: 'MSP (minimum selling price) cannot exceed MRP.' });
         }

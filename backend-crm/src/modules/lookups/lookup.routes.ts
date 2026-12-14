@@ -26,7 +26,7 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
  *   GET /opportunities       ?search&limit&organizationId&organizationName&salesStage&match → compact opportunities the caller
  *                             may view (Opportunities › View scope), with their picker label (CRM-153)
  *   GET /products            ?search&limit&productCategory&productCategories (csv)&match (active products) | &ids (csv ≤ 100) | &name (exact)
- *                             | &anyStatus=true: any status | &contractCreate=true: Contract Create = Yes only (CRM-458)
+ *                             | &anyStatus=true: any status | &contractCreate=true: Contract Create = Yes only (CRM-458; each with its contractTitle, CRM-466)
  *                             → compact products with description and status (catalogue: any signed-in user)
  *   GET /tally-serials       ?organizationId → OrganizationTallySerialDto[]: the organization's Tally serials, each once:
  *                             stored from its Closed Won deals, then on its other deals' line items (CRM-392/393/448;

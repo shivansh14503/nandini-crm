@@ -70,6 +70,8 @@ export interface ProductLookupItem {
     tallySerialRequired?: string;
     /** Yes / No: that line may hold several Tally Serial Nos (CRM-443). */
     multipleTallySerials?: string;
+    /** The title a contract for it takes (CRM-466): empty unless Contract Create = Yes. */
+    contractTitle?: string;
 }
 
 /** One of an organization's Tally serials (`GET /api/lookups/tally-serials`, CRM-392/393/448). */
@@ -132,7 +134,7 @@ export interface ProductLookupParams {
     name?: string;
     /** Search every live product, Active or Inactive (a list filter's options), not only what can be picked. */
     anyStatus?: boolean;
-    /** Only Active products with Contract Create = Yes (the contract form's Contract Title list, CRM-458). */
+    /** Only Active products with Contract Create = Yes (their Contract Titles are the contract form's list, CRM-458 / CRM-466). */
     contractCreate?: boolean;
 }
 

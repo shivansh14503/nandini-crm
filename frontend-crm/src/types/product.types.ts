@@ -49,6 +49,9 @@ export interface ProductFormData {
     mrp: string;
     msp: string;
     contractCreate: string;
+    /** CRM-466: the title a contract for this product takes, set while Contract Create = Yes (the contract form's
+     *  Contract Title list). */
+    contractTitle: string;
     /** Yes / No (CRM-391 / CRM-445): an opportunity line item with this product shows and needs a Tally Serial No. */
     tallySerialRequired: string;
     /** Yes / No (CRM-443): that line may hold several Tally Serial Nos. */
