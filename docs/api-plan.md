@@ -99,11 +99,13 @@ plain `GET /` lists stay for other callers. Pickers and forms resolve records wi
 | --- | --- | --- |
 | `POST /query` | View | `{ page, limit ≤ 100, search, sortBy, sortOrder, criteria: { conditions } \| null, pill, bucket, card: { fieldKey, value } \| null }` → `{ data, total, page, limit }` |
 | `POST /summary` | View | `{ criteria, pill, groupBy, sumBy? }` → `{ groupBy, total, pills: { <pill>: n }, groups: [{ value, count, amount }], groupTotal, groupTotalAmount }` |
+| `POST /lookup` | Open (View, Edit or Delete) | the `/query` body → `{ data, total, page, limit }`: the same page, but over the live records the caller may **open** (`openLevel`), for a form's lookup popups and referral suggestions, so they still offer records when the role hides the list (View `none`; CRM-494) |
+| `POST /lookup/summary` | Open | the `/summary` body → the same counts over the records the caller may open (the Product Catalog popup's Product Category filter; CRM-494) |
 | `POST /export` | Export | the query body (+ `ids` for a selection) → `{ data, total, truncated }` (≤ 10,000 rows, the list's order; a selection is limited only by row-level access). Audited (SEC-12, 2026-12-04): one EXPORT entry on entity `ListExport` (id = the Audit Log module key, e.g. `leads`, filed under that module, category Security) with `{ module, rows, total, truncated, selection: 'ids' \| 'view' }`, and checked against the large export security alert; both best effort, after the rows are read (they never fail or slow the answer) |
 | `POST /ids` | View | the query body → `{ ids, total, truncated }` (≤ 10,000, "Select all matching") |
 | `POST /count` | View | `{ criteria }` → `{ total }`: live records the user may view that the criteria keep (the Filter dialog's live "N matching records"; CRM-153) |
-| `POST /rows` | View | `{ ids: string[] (≤ 1,000, each ≤ 64) }` → `Dto[]`: the list rows (same shape as `/query`, derived fields included) of the ids that are live and visible to the caller, in the order asked; unknown / deleted / hidden ids are left out (CRM-153) |
-| `POST /resolve` | View | `{ value (trimmed, 1–200), criteria?, prefer?, limit? (1–5, default 1) }` → `Dto[]`: the records whose picker label is exactly `value` (trimmed, case-insensitive), best first (records `prefer` keeps, then the module's tie-break, then newest), among the live records the caller may view that `criteria` keeps. Only on modules with a label (below); not cached (CRM-153) |
+| `POST /rows` | Open | `{ ids: string[] (≤ 1,000, each ≤ 64) }` → `Dto[]`: the list rows (same shape as `/query`, derived fields included) of the ids that are live and the caller may open (CRM-494: also with the list hidden), in the order asked; unknown / deleted / hidden ids are left out (CRM-153) |
+| `POST /resolve` | Open | `{ value (trimmed, 1–200), criteria?, prefer?, limit? (1–5, default 1) }` → `Dto[]`: the records whose picker label is exactly `value` (trimmed, case-insensitive), best first (records `prefer` keeps, then the module's tie-break, then newest), among the live records the caller may open (CRM-494) that `criteria` keeps. Only on modules with a label (below); not cached (CRM-153) |
 
 - `criteria` is the Filter dialog's (≤ 50 conditions, ≤ 1,000 picked values), compiled by `criteriaSql.ts`; unknown
   fields and incomplete conditions are ignored. Form fields, custom fields (`OPENJSON` on `customDataJson`),
@@ -1135,9 +1137,9 @@ tickets, referrals, activities, documents (view and export only), products (no o
 bulk (CRM-490: the list's Bulk action menu and bulk routes) (create / export / import / bulk: `all` = Yes, `none` = No). Sent permissions are normalized (`roles/permissions.ts`, contract-tested with
 `frontend-crm/src/utils/permissions.ts`): a missing value is `none`. View is the module's list only (CRM-480): Create,
 Edit, Delete, Import and module rights are kept whatever View says; Export is forced to `none` while View is `none`.
-List routes (`POST /query`, `/summary`, `/ids`, `/count`, `/rows`, `/resolve`, the calendar, reports) answer 403 "Your
+List routes (`POST /query`, `/summary`, `/ids`, `/count`, the calendar, reports) answer 403 "Your
 role doesn't allow you to see the <Module> list." without View; a record (`GET /:id`, search, pickers, related lists,
-duplicate matches) opens at `openLevel`: the most generous of View, Edit and Delete, or All when View is `none` and the
+duplicate matches; the form pickers' `POST /lookup`, `/lookup/summary`, `/rows`, `/resolve`, CRM-494) opens at `openLevel`: the most generous of View, Edit and Delete, or All when View is `none` and the
 role has any other right on the module but bulk (CRM-486); a module with every right `none` is off. `exportRowLimit` is kept as saved while no module may export (the
 editor hides it, CRM-483).
 

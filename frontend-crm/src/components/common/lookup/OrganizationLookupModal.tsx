@@ -58,7 +58,7 @@ export function OrganizationLookupModal({
         return preset.filterFields.map((f) => (f.key === 'assignedTo' ? { ...f, options: userOptions } : f));
     }, [users, preset]);
 
-    // Rows come a page at a time from POST /api/organizations/query, filtered and sorted on the server, and only
+    // Rows come a page at a time from POST /api/organizations/lookup, filtered and sorted on the server, and only
     // while the popup is open (no whole-table download). Under the organizations list key: new ones show up.
     const server = useServerLookupModal('organizations', {
         open: dialogOpen,

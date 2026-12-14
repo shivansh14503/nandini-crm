@@ -50,8 +50,9 @@ export interface ServerLookupRows<T> {
 const NO_ROWS: never[] = [];
 
 /**
- * Pages of a module's list for a picker (`POST /api/<module>/query`, 50 rows a page): the server filters, searches
- * and sorts, so a lookup popup never downloads the whole table. Keyed under `queryKeys.<module>.lists()`, so the
+ * Pages of a module's records for a picker (`POST /api/<module>/lookup`, 50 rows a page): the server filters,
+ * searches and sorts, so a lookup popup never downloads the whole table. It offers the records the user may open, so
+ * a form's popup still lists them when the role hides the module's list (View None, CRM-494). Keyed under `queryKeys.<module>.lists()`, so the
  * module's writes refresh it. The previous query's rows stay on screen while the next one loads only when the
  * picker's scope (`baseCriteria` and `pill`) is unchanged: a search or filter change keeps them, a new scope (e.g.
  * another Product Category on the record) shows the loading state instead of the old scope's rows (CRM-180).
@@ -78,7 +79,7 @@ export function useServerLookupRows<M extends ListEngineModule>(module: M, optio
     const scope = { criteria: countBody.criteria ?? null, pill: countBody.pill ?? null };
     const pages = useInfiniteQuery({
         queryKey: [...listsKey, 'lookup', body, scope] as const,
-        queryFn: ({ pageParam }) => api.query({ ...body, page: pageParam }),
+        queryFn: ({ pageParam }) => api.lookup({ ...body, page: pageParam }),
         initialPageParam: 1,
         getNextPageParam: (last, all) => (all.reduce((n, p) => n + p.data.length, 0) < last.total && last.data.length > 0 ? all.length + 1 : undefined),
         placeholderData: keepPreviousWithinScope(scope),
@@ -87,7 +88,7 @@ export function useServerLookupRows<M extends ListEngineModule>(module: M, optio
     // The count is the scope itself: another scope's count is never shown.
     const count = useQuery({
         queryKey: [...listsKey, 'lookup-count', countBody] as const,
-        queryFn: () => api.query(countBody),
+        queryFn: () => api.lookup(countBody),
         enabled: enabled && baseCriteria !== undefined,
     });
 
