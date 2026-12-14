@@ -2,22 +2,13 @@
 
 import React, { useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
-import { errorMessage, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useActivateAdminUser, useDeactivateAdminUser } from '@/hooks/queries/useUserAdmin';
 import type { AdminUserDto, DeactivateResult } from '@/types/userAdmin.types';
 import { solidButtonSx } from '@/components/profile/profileUi';
 import { SwitchRow } from '@/components/common/SwitchRow';
 import { LeaverTransferForm, leaverOwnerErrors, transferSummaryText, useLeaverTransfer, useOwnerName } from './LeaverTransferForm';
-import { phoneDialogPaperSx, userLabel } from './userAdminUi';
-
-const dangerButtonSx = {
-    ...primaryButtonSx,
-    color: '#ffffff',
-    // --crm-fill-red-* stays a deep red in both schemes, so white text stays readable (error-dark turns pale in dark mode).
-    background: 'var(--crm-fill-red-700)',
-    '&:hover': { background: 'var(--crm-fill-red-800)', boxShadow: 'none' },
-    '&.Mui-disabled': { background: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-muted)' },
-} as const;
+import { dangerButtonSx, phoneDialogPaperSx, userLabel } from './userAdminUi';
 
 /**
  * Confirms Deactivate / Activate. Deactivating is two steps: who takes over their records (SEC-11a: one background
