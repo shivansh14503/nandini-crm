@@ -113,7 +113,6 @@ export function LeadDetailDrawer({
             formTabs={view.formTabs}
             tabContents={tabContents}
             auditEntity={{ type: 'leads', id: l.id }}
-            emails={{ module: 'leads', id: l.id }}
             customerEmail={{ module: 'leads', id: l.id }}
             recordAudit={l}
             includeChangesTab={true}

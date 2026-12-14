@@ -5506,7 +5506,7 @@ Home Screen (iOS 16.4+).
 ### 8.36 Customer emails (COM-01, CRM-339)
 
 **Send email** (the envelope button in the drawer header of leads, opportunities, quotations, contacts and tickets, and
-on their Emails tab) opens `EmailComposeDialog` (`components/customer-emails`): To / Cc (the record's addresses that may
+in their record page's Email History) opens `EmailComposeDialog` (`components/customer-emails`): To / Cc (the record's addresses that may
 be emailed, or typed), a template, subject, message (plain text, long text input), the sender's signature at the end,
 the quotation PDF on quotations (removable) and up to 5 files from the computer (10 MB together). The draft
 (`POST …/draft`) fills the template's merge fields from the record with the sender's access (`mergeFieldsService`,
@@ -5517,8 +5517,8 @@ through `sendMail` (kind `customer_email`): the HTML part is the text escaped wi
 the body in `EmailLog.bodyEnc`, so a failed send is retried (and an admin can retry it) as the same email. Sender: the
 company sender with the person's name and Reply-To their address; with Gmail and the `email.customerEmails` switch,
 their own mailbox when it is on the sender's domain (the service account sends as them). Each send is a `RecordEmail`
-row, listed under "Sent from the CRM" on the record's Emails tab with the email log's status; the tab also shows the
-logged mailbox emails while email logging is on.
+row, listed under "Sent from the CRM" in the record page's Email History (Related tab) with the email log's status; it also
+shows the logged mailbox emails while email logging is on. The record drawers have no Emails tab (removed in CRM-488).
 
 **Email Templates** (`/email-templates`, Home menu, `EmailTemplatesView`): personal and shared templates by folder,
 with search and a module filter; New / Edit / Save a copy / Delete. A template is for one module or any record
@@ -5946,7 +5946,7 @@ A helpdesk team's support mailbox opens tickets and threads replies into them. C
   scope or permission, no mailbox) shows its error on the team's card and, on the first failure of a streak, sends kind
   `helpdesk_mailbox_issue` to the team's lead and the Service setup admins (once a day per problem). Actor
   `email-to-ticket` in the audit log.
-- **Shown** on the ticket's Emails tab (drawer and record page): received emails, replies and acknowledgements with
+- **Shown** in the ticket record page's Email History (Related tab): received emails, replies and acknowledgements with
   their files (`GET /api/tickets/:id/emails`), above the customer emails sent from the CRM.
 
 ### 8.48 Dialogs open beside an open record drawer (CRM-440)

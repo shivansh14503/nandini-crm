@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useResetTab } from '@/hooks/useResetTab';
-import { useEmailLoggingOn } from '@/utils/emailLogging';
 import {
     Drawer,
     useMediaQuery,
@@ -26,7 +25,6 @@ import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
-import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 
@@ -45,13 +43,7 @@ import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanne
 import { RaisedLayer } from '../RaisedLayer';
 
 const CHANGES_TAB_ID = 'changes-tab';
-const EMAILS_TAB_ID = 'emails-tab';
 
-// The Emails tab (sent from the CRM, COM-01; logged from mailboxes, Calendar Phase 4): loaded when it opens.
-const RecordEmailsTab = dynamic(() => import('@/components/customer-emails/RecordEmailsTab').then((m) => m.RecordEmailsTab), {
-    ssr: false,
-    loading: () => <FormFieldsSkeleton fields={3} columns={1} />,
-});
 // Send email (COM-01): the compose dialog loads with the button.
 const SendEmailButton = dynamic(() => import('@/components/customer-emails/SendEmailButton').then((m) => m.SendEmailButton), { ssr: false });
 
@@ -103,7 +95,6 @@ export function EntityDetailDrawer({
     auditEntity,
     recordAudit,
     includeChangesTab = true,
-    emails,
     customerEmail,
     changesTabLabel = 'Changes',
     defaultTabIndex = 0,
@@ -134,8 +125,6 @@ export function EntityDetailDrawer({
     const [toastMessage, setToastMessage] = useState<string | null>(null);
     const [internalCollapsed, setInternalCollapsed] = useState<boolean>(false);
     const stack = useDrawerStack();
-    // The Emails tab shows only while an admin has email logging on (the company switch reaches everyone in the form configs).
-    const emailLoggingOn = useEmailLoggingOn();
 
     // Precedence: explicit props > shared stack context > internal standalone state
     const isCollapsed = isCollapsedProp ?? stack?.isCollapsed ?? internalCollapsed;
@@ -251,15 +240,6 @@ export function EntityDetailDrawer({
         formTabs && tabContents ? buildDrawerTabs(formTabs, tabContents) : tabs;
 
     const allTabs: DrawerTabItem[] = [...resolvedBaseTabs];
-    const loggedEmails = emails && emailLoggingOn ? emails : undefined;
-    if (customerEmail || loggedEmails) {
-        allTabs.push({
-            id: EMAILS_TAB_ID,
-            label: 'Emails',
-            icon: <MailOutlineRoundedIcon sx={{ fontSize: 16 }} />,
-            content: <RecordEmailsTab sent={customerEmail} logged={loggedEmails} />,
-        });
-    }
     if (includeChangesTab && auditEntity) {
         allTabs.push({
             id: CHANGES_TAB_ID,

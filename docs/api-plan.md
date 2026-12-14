@@ -1190,7 +1190,7 @@ everyone who can open the record sees all of them. "Open in Gmail / Outlook" (`o
 copy. `participants` lists the employees whose mailbox holds the email as sender, To or Cc; a copy received as Bcc or
 through a list is listed only to that employee (a Bcc is never revealed). While "Keep a short snippet" is off, `snippet`
 is always null (snippets kept from before are cleared). While the company switch is off the record list is empty
-(`enabled: false`) and the drawers hide the Emails tab.
+(`enabled: false`) and Email History shows only the emails sent from the CRM.
 
 | Method | Path | Description |
 | --- | --- | --- |
