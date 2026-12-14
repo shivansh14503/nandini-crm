@@ -27,3 +27,12 @@ describe('push helpers', () => {
         assert.equal(isGone(new Error('timeout')), false);
     });
 });
+
+describe('pushSubject (CRM-484: no built-in sender)', () => {
+    it("uses the CRM's sender address, else the CRM's own https address", async () => {
+        const { pushSubject } = await import('./push.keys.js');
+        if (process.env.WEB_PUSH_SUBJECT) return;
+        assert.equal(pushSubject('crm@x.com', 'http://localhost:3000'), 'mailto:crm@x.com');
+        assert.equal(pushSubject(null, 'http://crm.example.in:8007/'), 'https://crm.example.in:8007');
+    });
+});

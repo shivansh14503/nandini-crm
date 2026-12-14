@@ -139,7 +139,11 @@ const envSchema = z
         SMTP_PASS: optionalText,
         /** Host name sent in EHLO (Google's relay refuses a bare `localhost`), e.g. crm.nandiniinfosys.com. */
         SMTP_EHLO_NAME: optionalText,
-        MAIL_FROM: z.string().trim().min(3).default('Nandini CRM <crm@nandiniinfosys.com>'),
+        /**
+         * Optional fallback sender (`Name <address>`) for server-environment SMTP. No built-in default: with no sender
+         * on Admin › Email and no MAIL_FROM, mail goes out as SMTP_USER (when it is an address) or stays off.
+         */
+        MAIL_FROM: optionalText,
         /** Address of the web app as users open it, for links in emails. Defaults to CLIENT_ORIGIN. */
         APP_PUBLIC_URL: z.preprocess(blankToUndefined, z.url().optional()),
         /**
@@ -149,7 +153,7 @@ const envSchema = z
          */
         WEB_PUSH_PUBLIC_KEY: optionalText,
         WEB_PUSH_PRIVATE_KEY: optionalText,
-        /** Contact the push services may use (`mailto:` or https URL); default mailto: of MAIL_FROM's address. */
+        /** Contact the push services may use (`mailto:` or https URL); default mailto: of the CRM's sender, else APP_PUBLIC_URL. */
         WEB_PUSH_SUBJECT: optionalText,
         /** EmailLog rows older than this many days are deleted nightly. */
         EMAIL_LOG_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(180),

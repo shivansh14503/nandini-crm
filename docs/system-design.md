@@ -376,7 +376,7 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
     `requestedBy: 'self'` and the IP. Sent only to an active account with a work email. The answer is always 200 "If this account exists, we’ve emailed a reset link to
     a***@company.com": `inviteService.resetRecipientHint` masks the account's work email (first character + domain),
     and for an unknown / deactivated / email-less account shows a stand-in built the same way (first letter typed +
-    the company mail domain from Admin › Email's sender, else `MAIL_FROM`), so the words don't reveal whether an
+    the company mail domain of the CRM's sender address, `currentSenderEmail()`), so the words don't reveal whether an
     account exists. The answer goes out after that one indexed lookup in every case; the link is created and emailed
     afterwards. Limits: 5 requests / 15 min per IP (`ratelimit:forgot-password:ip:{ip}`, `429 RATE_LIMITED`, in-process
     fallback), and at most 3 self-service links per account per hour (counted from `UserInvites` rows the user created,
@@ -1978,7 +1978,9 @@ template first). Admin › Email has three tabs, modelled on SuiteCRM's Email ad
     **Outlook / Microsoft 365** (`smtp.office365.com`, 587, STARTTLS) (`SMTP_PRESETS`). While no SMTP server is saved
     on the page, the `SMTP_*` environment settings (§9.3) are used, as before (`smtpSourceOf()`: `page` | `server` |
     none). A page server ignores `MAIL_ENABLED` (the page's own switch governs) and, without a sender address, sends as
-    the username when it is an address (Gmail and Microsoft 365 only send as the signed-in mailbox), else `MAIL_FROM`.
+    the username when it is an address (Gmail and Microsoft 365 only send as the signed-in mailbox), else `MAIL_FROM` when
+    set. There is no built-in sender (CRM-484): with none of these, mail is off with "No sender address is set"
+    (`MAIL_OFF_REASONS.noSenderSmtp`) instead of going out from a made-up address.
     The password is sealed with secretBox (AAD `OutboundEmailSetting:1:smtpPass`; storing one needs
     `INTEGRATIONS_ENCRYPTION_KEY`), opened only to build the nodemailer transport, never returned (the DTO says
     `passwordSaved`; an empty field on save keeps it, `null` removes it, emptying the server goes back to the
@@ -4885,7 +4887,9 @@ the credentials it already has.
 > admin saves that page.
 
 Email is off until `MAIL_ENABLED=true` and `SMTP_HOST` is set; until then the morning summary can still be previewed
-from the bell. The CRM sends from `MAIL_FROM` (default `Nandini CRM <crm@nandiniinfosys.com>`); links in emails use
+from the bell. The CRM sends as the Sender address on Admin › Email › Outbound Email, else the optional `MAIL_FROM`
+(`Name <address>`), else `SMTP_USER` when it is an address; there is no built-in default (CRM-484), and with none of
+these email stays off ("No sender address is set"). Links in emails use
 `APP_PUBLIC_URL` (default `CLIENT_ORIGIN`), e.g. `https://crm.nandiniinfosys.com`. Invites and password reset links
 are emailed this way too (sent by the API itself, not the worker), so a new user can't get in until email works: set
 `APP_PUBLIC_URL` to the address users open the CRM at, or the set-password links point to the wrong place.
@@ -4910,7 +4914,8 @@ the Google Workspace admin:
     `SMTP_PORT=587`, `SMTP_SECURE=false` (STARTTLS, which the CRM requires: it never sends in plaintext),
     `SMTP_USER=` and `SMTP_PASS=` empty, `SMTP_EHLO_NAME` = the
     server's host name (e.g. `crm.nandiniinfosys.com`; the relay refuses a bare `localhost` greeting), `MAIL_FROM`
-    and `APP_PUBLIC_URL`; then restart the API and the worker.
+    (required here, since the relay has no `SMTP_USER`, unless a Sender address is saved on Admin › Email) and
+    `APP_PUBLIC_URL`; then restart the API and the worker.
 11. Check outbound port 587 is open in the server's firewall / cloud network rules.
 12. As an admin in the CRM: bell › **Preview morning email** › **Send me a test**. The toast shows the SMTP error if
     the relay refuses (an "invalid credentials for relay" error means the IP rule doesn't match the server's address
@@ -4933,7 +4938,7 @@ Retention: `NOTIFICATION_RETENTION_DAYS` (90), `EMAIL_LOG_RETENTION_DAYS` (180).
 
 Browser notifications (COM-02, §8.35): `WEB_PUSH_PUBLIC_KEY` / `WEB_PUSH_PRIVATE_KEY` (a VAPID pair from
 `npx web-push generate-vapid-keys`; both or neither, else the process doesn't start) and `WEB_PUSH_SUBJECT` (a
-`mailto:` or https contact for the push services; default `mailto:` + the `MAIL_FROM` address). Without the pair the
+`mailto:` or https contact for the push services; default `mailto:` + the CRM's sender address, else the https address of `APP_PUBLIC_URL`). Without the pair the
 CRM generates one on first use and keeps it in the `Connector` row `web-push`, sealed with
 `INTEGRATIONS_ENCRYPTION_KEY`; without that key either, browser notifications are off. Changing or losing the key pair
 makes every browser subscribe again.

@@ -80,7 +80,6 @@ export interface OutboundEmailDto {
         canStorePassword: boolean;
         /** The SMTP_* environment settings, the fallback (no password). */
         server: { configured: boolean; host: string | null; port: number; secure: boolean; username: string | null };
-        from: string;
         presets: typeof SMTP_PRESETS;
     };
 }
@@ -130,7 +129,6 @@ async function toDto(): Promise<OutboundEmailDto> {
                 secure: ENV.MAIL.SMTP_SECURE,
                 username: ENV.MAIL.SMTP_USER ?? null,
             },
-            from: ENV.MAIL.FROM,
             presets: SMTP_PRESETS,
         },
     };

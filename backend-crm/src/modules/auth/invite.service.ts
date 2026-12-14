@@ -28,7 +28,7 @@ import {
     type SetPasswordLinkPurpose,
 } from './invite.token.js';
 import { LOCKOUT_CLEARED } from './accountLockout.js';
-import { currentMailConfig, parseFromHeader } from '../email/email.settings.js';
+import { currentSenderEmail } from '../email/email.settings.js';
 import { loadPasswordPolicy, passwordPolicyIssue, reusedPasswordMessage } from './passwordPolicy.js';
 import { rememberReplacedPassword } from './passwordHistory.js';
 import { normalizeUserEmail } from '../users/userEmail.service.js';
@@ -404,9 +404,9 @@ export function maskEmail(email: string): string {
     return `${email[0].toLowerCase()}***${email.slice(at).toLowerCase()}`;
 }
 
-/** The company's mail domain (the sender on Admin › Email, else MAIL_FROM), for the stand-in address. */
+/** The company's mail domain (the CRM's sender address), for the stand-in address. */
 export function companyMailDomain(): string {
-    const sender = currentMailConfig().settings.senderEmail || parseFromHeader(ENV.MAIL.FROM).email;
+    const sender = currentSenderEmail() ?? '';
     const at = sender.lastIndexOf('@');
     return at >= 0 ? sender.slice(at + 1).toLowerCase() : 'company.com';
 }

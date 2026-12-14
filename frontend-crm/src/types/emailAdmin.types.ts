@@ -34,7 +34,6 @@ export interface OutboundEmailDto {
         passwordSaved: boolean;
         canStorePassword: boolean;
         server: { configured: boolean; host: string | null; port: number; secure: boolean; username: string | null };
-        from: string;
         presets: Record<SmtpPresetKey, SmtpPreset>;
     };
 }
