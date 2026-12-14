@@ -881,6 +881,9 @@ model Product {
   mrp                Decimal? @db.Decimal(18, 2)
   msp                Decimal? @db.Decimal(18, 2)
   contractCreate     String   @default("No") @db.NVarChar(3)
+  /// The title a contract for this product takes (CRM-466): set while Contract Create = Yes (required then), else null.
+  /// The contract form's Contract Title list is these titles, each once.
+  contractTitle      String?  @db.NVarChar(100)
   /// Yes / No (fixed options, CRM-391 / CRM-445): an opportunity line item with this product shows a Tally Serial No and
   /// needs one at every save; with No the line has none.
   tallySerialRequired String  @default("No") @db.NVarChar(3)

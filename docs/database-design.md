@@ -690,7 +690,10 @@ opportunities on file.
 `productCode` (UNIQUE), `productName`, `hsnCode`, `productCategory` (one option of the shared Product Category dropdown;
 `category` until `20261219100000_product_catalog_fields`), `type`, `manufacturer`, `taxRate` (Tax Type was dropped in
 that migration: products with Tax Type None got Tax Rate `0%`), `discount` DECIMAL(5,2), `cost`/`mrp`/`msp` DECIMAL(18,2) (returned as strings by the API),
-`contractCreate`, `tallySerialRequired` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
+`contractCreate`, `contractTitle` NVARCHAR(100) NULL (the title a contract for the product takes: set while Contract
+Create is `Yes` and required then, null with `No`; the contract form's Contract Title list is these titles, each once.
+CRM-466, migration `20270314090000_product_contract_title`, which gave existing Contract Create products their product
+name), `tallySerialRequired` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
 `product_tally_serial_required`, CRM-391), `multipleTallySerials` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
 `product_multiple_tally_serials`, CRM-443), `description`, `termsAndConditions`, `status` NVARCHAR(30) (`Active` / `Inactive`, default
 `Active`; fixed dropdown `product_status`), `inactivityReason` NVARCHAR(500), `inactiveSince` DATETIME2 (the exact moment, shown as date + time) and

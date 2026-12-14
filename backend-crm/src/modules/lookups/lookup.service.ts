@@ -160,6 +160,8 @@ export interface ProductLookupDto {
     tallySerialRequired: string;
     /** Yes / No: that line may hold several Tally Serial Nos (CRM-443). */
     multipleTallySerials: string;
+    /** The title a contract for it takes (CRM-466): empty unless Contract Create = Yes. */
+    contractTitle: string;
 }
 
 export interface OpportunityLookupDto {
@@ -234,7 +236,7 @@ export const productsLookupQuerySchema = lookupQuerySchema.extend({
     name: z.string().trim().max(200).optional().catch(undefined),
     /** Search every live product, Active or Inactive (a list filter's options), instead of only what can be picked. */
     anyStatus: booleanQuery,
-    /** Only products with Contract Create = Yes: the contract form's Contract Title list (CRM-458). */
+    /** Only products with Contract Create = Yes: their Contract Titles are the contract form's list (CRM-458, CRM-466). */
     contractCreate: booleanQuery,
     match: matchSchema,
 });
@@ -540,6 +542,7 @@ export const lookupService = {
                 status: p.status,
                 tallySerialRequired: p.tallySerialRequired,
                 multipleTallySerials: p.multipleTallySerials,
+                contractTitle: p.contractTitle ?? '',
             }));
         };
         return search || productCategory || productCategories?.length || byKey || contractCreate ? load() : cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`products:${limit}`), ENTITY_TTL_SECONDS, load);

@@ -24,18 +24,28 @@ export function useProductManufacturers(enabled = true) {
     });
 }
 
-/** Most products the Contract Title list offers (the lookup's limit). */
+/** Most products the Contract Title list reads (the lookup's limit). */
 const CONTRACT_TITLE_PRODUCT_LIMIT = 200;
 
+/** An Active product with Contract Create = Yes and the Contract Title saved on it (CRM-466). */
+export interface ContractTitleProduct {
+    productName: string;
+    contractTitle: string;
+}
+
 /**
- * Names of the Active products with Contract Create = Yes, A to Z: the contract form's Contract Title list (CRM-458).
- * Under the products key, so a product write (a new product, Contract Create switched) refreshes the list.
+ * The Active products with Contract Create = Yes, each with its Contract Title: the contract form's Contract Title list
+ * is their titles (CRM-458, CRM-466). Under the products key, so a product write (a new product, a title changed,
+ * Contract Create switched) refreshes the list.
  */
 export function useContractTitleProducts(enabled = true) {
     return useQuery({
         queryKey: [...queryKeys.products.all, 'contract-titles'] as const,
-        queryFn: async ({ signal }) =>
-            (await recordLookupService.products({ contractCreate: true, limit: CONTRACT_TITLE_PRODUCT_LIMIT }, signal)).map((p) => p.productName),
+        queryFn: async ({ signal }): Promise<ContractTitleProduct[]> =>
+            (await recordLookupService.products({ contractCreate: true, limit: CONTRACT_TITLE_PRODUCT_LIMIT }, signal)).map((p) => ({
+                productName: p.productName,
+                contractTitle: (p.contractTitle ?? '').trim(),
+            })),
         enabled,
         staleTime: 60_000,
     });

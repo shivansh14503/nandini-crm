@@ -1644,6 +1644,10 @@ Vishal's subtasks under Contract (CRM-5).
       dropdown (`GET /lookups/products?contractCreate=true`); a title saved before stays offered on its record (CRM-458).
       The old `contract_title` dropdown is retired: start-up unlinks the field and tombstones the dropdown, keeping its
       options. To add a title, set a product's Contract Create to Yes in the Product Catalog.
+- [x] Contract Title lists the **Contract Title saved on each product** (a new product field, shown and required while
+      Contract Create is Yes), not the product names: each title once, A to Z. Several products may share a title; the
+      Tally Serial No then comes from the first line item holding any of them. Existing Contract Create products got
+      their product name as title (migration `20270314090000_product_contract_title`) (CRM-466, Shivansh 2026-12-14).
 - [x] Contract Manager is the same user field as Assigned To on the other forms (CRM-459).
 - [x] Picking the Opportunity fills the Tally Serial No from the full record: the line item whose product is the
       Contract Title, else the first line with a serial; a new Contract Title picks its line's serial again while the

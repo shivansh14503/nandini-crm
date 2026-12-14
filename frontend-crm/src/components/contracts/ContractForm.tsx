@@ -54,7 +54,7 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { autoFilledTerm, contractEndDate, newContractTerm, renewalReminderFor, type AutoFilledTerm } from './contractDates';
-import { contractFillFromOpportunity, type OpportunityFilledField } from './contractFromOpportunity';
+import { contractFillFromOpportunity, contractTitleOptions, productsOfContractTitle, type OpportunityFilledField } from './contractFromOpportunity';
 import { useRenewalDaysBefore } from '@/utils/contractRenewal';
 
 // ─── Single Source of Truth for Contract Form Tabs ────────────────────────────
@@ -207,14 +207,10 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     const touch = { shouldDirty: true, shouldValidate: true } as const;
     const dirty = { shouldDirty: true } as const;
 
-    // Contract Title: the Product Catalog's Active products marked Contract Create = Yes (CRM-458). A title saved
-    // before (an old dropdown value, or a product since retired) stays offered so the record still shows it.
+    // Contract Title: the Contract Titles saved on the Product Catalog's Active products with Contract Create = Yes
+    // (CRM-458, CRM-466), each once. A title saved before that no product carries now stays offered.
     const titleProducts = useContractTitleProducts(editable);
-    const contractTitleOptions = useMemo(() => {
-        const names = titleProducts.data ?? [];
-        const current = contractTitle?.trim();
-        return current && !names.some((n) => sameName(n, current)) ? [current, ...names] : names;
-    }, [titleProducts.data, contractTitle]);
+    const titleOptions = useMemo(() => contractTitleOptions(titleProducts.data ?? [], contractTitle), [titleProducts.data, contractTitle]);
 
     // ── Term: Start Date / Period → End Date → Renewal Reminder ─────────────
     // The reminder always follows the End Date (CRM-463); the API works out the same value when the contract is saved.
@@ -334,7 +330,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     const pickedOpportunity = useRef<Opportunity | null>(null);
 
     const fillFromOpportunity = (opportunity: Opportunity, fields: readonly OpportunityFilledField[]) => {
-        const fill = contractFillFromOpportunity(opportunity, getValues('contractTitle') ?? '');
+        const fill = contractFillFromOpportunity(opportunity, productsOfContractTitle(titleProducts.data ?? [], getValues('contractTitle') ?? ''));
         for (const field of fields) {
             const current = (getValues(field) ?? '').trim();
             if (current && current !== filledFromOpportunity.current[field]) continue;
@@ -443,10 +439,10 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 name="contractTitle"
                                 label="Contract Title"
                                 required
-                                options={contractTitleOptions}
+                                options={titleOptions}
                                 keepOptions
                                 onValueChange={handleContractTitleChange}
-                                hint="Products set to Contract Create = Yes"
+                                hint="Contract Titles saved on Product Catalog products"
                                 placeholder="Select Contract Title"
                             />
                             <RhfSelect<ContractFormData> name="status" label="Status" required options={[...CONTRACT_STATUSES]} placeholder="Select Status" />

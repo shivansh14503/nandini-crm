@@ -219,6 +219,7 @@ const SAMPLE_PRODUCT: Record<string, unknown> = {
     taxRate: '18%',
     discount: '10',
     contractCreate: 'Yes',
+    contractTitle: 'Tally AMC',
     tallySerialRequired: 'Yes',
     multipleTallySerials: 'No',
     description: 'Unlimited users on one LAN, with remote access and a year of Tally Software Services.',

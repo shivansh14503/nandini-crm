@@ -235,6 +235,7 @@ export function ProductsMasterView() {
             { header: 'MSP (₹)', value: (p) => exportNumber(p.msp) },
             { header: 'Discount (%)', value: (p) => exportNumber(p.discount) },
             { header: 'Contract Create', value: (p) => p.contractCreate },
+            { header: 'Contract Title', value: (p) => p.contractTitle },
             { header: 'Tally Serial Required', value: (p) => p.tallySerialRequired },
             { header: 'Multiple Tally Serials', value: (p) => p.multipleTallySerials },
             { header: 'Created By', value: (p) => exportUser(p.createdBy) },
