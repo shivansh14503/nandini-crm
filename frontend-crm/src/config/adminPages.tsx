@@ -1,5 +1,6 @@
 import type React from 'react';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
+import ManageSearchOutlinedIcon from '@mui/icons-material/ManageSearchOutlined';
 import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import PercentOutlinedIcon from '@mui/icons-material/PercentOutlined';
@@ -241,6 +242,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.PDF_TEMPLATES,
         highlights: ['Templates', 'Field visibility', 'Live preview', 'Branding'],
         keywords: ['pdf', 'print', 'quotation layout', 'letterhead', 'branding', 'issuing company', 'company template'],
+    },
+    {
+        key: 'record-pickers',
+        area: 'customization',
+        title: 'Record Pickers',
+        description: 'What the Select Organization, Contact, Opportunity, Referral and Product Catalog popups of the forms show: the user’s recently viewed records when they open, and how many top matches a search shows.',
+        icon: <ManageSearchOutlinedIcon />,
+        href: ROUTES.ADMIN_RECORD_PICKERS,
+        highlights: ['Recently viewed', 'Records shown', 'Top matches'],
+        keywords: ['lookup', 'picker', 'popup', 'select organization', 'select contact', 'product catalog', 'recently viewed', 'recent records', 'search results', 'top results'],
     },
     // Automation
     {

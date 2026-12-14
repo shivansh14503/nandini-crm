@@ -2267,6 +2267,23 @@ by whoever can see the ticket.
 | `fileName`, `mimeType`, `sizeBytes` | NVARCHAR(200), NVARCHAR(100), INT | |
 | `skipped` | NVARCHAR(20) NULL | Why it wasn't kept: `too_large`, `too_many`, `blocked_type`, `infected`, `not_scanned`, `unreadable` |
 
+### 4.58 `RecentView` (record pickers' recently viewed, CRM-496)
+
+A user's recently opened records: what a form's record picker shows when it opens, and the Organizations list's
+Recently Viewed pill. One row per user per record (unique `(userId, module, recordId)`), `viewedAt` bumped on each
+view; the API keeps the newest 50 per user per module. FK `userId` → `Users` (cascade: a deleted user's rows go). No FK
+to the record (five modules): readers keep only live records the user may open; a purge or merge removes the rows.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INT IDENTITY PK | |
+| `userId` | INT | FK → `Users.Id` |
+| `module` | NVARCHAR(40) | `organizations`, `contacts`, `opportunities`, `products`, `referrals` |
+| `recordId` | NVARCHAR(64) | The record's id |
+| `viewedAt` | DATETIME2 | Default now; index `(userId, module, viewedAt)`; index `(module, recordId)` for the purge |
+
+Migration `20270317090000_recent_views`.
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"

@@ -23,6 +23,7 @@ export * from './usePdfTemplates';
 export * from './useProfile';
 export * from './listEngine';
 export * from './useServerLookup';
+export * from './useRecordPickerSettings';
 export * from './useRecordLookups';
 export * from './useListEngineQueries';
 export * from './useRelatedRecords';

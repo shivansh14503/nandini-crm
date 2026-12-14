@@ -63,6 +63,14 @@ export interface ListQueryApi<T, Pill extends string = string, Bucket extends st
     lookup: (body: ListQuery<Pill, Bucket>) => Promise<PaginatedResponse<T>>;
     /** `summary` for a record picker's filter counts (POST /lookup/summary), over the records the user may open. */
     lookupSummary: (body: ListSummaryQuery<Pill>) => Promise<ListSummary<Pill>>;
+    /**
+     * A record picker opened with nothing typed (POST /lookup/recent, CRM-496): the user's recently viewed records the
+     * picker's locked filters and pill keep, most recent first, at most the admin's Records shown. Organizations,
+     * contacts, opportunities, products and referrals only.
+     */
+    lookupRecent: (body: Pick<ListQuery<Pill, Bucket>, 'criteria' | 'pill'>) => Promise<{ data: T[]; total: number }>;
+    /** A record picked in a picker counts as viewed (POST /lookup/picked, CRM-496). */
+    lookupPicked: (id: string) => Promise<void>;
     /** Every record matching the view (≤ 10,000), or just `ids`, in the list's order, for the CSV (POST /export). */
     exportRows: (body: ListView<Pill, Bucket> & { ids?: string[] }) => Promise<ListExportResult<T>>;
     /** Ids of every record matching the view (≤ 10,000), for "Select all matching" (POST /ids). */
@@ -170,6 +178,10 @@ export function createListQueryApi<T, Pill extends string = string, Bucket exten
         summary: async (body) => (await apiClient.post<ApiResponse<ListSummary<Pill>>>(`${endpoint}/summary`, body)).data,
         lookup: (body) => apiClient.post<PaginatedResponse<T>>(`${endpoint}/lookup`, body),
         lookupSummary: async (body) => (await apiClient.post<ApiResponse<ListSummary<Pill>>>(`${endpoint}/lookup/summary`, body)).data,
+        lookupRecent: async (body) => (await apiClient.post<ApiResponse<{ data: T[]; total: number }>>(`${endpoint}/lookup/recent`, body)).data,
+        lookupPicked: async (id) => {
+            await apiClient.post(`${endpoint}/lookup/picked`, { id });
+        },
         exportRows: async (body) =>
             (await apiClient.post<ApiResponse<ListExportResult<T>>>(`${endpoint}/export`, { ...body, page: 1, limit: 1 })).data,
         exportFile: async (body, file, signal) => {

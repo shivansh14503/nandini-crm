@@ -24,6 +24,7 @@ import { assertRestorableRow, RESTORE_SELECT } from '../shared/mergedRecords.js'
 import { mergedOrNotFound, mergedRowReader } from '../shared/mergedRedirect.js';
 import { toContactData, toContactDto, type ContactDto } from './contact.mapper.js';
 import { CONTACT_SORT_FIELDS, contactInputSchema, contactListQuerySchema, type ContactInput } from './contact.validator.js';
+import { recentViewsService } from '../../services/recentViews.service.js';
 
 /** What every contact DTO loads (the list rows, the drawer and the server-side list's rows). */
 export const contactInclude = { emailAddress: emailsInclude } as const;
@@ -195,6 +196,7 @@ export const contactService = {
         // A contact merged into another (DAT-02): 404 RECORD_MERGED pointing at the survivor when the user may view it.
         if (!row) throw await mergedOrNotFound(mergedRowReader(prisma, 'contact'), 'contact', id, user, notFound());
         assertRecordAccess(user, row, 'contacts', 'view');
+        await recentViewsService.record(user.id, 'contacts', id);
         return toContactDto(row);
     },
 

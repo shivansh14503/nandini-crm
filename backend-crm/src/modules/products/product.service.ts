@@ -18,6 +18,7 @@ import { afterManufacturersAdded, ensureManufacturerOption } from './product.man
 import { toProductData, toProductDto, type ProductDto } from './product.mapper.js';
 import { productStatusData } from './product.status.js';
 import { manufacturerQuerySchema, PRODUCT_SORT_FIELDS, productInputSchema, productListQuerySchema, type ProductInput } from './product.validator.js';
+import { recentViewsService } from '../../services/recentViews.service.js';
 
 const notFound = () => HttpError.notFound('Product not found');
 
@@ -112,7 +113,7 @@ export const productService = {
     async getById(id: string, user: AuthUser): Promise<ProductDto> {
         const row = await prisma.product.findFirst({ where: { id, isDeleted: false } });
         if (!row) throw notFound();
-        const usage = await loadProductUsage([id], user);
+        const [usage] = await Promise.all([loadProductUsage([id], user), recentViewsService.record(user.id, 'products', id)]);
         return { ...toProductDto(row), usage: usageOf(usage, id) };
     },
 

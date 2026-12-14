@@ -21,6 +21,9 @@ function fakeQueries() {
         rows: async () => (calls.push({ name: 'rows', action: undefined }), []),
         resolve: async () => (calls.push({ name: 'resolve', action: undefined }), []),
         canResolve: true,
+        hasRecentViews: true,
+        lookupRecent: async () => (calls.push({ name: 'recent', action: undefined }), { data: [], total: 0 }),
+        picked: async () => ({ recorded: false }),
     };
     return { queries, calls };
 }
@@ -31,7 +34,7 @@ async function post(router: Router, path: string, user: AuthUser): Promise<numbe
     assert.ok(layer?.route, `POST ${path} is mounted`);
     const req = { user, body: {} } as unknown as Request;
     let status = 200;
-    const res = { status: () => res, json: () => res } as unknown as Response;
+    const res = { status: () => res, json: () => res, setHeader: () => res } as unknown as Response;
     for (const { handle } of layer.route.stack) {
         let passed = false;
         let failure: unknown;
@@ -67,6 +70,8 @@ describe('list engine routes: record pickers without the list (CRM-494)', () => 
         assert.equal(await post(router, '/lookup/summary', u), 200);
         assert.equal(await post(router, '/rows', u), 200);
         assert.equal(await post(router, '/resolve', u), 200);
+        assert.equal(await post(router, '/lookup/recent', u), 200);
+        assert.equal(await post(router, '/lookup/picked', u), 200);
         // The picker pages and counts run at the scope records open at.
         assert.deepEqual(
             calls.filter((c) => c.name === 'query' || c.name === 'summary'),
@@ -81,6 +86,6 @@ describe('list engine routes: record pickers without the list (CRM-494)', () => 
         setSnapshotForTests([{ name: 'Off', adminPanel: false, permissions: { organizations: { view: 'none', create: 'none', edit: 'none', delete: 'none' } } }]);
         const router = Router();
         registerListQueryRoutes(router, 'organizations', fakeQueries().queries);
-        for (const path of ['/lookup', '/lookup/summary', '/rows', '/resolve']) assert.equal(await post(router, path, user('Off')), 403, path);
+        for (const path of ['/lookup', '/lookup/summary', '/lookup/recent', '/lookup/picked', '/rows', '/resolve']) assert.equal(await post(router, path, user('Off')), 403, path);
     });
 });

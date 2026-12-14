@@ -5,7 +5,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import { canonicalizeOrgName } from '../../utils/organizationName.js';
 import { andAll, col, escapeLike, likeContains, numberOf, textField } from '../shared/listQuery/criteriaSql.js';
-import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
+import { createListQueries, labelRankSql, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { fieldScalar, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
 import { organizationPillOptions } from './organization.listPills.js';
@@ -161,6 +161,8 @@ export const organizationListQueries = createListQueries<OrganizationDto, Organi
     defaultSort: 'createdAt',
     sortExprFor,
     searchSql: (search, parts) => searchSql(search, parts),
+    // A record picker's search: the label that is or starts with the text first (CRM-496).
+    searchRankSql: (search) => labelRankSql(col(O, 'organizationName'), search),
     loadExtra: async (user) => {
         const [recentIds, shown] = await Promise.all([recentViewsService.list(user.id, 'organizations'), shownNumberModules()]);
         return { recentIds, showNumber: shown.has('organization') };

@@ -34,8 +34,6 @@ export interface LookupServerSpec {
     toCriteria: (filters: LookupFilterValues) => Pick<FilterCriteria, 'conditions'>;
     /** Quick view pill always applied (e.g. Active referrals only). */
     pill?: string;
-    /** Server sort key by column id; `null`: the server can't sort by it. Columns not listed sort by their id. */
-    sortBy?: Record<string, string | null>;
 }
 
 export interface LookupPreset<T> {
@@ -404,8 +402,6 @@ export const CONTACT_LOOKUP_PRESET: LookupPreset<ContactLookupRow> = {
                 anyOf('leftJob', f.leftJob);
                 anyOf('assignedTo', f.assignedTo);
             }),
-        // The organization's Customer Type comes with each row (`organizationCustomerType`).
-        sortBy: { customerType: 'organizationCustomerType' },
     },
 };
 
@@ -567,7 +563,6 @@ export const REFERRAL_LOOKUP_PRESET: LookupPreset<Referral> = {
             }),
         // Referred By offers Active referrals only.
         pill: 'active',
-        sortBy: { email: null },
     },
 };
 
@@ -619,6 +614,5 @@ export const PRODUCT_LOOKUP_PRESET: LookupPreset<Product> = {
             }),
         // The catalog offers Active products only (status is never empty on the server).
         pill: 'status:Active',
-        sortBy: { description: null },
     },
 };

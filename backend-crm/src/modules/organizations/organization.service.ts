@@ -47,7 +47,7 @@ import {
     type OrganizationWriteInput,
 } from './organization.validator.js';
 
-const RECENT_ENTITY = 'organizations';
+const RECENT_ENTITY = 'organizations' as const;
 const DEFAULT_COUNTRY = 'IN';
 /** How far up a parent chain the cycle checks walk (`resolveParentId`, the record merge's parent-cycle fix). */
 export const MAX_HIERARCHY_DEPTH = 25;
@@ -657,7 +657,7 @@ export const organizationService = {
             await tx.organization.update({ where: { id }, data: softDeleteData(user) });
             await auditService.record(tx, { entityType: 'Organization', entityId: id, action: 'DELETE', changedBy: user.username });
         });
-        await Promise.all([cacheService.invalidateEntityCaches('organizations'), recentViewsService.forget(RECENT_ENTITY, user.id, [id])]);
+        await Promise.all([cacheService.invalidateEntityCaches('organizations'), recentViewsService.forget(RECENT_ENTITY, [id])]);
     },
 
     /**
@@ -694,7 +694,7 @@ export const organizationService = {
         });
 
         if (result.deleted > 0) {
-            await Promise.all([cacheService.invalidateEntityCaches('organizations'), recentViewsService.forget(RECENT_ENTITY, user.id, result.ids)]);
+            await Promise.all([cacheService.invalidateEntityCaches('organizations'), recentViewsService.forget(RECENT_ENTITY, result.ids)]);
         }
         return result;
     },

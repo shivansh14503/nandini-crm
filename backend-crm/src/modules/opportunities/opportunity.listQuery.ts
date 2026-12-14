@@ -3,7 +3,8 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import { anyValue, booleanField, col, escapeLike, inJsonList, likeContains, numberField, optionsField, textField } from '../shared/listQuery/criteriaSql.js';
-import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
+import type { AccessAction } from '../shared/accessControl.js';
+import { createListQueries, labelRankSql, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { accessScopeSql, optionValuesByLabel, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
 import { clipLabel } from '../shared/opportunityLabel.js';
@@ -213,6 +214,8 @@ const engine = createListQueries<OpportunityListRow, OpportunityExtra, Opportuni
     defaultGroupBy: 'salesStage',
     defaultSort: 'createdAt',
     searchSql: (search, parts) => searchSql(search, parts),
+    // A record picker's search: the label that is or starts with the text first (CRM-496).
+    searchRankSql: (search) => labelRankSql(col(O, 'opportunityName'), search),
     loadExtra: async () => ({ showNumber: (await shownNumberModules()).has('opportunity') }),
     amountExprFor,
     extendFields: (fields, parts) => {
@@ -251,7 +254,8 @@ function withSortKey(body: unknown): unknown {
 
 export const opportunityListQueries = {
     ...engine,
-    query: (body: unknown, user: AuthUser) => engine.query(withSortKey(body), user),
+    // `action` passes through: a record picker's `/lookup` reads at the scope records open at (CRM-494).
+    query: (body: unknown, user: AuthUser, action?: AccessAction) => engine.query(withSortKey(body), user, action),
     exportRows: (body: unknown, user: AuthUser) => engine.exportRows(withSortKey(body), user),
     ids: (body: unknown, user: AuthUser) => engine.ids(withSortKey(body), user),
 };

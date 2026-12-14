@@ -3,7 +3,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import { col, escapeLike, inJsonList, likeContains, numberOf, optionsField, textField } from '../shared/listQuery/criteriaSql.js';
-import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
+import { createListQueries, labelRankSql, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { accessScopeSql, fieldScalar, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
 import { toContactDto, type ContactDto } from './contact.mapper.js';
@@ -179,6 +179,8 @@ export const contactListQueries = createListQueries<ContactListRow, { showNumber
     defaultSort: 'createdAt',
     sortExprFor,
     searchSql,
+    // A record picker's search: the label that is or starts with the text first (CRM-496).
+    searchRankSql: (search) => labelRankSql(col(C, 'name'), search),
     loadExtra: async () => ({ showNumber: (await shownNumberModules()).has('contact') }),
     extendFields: (fields, parts) => {
         // The Contact No. column's filter (documentNumberColumn: text on the number).
