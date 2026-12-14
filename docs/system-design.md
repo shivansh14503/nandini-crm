@@ -5074,7 +5074,15 @@ is hidden. Edits go into the Form Builder draft and are saved with Save Changes,
   filled in (the contact's link too; the opportunity links by the name on save, as a typed name does).
 - A lead's Organizations, Contacts and Opportunities (built-in on leads, CRM-386) list the records Convert Lead created
   or linked, matched by the lead's `convertedOrganizationId` / `convertedContactId` / `convertedOpportunityId` only
-  (never by a shared name), so they show 0 until the lead is converted.
+  (never by a shared name), so they show 0 until the lead is converted. Both ways (CRM-493): a contact's and an
+  opportunity's **Leads** (built-in) list the converted leads behind them (`convertedContactId` /
+  `convertedOpportunityId`), an organization's Leads also the leads converted into it (`convertedOrganizationId`).
+  Migration `20270316090000_converted_lead_submodules` turned these on in settings saved before them (the tab saves
+  every submodule, extras off, which had hidden them).
+- **Related lists follow the open scope** (CRM-493): the record and each related module are read at the level records
+  open at (`openLevel`, the engine's `pageWhere` / `countWhere` and `fullRows(…, 'view')`), not the module's list
+  (View): a role with View None (and another right) or Own on contacts still sees the contact its lead conversion
+  made. Reports keep the list scope.
 
 ### 8.27 Locked fields look like Trade Name (CRM-286)
 

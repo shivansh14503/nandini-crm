@@ -1,6 +1,9 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270316090000_converted_lead_submodules` (Jira CRM-493: data only, a saved `ModuleSetting (<form>, submodules)`
+> turns on Organizations / Contacts / Opportunities on leads and Leads on contacts and opportunities, keeping the
+> admin's order), as of 2026-12-14. Before it
 > `20270315090000_role_bulk_action` (Jira CRM-490: data only, `Roles.permissionsJson` gets `bulk: 'all'` on every module
 > where the role may Edit or Delete), as of 2026-12-14. Before it `20270314090000_product_contract_title`. Before it
 > `20270313090000_shared_fields` (Jira CRM-471: new `SharedField` table, `FormFieldDefinition.sharedFieldId` with its
