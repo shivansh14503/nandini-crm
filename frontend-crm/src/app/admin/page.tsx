@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Alert, Box, Container, IconButton, InputAdornment, TextField, Typography } from '@mui/material';
@@ -155,6 +155,10 @@ export default function AdminHubPage() {
     const { user, loading, error, clearError } = useAuth();
     const router = useRouter();
     const [query, setQuery] = useState('');
+    // `cacheComponents` keeps the hub alive (hidden) after a page is opened from it and restores its state on Back,
+    // which would bring the old search and its results back. Leaving the hub (effects clean up when it hides) clears
+    // the search, so Back lands on the plain hub (CRM-457).
+    useEffect(() => () => setQuery(''), []);
     // localStorage is browser-only: the server render (and hydration) shows no recent pages, the browser fills them in.
     const recentKeys = useSyncExternalStore(subscribeRecentAdminPages, readRecentAdminPages, serverRecentAdminPages);
 
