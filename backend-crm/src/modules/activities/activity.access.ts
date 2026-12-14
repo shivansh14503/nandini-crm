@@ -1,6 +1,6 @@
 import type { Activity, Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { buildAccessScopeWhere, canAccessRecord, hasGlobalAccess } from '../shared/accessControl.js';
+import { buildAccessScopeWhere, canAccessRecord, hasGlobalAccess, type AccessAction } from '../shared/accessControl.js';
 import { isActivityOnlyFollowupType } from '../shared/followupTypes.js';
 
 /**
@@ -19,13 +19,13 @@ export interface ActivityAccessRow {
 const sameUser = (a: string | null | undefined, b: string) => typeof a === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * Prisma `where` fragment limiting a query to the activities `user` may see; combine it with `AND`. SQL Server runs
+ * Prisma `where` fragment limiting a query to the activities `user` may `action` (`list` on the calendar); combine it with `AND`. SQL Server runs
  * the attendee arm as an EXISTS on ActivityAttendee(username), and compares usernames case-insensitively.
  */
-export function activityScopeWhere(user: AuthUser): Prisma.ActivityWhereInput {
-    if (hasGlobalAccess(user, 'activities', 'view')) return {};
+export function activityScopeWhere(user: AuthUser, action: AccessAction = 'view'): Prisma.ActivityWhereInput {
+    if (hasGlobalAccess(user, 'activities', action)) return {};
     // Invitations show whatever the role's View (Admin › Roles): a colleague's meeting is on the invitee's calendar.
-    const own = buildAccessScopeWhere(user, 'assignedTo', 'activities', 'view') as Prisma.ActivityWhereInput;
+    const own = buildAccessScopeWhere(user, 'assignedTo', 'activities', action) as Prisma.ActivityWhereInput;
     const owned = Array.isArray(own.OR) && Object.keys(own).length === 1 ? own.OR : [own];
     return { OR: [...owned, { attendees: { some: { username: user.username } } }] };
 }

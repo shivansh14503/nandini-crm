@@ -6,6 +6,7 @@ import { isAdminUser } from '@/utils/adminRoles';
 import {
     levelAllowsRecord,
     levelOf,
+    openLevel,
     type AccessLevel,
     type OwnedRecord,
     type PermissionAction,
@@ -13,8 +14,13 @@ import {
 } from '@/utils/permissions';
 
 export interface Permissions {
-    /** The level the signed-in user's role gives `action` on `module` (All when the role's set isn't known yet). */
+    /**
+     * The level the signed-in user's role gives `action` on `module` (All when the role's set isn't known yet). `view`
+     * is opening a record: the most generous of View, Edit and Delete (CRM-480); `canList` is the list itself.
+     */
     level(module: PermissionModule, action: PermissionAction): AccessLevel;
+    /** Whether the role shows the module's list (its View is not None). */
+    canList(module: PermissionModule): boolean;
     /** Whether the role allows `action` on `module` at all. */
     can(module: PermissionModule, action: PermissionAction): boolean;
     /** Whether the role allows `action` on this record (Own: the user's own or created records; Group: their teammates' too). */
@@ -33,7 +39,8 @@ export function usePermissions(): Permissions {
     const username = user?.username ?? '';
     const teammates = user?.access?.teammates;
     const level = useCallback(
-        (module: PermissionModule, action: PermissionAction): AccessLevel => (permissions ? levelOf(permissions, module, action) : 'all'),
+        (module: PermissionModule, action: PermissionAction): AccessLevel =>
+            !permissions ? 'all' : action === 'view' ? openLevel(permissions, module) : levelOf(permissions, module, action),
         [permissions],
     );
     const isAdmin = isAdminUser(user);
@@ -41,9 +48,10 @@ export function usePermissions(): Permissions {
         () => ({
             level,
             can: (module, action) => level(module, action) !== 'none',
+            canList: (module) => !permissions || levelOf(permissions, module, 'view') !== 'none',
             canRecord: (module, action, record) => levelAllowsRecord(level(module, action), username, record, teammates),
             isAdmin,
         }),
-        [level, username, teammates, isAdmin],
+        [level, permissions, username, teammates, isAdmin],
     );
 }

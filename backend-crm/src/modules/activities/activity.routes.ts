@@ -77,7 +77,7 @@ router.use(authenticate);
 
 // Before the CRUD routes so these paths aren't captured by `/:id`.
 router.get('/meta', activityController.meta);
-router.get('/calendar', requirePermission('activities', 'view'), activityController.calendar);
+router.get('/calendar', requirePermission('activities', 'list'), activityController.calendar);
 router.get('/busy', busyLimiter, activityController.busy);
 router.get('/link-targets', activityController.linkTargets);
 router.get('/video-options', activityController.videoOptions);

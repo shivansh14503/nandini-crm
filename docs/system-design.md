@@ -512,9 +512,15 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   companies) the levels of View, Create, Edit, Delete, Export and Import: **All** (every record), **Group** (records
   assigned to or created by anyone who shares a security group with the user, see *Security groups* below), **Own**
   (records the user is assigned to, `assignedTo`, or created, `createdBy`) or **None**. Create, Export and Import are Yes / No;
-  products have no owner, so All or None. Edit / Delete never exceed View (All > Group > Own >
-  None), and View None
-  allows nothing (the module leaves the menu and its list shows a notice).
+  products have no owner, so All or None. **View is the list only** (CRM-480): View None takes the module off the menu
+  and its list page shows a notice with the New / Import buttons the role still has; Create, Edit, Delete, Import and
+  module rights don't depend on View, and Export (the list's) is No while View is None. Access checks ask `list` for
+  the list (table, list routes, reports and dashboards, calendar, morning summary: View alone) or `view` for opening a
+  record (record page, drawer, search, pickers, related lists, duplicate matches): the most generous of View, Edit and
+  Delete (`openLevel`, All > Group > Own > None), so a record the role may edit or delete opens from search or a link.
+  Create alone opens nothing: after a save the user lands on the list page's notice with the saved message, and a
+  converted lead's opportunity opens only when the role may open opportunities. Duplicate matches the user can't open
+  stay "a record you can't open" (no details, no link).
 - **Super Admin** (`isSystem`): always full access and the admin panel; it can't be edited or deleted, and only a
   Super Admin can add, edit, deactivate, activate or reset the password of a Super Admin user, give / take the role,
   or move users to it (`403 SUPER_ADMIN_ONLY`).
@@ -522,7 +528,7 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
 | Where | Rule |
 | --- | --- |
 | Routes | `requirePermission(module, action)`: 403 unless the role allows the action at some level. `registerCrudRoutes(router, controller, module)` maps GET → view, POST → create, PUT / PATCH → edit, DELETE / bulk-delete → delete; custom routes name their action (lead convert: leads edit + opportunities create; imports: import + create) |
-| Lists | `buildAccessScopeWhere(user, 'assignedTo', module, 'view')`: nothing at All, owner or creator in the user's teammates at Group (`assignedTo IN (…) OR createdBy IN (…)`), owner or creator at Own, a filter nobody matches at None (`#no-access#`, which no username can be). Exports, scorecards, the calendar, product usage counts (`product.usage.ts`, raw SQL with the same rule), documents and the morning summary all read the same scope |
+| Lists | `buildAccessScopeWhere(user, 'assignedTo', module, 'list')` (`view` for a record's own reads): nothing at All, owner or creator in the user's teammates at Group (`assignedTo IN (…) OR createdBy IN (…)`), owner or creator at Own, a filter nobody matches at None (`#no-access#`, which no username can be). Exports, scorecards, the calendar, product usage counts (`product.usage.ts`, raw SQL with the same rule), documents and the morning summary all read the same scope |
 | Records | `assertRecordAccess(user, row, module, action)` (403) on reads, edits and deletes; `canAccessRecord` / `hasGlobalAccess` for checks that don't throw |
 | Activities (`modules/activities/activity.access.ts`) | The same rule **plus attendees**: a colleague invited to an activity (`ActivityAttendee.username`) can see it (lists, calendar, record, its audit trail) and reply to it (`POST /api/activities/:id/response`), but changing or deleting needs the role's Activities Edit / Delete. Linking an activity to a record (Related To, and the `link-targets` picker) needs access to that record under its own module's rule (403 otherwise); an unchanged link is kept even if the editor can't see the record. The calendar's lead / opportunity follow-ups and contract renewals follow their modules' rules. Activities are not in global search |
 | Global search | Results are cached unscoped as before; the categories the role can't view are emptied per request (`hideUnviewable`). Not row-scoped at Own or Group (unchanged); opening a result still checks the record |
@@ -3876,13 +3882,14 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
 - **List** (`RolesView`): a card grid (`repeat(auto-fill, minmax(min(100%, 280px), 1fr))`) with each role's name (a
   lock on Super Admin), its access badges (Admin for a full admin, "Admin: Users, Data" for some areas, Sees all,
   Custom), active / inactive user counts, description and the
-  number of modules it can open; actions Edit (View for Super Admin), Duplicate ("Copy of …") and Delete.
+  number of modules it can work in (any right); actions Edit (View for Super Admin), Duplicate ("Copy of …") and Delete.
 - **Editor** (`RoleEditorDialog`, full screen on phones): Role Name, Description, **Admin access**
   (`AdminAccessSection`: No admin access / Full admin / Some areas, with one checkbox per area, one column on phones
   and two from `sm`; a non-full admin can't pick Full admin or an area they don't hold, and a role holding one opens
   read only for them) and the permission grid (`PermissionGrid`): one row per module, one All / Own / None (or Yes / No) select per action, with
-  presets (Full access, Own records, View only, No access). Edit / Delete can't be set above View and every action is
-  off while View is None, as the API normalizes them. A table from `md` up (own `overflowX: auto`), one card per
+  presets (Full access, Own records, View only, No access). Every action is set on its own; only Export is locked to No
+  while View is None (CRM-480), as the API normalizes it. The **Export limit** shows only while some module may export
+  (CRM-483); hidden, its saved value is kept. A table from `md` up (own `overflowX: auto`), one card per
   module on phones. Read-only for Super Admin. API field errors map to the inputs.
 - **Delete** (`DeleteRoleDialog`): a role with users asks for the role to move them to (Super Admin is offered only
   to a Super Admin).

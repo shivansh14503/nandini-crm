@@ -3,7 +3,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 
 import type { AdminAreaKey } from '../roles/adminAreas.js';
-import { PERMISSION_ACTION_LABELS, PERMISSION_MODULE_BY_KEY, levelOf, type AccessLevel, type PermissionAction, type PermissionModule } from '../roles/permissions.js';
+import { PERMISSION_ACTION_LABELS, PERMISSION_MODULE_BY_KEY, levelOf, openLevel, type AccessLevel, type PermissionAction, type PermissionModule } from '../roles/permissions.js';
 import { GLOBAL_ACCESS_ROLES, normalizeRole, type ResolvedRole } from '../roles/roleDefaults.js';
 import { resolveRole, teammatesOf } from '../roles/roleRegistry.js';
 import { assertMayAssign, loadAssignScope, type AssignScope } from '../assignment/assignmentPolicy.js';
@@ -12,13 +12,22 @@ export { GLOBAL_ACCESS_ROLES, normalizeRole };
 export type { PermissionAction, PermissionModule };
 
 /**
+ * What an access check asks about: a role action, or `list`. View only decides the module's list (its table and list
+ * route, the reports and exports built on it): that is `list`. Opening a single record (record page, drawer, search,
+ * pickers, related lists) is `view`, which any of View / Edit / Delete gives at its scope (`openLevel`), so a role
+ * can edit records it reaches by search or a link even with the list hidden (CRM-480).
+ */
+export type AccessAction = PermissionAction | 'list';
+
+/**
  * Row-level access for the CRM modules, decided by the user's role in Admin › Roles (roles/permissions.ts): each
  * module's View / Edit / Delete is `all` (every record), `group` (records owned or created by anyone who shares a
  * security group with the user, Admin › Security Groups: `teammatesOf`), `own` (records the user owns, `assignedTo`, or
  * created) or `none`. Super Admin (the developer role) always has full access. Activities extend the rule with their attendees: an
  * invited colleague sees the activity but may only reply to it (see activities/activity.access.ts). The route guard
  * (`requirePermission`) answers 403 before a service runs when the level is `none`; the checks here are the record
- * filter behind it.
+ * filter behind it. A record opens (`view`) at the most generous of View / Edit / Delete; the list (`list`) follows View
+ * alone (AccessAction).
  */
 
 /** Column holding a record's owner (`assignedTo` on every module). */
@@ -34,13 +43,16 @@ export function exportRowLimitOf(user: Pick<AuthUser, 'role'>): number | null {
     return roleOf(user).exportRowLimit ?? null;
 }
 
-/** The level the user's role gives `action` on `module`. */
-export function accessLevel(user: Pick<AuthUser, 'role'>, module: PermissionModule, action: PermissionAction): AccessLevel {
-    return levelOf(roleOf(user).permissions, module, action);
+/** The level the user's role gives `action` on `module` (`list`: View; `view`: opening a record, see AccessAction). */
+export function accessLevel(user: Pick<AuthUser, 'role'>, module: PermissionModule, action: AccessAction): AccessLevel {
+    const permissions = roleOf(user).permissions;
+    if (action === 'list') return levelOf(permissions, module, 'view');
+    if (action === 'view') return openLevel(permissions, module);
+    return levelOf(permissions, module, action);
 }
 
 /** Whether the user may do `action` on `module` at all (any level but `none`). */
-export function canDo(user: Pick<AuthUser, 'role'>, module: PermissionModule, action: PermissionAction): boolean {
+export function canDo(user: Pick<AuthUser, 'role'>, module: PermissionModule, action: AccessAction): boolean {
     return accessLevel(user, module, action) !== 'none';
 }
 
@@ -61,17 +73,18 @@ export function hasAdminArea(user: Pick<AuthUser, 'role'>, area: AdminAreaKey): 
 }
 
 /** The 403 message for an action the role doesn't allow, e.g. "Your role doesn't allow you to delete Leads." */
-export function permissionDeniedMessage(module: PermissionModule, action: PermissionAction): string {
+export function permissionDeniedMessage(module: PermissionModule, action: AccessAction): string {
+    if (action === 'list') return `Your role doesn't allow you to see the ${PERMISSION_MODULE_BY_KEY[module].label} list.`;
     return `Your role doesn't allow you to ${PERMISSION_ACTION_LABELS[action].toLowerCase()} ${PERMISSION_MODULE_BY_KEY[module].label}.`;
 }
 
 /** Throws 403 unless the role allows `action` on `module` at some level. */
-export function assertPermission(user: Pick<AuthUser, 'role'>, module: PermissionModule, action: PermissionAction): void {
+export function assertPermission(user: Pick<AuthUser, 'role'>, module: PermissionModule, action: AccessAction): void {
     if (!canDo(user, module, action)) throw HttpError.forbidden(permissionDeniedMessage(module, action));
 }
 
 /** True when the role gives `action` on every record of `module`. */
-export function hasGlobalAccess(user: Pick<AuthUser, 'role'>, module: PermissionModule, action: PermissionAction): boolean {
+export function hasGlobalAccess(user: Pick<AuthUser, 'role'>, module: PermissionModule, action: AccessAction): boolean {
     return accessLevel(user, module, action) === 'all';
 }
 
@@ -107,7 +120,7 @@ export function buildAccessScopeWhere<F extends OwnerField>(
     user: AuthUser,
     ownerField: F,
     module: PermissionModule,
-    action: PermissionAction = 'view',
+    action: AccessAction = 'view',
 ): AccessScopeWhere<F> {
     const owners = ownersFor(user, accessLevel(user, module, action));
     if (owners === null) return {};
@@ -128,7 +141,7 @@ export function canAccessRecord(
     user: AuthUser,
     record: { assignedTo?: string | null; createdBy?: string | null },
     module: PermissionModule,
-    action: PermissionAction = 'view',
+    action: AccessAction = 'view',
 ): boolean {
     const owners = ownersFor(user, accessLevel(user, module, action));
     if (owners === null) return true;
@@ -142,7 +155,7 @@ export function assertRecordAccess(
     user: AuthUser,
     record: { assignedTo?: string | null; createdBy?: string | null },
     module: PermissionModule,
-    action: PermissionAction = 'view',
+    action: AccessAction = 'view',
 ): void {
     if (canAccessRecord(user, record, module, action)) return;
     throw HttpError.forbidden(

@@ -8,7 +8,7 @@ import { businessNow } from '../../../validators/notInPast.js';
 import type { CrmModuleKey } from '../../form-configs/formConfig.defaults.js';
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../../form-configs/formConfig.service.js';
 import { FILTER_OPERATORS } from '../../table-filters/tableFilter.validator.js';
-import { accessLevel, ownersFor, type PermissionAction, type PermissionModule } from '../accessControl.js';
+import { accessLevel, ownersFor, type AccessAction, type PermissionModule } from '../accessControl.js';
 import {
     anyValue,
     booleanField,
@@ -78,7 +78,7 @@ export const listCardSchema = z.object({ fieldKey: z.string().min(1).max(100), v
  * `plainListLimit` owners is a plain IN; pass 0 where the predicate repeats within one query (a linked module's scope,
  * once per condition), so the owners never add up to SQL Server's 2,100 parameters.
  */
-export function accessScopeSql(user: AuthUser, module: PermissionModule, alias: string, action: PermissionAction = 'view', plainListLimit = 100): Prisma.Sql {
+export function accessScopeSql(user: AuthUser, module: PermissionModule, alias: string, action: AccessAction = 'view', plainListLimit = 100): Prisma.Sql {
     const owners = ownersFor(user, accessLevel(user, module, action));
     if (owners === null) return Prisma.sql`1 = 1`;
     if (owners.length === 0) return Prisma.sql`1 = 0`;

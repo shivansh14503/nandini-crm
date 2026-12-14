@@ -32,7 +32,7 @@ import { useCloseOnOutsideClick } from './Drawer/useCloseOnOutsideClick';
 import { ScorecardScrollContext } from './StatusSummaryCards';
 import { MasterPermissionsContext, type MasterPermissions } from './masterPermissions';
 import { usePermissions } from '@/hooks/usePermissions';
-import type { OwnedRecord, PermissionModule } from '@/utils/permissions';
+import { PERMISSION_MODULE_BY_KEY, type OwnedRecord, type PermissionModule } from '@/utils/permissions';
 import { onImportFinished } from '@/services/importTracker';
 import type { ImportEntityType } from './import/types';
 import { useListBulkActions } from './bulk-update/useListBulkActions';
@@ -306,17 +306,23 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
     paperSx,
 }: CommonMasterViewProps<T, TFilter>) {
     // ── Role permissions (Admin › Roles) ──
-    const { level, canRecord } = usePermissions();
+    const { level, canList, canRecord } = usePermissions();
     const permissionModule = permissionModuleProp === undefined ? (moduleKeyFrom(tableId) ?? null) : permissionModuleProp;
     const levelFor = (action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'import') => (permissionModule ? level(permissionModule, action) : 'all');
-    const viewLevel = levelFor('view');
+    // View is the list alone (CRM-480): without it the page offers what the role still may do (Create, Import).
+    const listHidden = permissionModule ? !canList(permissionModule) : false;
     const editLevel = levelFor('edit');
     const deleteLevel = levelFor('delete');
     const masterPermissions = React.useMemo<MasterPermissions>(
-        () => ({ canCreate: levelFor('create') !== 'none', canImport: levelFor('import') !== 'none', canExport: levelFor('export') !== 'none' }),
+        () => ({
+            canCreate: levelFor('create') !== 'none',
+            canImport: levelFor('import') !== 'none',
+            canExport: levelFor('export') !== 'none',
+            listHidden,
+        }),
         // levelFor reads `level` and the module only.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [level, permissionModule],
+        [level, permissionModule, listHidden],
     );
     const ownsRow = (action: 'edit' | 'delete', row: T) => (permissionModule ? canRecord(permissionModule, action, row as OwnedRecord) : true);
     const onEdit = editLevel === 'none' ? undefined : onEditProp;
@@ -526,29 +532,45 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
         pagination
     );
 
-    if (viewLevel === 'none') {
+    if (listHidden) {
+        const moduleLabel = permissionModule ? PERMISSION_MODULE_BY_KEY[permissionModule].label : 'this module';
+        const canAdd = masterPermissions.canCreate;
         return (
-            <Box sx={{ flex: 1, px: { xs: 2, md: 3 }, pt: 2, pb: 2, minWidth: 0, backgroundColor: 'var(--mui-palette-background-subtle)', ...sx }}>
-                {!embedded && (
-                    <Box sx={{ mb: 1.5, minWidth: 0 }}>
-                        {breadcrumbs || <AppBreadcrumbs items={breadcrumbItems} />}
-                    </Box>
-                )}
-                <Paper
-                    elevation={0}
-                    sx={{
-                        p: { xs: 2.5, md: 4 },
-                        borderRadius: '12px',
-                        border: '1px solid var(--mui-palette-border-main)',
-                        backgroundColor: 'var(--mui-palette-background-paper)',
-                        color: 'var(--mui-palette-text-secondary)',
-                        fontSize: '0.88rem',
-                        textAlign: 'center',
-                    }}
-                >
-                    Your role doesn’t give access to this module. Ask an administrator if you need it.
-                </Paper>
-            </Box>
+            <MasterPermissionsContext.Provider value={masterPermissions}>
+                <Box sx={{ flex: 1, px: { xs: 2, md: 3 }, pt: 2, pb: 2, minWidth: 0, backgroundColor: 'var(--mui-palette-background-subtle)', ...sx }}>
+                    {!embedded && (
+                        <Box sx={{ mb: 1.5, minWidth: 0 }}>
+                            {breadcrumbs || <AppBreadcrumbs items={breadcrumbItems} />}
+                        </Box>
+                    )}
+                    <Paper
+                        elevation={0}
+                        sx={{
+                            p: { xs: 2.5, md: 4 },
+                            borderRadius: '12px',
+                            border: '1px solid var(--mui-palette-border-main)',
+                            backgroundColor: 'var(--mui-palette-background-paper)',
+                            color: 'var(--mui-palette-text-secondary)',
+                            fontSize: '0.88rem',
+                            textAlign: 'center',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            gap: 2,
+                            minWidth: 0,
+                            overflowWrap: 'anywhere',
+                        }}
+                    >
+                        {canAdd
+                            ? `Your role doesn’t show the ${moduleLabel} list, but you can still add records here. Records you may edit open from search and links.`
+                            : `Your role doesn’t show the ${moduleLabel} list. Records you may edit open from search and links; ask an administrator if you need the list.`}
+                        {canAdd && resolvedHeaderActions && <Box sx={{ display: 'flex', justifyContent: 'center', maxWidth: '100%' }}>{resolvedHeaderActions}</Box>}
+                    </Paper>
+                    {children}
+                </Box>
+                <DrawerStackContext.Provider value={baseDrawerStackValue}>{drawer}</DrawerStackContext.Provider>
+                {toast}
+            </MasterPermissionsContext.Provider>
         );
     }
 

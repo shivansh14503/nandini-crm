@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { accessLevel, ownersFor, type PermissionAction } from '../shared/accessControl.js';
+import { accessLevel, ownersFor, type AccessAction } from '../shared/accessControl.js';
 import { col, dateField, escapeLike, inJsonList, likeContains, optionsField, textField } from '../shared/listQuery/criteriaSql.js';
 import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import type { ModuleTableShape } from '../shared/listQuery/listQuery.js';
@@ -101,7 +101,7 @@ const DOCUMENT_SHAPE: ModuleTableShape = {
  * Row-level access is the opportunity's (its owner or creator), as `buildAccessScopeWhere(user, 'assignedTo',
  * 'documents')` applied inside `opportunity` does. Not the document's own `createdBy` (the uploader).
  */
-export function documentAccessSql(user: AuthUser, action: PermissionAction = 'view'): Prisma.Sql {
+export function documentAccessSql(user: AuthUser, action: AccessAction = 'view'): Prisma.Sql {
     const owners = ownersFor(user, accessLevel(user, 'documents', action));
     if (owners === null) return Prisma.sql`1 = 1`;
     if (owners.length === 0) return Prisma.sql`1 = 0`;

@@ -75,10 +75,10 @@ interface Toast {
     severity: 'success' | 'error' | 'warning';
 }
 
-/** The modules the user may report on (View on the module). */
+/** The modules the user may report on (View on the module: its list). */
 export function useReportModules(): ReportModule[] {
-    const { can } = usePermissions();
-    return CRM_MODULE_KEYS.filter((m) => can(m, 'view'));
+    const { canList } = usePermissions();
+    return CRM_MODULE_KEYS.filter((m) => canList(m));
 }
 
 export function ReportBuilder({ report, initialModule }: { report?: ReportDto; initialModule?: ReportModule }) {

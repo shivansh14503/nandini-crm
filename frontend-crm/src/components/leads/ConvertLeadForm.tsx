@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { leadDetailQuery } from '@/hooks/queries/useLeads';
+import { usePermissions } from '@/hooks/usePermissions';
 import { FormProvider, useWatch, type Path } from 'react-hook-form';
 import { Box } from '@mui/material';
 
@@ -134,6 +135,7 @@ const ORGANIZATION_ERROR_FIELDS = [
 
 export function ConvertLeadForm({ leadId, breadcrumbItems }: ConvertLeadFormProps) {
     const router = useRouter();
+    const { can } = usePermissions();
     const queryClient = useQueryClient();
     const [lead, setLead] = useState<Lead | null>(null);
     const [loading, setLoading] = useState(true);
@@ -266,7 +268,8 @@ export function ConvertLeadForm({ leadId, breadcrumbItems }: ConvertLeadFormProp
 
             const message = `Lead converted successfully! ${orgNote} ${contactNote}${opportunityNote}`;
             reset(values);
-            if (result.opportunity) {
+            // A role that may create opportunities but not open them (CRM-480) stays on the leads page.
+            if (result.opportunity && can('opportunities', 'view')) {
                 // Straight to the new opportunity's detail page, which shows the message.
                 const detailPath = ROUTES.OPPORTUNITY_DETAIL(result.opportunity.id);
                 setSaveFlash({ listPath: detailPath, message, severity: 'success' });
