@@ -123,7 +123,7 @@ export interface PermissionGridProps {
 
 /**
  * The per-module permission grid of the role editor: a table (modules × View / Create / Edit / Delete / Export /
- * Import, plus Other rights for a module's own rights) from `md` up, one card per module below. Every change is normalized (permissions.ts): View is the module's
+ * Import / Bulk action, plus Other rights for a module's own rights) from `md` up, one card per module below. Every change is normalized (permissions.ts): View is the module's
  * list only, so the other actions don't follow it, except Export (No while View is None).
  */
 export function PermissionGrid({ value, onChange, disabled }: PermissionGridProps) {
@@ -187,7 +187,9 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
             <b>All</b>: every record. <b>Group</b>: records assigned to or created by anyone in the user’s security groups (and their sub-groups;
             set up in Admin › Security Groups). <b>Own</b>: records the user is assigned to or created. <b>None</b>: not allowed. <b>View</b> is the
             module’s list: with View None the list and its menu item are hidden, but Create, Edit, Delete and Import still work, and any
-            single record opens from search, links and duplicate checks (a module with every right None is off). Export needs View. Create, Export and Import are Yes or No. Products have no owner, so they are All or None. Documents are read-only: View and Export only.
+            single record opens from search, links and duplicate checks (a module with every right None is off). Export needs View. <b>Bulk action</b> shows the list’s Bulk action menu (No hides it): its actions still need Edit (Bulk
+            update, Mark as Active / Inactive) or Delete (Delete Selected), and each selected record is checked. Create, Export, Import and
+            Bulk action are Yes or No. Products have no owner, so they are All or None. Documents are read-only: View and Export only.
             Development Projects add two rights: <b>Send versions</b> (the user can be picked as a project’s Developer) and <b>Test &amp;
             close</b> (tests versions and closes projects).
         </Typography>
@@ -237,7 +239,7 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
             {presets}
             {legend}
             <TableContainer sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '10px', overflowX: 'auto' }}>
-                <Table size="small" sx={{ minWidth: 980 }}>
+                <Table size="small" sx={{ minWidth: 1080 }}>
                     <TableHead>
                         <TableRow>
                             <TableCell sx={headCellSx}>Module</TableCell>

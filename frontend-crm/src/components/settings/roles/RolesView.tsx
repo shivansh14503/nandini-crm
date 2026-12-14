@@ -99,7 +99,7 @@ export function RolesView() {
                         Roles
                     </Typography>
                     <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>
-                        What each role may view, create, edit, delete, export and import in every module, for all records or only their own. Pick a
+                        What each role may view, create, edit, delete, export, import and do in bulk in every module, for all records or only their own. Pick a
                         person’s role in Admin › Users.
                     </Typography>
                 </Box>

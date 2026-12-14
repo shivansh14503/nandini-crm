@@ -960,8 +960,8 @@ take fields out of its dialog.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/bulk-update/fields?module=` | `{ module, enabled, fields: BulkFieldDto[] }` in the form's order (tab, then position). `BulkFieldDto = MassFieldDto + { sectionKey, sectionLabel, hidden }`; the owner field (`assignedTo`, form label) has `fieldType: 'user'`; the others are the mass-settable fields (`/admin/mass-actions/fields`). `hidden`: taken out by the admin; `enabled: false`: Bulk update switched off. 403 without Edit on the module (or the Customization area) |
-| POST | `/bulk-update` | `{ module, ids: string[] (1..10,000, deduplicated), values: { [fieldKey]: value \| null } }` → **202** `MassActionDto` (queued, `source: 'list'`). Values as in Mass Update's `value`; the owner's value is a username (SEC-07: 400 `ASSIGNEE_NOT_ALLOWED`). 403 no Edit / switched off; 400 `VALIDATION_ERROR` on `values.<key>` (a field the dialog doesn't offer, a bad value, a required field cleared) or on `values` (nothing changed); 409 `MASS_ACTION_RUNNING` while the user's previous bulk update is queued or running. Each record: only the fields it doesn't already hold, in one save through its module's service as the user (row access, Field Rules, validations, duplicate rules, approval locks); a record with nothing to change is skipped "Already set" |
+| GET | `/bulk-update/fields?module=` | `{ module, enabled, fields: BulkFieldDto[] }` in the form's order (tab, then position). `BulkFieldDto = MassFieldDto + { sectionKey, sectionLabel, hidden }`; the owner field (`assignedTo`, form label) has `fieldType: 'user'`; the others are the mass-settable fields (`/admin/mass-actions/fields`). `hidden`: taken out by the admin; `enabled: false`: Bulk update switched off. 403 without Edit and Bulk action on the module (or the Customization area) |
+| POST | `/bulk-update` | `{ module, ids: string[] (1..10,000, deduplicated), values: { [fieldKey]: value \| null } }` → **202** `MassActionDto` (queued, `source: 'list'`). Values as in Mass Update's `value`; the owner's value is a username (SEC-07: 400 `ASSIGNEE_NOT_ALLOWED`). 403 no Edit / no Bulk action (CRM-490) / switched off; 400 `VALIDATION_ERROR` on `values.<key>` (a field the dialog doesn't offer, a bad value, a required field cleared) or on `values` (nothing changed); 409 `MASS_ACTION_RUNNING` while the user's previous bulk update is queued or running. Each record: only the fields it doesn't already hold, in one save through its module's service as the user (row access, Field Rules, validations, duplicate rules, approval locks); a record with nothing to change is skipped "Already set" |
 | GET | `/:id` | The user's own run with `details` (a Data admin: any run); 404 otherwise |
 | POST | `/:id/cancel` | As `/admin/mass-actions/:id/cancel`, for the user's own run |
 | POST | `/:id/undo` | Undo the user's own finished run (CRM-469) → **202** `MassActionDto` (`action: 'undo'`, `undoOfId`). 400 `MASS_ACTION_NOT_UNDOABLE` (not an update / transfer / delete run, not finished, or nothing changed); 409 `MASS_ACTION_UNDONE` (already undone or being undone), `MASS_ACTION_RUNNING` (another run of the user's is active); 400 `MASS_ACTION_NOTHING` (no record left to put back). Each record: its UPDATE audit entry reverted as the user (fields changed again since are left alone and reported), or a deleted record restored |
@@ -1131,14 +1131,14 @@ request, without signing anyone out) and drop `cache:lookups:users*`.
 userCount (active), inactiveUserCount, createdAt, createdBy, updatedAt, updatedBy }`. `permissions` =
 `{ <module>: { <action>: all\|group\|own\|none } }` for leads, contacts, organizations, opportunities, quotations, contracts,
 tickets, referrals, activities, documents (view and export only), products (no owner: `all` /
-`none`); every other module has all six actions view, create, edit, delete, export, import (create / export / import:
-`all` = Yes, `none` = No). Sent permissions are normalized (`roles/permissions.ts`, contract-tested with
+`none`); every other module has the actions view, create, edit, delete, export, import (not development projects) and
+bulk (CRM-490: the list's Bulk action menu and bulk routes) (create / export / import / bulk: `all` = Yes, `none` = No). Sent permissions are normalized (`roles/permissions.ts`, contract-tested with
 `frontend-crm/src/utils/permissions.ts`): a missing value is `none`. View is the module's list only (CRM-480): Create,
 Edit, Delete, Import and module rights are kept whatever View says; Export is forced to `none` while View is `none`.
 List routes (`POST /query`, `/summary`, `/ids`, `/count`, `/rows`, `/resolve`, the calendar, reports) answer 403 "Your
 role doesn't allow you to see the <Module> list." without View; a record (`GET /:id`, search, pickers, related lists,
 duplicate matches) opens at `openLevel`: the most generous of View, Edit and Delete, or All when View is `none` and the
-role has any other right on the module (CRM-486); a module with every right `none` is off. `exportRowLimit` is kept as saved while no module may export (the
+role has any other right on the module but bulk (CRM-486); a module with every right `none` is off. `exportRowLimit` is kept as saved while no module may export (the
 editor hides it, CRM-483).
 
 | Method | Path | Description |
@@ -1150,7 +1150,7 @@ editor hides it, CRM-483).
 | DELETE | `/:id` | `?reassignTo=<role id>` → `{ id, movedUsers }`. The role's users (active and inactive) move to `reassignTo` in the same transaction (their sessions are not signed out: the new role applies on their next request). `400 ROLE_IN_USE` when the role has users and no `reassignTo`; `400 VALIDATION_ERROR` on `reassignTo` (unknown, or the role itself); `403 SUPER_ADMIN_ONLY` when someone other than a Super Admin moves users to Super Admin; `400 SELF_LOCKOUT` / `LAST_ADMIN` when the move takes an area from you / leaves no active full admin; `403 ADMIN_AREA_NOT_HELD` when a non-full admin deletes a role holding (or moves users to one holding) an area they don't; `400 SYSTEM_ROLE`; 404 |
 
 **Enforcement.** Every module route checks the caller's role: `registerCrudRoutes(router, controller, module)` maps
-`GET` → view, `POST` → create, `PUT` / `PATCH` → edit, `DELETE` and `POST /bulk-delete` → delete
+`GET` → view, `POST` → create, `PUT` / `PATCH` → edit, `DELETE` → delete, `POST /bulk-delete` → delete and bulk (CRM-490)
 (`requirePermission(module, action)`: `403` "Your role doesn't allow you to <action> <Module>."). At **Own**, lists are
 scoped to records the user is assigned to or created; at **Group**, to records assigned to or created by anyone in the
 user's security groups (and their sub-groups); a record outside it is `403` (`assertRecordAccess`; also

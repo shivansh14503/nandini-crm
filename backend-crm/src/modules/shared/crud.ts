@@ -58,18 +58,18 @@ export type CrudController = ReturnType<typeof createCrudController>;
 
 /**
  * Registers the standard CRUD endpoints, each behind the role permission it needs on `module` (Admin › Roles):
- * GET → View, POST → Create, PUT / PATCH → Edit, DELETE and bulk-delete → Delete (403 when the role has None; the
- * service limits "Own" to the user's records). Call it after any custom routes (e.g. `PATCH /bulk-status`) so
- * those paths aren't captured by `/:id`.
+ * GET → View, POST → Create, PUT / PATCH → Edit, DELETE → Delete, bulk-delete → Delete and Bulk action (CRM-490)
+ * (403 when the role has None; the service limits "Own" to the user's records). Call it after any custom routes (e.g.
+ * `PATCH /bulk-status`) so those paths aren't captured by `/:id`.
  */
 export function registerCrudRoutes(router: Router, controller: CrudController, module: PermissionModule): Router {
     const withId = validateRequest({ params: idParamSchema });
     const withPatch = validateRequest({ params: idParamSchema, body: patchBodySchema });
-    const can = (action: 'view' | 'create' | 'edit' | 'delete') => requirePermission(module, action);
+    const can = (action: 'view' | 'create' | 'edit' | 'delete' | 'bulk') => requirePermission(module, action);
 
     router.get('/', can('view'), controller.list);
     router.post('/', can('create'), controller.create);
-    router.post('/bulk-delete', can('delete'), validateRequest({ body: bulkIdsSchema }), controller.bulkRemove);
+    router.post('/bulk-delete', can('delete'), can('bulk'), validateRequest({ body: bulkIdsSchema }), controller.bulkRemove);
     router.get('/:id', can('view'), withId, controller.getById);
     router.put('/:id', can('edit'), withPatch, controller.update);
     router.patch('/:id', can('edit'), withPatch, controller.update);

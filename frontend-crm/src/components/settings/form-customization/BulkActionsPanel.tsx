@@ -36,7 +36,8 @@ const rowSx = (index: number, on: boolean) => ({
  * Form Builder › Bulk Actions (CRM-468): which actions the form's list offers in its "Bulk action" menu (switch each
  * on or off, drag a row by its grip to change the menu's order; mouse, touch and Alt + ↑ / ↓) and which fields its
  * Bulk update dialog (CRM-467) offers. Edits go into the page's draft (ModuleSetting `<form>/bulkActions`) and are
- * saved with "Save Changes". A role still needs the action's own right (Edit, Delete) to see it.
+ * saved with "Save Changes". A role still needs Bulk action on the module (Admin › Roles, CRM-490) and the action's own
+ * right (Edit, Delete) to see it.
  */
 export function BulkActionsPanel({ module, configs, canEdit, notify }: BulkActionsPanelProps) {
     const draft = useConfigDraftActions();
@@ -94,7 +95,8 @@ export function BulkActionsPanel({ module, configs, canEdit, notify }: BulkActio
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
                     The {moduleNavLabel(module).toLowerCase()} list&apos;s <strong>Bulk action</strong> menu works on the records ticked in the list.
                     Switch an action off to take it out of the menu for everyone. An action that is on still shows only to people whose role
-                    allows it (Edit for Bulk update and Mark as Active / Inactive, Delete for Delete Selected).
+                    has Bulk action on this module (Admin › Roles) and allows the action itself (Edit for Bulk update and Mark as Active /
+                    Inactive, Delete for Delete Selected).
                 </Typography>
             </Box>
 

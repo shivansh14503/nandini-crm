@@ -1702,6 +1702,13 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       Shared; removing from a form keeps the shared field; deleting it lists its forms (system-design §8.52,
       migration `20270313090000_shared_fields`, Shivansh 2026-12-14).
 
+### Phase 27 — Bulk action right in Admin › Roles (CRM-490, 2026-12-14)
+
+- [x] A separate Bulk action column (Yes / No) per module in the role editor. No hides the list's Bulk action menu
+      and the API refuses bulk delete, bulk status, Bulk update and undo of one's own bulk run; Yes still needs Edit /
+      Delete per action and per record. Existing roles got Yes where they had Edit or Delete (migration
+      `20270315090000_role_bulk_action`); Admin › Data › Mass Update keeps the Data area (Shivansh 2026-12-14).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):

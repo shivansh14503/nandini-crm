@@ -31,12 +31,12 @@ describe('normalizePermissions', () => {
     it('leaves every action but Export independent of View, which is the list only (CRM-480)', () => {
         const p = normalizePermissions({
             leads: { view: 'own', edit: 'all', delete: 'all', create: 'all' },
-            contacts: { view: 'none', create: 'all', edit: 'all', delete: 'own', export: 'all', import: 'all' },
+            contacts: { view: 'none', create: 'all', edit: 'all', delete: 'own', export: 'all', import: 'all', bulk: 'all' },
         });
         assert.equal(p.leads.edit, 'all');
         assert.equal(p.leads.delete, 'all');
         assert.equal(p.leads.create, 'all');
-        assert.deepEqual(p.contacts, { view: 'none', create: 'all', edit: 'all', delete: 'own', export: 'none', import: 'all' });
+        assert.deepEqual(p.contacts, { view: 'none', create: 'all', edit: 'all', delete: 'own', export: 'none', import: 'all', bulk: 'all' });
     });
 
     it('opens single records: the most generous of View, Edit and Delete, or All with View None and another right (CRM-486)', () => {
@@ -94,7 +94,26 @@ describe('PERMISSION_MODULES', () => {
             assert.equal(FULL_PERMISSIONS[m.key].export, 'all', m.key);
         }
         assert.deepEqual(PERMISSION_MODULE_BY_KEY.documents.actions, ['view', 'export']);
-        assert.deepEqual(PERMISSION_MODULE_BY_KEY.quotations.actions, ['view', 'create', 'edit', 'delete', 'export', 'import']);
+        assert.deepEqual(PERMISSION_MODULE_BY_KEY.quotations.actions, ['view', 'create', 'edit', 'delete', 'export', 'import', 'bulk']);
+    });
+});
+
+describe('Bulk action (CRM-490)', () => {
+    it('is Yes / No on every module with a list Bulk action menu (not read-only Documents), independent of View', () => {
+        for (const m of PERMISSION_MODULES) assert.equal(m.actions.includes('bulk'), m.key !== 'documents', m.key);
+        assert.deepEqual(levelsFor(PERMISSION_MODULE_BY_KEY.leads, 'bulk'), ['all', 'none']);
+        assert.equal(normalizePermissions({ leads: { bulk: 'own' } }).leads.bulk, 'all');
+        assert.equal(normalizePermissions({ leads: { view: 'none', edit: 'all', bulk: 'all' } }).leads.bulk, 'all');
+        assert.equal(normalizePermissions({ leads: { view: 'all' } }).leads.bulk, 'none');
+        assert.equal(FULL_PERMISSIONS.leads.bulk, 'all');
+        assert.equal(OWN_RECORDS_PERMISSIONS.leads.bulk, 'all');
+        assert.equal(uniformPermissions('none').leads.bulk, 'none');
+        assert.equal(levelLabel('bulk', 'all'), 'Yes');
+    });
+
+    it('opens no record on its own: with View None it needs another right to open records', () => {
+        assert.equal(openLevel(normalizePermissions({ leads: { view: 'none', bulk: 'all' } }), 'leads'), 'none');
+        assert.equal(openLevel(normalizePermissions({ leads: { view: 'none', bulk: 'all', edit: 'own' } }), 'leads'), 'all');
     });
 });
 
@@ -169,9 +188,9 @@ describe('describeModulePermissions', () => {
     it('reads as the editor shows it', () => {
         assert.equal(
             describeModulePermissions(PERMISSION_MODULE_BY_KEY.leads, OWN_RECORDS_PERMISSIONS.leads),
-            'View: Own · Create: Yes · Edit: Own · Delete: Own · Export: Yes · Import: Yes',
+            'View: Own · Create: Yes · Edit: Own · Delete: Own · Export: Yes · Import: Yes · Bulk action: Yes',
         );
-        assert.equal(describeModulePermissions(PERMISSION_MODULE_BY_KEY.products, FULL_PERMISSIONS.products), 'View: All · Create: Yes · Edit: All · Delete: All · Export: Yes · Import: Yes');
+        assert.equal(describeModulePermissions(PERMISSION_MODULE_BY_KEY.products, FULL_PERMISSIONS.products), 'View: All · Create: Yes · Edit: All · Delete: All · Export: Yes · Import: Yes · Bulk action: Yes');
         assert.equal(describeModulePermissions(PERMISSION_MODULE_BY_KEY.documents, FULL_PERMISSIONS.documents), 'View: All · Export: Yes');
     });
 });

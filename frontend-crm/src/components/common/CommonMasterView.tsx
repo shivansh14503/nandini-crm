@@ -308,7 +308,7 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
     // ── Role permissions (Admin › Roles) ──
     const { level, canList, canRecord } = usePermissions();
     const permissionModule = permissionModuleProp === undefined ? (moduleKeyFrom(tableId) ?? null) : permissionModuleProp;
-    const levelFor = (action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'import') => (permissionModule ? level(permissionModule, action) : 'all');
+    const levelFor = (action: 'view' | 'create' | 'edit' | 'delete' | 'export' | 'import' | 'bulk') => (permissionModule ? level(permissionModule, action) : 'all');
     // View is the list alone (CRM-480): without it the page offers what the role still may do (Create, Import).
     const listHidden = permissionModule ? !canList(permissionModule) : false;
     const editLevel = levelFor('edit');
@@ -347,6 +347,7 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
         selectedIds: selectedIdList,
         canEdit: editLevel !== 'none',
         canDelete: deleteLevel !== 'none',
+        canBulk: levelFor('bulk') !== 'none',
     });
     const searchConfig = searchConfigBase ? { ...searchConfigBase, bulkActionItems: bulkActions.items } : searchConfigBase;
 

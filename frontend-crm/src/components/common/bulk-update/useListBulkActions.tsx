@@ -16,15 +16,17 @@ export interface ListBulkActionsOptions {
     /** What the role allows on the module. */
     canEdit: boolean;
     canDelete: boolean;
+    /** The role's Bulk action right on the module (Admin › Roles, CRM-490): without it the list has no Bulk action menu. */
+    canBulk: boolean;
 }
 
 /**
  * The list's Bulk action menu as the admin set it (Form Builder › Bulk Actions, CRM-468): Bulk update (CRM-467) added
  * where the form offers it, actions the admin switched off or the role can't use left out, the rest in the admin's
- * order; the list's own items outside the catalog (e.g. Download Selected Files) stay, after them. Returns the Bulk
+ * order; no menu at all when the role has no Bulk action right on the module (CRM-490); the list's own items outside the catalog (e.g. Download Selected Files) stay, after them. Returns the Bulk
  * update dialog to render beside the list.
  */
-export function useListBulkActions({ form, items, selectedIds, canEdit, canDelete }: ListBulkActionsOptions): { items: DataTableBulkActionItem[]; dialog: React.ReactNode } {
+export function useListBulkActions({ form, items, selectedIds, canEdit, canDelete, canBulk }: ListBulkActionsOptions): { items: DataTableBulkActionItem[]; dialog: React.ReactNode } {
     const configs = useFormConfigs();
     const [open, setOpen] = useState(false);
     const [ids, setIds] = useState<string[]>([]);
@@ -33,6 +35,7 @@ export function useListBulkActions({ form, items, selectedIds, canEdit, canDelet
 
     const result = useMemo(() => {
         if (!form || !BULK_ACTION_FORMS.includes(form)) return [...items];
+        if (!canBulk) return [];
         const byId = new Map<BulkActionId, DataTableBulkActionItem>();
         const others: DataTableBulkActionItem[] = [];
         for (const item of items) {
@@ -58,7 +61,7 @@ export function useListBulkActions({ form, items, selectedIds, canEdit, canDelet
             if (item) out.push(item);
         }
         return [...out, ...others];
-    }, [form, items, configs, canEdit, canDelete, selectedIds]);
+    }, [form, items, configs, canEdit, canDelete, canBulk, selectedIds]);
 
     const dialog =
         form && form !== 'development-projects' && BULK_ACTION_FORMS.includes(form) ? (

@@ -16,7 +16,7 @@ import { memoryStore } from './testing/memoryStore.js';
 
 const NOW = new Date('2026-12-02T10:00:00.000Z');
 const ADMIN = { id: 7, username: 'asha', role: 'Data Admin', isActive: true };
-const FULL = { view: 'all', create: 'all', edit: 'all', delete: 'all', export: 'all', import: 'all' };
+const FULL = { view: 'all', create: 'all', edit: 'all', delete: 'all', export: 'all', import: 'all', bulk: 'all' };
 const ALL_MODULES = Object.fromEntries(
     ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'contracts', 'tickets', 'referrals', 'activities', 'products'].map((m) => [m, FULL]),
 );

@@ -12,7 +12,7 @@ import { MAX_MASS_RECORDS } from './massAction.validator.js';
 import { memoryStore } from './testing/memoryStore.js';
 
 const ADMIN = { id: 7, username: 'asha', role: 'Data Admin' };
-const FULL = { view: 'all', create: 'all', edit: 'all', delete: 'all', export: 'all', import: 'all' };
+const FULL = { view: 'all', create: 'all', edit: 'all', delete: 'all', export: 'all', import: 'all', bulk: 'all' };
 const ctx = { today: '2026-12-02', timeZone: 'Asia/Kolkata' };
 const FILTER_FIELDS = new Map<string, SqlFilterField>([
     ['status', optionsField('status', { scalar: Prisma.raw('[l].[status]') })],

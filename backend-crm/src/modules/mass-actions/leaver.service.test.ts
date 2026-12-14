@@ -11,7 +11,7 @@ import { createLeaverService, leaverSummary, type LeaverServiceDeps } from './le
 import type { LeaverParams } from './massAction.runner.js';
 import { memoryStore } from './testing/memoryStore.js';
 
-const FULL = { view: 'all', create: 'all', edit: 'all', delete: 'all', export: 'all', import: 'all' };
+const FULL = { view: 'all', create: 'all', edit: 'all', delete: 'all', export: 'all', import: 'all', bulk: 'all' };
 const MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'contracts', 'tickets', 'referrals', 'activities', 'products'];
 const HR: AuthUser = { id: 7, username: 'hr', role: 'HR Admin' };
 const LEAVER = { id: 42, username: 'asha', fullName: 'Asha Rao', role: 'Sales', isActive: false };

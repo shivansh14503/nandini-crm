@@ -13,10 +13,11 @@ import { memoryStore } from './testing/memoryStore.js';
 
 /** A list's Bulk update (Jira CRM-467) and Form Builder › Bulk Actions (CRM-468). */
 
-const FULL = { view: 'all', create: 'all', edit: 'all', delete: 'all', export: 'all', import: 'all' };
+const FULL = { view: 'all', create: 'all', edit: 'all', delete: 'all', export: 'all', import: 'all', bulk: 'all' };
 const SALES = { id: 11, username: 'ravi', role: 'Sales' };
 const OTHER = { id: 12, username: 'meena', role: 'Sales' };
 const VIEWER = { id: 13, username: 'kiran', role: 'Viewer' };
+const NO_BULK = { id: 14, username: 'asha', role: 'NoBulk' };
 
 const field = (over: Partial<FormFieldDefinitionDto> & Pick<FormFieldDefinitionDto, 'fieldKey' | 'fieldType'>) =>
     ({
@@ -111,6 +112,7 @@ describe('bulk update: start checks', () => {
         setSnapshotForTests([
             { name: 'Sales', adminPanel: false, adminAreas: [], permissions: { leads: FULL, products: FULL } },
             { name: 'Viewer', adminPanel: false, adminAreas: [], permissions: { leads: { ...FULL, edit: 'none' } } },
+            { name: 'NoBulk', adminPanel: false, adminAreas: [], permissions: { leads: { ...FULL, bulk: 'none' } } },
         ]),
     );
     afterEach(() => setSnapshotForTests(null));
@@ -118,6 +120,12 @@ describe('bulk update: start checks', () => {
     it('needs Edit on the module', async () => {
         const { svc } = service();
         await rejects(svc.startBulkUpdate({ module: 'leads', ids: ['a'], values: { leadType: 'Hot' } }, VIEWER), 403, 'FORBIDDEN');
+    });
+
+    it('needs Bulk action on the module (CRM-490), for the dialog fields too', async () => {
+        const { svc } = service();
+        await rejects(svc.startBulkUpdate({ module: 'leads', ids: ['a'], values: { leadType: 'Hot' } }, NO_BULK), 403, 'FORBIDDEN');
+        await rejects(svc.bulkFields({ module: 'leads' }, NO_BULK), 403, 'FORBIDDEN');
     });
 
     it('is refused when an admin switched Bulk update off for the form', async () => {
@@ -260,6 +268,7 @@ describe('undo this bulk update (CRM-469)', () => {
         setSnapshotForTests([
             { name: 'Sales', adminPanel: false, adminAreas: [], permissions: { leads: FULL } },
             { name: 'Viewer', adminPanel: false, adminAreas: [], permissions: { leads: { ...FULL, edit: 'none' } } },
+            { name: 'NoBulk', adminPanel: false, adminAreas: [], permissions: { leads: { ...FULL, bulk: 'none' } } },
         ]),
     );
     afterEach(() => setSnapshotForTests(null));
@@ -322,6 +331,12 @@ describe('undo this bulk update (CRM-469)', () => {
         await rejects(svc.startUndo({ id: 'going' }, SALES), 400, 'MASS_ACTION_NOT_UNDOABLE');
         await rejects(svc.startUndo({ id: 'none' }, SALES), 400, 'MASS_ACTION_NOT_UNDOABLE');
         await rejects(svc.startUndo({ id: 'viewer' }, VIEWER), 403, 'FORBIDDEN');
+    });
+
+    it("refuses undoing one's own list run without Bulk action (CRM-490); Admin › Data › Mass Update keeps its access", async () => {
+        const { svc } = undoService([{ ...ended, id: 'mine', requestedById: NO_BULK.id, requestedBy: 'asha' }]);
+        await rejects(svc.startUndo({ id: 'mine' }, NO_BULK), 403, 'FORBIDDEN');
+        assert.equal((await svc.startUndo({ id: 'mine' }, NO_BULK, { admin: true })).action, 'undo');
     });
 
     it('a failed undo can be tried again', async () => {
