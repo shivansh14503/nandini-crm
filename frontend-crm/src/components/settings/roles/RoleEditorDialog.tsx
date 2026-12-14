@@ -8,7 +8,7 @@ import { apiFieldErrors } from '@/components/settings/users/userAdminUi';
 import { useCreateRole, useUpdateRole } from '@/hooks/queries/useRoles';
 import { type RoleDto, type RolePayload } from '@/types/role.types';
 import { LongTextInput } from '@/components/forms/LongTextInput';
-import { OWN_RECORDS_PERMISSIONS, normalizePermissions } from '@/utils/permissions';
+import { OWN_RECORDS_PERMISSIONS, PERMISSION_MODULES, normalizePermissions } from '@/utils/permissions';
 import { ROLE_NAME_MAX_LENGTH } from '@/utils/roleAccess';
 import { PermissionGrid } from './PermissionGrid';
 import { AdminAccessSection } from './AdminAccessSection';
@@ -58,6 +58,8 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
     const readOnly = Boolean(role?.isSystem) || lockedByAreas;
     // The export limit as typed (blank = no limit beyond the system's).
     const [exportLimitText, setExportLimitText] = useState(() => (values.exportRowLimit ? String(values.exportRowLimit) : ''));
+    /** Some module may export: the Export limit is shown only then (CRM-483). */
+    const anyExport = PERMISSION_MODULES.some((m) => (values.permissions[m.key]?.export ?? 'none') !== 'none');
     const [touched, setTouched] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -79,17 +81,18 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
             setFieldErrors({ adminAreas: 'Tick at least one area, or choose No admin access.' });
             return;
         }
+        // Hidden while no module may export (CRM-483): the stored limit is kept as it was, for when Export comes back.
         const limitText = exportLimitText.trim().replace(/,/g, '');
-        const exportRowLimit = limitText ? Number(limitText) : null;
-        if (exportRowLimit !== null && (!Number.isInteger(exportRowLimit) || exportRowLimit < 1 || exportRowLimit > MAX_EXPORT_ROW_LIMIT)) {
+        const exportRowLimit = !anyExport ? (values.exportRowLimit ?? null) : limitText ? Number(limitText) : null;
+        if (anyExport && exportRowLimit !== null && (!Number.isInteger(exportRowLimit) || exportRowLimit < 1 || exportRowLimit > MAX_EXPORT_ROW_LIMIT)) {
             setFieldErrors({ exportRowLimit: 'Enter a whole number of rows from 1 to 1,000,000, or leave it blank.' });
             return;
         }
         setError(null);
         setFieldErrors({});
         const payload: RolePayload = {
-            exportRowLimit,
             ...values,
+            exportRowLimit,
             name: values.name.trim(),
             description: values.description?.trim() || null,
             adminAreas: adminAreasPayload(accessMode, ticked),
@@ -190,12 +193,14 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
                     <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)', mb: 0.25 }}>Module permissions</Typography>
                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
                         All: every record. Group: records of anyone in the user’s security groups. Own: records the user is assigned to or created.
-                        Edit and Delete can’t go beyond View, and a module set to View None is hidden from the menu.
+                        View is the module’s list only: set to None, the list and its menu item are hidden, while Create, Edit,
+                        Delete and Import still work (records open from search and links). Export needs View.
                     </Typography>
                     <PermissionGrid value={values.permissions} onChange={(permissions) => set('permissions', permissions)} disabled={readOnly || saving} />
                     {fieldErrors.permissions && <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-error-main)', mt: 0.75 }}>{fieldErrors.permissions}</Typography>}
                 </Box>
 
+                {anyExport && (
                 <Box>
                     <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)', mb: 0.25 }}>Export limit</Typography>
                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
@@ -217,6 +222,7 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
                         sx={{ ...inputSx, width: { xs: '100%', sm: 240 }, maxWidth: '100%' }}
                     />
                 </Box>
+                )}
 
                 {error && (
                     <Alert severity="error" sx={{ fontSize: '0.8rem' }}>

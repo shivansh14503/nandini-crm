@@ -1,7 +1,8 @@
 /**
  * Role permissions (Admin › Roles): what a role may do in each CRM module. Pure and dependency-free.
  *
- * Every module has six actions (View, Create, Edit, Delete, Export, Import), each set to a level:
+ * Every module has six actions (View, Create, Edit, Delete, Export, Import), each set to a level. View is the module's
+ * list (table and list route) only; the other actions don't depend on it, except Export (see normalizePermissions):
  *   - `all`  every record (for Create / Export / Import: allowed)
  *   - `group` records owned (`assignedTo`) or created by anyone who shares a security group with the user (Admin ›
  *            Security Groups; a parent group's members also see its sub-groups' records); offered where `own` is
@@ -102,15 +103,16 @@ export function levelsFor(module: PermissionModuleDef, action: PermissionAction)
     return ACCESS_LEVELS;
 }
 
-/** The lower of two levels. */
-export function minLevel(a: AccessLevel, b: AccessLevel): AccessLevel {
-    return RANK[a] <= RANK[b] ? a : b;
+/** The higher of two levels. */
+export function maxLevel(a: AccessLevel, b: AccessLevel): AccessLevel {
+    return RANK[a] >= RANK[b] ? a : b;
 }
 
 /**
  * A complete, consistent permission set from anything (stored JSON, a request body): every module and action is
- * present; an unknown or missing value is `none`; `own` / `group` become `all` where the action has no such level; and
- * nothing goes beyond View (a module that can't be viewed allows nothing, Edit / Delete never exceed View).
+ * present; an unknown or missing value is `none`; `own` / `group` become `all` where the action has no such level.
+ * View only decides the module's list (CRM-480): Create, Edit, Delete, Import and a module's own rights stand on their
+ * own, whatever View says. Export is the one action tied to it: it exports the list, so it is No while View is None.
  */
 export function normalizePermissions(input: unknown): RolePermissions {
     const source = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
@@ -124,13 +126,7 @@ export function normalizePermissions(input: unknown): RolePermissions {
             if ((level === 'own' || level === 'group') && !levelsFor(module, action).includes(level)) level = 'all';
             out[action] = level;
         }
-        const view = out.view ?? 'none';
-        for (const action of module.actions) {
-            if (action === 'view') continue;
-            const level = out[action] ?? 'none';
-            if (view === 'none') out[action] = 'none';
-            else if (action === 'edit' || action === 'delete') out[action] = minLevel(level, view);
-        }
+        if ((out.view ?? 'none') === 'none' && out.export) out.export = 'none';
         result[module.key] = out;
     }
     return result;
@@ -166,6 +162,14 @@ export const OWN_RECORDS_PERMISSIONS: RolePermissions = normalizePermissions({
 /** The level `permissions` give `action` on `module` (`none` for an action the module doesn't have). */
 export function levelOf(permissions: RolePermissions, module: PermissionModule, action: PermissionAction): AccessLevel {
     return permissions[module]?.[action] ?? 'none';
+}
+
+/**
+ * The records of `module` the role may open (record page, drawer, search, pickers): the most generous of View, Edit
+ * and Delete, since a record the role may edit or delete must open. The module's list follows View alone (CRM-480).
+ */
+export function openLevel(permissions: RolePermissions, module: PermissionModule): AccessLevel {
+    return (['view', 'edit', 'delete'] as const).reduce<AccessLevel>((level, action) => maxLevel(level, levelOf(permissions, module, action)), 'none');
 }
 
 /** Whether the two permission sets are the same after normalizing. */

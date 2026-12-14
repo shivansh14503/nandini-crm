@@ -51,9 +51,9 @@ function copyName(name: string, roles: RoleDto[]): string {
     return `Copy of ${name}`.slice(0, ROLE_NAME_MAX_LENGTH);
 }
 
-/** Modules the role can open, as a count line ("9 of 12 modules"). */
-function visibleModules(role: RoleDto): number {
-    return PERMISSION_MODULES.filter((m) => levelOf(role.permissions, m.key, 'view') !== 'none').length;
+/** Modules the role can work in (any right, not only View: CRM-480), as a count line ("9 of 12 modules"). */
+function usableModules(role: RoleDto): number {
+    return PERMISSION_MODULES.filter((m) => m.actions.some((action) => levelOf(role.permissions, m.key, action) !== 'none')).length;
 }
 
 /** Admin › Roles: every role as a card; create, edit, duplicate and delete (moving the role's users to another). */
@@ -183,7 +183,7 @@ function RoleCard({
     /** Whether the admin holds every admin area of the role, so may delete it (the API's ADMIN_AREA_NOT_HELD). */
     mayManage: boolean;
 }) {
-    const modules = visibleModules(role);
+    const modules = usableModules(role);
     return (
         <Box sx={{ ...surfaceSx, p: 2, display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>

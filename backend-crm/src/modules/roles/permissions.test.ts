@@ -7,6 +7,8 @@ import {
     FULL_PERMISSIONS,
     levelLabel,
     levelsFor,
+    maxLevel,
+    openLevel,
     normalizePermissions,
     OWN_RECORDS_PERMISSIONS,
     PERMISSION_MODULE_BY_KEY,
@@ -26,15 +28,27 @@ describe('normalizePermissions', () => {
         assert.equal((p as Record<string, unknown>).nope, undefined);
     });
 
-    it('keeps Edit / Delete within View and clears a module that cannot be viewed', () => {
+    it('leaves every action but Export independent of View, which is the list only (CRM-480)', () => {
         const p = normalizePermissions({
             leads: { view: 'own', edit: 'all', delete: 'all', create: 'all' },
-            contacts: { view: 'none', create: 'all', edit: 'all', import: 'all' },
+            contacts: { view: 'none', create: 'all', edit: 'all', delete: 'own', export: 'all', import: 'all' },
         });
-        assert.equal(p.leads.edit, 'own');
-        assert.equal(p.leads.delete, 'own');
+        assert.equal(p.leads.edit, 'all');
+        assert.equal(p.leads.delete, 'all');
         assert.equal(p.leads.create, 'all');
-        assert.deepEqual(p.contacts, { view: 'none', create: 'none', edit: 'none', delete: 'none', export: 'none', import: 'none' });
+        assert.deepEqual(p.contacts, { view: 'none', create: 'all', edit: 'all', delete: 'own', export: 'none', import: 'all' });
+    });
+
+    it('opens a record at the most generous of View, Edit and Delete', () => {
+        const p = normalizePermissions({
+            leads: { view: 'none', create: 'all', edit: 'group', delete: 'own' },
+            contacts: { view: 'own', edit: 'none', delete: 'none' },
+            organizations: { view: 'none', create: 'all' },
+        });
+        assert.equal(openLevel(p, 'leads'), 'group');
+        assert.equal(openLevel(p, 'contacts'), 'own');
+        assert.equal(openLevel(p, 'organizations'), 'none');
+        assert.equal(maxLevel('own', 'all'), 'all');
     });
 
     it('turns Own into All where the action has no Own level', () => {
@@ -47,16 +61,16 @@ describe('normalizePermissions', () => {
         assert.deepEqual(levelsFor(PERMISSION_MODULE_BY_KEY.leads, 'edit'), ['all', 'group', 'own', 'none']);
     });
 
-    it('offers Group on owned modules only, keeps it within View, and turns it into All where it is not offered', () => {
+    it('offers Group on owned modules only and turns it into All where it is not offered', () => {
         const p = normalizePermissions({
             leads: { view: 'group', edit: 'all', delete: 'own' },
             contacts: { view: 'own', edit: 'group' },
             products: { view: 'group', edit: 'group' },
         });
         assert.equal(p.leads.view, 'group');
-        assert.equal(p.leads.edit, 'group');
+        assert.equal(p.leads.edit, 'all');
         assert.equal(p.leads.delete, 'own');
-        assert.equal(p.contacts.edit, 'own');
+        assert.equal(p.contacts.edit, 'group');
         assert.equal(p.products.view, 'all');
         assert.equal(p.products.edit, 'all');
         assert.equal(uniformPermissions('group').leads.view, 'group');
@@ -81,13 +95,13 @@ describe('PERMISSION_MODULES', () => {
 });
 
 describe('module rights (Development Projects: Send versions, Test & close)', () => {
-    it('are Yes / No, given by Full access only, and need View', () => {
+    it('are Yes / No, given by Full access only, and independent of View', () => {
         const dp = PERMISSION_MODULE_BY_KEY['development-projects'];
         assert.deepEqual(levelsFor(dp, 'develop'), ['all', 'none']);
         assert.equal(FULL_PERMISSIONS['development-projects'].develop, 'all');
         assert.equal(OWN_RECORDS_PERMISSIONS['development-projects'].develop, 'none');
         assert.equal(uniformPermissions('group')['development-projects'].test, 'none');
-        assert.equal(normalizePermissions({ 'development-projects': { view: 'none', develop: 'all' } })['development-projects'].develop, 'none');
+        assert.equal(normalizePermissions({ 'development-projects': { view: 'none', develop: 'all' } })['development-projects'].develop, 'all');
         assert.equal(normalizePermissions({ 'development-projects': { view: 'own', develop: 'all' } })['development-projects'].develop, 'all');
         assert.equal(PERMISSION_MODULE_BY_KEY.leads.actions.includes('develop'), false);
     });

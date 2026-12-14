@@ -6,10 +6,12 @@ import type { TransactionClient } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import {
+    accessLevel,
     assertAssigneeValid,
     assertRecordAccess,
     buildAccessScopeWhere,
     canAccessRecord,
+    canDo,
     GLOBAL_ACCESS_ROLES,
     hasGlobalAccess,
     assertPermission,
@@ -126,6 +128,21 @@ describe('Admin › Roles permissions', () => {
         );
         assert.throws(() => assertPermission(u, 'leads', 'create'), isForbidden);
         assert.doesNotThrow(() => assertPermission(u, 'leads', 'import'));
+    });
+
+    it('keeps the list to View, while Edit or Delete opens the records they cover (CRM-480)', () => {
+        setSnapshotForTests([
+            { name: 'Editor', adminPanel: false, permissions: { leads: { view: 'none', create: 'all', edit: 'all' }, contacts: { view: 'own', delete: 'group' } } },
+        ]);
+        const u = user('Editor');
+        assert.equal(canDo(u, 'leads', 'list'), false);
+        assert.equal(canDo(u, 'leads', 'create'), true);
+        assert.equal(accessLevel(u, 'leads', 'view'), 'all');
+        assert.equal(canAccessRecord(u, { assignedTo: 'nupur' }, 'leads', 'view'), true);
+        assert.equal(accessLevel(u, 'contacts', 'list'), 'own');
+        assert.equal(accessLevel(u, 'contacts', 'view'), 'group');
+        assert.equal(accessLevel(u, 'organizations', 'view'), 'none');
+        assert.throws(() => assertPermission(u, 'leads', 'list'), (err: unknown) => isForbidden(err) && /Leads list/.test((err as Error).message));
     });
 
     it('gives Super Admin full access whatever is stored, and the admin panel from the role', () => {

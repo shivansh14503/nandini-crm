@@ -78,7 +78,7 @@ async function widgetSection(
     const report = widget.report;
     if (!report) return noteOnly('This widget’s report was deleted or is no longer shared with the dashboard’s owner.');
     const { module, definition } = report;
-    if (!canDo(kit.user, REPORT_QUERIES[module].permissionModule, 'view')) return noteOnly(`Not included: you can’t view ${moduleTitle(module)}.`);
+    if (!canDo(kit.user, REPORT_QUERIES[module].permissionModule, 'list')) return noteOnly(`Not included: you can’t view ${moduleTitle(module)}.`);
 
     // As on the dashboard: a chart widget of a report with nothing to plot (a table report without "Chart by") shows its list.
     const view: WidgetView = widget.view === 'chart' && !chartSummary(definition) ? 'list' : widget.view;

@@ -4,7 +4,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { addDays, zonedStartOfDay } from '../../utils/zonedTime.js';
 import { FOLLOWUP_TYPE_CATEGORY_KEY } from '../form-configs/formConfig.defaults.js';
 import { activeOptionValues } from '../products/product.listQuery.js';
-import { hasGlobalAccess } from '../shared/accessControl.js';
+import { hasGlobalAccess, type AccessAction } from '../shared/accessControl.js';
 import { col, dateRange, likeContains, numberOf, type SqlFilterField } from '../shared/listQuery/criteriaSql.js';
 import { createListQueries, type ListParts } from '../shared/listQuery/listEngine.js';
 import { accessScopeSql, fieldScalar, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
@@ -33,11 +33,11 @@ export const ACTIVITY_SHAPE: ModuleTableShape = {
     customDataColumn: 'customDataJson',
 };
 
-/** SQL twin of `activityScopeWhere`: the role's View scope, or an invitation (attendee row) of the user. */
-export function activityAccessSql(user: AuthUser): Prisma.Sql {
-    if (hasGlobalAccess(user, 'activities', 'view')) return Prisma.sql`1 = 1`;
+/** SQL twin of `activityScopeWhere`: the role's scope for `action` (`list` on the list), or an invitation (attendee row) of the user. */
+export function activityAccessSql(user: AuthUser, action: AccessAction = 'view'): Prisma.Sql {
+    if (hasGlobalAccess(user, 'activities', action)) return Prisma.sql`1 = 1`;
     const invited = Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[ActivityAttendee] AS [att] WHERE [att].[activityId] = ${col(A, 'id')} AND [att].[username] = ${user.username})`;
-    return Prisma.sql`(${accessScopeSql(user, 'activities', A, 'view')} OR ${invited})`;
+    return Prisma.sql`(${accessScopeSql(user, 'activities', A, action)} OR ${invited})`;
 }
 
 // ── Pills ────────────────────────────────────────────────────────────────────
@@ -194,7 +194,7 @@ export const activityListQueries = createListQueries<ActivityView>({
     defaultSort: 'startAt',
     sortExprFor: (sortBy, parts) => activitySortExprFor(sortBy, parts),
     searchSql: (search) => activitySearchSql(search),
-    accessSql: (user) => activityAccessSql(user),
+    accessSql: activityAccessSql,
     extendFields: (fields) => {
         fields.set('window', activityWindowField());
     },

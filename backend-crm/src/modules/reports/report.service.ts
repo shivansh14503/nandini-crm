@@ -28,7 +28,7 @@ import { formatCurrency, formatDateTime, formatNumber } from '../pdf/format.js';
 import { ENV } from '../../config/env.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { noteListExport } from '../security-alerts/securityAlert.signals.js';
-import { canDo, permissionDeniedMessage, type PermissionAction } from '../shared/accessControl.js';
+import { canDo, permissionDeniedMessage, type AccessAction } from '../shared/accessControl.js';
 import { conditionTreeProblems } from '../shared/listQuery/conditionSql.js';
 import type { ReportScope } from '../shared/listQuery/listEngine.js';
 import { DATE_BUCKETS } from '../shared/listQuery/reportSql.js';
@@ -215,7 +215,7 @@ function parseRoleIds(json: string | null): number[] {
 
 const isReportModule = (module: string): module is ReportModule => reportModuleSchema.safeParse(module).success;
 
-function assertCan(user: AuthUser, module: ReportModule, action: PermissionAction): void {
+function assertCan(user: AuthUser, module: ReportModule, action: AccessAction): void {
     const permissionModule = REPORT_QUERIES[module].permissionModule;
     if (!canDo(user, permissionModule, action)) throw HttpError.forbidden(permissionDeniedMessage(permissionModule, action));
 }
@@ -250,7 +250,7 @@ function tableColumns(definition: TableDefinition, catalog: ExportColumn[]): Exp
 }
 
 /** Whether the user's role can view a module's records. */
-const viewer = (user: AuthUser) => (module: ReportModule) => canDo(user, REPORT_QUERIES[module].permissionModule, 'view');
+const viewer = (user: AuthUser) => (module: ReportModule) => canDo(user, REPORT_QUERIES[module].permissionModule, 'list');
 
 /** The modules whose records link to a module's, for the user: those their role can view. */
 const childrenOf = (configs: FormConfigsPayload, module: ReportModule, user: AuthUser): ReportChild[] => reportChildren(configs, module, viewer(user));
@@ -596,7 +596,7 @@ export const reportService = {
      * the end of `paths` (tokens, report.paths.ts) the user can follow.
      */
     async catalog(module: ReportModule, paths: readonly string[], user: AuthUser): Promise<ReportCatalog> {
-        assertCan(user, module, 'view');
+        assertCan(user, module, 'list');
         const configs = await formConfigService.getAllConfigs(true);
         return reportCatalog(configs, module, resolvePaths(configs, module, paths, viewer(user)), { children: childrenOf(configs, module, user) });
     },
@@ -609,7 +609,7 @@ export const reportService = {
     /** Runs a definition: a page of a table report, or a whole summary report. */
     async run(body: unknown, user: AuthUser): Promise<ReportResult> {
         const input = reportRunSchema.parse(body);
-        assertCan(user, input.module, 'view');
+        assertCan(user, input.module, 'list');
         const configs = await formConfigService.getAllConfigs(true);
         const { definition, module } = input;
         if (definition.kind === 'summary') {
@@ -711,7 +711,7 @@ export const reportService = {
 
     async create(body: unknown, user: AuthUser): Promise<ReportDto> {
         const input = reportCreateSchema.parse(body);
-        assertCan(user, input.module, 'view');
+        assertCan(user, input.module, 'list');
         await assertKnown(input.module, input.definition, user);
         await assertRoles(input.sharedRoleIds);
         try {
@@ -766,7 +766,7 @@ export const reportService = {
 
     /** The standard reports (RPT-03) on modules the user can view, their date windows ending or starting today. */
     standard(user: AuthUser): StandardReport[] {
-        return standardReports(businessToday()).filter((r) => canDo(user, REPORT_QUERIES[r.module].permissionModule, 'view'));
+        return standardReports(businessToday()).filter((r) => canDo(user, REPORT_QUERIES[r.module].permissionModule, 'list'));
     },
 
     standardOne(id: string, user: AuthUser): StandardReport {
@@ -788,7 +788,7 @@ export async function roleIdOf(user: AuthUser): Promise<number | null> {
 }
 
 function mayOpen(row: ReportRow, user: AuthUser, roleId: number | null): boolean {
-    if (!isReportModule(row.module) || !canDo(user, REPORT_QUERIES[row.module].permissionModule, 'view')) return false;
+    if (!isReportModule(row.module) || !canDo(user, REPORT_QUERIES[row.module].permissionModule, 'list')) return false;
     return sameUser(row.owner, user.username) || (roleId !== null && parseRoleIds(row.sharedRoleIdsJson).includes(roleId));
 }
 

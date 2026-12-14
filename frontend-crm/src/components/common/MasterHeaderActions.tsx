@@ -90,7 +90,7 @@ export const outlinedHeaderButtonSx = {
 /**
  * Standard right-aligned header action row shared by the entity master views. New, Import and Export show only when
  * the user's role may create / import / export in the page's module (Admin › Roles, via CommonMasterView). The row
- * wraps on narrow screens.
+ * wraps on narrow screens. With the list hidden (View None, CRM-480) only New and Import show.
  */
 export function MasterHeaderActions<T = unknown>({
     onRefresh,
@@ -100,7 +100,7 @@ export function MasterHeaderActions<T = unknown>({
     exportConfig,
     children,
 }: MasterHeaderActionsProps<T>) {
-    const { canCreate, canImport, canExport } = useMasterPermissions();
+    const { canCreate, canImport, canExport, listHidden } = useMasterPermissions();
     const onNewClick = canCreate ? onNewClickProp : undefined;
     const onImportClick = canCreate && canImport ? onImportClickProp : undefined;
     // Server-paged lists fetch the rows first: one export at a time.
@@ -117,7 +117,7 @@ export function MasterHeaderActions<T = unknown>({
     };
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, flexWrap: 'wrap' }}>
-            {onRefresh && (
+            {onRefresh && !listHidden && (
                 <Button
                     variant="outlined"
                     size="small"
@@ -129,7 +129,7 @@ export function MasterHeaderActions<T = unknown>({
                 </Button>
             )}
 
-            {exportConfig && canExport && (
+            {exportConfig && canExport && !listHidden && (
                 <Button
                     variant="outlined"
                     size="small"
@@ -159,7 +159,7 @@ export function MasterHeaderActions<T = unknown>({
                 />
             )}
 
-            {children}
+            {!listHidden && children}
 
             {onNewClick && onImportClick && (
                 <CreateSplitButton

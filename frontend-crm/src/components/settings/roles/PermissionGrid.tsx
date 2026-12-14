@@ -22,8 +22,6 @@ import {
     type RolePermissions,
 } from '@/utils/permissions';
 
-const RANK: Record<AccessLevel, number> = { none: 0, own: 1, group: 2, all: 3 };
-
 /** The table's own columns; a module's own rights (MODULE_RIGHTS) share the "Other rights" column. */
 const COMMON_ACTIONS = PERMISSION_ACTIONS.filter((action) => !MODULE_RIGHTS.has(action));
 const moduleRightsOf = (module: PermissionModuleDef) => module.actions.filter((action) => MODULE_RIGHTS.has(action));
@@ -79,8 +77,8 @@ interface LevelSelectProps {
 
 function LevelSelect({ module, action, value, view, disabled, onChange, fullWidth }: LevelSelectProps) {
     const levels = levelsFor(module, action);
-    // Nothing but View works while View is None; Edit and Delete never go beyond View.
-    const locked = disabled || (action !== 'view' && view === 'none');
+    // View is the list only (CRM-480): every action stands on its own, except Export, which exports the list.
+    const locked = disabled || (action === 'export' && view === 'none');
     return (
         <TextField
             select
@@ -99,7 +97,6 @@ function LevelSelect({ module, action, value, view, disabled, onChange, fullWidt
                 <MenuItem
                     key={level}
                     value={level}
-                    disabled={(action === 'edit' || action === 'delete') && RANK[level] > RANK[view]}
                     sx={{ fontSize: '0.82rem', color: levelColor(level), fontWeight: 600 }}
                 >
                     {levelLabel(action, level)}
@@ -126,8 +123,8 @@ export interface PermissionGridProps {
 
 /**
  * The per-module permission grid of the role editor: a table (modules × View / Create / Edit / Delete / Export /
- * Import, plus Other rights for a module's own rights) from `md` up, one card per module below. Every change is normalized (permissions.ts): turning View to None
- * clears the module, Edit / Delete never exceed View.
+ * Import, plus Other rights for a module's own rights) from `md` up, one card per module below. Every change is normalized (permissions.ts): View is the module's
+ * list only, so the other actions don't follow it, except Export (No while View is None).
  */
 export function PermissionGrid({ value, onChange, disabled }: PermissionGridProps) {
     const theme = useTheme();
@@ -135,7 +132,7 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
 
     const setLevel = (module: PermissionModuleDef, action: PermissionAction, level: AccessLevel) => {
         const nextModule = { ...value[module.key], [action]: level };
-        // Raising View back up from None keeps the rest at None until they are set.
+        // Turning View to None turns Export off; raising View again leaves Export No until it is set.
         onChange(normalizePermissions({ ...value, [module.key]: nextModule }));
     };
 
@@ -188,8 +185,9 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
     const legend = (
         <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.6 }}>
             <b>All</b>: every record. <b>Group</b>: records assigned to or created by anyone in the user’s security groups (and their sub-groups;
-            set up in Admin › Security Groups). <b>Own</b>: records the user is assigned to or created. <b>None</b>: hidden. Create, Export and
-            Import are Yes or No. Products have no owner, so they are All or None. Documents are read-only: View and Export only.
+            set up in Admin › Security Groups). <b>Own</b>: records the user is assigned to or created. <b>None</b>: not allowed. <b>View</b> is the
+            module’s list: with View None the list and its menu item are hidden, but Create, Edit, Delete and Import still work, and records
+            the role may edit or delete open from search and links. Export needs View. Create, Export and Import are Yes or No. Products have no owner, so they are All or None. Documents are read-only: View and Export only.
             Development Projects add two rights: <b>Send versions</b> (the user can be picked as a project’s Developer) and <b>Test &amp;
             close</b> (tests versions and closes projects).
         </Typography>

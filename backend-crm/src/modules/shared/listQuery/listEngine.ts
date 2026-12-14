@@ -13,7 +13,7 @@ import { BUILT_IN_AMOUNT_PREFIX } from '../../scorecards/scorecard.validator.js'
 import { noteListExport } from '../../security-alerts/securityAlert.signals.js';
 import { exportFieldSetsService } from '../../exports/exportFieldSets.service.js';
 import { exportFileOptionsSchema, MAX_FILE_EXPORT_ROWS, sendListExportFile, type PreparedListExport } from '../../exports/listExportFile.js';
-import type { PermissionAction, PermissionModule } from '../accessControl.js';
+import type { AccessAction, PermissionModule } from '../accessControl.js';
 import { exportRowLimitOf } from '../accessControl.js';
 import { distinctFieldLabels, type ConditionGroup, type ConditionProblem } from '../../conditions/core/conditions.js';
 import { childKey, childTotalSql, splitChildKey, type ChildTotal } from './childSql.js';
@@ -112,8 +112,8 @@ export interface ListModuleDef<Dto, X = unknown, ExportDto = Dto> {
     extendFields?: (fields: Map<string, SqlFilterField>, parts: ListParts<X>) => void;
     /** Rows that exist at all (default: `isDeleted = 0`). */
     liveSql?: Prisma.Sql;
-    /** Row-level access (default: `accessScopeSql`, owner `assignedTo` / `createdBy`). */
-    accessSql?: (user: AuthUser, action: PermissionAction) => Prisma.Sql;
+    /** Row-level access (default: `accessScopeSql`, owner `assignedTo` / `createdBy`); `list` for the list, reports and exports. */
+    accessSql?: (user: AuthUser, action: AccessAction) => Prisma.Sql;
     /**
      * Amount expression for a `sumBy` key the form doesn't know. Default: `builtInAmountExpr` (the scorecard's
      * built-in totals, `builtin.grandTotal` → the column of that name, or a plain column).
@@ -349,7 +349,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
 
     const live = def.liveSql ?? Prisma.sql`${col(A, 'isDeleted')} = 0`;
     /** `repeated`: the predicate is written once per condition of another module's query, so its owner list stays one parameter. */
-    const access = (user: AuthUser, action: PermissionAction = 'view', repeated = false) =>
+    const access = (user: AuthUser, action: AccessAction = 'list', repeated = false) =>
         def.accessSql ? def.accessSql(user, action) : accessScopeSql(user, def.permissionModule, A, action, repeated ? 0 : undefined);
 
     /** Live, visible to the user, and kept by the Filter dialog: what the pills count. */
@@ -763,7 +763,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             return {
                 from: FROM,
                 alias: A,
-                scope: andAll([live, access(user, 'view', true)]),
+                scope: andAll([live, access(user, 'list', true)]),
                 fields: parts.fields,
                 labels: fieldLabels(parts),
                 groupExpr: (group, offsetMinutes) => reportGroupExpr(parts, group, offsetMinutes),
@@ -866,10 +866,10 @@ export function registerListQueryRoutes(
     module: PermissionModule,
     queries: Pick<ListQueries, 'query' | 'summary' | 'exportRows' | 'ids' | 'count'> & Partial<Pick<ListQueries, 'rows' | 'resolve' | 'canResolve' | 'prepareExportFile' | 'formModule'>>,
 ): void {
-    router.post('/query', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+    router.post('/query', requirePermission(module, 'list'), async (req: Request, res: Response) => {
         sendPaginated(res, await queries.query(req.body, requireUser(req)));
     });
-    router.post('/summary', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+    router.post('/summary', requirePermission(module, 'list'), async (req: Request, res: Response) => {
         sendSuccess(res, await queries.summary(req.body, requireUser(req)));
     });
     router.post('/export', requirePermission(module, 'export'), async (req: Request, res: Response) => {
@@ -910,20 +910,20 @@ export function registerListQueryRoutes(
             });
         });
     }
-    router.post('/ids', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+    router.post('/ids', requirePermission(module, 'list'), async (req: Request, res: Response) => {
         sendSuccess(res, await queries.ids(req.body, requireUser(req)));
     });
-    router.post('/count', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+    router.post('/count', requirePermission(module, 'list'), async (req: Request, res: Response) => {
         sendSuccess(res, await queries.count(req.body, requireUser(req)));
     });
     const { rows, resolve } = queries;
     if (rows) {
-        router.post('/rows', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+        router.post('/rows', requirePermission(module, 'list'), async (req: Request, res: Response) => {
             sendSuccess(res, await rows(req.body, requireUser(req)));
         });
     }
     if (resolve && queries.canResolve) {
-        router.post('/resolve', requirePermission(module, 'view'), async (req: Request, res: Response) => {
+        router.post('/resolve', requirePermission(module, 'list'), async (req: Request, res: Response) => {
             sendSuccess(res, await resolve(req.body, requireUser(req)));
         });
     }

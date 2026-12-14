@@ -199,7 +199,7 @@ export function contractsEndingWhere(user: AuthUser, today: string): Prisma.Cont
     return {
         AND: [
             { isDeleted: false },
-            buildAccessScopeWhere(user, 'assignedTo', 'contracts', 'view'),
+            buildAccessScopeWhere(user, 'assignedTo', 'contracts', 'list'),
             { assignedTo: user.username },
             { status: { not: CONTRACT_EXPIRED_STATUS } },
             { endDate: { gte: fromDateOnly(today), lte: fromDateOnly(addDays(today, ENDING_SOON_DAYS)) } },

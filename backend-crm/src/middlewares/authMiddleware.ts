@@ -4,9 +4,9 @@ import { ENV } from '../config/env.js';
 import { sessionService } from '../modules/auth/session.service.js';
 import { tokenService, type VerifiedToken } from '../modules/auth/token.service.js';
 import { HttpError } from '../utils/httpError.js';
-import { canDo, hasAdminArea, isAdminUser, permissionDeniedMessage } from '../modules/shared/accessControl.js';
+import { canDo, hasAdminArea, isAdminUser, permissionDeniedMessage, type AccessAction } from '../modules/shared/accessControl.js';
 import { ADMIN_AREA_DENIED_MESSAGE, type AdminAreaKey } from '../modules/roles/adminAreas.js';
-import type { PermissionAction, PermissionModule } from '../modules/roles/permissions.js';
+import type { PermissionModule } from '../modules/roles/permissions.js';
 import { adminGrantOf } from '../modules/roles/roleDefaults.js';
 import { currentRoleOf, ensureFresh, isLoaded, resolveRole } from '../modules/roles/roleRegistry.js';
 import { adminAreasNotHeldIssue, superAdminOnly } from '../modules/user-admin/userAdmin.rules.js';
@@ -127,9 +127,9 @@ export function requireAdminArea(...areas: AdminAreaKey[]) {
 
 /**
  * 403 unless the user's role allows `action` on `module` at some level (Admin › Roles). Record-level limits (`own`)
- * are applied by the service. Use after `authenticate`.
+ * are applied by the service. `list` is the module's list (View alone); `view` opens a record (View, Edit or Delete). Use after `authenticate`.
  */
-export function requirePermission(module: PermissionModule, action: PermissionAction) {
+export function requirePermission(module: PermissionModule, action: AccessAction) {
     return (req: Request, _res: Response, next: NextFunction): void => {
         if (!req.user) return next(HttpError.unauthorized());
         if (!canDo(req.user, module, action)) return next(HttpError.forbidden(permissionDeniedMessage(module, action)));

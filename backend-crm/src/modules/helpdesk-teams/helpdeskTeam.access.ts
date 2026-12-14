@@ -2,7 +2,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { helpdeskTeamsOf, type HelpdeskTeamsOfUser } from '../roles/roleRegistry.js';
-import { buildAccessScopeWhere, canAccessRecord, canDo, permissionDeniedMessage, type PermissionAction } from '../shared/accessControl.js';
+import { buildAccessScopeWhere, canAccessRecord, canDo, permissionDeniedMessage, type AccessAction } from '../shared/accessControl.js';
 import { col } from '../shared/listQuery/criteriaSql.js';
 import { accessScopeSql } from '../shared/listQuery/listQuery.js';
 
@@ -13,7 +13,7 @@ import { accessScopeSql } from '../shared/listQuery/listQuery.js';
  */
 
 /** The actions a team opens up. */
-const TEAM_ACTIONS: ReadonlySet<PermissionAction> = new Set(['view', 'edit']);
+const TEAM_ACTIONS: ReadonlySet<AccessAction> = new Set(['list', 'view', 'edit']);
 
 export interface TicketAccessRow {
     assignedTo?: string | null;
@@ -27,19 +27,19 @@ export function reachesThroughTeam(teams: HelpdeskTeamsOfUser, row: TicketAccess
     return teams.lead.includes(row.teamId) || (teams.member.includes(row.teamId) && !(row.assignedTo ?? '').trim());
 }
 
-export function canAccessTicket(user: AuthUser, row: TicketAccessRow, action: PermissionAction = 'view'): boolean {
+export function canAccessTicket(user: AuthUser, row: TicketAccessRow, action: AccessAction = 'view'): boolean {
     if (canAccessRecord(user, row, 'tickets', action)) return true;
     return TEAM_ACTIONS.has(action) && canDo(user, 'tickets', action) && reachesThroughTeam(helpdeskTeamsOf(user.username), row);
 }
 
 /** Throws 403 unless `user` may `action` the ticket. Call it after the not-found check. */
-export function assertTicketAccess(user: AuthUser, row: TicketAccessRow, action: PermissionAction = 'view'): void {
+export function assertTicketAccess(user: AuthUser, row: TicketAccessRow, action: AccessAction = 'view'): void {
     if (canAccessTicket(user, row, action)) return;
     throw HttpError.forbidden(canDo(user, 'tickets', action) ? 'You do not have permission to access or modify this record.' : permissionDeniedMessage('tickets', action));
 }
 
 /** Prisma `where` for the tickets `user` may `action` (combine with AND). */
-export function ticketScopeWhere(user: AuthUser, action: PermissionAction = 'view'): Prisma.TicketWhereInput {
+export function ticketScopeWhere(user: AuthUser, action: AccessAction = 'view'): Prisma.TicketWhereInput {
     const base = buildAccessScopeWhere(user, 'assignedTo', 'tickets', action);
     if (!('OR' in base) || !TEAM_ACTIONS.has(action) || !canDo(user, 'tickets', action)) return base;
     const teams = helpdeskTeamsOf(user.username);
@@ -50,7 +50,7 @@ export function ticketScopeWhere(user: AuthUser, action: PermissionAction = 'vie
 }
 
 /** SQL twin of `ticketScopeWhere` for the list engine (`alias` = the Ticket table). */
-export function ticketScopeSql(user: AuthUser, alias: string, action: PermissionAction = 'view'): Prisma.Sql {
+export function ticketScopeSql(user: AuthUser, alias: string, action: AccessAction = 'view'): Prisma.Sql {
     const base = accessScopeSql(user, 'tickets', alias, action);
     if (!TEAM_ACTIONS.has(action) || !canDo(user, 'tickets', action)) return base;
     const teams = helpdeskTeamsOf(user.username);

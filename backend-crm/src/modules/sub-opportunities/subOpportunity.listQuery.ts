@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { accessLevel, ownersFor, type PermissionAction } from '../shared/accessControl.js';
+import { accessLevel, ownersFor, type AccessAction } from '../shared/accessControl.js';
 import { col, escapeLike, inJsonList, likeContains } from '../shared/listQuery/criteriaSql.js';
 import { createListQueries, loadRowsByIds } from '../shared/listQuery/listEngine.js';
 import type { ModuleTableShape } from '../shared/listQuery/listQuery.js';
@@ -76,7 +76,7 @@ export const SUB_OPPORTUNITY_SHAPE: ModuleTableShape = {
 };
 
 /** The parent opportunity's access (its owner or creator) under Opportunities, never the sub-opportunity's creator. */
-export function subOpportunityAccessSql(user: AuthUser, action: PermissionAction = 'view'): Prisma.Sql {
+export function subOpportunityAccessSql(user: AuthUser, action: AccessAction = 'view'): Prisma.Sql {
     const owners = ownersFor(user, accessLevel(user, 'opportunities', action));
     if (owners === null) return Prisma.sql`1 = 1`;
     if (owners.length === 0) return Prisma.sql`1 = 0`;
