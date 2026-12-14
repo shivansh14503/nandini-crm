@@ -6,6 +6,7 @@ import { StatusChip, type ChipTone } from '@/components/settings/integrations/in
 import { relativeTime } from '@/components/settings/audit-log/auditLogUi';
 import { formatDateTime } from '@/utils/date';
 export { phoneDialogPaperSx } from '@/components/profile/profileUi';
+import { primaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { ApiClientError } from '@/services/apiClient';
 import type { UserEmailIssue } from '@/types/integration.types';
 import type { AdminUserDto } from '@/types/userAdmin.types';
@@ -13,6 +14,16 @@ import type { RoleAccess } from '@/utils/roleAccess';
 import { ALL_ADMIN_AREA_KEYS, adminAreaTitle, adminAreasShortLabel } from '@/utils/adminRoles';
 import { isOutOfOfficeOn } from '@/utils/notificationPreferences';
 import { shortDayLabel, useBusinessToday } from '@/utils/userAvailability';
+
+/** Solid red button with white text (Deactivate, Delete user). */
+export const dangerButtonSx = {
+    ...primaryButtonSx,
+    color: '#ffffff',
+    // --crm-fill-red-* stays a deep red in both schemes, so white text stays readable (error-dark turns pale in dark mode).
+    background: 'var(--crm-fill-red-700)',
+    '&:hover': { background: 'var(--crm-fill-red-800)', boxShadow: 'none' },
+    '&.Mui-disabled': { background: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-muted)' },
+} as const;
 
 /** Shared pieces of Admin › Users: role badges, status chips, error helpers. The password checklist is components/common/PasswordRulesChecklist. */
 

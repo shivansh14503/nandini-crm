@@ -27,7 +27,7 @@ import {
 
 /**
  * /api/admin/users (Admin › Users; roles holding the Users and security admin area). Bodies are strict (an unknown key
- * → 400). Every write is audited as the acting admin (User CREATE / UPDATE / STATUS_CHANGE / INVITE_SENT) and drops the
+ * → 400). Every write is audited as the acting admin (User CREATE / UPDATE / STATUS_CHANGE / DELETE / INVITE_SENT) and drops the
  * user lookup caches. Admins never see or set a password: users set their own from a one-time emailed link
  * (auth/invite.service.ts).
  *
@@ -68,6 +68,11 @@ import {
  *                                 mobile?, officePhone?, isGroupUser?, onLeave? } → AdminUserDto (+ signedOutSessions when the
  *                                 role changed: the user is signed out so the new role applies)
  *                                400 INVALID_MANAGER · 400 SELF_LOCKOUT · 400 LAST_ADMIN · 409 DUPLICATE_RECORD (email) · 404
+ *   DELETE /:id                 (CRM-465) deletes a deactivated user who owns no records → { id, username }. Their sign-in
+ *                                data, notifications, saved filters and mailbox row go; records and history keep the
+ *                                username as text. Audited as User DELETE. 400 SELF_LOCKOUT · 400 USER_ACTIVE · 409
+ *                                USER_HAS_RECORDS (move them with a transfer) · 409 USER_HAS_REPORTS · 409
+ *                                USER_HAS_CALENDAR · 409 MASS_ACTION_RUNNING (their transfer) · 404
  *   POST   /:id/deactivate      optional { transfer?: { scope, owners } } (as POST /:id/transfer; no body / {} = deactivate only)
  *                                → AdminUserDto + { signedOutSessions, transfer: MassActionDto | null, transferError: { code,
  *                                message } | null }   400 SELF_LOCKOUT · 400 LAST_ADMIN · 404. A transfer is checked before
@@ -176,6 +181,10 @@ router.patch('/:id', validateRequest({ params: userIdParamSchema, body: updateUs
 
 router.post('/:id/deactivate', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await leaverService.deactivate(requireUser(req), idOf(req), req.body), 'User deactivated');
+});
+
+router.delete('/:id', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await leaverService.remove(requireUser(req), idOf(req)), 'User deleted');
 });
 
 router.get('/:id/records', validateRequest({ params: userIdParamSchema }), async (req: Request, res: Response) => {

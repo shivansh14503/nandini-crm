@@ -19,11 +19,12 @@ const BOSS = { id: 1, username: 'root', fullName: 'Root', role: 'Super Admin', i
 
 const SELECTED_AT = new Date('2026-12-02T09:30:00.000Z');
 
-function setup(opts: { active?: boolean; ids?: string[]; target?: typeof LEAVER; takenNames?: string[] } = {}) {
+function setup(opts: { active?: boolean; ids?: string[]; target?: typeof LEAVER; takenNames?: string[]; noRecords?: boolean } = {}) {
     const store = memoryStore(opts.active ? [{ id: 'busy', status: 'running', heartbeatAt: new Date() }] : []);
     const dispatched: string[] = [];
     const audits: AuditEntry[] = [];
     const deactivated: number[] = [];
+    const removed: number[] = [];
     const selected: { scope: string; modules: LeaverModuleKey[]; leaver: Leaver }[] = [];
     const counted: Leaver[] = [];
     let target = opts.target ?? LEAVER;
@@ -41,6 +42,7 @@ function setup(opts: { active?: boolean; ids?: string[]; target?: typeof LEAVER;
         nameTaken: async (_userId, name) => (opts.takenNames ?? []).some((n) => n.toLowerCase() === name.toLowerCase()),
         counts: async (leaver) => {
             counted.push(leaver);
+            if (opts.noRecords) return [{ module: 'leads', all: 0, open: 0 }, { module: 'activities', all: 0, open: 0, series: 0 }];
             return [
             { module: 'leads', all: 40, open: 12 },
             { module: 'contacts', all: 3, open: 3 },
@@ -66,12 +68,16 @@ function setup(opts: { active?: boolean; ids?: string[]; target?: typeof LEAVER;
             target = { ...target, isActive: false };
             return { id, username: target.username, signedOutSessions: 1 } as unknown as StatusChangeResult;
         },
+        remove: async (_actor, id) => {
+            removed.push(id);
+            return { id, username: target.username };
+        },
         audit: async (entry) => {
             audits.push(entry);
         },
         origin: () => ({ requestId: 'req-1', source: 'UI', route: '/api/admin/users/42/transfer' }),
     };
-    return { service: createLeaverService(deps), store, dispatched, audits, deactivated, selected, counted };
+    return { service: createLeaverService(deps), store, dispatched, audits, deactivated, removed, selected, counted };
 }
 
 async function rejects(promise: Promise<unknown>, status: number, code: string, path?: string[]) {
@@ -240,6 +246,56 @@ describe('leaver record transfer: service', () => {
     it('words the summary', () => {
         assert.equal(leaverSummary('Asha Rao', 'open', 3), "Move Asha Rao's open records (3 modules)");
         assert.equal(leaverSummary('Ravi Das', 'all', 1), "Move Ravi Das' records (1 module)");
+    });
+});
+
+describe('leaver: delete user (CRM-465)', () => {
+    beforeEach(() =>
+        setSnapshotForTests([{ name: 'HR Admin', adminPanel: true, adminAreas: ['users'], permissions: Object.fromEntries(MODULES.map((m) => [m, FULL])) }]),
+    );
+    afterEach(() => setSnapshotForTests(null));
+
+    it('deletes a deactivated user who owns no records', async () => {
+        const { service, removed } = setup({ noRecords: true });
+        assert.deepEqual(await service.remove(HR, LEAVER.id), { id: LEAVER.id, username: 'asha' });
+        assert.deepEqual(removed, [LEAVER.id]);
+    });
+
+    it('refuses while they own records (a repeating series counts), naming them', async () => {
+        const { service, removed } = setup();
+        await assert.rejects(service.remove(HR, LEAVER.id), (err: unknown) => {
+            assert.ok(err instanceof HttpError);
+            assert.equal(err.statusCode, 409);
+            assert.equal(err.code, 'USER_HAS_RECORDS');
+            assert.match(err.message, /Asha Rao still owns records \(40 leads, 3 contacts, 2 activities\)/);
+            return true;
+        });
+        assert.deepEqual(removed, []);
+    });
+
+    it('refuses while their transfer still runs', async () => {
+        const { service, store, removed } = setup({ noRecords: true });
+        store.put({ id: 'run-1', status: 'running', heartbeatAt: new Date(), subjectUserId: LEAVER.id });
+        await rejects(service.remove(HR, LEAVER.id), 409, 'MASS_ACTION_RUNNING');
+        assert.deepEqual(removed, []);
+    });
+
+    it('checks the admin may manage them', async () => {
+        const { service, removed } = setup({ noRecords: true, target: { ...LEAVER, role: 'Super Admin' } });
+        await rejects(service.remove(HR, LEAVER.id), 403, 'SUPER_ADMIN_ONLY');
+        assert.deepEqual(removed, []);
+    });
+
+    it('leaves an active user to the account check (USER_ACTIVE there), without counting records', async () => {
+        const { service, removed, counted } = setup({ target: { ...LEAVER, isActive: true } });
+        await service.remove(HR, LEAVER.id);
+        assert.deepEqual(removed, [LEAVER.id]);
+        assert.equal(counted.length, 0);
+    });
+
+    it('404 for an unknown user', async () => {
+        const { service } = setup();
+        await assert.rejects(service.remove(HR, 999), (err: unknown) => err instanceof HttpError && err.statusCode === 404);
     });
 });
 

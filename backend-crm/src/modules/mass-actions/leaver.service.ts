@@ -12,7 +12,7 @@ import { userAdminService, type StatusChangeResult } from '../user-admin/userAdm
 import { LEAVER_MODULES, LEAVER_SCOPES, type LeaverModuleKey, type LeaverScope } from './leaver.items.js';
 import { countLeaverRecords, leaverNames, leaverSqlContext, selectLeaverIds, type Leaver, type LeaverModuleCount } from './leaver.selection.js';
 import { MASS_MODULES } from './massAction.modules.js';
-import { LEAVER_MODULE, leaverItemModule, type LeaverParams, type LeaverPart, type MassActionStore } from './massAction.runner.js';
+import { ACTIVE_STATUSES, LEAVER_MODULE, leaverItemModule, type LeaverParams, type LeaverPart, type MassActionStore } from './massAction.runner.js';
 import { dispatchMassAction, massActionService, toMassActionDto, userNames, type MassActionDto } from './massAction.service.js';
 import { prismaMassActionStore, runningConflict } from './massAction.store.js';
 
@@ -94,6 +94,8 @@ export interface LeaverServiceDeps {
     resumeStale: () => Promise<void>;
     cancel: (runId: string, actor: AuthUser) => Promise<MassActionDto>;
     deactivate: (actor: AuthUser, id: number) => Promise<StatusChangeResult>;
+    /** Deletes the (inactive) account: userAdminService.remove. */
+    remove: (actor: AuthUser, id: number) => Promise<{ id: number; username: string }>;
     /** The User-trail entry written when a transfer starts (`auditService.enqueue`). */
     audit: (entry: AuditEntry) => Promise<void>;
     origin: () => AuditOrigin | undefined;
@@ -294,6 +296,30 @@ export function createLeaverService(deps: LeaverServiceDeps) {
                 return { ...result, transfer: null, transferError: { code: 'INTERNAL_ERROR', message: 'The record transfer could not be started. Start it again from the user’s menu.' } };
             }
         },
+
+        /**
+         * DELETE /api/admin/users/:id (CRM-465): deletes a deactivated user who owns no records. 409 USER_HAS_RECORDS
+         * (with the count per module) while they own any, so nothing is left owned by a name that no longer exists:
+         * move them first with a transfer. 409 MASS_ACTION_RUNNING while their transfer still runs. The rest is
+         * userAdminService.remove.
+         */
+        async remove(actor: AuthUser, id: number): Promise<{ id: number; username: string }> {
+            const target = await loadTarget(id);
+            if (target.id !== actor.id && !target.isActive) {
+                await deps.assertMayManage(actor, target.role);
+                const latest = await deps.store.latestForSubject(id);
+                if (latest && (ACTIVE_STATUSES as readonly string[]).includes(latest.status)) {
+                    throw new HttpError('Their record transfer is still running. Wait for it to finish.', 409, { code: 'MASS_ACTION_RUNNING' });
+                }
+                const owned = (await deps.counts(await leaverOf(target))).filter((c) => c.all + (c.series ?? 0) > 0);
+                if (owned.length) {
+                    const list = owned.map((c) => `${c.all + (c.series ?? 0)} ${MASS_MODULES[c.module].plural}`).join(', ');
+                    const name = target.fullName.trim() || target.username;
+                    throw new HttpError(`${name} still owns records (${list}). Move them with Transfer records first.`, 409, { code: 'USER_HAS_RECORDS' });
+                }
+            }
+            return deps.remove(actor, id);
+        },
     };
 }
 
@@ -331,6 +357,7 @@ export const leaverService = createLeaverService({
     resumeStale: () => massActionService.resumeStale(),
     cancel: (runId, actor) => massActionService.cancel({ id: runId }, actor),
     deactivate: (actor, id) => userAdminService.deactivate(actor, id),
+    remove: (actor, id) => userAdminService.remove(actor, id),
     audit: (entry) => auditService.enqueue(entry),
     origin: currentAuditOrigin,
 });

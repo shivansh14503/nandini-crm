@@ -39,6 +39,7 @@ import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded';
 import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
 import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import { AppToast } from '@/components/common/AppToast';
 import { TableSkeleton } from '@/components/common/skeletons';
 import { UserAvatar } from '@/components/common/UserAvatar';
@@ -55,6 +56,7 @@ import { SignInAsDialog } from './SignInAsDialog';
 import { TransferRecordsDialog } from './TransferRecordsDialog';
 import { UserFormDrawer } from './UserFormDrawer';
 import { UserStatusDialog } from './UserStatusDialog';
+import { DeleteUserDialog } from './DeleteUserDialog';
 import { RoleAccessBadges, UserStatusChips, lastSignInText, userLabel } from './userAdminUi';
 import type { UserImportSummary } from './UserImportDialog';
 
@@ -173,7 +175,7 @@ function ReportsTo({ user }: { user: AdminUserDto }) {
 /**
  * Admin › Users: the people who can sign in to the CRM. Search and filter them, add or edit a user (right drawer; a new
  * user is emailed an invite link to set their password), resend an invite or send a password reset link, and
- * deactivate / activate. Phones get cards instead of the table.
+ * deactivate / activate, and delete a deactivated user who owns no records. Phones get cards instead of the table.
  */
 export function UsersView() {
     const theme = useTheme();
@@ -196,6 +198,8 @@ export function UsersView() {
     const [statusTarget, setStatusTarget] = useState<AdminUserDto | null>(null);
     /** "Transfer records" of an inactive user (SEC-11a). */
     const [transferTarget, setTransferTarget] = useState<AdminUserDto | null>(null);
+    /** "Delete user" of an inactive user who owns no records (CRM-465). */
+    const [deleteTarget, setDeleteTarget] = useState<AdminUserDto | null>(null);
     /** "Resend invite" / "Send password reset link", or the invite email that failed right after Add user. */
     const [inviteTarget, setInviteTarget] = useState<{ user: AdminUserDto; error: string | null } | null>(null);
     /** "Sign in as" (SEC-11c): the user the confirm dialog is for. */
@@ -764,6 +768,21 @@ export function UsersView() {
                             </ListItemIcon>
                             <ListItemText primary="Sign out all sessions" secondary="If any were left open at deactivation" />
                         </MenuItem>,
+                        <MenuItem
+                            key="delete"
+                            disabled={menuLocked}
+                            onClick={() => {
+                                const u = menuUser;
+                                closeMenu();
+                                setDeleteTarget(u);
+                            }}
+                            sx={dangerMenuItemSx}
+                        >
+                            <ListItemIcon>
+                                <DeleteOutlineRoundedIcon fontSize="small" />
+                            </ListItemIcon>
+                            <ListItemText primary="Delete user" secondary={menuLockReason ?? 'Only when they own no records'} />
+                        </MenuItem>,
                     ]
                 )}
             </Menu>
@@ -826,6 +845,21 @@ export function UsersView() {
                 onStarted={(run, u) => {
                     setTransferTarget(null);
                     showToast(`Moving ${fmtCount(run.total)} of ${userLabel(u)}'s ${run.total === 1 ? 'record' : 'records'} in the background. Open their user to follow it.`);
+                }}
+            />
+
+            <DeleteUserDialog
+                key={`delete-${deleteTarget?.id ?? 'none'}`}
+                user={deleteTarget}
+                onClose={() => setDeleteTarget(null)}
+                onTransfer={(u) => {
+                    setDeleteTarget(null);
+                    setTransferTarget(u);
+                }}
+                onDeleted={(u) => {
+                    setDeleteTarget(null);
+                    if (rows.length === 1 && page > 0) setPage((p) => p - 1);
+                    showToast(`${userLabel(u)} deleted.`);
                 }}
             />
 

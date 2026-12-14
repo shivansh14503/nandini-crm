@@ -3818,6 +3818,10 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   `POST /:id/transfer`, progress `GET /:id/transfer`, `POST /:id/transfer/cancel`). It is one background Mass Update
   run (`module = 'leaver'`); how records are picked, what "open" means and how follow-ups and repeating activities
   move: §5.7.
+- **Delete user (CRM-465):** an inactive user's row menu offers **Delete user** (`DELETE /api/admin/users/:id`,
+  `DeleteUserDialog`). It is refused while they own records (the dialog lists them and opens Transfer records), have
+  direct reports, a connected calendar or a transfer still running, so nothing is left owned by a user who no longer
+  exists. Records and history keep the username as text; the account's own rows go with it. Audited as User DELETE.
 - **Bulk add (SEC-11b, CRM-222):** "Bulk add" in the header opens `UserImportDialog` (loaded on first open with
   `next/dynamic`), modelled on Admin › Holidays' import: upload an .xlsx / .csv (parsed in the browser with the shared
   import kit), map its columns (First Name*, Last Name, Email*, Username, Role, Department, Job Title, Reports To,

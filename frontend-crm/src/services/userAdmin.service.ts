@@ -87,6 +87,12 @@ export const userAdminService = {
         broadcast();
         return { ...res.data, transfer: res.data.transfer ?? null, transferError: res.data.transferError ?? null };
     },
+    /** Deletes a deactivated user who owns no records, for good (CRM-465). Records and history keep the username. */
+    async remove(id: number): Promise<{ id: number; username: string }> {
+        const res = await apiClient.delete<ApiResponse<{ id: number; username: string }>>(`${BASE}/${enc(id)}`);
+        broadcast();
+        return res.data;
+    },
     /** Replaces the user's security groups (PUT /:id/security-groups); answers the refreshed user. */
     async setSecurityGroups(id: number, groupIds: number[]): Promise<AdminUserDto> {
         const res = await apiClient.put<ApiResponse<AdminUserDto>>(`${BASE}/${enc(id)}/security-groups`, { groupIds });

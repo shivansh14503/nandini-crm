@@ -186,7 +186,7 @@ const adminGrantChange = (user: { username: string; fullName: string; role: stri
     after,
 });
 
-const audit = (tx: TransactionClient, actor: AuthUser, id: number, action: 'CREATE' | 'UPDATE' | 'STATUS_CHANGE', changes: unknown) =>
+const audit = (tx: TransactionClient, actor: AuthUser, id: number, action: 'CREATE' | 'UPDATE' | 'STATUS_CHANGE' | 'DELETE', changes: unknown) =>
     auditService.record(tx, { entityType: 'User', entityId: String(id), action, changedBy: actor.username, changes });
 
 // ── Create ───────────────────────────────────────────────────────────────────
@@ -567,6 +567,49 @@ export const userAdminService = {
         // Calendar sync stops for a deactivated person (events already in their calendar stay).
         if (changed) await reconcileUserQuietly(dto.username, 'user_deactivated', { actor: actor.username });
         return { ...dto, signedOutSessions };
+    },
+
+    /**
+     * Deletes a deactivated user for good (CRM-465). Only the account goes: their sign-in data (sessions, invites,
+     * password history, photo, preferences, push subscriptions, group memberships) by cascade, and their bell
+     * notifications, saved table filters and email-logging mailbox row. Records, audit entries and history keep the
+     * username as text. The caller (leaverService.remove) has already checked they own no records. 400 SELF_LOCKOUT ·
+     * 400 USER_ACTIVE (deactivate first) · 409 USER_HAS_REPORTS · 409 USER_HAS_CALENDAR · 403 as every Users write ·
+     * 404.
+     */
+    async remove(actor: AuthUser, id: number): Promise<{ id: number; username: string }> {
+        if (id === actor.id) {
+            throw fieldError('You cannot delete your own account.', StatusCodes.BAD_REQUEST, 'SELF_LOCKOUT');
+        }
+        const removed = await runInTransaction(async (tx) => {
+            await acquireLocks(tx, [userLock(id), ADMIN_ROSTER_LOCK]);
+            const before = await tx.user.findUnique({
+                where: { id },
+                select: { id: true, username: true, fullName: true, email: true, role: true, department: true, isActive: true, isGroupUser: true, createdAt: true },
+            });
+            if (!before) throw userNotFound();
+            await assertMayManage(tx, actor, before.role, null);
+            if (before.isActive) throw fieldError('Deactivate this user first.', StatusCodes.BAD_REQUEST, 'USER_ACTIVE');
+            const reports = await tx.user.count({ where: { reportsToId: id } });
+            if (reports > 0) {
+                const who = reports === 1 ? '1 user reports' : `${reports} users report`;
+                throw fieldError(`${who} to this user. Change their Reports To first.`, StatusCodes.CONFLICT, 'USER_HAS_REPORTS');
+            }
+            if (await tx.calendarConnection.findFirst({ where: { username: before.username }, select: { id: true } })) {
+                throw fieldError('This user still has a calendar connected. Disconnect it first.', StatusCodes.CONFLICT, 'USER_HAS_CALENDAR');
+            }
+            await tx.notification.deleteMany({ where: { username: before.username } });
+            await tx.tableFilter.deleteMany({ where: { username: before.username } });
+            await tx.loggedEmailMailbox.deleteMany({ where: { username: before.username } });
+            await tx.calendarSyncUser.deleteMany({ where: { username: before.username } });
+            await tx.user.delete({ where: { id } });
+            const { id: _id, ...snapshot } = before;
+            await audit(tx, actor, id, 'DELETE', snapshot);
+            return { id, username: before.username };
+        });
+        await sessionService.revokeAll(id);
+        await invalidateUserCaches();
+        return removed;
     },
 
     /**
