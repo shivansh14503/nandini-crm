@@ -2,6 +2,7 @@ import { contractPeriodMonths, type Contract, type ContractFormData } from '@/ty
 import { localNow, localToday } from '@/utils/pastDates';
 import { fmtDay } from '@/utils/formats';
 import { isDay } from '@/utils/zonedTime';
+import { DEFAULT_RENEWAL_DAYS_BEFORE } from '@/utils/contractRenewal';
 
 /**
  * Contract term arithmetic. Dates are plain `YYYY-MM-DD` strings and the renewal reminder a wall clock
@@ -10,8 +11,8 @@ import { isDay } from '@/utils/zonedTime';
 
 /** Months a contract runs when its period names no length ("Other", or none picked). */
 export const DEFAULT_CONTRACT_MONTHS = 12;
-/** The renewal reminder falls this many days before the End Date… */
-export const RENEWAL_REMINDER_DAYS_BEFORE = 15;
+/** The renewal reminder falls this many days before the End Date unless the admin set another number (CRM-463)… */
+export const RENEWAL_REMINDER_DAYS_BEFORE = DEFAULT_RENEWAL_DAYS_BEFORE;
 /** …at this time of day. */
 export const RENEWAL_REMINDER_TIME = '11:00';
 /** "Expiring in 30 Days" pill: End Date from today up to this many days ahead. */
@@ -54,11 +55,12 @@ export function contractEndDate(startDate: string, period: string | null | undef
 }
 
 /**
- * Renewal Reminder the form fills in: 15 days before the End Date at 11:00. '' when there is no End Date, or when
- * that moment has already passed (a reminder can't be set in the past, so the form leaves it for the user).
+ * Renewal Reminder: `daysBefore` days (the admin's Renewal Rules, 15 by default) before the End Date at 11:00. '' when
+ * there is no End Date, or when that moment has already passed (a reminder can't be in the past). The API works out
+ * the same value when the contract is saved (CRM-463); the form only shows it.
  */
-export function renewalReminderFor(endDate: string, now = localNow()): string {
-    const day = addDaysToDate(endDate, -RENEWAL_REMINDER_DAYS_BEFORE);
+export function renewalReminderFor(endDate: string, now = localNow(), daysBefore = RENEWAL_REMINDER_DAYS_BEFORE): string {
+    const day = addDaysToDate(endDate, -daysBefore);
     if (!day) return '';
     const reminder = `${day}T${RENEWAL_REMINDER_TIME}`;
     return reminder < now ? '' : reminder;
@@ -66,11 +68,11 @@ export function renewalReminderFor(endDate: string, now = localNow()): string {
 
 export type ContractTerm = Pick<ContractFormData, 'startDate' | 'endDate' | 'contractPeriod' | 'renewalReminderDate'>;
 
-/** Start / End / Reminder of a new contract: today, a year on, and 15 days before that at 11:00. */
-export function newContractTerm(now = localNow()): Pick<ContractFormData, 'startDate' | 'endDate' | 'renewalReminderDate'> {
+/** Start / End / Reminder of a new contract: today, a year on, and `daysBefore` days before that at 11:00. */
+export function newContractTerm(now = localNow(), daysBefore = RENEWAL_REMINDER_DAYS_BEFORE): Pick<ContractFormData, 'startDate' | 'endDate' | 'renewalReminderDate'> {
     const startDate = now.slice(0, 10);
     const endDate = contractEndDate(startDate, '');
-    return { startDate, endDate, renewalReminderDate: renewalReminderFor(endDate, now) };
+    return { startDate, endDate, renewalReminderDate: renewalReminderFor(endDate, now, daysBefore) };
 }
 
 /**

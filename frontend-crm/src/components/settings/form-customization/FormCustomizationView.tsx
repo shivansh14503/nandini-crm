@@ -33,6 +33,7 @@ import { DropdownManagerPanel, categoriesForModule } from './DropdownManagerPane
 import { FormFieldsBuilderPanel } from './FormFieldsBuilderPanel';
 import { FormLivePreviewPanel } from './FormLivePreviewPanel';
 import { RatingRulesPanel } from './RatingRulesPanel';
+import { RenewalRulesPanel } from './RenewalRulesPanel';
 import { SubmodulesPanel } from './SubmodulesPanel';
 import { FieldRulesPanel } from './FieldRulesPanel';
 import { FIELD_RULES_SETTING_KEY } from '@/lib/conditions/fieldRules';
@@ -48,6 +49,7 @@ import { CodedDefaultsHarvester } from './CodedDefaultsHarvester';
 import { DrawerLayoutPanel } from './drawer-layout/DrawerLayoutPanel';
 import { DRAWER_LAYOUT_MODULES, type DrawerLayoutModule } from '@/lib/drawer-layout';
 import { useLeaveGuard } from '../useLeaveGuard';
+import { CONTRACT_RENEWAL_SETTING } from '@/utils/contractRenewal';
 
 const NO_CODED_DEFAULTS: CodedFieldDefaultsMap = {};
 
@@ -71,11 +73,12 @@ function initialSelection(params: URLSearchParams | null, rulesOnly = false): { 
 }
 
 /**
- * The forms that have rating / response rules: Leads (Rating Rules: Hot / Warm / Cold from Customer Response and Status)
- * and Opportunities (Response Rules: which Customer Responses each Sales Stage offers). Admin › Rating & Response Rules
- * (`?scope=rules`, ROUTES.RATING_RULES_FOR) lists only these.
+ * The forms that have rules: Leads (Rating Rules: Hot / Warm / Cold from Customer Response and Status), Opportunities
+ * (Response Rules: which Customer Responses each Sales Stage offers) and Contracts (Renewal Rules: days before the End
+ * Date the Renewal Reminder falls, CRM-463). Admin › Rating & Response Rules (`?scope=rules`, ROUTES.RATING_RULES_FOR)
+ * lists only these.
  */
-export const RULES_MODULES: readonly CrmModuleKey[] = ['leads', 'opportunities'];
+export const RULES_MODULES: readonly CrmModuleKey[] = ['leads', 'opportunities', 'contracts'];
 
 /** Forms whose record side drawer an admin can lay out (Drawer Layout tab). */
 const isDrawerLayoutModule = (m: CrmModuleKey | null): m is DrawerLayoutModule => Boolean(m && (DRAWER_LAYOUT_MODULES as readonly string[]).includes(m));
@@ -206,11 +209,12 @@ export function FormCustomizationView() {
     };
     const fieldsCountOf = (m: CrmModuleKey) => (convert && isConvertModule(m) ? convertCounts[m] : fieldCounts[m]);
     const showRules = Boolean(module && RULES_MODULES.includes(module)) && !convert;
-    const rulesLabel = module === 'opportunities' ? 'Response Rules' : 'Rating Rules';
+    const rulesLabel = module === 'opportunities' ? 'Response Rules' : module === 'contracts' ? 'Renewal Rules' : 'Rating Rules';
     // Rules edits: the meta of the options the tab sets (leads: Customer Response / Status, plus the new-lead limits;
     // opportunities: Customer Response).
     const rulesTouched = useMemo(() => {
         if (!showRules || !configs) return false;
+        if (module === 'contracts') return ops.some((op) => op.kind === 'setModuleSetting' && op.module === 'contracts' && op.key === CONTRACT_RENEWAL_SETTING);
         const ruleOptions =
             module === 'opportunities'
                 ? (opportunityResponseConfig(configs).responseCategory?.options ?? [])
@@ -521,6 +525,9 @@ export function FormCustomizationView() {
                                         )}
                                         {view === 'rules' && showRules && module === 'leads' && (
                                             <RatingRulesPanel configs={configs} canEdit={canEditRules && !saving} notify={notify} onManageOptions={() => setView('dropdowns')} />
+                                        )}
+                                        {view === 'rules' && showRules && module === 'contracts' && (
+                                            <RenewalRulesPanel configs={configs} canEdit={canEditRules && !saving} notify={notify} />
                                         )}
                                         {view === 'preview' && <FormLivePreviewPanel module={module} configs={configs} unsavedCount={ops.length} unsavedTabs={unsavedTabs} />}
                                         {view === 'drawer' && isDrawerLayoutModule(module) && savedConfigs && (

@@ -7,6 +7,7 @@ import { closesLeadFromMeta, describeLimits, describeRatingRule, newLeadLimitsFr
 import type { FormConfigAuditMeta } from '../form-configs/formConfig.service.js';
 import { SUBMODULES_SETTING_KEY } from '../form-configs/submodules.setting.js';
 import { displayTime, displayValue, fieldLabel, isDiff, parseChanges, type AuditEntryDto, type AuditRevisionItem } from './audit.format.js';
+import { CONTRACT_RENEWAL_SETTING_KEY } from '../contracts/contract.renewal.js';
 
 /**
  * Form Customization audit trail (GET /api/audit-logs/form-configs/:scope) — who changed which dropdown, option,
@@ -390,12 +391,19 @@ function describeSubmodules(value: unknown): string {
     return shown.length ? `Shown: ${shown.join(', ')}` : 'None shown';
 }
 
-/** Module settings: the new-lead Rating limits (Form Builder › Leads › Rating Rules) and each form's Submodules. */
+/** Module settings: the new-lead Rating limits (Form Builder › Leads › Rating Rules), the contract Renewal Rules and each form's Submodules. */
 function settingRevisions(row: ParsedRow, ctx: AuditContext, base: Base): AuditRevisionItem[] {
     const c = row.changes;
     const describe = (value: unknown) => (value ? describeLimits(newLeadLimitsFrom(value), 'days') : 'Default');
     if (c.setting === 'ratingNewLead' && isDiff(c.value)) {
         return [{ ...base, tag: 'Updated', title: `Rating Rules for new leads updated on ${moduleLabel(ctx.module)}`, from: describe(c.value.from), to: describe(c.value.to) }];
+    }
+    if (c.setting === CONTRACT_RENEWAL_SETTING_KEY && isDiff(c.value)) {
+        const days = (value: unknown) => {
+            const n = (value as { daysBefore?: unknown } | null | undefined)?.daysBefore;
+            return typeof n === 'number' ? `${n} days before the End Date` : 'Default (15 days)';
+        };
+        return [{ ...base, tag: 'Updated', title: `Renewal Rules updated on ${moduleLabel(ctx.module)}`, from: days(c.value.from), to: days(c.value.to) }];
     }
     if (c.setting === SUBMODULES_SETTING_KEY && isDiff(c.value)) {
         return [{ ...base, tag: 'Updated', title: `Detail view submodules updated on ${moduleLabel(ctx.module)}`, from: describeSubmodules(c.value.from), to: describeSubmodules(c.value.to) }];

@@ -3,16 +3,15 @@ import type { TransactionClient } from '../../../config/prisma.js';
 import type { AuthUser } from '../../../types/user.types.js';
 import { HttpError } from '../../../utils/httpError.js';
 import { wallClockNow } from '../../../utils/mappers.js';
-import { assertNotInPast } from '../../../validators/notInPast.js';
 import { createContractRecord } from '../../contracts/contract.service.js';
-import { contractInputSchema, contractPastChecks } from '../../contracts/contract.validator.js';
+import { contractInputSchema } from '../../contracts/contract.validator.js';
 import type { ContractDto } from '../../contracts/contract.mapper.js';
 import type { ModuleFieldConfig } from '../../form-configs/customFieldValidator.js';
 import { opportunityLabel } from '../../shared/opportunityLabel.js';
 import { opportunityTallySerial } from '../../opportunities/opportunity.tallySerials.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../../shared/prefetch.js';
 import { buildImportPayload } from '../importValues.js';
-import { contractDropdownDefaults, contractEndDate, reminderCell, renewalReminderFor, type ContractDropdownDefaults } from './contracts.values.js';
+import { contractDropdownDefaults, contractEndDate, type ContractDropdownDefaults } from './contracts.values.js';
 import { onlyMatch } from './quotations.values.js';
 
 /**
@@ -27,14 +26,14 @@ import { onlyMatch } from './quotations.values.js';
  *   Serial Number. An Opportunity of another organization than the row's fails the row.
  * - Blank cells take what the form pre-fills: Contract Title, Status, Contract Period and Contract Type from the
  *   admin's dropdown defaults (Status else "Not Started"); Contract Manager = the importing user; Start Date = today;
- *   End Date = Start Date + the Contract Period (one year when it names no length); Renewal Reminder = 15 days before
- *   the End Date at 11:00, left blank when that moment has passed.
+ *   End Date = Start Date + the Contract Period (one year when it names no length).
+ * - The Renewal Reminder Date is always worked out, as on the form (CRM-463): the admin's days before the End Date
+ *   (15 by default) at 11:00, blank when that moment has passed; a cell for it is not used.
  *
  * The record is saved with createContractRecord, as the create API does: CTR number, Contract Manager check, links,
- * CREATE audit entry. Imports carry historical data, so a Start / End / Bill Date before today is accepted; a Renewal
- * Reminder Date in the past is refused, as on the form (it would remind nobody). Contracts send no notifications on
- * create, and their renewal reminders are found by the reminder scan, so nothing runs after the commit besides the
- * processor's cache invalidation.
+ * CREATE audit entry. Imports carry historical data, so a Start / End / Bill Date before today is accepted. Contracts
+ * send no notifications on create, and their renewal reminders are found by the reminder scan, so nothing runs after
+ * the commit besides the processor's cache invalidation.
  */
 
 /** Per-import data of a contracts import, loaded once before the row loop. */
@@ -157,11 +156,10 @@ export function buildContractImportRow(
     const defaults = ctx.dropdownDefaults;
     const now = wallClockNow(ENV.BUSINESS_TIMEZONE).toISOString().slice(0, 16);
 
-    // The term the form fills in: Start today, End after the period, Reminder 15 days before the End.
+    // The term the form fills in: Start today, End after the period (the Reminder is worked out on create).
     const startDate = firstOf(payload.startDate) || now.slice(0, 10);
     const contractPeriod = firstOf(payload.contractPeriod, defaults.contractPeriod);
     const endDate = firstOf(payload.endDate) || contractEndDate(startDate, contractPeriod);
-    const renewalReminderDate = reminderCell(payload.renewalReminderDate) || renewalReminderFor(endDate, now);
     const contractType = Array.isArray(payload.contractType) && payload.contractType.length ? payload.contractType : defaults.contractType;
 
     return async (tx) => {
@@ -185,14 +183,13 @@ export function buildContractImportRow(
             startDate,
             endDate: endDate || undefined,
             contractPeriod: contractPeriod || undefined,
-            renewalReminderDate: renewalReminderDate || undefined,
             contractType,
             customFields,
         };
         const input = contractInputSchema.parse(raw);
         input.customFields = checkRow(raw, customFields);
-        // Historical Start / End / Bill Dates are fine; a reminder can't be set in the past.
-        assertNotInPast(contractPastChecks(input).filter((check) => check.path === 'renewalReminderDate'));
+        // Historical Start / End / Bill Dates are fine. The Renewal Reminder Date is worked out from the End Date and
+        // the admin's days-before setting when the contract is created (CRM-463); a cell for it is not used.
         // The contact and opportunity were just read live in this transaction: the create doesn't read them again
         // (CRM-170). The organization may come from the import's prefetch, so the create still checks it is live.
         return createContractRecord(tx, input, user, ctx.lookups, {

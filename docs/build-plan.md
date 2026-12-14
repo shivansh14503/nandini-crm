@@ -1650,6 +1650,11 @@ Vishal's subtasks under Contract (CRM-5).
       a contract already linked to one keeps it (CRM-461, Shivansh 2026-12-14).
 - [x] Picking the Opportunity fills Bill Number and Bill Date from its Invoice No and Invoice Date, while blank or still
       holding what was filled; Bill Date takes past dates (an invoice is usually in the past) (CRM-464).
+- [x] Renewal Reminder Date can't be typed: the API works it out (create, End Date change, import) as the
+      admin's days before the End Date at 11:00 (`contracts.renewalReminder` `{ daysBefore }`, default 15), blank when
+      that moment has passed. Form Builder › Contracts › Renewal Rules sets the days (Automation area). A change applies
+      to new contracts only: a saved contract keeps its stored reminder until its End Date changes (CRM-463, Shivansh
+      2026-12-14).
 
 ## Part 3 — Keeping these documents current
 
