@@ -28,9 +28,9 @@ export interface ManufacturerSuggestionDto {
 }
 
 /*
- * A new (or restored) product's name must not match a live product's: the `products.name` duplicate rule (modules/
- * duplicates, DAT-01), whose lock makes "check, then write" race-free. Its `onUpdate` is `never`, so renaming a product
- * to a name already in use is allowed (Jira CRM-108).
+ * A product's name must not match a live product's (CRM-453): the `products.name` duplicate rule (modules/duplicates,
+ * DAT-01), whose lock makes "check, then write" race-free, checks a create, a restore and a rename. An edit that keeps
+ * the name isn't checked, so products that already share a name can still be edited.
  */
 
 /**
@@ -141,8 +141,7 @@ export const productService = {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
             });
-            // Renaming isn't checked against other products' names (Jira CRM-108); only a new product's name is: the
-            // `products.name` rule's `onUpdate` is `never`, so this does nothing unless an admin rule asks for it.
+            // A rename is checked against the other products' names (CRM-453), as every rule set to run on an edit.
             const { acknowledged } = await enforceDuplicateRules(tx, { module: 'products', trigger: 'update', recordId: id, values: input, previous: { ...before } }, actor);
 
             // A new manufacturer joins the Manufacturer dropdown.

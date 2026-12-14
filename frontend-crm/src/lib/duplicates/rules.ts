@@ -57,12 +57,13 @@ export interface DuplicateRule {
 
 /**
  * The stored document's version. 2 (CRM-357): the built-in "Same GSTIN" lead rule also compares with organizations.
- * A version 1 document is upgraded when read (`upgradeRulesDoc`); a save always writes the current version.
+ * 3 (CRM-453): the built-in "Same product name" rule also runs when an edit changes the name.
+ * An older document is upgraded when read (`upgradeRulesDoc`); a save always writes the current version.
  */
-export const RULES_DOC_VERSION = 2;
+export const RULES_DOC_VERSION = 3;
 
 export interface DuplicateRulesDoc {
-    version: 1 | 2;
+    version: 1 | 2 | 3;
     modules: Partial<Record<DupModule, DuplicateRule[]>>;
 }
 
@@ -122,8 +123,9 @@ const DEFAULT_SEEDS: Record<DupModule, RuleSeed[]> = {
         { id: 'referrals.email', label: 'Same email address', field: 'emailAddress', method: 'email', action: 'warn', targets: [['referrals', ['emailAddress']]] },
     ],
     products: [
-        // Editing a product never re-checks its name (Jira CRM-108); only a create and a restore do.
-        { id: 'products.name', label: 'Same product name', field: 'productName', method: 'exact', action: 'block', onUpdate: 'never', targets: [['products', ['productName']]] },
+        // A product name is unique (CRM-453): a create, a restore and a rename are checked. An edit that keeps the name
+        // isn't, so a product that already shares its name (from before) can still be edited.
+        { id: 'products.name', label: 'Same product name', field: 'productName', method: 'exact', action: 'block', targets: [['products', ['productName']]] },
     ],
 };
 
@@ -337,23 +339,37 @@ export function validateRulesDoc(doc: unknown): RuleIssue[] {
 /** Version 1's built-in "Same GSTIN" lead rule compared with open leads only. */
 const V1_LEADS_GSTIN_TARGETS: DuplicateTarget[] = [{ module: 'leads', fields: ['gstNumber'], scope: 'open' }];
 
+/** Up to version 2 the built-in "Same product name" rule never ran on an edit (CRM-108). */
+const V2_PRODUCTS_NAME_ON_UPDATE: OnUpdate = 'never';
+
 /**
- * A stored document as the current version reads it. Version 1 → 2 (CRM-357): the built-in lead rule "Same GSTIN"
- * still on version 1's targets (an admin never changed them) also compares with organizations, as the default now
- * does. Targets an admin changed are kept. Pure; returns the input when nothing changes.
+ * A stored document as the current version reads it. Pure; returns the input when nothing changes.
+ * - Version 1 → 2 (CRM-357): the built-in lead rule "Same GSTIN" still on version 1's targets (an admin never changed
+ *   them) also compares with organizations, as the default now does. Targets an admin changed are kept.
+ * - Version 2 → 3 (CRM-453): product names are unique, so the built-in "Same product name" rule still set to never run
+ *   on an edit (version 2's only choice for it) runs when the name changes, as the default now does.
  */
 export function upgradeRulesDoc<T extends Partial<DuplicateRulesDoc> | null | undefined>(doc: T): T {
     const modules = asRecord(doc?.modules);
     if (!doc || !modules || doc.version === RULES_DOC_VERSION) return doc;
-    const leads = modules.leads;
-    if (!Array.isArray(leads)) return { ...doc, version: RULES_DOC_VERSION };
-    const gstin = defaultRule('leads', 'leads.gstin');
-    const upgraded = leads.map((raw) => {
-        const rule = asRecord(raw);
-        if (!gstin || rule?.id !== gstin.id || !Array.isArray(rule.targets) || !sameTargets(rule.targets as DuplicateTarget[], V1_LEADS_GSTIN_TARGETS)) return raw;
-        return { ...rule, targets: gstin.targets.map((t) => ({ ...t, fields: [...t.fields] })) };
-    });
-    return { ...doc, version: RULES_DOC_VERSION, modules: { ...modules, leads: upgraded } };
+    const next: Record<string, unknown> = { ...modules };
+    if (doc.version === 1 && Array.isArray(modules.leads)) {
+        const gstin = defaultRule('leads', 'leads.gstin');
+        next.leads = modules.leads.map((raw) => {
+            const rule = asRecord(raw);
+            if (!gstin || rule?.id !== gstin.id || !Array.isArray(rule.targets) || !sameTargets(rule.targets as DuplicateTarget[], V1_LEADS_GSTIN_TARGETS)) return raw;
+            return { ...rule, targets: gstin.targets.map((t) => ({ ...t, fields: [...t.fields] })) };
+        });
+    }
+    if (Array.isArray(modules.products)) {
+        const name = defaultRule('products', 'products.name');
+        next.products = modules.products.map((raw) => {
+            const rule = asRecord(raw);
+            if (!name || rule?.id !== name.id || rule.onUpdate !== V2_PRODUCTS_NAME_ON_UPDATE) return raw;
+            return { ...rule, onUpdate: name.onUpdate };
+        });
+    }
+    return { ...doc, version: RULES_DOC_VERSION, modules: next };
 }
 
 // ── Compile ──────────────────────────────────────────────────────────────────
