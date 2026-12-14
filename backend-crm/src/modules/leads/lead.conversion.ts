@@ -8,6 +8,7 @@ import { contactInclude, createContactRecord, findLinkableContact, type Conversi
 import { contactInputSchema } from '../contacts/contact.validator.js';
 import { createOpportunityRecord } from '../opportunities/opportunity.service.js';
 import { opportunityInputSchema } from '../opportunities/opportunity.validator.js';
+import { loadCommissionDefault } from '../opportunities/opportunity.defaults.js';
 import type { OpportunityDto } from '../opportunities/opportunity.mapper.js';
 import { toOrganizationDto, type OrganizationDto, type OrganizationRow } from '../organizations/organization.mapper.js';
 import { checkModulePayload, loadModuleFieldConfig, throwFieldIssues, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
@@ -121,7 +122,6 @@ function checkConvertRecord(
 const NEW_OPPORTUNITY_STAGE = 'Qualification';
 /** Converted always closes a lead (no need to read the "Closes the lead" statuses for its follow-up activity). */
 const CONVERTED_ONLY: ReadonlySet<string> = new Set([CONVERTED_STATUS]);
-const NEW_OPPORTUNITY_COMMISSION = 'No';
 
 /** Leads and organizations share one Registration Type dropdown (shared_registration_type): carried over as-is. */
 function registrationTypeFor(lead: LeadRow): string | undefined {
@@ -179,9 +179,10 @@ function contactPayload(values: ConvertLeadInput, lead: LeadRow, organization: P
 /**
  * Port of `toOpportunityPayload`, with fallbacks for two fields the opportunity requires but the convert form
  * may leave empty: Add Description falls back to the lead's (required) description, and Lead Given By to the
- * lead's creator.
+ * lead's creator. `commission`: the admin's default Commission option (Convert Lead doesn't ask for one), or none when
+ * the dropdown has no default, so the opportunity's form asks for it on the first edit (CRM-495).
  */
-function opportunityPayload(values: ConvertLeadInput, lead: LeadRow, organization: OrganizationDto | null, contact: ContactDto | null) {
+function opportunityPayload(values: ConvertLeadInput, lead: LeadRow, organization: OrganizationDto | null, contact: ContactDto | null, commission: string | undefined) {
     const primaryEmail = normalizeEmails(values.contactEmails).find((row) => row.isPrimary)?.email;
     const description = values.opportunityDescription;
     return {
@@ -205,7 +206,7 @@ function opportunityPayload(values: ConvertLeadInput, lead: LeadRow, organizatio
         remarks: description && description.length >= 3 ? description : (lead.remarks ?? undefined),
         description,
         assignedTo: lead.assignedTo,
-        commission: NEW_OPPORTUNITY_COMMISSION,
+        commission,
         lineItems: [],
         lumpSumDiscount: 0,
     };
@@ -384,11 +385,12 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
     // The new opportunity's follow-up is a fresh value, so it can't be in the past.
     if (values.createOpportunity) assertNotInPast([nextFollowupCheck(values)]);
     // Loaded before the transaction (a cache miss queries through the shared client).
-    const [contactConfig, organizationConfig, opportunityConfig, followUpContext] = await Promise.all([
+    const [contactConfig, organizationConfig, opportunityConfig, followUpContext, commissionDefault] = await Promise.all([
         loadModuleFieldConfig('contacts'),
         loadModuleFieldConfig('organizations'),
         loadModuleFieldConfig('opportunities'),
         loadFollowUpContext(),
+        loadCommissionDefault(),
     ]);
 
     // The lead is still open while its contact / organization are created: the duplicate rules never report it (its own
@@ -418,7 +420,7 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
             ? checkConvertRecord(
                   opportunityConfig,
                   'opportunities',
-                  withExtraFields(opportunityPayload(values, lead, null, null), opportunityConfig, 'opportunities', extras.opportunities),
+                  withExtraFields(opportunityPayload(values, lead, null, null, commissionDefault), opportunityConfig, 'opportunities', extras.opportunities),
               )
             : null;
         // Nature of Partner, Referred By, Partner Company and the like are each form's field rules (CRM-410).
@@ -465,7 +467,7 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
             ? await createOpportunityRecord(
                   tx,
                   opportunityInputSchema.parse({
-                      ...withExtraFields(opportunityPayload(values, lead, organization, contact), opportunityConfig, 'opportunities', extras.opportunities),
+                      ...withExtraFields(opportunityPayload(values, lead, organization, contact, commissionDefault), opportunityConfig, 'opportunities', extras.opportunities),
                       ...opportunityCheck.clears,
                       customFields: opportunityCheck.customFields,
                   }),

@@ -7,6 +7,7 @@ import {
     csvQuery,
     customFieldsSchema,
     enumWithDefault,
+    optionalEnum,
     optionalDate,
     optionalDescription,
     optionalEmail,
@@ -85,7 +86,9 @@ export const opportunityInputSchema = z.object({
     // Tally Serial No is on each line item since CRM-390 (opportunity.tallySerials.ts); a sent `tallySerialNo` is ignored.
     invoiceNo: optionalText('Invoice No', L.shortCode),
     invoiceDate: optionalDate('Invoice Date'),
-    commission: enumWithDefault('Commission', ['Yes', 'No'], 'No'),
+    // Blank stays blank (CRM-495): a new record starts on the admin's default (opportunity.defaults.ts), and an edit
+    // never turns a Commission nobody picked into No.
+    commission: optionalEnum('Commission', ['Yes', 'No']),
     /** Required (above 0) when Commission is Yes; dropped when No. */
     commissionAmount: z.preprocess(
         (v) => (v === '' || v === null || v === undefined ? undefined : v),

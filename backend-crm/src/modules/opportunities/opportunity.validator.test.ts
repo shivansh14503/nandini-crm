@@ -15,10 +15,18 @@ const base = {
 };
 
 describe('opportunity commission', () => {
-    it('defaults to No without an amount', () => {
+    it('stays empty when not picked, never turned into No (CRM-495)', () => {
         const input = opportunityInputSchema.parse(base);
-        assert.equal(input.commission, 'No');
+        assert.equal(input.commission, undefined);
         assert.equal(input.commissionAmount, undefined);
+        // An edit of a record saved without one (the form and the API send it back blank).
+        for (const blank of ['', null]) assert.equal(opportunityInputSchema.parse({ ...base, commission: blank }).commission, undefined);
+        assert.equal(toOpportunityData(opportunityInputSchema.parse({ ...base, commission: '' }), links, totals, null).commission, null);
+    });
+
+    it('keeps a picked Yes or No', () => {
+        assert.equal(opportunityInputSchema.parse({ ...base, commission: 'Yes', commissionAmount: 100 }).commission, 'Yes');
+        assert.equal(toOpportunityData(opportunityInputSchema.parse({ ...base, commission: 'No' }), links, totals, null).commission, 'No');
     });
 
     it('reads the amount as a number (Field Rules ask for it and check it is above 0)', () => {
