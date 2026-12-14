@@ -6058,6 +6058,30 @@ Builder / record links CRM-474.
   left, its sub-opportunities). The list is `/sub-opportunities`, under Opportunities in the menu (Status tabs,
   search, sort). Query keys: `subOpportunities`, `opportunities.billing(id)`; a sub-opportunity write refreshes the
   parents' Billing cards, a parent write the sub-opportunities.
+- **Connections (CRM-474):**
+  - *Printing.* A sub-opportunity prints with the **Opportunity** PDF templates (no templates of its own):
+    `pdf/contexts/subOpportunityContext.ts` builds the parent's PDF values (`opportunitySourceOf`) and swaps in the
+    sub-opportunity's lines, totals, Product Category, Actual (Before Tax) and Invoice No / Date, plus
+    `subOpportunityCode` (field "Sub-opportunity No.", blank on an opportunity). Routes `/sub-opportunities/:id/pdf`
+    (`registerRecordPdfRoute` with an adapter; access through the parent), page `/sub-opportunities/:id/print`, and
+    the record page's PDF button (`PdfActionsButton recordKind="SUB_OPPORTUNITY"`). The render cache key carries the
+    adapter's entity type, so an opportunity and its sub-opportunity never share a cached file.
+  - *Global search.* The Opportunities searcher also matches the opportunity's own Invoice No, its sub-opportunities'
+    numbers (`OPP-0042-S1`) and Invoice Nos; the result is the parent opportunity, with a match chip naming the
+    sub-opportunity.
+  - *Parent form.* While an opportunity is billed in parts (a Draft or Invoiced sub-opportunity), its Invoice No /
+    Invoice Date show locked in the edit form with the hint "Billed in parts: each sub-opportunity has its own
+    invoice" (the server already refuses them).
+  - *Record links.* `sub-opportunities` is a Record Link target module (custom "Record link" fields can point to a
+    sub-opportunity; picker matches its number, Invoice No or the parent's name / organization, access through the
+    parent). Audit Log entries of a sub-opportunity are filed under Opportunities and link to its own page.
+  - *CSV export.* The Sub-opportunities list exports the rows of the current tab and search (client side, from the
+    list API, up to 10,000 rows).
+  - *Not in the Recycle Bin.* Only a Draft can be deleted, and bringing one back could bill lines that later parts
+    have billed since, so deleted Drafts aren't offered for restore; make a new one instead.
+  - *Still to come (CRM-476, CRM-477, CRM-478):* the report builder module, Invoice No unique across opportunities
+    and sub-opportunities through the duplicate rules (opportunities aren't a duplicate-rule module yet), and a drawer
+    with its Form Builder drawer layout.
 
 ### 8.52 Shared fields (Form Builder › Shared Fields, CRM-471)
 

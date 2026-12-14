@@ -1,4 +1,5 @@
 import { prisma } from '../../../config/prisma.js';
+import type { Prisma } from '../../../generated/prisma/client.js';
 import { joinSerials, splitSerials } from '../../opportunities/opportunity.tallySerials.js';
 import { HttpError } from '../../../utils/httpError.js';
 import { decimalToNumber, parseCustomFields, parseStringArray, text } from '../../../utils/mappers.js';
@@ -54,7 +55,7 @@ export function assembleOpportunityContext(source: OpportunitySource, input: Con
 
 const notFound = () => HttpError.notFound('Opportunity not found');
 
-const LINE_PRODUCT_COLUMNS = { productCode: true, hsnCode: true, productCategory: true, type: true, manufacturer: true, customDataJson: true } as const;
+export const LINE_PRODUCT_COLUMNS = { productCode: true, hsnCode: true, productCategory: true, type: true, manufacturer: true, customDataJson: true } as const;
 
 async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta> {
     const row = await prisma.opportunity.findFirst({
@@ -82,33 +83,40 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
     };
 }
 
-async function loadSource(recordId: string): Promise<OpportunitySource> {
-    const row = await prisma.opportunity.findFirst({
-        where: { id: recordId, isDeleted: false },
-        include: {
-            lineItems: { ...lineItemsInclude, include: { product: { select: LINE_PRODUCT_COLUMNS } } },
-            organization: {
-                select: {
-                    mailingName: true,
-                    gstNumber: true,
-                    copyAddressFromBilling: true,
-                    billingAddress: true,
-                    billingStreet: true,
-                    billingCity: true,
-                    billingState: true,
-                    billingPostalCode: true,
-                    billingCountry: true,
-                    shippingAddress: true,
-                    shippingStreet: true,
-                    shippingCity: true,
-                    shippingState: true,
-                    shippingPostalCode: true,
-                    shippingCountry: true,
-                },
-            },
+/** What an opportunity's PDF reads of it: its lines (with their products) and its organization's addresses. */
+export const OPPORTUNITY_SOURCE_INCLUDE = {
+    lineItems: { ...lineItemsInclude, include: { product: { select: LINE_PRODUCT_COLUMNS } } },
+    organization: {
+        select: {
+            mailingName: true,
+            gstNumber: true,
+            copyAddressFromBilling: true,
+            billingAddress: true,
+            billingStreet: true,
+            billingCity: true,
+            billingState: true,
+            billingPostalCode: true,
+            billingCountry: true,
+            shippingAddress: true,
+            shippingStreet: true,
+            shippingCity: true,
+            shippingState: true,
+            shippingPostalCode: true,
+            shippingCountry: true,
         },
-    });
+    },
+} satisfies Prisma.OpportunityInclude;
+
+export type OpportunitySourceRow = Prisma.OpportunityGetPayload<{ include: typeof OPPORTUNITY_SOURCE_INCLUDE }>;
+
+async function loadSource(recordId: string): Promise<OpportunitySource> {
+    const row = await prisma.opportunity.findFirst({ where: { id: recordId, isDeleted: false }, include: OPPORTUNITY_SOURCE_INCLUDE });
     if (!row) throw notFound();
+    return opportunitySourceOf(row);
+}
+
+/** The PDF source of a loaded opportunity (also what a sub-opportunity prints its parent's details from, CRM-474). */
+export async function opportunitySourceOf(row: OpportunitySourceRow): Promise<OpportunitySource> {
     const [shown, user, issuer] = await Promise.all([
         shownNumberModules(),
         row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { username: true, fullName: true, phone: true, email: true, signatureAssetKey: true } }) : null,
@@ -185,6 +193,8 @@ async function loadSource(recordId: string): Promise<OpportunitySource> {
         },
         values: {
             opportunityCode: shown.has('opportunity') ? row.opportunityCode : '',
+            // A sub-opportunity's own number (CRM-474); blank on the opportunity itself.
+            subOpportunityCode: '',
             opportunityName: text(row.opportunityName),
             createdAt: dateValue(row.createdAt),
             organizationName: row.organizationName,
@@ -223,6 +233,7 @@ const SAMPLE_SERIALS = ['765432109', '765432110', '', '765432111'];
 function sampleValues(sample: PdfSampleKey, actualBeforeTax: number): Record<string, RecordValue> {
     const values: Record<string, RecordValue> = {
         opportunityCode: 'OP-00117',
+        subOpportunityCode: '',
         opportunityName: 'Tally renewal and cloud move',
         createdAt: dateValue('2026-11-05'),
         organizationName: SAMPLE_QUOTATION.organizationName,

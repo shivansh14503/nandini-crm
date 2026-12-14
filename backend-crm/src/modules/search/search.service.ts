@@ -353,9 +353,18 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                               { organizationName: { contains: t.q } },
                               { contact: { contains: t.q } },
                               { contactEmail: { contains: t.q } },
+                              { invoiceNo: { contains: t.q } },
+                              // Its sub-opportunities' Invoice Nos (CRM-474): the opportunity is found, with the match.
+                              { subOpportunities: { some: { isDeleted: false, invoiceNo: { contains: t.q } } } },
                           ]
                         : []),
                     ...numbered(ctx, 'opportunity', { opportunityCode: { contains: t.q } }),
+                    // A sub-opportunity's number (`OPP-0042-S1`) finds its opportunity.
+                    ...numbered(ctx, 'opportunity', { subOpportunities: { some: { isDeleted: false, subOpportunityCode: { contains: t.q } } } }),
+                    // Invoice numbers are often all digits, which read as a phone number rather than text.
+                    ...(!t.text && t.digits
+                        ? [{ invoiceNo: { contains: t.digits } }, { subOpportunities: { some: { isDeleted: false, invoiceNo: { contains: t.digits } } } }]
+                        : []),
                     ...phoneClauses(t, ['contactNumber'] as const),
                 ]);
         const where = clauses && { isDeleted: false, OR: clauses };
@@ -374,6 +383,8 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                         contactNumber: true,
                         contactEmail: true,
                         salesStage: true,
+                        invoiceNo: true,
+                        subOpportunities: { where: { isDeleted: false }, select: { subOpportunityCode: true, invoiceNo: true }, orderBy: { sequence: 'asc' } },
                     },
                     orderBy: recent,
                     skip: ctx.skip,
@@ -394,6 +405,11 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                         ['Contact', o.contact],
                         ['Phone', o.contactNumber],
                         ['Email', o.contactEmail],
+                        ['Invoice No', o.invoiceNo],
+                        ...o.subOpportunities.flatMap((sub): Candidate[] => [
+                            ['Sub-opportunity', sub.subOpportunityCode],
+                            ['Invoice No', sub.invoiceNo ?? '', (value) => `${value} (${sub.subOpportunityCode})`],
+                        ]),
                     ]),
                     href: `/opportunities/${o.id}`,
                 };

@@ -161,6 +161,7 @@ const ENTITY_TYPE_ROUTES: Readonly<Record<string, string>> = {
     contacts: 'Contact',
     leads: 'Lead',
     opportunities: 'Opportunity',
+    'sub-opportunities': 'SubOpportunity',
     quotations: 'Quotation',
     products: 'Product',
     tickets: 'Ticket',

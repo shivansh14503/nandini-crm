@@ -4,6 +4,8 @@ import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendPaginated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { idParamSchema } from '../../validators/common.js';
+import { registerRecordPdfRoute } from '../pdf/pdf.routes.js';
+import { subOpportunityPdfAdapter } from '../pdf/contexts/subOpportunityContext.js';
 import { subOpportunityService } from './subOpportunity.service.js';
 
 /**
@@ -16,6 +18,7 @@ import { subOpportunityService } from './subOpportunity.service.js';
  *   POST   /:id/invoice  { invoiceNo?, invoiceDate? } Draft → Invoiced (both needed by then; details frozen)
  *   POST   /:id/cancel   { cancellationReason } Invoiced → Cancelled (its lines can be billed again)
  *   DELETE /:id          Draft only (soft delete)
+ *   GET    /:id/pdf      ?templateId&disposition  printed with the opportunity PDF templates (CRM-474)
  * Made from the parent: POST /api/opportunities/:id/sub-opportunities; the parent's Billing summary:
  * GET /api/opportunities/:id/billing (opportunity.routes.ts).
  */
@@ -26,6 +29,9 @@ const withId = validateRequest({ params: idParamSchema });
 router.get('/', requirePermission('opportunities', 'view'), async (req, res) => {
     sendPaginated(res, await subOpportunityService.list(req.query, requireUser(req)));
 });
+// Printed with the opportunity templates: the parent's details with this one's lines, totals and Invoice No (CRM-474).
+router.use('/:id/pdf', requirePermission('opportunities', 'view'));
+registerRecordPdfRoute(router, 'OPPORTUNITY', subOpportunityPdfAdapter);
 router.get('/:id', requirePermission('opportunities', 'view'), withId, async (req, res) => {
     sendSuccess(res, await subOpportunityService.getById(String(req.params.id), requireUser(req)));
 });

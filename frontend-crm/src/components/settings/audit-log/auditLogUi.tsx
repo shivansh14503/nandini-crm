@@ -25,6 +25,8 @@ export function recordHref(module: string, entityId: string): string | null {
             return ROUTES.ORGANIZATION_DETAIL(entityId);
         case 'opportunities':
             return ROUTES.OPPORTUNITY_DETAIL(entityId);
+        case 'sub-opportunities':
+            return ROUTES.SUB_OPPORTUNITY_DETAIL(entityId);
         case 'quotations':
             return ROUTES.QUOTATION_DETAIL(entityId);
         case 'products':
@@ -166,7 +168,9 @@ export function recordText(item: Pick<AuditListItem, 'entityCode' | 'entityLabel
 /** The record an entry is about: a link while it exists, else its name with "Deleted" / "Removed". */
 export function RecordCell({ item, onOpen }: { item: AuditListItem; onOpen?: (href: string) => void }) {
     const text = recordText(item);
-    const href = item.recordStatus === 'live' ? recordHref(item.module, item.entityId) : null;
+    // A sub-opportunity's entries are filed under Opportunities but open its own page.
+    const linkModule = item.entityType === 'SubOpportunity' ? 'sub-opportunities' : item.module;
+    const href = item.recordStatus === 'live' ? recordHref(linkModule, item.entityId) : null;
     if (href) {
         return (
             <Typography

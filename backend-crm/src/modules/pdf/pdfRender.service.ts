@@ -8,7 +8,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { companyFormatsService } from '../company-formats/companyFormats.service.js';
 import { companySettingsService } from '../company-settings/companySettings.service.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
-import type { ContextBuildInput } from './contexts/contextTypes.js';
+import type { ContextBuildInput, PdfModuleAdapter } from './contexts/contextTypes.js';
 import { collectDocumentAssetKeys, collectRecordAssetKeys, DOCUMENT_VERSION, pdfInfoOf, showRulesOf, withIssuerBranding, type PdfDocument } from './document/index.js';
 import { showRuleEvaluator } from './showRules.js';
 import { finishPdf } from './finishPdf.js';
@@ -115,11 +115,15 @@ async function cacheSet(key: string, buffer: Buffer): Promise<void> {
 }
 
 export const pdfRenderService = {
-    async renderRecordPdf(params: { module: PdfModule; recordId: string; templateId?: string; user: AuthUser }): Promise<RenderedPdf> {
+    /**
+     * A record's PDF with one of `module`'s templates. `adapter` prints another kind of record with them (a
+     * sub-opportunity with the opportunity templates, CRM-474); default: the module's own records.
+     */
+    async renderRecordPdf(params: { module: PdfModule; recordId: string; templateId?: string; user: AuthUser; adapter?: PdfModuleAdapter }): Promise<RenderedPdf> {
         const { module, recordId, user } = params;
         // A quotation that needs approval prints only once it has it (AUT-03).
         if (module === 'QUOTATION') await assertApproved('quotations', recordId);
-        const adapter = PDF_MODULE_ADAPTERS[module];
+        const adapter = params.adapter ?? PDF_MODULE_ADAPTERS[module];
         const metaRead = adapter.loadRecordMeta(recordId, user);
         const [row, meta, customFields, formats, companyLogo] = await Promise.all([
             params.templateId
@@ -135,6 +139,8 @@ export const pdfRenderService = {
 
         // The published version (CRM-366: saving a draft or renaming doesn't change what prints) and the document schema.
         const cacheKey = pdfCacheKey(module, [
+            // Another kind of record printed with the module's templates (its ids can't meet the module's own).
+            ...(params.adapter ? [adapter.auditEntityType] : []),
             row.id,
             row.publishedVersionNo,
             DOCUMENT_VERSION,

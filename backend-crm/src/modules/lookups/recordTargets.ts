@@ -65,6 +65,37 @@ const SEARCHES: Record<RecordLinkTargetModule, Search> = {
     quotations: fromActivityLoader('quotations'),
     tickets: fromActivityLoader('tickets'),
     contracts: fromActivityLoader('contracts'),
+    // A sub-opportunity is seen by whoever can view its parent opportunity (CRM-474); matched on its own number
+    // (OPP-0042-S1), Invoice No, or the parent's number / name / organization.
+    async 'sub-opportunities'(user, term, take) {
+        const search = term
+            ? {
+                  OR: [
+                      { subOpportunityCode: { contains: term } },
+                      { invoiceNo: { contains: term } },
+                      { opportunity: textWhere(term, ['opportunityName', 'organizationName']) },
+                  ],
+              }
+            : {};
+        const rows = await prisma.subOpportunity.findMany({
+            where: { isDeleted: false, opportunity: { isDeleted: false, AND: [buildAccessScopeWhere(user, 'assignedTo', 'opportunities', 'view')] }, ...search },
+            select: {
+                id: true,
+                subOpportunityCode: true,
+                invoiceNo: true,
+                status: true,
+                opportunity: { select: { opportunityName: true, productCategoryJson: true, organizationName: true } },
+            },
+            ...recent,
+            take,
+        });
+        return rows.map((r) => ({
+            id: r.id,
+            code: r.subOpportunityCode,
+            label: r.invoiceNo ? `${r.subOpportunityCode} · ${r.invoiceNo}` : r.subOpportunityCode,
+            detail: `${opportunityLabel(r.opportunity)} · ${r.status}`,
+        }));
+    },
     // The catalogue: every signed-in user sees every product (as GET /lookups/products).
     async products(_user, term, take) {
         const rows = await prisma.product.findMany({

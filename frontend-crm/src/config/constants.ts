@@ -43,6 +43,9 @@ export const ROUTES = {
     SUB_OPPORTUNITIES: '/sub-opportunities',
     SUB_OPPORTUNITY_DETAIL: (id: string | number) => `/sub-opportunities/${id}`,
     SUB_OPPORTUNITY_EDIT: (id: string | number) => `/sub-opportunities/${id}/edit`,
+    /** Printed with the opportunity PDF templates (CRM-474). */
+    SUB_OPPORTUNITY_PRINT: (id: string | number, templateId?: string) =>
+        `/sub-opportunities/${id}/print${templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''}`,
     QUOTATIONS: '/quotations',
     QUOTATION_DETAIL: (id: string | number) => `/quotations/${id}`,
     QUOTATION_EDIT: (id: string | number) => `/quotations/${id}/edit`,

@@ -1,16 +1,21 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Alert, Box, InputAdornment, Skeleton, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, InputAdornment, Skeleton, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 
 import { RecordLink } from '@/components/common/RecordLink';
-import { EmptyState, PillTabs, errorMessage, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { AppToast } from '@/components/common/AppToast';
+import { EmptyState, PillTabs, errorMessage, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
 import { useSubOpportunityList } from '@/hooks/queries/useSubOpportunities';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { SUB_OPPORTUNITY_STATUSES, type SubOpportunityStatus } from '@/types/subOpportunity.types';
+import { subOpportunityService } from '@/services/subOpportunity.service';
+import type { PaginationParams } from '@/types/api.types';
+import { downloadCsv, type CsvColumn } from '@/utils/csvExport';
+import { SUB_OPPORTUNITY_STATUSES, type SubOpportunityListRow, type SubOpportunityStatus } from '@/types/subOpportunity.types';
 import { fmtDayOrRaw, fmtInstantDay } from '@/utils/formats';
 import { money, SubOpportunityStatusChip } from './subOpportunityUi';
 
@@ -29,6 +34,41 @@ const headCellSx = {
 const cellSx = { fontSize: '0.84rem', color: 'var(--mui-palette-text-primary)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' } as const;
 const linkSx = { color: 'var(--crm-text-blue-700)', fontWeight: 700 } as const;
 
+/** Columns of the CSV export: what the table shows, amounts as plain numbers. */
+const CSV_COLUMNS: CsvColumn<SubOpportunityListRow>[] = [
+    { header: 'Sub-opportunity No.', value: (r) => r.subOpportunityCode },
+    { header: 'Opportunity No.', value: (r) => r.opportunityCode },
+    { header: 'Opportunity Name', value: (r) => r.opportunityName },
+    { header: 'Organization Name', value: (r) => r.organizationName },
+    { header: 'Status', value: (r) => r.status },
+    { header: 'Invoice No', value: (r) => r.invoiceNo },
+    { header: 'Invoice Date', value: (r) => r.invoiceDate },
+    { header: 'Total Taxable Amount', value: (r) => r.subtotal },
+    { header: 'Lump Sum Discount', value: (r) => r.lumpSumDiscount },
+    { header: 'Actual (Before Tax)', value: (r) => r.actualBeforeTax },
+    { header: 'GST', value: (r) => r.totalTax },
+    { header: 'Grand Total', value: (r) => r.grandTotal },
+    { header: 'Assigned To', value: (r) => r.assignedTo },
+    { header: 'Cancellation Reason', value: (r) => r.cancellationReason },
+    { header: 'Created By', value: (r) => r.createdBy },
+    { header: 'Created At', value: (r) => r.createdAt },
+];
+
+/** The API's largest page; an export reads at most this many pages. */
+const EXPORT_PAGE_SIZE = 100;
+const EXPORT_MAX_PAGES = 100;
+
+/** Every row matching the list's search and Status, page by page. */
+async function allRows(params: PaginationParams): Promise<SubOpportunityListRow[]> {
+    const rows: SubOpportunityListRow[] = [];
+    for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
+        const res = await subOpportunityService.list({ ...params, page, limit: EXPORT_PAGE_SIZE });
+        rows.push(...res.data);
+        if (res.data.length < EXPORT_PAGE_SIZE || rows.length >= res.total) break;
+    }
+    return rows;
+}
+
 /**
  * The Sub-opportunities list (CRM-473), under Opportunities in the menu: every invoice raised against part of an
  * opportunity the user can see (never in the Opportunities list itself), by Status, searchable by its number, Invoice
@@ -42,15 +82,26 @@ export function SubOpportunitiesListView() {
     const [limit, setLimit] = useState(25);
     const [sort, setSort] = useState<{ field: SortField; order: 'asc' | 'desc' }>({ field: 'createdAt', order: 'desc' });
 
-    const list = useSubOpportunityList({
-        page: page + 1,
-        limit,
+    const filters: PaginationParams = {
         sortBy: sort.field,
         sortOrder: sort.order,
         ...(debouncedSearch ? { search: debouncedSearch } : {}),
         ...(status !== 'all' ? { status } : {}),
-    });
+    };
+    const list = useSubOpportunityList({ ...filters, page: page + 1, limit });
     const rows = list.data?.data ?? [];
+    const [exporting, setExporting] = useState(false);
+    const [exportError, setExportError] = useState('');
+    const exportCsv = async () => {
+        setExporting(true);
+        try {
+            downloadCsv(`sub-opportunities-${new Date().toISOString().slice(0, 10)}`, await allRows(filters), CSV_COLUMNS);
+        } catch (err) {
+            setExportError(errorMessage(err, 'The export could not be made.'));
+        } finally {
+            setExporting(false);
+        }
+    };
 
     const sortHead = (field: SortField, label: string, align?: 'right') => (
         <TableCell align={align} sx={headCellSx} sortDirection={sort.field === field ? sort.order : false}>
@@ -87,26 +138,38 @@ export function SubOpportunitiesListView() {
                         setPage(0);
                     }}
                 />
-                <TextField
-                    size="small"
-                    placeholder="Search number, invoice, opportunity, organization"
-                    value={search}
-                    onChange={(e) => {
-                        setSearch(e.target.value);
-                        setPage(0);
-                    }}
-                    sx={{ width: { xs: '100%', sm: 340 }, backgroundColor: 'var(--mui-palette-background-paper)' }}
-                    slotProps={{
-                        input: {
-                            startAdornment: (
-                                <InputAdornment position="start">
-                                    <SearchIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-muted)' }} />
-                                </InputAdornment>
-                            ),
-                        },
-                    }}
-                />
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', width: { xs: '100%', sm: 'auto' } }}>
+                    <TextField
+                        size="small"
+                        placeholder="Search number, invoice, opportunity, organization"
+                        value={search}
+                        onChange={(e) => {
+                            setSearch(e.target.value);
+                            setPage(0);
+                        }}
+                        sx={{ width: { xs: '100%', sm: 340 }, backgroundColor: 'var(--mui-palette-background-paper)' }}
+                        slotProps={{
+                            input: {
+                                startAdornment: (
+                                    <InputAdornment position="start">
+                                        <SearchIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-muted)' }} />
+                                    </InputAdornment>
+                                ),
+                            },
+                        }}
+                    />
+                    <Button
+                        variant="outlined"
+                        startIcon={<FileDownloadOutlinedIcon sx={{ fontSize: 18 }} />}
+                        disabled={exporting || rows.length === 0}
+                        onClick={() => void exportCsv()}
+                        sx={{ ...secondaryButtonSx, minHeight: 40 }}
+                    >
+                        {exporting ? 'Exporting…' : 'Export CSV'}
+                    </Button>
+                </Box>
             </Box>
+            <AppToast open={Boolean(exportError)} message={exportError} severity="error" onClose={() => setExportError('')} />
 
             <Box sx={{ ...surfaceSx, p: 0, overflow: 'hidden', minWidth: 0 }}>
                 {list.isLoading ? (
