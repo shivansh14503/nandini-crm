@@ -3853,7 +3853,7 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   a "Users" card on the admin landing page. Not registered in Form Builder.
 - **List:** header card with the count and "Add user", a wrapping filter toolbar (search, Active / Inactive / All,
   role, department), a table in its own `overflowX: auto` container on tablets and desktops and cards on phones, row
-  actions (Edit, Resend invite / Send password reset link, Deactivate / Activate, and Sign out all sessions for an inactive user), pagination. `GET /api/admin/users` + `GET /api/admin/users/meta`
+  actions (Details, Edit, Resend invite / Send password reset link, Deactivate / Activate, and Sign out all sessions for an inactive user), pagination. `GET /api/admin/users` + `GET /api/admin/users/meta`
   (roles with their access, departments, managers, company domains).
 - **Add / edit drawer:** a **Profile** section card (CRM-481 merged the old Name, Sign-in, Work and Contact cards):
   first / last name, username (read-only after creation), email (required on create because the invite goes there,
@@ -3874,6 +3874,16 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   `POST /:id/transfer`, progress `GET /:id/transfer`, `POST /:id/transfer/cancel`). It is one background Mass Update
   run (`module = 'leaver'`); how records are picked, what "open" means and how follow-ups and repeating activities
   move: §5.7.
+- **Details (CRM-497):** the first row-menu item, for every admin with the Users area (also on users they can't
+  manage: it changes nothing), opens `UserDetailsDrawer`, a read-only right drawer (full width on phones) fed by one
+  request, `GET /api/admin/users/:id/details` (`user-admin/userAdmin.details.ts`): headline tiles (records owned, last
+  sign-in, last activity, sign-ins in 30 days), Profile, Access (role and its admin areas, reports to, direct reports,
+  security groups, group login, on leave, out of office), Account and sign-in (status chips, added when / by whom,
+  deactivated when / by whom from the newest User STATUS_CHANGE entry, last activity, invite / reset link state,
+  password last set, signed-in sessions from Redis, wrong passwords in a row, lock), records owned per module (the
+  leaver transfer counts, all and open, with the latest transfer), and the 15 newest audit entries about the user and
+  by the user. "Full log" (admins with the Monitoring area) opens Admin › Audit Log at `?user=<username>`: the Users
+  tab with that user's log open.
 - **Delete user (CRM-465):** an inactive user's row menu offers **Delete user** (`DELETE /api/admin/users/:id`,
   `DeleteUserDialog`). It is refused while they own records (the dialog lists them and opens Transfer records), have
   direct reports, a connected calendar or a transfer still running, so nothing is left owned by a user who no longer

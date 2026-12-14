@@ -110,6 +110,16 @@ export const USER_TRANSFER_POLL_MS = 2000;
 const gone = (q: { state: { error: unknown } }) =>
     q.state.error instanceof ApiClientError && (q.state.error.status === 403 || q.state.error.status === 404);
 
+/** Admin › Users › Details: everything about one user (under `users.all`, so user writes refresh it). */
+export function useUserDetails(id: number | null) {
+    return useQuery({
+        queryKey: [...queryKeys.users.all, 'admin', 'details', id] as const,
+        queryFn: () => userAdminService.details(id!),
+        enabled: id !== null,
+        staleTime: 10 * 1000,
+    });
+}
+
 /** What the user owns per module (all / open) and their latest transfer. */
 export function useUserRecords(id: number | null, enabled = true) {
     return useQuery({
