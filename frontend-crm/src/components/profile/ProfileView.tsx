@@ -20,6 +20,7 @@ import { PersonalDetailsCard } from './PersonalDetailsCard';
 import { ProfileHeaderCard } from './ProfileHeaderCard';
 import { SessionsCard } from './SessionsCard';
 import { WorkDetailsCard } from './WorkDetailsCard';
+import { AccessDetailsCard } from './AccessDetailsCard';
 import { EmailSignatureCard } from './EmailSignatureCard';
 import { PdfSignatureCard } from './PdfSignatureCard';
 
@@ -109,7 +110,10 @@ export function ProfileView() {
                     <Box role="tabpanel" aria-label="Profile" sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: 2, alignItems: 'start' }}>
                             <PersonalDetailsCard profile={data} notify={notify} />
-                            <WorkDetailsCard profile={data} />
+                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                                <WorkDetailsCard profile={data} />
+                                <AccessDetailsCard profile={data} />
+                            </Box>
                         </Box>
                         <EmailSignatureCard notify={notify} />
                         <PdfSignatureCard profile={data} notify={notify} readOnly={impersonating} />
