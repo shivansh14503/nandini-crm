@@ -1211,7 +1211,8 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   against open leads); organizations `legalName` (exact legal name, block, **locked floor** mirroring the live filtered
   unique index), `name` (canonical name + trade name, block, may be lowered), GSTIN / PAN / emails warn; partner
   companies `name` (exact, scope `all`, block, **locked floor** mirroring the `@unique`), GSTIN / PAN warn; referrals
-  mobile / email warn; products `name` block with `onUpdate: never` (CRM-108). Floors can't be disabled, lowered or
+  mobile / email warn; products `name` block with `onUpdate: never` (CRM-108). Product rules may be on Product name
+  (exact or similar name), HSN code or Manufacturer (exact text, CRM-456); the product form shows their live notes. Floors can't be disabled, lowered or
   re-targeted; built-ins can't be deleted. Two **enabled** rules on the same field and method that both compare with
   one column of one module contradict each other and can't be saved (`validateModuleRules` strict, the admin page and
   the `PUT` alike, CRM-357); compiling the stored rules skips that check (`{ strict: false }`), so a list saved before
