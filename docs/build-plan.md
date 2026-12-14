@@ -1664,6 +1664,21 @@ Vishal's subtasks under Contract (CRM-5).
       to new contracts only: a saved contract keeps its stored reminder until its End Date changes (CRM-463, Shivansh
       2026-12-14).
 
+### Phase 25 — Sub-opportunities (CRM-472 to CRM-474, started 2026-12-14)
+
+Invoices raised against part of an opportunity's line items (e.g. billing the finished half of a product). Plan agreed
+with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan"); system design §8.51.
+
+- [x] Phase 1, server (CRM-472): `SubOpportunity` / `SubOpportunityLineItem` tables, stable opportunity line ids,
+      billing math (what is left per line, Lump Sum Discount share, serials, never over the parent), the API
+      (`/sub-opportunities`, `/opportunities/:id/billing`, `/opportunities/:id/sub-opportunities`), one way of billing
+      per opportunity and the parent's guards.
+- [ ] Phase 2, screens (CRM-473): Create Sub-opportunity on the parent, the form with trimmed lines, drawer, record
+      page, the parent's Billing summary and Sub-opportunities tab, the Sub-opportunities list page.
+- [ ] Phase 3, connections (CRM-474): printing with the opportunity PDF templates, report builder module, global
+      search, Form Builder form and drawer layout, Parent Opportunity record link, CSV export, Invoice No unique across
+      opportunities and sub-opportunities (duplicate rules).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):

@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270311090000_mass_action_undo` (Jira CRM-469: `MassAction.undoOfId` and its index, §4.35), as of 2026-12-14. Before it
+> `20270312090000_sub_opportunities` (Jira CRM-472: `SubOpportunity`, `SubOpportunityLineItem`, §4.5a), as of 2026-12-14.
+> Before it `20270311090000_mass_action_undo` (Jira CRM-469: `MassAction.undoOfId` and its index, §4.35), as of 2026-12-14. Before it
 > `20270310090000_mass_action_source` (Jira CRM-467: `MassAction.source` and the `(requestedById, status)` index, §4.35),
 > as of 2026-12-14. Before it `20270227090000_company_branding` (Jira CRM-417: `Company.logoAssetKey`, `sealAssetKey`, `brandColor`), as of
 > 2026-12-11. Before it `20270226090000_field_rules_built_in` (Jira CRM-410: the leads, organizations and opportunities `fieldRules` settings
@@ -486,6 +487,32 @@ Indexes: `organizationId`, `contactId`, `salesStage`, `assignedTo`, `nextFollowu
 (`(isDeleted, assignedTo | createdBy, createdAt)`, §5);
 line items on `opportunityId` and (`productId`, `opportunityId`) (migration `20261218090000_product_usage_index`, which
 replaced the single-column `productId` index: product usage counts read distinct product / opportunity pairs).
+
+### 4.5a `SubOpportunity` and `SubOpportunityLineItem` (Jira CRM-472, plan CRM-389)
+
+An invoice raised against part of an opportunity's line items (e.g. the finished half of a product). Migration
+`20270312090000_sub_opportunities`. The parent opportunity is never reduced: it stays the whole deal, and sub-opportunities
+never count in opportunity totals, scorecards, dashboards or the pipeline.
+
+`SubOpportunity`: `subOpportunityCode` (UNIQUE, NVARCHAR(60): the parent's number + `-S<sequence>`, e.g. `OPP-0042-S1`; a
+cancelled or deleted one keeps it, numbers aren't reused), `opportunityId` → `Opportunity` (NO ACTION), `sequence` (INT,
+UNIQUE with `opportunityId`), `status` (NVARCHAR(20): `Draft` / `Invoiced` / `Cancelled`), `invoiceNo` (NVARCHAR(30)),
+`invoiceDate` (DATE), `invoicedAt` / `invoicedBy`, `cancellationReason` (NVARCHAR(MAX), long text) / `cancelledAt` /
+`cancelledBy`, `productCategoryJson` (the parent's Product Category values its lines still hold), `frozenDetailsJson`
+(NVARCHAR(MAX): the parent's details (organization, contact, addresses, owner…) as they were at Mark as Invoiced; NULL
+while Draft, which shows the parent's current details), the opportunity's totals columns (`lumpSumDiscount` (its share of
+the parent's), `totalAmount`, `totalDiscount`, `subtotal`, `actualBeforeTax`, `gstType` and `roundOff` (the parent's),
+`totalTax`, `roundOffAmount`, `grandTotal`), audit columns and soft delete. No owner column: its owner is the parent's.
+Indexes: (`isDeleted`, `status`, `createdAt`), `invoiceNo`.
+
+`SubOpportunityLineItem` (cascades from `SubOpportunity`): `parentLineItemId` (the `OpportunityLineItem` it bills; no
+foreign key, so a cancelled record's lines don't hold the parent line), then the `OpportunityLineItem` columns
+(`productId`, `productName`, `quantity` (> 0, at most what is left on the parent line), `rate`, `grossAmount`,
+`discount`, `discountType`, `discountAmount`, `taxRate`, `taxableAmount`, `description`, `note`, `tallySerialNo`,
+`sortOrder`). Indexes: `subOpportunityId`, `parentLineItemId`.
+
+Since CRM-472 an opportunity save keeps its line items' ids (lines it still sends are updated, new ones created, the
+rest deleted) instead of deleting and re-creating them all, so `parentLineItemId` stays valid.
 
 ### 4.6 `Quotation` and `QuotationLineItem`
 
