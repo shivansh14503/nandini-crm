@@ -39,7 +39,7 @@ const NESTED_STACK: DrawerStackContextValue = {
     showBookmark: false,
 };
 
-/** A detail drawer opened from inside another one (an activity from a record's Activities tab, a record from an activity). */
+/** A detail drawer opened from inside another one (a record from an activity). */
 export function NestedDrawerLayer({ children }: { children: React.ReactNode }) {
     return (
         <RaisedLayer zIndex={RAISED_DRAWER_Z_INDEX}>

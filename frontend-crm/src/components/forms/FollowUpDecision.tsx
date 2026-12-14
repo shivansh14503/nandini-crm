@@ -271,7 +271,7 @@ export function isFollowUpExpired(slot: FollowUpSlot, now = localNow()): boolean
 }
 
 /** `04 Dec 2026 · 2:58 pm` (the company formats once saved). */
-export function formatFollowUpSlot({ date, time }: FollowUpSlot): string {
+function formatFollowUpSlot({ date, time }: FollowUpSlot): string {
     const dateText = /^\d{4}-\d{2}-\d{2}$/.test(date) ? fmtDay(date, { legacy: 'DD MMM YYYY' }) : date;
     const minutes = parseTimeOfDay(time);
     if (minutes === null) return dateText;

@@ -8,7 +8,6 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
-import { recordActivitiesContext } from '@/components/activities/activityLinks';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { Opportunity } from '@/types/opportunity.types';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
@@ -92,7 +91,6 @@ export function OpportunityDetailDrawer({
             formTabs={view.formTabs}
             tabContents={view.tabContents}
             auditEntity={{ type: 'opportunities', id: opp.id }}
-            activities={recordActivitiesContext('opportunities', opp)}
             emails={{ module: 'opportunities', id: opp.id }}
             customerEmail={{ module: 'opportunities', id: opp.id }}
             recordAudit={opp}

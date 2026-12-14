@@ -165,7 +165,7 @@ function initialSchedule(prefill: Partial<ActivityFormValues> | undefined, clock
 export interface UseActivityFormOptions {
     mode: 'create' | 'edit' | 'view';
     activityId?: string;
-    /** Values a new activity starts with (query string, calendar slot, a record's Activities tab). */
+    /** Values a new activity starts with (query string, calendar slot). */
     prefill?: Partial<ActivityFormValues>;
 }
 

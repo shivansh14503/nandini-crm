@@ -21,7 +21,7 @@ import { timeZoneAbbr } from './activityTime';
 export interface ActivityQuickCreateDialogProps {
     open: boolean;
     onClose: () => void;
-    /** Values the activity starts with (a calendar slot, a record's Activities tab button). */
+    /** Values the activity starts with (a calendar slot, the phone FAB). */
     prefill?: Partial<ActivityFormValues>;
     /** Called with the created activity (the dialog closes itself). */
     onSaved?: (activity: Activity) => void;
@@ -85,7 +85,7 @@ function QuickCreateContent({ prefill, onClose, onSaved }: Omit<ActivityQuickCre
     });
 
     // The full form, with what is filled in so far that the query string can carry. The dialog closes first, so its
-    // owner (calendar, Activities tab, FAB) doesn't show it again when the user comes back to that page.
+    // owner (calendar, FAB) doesn't show it again when the user comes back to that page.
     const openFullForm = () => {
         const v = getValues();
         onClose();
@@ -204,7 +204,7 @@ function QuickCreateContent({ prefill, onClose, onSaved }: Omit<ActivityQuickCre
 
 /**
  * Quick create of an activity: the form's fields in a compact dialog (same labels and options, from the Activities
- * form configuration). Full screen on phones. Opened from a calendar slot, a record's Activities tab and the phone FAB.
+ * form configuration). Full screen on phones. Opened from a calendar slot and the phone FAB.
  */
 export function ActivityQuickCreateDialog({ open, onClose, prefill, onSaved }: ActivityQuickCreateDialogProps) {
     const theme = useTheme();
