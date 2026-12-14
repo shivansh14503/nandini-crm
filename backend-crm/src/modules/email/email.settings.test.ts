@@ -64,6 +64,15 @@ describe('readinessOf', () => {
         assert.equal(readinessOf(config(legacy), smtpOff, false).ready, false);
         assert.equal(readinessOf(config(settings({ provider: 'smtp', enabled: false })), smtpOn, false).ready, false);
     });
+
+    it('has no built-in sender: server SMTP without MAIL_FROM sends as SMTP_USER, else is off (CRM-484)', () => {
+        const legacy = settings({ provider: 'smtp', saved: false, senderEmail: null, senderName: null });
+        const noFrom = { ENABLED: true, SMTP_HOST: 'smtp-relay.gmail.com', FROM: undefined };
+        assert.deepEqual(readinessOf(config(legacy), { ...noFrom, SMTP_USER: 'Crm@X.com' }, false), { ready: true, provider: 'smtp', fromEmail: 'crm@x.com', fromName: null });
+        assert.deepEqual(readinessOf(config(legacy), noFrom, false), { ready: false, provider: 'smtp', reason: MAIL_OFF_REASONS.noSenderSmtp });
+        assert.deepEqual(readinessOf(config(legacy), { ...noFrom, SMTP_USER: 'apikey' }, false), { ready: false, provider: 'smtp', reason: MAIL_OFF_REASONS.noSenderSmtp });
+        assert.deepEqual(readinessOf(config({ ...legacy, senderEmail: 'sales@x.com', senderName: 'Sales' }), noFrom, false), { ready: true, provider: 'smtp', fromEmail: 'sales@x.com', fromName: 'Sales' });
+    });
 });
 
 describe('outbound settings', () => {
@@ -135,6 +144,8 @@ describe('SMTP entered on the page (CRM-149)', () => {
         });
         // A username that isn't an address: the MAIL_FROM fallback.
         assert.deepEqual(readinessOf(config(page({ smtpUser: 'apikey' })), envOff, false), { ready: true, provider: 'smtp', fromEmail: 'crm@nandiniinfosys.com', fromName: 'Nandini CRM' });
+        // …and without MAIL_FROM there is no made-up sender: mail is off until an address is set (CRM-484).
+        assert.deepEqual(readinessOf(config(page({ smtpUser: 'apikey' })), { ...envOff, FROM: undefined }, false), { ready: false, provider: 'smtp', reason: MAIL_OFF_REASONS.noSenderSmtp });
     });
 
     it('is not ready when switched off, or when a saved password cannot be opened', () => {

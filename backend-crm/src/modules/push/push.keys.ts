@@ -4,7 +4,7 @@ import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
 import { secretBox } from '../../services/secretBox.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
-import { parseFromHeader } from '../email/email.settings.js';
+import { currentSenderEmail } from '../email/email.settings.js';
 import { connectorSecretsAad } from '../integrations/connector.catalog.js';
 
 /**
@@ -29,10 +29,14 @@ export type PushOffReason = 'no_keys' | 'keys_unreadable' | null;
 let cached: { keys: PushKeys | null; reason: PushOffReason } | null = null;
 let loading: Promise<{ keys: PushKeys | null; reason: PushOffReason }> | null = null;
 
-/** `mailto:` of MAIL_FROM's address, unless WEB_PUSH_SUBJECT says otherwise. */
-export function pushSubject(): string {
+/**
+ * WEB_PUSH_SUBJECT, else `mailto:` of the CRM's sender address, else the CRM's own https address (push services take
+ * an https: URL or a mailto: contact). Never a made-up address.
+ */
+export function pushSubject(sender: string | null = currentSenderEmail(), appUrl: string = ENV.MAIL.APP_PUBLIC_URL): string {
     if (ENV.WEB_PUSH.SUBJECT) return ENV.WEB_PUSH.SUBJECT;
-    return `mailto:${parseFromHeader(ENV.MAIL.FROM).email}`;
+    if (sender) return `mailto:${sender}`;
+    return `https://${new URL(appUrl).host}`;
 }
 
 const AAD = connectorSecretsAad(WEB_PUSH_CONNECTOR);

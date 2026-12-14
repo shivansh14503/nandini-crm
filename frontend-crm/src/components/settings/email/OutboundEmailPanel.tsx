@@ -281,9 +281,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                                 error={Boolean(errors.senderEmail)}
                                 helperText={errors.senderEmail || (gmail
                                         ? 'A real Workspace mailbox. Emails go out from it and appear in its Sent folder.'
-                                        : draft.smtpHost.trim()
-                                          ? 'Leave empty to send as the SMTP username. Gmail and Microsoft 365 only send as that mailbox or its aliases.'
-                                          : `Leave empty to use ${dto.smtp.from}.`)}
+                                        : 'Leave empty to send as the SMTP username. Gmail and Microsoft 365 only send as that mailbox or its aliases.')}
                                 sx={inputSx}
                             />
                         </Box>

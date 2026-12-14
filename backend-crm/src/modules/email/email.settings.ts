@@ -99,7 +99,7 @@ const LEGACY: OutboundSettings = Object.freeze({
 
 const NO_KEY: GoogleKeyInfo = { configured: false, clientEmail: null, clientId: null };
 
-/** `Name <address>` of the SMTP_FROM / MAIL_FROM setting, split. */
+/** `Name <address>` of the MAIL_FROM setting, split. */
 export function parseFromHeader(value: string): { name: string | null; email: string } {
     const match = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(value);
     if (match) return { name: match[1].trim() || null, email: match[2].trim() };
@@ -112,6 +112,7 @@ export const MAIL_OFF_REASONS = {
     noGoogleKey: 'No Google Workspace service account key is uploaded yet (Admin › Integrations › Calendar & email).',
     noEncryptionKey: 'INTEGRATIONS_ENCRYPTION_KEY is not set on the server, so the Google key cannot be read.',
     smtpOff: 'No SMTP server is set up: enter one on Admin › Email › Outbound Email (or set MAIL_ENABLED and SMTP_HOST on the server).',
+    noSenderSmtp: 'No sender address is set: enter one on Admin › Email › Outbound Email (or use an SMTP username that is an email address).',
     noEncryptionKeySmtp: 'INTEGRATIONS_ENCRYPTION_KEY is not set on the server, so the saved SMTP password cannot be read.',
 } as const;
 
@@ -160,8 +161,19 @@ export function maskSecret(text: string, secret: string | undefined): string {
     return secret && secret.length >= 3 ? text.split(secret).join('••••') : text;
 }
 
-/** Whether and how mail can be sent with this configuration. Pure. */
-export function readinessOf(config: MailConfig, mail: Pick<typeof ENV.MAIL, 'ENABLED' | 'SMTP_HOST' | 'FROM'> = ENV.MAIL, encryptionReady = secretBox.ready()): MailReadiness {
+/** The SMTP username in lower case when it is an email address (Gmail and Microsoft 365 send as that mailbox), else null. */
+const usernameAddress = (user: string | null | undefined): string | null => (user && z.email().safeParse(user).success ? user.toLowerCase() : null);
+
+/**
+ * Whether and how mail can be sent with this configuration. Pure. There is no built-in sender: the From address is the
+ * page's sender address, else (SMTP) the server's optional MAIL_FROM or the SMTP username when it is an address.
+ * With none of these, mail is off with `noSenderSmtp` rather than sent from a made-up address.
+ */
+export function readinessOf(
+    config: MailConfig,
+    mail: Pick<typeof ENV.MAIL, 'ENABLED' | 'SMTP_HOST' | 'FROM'> & Partial<Pick<typeof ENV.MAIL, 'SMTP_USER'>> = ENV.MAIL,
+    encryptionReady = secretBox.ready(),
+): MailReadiness {
     const { settings, googleKey } = config;
     if (settings.provider === 'gmail') {
         if (!settings.enabled) return { ready: false, provider: 'gmail', reason: MAIL_OFF_REASONS.switchedOff };
@@ -173,20 +185,21 @@ export function readinessOf(config: MailConfig, mail: Pick<typeof ENV.MAIL, 'ENA
     if (settings.saved && !settings.enabled) return { ready: false, provider: 'smtp', reason: MAIL_OFF_REASONS.switchedOff };
     const source = smtpSourceOf(settings, mail);
     if (!source) return { ready: false, provider: 'smtp', reason: MAIL_OFF_REASONS.smtpOff };
-    const envFrom = parseFromHeader(mail.FROM);
+    const envFrom = mail.FROM ? parseFromHeader(mail.FROM) : null;
+    let fromEmail: string | null;
+    let fromName: string | null;
     if (source === 'page') {
         if (settings.smtpPassEnc && !encryptionReady) return { ready: false, provider: 'smtp', reason: MAIL_OFF_REASONS.noEncryptionKeySmtp };
         // Gmail and Microsoft 365 send as the signed-in mailbox: without a sender address, that is the username.
-        const userEmail = settings.smtpUser && z.email().safeParse(settings.smtpUser).success ? settings.smtpUser.toLowerCase() : null;
-        const fromEmail = settings.senderEmail ?? userEmail ?? envFrom.email;
-        return { ready: true, provider: 'smtp', fromEmail, fromName: settings.senderName ?? (settings.senderEmail || userEmail ? null : envFrom.name) };
+        const userEmail = usernameAddress(settings.smtpUser);
+        fromEmail = settings.senderEmail ?? userEmail ?? envFrom?.email ?? null;
+        fromName = settings.senderName ?? (settings.senderEmail || userEmail ? null : (envFrom?.name ?? null));
+    } else {
+        fromEmail = settings.senderEmail ?? envFrom?.email ?? usernameAddress(mail.SMTP_USER);
+        fromName = settings.senderEmail ? settings.senderName : (settings.senderName ?? envFrom?.name ?? null);
     }
-    return {
-        ready: true,
-        provider: 'smtp',
-        fromEmail: settings.senderEmail ?? envFrom.email,
-        fromName: settings.senderEmail ? settings.senderName : (settings.senderName ?? envFrom.name),
-    };
+    if (!fromEmail) return { ready: false, provider: 'smtp', reason: MAIL_OFF_REASONS.noSenderSmtp };
+    return { ready: true, provider: 'smtp', fromEmail, fromName };
 }
 
 type SettingsRow = Awaited<ReturnType<typeof prisma.outboundEmailSetting.findUnique>>;
@@ -438,4 +451,11 @@ export async function recordOutboundTest(ok: boolean, message: string, at = new 
         })
         .catch((err: Error) => logger.warn({ err: err.message }, 'Could not record the outbound email check'));
     invalidateMailConfig();
+}
+
+/** The address the CRM sends as (or would, once mail is fully set up), from the last snapshot; null when none is set. */
+export function currentSenderEmail(config: MailConfig = currentMailConfig()): string | null {
+    if (config.settings.senderEmail) return config.settings.senderEmail;
+    const readiness = readinessOf(config);
+    return readiness.ready ? readiness.fromEmail : null;
 }
