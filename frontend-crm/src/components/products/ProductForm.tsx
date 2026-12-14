@@ -12,7 +12,7 @@ import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { type FormTabDefinition } from '../common/Drawer';
 import { ROUTES } from '@/config/constants';
 
-import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { productFormSchema } from '@/validations';
 import { ACTIVE_PRODUCT_STATUS, type ProductFormData } from '@/types/product.types';
 import { productService } from '@/services';
@@ -113,6 +113,7 @@ export default function ProductForm({
     breadcrumbItems,
 }: ProductFormProps) {
     const router = useRouter();
+    const recordReturn = useRecordReturn('products');
     const queryClient = useQueryClient();
 
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } =
@@ -193,8 +194,7 @@ export default function ProductForm({
             reset(values);
             // A new manufacturer was added to the Manufacturer dropdown: offer it on the next product right away.
             if (values.manufacturer?.trim()) void queryClient.invalidateQueries({ queryKey: FORM_CONFIGS_QUERY_KEY });
-            if (message) setSaveFlash({ listPath: ROUTES.PRODUCTS, message, severity: 'success', recordId: saved?.id ?? productId });
-            router.push(ROUTES.PRODUCTS);
+            recordReturn.afterSave({ listPath: ROUTES.PRODUCTS, message, severity: 'success', recordId: saved?.id ?? productId });
         } catch (err: unknown) {
             let message = err instanceof Error ? err.message : 'Failed to save product.';
             if (err instanceof ApiClientError) {
@@ -209,9 +209,7 @@ export default function ProductForm({
         }
     });
 
-    const handleDiscard = () => {
-        router.push(ROUTES.PRODUCTS);
-    };
+    const handleDiscard = () => recordReturn.leave(ROUTES.PRODUCTS, productId);
 
     return (
         <FormProvider {...methods}>

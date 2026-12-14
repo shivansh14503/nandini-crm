@@ -15,7 +15,7 @@ import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
-import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { BreadcrumbsSkeleton, FormCardSkeleton, RecordDetailSkeleton } from '../common/skeletons';
 import { type FormTabDefinition } from '../common/Drawer';
@@ -297,6 +297,8 @@ export function CreateQuoteForm({
     breadcrumbItems,
 }: CreateQuoteFormProps) {
     const router = useRouter();
+    const recordReturn = useRecordReturn('quotations');
+    const opportunityReturn = useRecordReturn('opportunities');
     const username = useAuth().user?.username;
     // Revise loads the quotation like an edit, then saves a new version (CRM-235).
     const isRevise = mode === 'revise';
@@ -383,13 +385,13 @@ export function CreateQuoteForm({
     useEffect(() => {
         if (quotationMissing) {
             showToast('Quotation record not found.', 'error');
-            const timer = setTimeout(() => router.push(ROUTES.QUOTATIONS), 1200);
+            const timer = setTimeout(() => recordReturn.leave(ROUTES.QUOTATIONS), 1200);
             return () => clearTimeout(timer);
         }
         if (quotationLoadError) {
             showToast(quotationLoadError instanceof Error ? quotationLoadError.message : 'Failed to load quotation details.', 'error');
         }
-    }, [quotationMissing, quotationLoadError, router, showToast]);
+    }, [quotationMissing, quotationLoadError, recordReturn, showToast]);
 
 
     useEffect(() => {
@@ -538,13 +540,12 @@ export function CreateQuoteForm({
             // A selected Product Category without a line was dropped by the save (CRM-191 / CRM-253), as on opportunities.
             const removed = saved?.removedProductCategories ?? [];
             reset(removed.length && saved?.productCategory ? { ...values, productCategory: saved.productCategory } : values);
-            setSaveFlash({
+            recordReturn.afterSave({
                 listPath: ROUTES.QUOTATIONS,
                 message: removed.length ? `${message} ${removedCategoriesMessage(removed)}` : message,
                 severity: removed.length ? 'warning' : 'success',
                 recordId: saved?.id ?? (isEdit ? quotationId : undefined),
             });
-            router.push(ROUTES.QUOTATIONS);
         } catch (err: unknown) {
             showToast(
                 err instanceof Error
@@ -561,9 +562,9 @@ export function CreateQuoteForm({
 
     const handleSave = handleSubmit(onValidSubmit, onInvalidSubmit);
 
-    const handleDiscard = () => {
-        router.push(mode === 'view' || isEdit ? ROUTES.QUOTATIONS : ROUTES.OPPORTUNITIES);
-    };
+    // A new quotation is started from its opportunity: Cancel goes back there (its list, or its page when the list is hidden).
+    const handleDiscard = () =>
+        isEdit ? recordReturn.leave(ROUTES.QUOTATIONS, quotationId) : opportunityReturn.leave(ROUTES.OPPORTUNITIES, opportunityId);
 
     if (loading) {
         return (

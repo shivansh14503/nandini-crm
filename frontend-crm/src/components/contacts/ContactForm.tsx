@@ -13,7 +13,7 @@ import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
-import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { type FormTabDefinition } from '../common/Drawer';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { ROUTES } from '@/config/constants';
@@ -95,6 +95,7 @@ export default function ContactForm({
     breadcrumbItems,
 }: ContactFormProps) {
     const router = useRouter();
+    const recordReturn = useRecordReturn('contacts');
 
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useRhfForm<ContactFormData>({
         schema: contactFormSchema,
@@ -149,13 +150,12 @@ export default function ContactForm({
             if (!outcome) return;
             const { updated, saved } = outcome;
             reset(values);
-            setSaveFlash({
+            recordReturn.afterSave({
                 listPath: ROUTES.CONTACTS,
                 message: `Contact "${values.name}" ${updated ? 'updated' : 'created'} successfully!`,
                 severity: 'success',
                 recordId: saved?.id,
             });
-            router.push(ROUTES.CONTACTS);
         } catch (err: unknown) {
             let message = err instanceof Error ? err.message : 'Failed to save contact.';
             if (err instanceof ApiClientError) {
@@ -170,9 +170,7 @@ export default function ContactForm({
         }
     });
 
-    const handleDiscard = () => {
-        router.push(ROUTES.CONTACTS);
-    };
+    const handleDiscard = () => recordReturn.leave(ROUTES.CONTACTS, contactId);
 
     return (
         <FormProvider {...methods}>

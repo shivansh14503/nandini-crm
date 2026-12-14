@@ -9,6 +9,7 @@ import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { type FormTabDefinition } from '../common/Drawer';
 import { ROUTES } from '@/config/constants';
 import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { CommonFormLayout, AppToast, recordSaveGate } from '@/components/forms';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { isExternallyOrganized, isFollowUpActivity, NOTE_TYPE, PLANNED_STATUS, type Activity } from '@/types/activity.types';
@@ -71,6 +72,9 @@ function seriesHint(activity: Activity): string {
 
 export default function ActivityForm({ mode = 'create', activityId, initialData, returnTo = ROUTES.ACTIVITIES, onSaved }: ActivityFormProps) {
     const router = useRouter();
+    // Back to the Activities list, or (a role without it, CRM-492) the activity's own page.
+    const recordReturn = useRecordReturn('activities');
+    const returnsToList = returnTo === ROUTES.ACTIVITIES;
     const { user } = useAuth();
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise, clock, durationOf, activity, recordLoading, load, save } = useActivityForm({
         mode,
@@ -121,12 +125,17 @@ export default function ActivityForm({ mode = 'create', activityId, initialData,
                 onSaved(saved);
                 return;
             }
-            setSaveFlash({
+            const flash = {
                 listPath: ROUTES.ACTIVITIES,
                 message: mode === 'create' ? 'Activity created successfully!' : 'Activity updated successfully!',
-                severity: 'success',
+                severity: 'success' as const,
                 recordId: saved.id,
-            });
+            };
+            if (returnsToList) {
+                recordReturn.afterSave(flash);
+                return;
+            }
+            setSaveFlash(flash);
             router.push(returnTo);
         } catch (err: unknown) {
             showToast(err instanceof Error ? err.message : 'Failed to save activity.', 'error');
@@ -157,7 +166,7 @@ export default function ActivityForm({ mode = 'create', activityId, initialData,
                     breadcrumbItems={breadcrumbs}
                     tabs={ACTIVITY_FORM_TABS}
                     activeTab="overview"
-                    onCancel={() => router.push(returnTo)}
+                    onCancel={() => (returnsToList ? recordReturn.leave(ROUTES.ACTIVITIES, activityId) : router.push(returnTo))}
                     onSave={mode === 'view' ? () => router.push(ROUTES.ACTIVITY_EDIT(activityId!)) : submit}
                     submitting={isSubmitting}
                     saveLabel={mode === 'view' ? 'Edit Activity' : mode === 'edit' ? 'Update Activity' : 'Save Activity'}

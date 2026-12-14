@@ -21,7 +21,7 @@ import { organizationContactLookupFilters } from '@/components/common/lookup';
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { NO_PAST_DATES } from '@/utils/pastDates';
-import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { fmtMoney } from '@/utils/formats';
 import { developmentProjectFormSchema } from '@/validations';
 import {
@@ -126,6 +126,7 @@ const FROM_OPPORTUNITY_HINT = 'From the opportunity';
 
 export default function DevelopmentProjectForm({ mode = 'create', projectId, initialData, opportunityFields = [] }: DevelopmentProjectFormProps) {
     const router = useRouter();
+    const recordReturn = useRecordReturn('development-projects');
     const [projectNumber, setProjectNumber] = useState('');
     const [status, setStatus] = useState('');
     const [audit, setAudit] = useState<RecordAuditStamp>();
@@ -243,8 +244,7 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                 message = 'Development project updated successfully!';
             }
             reset(values);
-            if (message) setSaveFlash({ listPath: ROUTES.DEVELOPMENT_PROJECTS, message, severity: 'success', recordId: savedId });
-            router.push(ROUTES.DEVELOPMENT_PROJECTS);
+            recordReturn.afterSave({ listPath: ROUTES.DEVELOPMENT_PROJECTS, message, severity: 'success', recordId: savedId });
         } catch (err: unknown) {
             showToast(err instanceof Error ? err.message : 'Failed to save the development project.', 'error');
         }
@@ -262,7 +262,7 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                     breadcrumbItems={defaultBreadcrumbs}
                     tabs={DEVELOPMENT_PROJECT_FORM_TABS}
                     activeTab="overview"
-                    onCancel={() => router.push(ROUTES.DEVELOPMENT_PROJECTS)}
+                    onCancel={() => recordReturn.leave(ROUTES.DEVELOPMENT_PROJECTS, projectId)}
                     onSave={mode === 'view' ? () => router.push(ROUTES.DEVELOPMENT_PROJECT_EDIT(projectId!)) : submit}
                     submitting={isSubmitting}
                     saveLabel={mode === 'view' ? 'Edit Project' : mode === 'edit' ? 'Update Project' : 'Save Project'}

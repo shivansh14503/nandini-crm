@@ -11,7 +11,7 @@ import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { type FormTabDefinition } from '../common/Drawer';
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
-import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { ticketAutoAssignFormSchema, ticketFormSchema } from '@/validations';
 import { useAuth } from '@/context/AuthContext';
 import { useAutoAssignmentStatus } from '@/hooks/queries/useAutoAssignment';
@@ -128,6 +128,7 @@ export interface TicketFormProps {
 
 export default function TicketForm({ mode = 'create', initialData, ticketId, breadcrumbItems }: TicketFormProps) {
     const router = useRouter();
+    const recordReturn = useRecordReturn('tickets');
     const [ticketNumber, setTicketNumber] = useState('');
     const showNumber = useShowRecordNumber();
     const [audit, setAudit] = useState<RecordAuditStamp>();
@@ -315,16 +316,13 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                 message = 'Ticket updated successfully!';
             }
             reset(values);
-            if (message) setSaveFlash({ listPath: ROUTES.TICKETS, message, severity: 'success', recordId: saved?.id ?? ticketId });
-            router.push(ROUTES.TICKETS);
+            recordReturn.afterSave({ listPath: ROUTES.TICKETS, message, severity: 'success', recordId: saved?.id ?? ticketId });
         } catch (err: unknown) {
             showToast(err instanceof Error ? err.message : 'Failed to save ticket.', 'error');
         }
     });
 
-    const handleDiscard = () => {
-        router.push(ROUTES.TICKETS);
-    };
+    const handleDiscard = () => recordReturn.leave(ROUTES.TICKETS, ticketId);
 
     return (
         <FormProvider {...methods}>
