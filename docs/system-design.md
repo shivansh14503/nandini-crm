@@ -526,6 +526,23 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   single record reached by search, a link or a duplicate check opens while the list stays hidden; a module with every
   right None is off (its duplicate matches read "a record you can't open"). After a save a list-less user lands on the
   list page's notice with the saved message; a converted lead's opportunity opens when the role may open opportunities.
+  **A record the user can't edit is view-only** (CRM-489): when the role's Edit doesn't reach it (Edit None, or Own /
+  Group and it is someone else's), the record opens and shows everything it holds (fields, Changes, Emails history,
+  related lists, files already on it) but offers no action on it, in the UI and the API: no Edit, Send email (customer
+  email, ticket replies), Print / PDF (the module's print button shows only while it has an active template **and** the
+  user may edit the record), Send for approval, Create Quote (View Quote stays), Create Sub-opportunity, Create
+  Development Project, Create Contact / Opportunity from an organization's related list, or activity linked to it (the
+  activity form's Related To picker lists only records the user may edit). Bulk actions skip such records and list them
+  with the reason. Server: `shared/recordEditAccess.ts` (`canEditRecord` / `assertRecordEditable`: the role's Edit at its
+  scope, tickets through their helpdesk team, activities without invitees, products by module) on `record-emails`
+  draft / send, `approvals/records/:module/:id/submit`, mass actions; record PDFs ask the adapter's `loadRecordMeta(…,
+  'edit')`; Create Quote and sub-opportunities ask Edit on the opportunity; activity / booking-link links ask Edit on the
+  linked record. Frontend: `RecordEditableProvider` (`components/common/RecordEditAccess.tsx`) set by
+  `EntityDetailDrawer`, `CommonFormLayout`'s view and `RecordWorkspace`; `PdfActionsButton`, `SendEmailButton`,
+  `CreateDevProjectButton`, `CreateSubOpportunityButton`, the quote action and related-list Create read it. Not changed:
+  **Revise Quotation** stays Create on Quotations + open access (a revision is a new quotation, CRM-235), the Development
+  Project version loop keeps its own Send versions / Test & close rights, tel: / mailto: links on visible phone numbers
+  and emails stay, and an Edit-locked record pending approval stays locked for everyone as before.
 - **Super Admin** (`isSystem`): always full access and the admin panel; it can't be edited or deleted, and only a
   Super Admin can add, edit, deactivate, activate or reset the password of a Super Admin user, give / take the role,
   or move users to it (`403 SUPER_ADMIN_ONLY`).

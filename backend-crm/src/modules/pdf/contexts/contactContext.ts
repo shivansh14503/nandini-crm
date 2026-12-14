@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { assertRecordAccess } from '../../shared/accessControl.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { companyService } from '../../company-settings/company.service.js';
-import type { RecordMeta } from './contextTypes.js';
+import type { RecordMeta, PdfRecordAccess } from './contextTypes.js';
 import { issuerBranding } from './quotationContext.js';
 import {
     FIRST_EMAIL,
@@ -48,13 +48,13 @@ const ORGANIZATION_SELECT = {
     shippingCountry: true,
 } as const;
 
-async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta> {
+async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
     const row = await prisma.contact.findFirst({
         where: { id: recordId, isDeleted: false },
         select: { id: true, contactCode: true, name: true, organizationName: true, updatedAt: true, assignedTo: true, createdBy: true, organization: { select: { updatedAt: true } } },
     });
     if (!row) throw notFound();
-    assertRecordAccess(user, row, 'contacts', 'view');
+    assertRecordAccess(user, row, 'contacts', access);
     const [shown, owner, principal] = await Promise.all([
         shownNumberModules(),
         row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,

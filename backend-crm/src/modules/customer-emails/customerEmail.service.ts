@@ -18,6 +18,7 @@ import { emailableAddresses, optedOutAddresses, safeFileName, textToEmailHtml, u
 import { draftBodySchema, recordParamSchema, sendBodySchema } from './customerEmail.validator.js';
 import { withTicketNumber } from '../email-to-ticket/emailToTicket.text.js';
 import { customerEmailTemplateService } from './customerEmailTemplate.service.js';
+import { assertRecordEditable, type EditableRow } from '../shared/recordEditAccess.js';
 
 /**
  * Sending a customer email from a record (COM-01; the Email button of leads, opportunities, quotations, contacts and
@@ -159,6 +160,11 @@ async function toDtos(rows: RecordEmailRow[]): Promise<RecordEmailDto[]> {
     });
 }
 
+/** Emailing a customer from a record is an action on it: only someone who may edit the record sends (CRM-489). */
+function assertEditableRecord(module: CustomerEmailModule, data: Record<string, unknown>, user: AuthUser): void {
+    assertRecordEditable(user, module, asObject(data[MERGE_MODULES[module].key]) as EditableRow);
+}
+
 async function signatureOf(username: string): Promise<string> {
     const pref = await prisma.userPreference.findFirst({ where: { user: { username } }, select: { emailSignature: true } });
     return pref?.emailSignature?.trim() ?? '';
@@ -208,6 +214,7 @@ export const customerEmailService = {
             // A quotation's PDF is offered only while the module has an active template (CRM-451).
             module === 'quotations' ? pdfTemplateService.hasActiveTemplate('QUOTATION') : Promise.resolve(false),
         ]);
+        assertEditableRecord(module, data, user);
         const { addresses, name } = addressSourceOf(module, data);
         const suggestions = emailableAddresses(addresses, name);
         const subject = template ? renderMergeText(template.subject, data, catalog, ctx) : null;
@@ -235,6 +242,7 @@ export const customerEmailService = {
         const cc = uniqueAddresses(input.cc).filter((a) => !toSet.has(a));
 
         const data = await mergeFieldsService.dataFor(module, recordId, user);
+        assertEditableRecord(module, data, user);
         // A quotation that needs approval isn't emailed to the customer before it has it (AUT-03).
         if (module === 'quotations') await assertApproved(module, recordId);
         const blocked = blockedRecipients(module, data, [...to, ...cc]);

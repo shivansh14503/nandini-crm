@@ -432,8 +432,13 @@ export const quotationService = {
 
     async create(body: unknown, user: AuthUser): Promise<QuotationDto> {
         const input = quotationInputSchema.parse(body);
-        // Create Quote needs a complete opportunity: address, a line item, its required fields (CRM-279).
-        if (input.opportunityId) await assertOpportunityQuoteReady(input.opportunityId);
+        if (input.opportunityId) {
+            // Create Quote is an action on the opportunity (it moves its stage): Edit on that opportunity (CRM-489).
+            const opportunity = await prisma.opportunity.findFirst({ where: { id: input.opportunityId, isDeleted: false }, select: { assignedTo: true, createdBy: true } });
+            if (opportunity) assertRecordAccess(user, opportunity, 'opportunities', 'edit');
+            // Create Quote needs a complete opportunity: address, a line item, its required fields (CRM-279).
+            await assertOpportunityQuoteReady(input.opportunityId);
+        }
         const fieldConfig = await loadModuleFieldConfig('quotations');
         input.customFields = checkModulePayload(fieldConfig, asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS });
         assertNotInPast(quotationPastChecks(input));

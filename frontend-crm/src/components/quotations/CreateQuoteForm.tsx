@@ -613,7 +613,7 @@ export function CreateQuoteForm({
                         editLabel: 'Edit Quotation',
                         backHref: ROUTES.QUOTATIONS,
                         audit: quotation
-                            ? { createdAt: quotation.createdAt, createdBy: quotation.createdBy, updatedAt: quotation.updatedAt, updatedBy: quotation.updatedBy }
+                            ? { createdAt: quotation.createdAt, createdBy: quotation.createdBy, updatedAt: quotation.updatedAt, updatedBy: quotation.updatedBy, assignedTo: quotation.assignedTo }
                             : undefined,
                     }}
                     disableContentPadding

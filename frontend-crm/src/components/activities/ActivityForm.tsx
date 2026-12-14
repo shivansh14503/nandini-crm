@@ -175,7 +175,7 @@ export default function ActivityForm({ mode = 'create', activityId, initialData,
                         editDisabledTooltip: 'Only the owner and their managers can change this activity.',
                         backHref: ROUTES.ACTIVITIES,
                         audit: activity
-                            ? { createdAt: activity.createdAt, createdBy: activity.createdBy, updatedAt: activity.updatedAt, updatedBy: activity.updatedBy }
+                            ? { createdAt: activity.createdAt, createdBy: activity.createdBy, updatedAt: activity.updatedAt, updatedBy: activity.updatedBy, assignedTo: activity.assignedTo }
                             : undefined,
                     }}
                     mode={mode}

@@ -10,6 +10,7 @@ import type { DrawerActionButtonProps } from '@/components/common/Drawer/types';
 import { ROUTES } from '@/config/constants';
 import { useOpportunityQuoteReadiness, usePaginatedQuotations } from '@/hooks/queries';
 import { QuoteReadinessList, quoteReadinessMessage } from './QuoteReadinessList';
+import { useRecordEditable } from '@/components/common/RecordEditAccess';
 
 const quoteButtonSx = { fontSize: '0.78rem', textTransform: 'none', fontWeight: 700, height: 36, px: 1.8, borderRadius: '6px' } as const;
 
@@ -36,13 +37,16 @@ const createQuoteSx = (ready: boolean) =>
 /**
  * The opportunity's quote button, shared by its drawer and its record page (CRM-378): "View Quote" opens the latest
  * quotation once one exists (CRM-289); otherwise "Create Quote", red with what is still missing until the opportunity
- * is ready (CRM-279), which opens the Create Quote page. `notify` shows why a red button didn't open it.
+ * is ready (CRM-279), which opens the Create Quote page. `notify` shows why a red button didn't open it. Create Quote
+ * is offered only on an opportunity the user may edit (CRM-489: `editable`, by default the record's
+ * RecordEditableProvider); View Quote to anyone.
  */
 export function useOpportunityQuoteAction(
     opportunityId: string | null | undefined,
-    { enabled = true, notify }: { enabled?: boolean; notify: (message: string) => void }
+    { enabled = true, notify, editable }: { enabled?: boolean; notify: (message: string) => void; editable?: boolean }
 ): DrawerActionButtonProps | null {
     const router = useRouter();
+    const recordEditable = useRecordEditable();
     const id = opportunityId || undefined;
     // The same list the API enforces: the organization's address, a line item and every required field.
     const { data: readiness } = useOpportunityQuoteReadiness(id, { enabled });
@@ -65,6 +69,8 @@ export function useOpportunityQuoteAction(
             sx: viewQuoteSx,
         };
     }
+
+    if (!(editable ?? recordEditable)) return null;
 
     // Red until nothing is missing; while the answer loads the button stays as it was (the Create Quote page and the
     // API check again).

@@ -21,6 +21,7 @@ import { SUB_OPPORTUNITY_TABS } from './SubOpportunityEditor';
 import { SubOpportunityActions } from './SubOpportunityActions';
 import { SubOpportunityParentDetails } from './SubOpportunityParentDetails';
 import { SubOpportunityStatusChip } from './subOpportunityUi';
+import { RecordEditableProvider } from '@/components/common/RecordEditAccess';
 
 const TABS = [...SUB_OPPORTUNITY_TABS, { id: 'changes', label: 'Changes', icon: <HistoryOutlinedIcon sx={{ fontSize: 18 }} /> }];
 
@@ -61,7 +62,10 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
             actions={
                 record ? (
                     <>
-                        <PdfActionsButton module="OPPORTUNITY" recordKind="SUB_OPPORTUNITY" recordId={record.id} />
+                        {/* Printed only by someone who may edit it (CRM-489). */}
+                        <RecordEditableProvider editable={canRecord('opportunities', 'edit', record)}>
+                            <PdfActionsButton module="OPPORTUNITY" recordKind="SUB_OPPORTUNITY" recordId={record.id} />
+                        </RecordEditableProvider>
                         <SubOpportunityActions record={record} notify={notify} />
                         <ViewOpportunityButton opportunityId={record.opportunityId} />
                     </>

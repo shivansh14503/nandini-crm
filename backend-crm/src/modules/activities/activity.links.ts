@@ -18,7 +18,7 @@ import type { ActivityInput, LinkTargetsQuery } from './activity.validator.js';
  * (`GET /link-targets`) and the save (`resolveActivityLinks`), so both show the same code and label.
  */
 
-export const LINK_FORBIDDEN_MESSAGE = "You can't link an activity to a record you don't have access to.";
+export const LINK_FORBIDDEN_MESSAGE = "You can't link an activity to a record you can't edit.";
 
 /** One pickable record (`GET /api/activities/link-targets`). */
 export interface LinkTarget {
@@ -135,12 +135,12 @@ interface Loader {
     /** Singular name in messages ("The selected lead does not exist."). */
     label: string;
     find(db: Db, id: string): Promise<TargetRow | null>;
-    /** Live records the user can access, most recently changed first. */
+    /** Live records the user can link an activity to: those they may edit (CRM-489), most recently changed first. */
     search(db: Db, user: AuthUser, term: string | undefined, take: number): Promise<TargetRow[]>;
 }
 
 const listArgs = (user: AuthUser, module: ActivityRelatedModule, search: Record<string, unknown>, take: number) => ({
-    where: { isDeleted: false, AND: [buildAccessScopeWhere(user, 'assignedTo', module, 'view'), search] },
+    where: { isDeleted: false, AND: [buildAccessScopeWhere(user, 'assignedTo', module, 'edit'), search] },
     orderBy: [{ updatedAt: 'desc' as const }, { id: 'asc' as const }],
     take,
 });
@@ -302,7 +302,7 @@ export interface KnownActivityLinks {
 
 /**
  * Resolves the related record and the organization / contact links of a save, inside its transaction.
- *  • A newly picked record must exist, be live and be one the user can access (403 otherwise); its code and label
+ *  • A newly picked record must exist, be live and be one the user can edit (403 otherwise, CRM-489); its code and label
  *    are stored. An unchanged one is only re-read, to refresh its label (no access check, deleted is fine).
  *    `user` null = a system write (activity.system.ts): the record must still exist and be live, but nobody's
  *    access is checked (a follow-up activity takes the lead's record whoever saved the lead).
@@ -334,7 +334,8 @@ export async function resolveActivityLinks(
         const found = held ?? (await loader.find(tx, input.relatedId));
         if (changed) {
             assertReference(found, input.relatedId, undefined, loader.label, 'relatedTo');
-            if (user && !canAccessRecord(user, found, input.relatedModule, 'view')) throw HttpError.forbidden(LINK_FORBIDDEN_MESSAGE);
+            // Adding an activity to a record is an action on it: Edit on that record (CRM-489).
+            if (user && !canAccessRecord(user, found, input.relatedModule, 'edit')) throw HttpError.forbidden(LINK_FORBIDDEN_MESSAGE);
             picked = found;
         }
         related = found

@@ -14,7 +14,7 @@ import { BASE_CURRENCY, chargesGst, currencyCodeOf, currencyLabel, rateDecimals 
 import type { PdfAddress, PdfContext, PdfGstRate, PdfLineItem } from '../pdf.types.js';
 import type { IssuerBranding } from '../document/branding.js';
 import type { RawFieldValue } from '../document/fieldFormat.js';
-import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
+import type { ContextBuildInput, PdfModuleAdapter, RecordMeta, PdfRecordAccess } from './contextTypes.js';
 
 /**
  * QUOTATION context. `assembleQuotationContext` is pure (plain source DTO in, plain context out) and is
@@ -378,7 +378,7 @@ export function issuerBranding(issuer: Pick<IssuerDetails, 'logoAssetKey' | 'sea
     return Object.keys(branding).length > 0 ? branding : undefined;
 }
 
-async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta> {
+async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
     const row = await prisma.quotation.findFirst({
         where: { id: recordId, isDeleted: false },
         select: {
@@ -393,7 +393,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
         },
     });
     if (!row) throw notFound();
-    assertRecordAccess(user, row, 'quotations', 'view');
+    assertRecordAccess(user, row, 'quotations', access);
     const [shown, products, salesPerson] = await Promise.all([
         shownNumberModules(),
         // The Product columns print the catalog's current values, so editing a line's product changes the PDF too.

@@ -9,6 +9,7 @@ import { sameOption } from '@/components/common/filterPills/useDropdownPillOptio
 import { ROUTES } from '@/config/constants';
 import { usePermissions } from '@/hooks/usePermissions';
 import { DEV_PROJECT_SALES_STAGES } from '@/types/opportunity.types';
+import { useRecordEditable } from '@/components/common/RecordEditAccess';
 
 const buttonSx = {
     fontSize: '0.82rem',
@@ -38,7 +39,9 @@ const offersDevProject = (salesStage: string | null | undefined) => DEV_PROJECT_
 export function CreateDevProjectButton({ opportunityId, salesStage }: { opportunityId?: string | null; salesStage?: string | null }) {
     const router = useRouter();
     const { can } = usePermissions();
-    if (!opportunityId || !offersDevProject(salesStage) || !can('development-projects', 'create')) return null;
+    // Only from an opportunity the user may edit (CRM-489).
+    const editable = useRecordEditable();
+    if (!editable || !opportunityId || !offersDevProject(salesStage) || !can('development-projects', 'create')) return null;
     return (
         <Button
             variant="outlined"

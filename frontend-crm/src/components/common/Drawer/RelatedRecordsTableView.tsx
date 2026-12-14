@@ -76,6 +76,7 @@ import { moduleKeyFrom, moduleTableTintVars } from '@/theme/moduleColors';
 import { useEmailLoggingOn } from '@/utils/emailLogging';
 import type { PermissionModule } from '@/utils/permissions';
 import { isShownField } from '@/utils/recordNumbers';
+import { useRecordEditable } from '../RecordEditAccess';
 
 export interface RelatedRecordsTableViewProps {
     open: boolean;
@@ -346,6 +347,7 @@ export function RelatedRecordsTableView({
     const recordModule = moduleKey === 'member_organizations' ? 'organizations' : moduleKey;
     const tintModule = moduleKeyFrom(recordModule);
     const permissions = usePermissions();
+    const recordEditable = useRecordEditable();
     const emailLoggingOn = useEmailLoggingOn();
 
     // A plain click on a record link opens it in the secondary drawer, like a row click.
@@ -485,9 +487,10 @@ export function RelatedRecordsTableView({
     // Email History (CRM-299) is the record's emails, drawn by the Emails panel instead of a table.
     const emailHistory = moduleKey === 'history' ? EMAIL_HISTORY_OF[entityType] : undefined;
     const recordCount = serverModule ? serverTotal : emailHistory ? (datasets.emailCount ?? 0) : filteredAndSortedRecords.length;
-    // Create Contact / Create Opportunity on an organization (CRM-303), for a role that may create one.
+    // Create Contact / Create Opportunity on an organization (CRM-303), for a role that may create one, from an
+    // organization the user may edit (CRM-489).
     const createOption = relatedCreateAction(entityType, moduleKey, recordId);
-    const createAction = createOption && permissions.can(createOption.module, 'create') ? createOption : null;
+    const createAction = createOption && recordEditable && permissions.can(createOption.module, 'create') ? createOption : null;
     // First load only: later pages keep the previous rows on screen while the next one loads.
     const loading = Boolean(serverModule) && !serverPage && (pageQuery.isLoading || pageQuery.isFetching);
 

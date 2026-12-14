@@ -22,6 +22,9 @@ export interface ContextBuildInput {
     formats: DisplayFormats;
 }
 
+/** The access a PDF read asks on the record: `edit` to print it (CRM-489), `view` for the builder's preview. */
+export type PdfRecordAccess = 'view' | 'edit';
+
 /** Cheap per-record facts used for the cache key and file name before the full context is built. */
 export interface RecordMeta {
     id: string;
@@ -45,8 +48,12 @@ export interface RecordMeta {
 export interface PdfModuleAdapter {
     /** Audit entity the PDF_GENERATED event is recorded on (shows in the record's Changes timeline). */
     auditEntityType: AuditEntityType;
-    /** 404 when the record is missing or soft-deleted; 403 when `user` may not access it (row-level access). */
-    loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta>;
+    /**
+     * 404 when the record is missing or soft-deleted; 403 when `user` may not `access` it (row-level access). Printing a
+     * record asks `edit` (CRM-489: a record the user can only view isn't printed or emailed); the template builder's
+     * preview with a real record asks `view`.
+     */
+    loadRecordMeta(recordId: string, user: AuthUser, access?: PdfRecordAccess): Promise<RecordMeta>;
     buildContext(recordId: string, input: ContextBuildInput): Promise<PdfContext>;
     buildSampleContext(input: ContextBuildInput, sample?: PdfSampleKey): PdfContext;
 }

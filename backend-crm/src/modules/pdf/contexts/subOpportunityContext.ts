@@ -8,7 +8,7 @@ import { toDiscountType, toGstType } from '../../shared/lineItemMath.js';
 import { joinSerials, splitSerials } from '../../opportunities/opportunity.tallySerials.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import type { PdfContext } from '../pdf.types.js';
-import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contextTypes.js';
+import type { ContextBuildInput, PdfModuleAdapter, RecordMeta, PdfRecordAccess } from './contextTypes.js';
 import { assembleOpportunityContext, buildSampleOpportunityContext, OPPORTUNITY_SOURCE_INCLUDE, opportunitySourceOf, opportunityPdfAdapter, type OpportunitySource } from './opportunityContext.js';
 import { amountValue, dateValue, listValue, recordFileBaseName } from './recordContext.js';
 
@@ -22,7 +22,7 @@ const notFound = () => HttpError.notFound('Sub-opportunity not found');
 
 const SUB_INCLUDE = { lineItems: lineItemsInclude } as const;
 
-async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta> {
+async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
     const sub = await prisma.subOpportunity.findFirst({ where: { id: recordId, isDeleted: false }, select: { id: true, subOpportunityCode: true, opportunityId: true, updatedAt: true } });
     if (!sub) throw notFound();
     const parent = await prisma.opportunity.findFirst({
@@ -30,9 +30,9 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
         select: { id: true, organizationName: true, contact: true, assignedTo: true, createdBy: true },
     });
     if (!parent) throw notFound();
-    assertRecordAccess(user, parent, 'opportunities', 'view');
+    assertRecordAccess(user, parent, 'opportunities', access);
     // The parent's meta (branding, signature, what else changes the print) with the sub-opportunity's own name and date.
-    const parentMeta = await opportunityPdfAdapter.loadRecordMeta(parent.id, user);
+    const parentMeta = await opportunityPdfAdapter.loadRecordMeta(parent.id, user, access);
     const who = parent.organizationName || parent.contact;
     return {
         ...parentMeta,

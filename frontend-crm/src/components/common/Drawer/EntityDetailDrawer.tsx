@@ -43,6 +43,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import type { OwnedRecord } from '@/utils/permissions';
 import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
 import { RaisedLayer } from '../RaisedLayer';
+import { RecordEditableProvider } from '../RecordEditAccess';
 
 const CHANGES_TAB_ID = 'changes-tab';
 const EMAILS_TAB_ID = 'emails-tab';
@@ -121,7 +122,8 @@ export function EntityDetailDrawer({
 }: EntityDetailDrawerProps) {
     const moduleColor = module ? getModuleColor(module) : undefined;
     // Admin › Roles: no Edit for a record the role can't edit (Own: only the user's own or created records). The
-    // footer's primary action counts as Edit when it runs the header's edit handler or is labelled "Edit …".
+    // footer's primary action counts as Edit when it runs the header's edit handler or is labelled "Edit …". Such a
+    // record is view-only (CRM-489): no Send email here, and the PDF / Create … buttons inside read RecordEditableProvider.
     const { canRecord } = usePermissions();
     const editAllowed = !module || canRecord(module, 'edit', recordAudit as OwnedRecord | undefined);
     const primaryIsEdit =
@@ -293,7 +295,7 @@ export function EntityDetailDrawer({
     );
 
     return (
-        <>
+        <RecordEditableProvider editable={editAllowed}>
             {open && showBookmark && (
                 <Tooltip title={isCollapsed ? 'Expand Details' : 'Collapse Details'} placement="left" arrow>
                     <Box
@@ -472,7 +474,7 @@ export function EntityDetailDrawer({
                             </Tooltip>
                         )}
 
-                        {customerEmail && <SendEmailButton module={customerEmail.module} recordId={customerEmail.id} />}
+                        {customerEmail && editAllowed && <SendEmailButton module={customerEmail.module} recordId={customerEmail.id} />}
 
                         {headerActions?.custom}
 
@@ -654,6 +656,6 @@ export function EntityDetailDrawer({
             </Snackbar>
             </RaisedLayer>
         </Drawer>
-        </>
+        </RecordEditableProvider>
     );
 }

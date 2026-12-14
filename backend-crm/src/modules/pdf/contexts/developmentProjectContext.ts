@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { assertRecordAccess } from '../../shared/accessControl.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { companyService } from '../../company-settings/company.service.js';
-import type { RecordMeta } from './contextTypes.js';
+import type { RecordMeta, PdfRecordAccess } from './contextTypes.js';
 import { issuerBranding } from './quotationContext.js';
 import {
     amountValue,
@@ -36,7 +36,7 @@ export function requirementLines(requirements: readonly { text: string; status: 
     return requirements.map((r, i) => `${i + 1}. ${r.text}${r.status ? ` (${r.status})` : ''}`).join('\n');
 }
 
-async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordMeta> {
+async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
     const row = await prisma.developmentProject.findFirst({
         where: { id: recordId, isDeleted: false },
         select: {
@@ -51,7 +51,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser): Promise<RecordM
         },
     });
     if (!row) throw notFound();
-    assertRecordAccess(user, row, 'development-projects', 'view');
+    assertRecordAccess(user, row, 'development-projects', access);
     const [shown, owner, principal, requirements] = await Promise.all([
         shownNumberModules(),
         row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
