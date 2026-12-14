@@ -47,8 +47,8 @@ export const contractInputSchema = z
         renewalReminderDate: optionalWallClock('Renewal Reminder Date'),
         contractType: stringList('Contract Type', 30, L.option).default([]),
 
-        billNumber: optionalText('Bill Number', L.shortCode),
-        billDate: optionalDate('Bill Date'),
+        invoiceNo: optionalText('Invoice No', L.shortCode),
+        invoiceDate: optionalDate('Invoice Date'),
         billAmount: optionalAmountString('Bill Amount'),
         description: optionalLongText(),
 
@@ -65,7 +65,7 @@ export type ContractInput = z.infer<typeof contractInputSchema>;
 
 /**
  * Dates users set on a contract can't be in the past (unchanged stored values pass, so old contracts stay editable).
- * Bill Date is left out: it records when the bill was made, the opportunity's Invoice Date (CRM-464).
+ * Invoice Date is left out: it records when the invoice was made, the opportunity's Invoice Date (CRM-464).
  */
 export const contractPastChecks = (
     input: Pick<ContractInput, 'startDate' | 'endDate' | 'renewalReminderDate'>,

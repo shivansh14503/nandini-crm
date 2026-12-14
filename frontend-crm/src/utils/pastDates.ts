@@ -53,15 +53,13 @@ export interface PastDateField {
 /** The date fields each form guards (mirrors the API's checks in the module services). */
 export const NO_PAST_DATES = {
     followup: [{ name: 'nextFollowupDate', timeName: 'nextFollowupTime', label: 'Next Followup Date', kind: 'date' }],
-    opportunity: [
-        { name: 'nextFollowupDate', timeName: 'nextFollowupTime', label: 'Next Followup Date', kind: 'date' },
-        { name: 'invoiceDate', label: 'Invoice Date', kind: 'date' },
-    ],
+    // Invoice Date records when the invoice was made, a date in the past: not checked (CRM-464, CRM-470).
+    opportunity: [{ name: 'nextFollowupDate', timeName: 'nextFollowupTime', label: 'Next Followup Date', kind: 'date' }],
     ticket: [{ name: 'dueDate', label: 'Due Date', kind: 'dateTime' }],
     contract: [
         { name: 'startDate', label: 'Contract Start Date', kind: 'date' },
         { name: 'endDate', label: 'Contract End Date', kind: 'date' },
-        // Bill Date is the opportunity's Invoice Date (CRM-464), a date in the past: not checked.
+        // Invoice Date is the opportunity's (CRM-464), a date in the past: not checked.
         { name: 'renewalReminderDate', label: 'Renewal Reminder Date', kind: 'dateTime' },
     ],
     developmentProject: [{ name: 'expectedCloseDate', label: 'Expected Close Date', kind: 'date' }],

@@ -35,6 +35,7 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
             subjectUserId: null,
             moduleCountsJson: null,
             source: 'admin',
+            undoOfId: null,
             ...row,
         } as MassAction;
         rows.set(full.id, full);
@@ -80,6 +81,7 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
         cancelStale: async (id, message, now, staleBefore) =>
             patch(id, (r) => r.status === 'running' && isStale(r, staleBefore), { status: 'cancelled' as MassRunStatus, cancelRequested: true, message, finishedAt: now }),
         requestCancel: async (id, message) => patch(id, (r) => r.status === 'running', { cancelRequested: true, message }),
+        undoRunsOf: async (runIds) => [...rows.values()].filter((r) => r.undoOfId !== null && runIds.includes(r.undoOfId)),
         latestForSubject: async (userId) =>
             [...rows.values()].filter((r) => r.subjectUserId === userId).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null,
         findStale: async (staleBefore) =>

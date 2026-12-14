@@ -34,7 +34,7 @@
 | Admin: forms, dropdowns, document series, cities, PDF templates, holidays, company formats | ✅ |
 | Responsive layout | ✅ phones (from 320 px), tablets and desktops: menu drawer below 1200 px, icon-only navbar controls up to 1420 px, related records as a button on phones, no sideways page scroll |
 | Audit log | ✅ ledger table with who / where / how per entry, Admin › Audit Log screen (`/api/admin/audit-logs`), undo / restore, CSV / Excel export, ledger integrity checks; security alerts (failed sign-ins, many deletes, large exports, admin access granted) to the bell and email of Monitoring admins, on an Alerts tab (2026-12-04, SEC-12); list exports audited |
-| Bulk actions | ✅ Bulk action › Bulk update on every module list (2026-12-14, CRM-467): change fields of the ticked records at once from the form's fields, in the background with per-record results; Form Builder › Bulk Actions (CRM-468) sets which actions each list offers, their order and the Bulk update fields |
+| Bulk actions | ✅ Bulk action › Bulk update on every module list (2026-12-14, CRM-467): change fields of the ticked records at once from the form's fields, in the background with per-record results; Form Builder › Bulk Actions (CRM-468) sets which actions each list offers, their order and the Bulk update fields; Undo this bulk update (CRM-469) puts a whole run back from its audit entries |
 | Duplicate rules | ✅ Admin › Data › Duplicate Rules (2026-12-04, DAT-01): per-module block / warn / allow rules enforced by one server engine in every create, update, restore, conversion, undo, mass update and import (skip or create anyway, audited); `409 DUPLICATE_RECORD` / `DUPLICATE_WARNING` with "Save anyway"; operator phone backfill `npm run phones:normalize` |
 | Storage & backups | ✅ Admin › System Health (2026-12-04, DAT-07 / DAT-08): database size against its size limit (the SQL Server Express cap: 10 GB, 50 GB from SQL Server 2025; or an admin's own, CRM-259), biggest tables, audit log growth, daily size history; last backups from msdb; warnings to Monitoring admins (70% / 85% full, full backup over 26 hours old); restore drill log |
 | My Profile | ✅ own name, mobile, office phone and photo; change password (signs out other sessions); list and sign out signed-in sessions; notification preferences, default reminder and out of office (2026-11-26) |
@@ -1653,18 +1653,38 @@ Vishal's subtasks under Contract (CRM-5).
       a contract already linked to one keeps it (CRM-461, Shivansh 2026-12-14).
 - [x] Picking the Opportunity fills Bill Number and Bill Date from its Invoice No and Invoice Date, while blank or still
       holding what was filled; Bill Date takes past dates (an invoice is usually in the past) (CRM-464).
+- [x] Invoice No / Invoice Date are one field on Opportunities and Contracts (CRM-470): the contract's Bill Number /
+      Bill Date took the opportunity's key and label (`invoiceNo`, `invoiceDate`; migration
+      `20270311090000_contract_invoice_fields` rewrites the columns, form fields and saved settings), so the Form
+      Builder marks each "Also on" the other form. Invoice Date takes past dates on both forms (the opportunity's no
+      longer refuses one).
 - [x] Renewal Reminder Date can't be typed: the API works it out (create, End Date change, import) as the
       admin's days before the End Date at 11:00 (`contracts.renewalReminder` `{ daysBefore }`, default 15), blank when
       that moment has passed. Form Builder › Contracts › Renewal Rules sets the days (Automation area). A change applies
       to new contracts only: a saved contract keeps its stored reminder until its End Date changes (CRM-463, Shivansh
       2026-12-14).
 
-### Phase 25 — Shared fields in the Form Builder (CRM-471, 2026-12-14)
+### Phase 25 — Sub-opportunities (CRM-472 to CRM-474, started 2026-12-14)
+
+Invoices raised against part of an opportunity's line items (e.g. billing the finished half of a product). Plan agreed
+with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan"); system design §8.51.
+
+- [x] Phase 1, server (CRM-472): `SubOpportunity` / `SubOpportunityLineItem` tables, stable opportunity line ids,
+      billing math (what is left per line, Lump Sum Discount share, serials, never over the parent), the API
+      (`/sub-opportunities`, `/opportunities/:id/billing`, `/opportunities/:id/sub-opportunities`), one way of billing
+      per opportunity and the parent's guards.
+- [ ] Phase 2, screens (CRM-473): Create Sub-opportunity on the parent, the form with trimmed lines, drawer, record
+      page, the parent's Billing summary and Sub-opportunities tab, the Sub-opportunities list page.
+- [ ] Phase 3, connections (CRM-474): printing with the opportunity PDF templates, report builder module, global
+      search, Form Builder form and drawer layout, Parent Opportunity record link, CSV export, Invoice No unique across
+      opportunities and sub-opportunities (duplicate rules).
+
+### Phase 26 — Shared fields in the Form Builder (CRM-471, 2026-12-14)
 
 - [x] Admins define a field once and place it on several forms (Form Builder › Shared Fields, Add Shared Field, the
       field editor's Shared field switch). Label, key, type, options, texts, default and validations are the same
       everywhere; placement, width, Required and visibility are each form's. Same-key fields become one with Make
-      Shared; removing from a form keeps the shared field; deleting it lists its forms (system-design §8.50,
+      Shared; removing from a form keeps the shared field; deleting it lists its forms (system-design §8.52,
       migration `20270313090000_shared_fields`, Shivansh 2026-12-14).
 
 ## Part 3 — Keeping these documents current

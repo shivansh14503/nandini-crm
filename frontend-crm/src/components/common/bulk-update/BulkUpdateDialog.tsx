@@ -160,7 +160,7 @@ export function BulkUpdateDialog({ open, module, ids, onClose }: BulkUpdateDialo
 
             <DialogContent sx={{ p: { xs: 1.5, sm: 2.5 }, pt: { xs: 2, sm: 2.5 }, backgroundColor: 'var(--mui-palette-background-default)' }}>
                 {run ? (
-                    <BulkUpdateProgress initial={run} />
+                    <BulkUpdateProgress key={run.id} initial={run} onRunChange={setRun} />
                 ) : ids.length === 0 ? (
                     <Alert severity="info">Select the records to update first: tick them in the list, then pick Bulk update again.</Alert>
                 ) : fieldsQuery.isLoading ? (

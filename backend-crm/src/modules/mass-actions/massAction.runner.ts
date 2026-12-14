@@ -16,7 +16,7 @@ import { mergedCustomFields, withLeadStatus } from './massUpdatePatch.js';
 import { canDo, hasAdminArea } from '../shared/accessControl.js';
 import type { BulkDeleteResult } from '../shared/transactions.js';
 import { sameMassValue } from './massAction.fields.js';
-import { countOf, MASS_MODULES, type MassActionKind, type MassModuleInfo, type MassModuleKey } from './massAction.modules.js';
+import { countOf, MASS_MODULES, UNDO_ACTION, type MassActionKind, type MassModuleInfo, type MassModuleKey, type MassRunAction } from './massAction.modules.js';
 import { parseLeaverItem, SERIES_ITEM, type LeaverModuleKey, type LeaverScope } from './leaver.items.js';
 
 /**
@@ -97,6 +97,8 @@ export interface MassParams {
      * someone else took over since the run was started is skipped, not moved. Empty / missing: any owner.
      */
     fromOwners?: string[];
+    /** undo (CRM-469): the action of the run it undoes (`delete`: records are restored, which needs Delete). */
+    undoAction?: MassActionKind;
 }
 
 /** `MassAction.module` of a leaver record transfer (SEC-11): several modules in one run. */
@@ -190,13 +192,15 @@ export interface MassActionStore {
     findStale(staleBefore: Date): Promise<string[]>;
     /** The newest run about this user (`subjectUserId`: a leaver record transfer), or null. */
     latestForSubject(userId: number): Promise<MassAction | null>;
+    /** The undo runs (CRM-469) of these runs (`undoOfId`). */
+    undoRunsOf(runIds: string[]): Promise<MassAction[]>;
 }
 
 export type NewMassAction = Pick<
     MassAction,
     'module' | 'action' | 'criteriaJson' | 'paramsJson' | 'summary' | 'idsJson' | 'total' | 'originJson' | 'requestedById' | 'requestedBy'
 > &
-    Partial<Pick<MassAction, 'subjectUserId' | 'source'>>;
+    Partial<Pick<MassAction, 'subjectUserId' | 'source' | 'undoOfId'>>;
 
 /**
  * A repeating activity series moved to a new owner by a leaver run (activity.series.ts `transferOwner`), with its
@@ -245,6 +249,8 @@ export interface MassRunnerDeps {
     seriesLeftovers?: (seriesId: string, owners: readonly string[], since: Date) => Promise<string[]>;
     /** Leaver runs: tells each new owner what they received (missing: nobody is told). */
     notifyOwners?: (notices: OwnerNotice[]) => Promise<void>;
+    /** Undo runs (CRM-469): puts back one record from an audit entry of the undone run (missing: such items fail). */
+    undoEntry?: (module: MassModuleKey, entryId: string, user: AuthUser) => Promise<RecordOutcome>;
     now: () => Date;
     chunkRecords?: number;
     chunkMaxMs?: number;
@@ -643,7 +649,7 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
     const params = parse<MassRunParams>(run.paramsJson, {});
     const leaver = run.module === LEAVER_MODULE && isLeaverParams(params) ? params : null;
     const origin = parse<Partial<AuditOrigin> | null>(run.originJson, null);
-    const action = run.action as MassActionKind;
+    const action = run.action as MassRunAction;
     const counts = { processed: run.processed, succeeded: run.succeeded, skipped: run.skipped, failed: run.failed };
     const details = parse<MassDetail[]>(run.detailsJson, []);
     // Leaver runs: per module, as stored with the progress (a resumed run), then counted on per item.
@@ -728,15 +734,22 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
         } else {
             const module = run.module as MassModuleKey;
             const info = MASS_MODULES[module];
-            const needed = action === 'delete' ? 'delete' : 'edit';
+            const undoParams = params as MassParams;
+            // Undoing a delete restores records, which needs Delete as the delete did.
+            const needed = action === 'delete' || (action === UNDO_ACTION && undoParams.undoAction === 'delete') ? 'delete' : 'edit';
             // A list's Bulk update (CRM-467) needs only the module right; Mass Update also the Data admin area.
             if (run.source === LIST_SOURCE) {
                 if (!canDo(user, info.permission, needed)) return await end('failed', `${actor.username} can no longer ${needed} ${info.plural}, so the run stopped.`);
             } else if (!hasAdminArea(user, 'data') || !canDo(user, info.permission, needed)) {
                 return await end('failed', `${actor.username} can no longer ${needed} ${info.plural} from the Data admin area, so the run stopped.`);
             }
-            const service = deps.services(module);
-            applyItem = (id) => applyRecord(module, action, params as MassParams, service, user, id);
+            if (action === UNDO_ACTION) {
+                const undoEntry = deps.undoEntry;
+                applyItem = undoEntry ? (entryId) => undoEntry(module, entryId, user) : async (entryId) => ({ kind: 'failed', label: entryId, reason: 'Undo is not available.' });
+            } else {
+                const service = deps.services(module);
+                applyItem = (id) => applyRecord(module, action, params as MassParams, service, user, id);
+            }
         }
         const chunkRecords = deps.chunkRecords ?? CHUNK_RECORDS;
         const chunkMaxMs = deps.chunkMaxMs ?? CHUNK_MAX_MS;

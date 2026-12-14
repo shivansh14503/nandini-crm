@@ -25,7 +25,7 @@ export const EXPIRING_SOON_DAYS = 30;
 export const CONTRACT_SHAPE: ModuleTableShape = {
     alias: CT,
     columns: new Set(Object.values(Prisma.ContractScalarFieldEnum)),
-    dayColumns: new Set(['startDate', 'endDate', 'billDate']),
+    dayColumns: new Set(['startDate', 'endDate', 'invoiceDate']),
     bitColumns: new Set(['isDeleted']),
     customDataColumn: 'customDataJson',
     specialSource: (key) => (key === 'contractType' ? { jsonArray: col(CT, 'contractTypeJson') } : undefined),
@@ -84,7 +84,7 @@ export function searchSql(search: string, parts: Pick<ContractParts, 'ctx' | 'ex
     if (code) return Prisma.sql`${col(CT, 'contractNumber')} LIKE ${`${escapeLike(code)}%`}`;
 
     const like = likeContains(search);
-    const columns = ['contractTitle', 'organizationName', 'contact', 'opportunity', 'assignedTo', 'tallySerialNo', 'billNumber'];
+    const columns = ['contractTitle', 'organizationName', 'contact', 'opportunity', 'assignedTo', 'tallySerialNo', 'invoiceNo'];
     if (showNumber) columns.push('contractNumber');
     const contains = columns.map((c) => Prisma.sql`${col(CT, c)} LIKE ${like}`);
     const managers = usernamesByName(parts.ctx.userAliases, search);

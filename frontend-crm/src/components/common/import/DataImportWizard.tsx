@@ -38,7 +38,9 @@ import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { autoMapColumns, downloadSampleTemplate, mapAndValidateRows } from './importConfigs';
 import { buildImportConfig } from './importFields';
 import { parseFile } from './parseFile';
-import { CloseFullscreenRounded } from '@mui/icons-material';
+import { CloseFullscreenRounded, HistoryRounded } from '@mui/icons-material';
+import { actionButtonSx } from '@/components/settings/import-history/importHistoryUi';
+import { OwnImportsDialog } from './OwnImportsDialog';
 import { IMPORT_DUPLICATE_MODULE, IMPORT_STEPS, type ColumnMapping, type ParsedFile } from './types';
 import { minimizeBtnSx } from './ImportProgressPanel';
 import type { DataImportModalProps } from './DataImportModal';
@@ -120,6 +122,8 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
     useEffect(() => () => previewAbort.current?.abort(), []);
     /** An update import started without a preview is confirmed first. */
     const [confirmBlind, setConfirmBlind] = useState(false);
+    // "Your imports" (CRM-475): the user's own imports of this module, with Undo.
+    const [ownImportsOpen, setOwnImportsOpen] = useState(false);
     const finished = tracked ? isImportFinished(tracked) : false;
     const running = Boolean(tracked) && !finished;
 
@@ -367,6 +371,16 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                 <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
                     Import {config.plural}
                 </Box>
+                {/* The user's own imports of this module, to undo one later (CRM-475). */}
+                <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<HistoryRounded fontSize="small" />}
+                    onClick={() => setOwnImportsOpen(true)}
+                    sx={{ ...actionButtonSx, minHeight: 32, flexShrink: 0 }}
+                >
+                    Your imports
+                </Button>
                 {step === 3 && running && (
                     // Same as "Run in background": the import shrinks to the corner card, which can expand it again.
                     <IconButton aria-label="Minimize" title="Minimize (run in background)" size="small" onClick={onClose} sx={minimizeBtnSx}>
@@ -476,7 +490,7 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                         )}
                         {updating && preview.state !== 'loading' && (
                             <Alert severity="info" sx={{ mt: 2, fontSize: '0.8rem' }}>
-                                {`Each row updates the ${config.plural.toLowerCase()} its ${matchKeyLabel(entity, matchBy)} matches. Data admins can undo this import from Import history for 30 days.`}
+                                {`Each row updates the ${config.plural.toLowerCase()} its ${matchKeyLabel(entity, matchBy)} matches. You can undo this import for 30 days (Your imports, at the top of this window).`}
                             </Alert>
                         )}
                         {validRows.length === 0 && (
@@ -541,7 +555,7 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
             <Dialog open={confirmBlind} onClose={() => setConfirmBlind(false)} maxWidth="xs" fullWidth slotProps={{ paper: { sx: { borderRadius: '14px', m: 2, width: 'calc(100% - 32px)' } } }}>
                 <DialogTitle sx={{ fontSize: '1rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>Update without a preview?</DialogTitle>
                 <DialogContent sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-700)' }}>
-                    {`The rows couldn't be checked first. Each row will update the ${config.plural.toLowerCase()} its ${matchKeyLabel(entity, matchBy)} matches; rows that match none or several are reported when the import ends. Data admins can undo it from Import history for 30 days.`}
+                    {`The rows couldn't be checked first. Each row will update the ${config.plural.toLowerCase()} its ${matchKeyLabel(entity, matchBy)} matches; rows that match none or several are reported when the import ends. You can undo it for 30 days from Your imports.`}
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
                     <Button onClick={() => setConfirmBlind(false)} sx={textBtnSx}>
@@ -552,6 +566,7 @@ export function DataImportWizard({ open, entity, onClose, onImported }: DataImpo
                     </Button>
                 </DialogActions>
             </Dialog>
+            {ownImportsOpen && <OwnImportsDialog open entity={entity} plural={config.plural} onClose={() => setOwnImportsOpen(false)} />}
         </Dialog>
     );
 }

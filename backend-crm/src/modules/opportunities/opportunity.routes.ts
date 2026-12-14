@@ -9,7 +9,8 @@ import { loadQuoteReadiness } from './opportunity.quoteReadiness.js';
 import { requirePermission } from '../../middlewares/authMiddleware.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { idParamSchema } from '../../validators/common.js';
-import { sendSuccess } from '../../utils/apiResponse.js';
+import { sendCreated, sendSuccess } from '../../utils/apiResponse.js';
+import { subOpportunityService } from '../sub-opportunities/subOpportunity.service.js';
 import { requireUser } from '../../utils/requestContext.js';
 
 /**
@@ -29,6 +30,10 @@ import { requireUser } from '../../utils/requestContext.js';
  *                         30 renders/min/user; CRM-442)
  *   GET    /:id/quote-readiness  { ready, missing[] }: what the opportunity still needs before Create Quote (address,
  *                         a line item, required fields; opportunity.quoteReadiness.ts, CRM-279)
+ *   GET    /:id/billing  Billing summary (CRM-472): deal value, invoiced, in draft, left to bill, per line ordered / billed /
+ *                         left, Billing Status, its sub-opportunities, and whether one can be made (canCreate, reason)
+ *   POST   /:id/sub-opportunities  { lineItems?, invoiceNo?, invoiceDate? } → a Draft sub-opportunity (Create permission;
+ *                         no lineItems = everything left). 409 NOT_BILLABLE · 409 OVER_BILLED (sub-opportunities/)
  *   POST   /             (line-item totals are computed server-side)
  *   PUT    /:id          (partial; PATCH is an alias; line items replaced only when sent)
  *   DELETE /:id          (soft delete)
@@ -43,6 +48,12 @@ router.use(authenticate);
 registerListQueryRoutes(router, 'opportunities', opportunityListQueries);
 router.get('/:id/quote-readiness', requirePermission('opportunities', 'view'), validateRequest({ params: idParamSchema }), async (req, res) => {
     sendSuccess(res, await loadQuoteReadiness(String(req.params.id), requireUser(req)));
+});
+router.get('/:id/billing', requirePermission('opportunities', 'view'), validateRequest({ params: idParamSchema }), async (req, res) => {
+    sendSuccess(res, await subOpportunityService.billing(String(req.params.id), requireUser(req)));
+});
+router.post('/:id/sub-opportunities', requirePermission('opportunities', 'create'), validateRequest({ params: idParamSchema }), async (req, res) => {
+    sendCreated(res, await subOpportunityService.create(String(req.params.id), req.body, requireUser(req)), 'Sub-opportunity created successfully');
 });
 registerRecordPdfRoute(router, 'OPPORTUNITY');
 registerCrudRoutes(router, opportunityController, 'opportunities');

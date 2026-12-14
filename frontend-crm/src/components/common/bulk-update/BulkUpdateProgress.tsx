@@ -10,13 +10,15 @@ import { useBulkRun, useCancelBulkRun } from '@/hooks/queries/useMassActions';
 import { notifyCrmUpdate } from '@/services/crmSync';
 import { isMassActionActive, type MassActionDto } from '@/types/massActions.types';
 import { fmtCount } from '@/utils/formats';
+import { UndoRunButton } from './UndoRunButton';
 
 /**
  * A list's bulk update while it runs and once it ends: progress, counts, Cancel, then every record that was skipped
  * or refused with why. A record refused by a duplicate rule shows what it matched with a View link (new tab), through
- * the shared ExistingRecordMatches. When the run ends the module's open lists refresh.
+ * the shared ExistingRecordMatches. When the run ends the module's open lists refresh. An ended run that changed records
+ * offers "Undo this bulk update" (CRM-469), whose own run then shows here (`onRunChange`).
  */
-export function BulkUpdateProgress({ initial }: { initial: MassActionDto }) {
+export function BulkUpdateProgress({ initial, onRunChange }: { initial: MassActionDto; onRunChange: (run: MassActionDto) => void }) {
     const query = useBulkRun(initial.id);
     const cancel = useCancelBulkRun();
     const run = query.data ?? initial;
@@ -40,10 +42,12 @@ export function BulkUpdateProgress({ initial }: { initial: MassActionDto }) {
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                     <Typography sx={{ ...sectionTitleSx, flex: '1 1 220px', minWidth: 0, overflowWrap: 'anywhere' }}>{run.summary}</Typography>
                     <MassStatusPill status={run.status} />
-                    {active && (
+                    {active ? (
                         <Button size="small" variant="outlined" sx={secondaryButtonSx} disabled={cancel.isPending || run.cancelRequested} onClick={() => cancel.mutate(run.id)}>
                             {run.cancelRequested ? 'Stopping…' : 'Stop'}
                         </Button>
+                    ) : (
+                        <UndoRunButton run={run} onStarted={onRunChange} />
                     )}
                 </Box>
                 {active &&
@@ -55,6 +59,11 @@ export function BulkUpdateProgress({ initial }: { initial: MassActionDto }) {
                 {run.message && (
                     <Alert severity={run.status === 'failed' ? 'error' : 'info'} sx={{ py: 0, fontSize: '0.8rem' }}>
                         {run.message}
+                    </Alert>
+                )}
+                {run.undoneBy && (
+                    <Alert severity="info" sx={{ py: 0, fontSize: '0.8rem' }}>
+                        {run.undoneBy.status === 'queued' || run.undoneBy.status === 'running' ? 'This bulk update is being undone.' : 'This bulk update was undone.'}
                     </Alert>
                 )}
                 <Typography sx={hintSx}>

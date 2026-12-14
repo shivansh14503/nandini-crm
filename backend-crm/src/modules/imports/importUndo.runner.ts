@@ -43,6 +43,7 @@ import {
     type UndoOutcome,
 } from './importUndo.items.js';
 import {
+    assertUndoAccess,
     checkCreated,
     deletesCategory,
     importModuleOf,
@@ -272,7 +273,10 @@ async function deleteItem(deps: UndoRunnerDeps, ctx: ItemContext, recordId: stri
     }
 }
 
-/** The admin as the runner checks them now: active, Admin › Roles loaded, Data area. Null (with why) when they can't. */
+/**
+ * The user who asked for the undo as the runner checks them now: active, Admin › Roles loaded, and either the Data
+ * area or the importer themselves (CRM-475: an importer may undo their own import). Null (with why) when they can't.
+ */
 async function currentAdmin(deps: UndoRunnerDeps, run: ImportRun): Promise<{ admin: AuthUser } | { stop: string }> {
     const origin = parseOrigin(run.undoOriginJson);
     const who = run.undoRequestedBy ?? run.requestedBy;
@@ -280,7 +284,7 @@ async function currentAdmin(deps: UndoRunnerDeps, run: ImportRun): Promise<{ adm
     if (!actor || !actor.isActive) return { stop: `${who} is no longer an active user, so the undo stopped.` };
     if (!(await deps.loadRoles())) return { stop: 'Admin › Roles could not be loaded, so the undo stopped. Undo the import again to carry on.' };
     const admin: AuthUser = { id: actor.id, username: actor.username, role: actor.role };
-    if (!hasAdminArea(admin, 'data')) return { stop: `${actor.username} no longer has the Data admin area, so the undo stopped.` };
+    if (!hasAdminArea(admin, 'data') && actor.id !== run.requestedById) return { stop: `${actor.username} no longer has the Data admin area, so the undo stopped.` };
     return { admin };
 }
 
@@ -460,12 +464,12 @@ export interface UndoServiceDeps {
     now(): Date;
 }
 
-const notFound = () => new HttpError('Import not found', 404, { code: 'IMPORT_NOT_FOUND' });
 
 export function createImportUndoService(deps: UndoServiceDeps) {
-    const load = async (params: unknown, admin: AuthUser) => {
+    /** `own`: the importer's route (CRM-475), their own imports only; else the Data admin route. */
+    const load = async (params: unknown, admin: AuthUser, own = false) => {
         const run = await loadUndoRun(params, (id) => deps.store.get(id));
-        if (run.entity === 'users' && !hasAdminArea(admin, 'users')) throw notFound();
+        assertUndoAccess(run, admin, own);
         return run;
     };
     return {
@@ -473,9 +477,9 @@ export function createImportUndoService(deps: UndoServiceDeps) {
          * POST /:id/undo { deleteChanged? } → 202 { undoStatus: 'queued' | 'running' }. A stale queued / running undo is
          * resumed; a `partly_undone` / `undo_failed` one starts again from a fresh plan. 409 refusals and 403 as the plan.
          */
-        async start(params: unknown, body: unknown, admin: AuthUser): Promise<{ undoStatus: string }> {
+        async start(params: unknown, body: unknown, admin: AuthUser, opts: { own?: boolean } = {}): Promise<{ undoStatus: string }> {
             const { deleteChanged = false } = importUndoBodySchema.parse(body ?? {});
-            const run = await load(params, admin);
+            const run = await load(params, admin, opts.own);
             const now = deps.now();
             const queueBusy = await deps.store.liveUndoRunning(new Date(now.getTime() - IMPORT_UNDO_STALE_MS));
             if ((run.undoStatus === 'queued' || run.undoStatus === 'running') && undoIsStale(run, now, queueBusy)) {
@@ -511,8 +515,8 @@ export function createImportUndoService(deps: UndoServiceDeps) {
          * stops before its next chunk (`undoStatus: 'running', cancelRequested: true`). 409 IMPORT_UNDO_NOT_RUNNING.
          * Either way the IMPORT_UNDO summary entry is the canceller's (their name, IP, session), not the starter's.
          */
-        async cancel(params: unknown, admin: AuthUser): Promise<{ undoStatus: string; cancelRequested?: boolean }> {
-            const run = await load(params, admin);
+        async cancel(params: unknown, admin: AuthUser, opts: { own?: boolean } = {}): Promise<{ undoStatus: string; cancelRequested?: boolean }> {
+            const run = await load(params, admin, opts.own);
             if (run.undoStatus !== 'queued' && run.undoStatus !== 'running') {
                 throw new HttpError('This import isn’t being undone.', 409, { code: 'IMPORT_UNDO_NOT_RUNNING' });
             }

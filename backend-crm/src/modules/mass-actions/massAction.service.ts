@@ -27,7 +27,8 @@ import {
     type BulkFieldDto,
     type MassFieldDto,
 } from './massAction.fields.js';
-import { countOf, MASS_MODULES, type MassModuleKey } from './massAction.modules.js';
+import { countOf, MASS_MODULES, UNDO_ACTION, type MassActionKind, type MassModuleKey } from './massAction.modules.js';
+import { runEntryIds, UNDO_ENTRY_ACTIONS, undoRunEntry } from './massAction.undo.js';
 import { MASS_RUNTIME } from './massAction.registry.js';
 import { leaverSeriesLeftovers } from './leaver.selection.js';
 import {
@@ -89,6 +90,12 @@ export interface MassActionDto {
     cancelRequested: boolean;
     /** `admin` (Admin › Data › Mass Update, Admin › Users) or `list` (a list's Bulk update, CRM-467). */
     source: string;
+    /** An undo run (action `undo`, CRM-469): the run it puts back. */
+    undoOfId: string | null;
+    /** The run that undoes this one (CRM-469), or null. */
+    undoneBy: { id: string; status: string } | null;
+    /** Whether "Undo" can be offered now: an ended update / owner change / delete that changed records, not undone yet. */
+    canUndo: boolean;
     requestedBy: string;
     requestedByName: string;
     /** Leaver record transfer (`module = 'leaver'`): the user whose records it moves; null otherwise. */
@@ -115,6 +122,8 @@ export interface MassServiceDeps {
     assertAssignee: (username: string, actor: AuthUser) => Promise<string>;
     /** Lowercased username → full name. */
     userNames: (usernames: string[]) => Promise<Map<string, string>>;
+    /** Undo (CRM-469): the audit entries a run wrote for its records, oldest first (`massAction.undo.ts`). */
+    runEntries?: (runId: string, module: MassModuleKey, action: string) => Promise<string[]>;
     /** Starts the run: queue, or in the API process. `resume`: a stale run picked up again. */
     dispatch: (runId: string, resume?: boolean) => Promise<void>;
     /**
@@ -159,7 +168,7 @@ const parseJson = (json: string | null): unknown => {
  * A run as the API returns it (`names`: lowercased username → full name, for `requestedByName`). A detail's duplicate
  * `matches` name records as the requester was allowed to see them, so they go to the requester only (`readerId`).
  */
-export function toMassActionDto(row: MassAction, names: Map<string, string>, withDetails: boolean, readerId?: number): MassActionDto {
+export function toMassActionDto(row: MassAction, names: Map<string, string>, withDetails: boolean, readerId?: number, undoneBy?: MassAction | null): MassActionDto {
     const parsed = withDetails ? parseJson(row.detailsJson) : [];
     const details = Array.isArray(parsed)
         ? (parsed as MassDetail[]).map((d) => (d.matches && readerId !== row.requestedById ? (({ matches: _matches, ...rest }) => rest)(d) : d))
@@ -180,6 +189,9 @@ export function toMassActionDto(row: MassAction, names: Map<string, string>, wit
         message: row.message,
         cancelRequested: row.cancelRequested,
         source: row.source,
+        undoOfId: row.undoOfId ?? null,
+        undoneBy: undoneBy ? { id: undoneBy.id, status: undoneBy.status } : null,
+        canUndo: !undoneBy && undoable(row),
         requestedBy: row.requestedBy,
         requestedByName: names.get(row.requestedBy.toLowerCase()) || row.requestedBy,
         subjectUserId: row.subjectUserId ?? null,
@@ -189,12 +201,19 @@ export function toMassActionDto(row: MassAction, names: Map<string, string>, wit
     };
 }
 
+/** Whether a run's changes can be put back (CRM-469): an ended update, owner change or delete of one module that changed records. */
+export const undoable = (row: Pick<MassAction, 'module' | 'action' | 'status' | 'succeeded'>): boolean =>
+    isMassModule(row.module) && Object.prototype.hasOwnProperty.call(UNDO_ENTRY_ACTIONS, row.action) && row.status !== 'queued' && row.status !== 'running' && row.succeeded > 0;
+
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 3)}...` : text);
 
 export function createMassActionService(deps: MassServiceDeps) {
     async function dtos(rows: MassAction[], withDetails: boolean, readerId?: number): Promise<MassActionDto[]> {
         const names = await deps.userNames([...new Set(rows.map((r) => r.requestedBy))]);
-        return rows.map((row) => toMassActionDto(row, names, withDetails, readerId));
+        // The undo that took each run back (a failed or cancelled undo doesn't count: it may be tried again).
+        const undos = await deps.store.undoRunsOf(rows.map((r) => r.id));
+        const undoneBy = new Map(undos.filter((u) => u.status !== 'failed' && u.status !== 'cancelled').map((u) => [u.undoOfId!, u]));
+        return rows.map((row) => toMassActionDto(row, names, withDetails, readerId, undoneBy.get(row.id) ?? null));
     }
 
     /** A list run (CRM-467) its requester (or a Data admin) may follow and cancel; 404 for anyone else. */
@@ -505,6 +524,62 @@ export function createMassActionService(deps: MassServiceDeps) {
             return (await dtos([(await deps.store.get(row.id)) ?? row], true, user.id))[0];
         },
 
+        /**
+         * POST /api/mass-actions/:id/undo and /api/admin/mass-actions/:id/undo (CRM-469): starts an undo run that puts
+         * back every record the run changed, from the audit entries it wrote (massAction.undo.ts). The run's requester
+         * (or a Data admin) may undo it; it needs the module's Edit right (Delete to bring deleted records back). 409
+         * MASS_ACTION_UNDONE when an undo of it is going or done; 400 MASS_ACTION_NOT_UNDOABLE for a run that is still
+         * going, changed nothing, or isn't an update / owner change / delete of one module.
+         */
+        async startUndo(params: unknown, user: AuthUser, opts: { admin?: boolean } = {}): Promise<MassActionDto> {
+            const run = opts.admin ? await loadRun(params) : await loadOwnRun(params, user);
+            if (!undoable(run) || !isMassModule(run.module)) {
+                throw massError(
+                    run.status === 'queued' || run.status === 'running'
+                        ? 'Wait for the bulk update to finish before undoing it.'
+                        : run.succeeded <= 0
+                          ? 'This bulk update changed no record, so there is nothing to undo.'
+                          : 'Only a bulk update, owner change or delete can be undone.',
+                    'MASS_ACTION_NOT_UNDOABLE',
+                );
+            }
+            const module = run.module;
+            const info = MASS_MODULES[module];
+            assertPermission(user, info.permission, run.action === 'delete' ? 'delete' : 'edit');
+            const earlier = (await deps.store.undoRunsOf([run.id])).find((u) => u.status !== 'failed' && u.status !== 'cancelled');
+            if (earlier) {
+                throw massError(
+                    earlier.status === 'queued' || earlier.status === 'running' ? 'This bulk update is being undone already.' : 'This bulk update was undone already.',
+                    'MASS_ACTION_UNDONE',
+                    409,
+                );
+            }
+            const list = run.source === LIST_SOURCE;
+            if ((await deps.store.countActive(list ? { listUserId: user.id } : undefined)) > 0) {
+                await resumeStale();
+                throw list ? listRunningConflict() : runningConflict();
+            }
+            const entries = deps.runEntries ? await deps.runEntries(run.id, module, run.action) : [];
+            if (entries.length === 0) throw massError('No change of this bulk update is left in the audit log to put back.', 'MASS_ACTION_NOTHING');
+            const origin = deps.origin();
+            const row = await deps.store.createExclusive({
+                module,
+                action: UNDO_ACTION,
+                criteriaJson: run.criteriaJson,
+                paramsJson: JSON.stringify({ undoAction: run.action as MassActionKind }),
+                summary: clip(`Undo: ${run.summary}`, 300),
+                idsJson: JSON.stringify(entries),
+                total: entries.length,
+                originJson: origin ? JSON.stringify(origin) : null,
+                requestedById: user.id,
+                requestedBy: user.username,
+                source: run.source,
+                undoOfId: run.id,
+            });
+            await deps.dispatch(row.id);
+            return (await dtos([(await deps.store.get(row.id)) ?? row], true, user.id))[0];
+        },
+
         /** GET /api/mass-actions/:id: the user's own list run with its per-record results (polled while it runs). */
         async getOwn(params: unknown, user: AuthUser): Promise<MassActionDto> {
             return (await dtos([await loadOwnRun(params, user)], true, user.id))[0];
@@ -554,6 +629,7 @@ export const massRunnerDeps: MassRunnerDeps = {
     transferSeries: (seriesId, assignTo, user, fromOwners, since) => activitySeriesService.transferOwner(seriesId, assignTo, user, fromOwners, since),
     seriesLeftovers: leaverSeriesLeftovers,
     notifyOwners: notifyNewOwners,
+    undoEntry: async (module, entryId, user) => undoRunEntry(module, entryId, user, await formConfigService.getAllConfigs(true).catch(() => null)),
     now: () => new Date(),
 };
 
@@ -587,6 +663,7 @@ export const massActionService = createMassActionService({
         return stored;
     },
     userNames,
+    runEntries: runEntryIds,
     dispatch: dispatchMassAction,
     audit: (entry) => auditService.enqueue(entry),
     notifyOwners: notifyNewOwners,

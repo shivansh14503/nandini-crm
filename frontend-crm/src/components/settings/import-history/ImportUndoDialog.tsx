@@ -297,7 +297,7 @@ function ExtraSamples({ samples, used }: { samples: ImportUndoPlan['samples']; u
 }
 
 /** A running undo: progress, and what it has done so far. */
-function UndoProgress({ run }: { run: ImportRunDetailsDto }) {
+function UndoProgress({ run, own }: { run: ImportRunDetailsDto; own: boolean }) {
     const percent = run.undoTotal ? Math.min(100, Math.floor((run.undoProcessed / run.undoTotal) * 100)) : 0;
     return (
         <Box role="status" aria-live="polite" sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
@@ -315,7 +315,9 @@ function UndoProgress({ run }: { run: ImportRunDetailsDto }) {
                     : 'Undoing…'}
                 {run.undoCounts ? ` · ${undoCountsSummary(run.undoCounts)}` : ''}
             </Typography>
-            <Typography sx={hintSx}>It runs in the background: you can close this, and Import history shows when it is done.</Typography>
+            <Typography sx={hintSx}>
+                It runs in the background: you can close this, and {own ? 'Your imports (in the import window)' : 'Import history'} shows when it is done.
+            </Typography>
         </Box>
     );
 }
@@ -385,6 +387,11 @@ export interface ImportUndoDialogProps {
      * outside this dialog, which refreshes the module lists when it ends, also after this dialog closed.
      */
     onStarted?: () => void;
+    /**
+     * The importer undoing their own import (CRM-475: the import result, "Your imports", their Audit Log entry) through
+     * /api/import/runs, without the Data admin area; else Admin › Data's route.
+     */
+    own?: boolean;
 }
 
 /**
@@ -393,11 +400,11 @@ export interface ImportUndoDialogProps {
  * "also delete records changed since" choice, and what an undo never takes back; then follows the background undo
  * (progress, Stop) and shows its result. Opened on a run whose undo is running, it shows the progress straight away.
  */
-export function ImportUndoDialog({ importId, onClose, onStarted }: ImportUndoDialogProps) {
+export function ImportUndoDialog({ importId, onClose, onStarted, own = false }: ImportUndoDialogProps) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
     const queryClient = useQueryClient();
-    const run = useImportRun(importId);
+    const run = useImportRun(importId, own);
     const [deleteChanged, setDeleteChanged] = useState(false);
     // When this dialog started (or saw) the undo: run data older than that may still show the previous undo status.
     const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -409,15 +416,15 @@ export function ImportUndoDialog({ importId, onClose, onStarted }: ImportUndoDia
     if (active && !sawActive) setSawActive(true);
     const following = active || (startedAt !== null && (!data || run.dataUpdatedAt <= startedAt || !isImportUndoSettled(data.undoStatus)));
     const finished = !following && (startedAt !== null || sawActive) && Boolean(data && isImportUndoSettled(data.undoStatus));
-    const plan = useImportUndoPlan(importId, Boolean(data) && !following && !finished);
+    const plan = useImportUndoPlan(importId, Boolean(data) && !following && !finished, own);
 
     const refreshRun = () => {
-        void queryClient.invalidateQueries({ queryKey: importRunKey(importId) });
+        void queryClient.invalidateQueries({ queryKey: importRunKey(importId, own) });
         void queryClient.invalidateQueries({ queryKey: IMPORT_HISTORY_KEY });
     };
 
     const undo = useMutation({
-        mutationFn: () => importHistoryService.undo(importId, { deleteChanged }),
+        mutationFn: () => importHistoryService.undo(importId, { deleteChanged }, own),
         onSuccess: () => {
             setStartedAt(Date.now());
             refreshRun();
@@ -425,7 +432,7 @@ export function ImportUndoDialog({ importId, onClose, onStarted }: ImportUndoDia
         },
     });
     const cancel = useMutation({
-        mutationFn: () => importHistoryService.cancelUndo(importId),
+        mutationFn: () => importHistoryService.cancelUndo(importId, own),
         onSuccess: () => refreshRun(),
     });
 
@@ -465,7 +472,7 @@ export function ImportUndoDialog({ importId, onClose, onStarted }: ImportUndoDia
                 ) : !data ? (
                     <ActionError error={run.error} fallback="Could not load this import." />
                 ) : following ? (
-                    <UndoProgress run={data} />
+                    <UndoProgress run={data} own={own} />
                 ) : finished ? (
                     <UndoResult run={data} />
                 ) : plan.isPending ? (
@@ -477,7 +484,7 @@ export function ImportUndoDialog({ importId, onClose, onStarted }: ImportUndoDia
                         <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-900)', lineHeight: 1.6 }}>
                             {resuming
                                 ? 'Part of this import was undone already. Undoing again finishes the rest; what was undone stays undone.'
-                                : 'The records this import added are deleted (they can be restored from the Audit Log) and the values it changed are put back. Records someone worked on since are kept, and newer values are never overwritten.'}
+                                : 'The records this import added are deleted (they go to the Recycle Bin and can be restored) and the values it changed are put back. Records someone worked on since are kept, and newer values are never overwritten.'}
                         </Typography>
                         {p.refusal && (
                             <Alert severity="warning" sx={{ fontSize: '0.8rem' }}>

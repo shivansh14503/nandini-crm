@@ -46,6 +46,7 @@ import {
 } from '../activities/activity.followUp.js';
 import { syncQuotationsToSalesStage } from '../quotations/quotation.stageRules.js';
 import { moveQuotationsWithOpportunityOwner } from '../quotations/quotation.ownerFollow.js';
+import { assertNoLiveSubOpportunities, assertParentSaveAllowed, refreshDraftSubOpportunities } from '../sub-opportunities/subOpportunity.core.js';
 import {
     defaultCommissionType,
     hasCommission,
@@ -161,30 +162,38 @@ async function dropUnusedProductCategories(tx: TransactionClient, input: Opportu
     return removed;
 }
 
-async function replaceLineItems(
+/**
+ * Writes the opportunity's lines. A line keeps its id across saves (CRM-472: a sub-opportunity's lines point at the
+ * parent's lines): a sent line whose id is one of the opportunity's saved lines is updated, any other is created, and
+ * saved lines the save no longer sends are deleted.
+ */
+async function writeLineItems(
     tx: TransactionClient,
     opportunityId: string,
     computed: ReturnType<typeof calculateLineItems>,
     knownProducts: Set<string>,
     { isNew = false } = {},
 ): Promise<void> {
-    // An opportunity created in this transaction has no lines to delete yet.
-    if (!isNew) await tx.opportunityLineItem.deleteMany({ where: { opportunityId } });
-    if (computed.items.length === 0) return;
-    await tx.opportunityLineItem.createMany({
-        data: computed.items.map((item, index) => ({ ...toLineItemData(item, index, knownProducts), tallySerialNo: item.tallySerialNo ?? null, opportunityId })),
-    });
+    // An opportunity created in this transaction has no saved lines yet.
+    const saved = isNew ? new Set<string>() : new Set((await tx.opportunityLineItem.findMany({ where: { opportunityId }, select: { id: true } })).map((row) => row.id));
+    const rows = computed.items.map((item, index) => ({ id: item.id, data: { ...toLineItemData(item, index, knownProducts), tallySerialNo: item.tallySerialNo ?? null } }));
+    const kept = new Set(rows.filter((row) => row.id && saved.has(row.id)).map((row) => row.id as string));
+    const removed = [...saved].filter((id) => !kept.has(id));
+    if (removed.length > 0) await tx.opportunityLineItem.deleteMany({ where: { opportunityId, id: { in: removed } } });
+    for (const row of rows) if (row.id && kept.has(row.id)) await tx.opportunityLineItem.update({ where: { id: row.id }, data: row.data });
+    const added = rows.filter((row) => !(row.id && kept.has(row.id)));
+    if (added.length > 0) await tx.opportunityLineItem.createMany({ data: added.map((row) => ({ ...row.data, opportunityId })) });
 }
 
 /**
  * Inserts an opportunity with its line items (totals computed server-side) inside the caller's
  * transaction. Used by `create` and by lead conversion; cache invalidation is the caller's job.
  */
-/** Dates users set on an opportunity can't be in the past (unchanged stored values pass). */
-const opportunityPastChecks = (input: OpportunityInput, before?: OpportunityDto): PastCheck[] => [
-    nextFollowupCheck(input, before),
-    { kind: 'date', path: 'invoiceDate', label: 'Invoice Date', value: input.invoiceDate, previous: before?.invoiceDate },
-];
+/**
+ * Dates users set on an opportunity can't be in the past (unchanged stored values pass). Invoice Date is left out: it
+ * records when the invoice was made, as on contracts (CRM-464, CRM-470).
+ */
+const opportunityPastChecks = (input: OpportunityInput, before?: OpportunityDto): PastCheck[] => [nextFollowupCheck(input, before)];
 
 /**
  * Values the field rules read that the server works out rather than takes from the request: Actual (Before Tax) from
@@ -239,7 +248,7 @@ export async function createOpportunityRecord(
     const row = await tx.opportunity.create({
         data: { ...toOpportunityData({ ...input, assignedTo }, links, computed.totals, gstType), opportunityCode, createdBy: user.username },
     });
-    await replaceLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
+    await writeLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
     await syncOpportunityDocument(tx, row.id, input, user, { isNew: true });
     // Closed Won: the line serials go on the organization (CRM-392).
     await syncOpportunityTallySerials(tx, [row.id], user.username);
@@ -435,6 +444,15 @@ export const opportunityService = {
             if (lines || ('salesStage' in patch && isClosedWon(input.salesStage))) {
                 await assertLineSerials(tx, { opportunityId: id, organizationId: links.organization.id }, input.lineItems);
             }
+            // Billed in parts (CRM-472): no Closed Lost, no own Invoice No / Date, billed lines kept as billed.
+            await assertParentSaveAllowed(tx, existing, {
+                salesStage: input.salesStage,
+                invoiceNo: input.invoiceNo,
+                invoiceDate: input.invoiceDate,
+                lumpSumDiscount: input.lumpSumDiscount,
+                roundOff: input.roundOff,
+                lineItems: lines ? input.lineItems : undefined,
+            });
             // The GST split follows the organization's and the company's state at every save.
             const gstType = await opportunityGstType(tx, links.organization.id);
             const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
@@ -442,11 +460,13 @@ export const opportunityService = {
                 where: { id },
                 data: { ...toOpportunityData({ ...input, assignedTo }, links, computed.totals, gstType), updatedBy: user.username },
             });
-            if (lines) await replaceLineItems(tx, id, computed, lines.knownProductIds);
+            if (lines) await writeLineItems(tx, id, computed, lines.knownProductIds);
             await syncOpportunityDocument(tx, id, input, user);
             await syncOpportunityTallySerials(tx, [id], user.username);
 
             const saved = await tx.opportunity.findUniqueOrThrow({ where: { id }, include });
+            // Its Draft sub-opportunities take the new Lump Sum Discount share, Round Off and GST split.
+            await refreshDraftSubOpportunities(tx, saved, user.username);
             const after = toOpportunityDto(saved);
             const changes = diffRecords(before, after);
             if (Object.keys(changes).length > 0) {
@@ -484,6 +504,7 @@ export const opportunityService = {
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'opportunities', 'delete');
             await assertNotAwaitingApproval(tx, 'opportunities', [id]);
+            await assertNoLiveSubOpportunities(tx, [id]);
             await tx.opportunity.update({ where: { id }, data: softDeleteData(user) });
             await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'DELETE', changedBy: user.username });
             // Its serials leave the organization (unless another Closed Won opportunity carries them).
@@ -524,6 +545,7 @@ export const opportunityService = {
             for (const row of live) assertRecordAccess(user, row, 'opportunities', 'delete');
             await assertNotAwaitingApproval(tx, 'opportunities', live.map((row) => row.id));
             const liveIds = live.map((row) => row.id);
+            await assertNoLiveSubOpportunities(tx, liveIds);
             if (liveIds.length > 0) {
                 await tx.opportunity.updateMany({ where: { id: { in: liveIds } }, data: softDeleteData(user) });
                 await syncOpportunityTallySerials(tx, liveIds, user.username);

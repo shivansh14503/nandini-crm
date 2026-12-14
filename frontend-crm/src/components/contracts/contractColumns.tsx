@@ -211,8 +211,8 @@ export function contractCsvColumns(showContractNumber: boolean): CsvColumn<Contr
         { header: 'Contact Person', value: (c) => c.contact },
         { header: 'Contract Type', value: (c) => exportList(c.contractType, ', ') },
         { header: 'Tally Serial No', value: (c) => c.tallySerialNo },
-        { header: 'Bill Number', value: (c) => c.billNumber },
-        { header: 'Bill Date', value: (c) => exportDate(c.billDate) },
+        { header: 'Invoice No', value: (c) => c.invoiceNo },
+        { header: 'Invoice Date', value: (c) => exportDate(c.invoiceDate) },
         { header: 'Bill Amount', value: (c) => exportMoney(c.billAmount) },
         { header: 'Description', value: (c) => c.description },
     ];

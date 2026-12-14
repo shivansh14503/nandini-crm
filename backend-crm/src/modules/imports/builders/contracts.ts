@@ -31,7 +31,7 @@ import { onlyMatch } from './quotations.values.js';
  *   (15 by default) at 11:00, blank when that moment has passed; a cell for it is not used.
  *
  * The record is saved with createContractRecord, as the create API does: CTR number, Contract Manager check, links,
- * CREATE audit entry. Imports carry historical data, so a Start / End / Bill Date before today is accepted. Contracts
+ * CREATE audit entry. Imports carry historical data, so a Start / End / Invoice Date before today is accepted. Contracts
  * send no notifications on create, and their renewal reminders are found by the reminder scan, so nothing runs after
  * the commit besides the processor's cache invalidation.
  */
@@ -188,7 +188,7 @@ export function buildContractImportRow(
         };
         const input = contractInputSchema.parse(raw);
         input.customFields = checkRow(raw, customFields);
-        // Historical Start / End / Bill Dates are fine. The Renewal Reminder Date is worked out from the End Date and
+        // Historical Start / End / Invoice Dates are fine. The Renewal Reminder Date is worked out from the End Date and
         // the admin's days-before setting when the contract is created (CRM-463); a cell for it is not used.
         // The contact and opportunity were just read live in this transaction: the create doesn't read them again
         // (CRM-170). The organization may come from the import's prefetch, so the create still checks it is live.

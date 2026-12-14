@@ -18,9 +18,13 @@ import { apiClient } from './apiClient';
  * Admin › Data › Import history (DAT-04 PR A, Jira CRM-261): `/api/admin/imports` (docs/api-plan.md, Import history).
  * Every route needs the Data admin area; user imports (`entity=users`) also need the Users area. The list (newest
  * first, cursor paging) and one run's details (PR A); "Undo this import" (PR D): its plan, starting it and stopping it.
+ *
+ * `own` (CRM-475): the same calls on `/api/import/runs`, the importer's own imports, open to any signed-in user (no
+ * Data admin area): the import result's Undo and the import window's "Your imports".
  */
 
 const BASE = '/api/admin/imports';
+const OWN_BASE = '/api/import/runs';
 /** The API's page limit. */
 export const IMPORT_HISTORY_PAGE_SIZE = 50;
 
@@ -161,7 +165,12 @@ function normalisePlan(raw: RawPlan): ImportUndoPlan {
     };
 }
 
-const runPath = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
+const runPath = (id: string, own = false) => `${own ? OWN_BASE : BASE}/${encodeURIComponent(id)}`;
+
+function toPage(page: { items?: RawRun[]; nextCursor?: string | null } | RawRun[]): ImportHistoryPage {
+    if (Array.isArray(page)) return { items: page.map(normaliseRun), nextCursor: null };
+    return { items: (page?.items ?? []).map(normaliseRun), nextCursor: page?.nextCursor ?? null };
+}
 
 export const importHistoryService = {
     /** Imports newest first, filtered by module, who imported and status; `nextCursor` loads the next page. */
@@ -171,14 +180,20 @@ export const importHistoryService = {
         if (filters.requestedBy) params.requestedBy = filters.requestedBy;
         if (filters.status) params.status = filters.status;
         if (cursor) params.cursor = cursor;
-        const page = unwrap(await apiClient.get<ApiResponse<{ items?: RawRun[]; nextCursor?: string | null } | RawRun[]>>(BASE, { params, signal }));
-        if (Array.isArray(page)) return { items: page.map(normaliseRun), nextCursor: null };
-        return { items: (page?.items ?? []).map(normaliseRun), nextCursor: page?.nextCursor ?? null };
+        return toPage(unwrap(await apiClient.get<ApiResponse<{ items?: RawRun[]; nextCursor?: string | null } | RawRun[]>>(BASE, { params, signal })));
+    },
+
+    /** The signed-in user's own imports (CRM-475), newest first, of one module or all; `nextCursor` loads the next page. */
+    async listOwn(entity: ImportHistoryFilters['entity'] | null, cursor: string | null, signal?: AbortSignal): Promise<ImportHistoryPage> {
+        const params: Record<string, string | number> = { limit: IMPORT_HISTORY_PAGE_SIZE };
+        if (entity && entity !== 'users') params.entity = entity;
+        if (cursor) params.cursor = cursor;
+        return toPage(unwrap(await apiClient.get<ApiResponse<{ items?: RawRun[]; nextCursor?: string | null } | RawRun[]>>(OWN_BASE, { params, signal })));
     },
 
     /** One import: options, the column mapping it used, failed / skipped rows with reasons, and its undo state. */
-    async get(id: string, signal?: AbortSignal): Promise<ImportRunDetailsDto> {
-        return normaliseDetails(unwrap(await apiClient.get<ApiResponse<RawRun>>(runPath(id), { signal })));
+    async get(id: string, signal?: AbortSignal, own = false): Promise<ImportRunDetailsDto> {
+        return normaliseDetails(unwrap(await apiClient.get<ApiResponse<RawRun>>(runPath(id, own), { signal })));
     },
 
     /**
@@ -186,22 +201,22 @@ export const importHistoryService = {
      * refusal (still running, already undone, older than 30 days, nothing to undo, a user import) is a 409, or comes
      * back as `canUndo: false` with `refusal`; missing Delete / Edit rights on the modules it touched is a 403.
      */
-    async undoPlan(id: string, signal?: AbortSignal): Promise<ImportUndoPlan> {
-        return normalisePlan(unwrap(await apiClient.get<ApiResponse<RawPlan>>(`${runPath(id)}/undo`, { signal })) ?? {});
+    async undoPlan(id: string, signal?: AbortSignal, own = false): Promise<ImportUndoPlan> {
+        return normalisePlan(unwrap(await apiClient.get<ApiResponse<RawPlan>>(`${runPath(id, own)}/undo`, { signal })) ?? {});
     },
 
     /**
      * Starts the undo (202 `{ undoStatus: 'queued' }`); it runs in the background, followed through `get`. Posting again
      * on a partly undone or failed undo resumes it.
      */
-    async undo(id: string, options: ImportUndoOptions = {}): Promise<{ undoStatus: ImportUndoStatus }> {
+    async undo(id: string, options: ImportUndoOptions = {}, own = false): Promise<{ undoStatus: ImportUndoStatus }> {
         const body = options.deleteChanged ? { deleteChanged: true } : {};
-        const res = unwrap(await apiClient.post<ApiResponse<{ undoStatus?: ImportUndoStatus }>>(`${runPath(id)}/undo`, body));
+        const res = unwrap(await apiClient.post<ApiResponse<{ undoStatus?: ImportUndoStatus }>>(`${runPath(id, own)}/undo`, body));
         return { undoStatus: res?.undoStatus ?? 'queued' };
     },
 
     /** Stops a running undo between items; what was undone stays undone (status `partly_undone`). */
-    async cancelUndo(id: string): Promise<void> {
-        await apiClient.post(`${runPath(id)}/undo/cancel`);
+    async cancelUndo(id: string, own = false): Promise<void> {
+        await apiClient.post(`${runPath(id, own)}/undo/cancel`);
     },
 };

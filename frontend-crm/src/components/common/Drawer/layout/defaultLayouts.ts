@@ -610,8 +610,8 @@ function contractsLayout(): DrawerLayoutDocument {
                     f('b-renewal', 'renewalReminderDate', 'standard'),
                 ]),
                 sec('s-billing', 'BILLING', 'card', 2, [
-                    f('b-bill', 'billNumber', 'standard'),
-                    f('b-billdate', 'billDate', 'standard'),
+                    f('b-bill', 'invoiceNo', 'standard'),
+                    f('b-billdate', 'invoiceDate', 'standard'),
                     f('b-billamount', 'billAmount', 'standard'),
                 ]),
                 custom('s-custom'),

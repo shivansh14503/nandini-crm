@@ -192,7 +192,7 @@ export const contractService = {
                         { contact: { contains: page.search } },
                         { opportunity: { contains: page.search } },
                         { tallySerialNo: { contains: page.search } },
-                        { billNumber: { contains: page.search } },
+                        { invoiceNo: { contains: page.search } },
                     ],
                 });
             }

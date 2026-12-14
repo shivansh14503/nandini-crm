@@ -41,6 +41,10 @@ export const massActionsService = {
     async cancel(id: string): Promise<MassActionDto> {
         return (await apiClient.post<ApiResponse<MassActionDto>>(`${BASE}/${encodeURIComponent(id)}/cancel`)).data;
     },
+    /** Starts the undo run of any run (CRM-469); returns the undo run. */
+    async undo(id: string): Promise<MassActionDto> {
+        return (await apiClient.post<ApiResponse<MassActionDto>>(`${BASE}/${encodeURIComponent(id)}/undo`)).data;
+    },
 };
 
 const BULK = '/api/mass-actions';
@@ -61,5 +65,9 @@ export const bulkUpdateService = {
     },
     async cancel(id: string): Promise<MassActionDto> {
         return (await apiClient.post<ApiResponse<MassActionDto>>(`${BULK}/${encodeURIComponent(id)}/cancel`)).data;
+    },
+    /** Starts the undo run of the user's own bulk update (CRM-469); returns the undo run. */
+    async undo(id: string): Promise<MassActionDto> {
+        return (await apiClient.post<ApiResponse<MassActionDto>>(`${BULK}/${encodeURIComponent(id)}/undo`)).data;
     },
 };

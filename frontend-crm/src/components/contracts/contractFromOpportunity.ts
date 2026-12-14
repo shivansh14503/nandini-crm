@@ -7,7 +7,7 @@ import { splitSerials } from '@/utils/tallySerial';
  */
 
 /** The contract fields filled from the opportunity. */
-export type OpportunityFilledField = 'tallySerialNo' | 'billNumber' | 'billDate';
+export type OpportunityFilledField = 'tallySerialNo' | 'invoiceNo' | 'invoiceDate';
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -34,7 +34,7 @@ export function contractFillFromOpportunity(
 ): Record<OpportunityFilledField, string> {
     return {
         tallySerialNo: contractSerialFromOpportunity(opportunity, contractTitle),
-        billNumber: (opportunity.invoiceNo ?? '').trim(),
-        billDate: opportunity.invoiceDate ?? '',
+        invoiceNo: (opportunity.invoiceNo ?? '').trim(),
+        invoiceDate: opportunity.invoiceDate ?? '',
     };
 }

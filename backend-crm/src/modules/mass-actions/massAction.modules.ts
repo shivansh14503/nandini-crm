@@ -22,6 +22,9 @@ export type MassModuleKey = (typeof MASS_MODULE_KEYS)[number];
 
 export const MASS_ACTIONS = ['transfer', 'update', 'delete'] as const;
 export type MassActionKind = (typeof MASS_ACTIONS)[number];
+/** What a run does: an action above, or `undo` (CRM-469: puts back what another run changed; never started directly). */
+export type MassRunAction = MassActionKind | 'undo';
+export const UNDO_ACTION = 'undo' as const;
 
 export interface MassModuleInfo {
     key: MassModuleKey;

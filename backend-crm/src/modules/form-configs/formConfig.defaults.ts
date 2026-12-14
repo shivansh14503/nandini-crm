@@ -1235,8 +1235,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         { key: 'contractType', label: 'Contract Type', type: 'multiselect', cat: 'contract_type', soft: true },
     ]),
     ...section('contracts', 'overview', 'Billing', [
-        t('billNumber', 'Bill Number', { soft: true }),
-        t('billDate', 'Bill Date', { type: 'date', soft: true }),
+        t('invoiceNo', 'Invoice No', { soft: true }),
+        t('invoiceDate', 'Invoice Date', { type: 'date', soft: true }),
         t('billAmount', 'Bill Amount', { type: 'amount', soft: true }),
         t('description', 'Description', { type: 'textarea' }),
     ]),

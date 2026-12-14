@@ -2521,7 +2521,7 @@ events outbox** (`RecordEvents`, database-design §4.34). They never hook into t
 
 Admin › Data › Mass Update (`/admin/mass-update`, admin area `data`) changes the owner of, sets a field on, or
 soft-deletes every record of one module that a Filter dialog selection keeps. The same engine runs a list's Bulk action › Bulk update
-(`source: 'list'`, §8.49). Code: `modules/mass-actions/`
+(`source: 'list'`, §8.50). A finished run can be undone as a whole (§8.50). Code: `modules/mass-actions/`
 (service, runner, store, field rules), `jobs/workers/massAction.worker.ts`. API: [api-plan §2.7 Mass update](api-plan.md);
 table: [database design `MassAction`](database-design.md).
 
@@ -2720,7 +2720,9 @@ imports, undos are resumable.
 ### 5.11 Undo this import (`crm-import-undo`, DAT-04 PR D)
 
 Admin › Data › Import history's **Undo** (API plan §2.11; spec decisions D12-D14) takes back what one import wrote,
-within 30 days of its finish. There is no manifest table: every audit entry an import writes carries the import id as
+within 30 days of its finish. The importer can undo their own import too (CRM-475): the same plan and runner through
+`/api/import/runs/:id/undo` (`assertUndoAccess(run, user, own)`: own route = `requestedById` is the user, never a user
+import), and the runner's per-chunk check accepts the user who asked when they hold the Data area **or** ran the import. There is no manifest table: every audit entry an import writes carries the import id as
 `requestId`, and audit entries are kept forever, so `imports/importUndo.items.ts` reads them back. CREATE entries of the
 import's module are the records to delete; UPDATE / STATUS_CHANGE / FOLLOW_UP entries on records the import did not
 create (update rows, a contact import's primary-contact demotion, a quotation import's opportunity stage move) are the
@@ -3229,7 +3231,7 @@ flowchart LR
 - **Contract PDFs (CRM-433):** `GET /api/contracts/:id/pdf` (`registerRecordPdfRoute(router, 'CONTRACT')`), Print / PDF
   on the contract page header and drawer, viewer page `/contracts/:id/print`. `contexts/contractContext.ts` builds the
   context: `contract.*` (number, title, status, value, type, start / end date, period, renewal reminder, opportunity,
-  Tally serial, bill number / date / amount, description), the customer (`customer.*`, same keys as quotations, with
+  Tally serial, invoice no / invoice date / bill amount, description), the customer (`customer.*`, same keys as quotations, with
   the organization's GSTIN and billing address), `contractManager.*` (also exposed as `salesPerson`, so a Signature
   block set to the owner prints the manager's own signature), custom fields (`custom.<fieldKey>`, renamed with the
   form field like quotations') and empty line items / totals / terms. Company details, branding and bank accounts are
@@ -4385,7 +4387,15 @@ level above the dialogs, polls the run and, on end (data read after it mounted o
 end it early), calls `notifyCrmUpdate` for the module (plus opportunities for quotation imports, activities for leads
 and opportunities) and refreshes the history; the page shows a progress card per running undo and a notice when one
 ends. Admin › Audit Log offers **Undo this import…** on the import's `IMPORT` summary entry (`actions.undoImport`)
-through the same dialog and watcher; without the Data admin area it shows a note instead.
+through the same dialog and watcher; without the Data admin area it shows a note instead, unless the viewer ran the
+import (then it undoes through their own route).
+
+**The importer's own undo (CRM-475, 2026-12-14).** `ImportUndoDialog` / `ImportUndoWatcher` / `useImportRun` /
+`useImportUndoPlan` take `own` and then call `/api/import/runs/:id` (cached under separate keys). The import result
+(`ImportProgressPanel`, wizard and background card) shows **Undo this import** (`ImportUndoAction`) once the import
+ended and added or changed records, when the user holds the module's Delete (added) / Edit (updated). The import
+window's header has **Your imports** (`OwnImportsDialog`, `useOwnImports`): the user's imports of that module newest
+first, each with its status pill, counts and the `importUndoOffer` button. Deleted records go to the Recycle Bin.
 
 ### 8.19 Export governance (DAT-05, CRM-262)
 
@@ -5958,7 +5968,7 @@ list on those fields. The field list shows "N checks" on fields with checks.
 - Uniqueness stays in Admin › Data › Duplicate Rules (§8.17), linked from the card. Conditional and two-field checks
   stay in Field Rules (§8.42).
 
-### 8.49 Bulk actions and Bulk update (CRM-467, CRM-468)
+### 8.50 Bulk actions, Bulk update and undo (CRM-467, CRM-468, CRM-469)
 
 Every module list has a **Bulk action** menu that works on the ticked records. `useListBulkActions`
 (`components/common/bulk-update/`), called by `CommonMasterView`, builds it from the list's own items and the form's
@@ -5985,8 +5995,57 @@ Every module list has a **Bulk action** menu that works on the ticked records. `
 - **Results**: the dialog follows the run (progress, Stop) and then lists each record skipped or not changed with the
   reason; a duplicate rule's refusal shows the matched record with a View link through `ExistingRecordMatches` (§8.17).
   The run also shows in Admin › Data › Mass Update's history.
+- **Undo this bulk update** (CRM-469, `massAction.undo.ts`): a finished update, transfer or delete run that changed
+  at least one record offers Undo (result dialog for its starter, Admin › Data › Mass Update history and the run's
+  Audit Log entry for Data admins). Undo is a new run (`action: 'undo'`, `undoOfId` = the original, same `source`, same
+  queue and per-record results) that walks the original's audit entries (request id = run id, not already reverted):
+  an UPDATE entry goes back through the Audit Log's per-entry undo (`revertEntry`) as the user, so a field changed
+  again since then is left as it is and reported ("Changed again since the bulk update"), and row access, validations,
+  duplicate rules (`changedOnly`) and approval locks apply; a DELETE entry is restored from the Recycle Bin. A run that
+  has a queued / running / finished undo can't be undone again (409 `MASS_ACTION_UNDONE`); a failed or stopped undo can
+  be started again and skips what it already put back.
 
-### 8.50 Shared fields (Form Builder › Shared Fields, CRM-471)
+### 8.51 Sub-opportunities (CRM-472, plan CRM-389)
+
+A **sub-opportunity** is an invoice raised against part of an opportunity's line items, e.g. the finished half of a
+product. Plan (agreed with the project owner, 2026-12-14): Claude Doc "Sub-opportunities plan". Phase 1 (server,
+CRM-472) is `backend-crm/src/modules/sub-opportunities/`; screens are CRM-473 and PDFs / reports / search / Form
+Builder / record links CRM-474.
+
+- **The parent stays the whole deal.** Its lines, Grand Total and Sales Stage are never reduced and are what the
+  pipeline, scorecards, dashboards and reports count; sub-opportunities live in their own tables
+  (`SubOpportunity`, `SubOpportunityLineItem`), so no opportunity query has to filter them out. Closed Won means the
+  deal is won, not billed.
+- **One way of billing per opportunity.** Billed in full = the parent's own Invoice No / Date (then no
+  sub-opportunities); billed in parts = sub-opportunities (then the parent's Invoice No / Date stay empty, the last
+  part is one more sub-opportunity). Made only at Sales Stage PO, Advance Received or Closed Won
+  (`BILLABLE_SALES_STAGES`).
+- **Lines** (`subOpportunity.billing.ts`, pure): a copy of parent lines, which can only be left out or have their
+  quantity lowered, never above what is left (parent quantity − Draft and Invoiced parts; Cancelled frees it). Product,
+  Rate, Discount and GST are the parent line's; an amount discount is shared by quantity, the part billing the rest of
+  the line taking what is left of it. Product Category follows the lines (CRM-177). A parent line with several Tally
+  serials shares them out: each part picks from those no other live part carries.
+- **Totals:** the shared line math (`lineItemTotals`); the parent's Lump Sum Discount shared by Total Taxable Amount;
+  Round Off and GST split the parent's. The part that bills the last of the parent takes what is left of the Lump Sum
+  Discount, and its Round Off the paisa rounding left (≤ ₹1), so the parts add up to the parent's Grand Total exactly;
+  no part may go over what is left (`409 OVER_BILLED`).
+- **Status:** Draft (lines, Invoice No, Invoice Date editable; the parent's details shown live) → Invoiced (Invoice No
+  and Date needed; lines and totals worked out once more, the parent's details frozen in `frozenDetailsJson`) →
+  Cancelled (with a reason; frees its lines). A Draft is deleted, not cancelled. Numbers `<parent>-S<n>` are never
+  reused.
+- **Guards on the parent** (`subOpportunity.core.ts`, called by `opportunityService.update` / `remove` /
+  `bulkRemove`, so the form, mass update, bulk update and workflows all meet them): while it has a Draft or Invoiced
+  part, no Closed Lost, no own Invoice No / Date, billed lines keep product, Rate, Discount, GST, the serials parts
+  carry and at least the billed quantity, no delete; once a part is Invoiced, Lump Sum Discount and Round Off are
+  locked. A parent save re-works its Drafts' totals. Every sub-opportunity write locks the parent row
+  (`lockRecords('opportunity')`), so two parts can't bill the same quantity at once.
+- **Line ids are stable:** an opportunity save updates the lines it still sends (by id), creates new ones and deletes
+  the rest (`writeLineItems`), so `parentLineItemId` stays valid. The forms already send each saved line's id.
+- **Access** follows the parent: Opportunities permissions (no Roles row of its own), the parent's row-level access,
+  the parent's owner. Audit entity `SubOpportunity` (module `opportunities`), its trail readable by those who can see
+  the parent.
+
+### 8.52 Shared fields (Form Builder › Shared Fields, CRM-471)
 
 A **shared field** is defined once and placed on any number of forms, like a shared dropdown. Admins create one with
 the field editor's **Shared field** switch (Form Builder › Shared Fields › New, or Add Field on any form), pick the

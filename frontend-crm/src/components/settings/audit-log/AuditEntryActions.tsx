@@ -14,6 +14,7 @@ import type { ImportRunDetailsDto } from '@/types/importHistory.types';
 import { MergeDetailsDialog } from '@/components/record-merge/MergeDetailsDialog';
 import { MergeUndoDialog } from '@/components/record-merge/MergeUndoDialog';
 import { MergeUndoWatcher } from '@/components/record-merge/MergeUndoWatcher';
+import { MassRunDetailsDialog } from '@/components/settings/mass-update/MassHistory';
 import { Badge, errorMessage, primaryButtonSx, secondaryButtonSx, type BadgeTone } from '@/components/settings/form-customization/builderUi';
 import { ApiClientError } from '@/services/apiClient';
 import { auditAdminService, type AuditEntryResponse, type UndoField, type UndoFieldStatus, type UndoResult } from '@/services/auditAdmin.service';
@@ -305,6 +306,8 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
     const [mergeUndone, setMergeUndone] = useState<'undoing' | 'undone' | 'undo_failed' | null>(null);
     const [undoResult, setUndoResult] = useState<UndoResult | null>(null);
     const [restored, setRestored] = useState(false);
+    // A bulk update / mass update run's summary entry (CRM-469): the run opened, with its Undo.
+    const [runId, setRunId] = useState<string | null>(null);
 
     const afterChange = () => {
         setDialog(null);
@@ -400,19 +403,22 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
     const undoImport = actions.undoImport ?? null;
     if (undoImport) {
         const settledRun = importUndo && importUndo !== 'undoing' ? importUndo : null;
+        // CRM-475: the person who ran the import may undo it without the Data area, through their own route.
+        const ownImport = !canMerge && Boolean(user) && (entry.actorId === user?.id || entry.changedBy === user?.username);
+        const canUndoImport = canMerge || ownImport;
         return (
             <>
                 <ActionBand
                     icon={<FileUploadOutlinedIcon />}
                     text={
-                        !canMerge
-                            ? 'This entry sums up a bulk import. Imports are undone in Admin › Data › Import history, which needs the Data admin area.'
+                        !canUndoImport
+                            ? 'This entry sums up a bulk import. Imports are undone in Admin › Data › Import history, which needs the Data admin area, or by the person who ran them from the import window’s Your imports.'
                             : undoImport.available
                             ? 'This entry sums up a bulk import. Undo this import deletes the records it added and puts back the values it changed; records worked on since are kept.'
                             : undoImport.reason || 'This import can’t be undone.'
                     }
                     action={
-                        canMerge && undoImport.available && !importUndo ? (
+                        canUndoImport && undoImport.available && !importUndo ? (
                             <Button size="small" variant="outlined" sx={secondaryButtonSx} startIcon={<UndoRoundedIcon />} onClick={() => setDialog('undoImport')}>
                                 Undo this import…
                             </Button>
@@ -421,7 +427,7 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
                 >
                     {importUndo === 'undoing' && (
                         <Alert severity="info" sx={{ fontSize: '0.8rem' }}>
-                            Undoing the import in the background. Import history shows its progress; this entry updates when it is done.
+                            Undoing the import in the background. This entry updates when it is done.
                         </Alert>
                     )}
                     {settledRun && (
@@ -436,6 +442,7 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
                 </ActionBand>
                 {dialog === 'undoImport' && (
                     <ImportUndoDialog
+                        own={ownImport}
                         importId={undoImport.importId}
                         onClose={() => setDialog(null)}
                         onStarted={() => {
@@ -447,6 +454,7 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
                 )}
                 {importUndo === 'undoing' && (
                     <ImportUndoWatcher
+                        own={ownImport}
                         importId={undoImport.importId}
                         onSettled={(run) => {
                             setImportUndo(run);
@@ -455,6 +463,29 @@ export function AuditEntryActions({ data, onOpenEntry }: AuditEntryActionsProps)
                         }}
                     />
                 )}
+            </>
+        );
+    }
+
+    if (entry.entityType === 'MassAction' && entry.action === 'MASS_ACTION') {
+        return (
+            <>
+                <ActionBand
+                    icon={<UndoRoundedIcon />}
+                    text={
+                        canMerge
+                            ? 'This entry sums up a bulk update or mass update run. Open the run to see each record it skipped or could not change, and to undo it.'
+                            : 'This entry sums up a bulk update or mass update run. Runs are opened and undone in Admin › Data › Mass Update, which needs the Data admin area; the person who ran a bulk update can also undo it from its list.'
+                    }
+                    action={
+                        canMerge ? (
+                            <Button size="small" variant="outlined" sx={secondaryButtonSx} startIcon={<UndoRoundedIcon />} onClick={() => setRunId(entry.entityId)}>
+                                Open run
+                            </Button>
+                        ) : undefined
+                    }
+                />
+                {canMerge && <MassRunDetailsDialog id={runId} onClose={() => setRunId(null)} onOpenRun={setRunId} />}
             </>
         );
     }

@@ -393,6 +393,19 @@ describe('Import history (DAT-04 PR A)', () => {
         await assert.rejects(service.list({ status: 'exploded' }, DATA_ADMIN));
     });
 
+    it("the importer's own list and details (CRM-475): only their wizard imports, never user imports, 404 for anyone else's", async () => {
+        const { service, store } = await historySetup();
+        await store.create(runFromJob(job({ importId: 'n', user: NOBODY })));
+        assert.deepEqual((await service.listOwn({}, ASHA)).items.map((r) => r.id), ['c', 'b', 'a']);
+        assert.deepEqual((await service.listOwn({ entity: 'contacts' }, ASHA)).items.map((r) => r.id), ['b']);
+        assert.deepEqual((await service.listOwn({}, NOBODY)).items.map((r) => r.id), ['n']);
+        assert.deepEqual((await service.listOwn({}, HR_DATA)).items, []);
+        await assert.rejects(service.listOwn({ entity: 'users' }, HR_DATA));
+        assert.equal((await service.getOwn({ id: 'a' }, ASHA)).id, 'a');
+        await assert.rejects(service.getOwn({ id: 'a' }, NOBODY), (err: HttpError) => err.code === 'IMPORT_NOT_FOUND');
+        await assert.rejects(service.getOwn({ id: 'u' }, HR_DATA), (err: HttpError) => err.code === 'IMPORT_NOT_FOUND');
+    });
+
     it('a Data admin without access to the leads gets no id, number or name of the records matched (history and status)', async () => {
         const { service, store, row } = await historySetup();
         await store.start('a');
