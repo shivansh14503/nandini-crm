@@ -40,9 +40,10 @@ import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded';
 import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
 import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import ViewColumnIcon from '@mui/icons-material/ViewColumn';
 import { AppToast } from '@/components/common/AppToast';
 import { TableSkeleton } from '@/components/common/skeletons';
-import { UserAvatar } from '@/components/common/UserAvatar';
+import { ColumnVisibilityPopover, useColumnVisibility } from '@/components/common/DataTable';
 import { EmptyState, errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { formatDateTime } from '@/utils/date';
 import { fmtCount } from '@/utils/formats';
@@ -58,6 +59,7 @@ import { UserFormDrawer } from './UserFormDrawer';
 import { UserStatusDialog } from './UserStatusDialog';
 import { DeleteUserDialog } from './DeleteUserDialog';
 import { RoleAccessBadges, UserStatusChips, lastSignInText, userLabel } from './userAdminUi';
+import { ReportsTo, USERS_TABLE_ID, UserIdentity, buildUserColumns } from './userColumns';
 import type { UserImportSummary } from './UserImportDialog';
 
 // Bulk add (file parsing, column mapping, the check) is fetched the first time "Bulk add" opens it, not with the page.
@@ -83,7 +85,6 @@ const headCellSx = {
 } as const;
 
 const cellSx = { py: 1, fontSize: '0.82rem', color: 'var(--crm-slate-700)', verticalAlign: 'middle' } as const;
-const mutedSx = { color: 'var(--mui-palette-text-muted)' } as const;
 
 const pillSx = (active: boolean) =>
     ({
@@ -113,64 +114,10 @@ const iconButtonSx = {
     '&:hover': { backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
 } as const;
 
-const nameButtonSx = {
-    p: 0,
-    border: 0,
-    background: 'none',
-    font: 'inherit',
-    textAlign: 'left',
-    cursor: 'pointer',
-    fontWeight: 600,
-    color: 'var(--crm-text-blue-700)',
-    overflowWrap: 'anywhere',
-    '&:hover': { color: 'var(--crm-text-blue-600)', textDecoration: 'underline' },
-    '&:focus-visible': { outline: 'none', borderRadius: '4px', boxShadow: '0 0 0 3px rgb(var(--crm-accent-rgb) / 0.22)' },
-} as const;
-
 type Toast = { open: boolean; message: string; severity: 'success' | 'error' | 'warning' | 'info' };
 
 const sessionsText = (n: number | null | undefined) =>
     n === null || n === undefined ? '' : n === 0 ? ' No open sessions.' : ` ${n} session${n === 1 ? ' was' : 's were'} signed out.`;
-
-/** The user's name (opens Edit, unless `lockedReason` says why this admin may not manage them), with avatar and username. */
-function UserIdentity({ user, onOpen, lockedReason }: { user: AdminUserDto; onOpen: () => void; lockedReason?: string | null }) {
-    const name = userLabel(user);
-    return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
-            <UserAvatar name={name} photoUrl={user.photoUrl} size={34} sx={user.isActive ? undefined : { filter: 'grayscale(1)', opacity: 0.7 }} />
-            <Box sx={{ minWidth: 0 }}>
-                {lockedReason ? (
-                    <Tooltip title={lockedReason} arrow>
-                        <Typography component="span" tabIndex={0} sx={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
-                            {name}
-                        </Typography>
-                    </Tooltip>
-                ) : (
-                    <Box component="button" type="button" onClick={onOpen} sx={nameButtonSx}>
-                        {name}
-                    </Box>
-                )}
-                <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>{user.username}</Typography>
-            </Box>
-        </Box>
-    );
-}
-
-/** "Asha Kulkarni" (the manager), marked when they are no longer active. */
-function ReportsTo({ user }: { user: AdminUserDto }) {
-    if (!user.reportsTo) return <Box component="span" sx={mutedSx}>—</Box>;
-    const inactive = !user.reportsTo.isActive;
-    return (
-        <Box component="span" sx={{ overflowWrap: 'anywhere' }}>
-            {user.reportsTo.name}
-            {inactive && (
-                <Box component="span" sx={{ ml: 0.5, fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)' }}>
-                    (inactive)
-                </Box>
-            )}
-        </Box>
-    );
-}
 
 /**
  * Admin › Users: the people who can sign in to the CRM. Search and filter them, add or edit a user (right drawer; a new
@@ -273,6 +220,14 @@ export function UsersView() {
 
     const openEditor = (user: AdminUserDto | null) => setEditing((e) => ({ open: true, user, key: e.key + 1 }));
     const closeEditor = () => setEditing((e) => ({ ...e, open: false }));
+
+    // Every user form field can be a column (Modify Columns); the list's usual columns are the default set.
+    const columns = buildUserColumns({ onOpen: openEditor, lockReasonOf, roleOfUser });
+    const { orderedColumns, visibleColumnIds, activeColumns, toggleColumn, setColumnsVisible, reorderColumns, resetDefaults } = useColumnVisibility(
+        columns,
+        USERS_TABLE_ID
+    );
+    const [columnAnchor, setColumnAnchor] = useState<HTMLElement | null>(null);
 
     const resetFilters = () => {
         setSearchInput('');
@@ -459,11 +414,34 @@ export function UsersView() {
                             </MenuItem>
                         ))}
                     </TextField>
-                    {filtered && (
-                        <Button size="small" onClick={resetFilters} sx={{ ...secondaryButtonSx, minHeight: 36, ml: { sm: 'auto' } }}>
-                            Clear filters
-                        </Button>
-                    )}
+                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', ml: { sm: 'auto' } }}>
+                        {filtered && (
+                            <Button size="small" onClick={resetFilters} sx={{ ...secondaryButtonSx, minHeight: 36 }}>
+                                Clear filters
+                            </Button>
+                        )}
+                        {!isPhone && (
+                            <Tooltip title="Modify Columns">
+                                <IconButton
+                                    aria-label="Modify Columns"
+                                    aria-haspopup="dialog"
+                                    onClick={(e) => setColumnAnchor(e.currentTarget)}
+                                    sx={{
+                                        ...iconButtonSx,
+                                        border: '1px solid var(--mui-palette-border-main)',
+                                        backgroundColor: 'var(--mui-palette-background-paper)',
+                                        '&:hover': {
+                                            borderColor: 'var(--crm-blue-300)',
+                                            backgroundColor: 'var(--mui-palette-primary-soft)',
+                                            color: 'var(--crm-text-blue-700)',
+                                        },
+                                    }}
+                                >
+                                    <ViewColumnIcon sx={{ fontSize: 18 }} />
+                                </IconButton>
+                            </Tooltip>
+                        )}
+                    </Box>
                 </Box>
 
                 {/* Also while a page past the end steps back (above), rather than a false empty state. */}
@@ -550,16 +528,14 @@ export function UsersView() {
                             </Box>
                         ) : (
                             <TableContainer sx={{ overflowX: 'auto' }}>
-                                <Table size="small" sx={{ minWidth: 980 }}>
+                                <Table size="small" sx={{ minWidth: Math.max(720, activeColumns.length * 150) }}>
                                     <TableHead>
                                         <TableRow>
-                                            <TableCell sx={headCellSx}>User</TableCell>
-                                            <TableCell sx={headCellSx}>Job title</TableCell>
-                                            <TableCell sx={headCellSx}>Role</TableCell>
-                                            <TableCell sx={headCellSx}>Department</TableCell>
-                                            <TableCell sx={headCellSx}>Reports to</TableCell>
-                                            <TableCell sx={headCellSx}>Status</TableCell>
-                                            <TableCell sx={headCellSx}>Last sign-in</TableCell>
+                                            {activeColumns.map((c) => (
+                                                <TableCell key={c.id} align={c.align} sx={{ ...headCellSx, minWidth: c.minWidth }}>
+                                                    {c.label}
+                                                </TableCell>
+                                            ))}
                                             <TableCell sx={{ ...headCellSx, textAlign: 'right' }}>
                                                 <Box component="span" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
                                                     Actions
@@ -568,40 +544,17 @@ export function UsersView() {
                                         </TableRow>
                                     </TableHead>
                                     <TableBody>
-                                        {rows.map((user) => (
+                                        {rows.map((user, index) => (
                                             <TableRow
                                                 key={user.id}
                                                 hover
                                                 sx={{ ...(user.isActive ? {} : { backgroundColor: 'var(--mui-palette-background-subtle)' }), '&:last-child td': { borderBottom: 0 } }}
                                             >
-                                                <TableCell sx={{ ...cellSx, maxWidth: 260 }}>
-                                                    <UserIdentity user={user} onOpen={() => openEditor(user)} lockedReason={lockReasonOf(user)} />
-                                                </TableCell>
-                                                <TableCell sx={{ ...cellSx, maxWidth: 180, overflowWrap: 'anywhere' }}>
-                                                    {user.jobTitle || <Box component="span" sx={mutedSx}>—</Box>}
-                                                </TableCell>
-                                                <TableCell sx={{ ...cellSx, maxWidth: 200 }}>
-                                                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.4, alignItems: 'flex-start' }}>
-                                                        <Box component="span" sx={{ overflowWrap: 'anywhere' }}>
-                                                            {user.role}
-                                                        </Box>
-                                                        <RoleAccessBadges access={user.roleAccess} adminAreas={roleOfUser(user)?.adminAreas} fullAdmin={roleOfUser(user)?.fullAdmin} />
-                                                    </Box>
-                                                </TableCell>
-                                                <TableCell sx={{ ...cellSx, maxWidth: 160, overflowWrap: 'anywhere' }}>
-                                                    {user.department || <Box component="span" sx={mutedSx}>—</Box>}
-                                                </TableCell>
-                                                <TableCell sx={{ ...cellSx, maxWidth: 180 }}>
-                                                    <ReportsTo user={user} />
-                                                </TableCell>
-                                                <TableCell sx={{ ...cellSx, maxWidth: 220 }}>
-                                                    <UserStatusChips user={user} />
-                                                </TableCell>
-                                                <TableCell sx={{ ...cellSx, whiteSpace: 'nowrap' }}>
-                                                    <Box component="span" title={user.lastLoginAt ? formatDateTime(user.lastLoginAt) : undefined} sx={user.lastLoginAt ? undefined : mutedSx}>
-                                                        {lastSignInText(user.lastLoginAt)}
-                                                    </Box>
-                                                </TableCell>
+                                                {activeColumns.map((c) => (
+                                                    <TableCell key={c.id} align={c.align} sx={{ ...cellSx, maxWidth: c.width, minWidth: c.minWidth, overflowWrap: 'anywhere' }}>
+                                                        {c.render?.(user, index)}
+                                                    </TableCell>
+                                                ))}
                                                 <TableCell sx={{ ...cellSx, textAlign: 'right', width: 56 }}>{rowActions(user)}</TableCell>
                                             </TableRow>
                                         ))}
@@ -629,6 +582,18 @@ export function UsersView() {
                     </Box>
                 )}
             </Box>
+
+            <ColumnVisibilityPopover<AdminUserDto>
+                columns={orderedColumns}
+                visibleColumnIds={visibleColumnIds}
+                onToggleColumn={toggleColumn}
+                onSetColumnsVisible={setColumnsVisible}
+                onReorderColumns={reorderColumns}
+                onResetDefaults={resetDefaults}
+                anchorEl={columnAnchor}
+                onClose={() => setColumnAnchor(null)}
+                tableId={USERS_TABLE_ID}
+            />
 
             {/* Row actions */}
             <Menu
