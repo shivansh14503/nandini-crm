@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Box, Button, Paper, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material';
 import CallSplitOutlinedIcon from '@mui/icons-material/CallSplitOutlined';
@@ -12,9 +12,10 @@ import { SectionCard } from '@/components/forms';
 import { ROUTES } from '@/config/constants';
 import { useOpportunityBilling } from '@/hooks/queries/useSubOpportunities';
 import { usePermissions } from '@/hooks/usePermissions';
-import { SUB_OPPORTUNITY_SALES_STAGES, type OpportunityBilling } from '@/types/subOpportunity.types';
+import { SUB_OPPORTUNITY_SALES_STAGES, type OpportunityBilling, type SubOpportunityListRow } from '@/types/subOpportunity.types';
 import { fmtDayOrRaw, fmtNumber } from '@/utils/formats';
 import { AmountTile, BillingStatusChip, money, SubOpportunityStatusChip } from './subOpportunityUi';
+import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
 
 const buttonSx = {
     fontSize: '0.82rem',
@@ -110,6 +111,8 @@ function BillingLines({ billing }: { billing: OpportunityBilling }) {
  */
 export function OpportunityBillingSection({ opportunityId, salesStage }: { opportunityId: string; salesStage?: string | null }) {
     const { data: billing } = useOpportunityBilling(opportunityId);
+    // The sub-opportunity whose drawer is open (kept while it closes, so it slides out with its content).
+    const [drawer, setDrawer] = useState<{ row: SubOpportunityListRow; open: boolean } | null>(null);
     if (!billing) return null;
     const hasSubs = billing.subOpportunities.length > 0;
     if (!hasSubs && !billableStage(salesStage) && !billing.billedInFull) return null;
@@ -158,9 +161,9 @@ export function OpportunityBillingSection({ opportunityId, salesStage }: { oppor
                             </TableHead>
                             <TableBody>
                                 {billing.subOpportunities.map((sub) => (
-                                    <TableRow key={sub.id}>
+                                    <TableRow key={sub.id} hover onClick={() => setDrawer({ row: sub, open: true })} sx={{ cursor: 'pointer' }}>
                                         <TableCell sx={cellSx}>
-                                            <RecordLink href={ROUTES.SUB_OPPORTUNITY_DETAIL(sub.id)} sx={{ color: 'var(--crm-text-blue-700)', fontWeight: 700 }}>
+                                            <RecordLink href={ROUTES.SUB_OPPORTUNITY_DETAIL(sub.id)} onOpen={() => setDrawer({ row: sub, open: true })} sx={{ color: 'var(--crm-text-blue-700)', fontWeight: 700 }}>
                                                 {sub.subOpportunityCode}
                                             </RecordLink>
                                         </TableCell>
@@ -177,6 +180,7 @@ export function OpportunityBillingSection({ opportunityId, salesStage }: { oppor
                     </Paper>
                 )}
             </Box>
+            <SubOpportunityDetailDrawer subOpportunity={drawer?.row ?? null} open={Boolean(drawer?.open)} onClose={() => setDrawer((d) => (d ? { ...d, open: false } : null))} />
         </SectionCard>
     );
 }

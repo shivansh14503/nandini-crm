@@ -6098,7 +6098,14 @@ Builder / record links CRM-474.
     parent opportunity, and back from an opportunity to its "Sub-opportunities" (related fields and child totals:
     how many parts, the sum of their Grand Totals). Rights: View / Export on Opportunities. A sub-opportunity's
     lines are not a report module.
-  - *Still to come (CRM-478):* a drawer with its Form Builder drawer layout.
+  - *Drawer (CRM-478):* rows of the Sub-opportunities list and of the parent's Billing card open a side drawer
+    (`SubOpportunityDetailDrawer`; the number link opens it too, Ctrl / middle click opens the record page). It is
+    drawn from the **Opportunities drawer layout** (Form Builder › Opportunities › Drawer Layout, which says so), like
+    the record page shows the opportunity form and printing uses the opportunity templates: the parent's details read
+    only, with the sub-opportunity's own Invoice No / Date, Product Category, lines and totals in their place. The
+    header adds the sub-opportunity number, its Status and its invoice; the footer has Mark as Invoiced, Cancel
+    Invoice, Delete (closes the drawer) and View Opportunity; Edit while Draft; Changes is its own audit trail.
+    Sub-opportunities have no drawer layout of their own.
 
 ### 8.52 Shared fields (Form Builder › Shared Fields, CRM-471)
 

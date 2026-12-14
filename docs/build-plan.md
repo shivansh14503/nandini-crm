@@ -1689,7 +1689,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       totals.
 - [x] Invoice No unique across opportunities and sub-opportunities through the duplicate rules (CRM-477): locked
       Block rules `opportunities.invoiceNo` and `sub-opportunities.invoiceNo`, with the matched bill and a View link.
-- [ ] A drawer of its own with its Form Builder drawer layout (CRM-478).
+- [x] A drawer (CRM-478), drawn from the Opportunities drawer layout in the Form Builder, opened from the list and
+      the parent's Billing card.
 
 ### Phase 26 — Shared fields in the Form Builder (CRM-471, 2026-12-14)
 
