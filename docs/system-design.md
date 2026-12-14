@@ -4914,7 +4914,8 @@ and a gap between cards. Full width on phones; the body padding shrinks on small
 
 - One component, `frontend-crm/src/components/forms/SectionCard.tsx`:
   - `FormSection` for record forms (create, edit and the view route, which renders the same form read-only). It
-    applies the admin's section rename from the Form Builder; a section the admin deleted loses its card but keeps
+    applies the admin's section rename from the Form Builder; a section the admin deleted, or emptied by moving all
+    its fields to other sections (CRM-455, e.g. the Product Catalog Status section), loses its card but keeps
     rendering its children, as the old heading did.
   - `SectionCard`, the presentational card (Convert Lead steps, the Form Builder live preview, Admin › Users drawer).
   - Shared tokens (`sectionCardSx`, `sectionCardHeaderSx`, `SECTION_CARD_GAP`…). `noGap` for cards that sit side

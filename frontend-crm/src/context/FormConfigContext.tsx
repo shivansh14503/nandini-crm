@@ -27,9 +27,9 @@ interface FormConfigContextValue {
     /** Current section label by section key (built-in sections). */
     sectionLabels: Map<string, string>;
     /**
-     * Built-in sections an admin deleted: at least one of the built-in fields the form places there was deleted, the
-     * rest are deleted or hidden, and no visible field (built-in or custom) is left in the section. Their hand-built
-     * heading and grids render nothing.
+     * Built-in sections an admin deleted or emptied: at least one of the built-in fields the form places there was
+     * deleted or moved to another section, the rest are deleted, hidden or moved, and no visible field (built-in or
+     * custom) is left in the section. Their hand-built heading and grids render nothing.
      */
     deletedSectionKeys: Set<string>;
     /** Custom fields of the module (archived included), in admin order. */
@@ -126,7 +126,9 @@ function deletedSections(systemFields: FormFieldDefinitionDto[], live: FormField
     const deleted = new Set<string>();
     for (const [sectionKey, fields] of byHome) {
         if (shown.has(sectionKey)) continue;
-        if (fields.some((f) => f.isDeleted) && fields.every(isHiddenField)) deleted.add(sectionKey);
+        // Every built-in field left (deleted, hidden) or was moved to another section: no empty card stays behind.
+        const movedOut = (f: FormFieldDefinitionDto) => !isHiddenField(f) && isMovedBuiltIn(f);
+        if (fields.some((f) => f.isDeleted || movedOut(f)) && fields.every((f) => isHiddenField(f) || movedOut(f))) deleted.add(sectionKey);
     }
     return deleted;
 }
