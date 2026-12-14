@@ -16,6 +16,7 @@ import { useDragReorder } from '@/components/settings/form-customization/useDrag
 import { useAssignmentFields, useAssignmentGroups, useAssignmentRuleMutations, useAssignmentRules, useAssignmentTeams, useAutoAssignmentSetting } from '@/hooks/queries/useAutoAssignment';
 import { describeRule, isConditionGroup, type ConditionField } from '@/lib/conditions/conditions';
 import { getCrmUsers } from '@/services/masterData.store';
+import { sortByUserTier, userOptionRow, userTierGroup, withUserRoleTag } from '@/components/common/UserRoleTag';
 import {
     ASSIGN_METHOD_LABELS,
     AUTO_ASSIGN_MODULES,
@@ -31,7 +32,6 @@ import {
 import { ASSIGNMENT_MODULE_TEXT } from './assignmentModules';
 import { RuleEditorDialog } from './RuleEditorDialog';
 import { RuleRunLog } from './RuleRunLog';
-import { keyedOption } from '@/components/common/keyedOption';
 
 type Tab = 'rules' | 'log';
 
@@ -96,7 +96,8 @@ function ModuleAutoAssignment({ module }: { module: AutoAssignModule }) {
 
     const settings: AutoAssignmentSettings = settingQuery.data?.value ?? defaultAutoAssignment();
     const moduleSetting = settings[module] ?? defaultAutoAssignment()[module];
-    const activeUsers = useMemo(() => getCrmUsers().filter((u) => u.listed !== false && (!u.status || u.status === 'Active')), []);
+    // Grouped Admins, Managers, Team, each with its role tag (CRM-500).
+    const activeUsers = useMemo(() => sortByUserTier(getCrmUsers().filter((u) => u.listed !== false && (!u.status || u.status === 'Active'))), []);
     const list = rules.data ?? [];
     const activeCount = list.filter((r) => r.isActive).length;
 
@@ -174,11 +175,12 @@ function ModuleAutoAssignment({ module }: { module: AutoAssignModule }) {
                                 options={activeUsers}
                                 value={activeUsers.find((u) => u.username === moduleSetting.fallbackOwner) ?? null}
                                 getOptionLabel={(u) => u.name || u.username}
+                                groupBy={(u) => userTierGroup(u)}
                                 isOptionEqualToValue={(a, b) => a.username === b.username}
-                                renderOption={(props, u) => keyedOption(props, u.username, u.name || u.username)}
+                                renderOption={(props, u) => userOptionRow(props, u.username, u.name || u.username, u)}
                                 disabled={saveSetting.isPending}
                                 onChange={(_, u) => saveModule({ fallbackOwner: u?.username ?? null })}
-                                renderInput={(params) => <TextField {...params} label="Fallback owner" placeholder={`The person who created the ${text.one}`} sx={inputSx} />}
+                                renderInput={(params) => <TextField {...withUserRoleTag(params, moduleSetting.fallbackOwner)} label="Fallback owner" placeholder={`The person who created the ${text.one}`} sx={inputSx} />}
                             />
                             <Typography sx={{ ...smallText, flex: '1 1 260px' }}>
                                 Gets the {text.one} when no rule picks anyone. With no fallback owner (or when they are away), the {text.one} stays with the person who created it.

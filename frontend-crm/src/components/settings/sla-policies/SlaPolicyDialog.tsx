@@ -27,6 +27,7 @@ import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/com
 import { hintSx } from '@/components/settings/workflows/workflowUi';
 import { validateConditions, type ConditionGroup, type ConditionOption } from '@/lib/conditions/conditions';
 import { getCrmUsers } from '@/services/masterData.store';
+import { sortByUserTier, userOptionRow, userTierGroup, withUserRoleTag } from '@/components/common/UserRoleTag';
 import { MAX_PAUSE_STATUSES, MAX_TARGET_MINUTES, type SlaPolicy, type SlaPolicyInput, type SlaPolicyOptions } from '@/types/sla.types';
 import type { CrmUser } from '@/types/user.types';
 import { durationDraftOf, minutesOfDraft, type DurationDraft } from './slaPolicyUi';
@@ -139,7 +140,8 @@ export function SlaPolicyDialog({ policy, options, saving, onSave, onClose }: Sl
     const [touched, setTouched] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const users = useMemo(() => getCrmUsers().filter((u) => u.listed !== false), []);
-    const activeUsers = useMemo(() => users.filter((u) => u.status === 'Active'), [users]);
+    // Grouped Admins, Managers, Team, each with its role tag (CRM-500).
+    const activeUsers = useMemo(() => sortByUserTier(users.filter((u) => u.status === 'Active')), [users]);
 
     const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
@@ -262,9 +264,10 @@ export function SlaPolicyDialog({ policy, options, saving, onSave, onClose }: Sl
                             value={escalateUser}
                             getOptionLabel={userLabel}
                             isOptionEqualToValue={(a, b) => a.username === b.username}
-                            renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
+                            groupBy={(u) => userTierGroup(u)}
+                            renderOption={(props, o) => userOptionRow(props, o.username, userLabel(o), o)}
                             onChange={(_, u) => set({ escalateTo: u?.username ?? null })}
-                            renderInput={(params) => <TextField {...params} label="Reassign to" helperText="Empty: the ticket stays with its assignee." sx={inputSx} />}
+                            renderInput={(params) => <TextField {...withUserRoleTag(params, escalateUser)} label="Reassign to" helperText="Empty: the ticket stays with its assignee." sx={inputSx} />}
                         />
                         <TextField
                             select

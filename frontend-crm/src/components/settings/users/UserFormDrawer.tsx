@@ -28,6 +28,8 @@ import MoveUpRoundedIcon from '@mui/icons-material/MoveUpRounded';
 import { FormField, FormGrid, RhfPhoneField, RhfTextField, ReadOnlyField, SectionCard, fieldSx } from '@/components/forms';
 import { SwitchRow } from '@/components/common/SwitchRow';
 import { UserAvatar } from '@/components/common/UserAvatar';
+import { sortByUserTier, UserOptionContent, UserRoleTag, userTierGroup } from '@/components/common/UserRoleTag';
+import { findCrmUser } from '@/services/masterData.store';
 import { UnsavedChangesModal } from '@/components/common/UnsavedChangesModal';
 import { solidButtonSx } from '@/components/profile/profileUi';
 import { errorMessage, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
@@ -354,7 +356,8 @@ export function UserFormDrawer({
         // The current manager was deactivated (or is a group login): keep them in the list so the value still shows.
         const current = user?.reportsTo;
         if (current && !list.some((m) => m.id === current.id)) list.unshift({ id: current.id, name: current.name, username: '', inactive: true, note: current.isActive ? 'not available' : 'inactive' });
-        return list;
+        // Grouped Admins, Managers, Team (CRM-500).
+        return sortByUserTier(list, (m) => m.username || m.name);
     }, [meta?.managers, user?.id, user?.reportsTo]);
 
     const requestClose = () => {
@@ -706,6 +709,7 @@ export function UserFormDrawer({
                                                         getOptionLabel={(o) => (o.note ? `${o.name} (${o.note})` : o.name)}
                                                         isOptionEqualToValue={(a, b) => a.id === b.id}
                                                         getOptionDisabled={(o) => Boolean(o.inactive)}
+                                                        groupBy={(o) => userTierGroup(o.username || o.name)}
                                                         disabled={saving}
                                                         noOptionsText="No active person matches"
                                                         renderOption={(props, option) => {
@@ -714,12 +718,15 @@ export function UserFormDrawer({
                                                                 <Box component="li" key={key} {...rest} sx={optionRowSx}>
                                                                     <UserAvatar name={option.name || option.username} photoUrl={option.photoUrl} size={26} />
                                                                     <Box sx={{ minWidth: 0 }}>
-                                                                        <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
-                                                                            {option.name || option.username}
-                                                                        </Typography>
-                                                                        {option.username ? (
-                                                                            <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>{option.username}</Typography>
-                                                                        ) : null}
+                                                                        <UserOptionContent
+                                                                            name={
+                                                                                <Typography component="span" sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
+                                                                                    {option.name || option.username}
+                                                                                </Typography>
+                                                                            }
+                                                                            user={option.username || option.name}
+                                                                            detail={[option.username, findCrmUser(option.username || option.name)?.role].filter(Boolean).join(' · ') || undefined}
+                                                                        />
                                                                     </Box>
                                                                 </Box>
                                                             );
@@ -741,6 +748,12 @@ export function UserFormDrawer({
                                                                         startAdornment: selected ? (
                                                                             <UserAvatar name={selected.name} photoUrl={selected.photoUrl} size={22} sx={{ ml: 0.5, mr: 0.25 }} />
                                                                         ) : undefined,
+                                                                        endAdornment: (
+                                                                            <>
+                                                                                {selected ? <UserRoleTag user={selected.username || selected.name} /> : null}
+                                                                                {params.slotProps.input.endAdornment}
+                                                                            </>
+                                                                        ),
                                                                     },
                                                                 }}
                                                             />

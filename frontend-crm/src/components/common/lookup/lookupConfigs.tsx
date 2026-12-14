@@ -17,6 +17,7 @@ import type { Referral } from '@/types/referral.types';
 import { CUSTOMER_TYPES, ENTITY_TYPES, NATURE_OF_BUSINESS } from '@/components/organizations/constants';
 import { findCrmUser } from '@/services/masterData.store';
 import { UserAwayChip } from '@/components/common/UserAwayChip';
+import { UserRoleTag } from '@/components/common/UserRoleTag';
 import { fmtMoney } from '@/utils/formats';
 import { opportunityLabel } from '@/utils/opportunityLabel';
 import { formatDateTime } from '@/utils/date';
@@ -184,6 +185,7 @@ export const USER_LOOKUP_PRESET: LookupPreset<CrmUser> = {
             render: (u) => (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', minWidth: 0 }}>
                     <PrimaryText>{u.name}</PrimaryText>
+                    <UserRoleTag user={u} />
                     <UserAwayChip user={u} />
                 </Box>
             ),

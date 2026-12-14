@@ -4,6 +4,9 @@ export type CrmUserDepartment = 'Sales' | 'Support' | 'Accounts' | 'IT' | 'Manag
 
 export type CrmUserStatus = 'Active' | 'Inactive';
 
+/** How pickers label a user (CRM-500): full admin role = admin; a Manager role or someone with reports = manager. */
+export type UserRoleTier = 'admin' | 'manager' | 'team';
+
 /** An employee in the CRM user directory (assignees, owners, sponsors). */
 export interface CrmUser {
     id: string;
@@ -28,6 +31,8 @@ export interface CrmUser {
      */
     assignable?: boolean;
     listed?: boolean;
+    /** Admin / Manager / Team, for the role tag user pickers show (`UserRoleTag`). Absent from older payloads (= team). */
+    roleTier?: UserRoleTier;
 }
 
 export const CRM_USER_DEPARTMENTS: CrmUserDepartment[] = ['Sales', 'Support', 'Accounts', 'IT', 'Management'];
