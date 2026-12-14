@@ -78,10 +78,11 @@ export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
 /** Each detail view's built-in submodules, in order: shown until an admin changes the form's Submodules tab. */
 export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
     organization: ['activities', 'tickets', 'contacts', 'contracts', 'changes', 'leads', 'opportunities', 'member-organizations', 'documents', 'products', 'quotations'],
-    contact: ['activities', 'tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'history', 'changes'],
+    // Leads: the converted leads that created or linked the contact / opportunity (CRM-493).
+    contact: ['activities', 'tickets', 'contracts', 'organizations', 'opportunities', 'leads', 'quotations', 'history', 'changes'],
     // Organizations, Contacts and Opportunities list what Convert Lead created or linked (CRM-386).
     lead: ['activities', 'notes', 'history', 'changes', 'organizations', 'contacts', 'opportunities'],
-    opportunity: ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'products', 'history', 'changes'],
+    opportunity: ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'leads', 'products', 'history', 'changes'],
     quotation: ['activities', 'products', 'opportunities', 'organizations', 'contacts', 'history', 'changes'],
     ticket: ['activities', 'organizations', 'contacts', 'history', 'changes'],
     contract: ['activities', 'organizations', 'contacts', 'opportunities', 'changes'],

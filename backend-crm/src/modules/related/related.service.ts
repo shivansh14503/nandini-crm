@@ -15,7 +15,7 @@ import type { ProductDto } from '../products/product.mapper.js';
 import { quotationListQueries } from '../quotations/quotation.listQuery.js';
 import { ticketListQueries } from '../tickets/ticket.listQuery.js';
 import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
-import { canDo, type PermissionModule } from '../shared/accessControl.js';
+import { canDo, type AccessAction, type PermissionModule } from '../shared/accessControl.js';
 import { col, inJsonList } from '../shared/listQuery/criteriaSql.js';
 import { accessScopeSql } from '../shared/listQuery/listQuery.js';
 import { MAX_ROWS_BY_IDS } from '../shared/listQuery/listEngine.js';
@@ -44,10 +44,11 @@ export type RelatedModuleKey = (typeof RELATED_MODULES)[number];
 export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModuleKey[]> = {
     // Member Organizations: the organizations whose Member Of is this one (CRM-303).
     organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'member_organizations', 'products', 'quotations'],
-    contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations'],
+    // Leads: the leads whose conversion created or linked this contact / opportunity (CRM-493).
+    contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'leads'],
     // A lead lists what Convert Lead created or linked for it (CRM-386).
     lead: ['organizations', 'contacts', 'opportunities'],
-    opportunity: ['quotations', 'contracts', 'contacts', 'organizations', 'products'],
+    opportunity: ['quotations', 'contracts', 'contacts', 'organizations', 'products', 'leads'],
     quotation: ['products', 'opportunities', 'organizations', 'contacts'],
     ticket: ['organizations', 'contacts'],
     contract: ['organizations', 'contacts', 'opportunities'],
@@ -58,7 +59,7 @@ type AnyQueries = {
     alias: string;
     permissionModule: PermissionModule;
     rows: (body: unknown, user: AuthUser) => Promise<unknown[]>;
-    fullRows: (body: unknown, user: AuthUser) => Promise<unknown[]>;
+    fullRows: (body: unknown, user: AuthUser, action?: AccessAction) => Promise<unknown[]>;
     pageWhere: (where: Prisma.Sql, body: unknown, user: AuthUser) => Promise<PaginatedResult<unknown>>;
     countWhere: (where: Prisma.Sql, user: AuthUser) => Promise<number>;
 };
@@ -215,9 +216,14 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
         }
         case 'leads': {
             const a = 'l';
-            // Loaded by the exact Organization Name, then matched trimmed.
-            if (!ctx.title || !ctx.orgName) return NONE;
-            return Prisma.sql`${col(a, 'organizationName')} = ${ctx.title} AND LTRIM(RTRIM(${col(a, 'organizationName')})) = ${ctx.orgName}`;
+            // A contact's / opportunity's leads: the converted leads that created or linked it (CRM-493), by id only.
+            if (e === 'contact') return sameId(a, 'convertedContactId', ctx.recordId) ?? NONE;
+            if (e === 'opportunity') return sameId(a, 'convertedOpportunityId', ctx.recordId) ?? NONE;
+            // An organization's: the leads converted into it, plus those with its exact Organization Name (matched trimmed).
+            const byName = ctx.title && ctx.orgName
+                ? Prisma.sql`(${col(a, 'organizationName')} = ${ctx.title} AND LTRIM(RTRIM(${col(a, 'organizationName')})) = ${ctx.orgName})`
+                : null;
+            return anyOf([sameId(a, 'convertedOrganizationId', ctx.recordId), byName]);
         }
         case 'organizations': {
             const a = 'o';
@@ -289,7 +295,7 @@ async function productLineItems(ctx: RelatedContext, user: AuthUser): Promise<Li
           AND ${accessScopeSql(user, 'opportunities', 'o')}
         ORDER BY [o].[createdAt] DESC, [o].[id] ASC`);
     // Full rows: list rows leave the line items out (CRM-159).
-    const won = await opportunityListQueries.fullRows({ ids: found.map((r) => r.id) }, user);
+    const won = await opportunityListQueries.fullRows({ ids: found.map((r) => r.id) }, user, 'view');
     return won.flatMap((o) => (o.lineItems ?? []) as unknown as LineItemRef[]);
 }
 
@@ -373,7 +379,7 @@ export interface RelatedModuleSummary {
 async function loadRecord(entityType: RelatedEntityType, id: string, user: AuthUser): Promise<Record<string, unknown>> {
     const queries = ENTITY_QUERIES[entityType];
     if (!canDo(user, queries.permissionModule, 'view')) throw HttpError.notFound('Record not found');
-    const [row] = await queries.fullRows({ ids: [id] }, user);
+    const [row] = await queries.fullRows({ ids: [id] }, user, 'view');
     if (!row) throw HttpError.notFound('Record not found');
     return row as Record<string, unknown>;
 }

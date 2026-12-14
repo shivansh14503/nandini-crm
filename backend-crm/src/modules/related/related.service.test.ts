@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
+import { prisma } from '../../config/prisma.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
+import { contactListQueries } from '../contacts/contact.listQuery.js';
+import { leadListQueries } from '../leads/lead.listQuery.js';
+import { opportunityListQueries } from '../opportunities/opportunity.listQuery.js';
+import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import type { ProductDto } from '../products/product.mapper.js';
 import { composeProductRow, relatedContextOf, relatedWhere, RELATED_MODULES_OF } from './related.service.js';
 
@@ -99,7 +105,22 @@ describe('relatedWhere', () => {
         assert.equal(relatedWhere('quotations', opp, admin)!.sql, '[q].[opportunityId] = ?');
         assert.equal(relatedWhere('contracts', opp, admin)!.sql, '[ct].[opportunityId] = ?');
         const leads = relatedWhere('leads', relatedContextOf('organization', { id: 'o1', organizationName: 'ACME ' }), admin)!;
-        assert.deepEqual(leads.values, ['ACME', 'acme']);
+        assert.match(leads.sql, /\[l\]\.\[convertedOrganizationId\] = \?/);
+        assert.deepEqual(leads.values, ['o1', 'ACME', 'acme']);
+    });
+
+    it('a contact and an opportunity list the converted lead behind them, by id only (CRM-493)', () => {
+        assert.ok(RELATED_MODULES_OF.contact.includes('leads'));
+        assert.ok(RELATED_MODULES_OF.opportunity.includes('leads'));
+        const contact = relatedWhere('leads', relatedContextOf('contact', { id: 'c1', name: 'Ravi', organizationId: 'o1', organizationName: 'ACME' }), admin)!;
+        assert.equal(contact.sql, '[l].[convertedContactId] = ?');
+        assert.deepEqual(contact.values, ['c1']);
+        const opp = relatedWhere('leads', relatedContextOf('opportunity', { id: 'p1', organizationId: 'o1', organizationName: 'ACME' }), admin)!;
+        assert.equal(opp.sql, '[l].[convertedOpportunityId] = ?');
+        assert.deepEqual(opp.values, ['p1']);
+        // An organization's leads still match its name when none was converted into it.
+        const byName = relatedWhere('leads', relatedContextOf('organization', { id: 'o1', organizationName: '' }), admin)!;
+        assert.equal(byName.sql, '([l].[convertedOrganizationId] = ?)');
     });
 
     it('a quotation without an organization link finds its opportunity by id or number, else by organization name', () => {
@@ -138,5 +159,65 @@ describe('composeProductRow', () => {
         assert.equal(row.productName, 'Custom work');
         assert.equal(row.serialNumber, '-');
         assert.equal(row.status, 'Active');
+    });
+});
+
+describe('related records follow the records the user may open, not the list (CRM-493)', () => {
+    // Creates leads and converts them; the Contacts / Organizations lists are off (View None), Opportunities are Own.
+    const creator: AuthUser = { id: 2, username: 'nupur', role: 'Creator' };
+    const NOTHING = /1 = 0/;
+    let sql: string[] = [];
+
+    const capture = () => {
+        sql = [];
+        // The client is a proxy without own methods: swap the property, put back after each test.
+        Object.assign(prisma, {
+            $queryRaw: async (query: Prisma.Sql) => {
+                sql.push(query.sql);
+                return query.sql.includes("COUNT(*)") ? [{ total: 0 }] : [];
+            },
+        });
+    };
+    const queryRaw = prisma.$queryRaw;
+    afterEach(() => {
+        Object.assign(prisma, { $queryRaw: queryRaw });
+        setSnapshotForTests(null);
+    });
+
+    it('counts and pages related records at the open scope: View None still lists them, Own lists the user\'s', async () => {
+        setSnapshotForTests([
+            {
+                name: 'Creator',
+                adminPanel: false,
+                permissions: { leads: { view: 'none', create: 'all' }, contacts: { view: 'none', create: 'all' }, opportunities: { view: 'own', create: 'all' } },
+            },
+        ]);
+        capture();
+        await contactListQueries.countWhere(relatedWhere('contacts', relatedContextOf('lead', { id: 'l1', convertedContactId: 'c1' }), creator)!, creator);
+        assert.equal(sql.length, 1);
+        assert.doesNotMatch(sql[0], NOTHING);
+
+        capture();
+        await opportunityListQueries.countWhere(relatedWhere('opportunities', relatedContextOf('lead', { id: 'l1', convertedOpportunityId: 'p1' }), creator)!, creator);
+        // Own: assigned to or created by the user (the converter creates the records).
+        assert.match(sql[0], /\[o\]\.\[assignedTo\] IN \(\?\) OR \[o\]\.\[createdBy\] IN \(\?\)/);
+        assert.doesNotMatch(sql[0], NOTHING);
+    });
+
+    it('reads the lead itself at the open scope, while reports keep the list scope', async () => {
+        setSnapshotForTests([{ name: 'Creator', adminPanel: false, permissions: { leads: { view: 'none', create: 'all' } } }]);
+        capture();
+        await leadListQueries.fullRows({ ids: ['l1'] }, creator, 'view');
+        assert.doesNotMatch(sql[0], NOTHING);
+        capture();
+        await leadListQueries.fullRows({ ids: ['l1'] }, creator);
+        assert.match(sql[0], NOTHING);
+    });
+
+    it('a module with no right at all stays shut', async () => {
+        setSnapshotForTests([{ name: 'Creator', adminPanel: false, permissions: { leads: { view: 'none', create: 'all' } } }]);
+        capture();
+        await contactListQueries.countWhere(relatedWhere('contacts', relatedContextOf('lead', { id: 'l1', convertedContactId: 'c1' }), creator)!, creator);
+        assert.match(sql[0], NOTHING);
     });
 });

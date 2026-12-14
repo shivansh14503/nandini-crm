@@ -3,7 +3,7 @@ import { apiClient } from './apiClient';
 
 /**
  * A record drawer's Related tab on the server (`GET /api/related`, CRM-153): counts and rows of the records related
- * to one record, each module within the user's View scope, so the tab never downloads whole tables.
+ * to one record, each module within the records the user may open, so the tab never downloads whole tables.
  */
 
 /** Records that have a Related tab. */
@@ -14,9 +14,9 @@ export type RelatedModuleKey = 'contacts' | 'opportunities' | 'quotations' | 'le
 /** Which modules each record's Related tab lists (backend RELATED_MODULES_OF, as relatedModules.config.tsx). */
 export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModuleKey[]> = {
     organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'member_organizations', 'products', 'quotations'],
-    contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations'],
+    contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'leads'],
     lead: ['organizations', 'contacts', 'opportunities'],
-    opportunity: ['quotations', 'contracts', 'contacts', 'organizations', 'products'],
+    opportunity: ['quotations', 'contracts', 'contacts', 'organizations', 'products', 'leads'],
     quotation: ['products', 'opportunities', 'organizations', 'contacts'],
     ticket: ['organizations', 'contacts'],
     contract: ['organizations', 'contacts', 'opportunities'],

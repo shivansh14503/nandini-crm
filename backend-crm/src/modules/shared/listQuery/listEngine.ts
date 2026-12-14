@@ -454,11 +454,14 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         return ids.length ? Prisma.sql`${order(parts, body)}, ${Prisma.join(ids, ', ')}` : order(parts, body);
     }
 
-    /** Live records the user may view whose id is one of `ids`, in the order of `ids` (unknown / hidden ones dropped). */
-    async function visibleIds(user: AuthUser, ids: string[]): Promise<string[]> {
+    /**
+     * Live records the user may see whose id is one of `ids`, in the order of `ids` (unknown / hidden ones dropped):
+     * by the list's scope (`list`, View) or the scope records open at (`view`, `openLevel`).
+     */
+    async function visibleIds(user: AuthUser, ids: string[], action: AccessAction = 'list'): Promise<string[]> {
         if (ids.length === 0) return [];
         const unique = [...new Set(ids)];
-        const scoped = andAll([live, access(user), inJsonList(col(A, 'id'), unique)]);
+        const scoped = andAll([live, access(user, action), inJsonList(col(A, 'id'), unique)]);
         const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT ${col(A, 'id')} AS [id] FROM ${FROM} WHERE ${scoped}`);
         const found = new Set(rows.map((r) => r.id.toLowerCase()));
         return unique.filter((id) => found.has(id.toLowerCase()));
@@ -656,12 +659,13 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         },
 
         /**
-         * `rows`, but full (`fullRowsByIds`: e.g. with line items, CRM-159). Server-side callers only (the related
-         * records endpoint reads the record's lines and an organization's quotation lines).
+         * `rows`, but full (`fullRowsByIds`: e.g. with line items, CRM-159). Server-side callers only: reports (the
+         * list's scope, the default) and the related records endpoint, which reads one record the user opens and its
+         * lines (`view`, the scope records open at, CRM-493).
          */
-        async fullRows(body: unknown, user: AuthUser): Promise<ExportDto[]> {
+        async fullRows(body: unknown, user: AuthUser, action: AccessAction = 'list'): Promise<ExportDto[]> {
             const input = rowsBodySchema.parse(body ?? {});
-            return fullRowsByIds(await visibleIds(user, input.ids), user);
+            return fullRowsByIds(await visibleIds(user, input.ids, action), user);
         },
 
         /**
@@ -697,23 +701,25 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         },
 
         /**
-         * One page of the records `where` keeps (written against `alias`) among the live records the user may view,
-         * with the list's search box and sort: the Related tab of another record (related.service.ts).
+         * One page of the records `where` keeps (written against `alias`) among the live records the user may open,
+         * with the list's search box and sort: the Related tab of another record (related.service.ts). Related lists
+         * follow the scope records open at (`view`, `openLevel`), not the module's list (View): a role with View None
+         * or Own still sees the related records it may open (CRM-493).
          */
         async pageWhere(where: Prisma.Sql, body: unknown, user: AuthUser): Promise<PaginatedResult<Dto>> {
             const input = listBodySchema.parse(body ?? {});
             const parts = await loadParts(user);
             const filtered = andAll(
-                [live, access(user), where, input.search ? def.searchSql(input.search, parts, user) : null].filter((p): p is Prisma.Sql => Boolean(p)),
+                [live, access(user, 'view'), where, input.search ? def.searchSql(input.search, parts, user) : null].filter((p): p is Prisma.Sql => Boolean(p)),
             );
             const { total, ids } = await idWindow(filtered, order(parts, input), (input.page - 1) * input.limit, input.limit);
             return { data: await def.rowsByIds(ids, user), total, page: input.page, limit: input.limit };
         },
 
-        /** How many live records the user may view `where` keeps (the Related tab's badge counts). */
+        /** How many live records the user may open `where` keeps (the Related tab's badge counts; scope as `pageWhere`). */
         async countWhere(where: Prisma.Sql, user: AuthUser): Promise<number> {
             const rows = await prisma.$queryRaw<{ total: number }[]>(
-                Prisma.sql`SELECT COUNT(*) AS [total] FROM ${FROM} WHERE ${andAll([live, access(user), where])}`,
+                Prisma.sql`SELECT COUNT(*) AS [total] FROM ${FROM} WHERE ${andAll([live, access(user, 'view'), where])}`,
             );
             return toNumber(rows[0]?.total);
         },
