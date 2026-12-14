@@ -45,6 +45,15 @@ export const formConfigController = {
     async deleteField(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await formConfigService.deleteField(param(req, 'fieldId'), requireUser(req)), 'Custom field deleted');
     },
+    async createSharedField(req: Request, res: Response): Promise<void> {
+        sendCreated(res, await formConfigService.createSharedField(req.body, requireUser(req)), 'Shared field added');
+    },
+    async makeFieldShared(req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await formConfigService.makeFieldShared(param(req, 'fieldId'), requireUser(req)), 'Field made shared');
+    },
+    async deleteSharedField(req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await formConfigService.deleteSharedField(param(req, 'sharedFieldId'), requireUser(req)), 'Shared field deleted');
+    },
     async reorderFields(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await formConfigService.reorderFields(moduleParam(req), req.body, requireUser(req)), 'Fields reordered');
     },

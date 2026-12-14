@@ -2121,8 +2121,9 @@ model DropdownCategory {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  options DropdownOption[]
-  fields  FormFieldDefinition[]
+  options      DropdownOption[]
+  fields       FormFieldDefinition[]
+  sharedFields SharedField[]
 }
 
 /// One option of a DropdownCategory. Deleting removes the row; records that stored its value keep the raw text.
@@ -2187,14 +2188,43 @@ model FormFieldDefinition {
   convertSectionKey   String?  @db.NVarChar(80)
   dropdownCategoryId  String?  @db.NVarChar(50)
   validationRulesJson String?  @db.NVarChar(Max)
+  /// Set on a form's copy of a shared field (CRM-471): its label, key, type, dropdown, texts, default and checks come
+  /// from the SharedField and are kept in step with it on every save; placement, width, Required and visibility are
+  /// this form's own. null on fields of one form.
+  sharedFieldId       String?  @db.NVarChar(50)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
   dropdownCategory DropdownCategory? @relation(fields: [dropdownCategoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sharedField      SharedField?      @relation(fields: [sharedFieldId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([module, fieldKey])
   @@index([module, isActive, sortOrder])
+  @@index([sharedFieldId])
 }
+/// A field an admin defines once and places on several forms (Form Builder › Shared Fields, Jira CRM-471). Each form
+/// has its own FormFieldDefinition row (sharedFieldId) holding a copy of these settings, so everything that reads a
+/// form's fields (forms, drawers, lists, import / export, PDF, reports) works unchanged. Removing it from a form
+/// deletes that row only; the shared field stays until deleted itself. Records keep their values either way.
+model SharedField {
+  id                  String   @id @default(uuid()) @db.NVarChar(50)
+  /// The key its values are stored under on every form (from the label, see derivedKeys.ts). No other field of
+  /// any form may have it.
+  fieldKey            String   @unique @db.NVarChar(80)
+  label               String   @db.NVarChar(120)
+  fieldType           String   @db.NVarChar(30)
+  placeholder         String?  @db.NVarChar(200)
+  hint                String?  @db.NVarChar(200)
+  defaultValue        String?  @db.NVarChar(500)
+  dropdownCategoryId  String?  @db.NVarChar(50)
+  validationRulesJson String?  @db.NVarChar(Max)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  dropdownCategory DropdownCategory?     @relation(fields: [dropdownCategoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  fields           FormFieldDefinition[]
+}
+
 
 // ─── PDF generation ─────────────────────────────────────────────────────────────
 
