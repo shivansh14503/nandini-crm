@@ -52,8 +52,8 @@ export const contractFormSchema = z
         contractType: z.array(z.string()).default([]),
 
         // Billing
-        billNumber: optionalText('Bill Number', L.shortCode),
-        billDate: optionalDate('Bill Date'),
+        invoiceNo: optionalText('Invoice No', L.shortCode),
+        invoiceDate: optionalDate('Invoice Date'),
         billAmount: optionalAmount('Bill Amount'),
         description: optionalLongText,
 

@@ -693,12 +693,12 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                               { contact: { contains: t.q } },
                               { opportunity: { contains: t.q } },
                               { tallySerialNo: { contains: t.q } },
-                              { billNumber: { contains: t.q } },
+                              { invoiceNo: { contains: t.q } },
                           ]
                         : []),
                     ...numbered(ctx, 'contract', { contractNumber: { contains: t.q } }),
                     // Tally serial and bill numbers are often all digits, which read as a phone number rather than text.
-                    ...(!t.text && t.digits ? [{ tallySerialNo: { contains: t.digits } }, { billNumber: { contains: t.digits } }] : []),
+                    ...(!t.text && t.digits ? [{ tallySerialNo: { contains: t.digits } }, { invoiceNo: { contains: t.digits } }] : []),
                 ]);
         const where = clauses && { isDeleted: false, OR: clauses };
         return collect(
@@ -715,7 +715,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                         contact: true,
                         opportunity: true,
                         tallySerialNo: true,
-                        billNumber: true,
+                        invoiceNo: true,
                         status: true,
                     },
                     orderBy: recent,
@@ -737,7 +737,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                         ['Contact', c.contact],
                         ['Opportunity', c.opportunity],
                         ['Tally Serial No', c.tallySerialNo],
-                        ['Bill No', c.billNumber],
+                        ['Invoice No', c.invoiceNo],
                     ]),
                     href: `/contracts/${c.id}`,
                 };

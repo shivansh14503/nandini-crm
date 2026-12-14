@@ -3229,7 +3229,7 @@ flowchart LR
 - **Contract PDFs (CRM-433):** `GET /api/contracts/:id/pdf` (`registerRecordPdfRoute(router, 'CONTRACT')`), Print / PDF
   on the contract page header and drawer, viewer page `/contracts/:id/print`. `contexts/contractContext.ts` builds the
   context: `contract.*` (number, title, status, value, type, start / end date, period, renewal reminder, opportunity,
-  Tally serial, bill number / date / amount, description), the customer (`customer.*`, same keys as quotations, with
+  Tally serial, invoice no / invoice date / bill amount, description), the customer (`customer.*`, same keys as quotations, with
   the organization's GSTIN and billing address), `contractManager.*` (also exposed as `salesPerson`, so a Signature
   block set to the owner prints the manager's own signature), custom fields (`custom.<fieldKey>`, renamed with the
   form field like quotations') and empty line items / totals / terms. Company details, branding and bank accounts are

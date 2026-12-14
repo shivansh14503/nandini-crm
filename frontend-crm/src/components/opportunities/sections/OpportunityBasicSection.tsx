@@ -451,6 +451,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                         hint="Billing issue date"
                         type="date"
                         fieldSize="sm"
+                        allowPastDates
                     />
                 </FormGrid>
             </FormSection>

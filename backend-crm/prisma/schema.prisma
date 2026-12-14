@@ -1320,8 +1320,8 @@ model Contract {
   contractTypeJson    String?   @db.NVarChar(Max)
 
   // Billing
-  billNumber  String?   @db.NVarChar(30)
-  billDate    DateTime? @db.Date
+  invoiceNo   String?   @db.NVarChar(30)
+  invoiceDate DateTime? @db.Date
   billAmount  Decimal?  @db.Decimal(18, 2)
   description String?   @db.NVarChar(Max)
 

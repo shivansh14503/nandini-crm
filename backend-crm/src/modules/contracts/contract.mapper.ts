@@ -40,8 +40,8 @@ export interface ContractDto {
     /** Wall-clock `YYYY-MM-DDTHH:mm`, exactly as entered; '' when empty. */
     renewalReminderDate: string;
     contractType: string[];
-    billNumber: string;
-    billDate: string;
+    invoiceNo: string;
+    invoiceDate: string;
     billAmount: string;
     description: string;
     createdAt: string;
@@ -73,8 +73,8 @@ export function toContractDto(row: Contract): ContractDto {
         contractPeriod: text(row.contractPeriod),
         renewalReminderDate: row.renewalReminderDate ? toWallClock(row.renewalReminderDate) : '',
         contractType: parseStringArray(row.contractTypeJson),
-        billNumber: text(row.billNumber),
-        billDate: toDateOnly(row.billDate),
+        invoiceNo: text(row.invoiceNo),
+        invoiceDate: toDateOnly(row.invoiceDate),
         billAmount: decimalToString(row.billAmount),
         description: text(row.description),
         createdAt: toIso(row.createdAt),
@@ -117,8 +117,8 @@ export function toContractData(input: ContractInput, links: ContractLinks): Omit
         contractPeriod: nullable(input.contractPeriod),
         renewalReminderDate: input.renewalReminderDate ? fromWallClock(input.renewalReminderDate) : null,
         contractTypeJson: stringifyStringArray(input.contractType),
-        billNumber: nullable(input.billNumber),
-        billDate: fromOptionalDateOnly(input.billDate),
+        invoiceNo: nullable(input.invoiceNo),
+        invoiceDate: fromOptionalDateOnly(input.invoiceDate),
         billAmount: input.billAmount ?? null,
         description: nullable(input.description),
     };

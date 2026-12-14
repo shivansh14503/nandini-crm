@@ -83,8 +83,8 @@ export const contractTemplate: SystemTemplate = {
                         details(
                             [
                                 ['contract.contractValue', 'Contract Value'],
-                                ['contract.billNumber', 'Bill Number'],
-                                ['contract.billDate', 'Bill Date'],
+                                ['contract.invoiceNo', 'Invoice No'],
+                                ['contract.invoiceDate', 'Invoice Date'],
                                 ['contract.billAmount', 'Bill Amount'],
                                 ['contract.opportunity', 'Opportunity'],
                             ],
