@@ -4,6 +4,7 @@ import React from 'react';
 import { Autocomplete, Box, TextField } from '@mui/material';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField, fieldSx } from '../FormField';
+import { fieldHelperText } from '../FieldNotice';
 import { resolveFieldMaxLength, resolveFieldSize, type FieldSize } from '../fieldSizing';
 import { useFieldOverride } from '@/context/FormConfigContext';
 
@@ -24,6 +25,8 @@ export interface RhfSuggestFieldProps<T extends FieldValues> {
     placeholder?: string;
     maxLength?: number;
     fieldSize?: FieldSize;
+    /** A note under the input (e.g. a duplicate rule's matches); a `duplicate` error shows it in place of its sentence. */
+    notice?: React.ReactNode;
 }
 
 const optionRowSx = { display: 'flex', alignItems: 'center', gap: 1, fontSize: '0.84rem', minHeight: 36 } as const;
@@ -44,6 +47,7 @@ export function RhfSuggestField<T extends FieldValues>({
     placeholder,
     maxLength,
     fieldSize,
+    notice,
 }: RhfSuggestFieldProps<T>) {
     const { field, fieldState } = useController<T>({ name });
     const override = useFieldOverride(name, { label, placeholder });
@@ -102,7 +106,7 @@ export function RhfSuggestField<T extends FieldValues>({
                         size="small"
                         placeholder={override ? override.placeholder : placeholder}
                         error={Boolean(fieldState.error)}
-                        helperText={fieldState.error?.message}
+                        helperText={fieldHelperText(fieldState.error, notice)}
                         slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps?.htmlInput, ...(limit ? { maxLength: limit } : {}) } }}
                         sx={fieldSx}
                     />

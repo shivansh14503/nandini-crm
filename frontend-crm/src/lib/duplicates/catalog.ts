@@ -8,7 +8,16 @@ import type { DupAction, DupModule, MatchMethod, OnUpdate, TargetScope } from '.
  */
 
 /** The kind of value a field holds; `exact` and `fuzzyName` rules take the kind of the rule's field. */
-export type ValueKind = 'phone' | 'email' | 'gstin' | 'pan' | 'companyName' | 'personName' | 'productName';
+export type ValueKind =
+    | 'phone'
+    | 'email'
+    | 'gstin'
+    | 'pan'
+    | 'companyName'
+    | 'personName'
+    | 'productName'
+    | 'hsnCode'
+    | 'manufacturer';
 
 export interface CatalogField {
     label: string;
@@ -46,7 +55,11 @@ export const FIELD_CATALOG: Record<DupModule, Record<string, CatalogField>> = {
         name: { label: 'Name', kind: 'personName', methods: ['exact', 'fuzzyName'] },
     },
     products: {
-        productName: { label: 'Product name', kind: 'productName', methods: ['exact'] },
+        productName: { label: 'Product name', kind: 'productName', methods: ['exact', 'fuzzyName'] },
+        // CRM-456: the product's other short typed fields. Product code is numbered by the CRM; dropdowns, Yes / No fields
+        // and prices are shared by many products by design, and long text (description, terms) isn't a matching key.
+        hsnCode: { label: 'HSN code', kind: 'hsnCode', methods: ['exact'] },
+        manufacturer: { label: 'Manufacturer', kind: 'manufacturer', methods: ['exact'] },
     },
 };
 
@@ -59,6 +72,8 @@ export const TARGET_FIELDS: Record<ValueKind, Partial<Record<DupModule, string[]
     companyName: { organizations: ['organizationName', 'tradeName'] },
     personName: { leads: ['name'], contacts: ['name'], referrals: ['name'] },
     productName: { products: ['productName'] },
+    hsnCode: { products: ['hsnCode'] },
+    manufacturer: { products: ['manufacturer'] },
 };
 
 /** The modules a module's rules may compare with: leads and contacts look at each other (and organizations). */

@@ -910,6 +910,7 @@ model Product {
   quotationLineItems   QuotationLineItem[]
 
   @@index([productName])
+  @@index([hsnCode])
   @@index([manufacturer])
   @@index([productCategory])
   @@index([isDeleted, createdAt])
