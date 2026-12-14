@@ -60,6 +60,11 @@ export const PERMISSION_MODULE_KEYS = [
 ] as const;
 export type PermissionModule = (typeof PERMISSION_MODULE_KEYS)[number];
 
+/** Whether `key` names a module of Admin › Roles (e.g. a related list's or an audit entry's module key). */
+export function isPermissionModule(key: string | null | undefined): key is PermissionModule {
+    return Boolean(key) && (PERMISSION_MODULE_KEYS as readonly string[]).includes(key as string);
+}
+
 export interface PermissionModuleDef {
     key: PermissionModule;
     label: string;

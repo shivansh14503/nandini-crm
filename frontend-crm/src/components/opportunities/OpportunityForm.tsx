@@ -19,7 +19,8 @@ import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
-import { setSaveFlash, useSaveFlash } from '@/utils/saveFlash';
+import { useSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { useFollowUpActivitiesOn, withFollowUpActivityFlash } from '@/utils/followUpActivities';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
@@ -158,6 +159,7 @@ export default function OpportunityForm({
     breadcrumbItems,
 }: OpportunityFormProps) {
     const router = useRouter();
+    const recordReturn = useRecordReturn('opportunities');
     const [activeTab, setActiveTab] = useResetTab<OpportunityTabKey>('basic');
     const [audit, setAudit] = useState<RecordAuditStamp>();
     const [recordCode, setRecordCode] = useState('');
@@ -285,15 +287,12 @@ export default function OpportunityForm({
             // A selected Product Category without a line was dropped by the save (CRM-191): the form and the message follow.
             const removed = saved?.removedProductCategories ?? [];
             reset(removed.length && saved?.productCategory ? { ...values, productCategory: saved.productCategory } : values);
-            if (message) {
-                setSaveFlash({
-                    listPath: ROUTES.OPPORTUNITIES,
-                    message: removed.length ? `${message} ${removedCategoriesMessage(removed)}` : message,
-                    severity: removed.length ? 'warning' : 'success',
-                    recordId: saved?.id ?? opportunityId,
-                });
-            }
-            router.push(ROUTES.OPPORTUNITIES);
+            recordReturn.afterSave({
+                listPath: ROUTES.OPPORTUNITIES,
+                message: message && removed.length ? `${message} ${removedCategoriesMessage(removed)}` : message,
+                severity: removed.length ? 'warning' : 'success',
+                recordId: saved?.id ?? opportunityId,
+            });
         } catch (err: unknown) {
             let message = err instanceof Error ? err.message : 'An error occurred while saving the opportunity.';
             // 400 responses that name a line item's field (e.g. a Tally Serial No required at Closed Won, CRM-391): shown
@@ -319,9 +318,7 @@ export default function OpportunityForm({
         }
     });
 
-    const handleDiscard = () => {
-        router.push(ROUTES.OPPORTUNITIES);
-    };
+    const handleDiscard = () => recordReturn.leave(ROUTES.OPPORTUNITIES, opportunityId);
 
     return (
         <FormProvider {...methods}>

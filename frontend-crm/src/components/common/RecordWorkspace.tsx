@@ -21,6 +21,7 @@ import { useListOrigin } from '@/utils/listOrigin';
 import { RecordEditableProvider } from './RecordEditAccess';
 import type { OwnedRecord, PermissionModule } from '@/utils/permissions';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useListPathVisible } from '@/hooks/useRecordReturn';
 
 /** The dock's pinned choice, remembered per browser (localStorage; falls back to in-memory when unavailable). */
 const DOCK_PINNED_KEY = 'crm.recordDock.pinned';
@@ -95,6 +96,7 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
     const router = useRouter();
     const theme = useTheme();
     const listOrigin = useListOrigin(listHref);
+    const listVisible = useListPathVisible();
 
     // Pinned docks push the page over; on small screens a pinned dock floats over the page instead.
     const isSmallScreen = useMediaQuery(theme.breakpoints.down('md'));
@@ -200,8 +202,9 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
                     rightOffset={drawerEntity ? DRAWER_WIDTH + DOCK.inset * 2 : 0}
                     isRightDrawerCollapsed={drawerCollapsed}
                     onBack={showDetails}
-                    onClose={() => router.push(listOrigin)}
-                    closeTooltip="Close & return to list"
+                    // A list the user's role hides (CRM-492): closing the table shows the record again.
+                    onClose={listVisible(listOrigin) ? () => router.push(listOrigin) : showDetails}
+                    closeTooltip={listVisible(listOrigin) ? 'Close & return to list' : 'Close'}
                     onRowClick={(row, moduleKey) => setDrawerEntity({ type: moduleKey, data: row })}
                 />
             )}

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import ApartmentIcon from '@mui/icons-material/Apartment';
 
@@ -30,6 +30,10 @@ import {
 } from '@/components/common/Drawer';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { isShownField } from '@/utils/recordNumbers';
+import { usePermissions } from '@/hooks/usePermissions';
+import { isPermissionModule } from '@/utils/permissions';
+import { recordHref } from '@/components/settings/audit-log/auditLogUi';
+import { withListOrigin } from '@/utils/listOrigin';
 
 export interface SecondaryDrawerEntity {
     type: string;
@@ -48,7 +52,8 @@ export interface RelatedSecondaryDrawerProps {
 /**
  * Resolves and renders the stacked secondary detail drawer for a row clicked
  * inside the middle `RelatedRecordsTableView`. Shared by every master view so the
- * three-panel flow behaves identically across the CRM.
+ * three-panel flow behaves identically across the CRM. A record of a module whose list
+ * the user can't see opens on its own page instead (CRM-492).
  */
 export function RelatedSecondaryDrawer({
     entity,
@@ -58,8 +63,26 @@ export function RelatedSecondaryDrawer({
 }: RelatedSecondaryDrawerProps) {
     const showNumber = useShowRecordNumber();
     const router = useRouter();
+    const { canList } = usePermissions();
 
-    if (!entity) return null;
+    // The drawer belongs to a module's list: a record of a module whose list the user's role hides (View None) opens on
+    // its own page instead (CRM-492).
+    const recordId = entity?.data.id;
+    const pageHref =
+        entity && isPermissionModule(entity.type) && !canList(entity.type) && typeof recordId === 'string' && recordId
+            ? recordHref(entity.type, recordId)
+            : null;
+    const onCloseRef = useRef(onClose);
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    });
+    useEffect(() => {
+        if (!pageHref) return;
+        router.push(withListOrigin(pageHref));
+        onCloseRef.current();
+    }, [pageHref, router]);
+
+    if (!entity || pageHref) return null;
     const { type, data } = entity;
 
     switch (type) {

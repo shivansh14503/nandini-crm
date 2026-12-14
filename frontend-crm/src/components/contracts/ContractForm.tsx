@@ -14,7 +14,7 @@ import { type FormTabDefinition } from '../common/Drawer';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
-import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { opportunityLabel } from '@/utils/opportunityLabel';
 import { contractFormSchema } from '@/validations';
 import {
@@ -127,6 +127,7 @@ export interface ContractFormProps {
 
 export default function ContractForm({ mode = 'create', contractId, initialData }: ContractFormProps) {
     const router = useRouter();
+    const recordReturn = useRecordReturn('contracts');
     const [contractNumber, setContractNumber] = useState('');
     const showNumber = useShowRecordNumber();
     const [audit, setAudit] = useState<RecordAuditStamp>();
@@ -391,16 +392,13 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                 message = 'Contract updated successfully!';
             }
             reset(values);
-            if (message) setSaveFlash({ listPath: ROUTES.CONTRACTS, message, severity: 'success', recordId: saved?.id ?? contractId });
-            router.push(ROUTES.CONTRACTS);
+            recordReturn.afterSave({ listPath: ROUTES.CONTRACTS, message, severity: 'success', recordId: saved?.id ?? contractId });
         } catch (err: unknown) {
             showToast(err instanceof Error ? err.message : 'Failed to save contract.', 'error');
         }
     });
 
-    const handleDiscard = () => {
-        router.push(ROUTES.CONTRACTS);
-    };
+    const handleDiscard = () => recordReturn.leave(ROUTES.CONTRACTS, contractId);
 
     return (
         <FormProvider {...methods}>

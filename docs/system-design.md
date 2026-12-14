@@ -526,8 +526,14 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   With View All / Group / Own that is the most generous of View, Edit and Delete (All > Group > Own > None); with View
   None and any other right on the module (Create, Edit, Delete, Import, a module right; not Bulk action) it is **All** (CRM-486), so any
   single record reached by search, a link or a duplicate check opens while the list stays hidden; a module with every
-  right None is off (its duplicate matches read "a record you can't open"). After a save a list-less user lands on the
-  list page's notice with the saved message; a converted lead's opportunity opens when the role may open opportunities.
+  right None is off (its duplicate matches read "a record you can't open"). **No list, no drawer** (CRM-492): the drawer
+  belongs to the list, so a list-less user always gets a record's own page. After a save or Cancel the record forms go
+  through `useRecordReturn(module)` (`hooks/useRecordReturn.ts`): with the list, back to it (the saved record's drawer
+  opens there); without it, on to the saved record's page, whose toast `RecordPageSaveFlash` (root layout) shows from a
+  `recordPage` save flash, and Cancel goes to the record's page (an edit) or back (a new record). A related-list row,
+  an activity's Related To or a calendar link of such a module opens its page (`RelatedSecondaryDrawer`), and record
+  pages hide "Back to List" / "Close & return to list" when that list is hidden (`useListPathVisible`). A converted
+  lead's opportunity opens when the role may open opportunities.
   **A record the user can't edit is view-only** (CRM-489): when the role's Edit doesn't reach it (Edit None, or Own /
   Group and it is someone else's), the record opens and shows everything it holds (fields, Changes, Emails history,
   related lists, files already on it) but offers no action on it, in the UI and the API: no Edit, Send email (customer
