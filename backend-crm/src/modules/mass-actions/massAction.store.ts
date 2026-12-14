@@ -1,13 +1,24 @@
 import { prisma } from '../../config/prisma.js';
 import { HttpError } from '../../utils/httpError.js';
 import { runSerializable } from '../shared/transactions.js';
-import { ACTIVE_STATUSES, type MassActionStore } from './massAction.runner.js';
+import { ACTIVE_STATUSES, LIST_SOURCE, type MassActionStore } from './massAction.runner.js';
 
 const active = { status: { in: [...ACTIVE_STATUSES] } };
+
+/**
+ * The active runs a new run waits for: admin runs (Mass Update, leaver transfers) one at a time across the app; a
+ * list's Bulk update (CRM-467) one at a time per user, beside them.
+ */
+const activeOfKind = (listUserId?: number) =>
+    listUserId === undefined ? { ...active, source: { not: LIST_SOURCE } } : { ...active, source: LIST_SOURCE, requestedById: listUserId };
 
 /** One active run at a time, across the app (queued or running). */
 export const runningConflict = () =>
     new HttpError('Another mass update is still running. Wait for it to finish or cancel it.', 409, { code: 'MASS_ACTION_RUNNING' });
+
+/** One bulk update of the user's own at a time. */
+export const listRunningConflict = () =>
+    new HttpError('Your previous bulk update is still running. Wait for it to finish or cancel it.', 409, { code: 'MASS_ACTION_RUNNING' });
 
 /** The MassAction table. */
 export const prismaMassActionStore: MassActionStore = {
@@ -15,12 +26,13 @@ export const prismaMassActionStore: MassActionStore = {
 
     list: (limit) => prisma.massAction.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: limit }),
 
-    countActive: () => prisma.massAction.count({ where: active }),
+    countActive: (scope) => prisma.massAction.count({ where: activeOfKind(scope?.listUserId) }),
 
-    // Serializable: two admins starting at the same moment can't both pass the "nothing running" check.
+    // Serializable: two admins (or one user's two tabs) starting at the same moment can't both pass the "nothing running" check.
     createExclusive: (data) =>
         runSerializable(async (tx) => {
-            if ((await tx.massAction.count({ where: active })) > 0) throw runningConflict();
+            const list = data.source === LIST_SOURCE;
+            if ((await tx.massAction.count({ where: activeOfKind(list ? data.requestedById : undefined) })) > 0) throw list ? listRunningConflict() : runningConflict();
             return tx.massAction.create({ data: { ...data, status: 'queued' } });
         }),
 

@@ -36,3 +36,19 @@ export const massHistoryQuerySchema = z.object({
 });
 
 export const massIdParamSchema = z.object({ id: z.string().trim().min(1).max(50) });
+
+// ── A list's Bulk update (CRM-467) ───────────────────────────────────────────
+
+export const bulkFieldsQuerySchema = z.object({ module: moduleSchema });
+
+export const bulkUpdateBodySchema = z.object({
+    module: moduleSchema,
+    /** The list's selection (ids of the module's records); each is checked again by the module's service. */
+    ids: z
+        .array(z.string().trim().min(1).max(50), { error: 'Select the records to update.' })
+        .min(1, { error: 'Select the records to update.' })
+        .max(MAX_MASS_RECORDS, { error: `A bulk update changes at most ${MAX_MASS_RECORDS.toLocaleString('en-IN')} records at once.` })
+        .transform((ids) => [...new Set(ids)]),
+    /** Field key → new value (null / '' / [] clears it); only the fields the user changed. */
+    values: z.record(z.string().trim().min(1).max(100), z.unknown(), { error: 'Change at least one field.' }),
+});

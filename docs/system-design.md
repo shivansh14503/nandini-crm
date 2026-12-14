@@ -2520,7 +2520,8 @@ events outbox** (`RecordEvents`, database-design §4.34). They never hook into t
 ### 5.7 Mass update (`crm-mass-action`, DAT-03, CRM-221)
 
 Admin › Data › Mass Update (`/admin/mass-update`, admin area `data`) changes the owner of, sets a field on, or
-soft-deletes every record of one module that a Filter dialog selection keeps. Code: `modules/mass-actions/`
+soft-deletes every record of one module that a Filter dialog selection keeps. The same engine runs a list's Bulk action › Bulk update
+(`source: 'list'`, §8.49). Code: `modules/mass-actions/`
 (service, runner, store, field rules), `jobs/workers/massAction.worker.ts`. API: [api-plan §2.7 Mass update](api-plan.md);
 table: [database design `MassAction`](database-design.md).
 
@@ -5956,4 +5957,32 @@ list on those fields. The field list shows "N checks" on fields with checks.
   (custom values, and built-in ones through `clearInto`).
 - Uniqueness stays in Admin › Data › Duplicate Rules (§8.17), linked from the card. Conditional and two-field checks
   stay in Field Rules (§8.42).
+
+### 8.49 Bulk actions and Bulk update (CRM-467, CRM-468)
+
+Every module list has a **Bulk action** menu that works on the ticked records. `useListBulkActions`
+(`components/common/bulk-update/`), called by `CommonMasterView`, builds it from the list's own items and the form's
+**Form Builder › Bulk Actions** setting, so a new list gets it for free:
+
+- **Catalog** (`config/bulkActions.config.ts`, backend `form-configs/bulkActions.setting.ts`): `update` (Bulk update,
+  every Mass Update module, not Development Projects), `markActive` / `markInactive` (organizations), `delete` (every
+  list). A list item with another id (Documents' Download Selected Files) stays, after the catalog ones.
+- **Setting** `ModuleSetting (<form>, 'bulkActions')` = `{ actions: [{ id, shown }], hiddenFields: string[] }`,
+  Customization area, saved with the Form Builder draft. Actions the row doesn't name (no row yet, or added later) are
+  shown after the named ones in catalog order. The tab reorders by drag and drop (`useDragReorder`, §8.39), switches
+  actions on / off, and switches each Bulk update field on / off. An action that is on still needs the role's right:
+  Edit (update, mark active / inactive) or Delete; the menu hides what the role lacks.
+- **Bulk update dialog** (`BulkUpdateDialog`): the form's fields that a bulk update can set, grouped in section cards in
+  the form's order with the form's labels: the owner (Assigned To or its form label; SEC-07) and the mass-settable
+  fields (`massSettableFieldDefs`, §5.7: no record numbers, unique values or fields with side effects such as Status,
+  stages, Customer Response or follow-ups) minus `hiddenFields`. Every field starts unchanged; filled-in ones are set,
+  the eraser clears an optional one, Undo leaves it unchanged. Starting it (`POST /api/mass-actions/bulk-update`)
+  checks Edit, the setting, every field and value once; then the `crm-mass-action` runner writes each record through
+  its module's service as the user (row access Own / Group / All, Field Rules, per-field validations, duplicate rules
+  `changedOnly`, approval locks, audit with the run id as request id), only the fields it doesn't hold yet, in one
+  save. One bulk update of a user's own runs at a time (admin runs stay one at a time across the app; the two kinds
+  don't wait for each other).
+- **Results**: the dialog follows the run (progress, Stop) and then lists each record skipped or not changed with the
+  reason; a duplicate rule's refusal shows the matched record with a View link through `ExistingRecordMatches` (§8.17).
+  The run also shows in Admin › Data › Mass Update's history.
 

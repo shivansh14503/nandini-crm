@@ -1,0 +1,68 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { BULK_ACTION_FORMS, isBulkActionId, orderedBulkActions, type BulkActionId } from '@/config/bulkActions.config';
+import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
+import type { CrmModuleKey } from '@/types/formConfig.types';
+import type { DataTableBulkActionItem } from '../DataTable/types';
+import { BulkUpdateDialog } from './BulkUpdateDialog';
+
+export interface ListBulkActionsOptions {
+    /** The list's form (Form Builder module); undefined: a list without a form keeps its own items as they are. */
+    form: CrmModuleKey | undefined;
+    /** The items the list built (Delete Selected, Mark as Active…, and items of its own such as Download). */
+    items: readonly DataTableBulkActionItem[];
+    selectedIds: readonly string[];
+    /** What the role allows on the module. */
+    canEdit: boolean;
+    canDelete: boolean;
+}
+
+/**
+ * The list's Bulk action menu as the admin set it (Form Builder › Bulk Actions, CRM-468): Bulk update (CRM-467) added
+ * where the form offers it, actions the admin switched off or the role can't use left out, the rest in the admin's
+ * order; the list's own items outside the catalog (e.g. Download Selected Files) stay, after them. Returns the Bulk
+ * update dialog to render beside the list.
+ */
+export function useListBulkActions({ form, items, selectedIds, canEdit, canDelete }: ListBulkActionsOptions): { items: DataTableBulkActionItem[]; dialog: React.ReactNode } {
+    const configs = useFormConfigs();
+    const [open, setOpen] = useState(false);
+    const [ids, setIds] = useState<string[]>([]);
+    // A new dialog (blank fields, no run) each time it opens.
+    const [opening, setOpening] = useState(0);
+
+    const result = useMemo(() => {
+        if (!form || !BULK_ACTION_FORMS.includes(form)) return [...items];
+        const byId = new Map<BulkActionId, DataTableBulkActionItem>();
+        const others: DataTableBulkActionItem[] = [];
+        for (const item of items) {
+            if (isBulkActionId(item.id)) byId.set(item.id, item);
+            else others.push(item);
+        }
+        const out: DataTableBulkActionItem[] = [];
+        for (const action of orderedBulkActions(form, configs)) {
+            if (!action.shown || !(action.permission === 'edit' ? canEdit : canDelete)) continue;
+            if (action.id === 'update') {
+                out.push({
+                    id: 'update',
+                    label: action.label,
+                    onClick: () => {
+                        setIds([...selectedIds]);
+                        setOpening((n) => n + 1);
+                        setOpen(true);
+                    },
+                });
+                continue;
+            }
+            const item = byId.get(action.id);
+            if (item) out.push(item);
+        }
+        return [...out, ...others];
+    }, [form, items, configs, canEdit, canDelete, selectedIds]);
+
+    const dialog =
+        form && form !== 'development-projects' && BULK_ACTION_FORMS.includes(form) ? (
+            <BulkUpdateDialog key={opening} open={open} module={form} ids={ids} onClose={() => setOpen(false)} />
+        ) : null;
+    return { items: result, dialog };
+}

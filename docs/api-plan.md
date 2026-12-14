@@ -943,6 +943,21 @@ Removed in P2-2b: `POST /:provider/start`, `GET /oauth/:provider/callback` (and 
 | POST | `/runs/:id/cancel` | Stops before the next address; results so far stay |
 | POST | `/actions` | `{ action: accept | markBounced | remove, emails }` → `{ affectedRecords }`. `accept` = status `valid` (reason `admin_accepted`); `markBounced` ticks "Invalid Bounce"; `remove` deletes the address from every record (next address becomes primary). Each action writes an UPDATE to each affected record's audit log (`accept`: one per record whose result changed) |
 
+**Bulk update from a list** — `/mass-actions` 🔐 signed in; the module's Edit right (a list's Bulk action › Bulk update,
+Jira CRM-467; [system design §8.49](system-design.md))
+
+The Mass Update engine started from a list's selection by anyone with Edit on the module: same runner, queue, resume,
+audit and per-record results; `source: 'list'`. Form Builder › Bulk Actions (`ModuleSetting <form>/bulkActions`,
+`PUT /form-configs/modules/:module/settings/bulkActions`, Customization area, CRM-468) can switch it off per form and
+take fields out of its dialog.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/bulk-update/fields?module=` | `{ module, enabled, fields: BulkFieldDto[] }` in the form's order (tab, then position). `BulkFieldDto = MassFieldDto + { sectionKey, sectionLabel, hidden }`; the owner field (`assignedTo`, form label) has `fieldType: 'user'`; the others are the mass-settable fields (`/admin/mass-actions/fields`). `hidden`: taken out by the admin; `enabled: false`: Bulk update switched off. 403 without Edit on the module (or the Customization area) |
+| POST | `/bulk-update` | `{ module, ids: string[] (1..10,000, deduplicated), values: { [fieldKey]: value \| null } }` → **202** `MassActionDto` (queued, `source: 'list'`). Values as in Mass Update's `value`; the owner's value is a username (SEC-07: 400 `ASSIGNEE_NOT_ALLOWED`). 403 no Edit / switched off; 400 `VALIDATION_ERROR` on `values.<key>` (a field the dialog doesn't offer, a bad value, a required field cleared) or on `values` (nothing changed); 409 `MASS_ACTION_RUNNING` while the user's previous bulk update is queued or running. Each record: only the fields it doesn't already hold, in one save through its module's service as the user (row access, Field Rules, validations, duplicate rules, approval locks); a record with nothing to change is skipped "Already set" |
+| GET | `/:id` | The user's own run with `details` (a Data admin: any run); 404 otherwise |
+| POST | `/:id/cancel` | As `/admin/mass-actions/:id/cancel`, for the user's own run |
+
 **Mass update** — `/admin/mass-actions` 🔐 Data area (Admin › Data › Mass Update, DAT-03, CRM-221; [system design §5.7](system-design.md))
 
 Change the owner of, set a field on, or soft-delete every record of a module that a Filter dialog selection keeps.
@@ -959,8 +974,9 @@ products (not documents). `criteria` is the list engine's `{ conditions }` (no s
 | POST | `/:id/cancel` | → `MassActionDto`. Queued → `cancelled` at once (its `MASS_ACTION` summary entry, outcome `cancelled`); running → `cancelRequested: true`, it stops after its current chunk (records already changed stay changed; the runner writes the end); running but nobody processes it (no heartbeat for 2 minutes) → `cancelled` at once with its summary entry, and the module's caches dropped when it changed any record; ended → 409 `MASS_ACTION_FINISHED` |
 
 `MassActionDto = { id, module, action, summary, criteria, status: queued|running|completed|cancelled|failed, total,
-processed, succeeded, skipped, failed, details: { id, label, reason, kind: 'failed' | 'skipped', module? }[], message: string | null,
-cancelRequested, requestedBy, requestedByName, subjectUserId: number | null, createdAt, startedAt, finishedAt }` (dates ISO strings, `startedAt` /
+processed, succeeded, skipped, failed, details: { id, label, reason, kind: 'failed' | 'skipped', module?, matches? }[], message: string | null,
+cancelRequested, source: 'admin' | 'list', requestedBy, requestedByName, subjectUserId: number | null, createdAt, startedAt, finishedAt }`
+(`matches`: a record a duplicate rule refused, its `DuplicateMatchDto[]`, sent only to the person who started the run) (dates ISO strings, `startedAt` /
 `finishedAt` null until then). `summary` is the run in words ("Change Assigned To to Asha Rao on 128 leads", "Set Lead
 Type to Hot on 40 leads", "Clear Designation on 3 leads", "Delete 12 tickets"); `message` says why it failed or who
 cancelled it. `details` keeps the first 500 failures and skips; the counts cover all records. Each record is written

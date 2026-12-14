@@ -1,7 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiClientError } from '@/services/apiClient';
-import { massActionsService } from '@/services/massActions.service';
-import { isMassActionActive, type MassActionDto, type MassActionModule, type MassCriteria, type StartMassActionBody } from '@/types/massActions.types';
+import { bulkUpdateService, massActionsService } from '@/services/massActions.service';
+import {
+    isMassActionActive,
+    type MassActionDto,
+    type MassActionModule,
+    type MassCriteria,
+    type StartBulkUpdateBody,
+    type StartMassActionBody,
+} from '@/types/massActions.types';
 
 /** Admin › Mass Update (DAT-03): React Query hooks over /api/admin/mass-actions. */
 
@@ -82,5 +89,46 @@ export function useCancelMassAction() {
             queryClient.setQueryData<MassActionDto>(runKey(run.id), (old) => ({ ...run, details: run.details?.length ? run.details : (old?.details ?? []) }));
         },
         onSettled: () => queryClient.invalidateQueries({ queryKey: [...MASS_ACTIONS_KEY, 'list'] }),
+    });
+}
+
+// ─── A list's Bulk update (CRM-467) ───────────────────────────────────────────
+
+const bulkRunKey = (id: string | null) => [...MASS_ACTIONS_KEY, 'bulk-run', id] as const;
+
+/** The Bulk update dialog's fields for a module (also read by Form Builder › Bulk Actions). */
+export function useBulkFields(module: MassActionModule | null, enabled = true) {
+    return useQuery({
+        queryKey: [...MASS_ACTIONS_KEY, 'bulk-fields', module],
+        queryFn: () => bulkUpdateService.fields(module!),
+        enabled: enabled && Boolean(module),
+        staleTime: 60 * 1000,
+    });
+}
+
+export function useStartBulkUpdate() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (body: StartBulkUpdateBody) => bulkUpdateService.start(body),
+        onSuccess: (run) => queryClient.setQueryData(bulkRunKey(run.id), run),
+    });
+}
+
+/** The user's own bulk update, polled every 1.5 s until it has ended (or can't be loaded). */
+export function useBulkRun(id: string | null) {
+    return useQuery({
+        queryKey: bulkRunKey(id),
+        queryFn: () => bulkUpdateService.get(id!),
+        enabled: Boolean(id),
+        refetchInterval: (q) => (failed(q) || (q.state.data && !isMassActionActive(q.state.data)) ? false : MASS_ACTION_POLL_MS),
+    });
+}
+
+export function useCancelBulkRun() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) => bulkUpdateService.cancel(id),
+        onSuccess: (run: MassActionDto) =>
+            queryClient.setQueryData<MassActionDto>(bulkRunKey(run.id), (old) => ({ ...run, details: run.details?.length ? run.details : (old?.details ?? []) })),
     });
 }

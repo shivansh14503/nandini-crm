@@ -40,6 +40,7 @@ import holidayRouter from './modules/holidays/holiday.routes.js';
 import emailValidationRouter from './modules/email-verification/emailValidation.routes.js';
 import { resumeEmailValidationRuns } from './modules/email-verification/emailValidation.admin.service.js';
 import massActionRouter from './modules/mass-actions/massAction.routes.js';
+import bulkUpdateRouter from './modules/mass-actions/bulkUpdate.routes.js';
 import duplicateRouter from './modules/duplicates/duplicate.routes.js';
 import recordMergeRouter from './modules/record-merge/recordMerge.routes.js';
 import duplicateRulesAdminRouter from './modules/duplicates/duplicateRules.admin.routes.js';
@@ -221,6 +222,7 @@ app.use('/api/holidays', holidayRouter);
 app.use('/api/email-validation', emailValidationRouter);
 // Admin › Data › Mass Update (DAT-03): change owner / set a field / delete many records picked by filter.
 app.use('/api/admin/mass-actions', massActionRouter);
+app.use('/api/mass-actions', bulkUpdateRouter);
 // Admin › Data › Import history (DAT-04): every bulk import, with its options, counts and failed / skipped rows.
 app.use('/api/admin/imports', importHistoryRouter);
 app.use('/api/admin/exports', exportHistoryRouter);

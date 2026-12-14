@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { MassAction } from '../../../generated/prisma/client.js';
-import { ACTIVE_STATUSES, type MassActionStore, type MassRunStatus } from '../massAction.runner.js';
-import { runningConflict } from '../massAction.store.js';
+import { ACTIVE_STATUSES, LIST_SOURCE, type MassActionStore, type MassRunStatus } from '../massAction.runner.js';
+import { listRunningConflict, runningConflict } from '../massAction.store.js';
 
 /** In-memory MassActionStore with the Prisma store's semantics, for the mass update tests. */
 export function memoryStore(initial: Partial<MassAction>[] = []) {
@@ -34,6 +34,7 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
             claimToken: null,
             subjectUserId: null,
             moduleCountsJson: null,
+            source: 'admin',
             ...row,
         } as MassAction;
         rows.set(full.id, full);
@@ -41,6 +42,9 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
     };
     initial.forEach(put);
     const isActive = (row: MassAction) => (ACTIVE_STATUSES as readonly string[]).includes(row.status);
+    // Admin runs one at a time across the app; list runs (CRM-467) one at a time per user.
+    const activeOfKind = (listUserId?: number) => (row: MassAction) =>
+        isActive(row) && (listUserId === undefined ? row.source !== LIST_SOURCE : row.source === LIST_SOURCE && row.requestedById === listUserId);
     const isStale = (row: MassAction, staleBefore: Date) => !row.heartbeatAt || row.heartbeatAt < staleBefore;
     const holds = (row: MassAction, token: string) => row.status === 'running' && row.claimToken === token;
     const patch = (id: string, when: (row: MassAction) => boolean, data: Partial<MassAction>) => {
@@ -55,9 +59,10 @@ export function memoryStore(initial: Partial<MassAction>[] = []) {
         put,
         get: async (id) => (rows.has(id) ? { ...rows.get(id)! } : null),
         list: async (limit) => [...rows.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit),
-        countActive: async () => [...rows.values()].filter(isActive).length,
+        countActive: async (scope) => [...rows.values()].filter(activeOfKind(scope?.listUserId)).length,
         createExclusive: async (data) => {
-            if ([...rows.values()].some(isActive)) throw runningConflict();
+            const list = data.source === LIST_SOURCE;
+            if ([...rows.values()].some(activeOfKind(list ? data.requestedById : undefined))) throw list ? listRunningConflict() : runningConflict();
             return put({ ...data, status: 'queued' });
         },
         claim: async (id, now, staleBefore, token) => {

@@ -14,6 +14,7 @@ import {
     type DataTableFilterPillsProps,
     type DataTablePaginationProps,
     type DataTableToolbarProps,
+    type DataTableBulkActionItem,
     type SortOrder,
     useColumnVisibility,
     MAX_PINNED_COLUMNS,
@@ -34,6 +35,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import type { OwnedRecord, PermissionModule } from '@/utils/permissions';
 import { onImportFinished } from '@/services/importTracker';
 import type { ImportEntityType } from './import/types';
+import { useListBulkActions } from './bulk-update/useListBulkActions';
 
 export interface MasterViewHeaderActionsContext {
     /** Opens the shared column visibility popover anchored to the given element. */
@@ -212,6 +214,7 @@ export interface CommonMasterViewProps<T = unknown, TFilter extends string = str
 
 /** Desktop width of the record drawer (EntityDetailDrawer's default `md` width). */
 const DRAWER_WIDTH = 580;
+const NO_BULK_ITEMS: readonly DataTableBulkActionItem[] = [];
 
 /** 'NEXT FOLLOWUP DATE' → 'Next Followup Date'. */
 function titleCaseHeader(label: string): string {
@@ -327,8 +330,19 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
     const canDeleteRow =
         deleteLevel !== 'all' ? (row: T) => ownsRow('delete', row) && (canDeleteRowProp?.(row) ?? true) : canDeleteRowProp;
     const onEmptyAction = masterPermissions.canCreate ? onEmptyActionProp : undefined;
-    const searchConfig =
+    const searchConfigBase =
         searchConfigProp && deleteLevel === 'none' && searchConfigProp.onBulkDelete ? { ...searchConfigProp, onBulkDelete: undefined } : searchConfigProp;
+    // The Bulk action menu as the admin set it (Form Builder › Bulk Actions), with Bulk update (CRM-467, CRM-468).
+    const bulkFormModule = formModule === undefined ? (isCrmModuleKey(tableId) ? tableId : undefined) : (formModule ?? undefined);
+    const selectedIdList = React.useMemo(() => (selectedIds ? [...selectedIds] : []), [selectedIds]);
+    const bulkActions = useListBulkActions({
+        form: bulkFormModule,
+        items: searchConfigBase?.bulkActionItems ?? NO_BULK_ITEMS,
+        selectedIds: selectedIdList,
+        canEdit: editLevel !== 'none',
+        canDelete: deleteLevel !== 'none',
+    });
+    const searchConfig = searchConfigBase ? { ...searchConfigBase, bulkActionItems: bulkActions.items } : searchConfigBase;
 
     const [isRightDrawerCollapsed, setIsRightDrawerCollapsed] = React.useState(false);
     // A secondary drawer is only active when it is mounted with a populated entity
@@ -393,7 +407,7 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
         if (searchScope && isDrawerOpen && drawerClose) searchScope.claimDrawer(tableId ?? '', drawerClose);
     }, [searchScope, isDrawerOpen, drawerClose, tableId]);
 
-    const resolvedFormModule = formModule === undefined ? (isCrmModuleKey(tableId) ? tableId : undefined) : (formModule ?? undefined);
+    const resolvedFormModule = bulkFormModule;
     // Form-field columns, then the scorecard colors on its field's column (when the admin enabled them).
     const allColumns = useScorecardColumns<T>(useFormFieldColumns<T>(columns, resolvedFormModule), resolvedFormModule);
     const {
@@ -750,6 +764,9 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
                     ? React.cloneElement(secondaryDrawer, { hideBackdrop: true })
                     : secondaryDrawer}
             </DrawerStackContext.Provider>
+
+            {/* Bulk action › Bulk update (CRM-467) */}
+            {bulkActions.dialog}
 
             {/* ── Toast Notifications ──────────────────────────────────────── */}
             {toast}

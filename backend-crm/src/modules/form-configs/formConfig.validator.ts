@@ -10,6 +10,7 @@ import { QUOTE_STAGE_RULE_META_KEY, QUOTE_STAGE_RULES, isQuoteStageRule } from '
 import { BOOKING_SETTING_KEY, bookingSettingsSchema } from '../booking-links/bookingLink.settings.js';
 import { EMAIL_LOGGING_SETTING_KEY, emailLoggingSettingsSchema } from '../email-log/emailLog.settings.js';
 import { SUBMODULE_FORMS, SUBMODULES_SETTING_KEY, submodulesSchemaFor } from './submodules.setting.js';
+import { BULK_ACTION_FORMS, BULK_ACTIONS_SETTING_KEY, bulkActionsSchemaFor } from './bulkActions.setting.js';
 import { isRecordLinkTarget } from './recordLinkFields.js';
 import { FIELD_RULE_FORMS, FIELD_RULES_SETTING_KEY, fieldRulesSchema } from './fieldRules.setting.js';
 import { CONTRACT_RENEWAL_SETTING_KEY, renewalReminderSettingSchema } from '../contracts/contract.renewal.js';
@@ -140,6 +141,8 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
     [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: emailLoggingSettingsSchema,
     /** Form Builder › Submodules: which submodules each form's detail view sidebar lists (submodules.setting.ts). */
     ...Object.fromEntries(SUBMODULE_FORMS.map((m) => [`${m}:${SUBMODULES_SETTING_KEY}`, submodulesSchemaFor(m)])),
+    /** Form Builder › Bulk Actions: which bulk actions each list offers, their order, the Bulk update fields (bulkActions.setting.ts). */
+    ...Object.fromEntries(BULK_ACTION_FORMS.map((m) => [`${m}:${BULK_ACTIONS_SETTING_KEY}`, bulkActionsSchemaFor(m)])),
     /** Form Builder › Field Rules: show / hide / require / fill in / limit / check fields by value (fieldRules.setting.ts). */
     ...Object.fromEntries(FIELD_RULE_FORMS.map((m) => [`${m}:${FIELD_RULES_SETTING_KEY}`, fieldRulesSchema])),
 };
@@ -148,8 +151,8 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
  * The admin area that may change each module setting (SEC-10), by the same `module:settingKey` keys as
  * MODULE_SETTING_SCHEMAS (formConfig.validator.test.ts checks): the new-lead Rating limits (the Rating Rules page) and
  * the contract Renewal Rules belong to Automation, Convert Lead sections to Customization, the company calendar /
- * booking / email-logging switches to Channels and integrations (Admin › Integrations), each form's Submodules and
- * Field Rules to Customization.
+ * booking / email-logging switches to Channels and integrations (Admin › Integrations), each form's Submodules,
+ * Bulk Actions and Field Rules to Customization.
  */
 export const MODULE_SETTING_AREAS: Readonly<Record<string, AdminAreaKey>> = {
     'leads:ratingNewLead': 'automation',
@@ -161,6 +164,7 @@ export const MODULE_SETTING_AREAS: Readonly<Record<string, AdminAreaKey>> = {
     [`activities:${BOOKING_SETTING_KEY}`]: 'channels',
     [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: 'channels',
     ...Object.fromEntries(SUBMODULE_FORMS.map((m) => [`${m}:${SUBMODULES_SETTING_KEY}`, 'customization' as const])),
+    ...Object.fromEntries(BULK_ACTION_FORMS.map((m) => [`${m}:${BULK_ACTIONS_SETTING_KEY}`, 'customization' as const])),
     ...Object.fromEntries(FIELD_RULE_FORMS.map((m) => [`${m}:${FIELD_RULES_SETTING_KEY}`, 'customization' as const])),
 };
 

@@ -10,6 +10,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { EXTERNAL_EVENT_LOCKED, FOLLOW_UP_ACTIVITY_LOCKED } from '../activities/activity.access.js';
 import { runWithChangedCustomFieldsRequired } from '../form-configs/customFieldValidator.js';
 import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
+import type { DuplicateMatchDto } from '../duplicates/duplicate.types.js';
 import { runWithQuietNotifications } from '../notifications/notification.quiet.js';
 import { mergedCustomFields, withLeadStatus } from './massUpdatePatch.js';
 import { canDo, hasAdminArea } from '../shared/accessControl.js';
@@ -57,7 +58,24 @@ export interface MassDetail {
     kind: 'failed' | 'skipped';
     /** Leaver runs (several modules): the record's module (a repeating activity series: `activities`, id = the series). */
     module?: MassModuleKey;
+    /**
+     * A record refused by a duplicate rule (DAT-01): the records it matched, as the 409 named them to the requester
+     * (`visible: false` ones carry no id or name). Served only to the requester (massAction.service.ts).
+     */
+    matches?: DuplicateMatchDto[];
 }
+
+/** One field a Bulk update (CRM-467) sets: the field, its type, whether it is a custom field, and the value to write. */
+export interface MassFieldChange {
+    fieldKey: string;
+    fieldType: string;
+    isCustom: boolean;
+    value: unknown;
+}
+
+/** `MassAction.source`: started from Admin › Data / Admin › Users (`admin`) or a list's Bulk action menu (`list`). */
+export type MassRunSource = 'admin' | 'list';
+export const LIST_SOURCE: MassRunSource = 'list';
 
 /** What a run stores in `paramsJson`. */
 export interface MassParams {
@@ -69,6 +87,11 @@ export interface MassParams {
     fieldType?: string;
     isCustom?: boolean;
     value?: unknown;
+    /**
+     * update from a list's Bulk update (CRM-467): every field it sets (instead of `fieldKey` / `value`), and with
+     * `assignTo` / `assignToName` the new owner too, all in one save per record.
+     */
+    changes?: MassFieldChange[];
     /**
      * transfer, leaver runs: the names the record's owner may still have (LeaverParams.ownerNames). A record
      * someone else took over since the run was started is skipped, not moved. Empty / missing: any owner.
@@ -141,8 +164,12 @@ export interface MassProgress {
 export interface MassActionStore {
     get(id: string): Promise<MassAction | null>;
     list(limit: number): Promise<MassAction[]>;
-    countActive(): Promise<number>;
-    /** Creates the run unless another one is queued or running (then throws 409 MASS_ACTION_RUNNING). */
+    /** Queued or running runs: admin runs across the app, or a user's own list runs (`{ listUserId }`). */
+    countActive(scope?: { listUserId: number }): Promise<number>;
+    /**
+     * Creates the run unless another one of its kind is queued or running (then throws 409 MASS_ACTION_RUNNING): any
+     * other admin run for an admin run, the same user's list run for a list run (`source: 'list'`).
+     */
     createExclusive(data: NewMassAction): Promise<MassAction>;
     /** queued → running, or a stale running run taken over, stamped with the runner's `token`; false when the run isn't claimable. */
     claim(id: string, now: Date, staleBefore: Date, token: string): Promise<boolean>;
@@ -169,7 +196,7 @@ export type NewMassAction = Pick<
     MassAction,
     'module' | 'action' | 'criteriaJson' | 'paramsJson' | 'summary' | 'idsJson' | 'total' | 'originJson' | 'requestedById' | 'requestedBy'
 > &
-    Partial<Pick<MassAction, 'subjectUserId'>>;
+    Partial<Pick<MassAction, 'subjectUserId' | 'source'>>;
 
 /**
  * A repeating activity series moved to a new owner by a leaver run (activity.series.ts `transferOwner`), with its
@@ -226,7 +253,9 @@ export interface MassRunnerDeps {
 
 // ── One record ───────────────────────────────────────────────────────────────
 
-export type RecordOutcome = { kind: 'succeeded'; label: string } | { kind: 'skipped' | 'failed'; label: string; reason: string };
+export type RecordOutcome =
+    | { kind: 'succeeded'; label: string }
+    | { kind: 'skipped' | 'failed'; label: string; reason: string; matches?: DuplicateMatchDto[] };
 
 const LOCK_CODES = new Set([FOLLOW_UP_ACTIVITY_LOCKED, EXTERNAL_EVENT_LOCKED]);
 const isStatus = (err: unknown, status: number) => err instanceof HttpError && err.statusCode === status;
@@ -300,6 +329,19 @@ export async function applyRecord(
             return { kind: 'skipped', label, reason: `Now assigned to ${owner}` };
         }
         patch = { assignedTo: assignTo };
+    } else if (params.changes) {
+        // Bulk update (CRM-467): only the fields this record doesn't hold yet, in one save.
+        patch = {};
+        const custom: Record<string, unknown> = {};
+        if (params.assignTo && !sameUser(current.assignedTo, params.assignTo)) patch.assignedTo = params.assignTo;
+        for (const change of params.changes) {
+            const now = change.isCustom ? mergedCustomFields(current, {})[change.fieldKey] : current[change.fieldKey];
+            if (sameMassValue(change.fieldType, now, change.value)) continue;
+            if (change.isCustom) custom[change.fieldKey] = change.value;
+            else patch[change.fieldKey] = change.value;
+        }
+        if (Object.keys(custom).length > 0) patch.customFields = mergedCustomFields(current, custom);
+        if (Object.keys(patch).length === 0) return { kind: 'skipped', label, reason: 'Already set' };
     } else {
         const key = params.fieldKey ?? '';
         const now = params.isCustom ? mergedCustomFields(current, {})[key] : current[key];
@@ -318,7 +360,9 @@ export async function applyRecord(
         // Follow-up activities and meetings organized outside the CRM keep their owner / times: their lead,
         // opportunity or organizer carries them.
         if (isStatus(err, 409) && LOCK_CODES.has((err as HttpError).code ?? '')) return { kind: 'skipped', label, reason: (err as HttpError).message };
-        return { kind: 'failed', label, reason: describeError(err) };
+        // A duplicate rule's refusal keeps the records it matched, so the result can show them with a View link.
+        const matches = err instanceof HttpError ? err.duplicates?.matches : undefined;
+        return { kind: 'failed', label, reason: describeError(err), ...(matches?.length ? { matches } : {}) };
     }
 }
 
@@ -685,7 +729,10 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
             const module = run.module as MassModuleKey;
             const info = MASS_MODULES[module];
             const needed = action === 'delete' ? 'delete' : 'edit';
-            if (!hasAdminArea(user, 'data') || !canDo(user, info.permission, needed)) {
+            // A list's Bulk update (CRM-467) needs only the module right; Mass Update also the Data admin area.
+            if (run.source === LIST_SOURCE) {
+                if (!canDo(user, info.permission, needed)) return await end('failed', `${actor.username} can no longer ${needed} ${info.plural}, so the run stopped.`);
+            } else if (!hasAdminArea(user, 'data') || !canDo(user, info.permission, needed)) {
                 return await end('failed', `${actor.username} can no longer ${needed} ${info.plural} from the Data admin area, so the run stopped.`);
             }
             const service = deps.services(module);
@@ -719,7 +766,14 @@ export async function runMassAction(runId: string, deps: MassRunnerDeps): Promis
                     if (outcome.kind !== 'succeeded' && details.length < MAX_DETAILS) {
                         // A leaver item's id is the record's (or the series'), with its module.
                         const id = leaver ? (parseLeaverItem(item)?.id ?? item) : item;
-                        details.push({ id, label: outcome.label, reason: outcome.reason, kind: outcome.kind, ...(outcome.module ? { module: outcome.module } : {}) });
+                        details.push({
+                            id,
+                            label: outcome.label,
+                            reason: outcome.reason,
+                            kind: outcome.kind,
+                            ...(outcome.module ? { module: outcome.module } : {}),
+                            ...('matches' in outcome && outcome.matches ? { matches: outcome.matches } : {}),
+                        });
                     }
                     counts.processed += 1;
                     done += 1;

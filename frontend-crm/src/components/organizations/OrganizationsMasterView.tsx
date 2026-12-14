@@ -457,8 +457,8 @@ export function OrganizationsMasterView() {
                 totalPages,
                 onPageChange: setCurrentPage,
                 bulkActionItems: [
-                    { id: 'active', label: 'Mark as Active', onClick: () => handleBulkAction('active') },
-                    { id: 'inactive', label: 'Mark as Inactive', onClick: () => handleBulkAction('inactive') },
+                    { id: 'markActive', label: 'Mark as Active', onClick: () => handleBulkAction('active') },
+                    { id: 'markInactive', label: 'Mark as Inactive', onClick: () => handleBulkAction('inactive') },
                     { id: 'delete', label: 'Delete Selected', color: 'error', onClick: () => handleBulkAction('delete') },
                 ],
             }}

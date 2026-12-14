@@ -361,3 +361,46 @@ export function massValueLabel(field: FormFieldDefinitionDto, value: unknown, co
     else text = labels.get(String(value)) ?? String(value ?? '');
     return text.length > 80 ? `${text.slice(0, 77)}...` : text;
 }
+
+// ── Bulk update dialog (CRM-467) ─────────────────────────────────────────────
+
+/** The owner field's key: a Bulk update changes it like "Change owner" (SEC-07 checked), in the same save. */
+export const OWNER_FIELD_KEY = 'assignedTo';
+
+/** One field of a list's Bulk update dialog, in the form's order, with its section. */
+export interface BulkFieldDto extends MassFieldDto {
+    /** `user` for the owner field (Assigned To, Contract Manager…). */
+    fieldType: string;
+    sectionKey: string;
+    sectionLabel: string;
+    /** Taken out of the dialog by an admin (Form Builder › Bulk Actions); listed so that tab can switch it back on. */
+    hidden: boolean;
+}
+
+/**
+ * The fields a list's Bulk update can set, in the form's order (tab, then position) with their section: the owner
+ * field (modules that have one) and every mass-settable field (`massSettableFieldDefs`: the same keys, labels and
+ * checks as the form; fields with side effects, unique values and record numbers are never offered). `hidden`: the
+ * admin's Form Builder › Bulk Actions choice (`hiddenFields`).
+ */
+export function bulkUpdateFields(module: MassModuleKey, configs: FormConfigsPayload, hasOwner: boolean, hiddenFields: ReadonlySet<string>): BulkFieldDto[] {
+    const fields = configs.fieldsByModule[module] ?? [];
+    const settable = new Set(massSettableFieldDefs(module, configs).map((f) => f.fieldKey));
+    const owner = hasOwner ? fields.find((f) => f.fieldKey === OWNER_FIELD_KEY && !f.isDeleted && f.isActive && f.isVisibleInForm) : undefined;
+    const tabOrder = new Map((configs.moduleTabs?.[module] ?? []).map((t, i) => [t.key, i]));
+    const picked = fields
+        .filter((f) => f === owner || (!f.isDeleted && settable.has(f.fieldKey)))
+        .sort((a, b) => (tabOrder.get(a.tabKey) ?? 999) - (tabOrder.get(b.tabKey) ?? 999) || a.sortOrder - b.sortOrder);
+    const labels = distinctFieldLabels(picked);
+    return picked.map((f) => ({
+        key: f.fieldKey,
+        label: labels.get(f.fieldKey) ?? f.label,
+        fieldType: f === owner ? 'user' : f.fieldType,
+        isCustom: !f.isSystem,
+        isRequired: f.isRequired,
+        dropdownCategoryKey: f === owner ? null : f.dropdownCategoryKey,
+        sectionKey: f.sectionKey,
+        sectionLabel: f.sectionLabel,
+        hidden: hiddenFields.has(f.fieldKey),
+    }));
+}
