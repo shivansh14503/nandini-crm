@@ -16,6 +16,7 @@ import { OUT_OF_OFFICE_SELECT, outOfOfficeOf, type OutOfOfficeColumns, type OutO
 import { ACTIVE_PRODUCT_STATUS, CONTRACT_CREATE_YES } from '../products/product.validator.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
 import { isListed, loadAssignScope, mayAssign } from '../assignment/assignmentPolicy.js';
+import { userRoleTier, type UserRoleTier } from '../roles/roleTier.js';
 import { opportunityTallySerial } from '../opportunities/opportunity.tallySerials.js';
 
 /**
@@ -76,6 +77,8 @@ export interface CrmUserDto {
      */
     assignable: boolean;
     listed: boolean;
+    /** Admin, Manager or Team, for the role tag pickers show (CRM-500, roles/roleTier.ts). */
+    roleTier: UserRoleTier;
 }
 
 export const usersQuerySchema = z.object({ includeInactive: booleanQuery });
@@ -97,7 +100,7 @@ export interface CrmUserRow {
 
 /** One user of the directory; `today` is the business day (`YYYY-MM-DD`) an ended out-of-office is dropped by. Pure. */
 /** A user as every caller sees them; `lookupService.users` adds the caller's own `assignable` / `listed`. */
-export type SharedCrmUserDto = Omit<CrmUserDto, 'assignable' | 'listed'>;
+export type SharedCrmUserDto = Omit<CrmUserDto, 'assignable' | 'listed' | 'roleTier'>;
 
 export function toCrmUserDto(user: CrmUserRow, today: string): SharedCrmUserDto {
     return {
@@ -326,7 +329,12 @@ export const lookupService = {
     async users(query: unknown, user: AuthUser): Promise<CrmUserDto[]> {
         const { includeInactive } = usersQuerySchema.parse(query ?? {});
         const [rows, scope] = await Promise.all([cachedUsers(includeInactive), loadAssignScope(user, { lenient: true })]);
-        return rows.map((row) => ({ ...row, assignable: mayAssign(scope, row.username), listed: isListed(scope, row.username) }));
+        return rows.map((row) => ({
+            ...row,
+            assignable: mayAssign(scope, row.username),
+            listed: isListed(scope, row.username),
+            roleTier: userRoleTier(row.role, row.username),
+        }));
     },
 
     async organizations(query: unknown, user: AuthUser): Promise<OrganizationLookupDto[]> {

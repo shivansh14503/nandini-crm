@@ -6248,3 +6248,26 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
   Recently Viewed pill reads the same table (it was a Redis sorted set of 20, not recorded without Redis).
 - Unchanged: type-ahead suggestions under a field, Convert Lead's matches, duplicate checks and the client-mode
   pickers (users, Nature of Call).
+
+### 8.55 User pickers show who is Admin, Manager or Team (CRM-500)
+
+Every user picker tells at a glance who is an admin, a manager or a regular team member, in words (never colour alone).
+
+- **Rule** (`backend-crm/src/modules/roles/roleTier.ts`, `userRoleTier`): **Admin** = a role with full admin panel
+  access (Super Admin included; a role holding only some admin areas is not called Admin). **Manager** = anyone else
+  whose role name contains the word "Manager", or who has people reporting to them (Admin › Users › Reports to).
+  **Team** = everyone else. A label only: access is still decided by the role. Sent as `roleTier` on each user of
+  `GET /api/lookups/users`, worked out per request from the roles snapshot (`roleRegistry`), so a role or Reports to
+  change shows within its refresh.
+- **Shared pieces** (`frontend-crm/src/components/common/UserRoleTag.tsx`): `UserRoleTag` (a small "Admin" /
+  "Manager" pill, nothing for Team), `UserChipLabel` / `userChips` (selected chips read "Anshul Gupta  Manager"),
+  `UserOptionContent` / `userOptionRow` (an option: name and tag, role on a second line), `sortByUserTier` +
+  `userTierGroup` (options grouped under Admins, Managers, Team: MUI groups neighbouring options, so sort first) and
+  `withUserRoleTag` (a single-select's input shows the picked user's tag at its end). Pickers that list other
+  shapes (security group members, Reports to, helpdesk team lead) look the tier up by username in the user directory.
+- **Where**: user fields on every form (`RhfLookup` `lookupType="user"`: assigned to, owner, Lead Given By…) and the
+  User Search picker, activity attendees (colleagues grouped by tier, then contacts and emails), the calendar's
+  Calendars picker, Bulk update's owner, Admin › Security Groups members, Admin › Users Reports to, helpdesk team
+  lead, approval steps and fallback approver, workflow actions (assign, activity for, notify), auto-assignment
+  (person, pool, fallback owner), SLA Reassign to, web form and IndiaMART "Leads go to". A new user picker uses the
+  same pieces.

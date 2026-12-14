@@ -10,6 +10,7 @@ import { LOOKUP_FIELD_SIZE, resolveFieldSize, type FieldSize } from '../fieldSiz
 import { RecordLookupModal, LOOKUP_DISPLAY_VALUE } from '@/components/common/lookup';
 import { isServerResolvedLookupKind, resolveLookupRecordValue } from '@/components/common/lookup/RecordLookupModal';
 import { UserAwayChip } from '@/components/common/UserAwayChip';
+import { sortByUserTier, UserOptionContent, UserRoleTag, userTierGroup } from '@/components/common/UserRoleTag';
 import { findCrmUser, findPickerUser, formatCrmUserDisplay, getAssignableUserNames, getPickerUserNames } from '@/services/masterData.store';
 import { useLookupSuggestions, type LookupSuggestionKind } from '@/hooks/queries/useRecordLookups';
 import { useMasterData } from '@/hooks/queries/useMasterData';
@@ -157,7 +158,8 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
     const serverNames = suggestionKind && !options ? serverSuggestions.names : undefined;
     const suggestions = useMemo(() => {
         // User fields always suggest active users by full name; caller-supplied username lists are ignored.
-        if (kind === 'user') return userPool === 'assign' ? getAssignableUserNames() : getPickerUserNames();
+        // Grouped Admins, Managers, then Team (CRM-500).
+        if (kind === 'user') return sortByUserTier(userPool === 'assign' ? getAssignableUserNames() : getPickerUserNames());
         if (options) return options;
         if (!serverNames) return undefined;
         const excluded = new Set(excludeKey ? excludeKey.split('\u0000') : []);
@@ -267,8 +269,15 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
                 matchMode={serverMatched ? 'none' : kind === 'organization' ? 'organization' : 'substring'}
                 optionsLoading={serverMatched && serverSuggestions.isFetching}
                 maxLength={maxLength}
-                // Away colleagues stay suggested; the chip says so (out of office until …, on leave), as in the picker.
-                optionAdornment={kind === 'user' ? (option) => <UserAwayChip user={findCrmUser(option)} /> : undefined}
+                // Users: grouped Admins / Managers / Team, each with its role tag and role (CRM-500). Away colleagues stay
+                // suggested; the chip says so (out of office until …, on leave), as in the picker.
+                groupBy={kind === 'user' ? userTierGroup : undefined}
+                renderOptionContent={
+                    kind === 'user'
+                        ? (option) => <UserOptionContent name={option} user={option} adornment={<UserAwayChip user={findCrmUser(option)} />} />
+                        : undefined
+                }
+                valueAdornment={kind === 'user' && value ? <UserRoleTag user={value} /> : undefined}
             />
             </span>
             <FieldErrorOrNote name={name} error={fieldState.error} sx={{ mx: 1.75 }} />

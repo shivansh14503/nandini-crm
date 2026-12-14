@@ -26,6 +26,7 @@ import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/com
 import { useAssignmentGroups, useAssignmentTeams, useAssignmentTest } from '@/hooks/queries/useAutoAssignment';
 import { validateConditions, isConditionGroup, type ConditionField } from '@/lib/conditions/conditions';
 import { getCrmUsers } from '@/services/masterData.store';
+import { sortByUserTier, userChips, userOptionRow, userTierGroup, withUserRoleTag } from '@/components/common/UserRoleTag';
 import {
     ASSIGN_METHODS,
     ASSIGN_METHOD_LABELS,
@@ -95,7 +96,8 @@ export function RuleEditorDialog({ module, rule, fields, saving, onSave, onClose
     const methods = withTeams ? ASSIGN_METHODS : ASSIGN_METHODS.filter((m) => m !== 'queue');
     const test = useAssignmentTest();
 
-    const users = useMemo(() => getCrmUsers().filter((u) => u.listed !== false), []);
+    // Grouped Admins, Managers, Team, each with its role tag (CRM-500).
+    const users = useMemo(() => sortByUserTier(getCrmUsers().filter((u) => u.listed !== false)), []);
     const userOption = (username: string | null) => users.find((u) => u.username.toLowerCase() === (username ?? '').toLowerCase()) ?? null;
     const activeUsers = users.filter((u) => u.status === 'Active');
 
@@ -191,10 +193,11 @@ export function RuleEditorDialog({ module, rule, fields, saving, onSave, onClose
                             options={activeUsers}
                             value={userOption(draft.assignee)}
                             getOptionLabel={(u) => u.name || u.username}
+                            groupBy={(u) => userTierGroup(u)}
                             isOptionEqualToValue={(a, b) => a.username === b.username}
-                            renderOption={(props, u) => keyedOption(props, u.username, u.name || u.username)}
+                            renderOption={(props, u) => userOptionRow(props, u.username, u.name || u.username, u)}
                             onChange={(_, u) => set({ assignee: u?.username ?? null })}
-                            renderInput={(params) => <TextField {...params} label="Person" error={touched && Boolean(targetIssue)} helperText={touched ? targetIssue : null} sx={inputSx} />}
+                            renderInput={(params) => <TextField {...withUserRoleTag(params, userOption(draft.assignee))} label="Person" error={touched && Boolean(targetIssue)} helperText={touched ? targetIssue : null} sx={inputSx} />}
                         />
                     ) : (
                         <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
@@ -204,9 +207,11 @@ export function RuleEditorDialog({ module, rule, fields, saving, onSave, onClose
                                 options={users}
                                 value={draft.pool.users.map((u) => userOption(u) ?? { username: u, name: u } as (typeof users)[number])}
                                 getOptionLabel={(u) => (u.status && u.status !== 'Active' ? `${u.name || u.username} (inactive)` : u.name || u.username)}
+                                groupBy={(u) => userTierGroup(u)}
                                 isOptionEqualToValue={(a, b) => a.username === b.username}
-                                renderOption={(props, u) => keyedOption(props, u.username, u.status && u.status !== 'Active' ? `${u.name || u.username} (inactive)` : u.name || u.username)}
+                                renderOption={(props, u) => userOptionRow(props, u.username, u.status && u.status !== 'Active' ? `${u.name || u.username} (inactive)` : u.name || u.username, u)}
                                 onChange={(_, next) => set({ pool: { ...draft.pool, users: next.map((u) => u.username) } })}
+                                renderValue={userChips((u) => (u.status && u.status !== 'Active' ? `${u.name || u.username} (inactive)` : u.name || u.username), (u) => u.username)}
                                 renderInput={(params) => <TextField {...params} label="People" sx={inputSx} />}
                             />
                             <Autocomplete

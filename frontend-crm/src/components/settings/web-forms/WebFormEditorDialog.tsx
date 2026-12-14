@@ -29,6 +29,7 @@ import { Badge, DragHandle, errorMessage, inputSx, primaryButtonSx, secondaryBut
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
 import { useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { getCrmUsers } from '@/services/masterData.store';
+import { sortByUserTier, userOptionRow, userTierGroup, withUserRoleTag } from '@/components/common/UserRoleTag';
 import { WEB_FORM_MAX_FIELDS, WEB_FORM_NAME_KEY, type WebForm, type WebFormEditorMeta, type WebFormFieldOption, type WebFormInput } from '@/types/webForm.types';
 
 const labelSx = { fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-700)', mb: 0.75 } as const;
@@ -108,7 +109,8 @@ export function WebFormEditorDialog({ form, meta, saving, onSave, onClose }: Web
     const [touched, setTouched] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const users = useMemo(() => getCrmUsers().filter((u) => u.listed !== false && (!u.status || u.status === 'Active')), []);
+    // Grouped Admins, Managers, Team, each with its role tag (CRM-500).
+    const users = useMemo(() => sortByUserTier(getCrmUsers().filter((u) => u.listed !== false && (!u.status || u.status === 'Active'))), []);
     const byKey = useMemo(() => new Map(meta.fields.map((f) => [f.key, f])), [meta.fields]);
     const chosen = new Set(draft.fields.map((f) => f.key));
     const addable = meta.fields.filter((f) => !chosen.has(f.key));
@@ -313,11 +315,13 @@ export function WebFormEditorDialog({ form, meta, saving, onSave, onClose }: Web
                             options={users}
                             value={ownerOption}
                             getOptionLabel={(u) => u.name || u.username}
+                            groupBy={(u) => userTierGroup(u)}
                             isOptionEqualToValue={(a, b) => a.username === b.username}
+                            renderOption={(props, u) => userOptionRow(props, u.username, u.name || u.username, u)}
                             onChange={(_, u) => set({ owner: u?.username ?? '' })}
                             renderInput={(params) => (
                                 <TextField
-                                    {...params}
+                                    {...withUserRoleTag(params, ownerOption)}
                                     label="Leads go to"
                                     required
                                     error={Boolean(show('owner')) || (Boolean(draft.owner) && !ownerOption)}

@@ -23,6 +23,7 @@ import { apiFieldErrors } from '@/components/settings/users/userAdminUi';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { useCreateSecurityGroup, useSecurityGroupUsers, useSetSecurityGroupMembers, useUpdateSecurityGroup } from '@/hooks/queries/useSecurityGroups';
 import { SECURITY_GROUP_NAME_MAX_LENGTH, type SecurityGroupDto, type SecurityGroupUserOption } from '@/types/securityGroup.types';
+import { sortByUserTier, UserChipLabel, UserRoleTag, userTierGroup } from '@/components/common/UserRoleTag';
 import { descendantIdsOf } from './securityGroupTree';
 
 export interface SecurityGroupDialogProps {
@@ -68,7 +69,8 @@ function SecurityGroupEditor({ open, group, defaultParentId, groups, onClose, on
     // Members already in the group stay listed even if they were deactivated since; new picks are active users only.
     const userById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
     const selected = memberIds.map((id) => userById.get(id) ?? fallbackUser(group, id)).filter((u): u is SecurityGroupUserOption => Boolean(u));
-    const options = users.filter((u) => u.isActive || memberIds.includes(u.id));
+    // Grouped Admins, Managers, Team (CRM-500).
+    const options = sortByUserTier(users.filter((u) => u.isActive || memberIds.includes(u.id)), (u) => u.username);
 
     const nameError = fieldErrors.name || (touched && !name.trim() ? 'Group Name is required.' : '');
 
@@ -188,6 +190,7 @@ function SecurityGroupEditor({ open, group, defaultParentId, groups, onClose, on
                         filterSelectedOptions
                         isOptionEqualToValue={(a, b) => a.id === b.id}
                         getOptionLabel={(u) => `${u.name} (${u.username})`}
+                        groupBy={(u) => userTierGroup(u.username)}
                         onChange={(_e, next) => {
                             setMemberIds(next.map((u) => u.id));
                             setFieldErrors((f) => ({ ...f, memberIds: '' }));
@@ -196,10 +199,13 @@ function SecurityGroupEditor({ open, group, defaultParentId, groups, onClose, on
                             const { key, ...rest } = props as React.HTMLAttributes<HTMLLIElement> & { key: React.Key };
                             return (
                                 <Box component="li" key={key} {...rest} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start !important', gap: 0.1 }}>
-                                    <Typography sx={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>
-                                        {u.name}
-                                        {!u.isActive ? ' · inactive' : ''}
-                                    </Typography>
+                                    <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', minWidth: 0 }}>
+                                        <Typography component="span" sx={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>
+                                            {u.name}
+                                            {!u.isActive ? ' · inactive' : ''}
+                                        </Typography>
+                                        <UserRoleTag user={u.username} />
+                                    </Box>
                                     <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
                                         {u.username} · {u.role}
                                         {u.groups.length ? ` · in ${u.groups.join(', ')}` : ''}
@@ -215,7 +221,7 @@ function SecurityGroupEditor({ open, group, defaultParentId, groups, onClose, on
                                         key={key}
                                         {...itemProps}
                                         size="small"
-                                        label={u.name}
+                                        label={<UserChipLabel name={u.name} user={u.username} />}
                                         title={`${u.username} · ${u.role}`}
                                         sx={{
                                             maxWidth: '100%',

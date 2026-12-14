@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { keyedOption } from '@/components/common/keyedOption';
+import { sortByUserTier, userOptionRow, userTierGroup, withUserRoleTag } from '@/components/common/UserRoleTag';
 import { errorMessage, inputSx, LabeledSwitch, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { apiFieldErrors } from '@/components/settings/users/userAdminUi';
 import { ROUTES } from '@/config/constants';
@@ -123,16 +124,18 @@ function HelpdeskTeamEditor({ open, team, data, onClose, onSaved }: HelpdeskTeam
                     )}
                     <Autocomplete
                         size="small"
-                        options={people}
+                        // Grouped Admins, Managers, Team, each with its role tag (CRM-500).
+                        options={sortByUserTier(people, (p) => p.username)}
                         value={lead}
                         disabled={save.isPending}
                         getOptionLabel={(p) => p.name}
+                        groupBy={(p) => userTierGroup(p.username)}
                         isOptionEqualToValue={(a, b) => a.id === b.id}
-                        renderOption={(props, p) => keyedOption(props, p.id, p.name)}
+                        renderOption={(props, p) => userOptionRow(props, p.id, p.name, p.username)}
                         onChange={(_, next) => setLeadId(next?.id ?? null)}
                         renderInput={(params) => (
                             <TextField
-                                {...params}
+                                {...withUserRoleTag(params, lead?.username)}
                                 label="Team Lead"
                                 error={Boolean(fieldErrors.leadId)}
                                 helperText={fieldErrors.leadId || 'Sees and edits every ticket of the team. Doesn’t have to be a member.'}
