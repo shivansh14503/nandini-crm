@@ -19,6 +19,7 @@ import {
     hashInviteToken,
     INVITE_TTL_HOURS,
     INVITE_TTL_MS,
+    isInviteSpent,
     isInviteUsable,
     isWellFormedToken,
     setPasswordUrl,
@@ -44,14 +45,25 @@ import { tokenService } from './token.service.js';
  *
  * Security: the token (256 random bits) exists only in the email; the database holds its SHA-256, looked up by that and
  * compared in constant time. Every failure of a link (unknown, malformed, expired, used, revoked, the account
- * deactivated) answers the same 400 INVALID_INVITE. Tokens are never logged or audited. The public routes are rate
- * limited per IP (auth.routes.ts).
+ * deactivated) answers the same 400 INVALID_INVITE, except a link that has done its job (used, or a password set since
+ * it was sent), which answers 400 INVITE_USED so the page offers Sign in rather than a new link (CRM-485). Tokens are
+ * never logged or audited. The public routes are rate limited per IP (auth.routes.ts).
  */
 
 export const INVALID_INVITE_MESSAGE =
     'This link is no longer valid. It may have expired or already been used. Request a new one with “Forgot password?” on the sign-in page, or ask your administrator.';
 
 export const invalidInvite = () => new HttpError(INVALID_INVITE_MESSAGE, StatusCodes.BAD_REQUEST, { code: 'INVALID_INVITE' });
+
+export const INVITE_USED_MESSAGE = 
+    'Your password is already set: this link was used, or a new password was chosen after it was sent. Sign in with your username and password.';
+
+/**
+ * A link that was used, or whose user has set a password since it was sent (CRM-485). Only someone holding the link
+ * (256 random bits from the user's own email) can get this answer, so it says nothing about other accounts. The page
+ * offers only Sign in, never a new link.
+ */
+export const inviteUsed = () => new HttpError(INVITE_USED_MESSAGE, StatusCodes.BAD_REQUEST, { code: 'INVITE_USED' });
 
 const userLock = (id: number) => `user:id:${id}`;
 
@@ -88,7 +100,10 @@ export interface InviteCheck {
     expiresAt: string;
 }
 
-/** The link's row when it still works for an active user; INVALID_INVITE otherwise (always the same answer). */
+/**
+ * The link's row when it still works for an active user. Otherwise INVITE_USED when it was used or a password was set
+ * since it was sent, else INVALID_INVITE (unknown, malformed, expired or replaced before use, account deactivated).
+ */
 async function findUsable(token: unknown, now: Date) {
     if (!isWellFormedToken(token)) throw invalidInvite();
     const row = await prisma.userInvite.findUnique({
@@ -100,11 +115,15 @@ async function findUsable(token: unknown, now: Date) {
             expiresAt: true,
             usedAt: true,
             revokedAt: true,
-            user: { select: { id: true, username: true, firstName: true, fullName: true, role: true, isActive: true, passwordHash: true, invitePending: true } },
+            createdAt: true,
+            user: {
+                select: { id: true, username: true, firstName: true, fullName: true, role: true, isActive: true, passwordHash: true, invitePending: true, passwordChangedAt: true },
+            },
         },
     });
-    if (!row || !tokenMatchesHash(token, row.tokenHash) || !isInviteUsable(row, now) || !row.user.isActive) throw invalidInvite();
-    return row;
+    if (!row || !tokenMatchesHash(token, row.tokenHash) || !row.user.isActive) throw invalidInvite();
+    if (isInviteUsable(row, now)) return row;
+    throw isInviteSpent(row, row.user) ? inviteUsed() : invalidInvite();
 }
 
 /** The mail calls, behind an object so tests can stand in for SMTP. */
@@ -359,7 +378,11 @@ export const inviteService = {
                 where: { id: row.id, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
                 data: { usedAt: passwordChangedAt },
             });
-            if (burned.count !== 1) throw invalidInvite();
+            if (burned.count !== 1) {
+                // Another tab used it a moment ago.
+                const latest = await tx.userInvite.findUnique({ where: { id: row.id }, select: { usedAt: true } });
+                throw latest?.usedAt ? inviteUsed() : invalidInvite();
+            }
             const current = await tx.user.findUnique({ where: { id: user.id }, select: { isActive: true, invitePending: true, passwordHash: true } });
             if (!current?.isActive) throw invalidInvite();
             if (!current.invitePending) await rememberReplacedPassword(tx, user.id, await historyHashOf(current.passwordHash), passwordChangedAt);

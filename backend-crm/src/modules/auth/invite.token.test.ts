@@ -4,6 +4,7 @@ import {
     generateInviteToken,
     hashInviteToken,
     INVITE_TTL_HOURS,
+    isInviteSpent,
     isInviteUsable,
     isWellFormedToken,
     setPasswordUrl,
@@ -47,6 +48,18 @@ describe('set-password link tokens', () => {
         assert.equal(isInviteUsable({ ...live, expiresAt: now }, now), false);
         assert.equal(isInviteUsable(live, new Date('2026-11-30T10:00:00.001Z')), false);
         assert.equal(INVITE_TTL_HOURS, 72);
+    });
+
+    it('are spent once used, or once a password was set after they were sent (CRM-485)', () => {
+        const createdAt = new Date('2026-11-27T10:00:00.000Z');
+        const before = new Date('2026-11-27T09:00:00.000Z');
+        const after = new Date('2026-11-27T11:00:00.000Z');
+        assert.equal(isInviteSpent({ usedAt: after, createdAt }, { invitePending: false, passwordChangedAt: after }), true);
+        assert.equal(isInviteSpent({ usedAt: null, createdAt }, { invitePending: false, passwordChangedAt: after }), true);
+        assert.equal(isInviteSpent({ usedAt: null, createdAt }, { invitePending: false, passwordChangedAt: before }), false);
+        assert.equal(isInviteSpent({ usedAt: null, createdAt }, { invitePending: false, passwordChangedAt: null }), false);
+        // Still Invited: no password of their own yet.
+        assert.equal(isInviteSpent({ usedAt: null, createdAt }, { invitePending: true, passwordChangedAt: after }), false);
     });
 
     it('open the frontend set-password page', () => {

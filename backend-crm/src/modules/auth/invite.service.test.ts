@@ -5,7 +5,7 @@ import { prisma } from '../../config/prisma.js';
 import { auditService, type AuditEntry } from '../../services/audit.service.js';
 import type { MailInput, MailResult } from '../../services/mail.service.js';
 import { HttpError } from '../../utils/httpError.js';
-import { decoyResetHint, INVALID_INVITE_MESSAGE, inviteMail, inviteService, maskEmail } from './invite.service.js';
+import { decoyResetHint, INVALID_INVITE_MESSAGE, INVITE_USED_MESSAGE, inviteMail, inviteService, maskEmail } from './invite.service.js';
 import { hashInviteToken } from './invite.token.js';
 import { defaultPasswordPolicy, type PasswordPolicy } from './passwordPolicy.js';
 
@@ -84,8 +84,8 @@ function install() {
             invites.push(row);
             return { id: row.id };
         },
-        findUnique: async ({ where }: { where: { tokenHash: string } }) => {
-            const row = invites.find((i) => i.tokenHash === where.tokenHash);
+        findUnique: async ({ where }: { where: { tokenHash?: string; id?: number } }) => {
+            const row = invites.find((i) => (where.id !== undefined ? i.id === where.id : i.tokenHash === where.tokenHash));
             if (!row) return null;
             const user = users.find((u) => u.id === row.userId)!;
             return { ...row, user: { ...user } };
@@ -172,6 +172,10 @@ const recipient = { id: 7, username: 'asha.k', email: 'asha@nandiniinfosys.com',
 
 async function rejectsInvalid(promise: Promise<unknown>) {
     await assert.rejects(promise, (err: unknown) => err instanceof HttpError && err.statusCode === 400 && err.code === 'INVALID_INVITE' && err.message === INVALID_INVITE_MESSAGE);
+}
+
+async function rejectsUsed(promise: Promise<unknown>) {
+    await assert.rejects(promise, (err: unknown) => err instanceof HttpError && err.statusCode === 400 && err.code === 'INVITE_USED' && err.message === INVITE_USED_MESSAGE);
 }
 
 beforeEach(() => {
@@ -286,9 +290,11 @@ describe('inviteService.verify / accept', () => {
             ['INVITE_SENT', 'PASSWORD_SET', 'LOGIN'],
         );
         assert.equal(JSON.stringify(audits).includes('Welcome2026'), false);
-        // Single use.
-        await rejectsInvalid(inviteService.accept(token, 'Another2026'));
-        await rejectsInvalid(inviteService.verify(token));
+        // Single use: a second visit is told to sign in, never offered a new link (CRM-485).
+        await rejectsUsed(inviteService.accept(token, 'Another2026'));
+        await rejectsUsed(inviteService.verify(token));
+        // A used link past its expiry still says so.
+        await rejectsUsed(inviteService.verify(token, new Date(Date.now() + 73 * 60 * 60 * 1000)));
     });
 
     it('a used link stops every other outstanding link of the user', async () => {
@@ -298,7 +304,30 @@ describe('inviteService.verify / accept', () => {
         await inviteService.send(admin, recipient, 'invite');
         invites[0].revokedAt = null;
         await inviteService.accept(lastToken(), 'Welcome2026');
+        // The password was set after the first link was sent: it is spent too.
+        await rejectsUsed(inviteService.verify(first));
+    });
+
+    it('a link sent before the password was changed elsewhere says the password is set (CRM-485)', async () => {
+        users[1].invitePending = false;
+        const token = await sendLink('reset');
+        users[1].passwordChangedAt = new Date(Date.now() + 1000); // changed on My Profile after the email
+        invites[0].revokedAt = new Date();
+        await rejectsUsed(inviteService.verify(token));
+    });
+
+    it('a link that expired or was replaced before any password was set stays a plain invalid link (new link allowed)', async () => {
+        const first = await sendLink();
+        await rejectsInvalid(inviteService.verify(first, new Date(Date.now() + 73 * 60 * 60 * 1000)));
+        await sendLink();
         await rejectsInvalid(inviteService.verify(first));
+    });
+
+    it('a used link of a deactivated account answers like any bad link', async () => {
+        const token = await sendLink();
+        await inviteService.accept(token, 'Welcome2026');
+        users[1].isActive = false;
+        await rejectsInvalid(inviteService.verify(token));
     });
 
     it('a reset link refuses the current password', async () => {

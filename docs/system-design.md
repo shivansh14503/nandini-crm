@@ -361,7 +361,11 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
     sent revokes the user's older links. A failed send deletes the new row (the older link keeps working) and the
     admin sees the mail server's reason; with email off (`MAIL_ENABLED`) no link is created. Audited `INVITE_SENT`.
   - *Using it* (public `POST /api/auth/invite/verify` and `/invite/accept`, 30 requests / 15 min per IP across both,
-    in-process fallback while Redis can't count): every bad link gets the same `400 INVALID_INVITE`. Accept checks the
+    in-process fallback while Redis can't count): every bad link gets the same `400 INVALID_INVITE`, except a link that
+    has done its job (`usedAt` set, or the user's `passwordChangedAt` is after the link's `createdAt`, `isInviteSpent`),
+    which gets `400 INVITE_USED`: the page says the password is set and offers only Sign in, no "Request a new link"
+    (CRM-485). An expired or replaced link whose password was never set keeps the Request a new link button (it opens
+    Forgot password). Accept checks the
     password rules (a reset link also refuses the current password), then under `user:id:<id>` burns the link with a
     conditional update (single use even with two tabs), revokes the user's other links, stores the hash, clears
     `invitePending`, audits `PASSWORD_SET`; after commit it revokes every session of the user, opens a new one (cookie,
