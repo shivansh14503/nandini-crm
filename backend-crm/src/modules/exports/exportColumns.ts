@@ -1,5 +1,5 @@
-import type { CrmModuleKey } from '../form-configs/formConfig.defaults.js';
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
+import { formFieldsOf, formTabsOf, type FormModuleKey } from '../form-configs/virtualForms.js';
 import { instantToZonedWallClock } from '../../utils/zonedTime.js';
 import { formattedTextToPlain } from '../pdf/document/formattedText.js';
 
@@ -22,7 +22,7 @@ export const RECORD_PREFIX = 'record.';
 export type RecordColumn = 'number' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy';
 
 /** The record number property of each module's list row (none for activities and referrals). */
-export const RECORD_NUMBER_KEYS: Partial<Record<CrmModuleKey, { key: string; label: string }>> = {
+export const RECORD_NUMBER_KEYS: Partial<Record<FormModuleKey, { key: string; label: string }>> = {
     leads: { key: 'leadCode', label: 'Lead Number' },
     opportunities: { key: 'opportunityCode', label: 'Opportunity Number' },
     quotations: { key: 'quotationCode', label: 'Quotation Number' },
@@ -32,6 +32,7 @@ export const RECORD_NUMBER_KEYS: Partial<Record<CrmModuleKey, { key: string; lab
     tickets: { key: 'ticketNumber', label: 'Ticket Number' },
     contracts: { key: 'contractNumber', label: 'Contract Number' },
     'development-projects': { key: 'projectNumber', label: 'Project ID' },
+    'sub-opportunities': { key: 'subOpportunityCode', label: 'Sub-opportunity No.' },
 };
 
 const RECORD_TRAILERS: { column: RecordColumn; label: string }[] = [
@@ -55,7 +56,7 @@ export interface ExportColumn {
      * A column of the record a field of the row links to (a report's related fields, RPT-06): `column` of `module`,
      * read from the linked record kept on the row under `LINKED_RECORDS[link]`.
      */
-    related?: { link: string; module: CrmModuleKey; column: ExportColumn };
+    related?: { link: string; module: FormModuleKey; column: ExportColumn };
     /**
      * A total of the records that link to the row's record (a report's child-record totals, RPT-08): the number kept
      * on the row under `CHILD_TOTALS[id]`; `money` ones are rupee amounts.
@@ -103,11 +104,11 @@ function sectionPrefix(field: FormFieldDefinitionDto): string {
  * the form), then the record trailers. Labels are made unique as the list's own columns are (City → Billing City /
  * Shipping City, then the tab, then a number).
  */
-export function exportColumnCatalog(configs: FormConfigsPayload, module: CrmModuleKey): ExportColumn[] {
-    const tabs = configs.moduleTabs[module] ?? [];
+export function exportColumnCatalog(configs: FormConfigsPayload, module: FormModuleKey): ExportColumn[] {
+    const tabs = formTabsOf(configs, module);
     const tabIndex = new Map(tabs.map((t, i) => [t.key, i]));
     const tabLabel = (field: FormFieldDefinitionDto) => tabs.find((t) => t.key === field.tabKey)?.label || field.tabLabel || capitalizeWords(field.tabKey.replace(/_/g, ' ').toUpperCase());
-    const live = (configs.fieldsByModule[module] ?? [])
+    const live = formFieldsOf(configs, module)
         .filter((f) => !f.isDeleted && f.isActive && f.isVisibleInForm)
         .map((f, i) => ({ f, order: (tabIndex.get(f.tabKey) ?? tabs.length) * 1_000_000 + i }))
         .sort((a, b) => a.order - b.order)
@@ -175,7 +176,7 @@ export function optionLabelsOf(configs: FormConfigsPayload): Map<string, Map<str
 }
 
 /** Fields that hold usernames. */
-const USER_FIELD_KEYS = new Set(['assignedTo', 'createdBy', 'updatedBy', 'convertedBy', 'completedBy']);
+const USER_FIELD_KEYS = new Set(['assignedTo', 'createdBy', 'updatedBy', 'convertedBy', 'completedBy', 'invoicedBy', 'cancelledBy']);
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -229,7 +230,7 @@ function objectText(value: Record<string, unknown>): string {
 }
 
 /** The raw value of `column` on a list row. */
-export function readColumnValue(row: Record<string, unknown>, column: ExportColumn, module: CrmModuleKey): unknown {
+export function readColumnValue(row: Record<string, unknown>, column: ExportColumn, module: FormModuleKey): unknown {
     if (column.related) {
         const linked = (row as { [LINKED_RECORDS]?: LinkedRecords })[LINKED_RECORDS]?.[column.related.link];
         return linked ? readColumnValue(linked, column.related.column, column.related.module) : undefined;

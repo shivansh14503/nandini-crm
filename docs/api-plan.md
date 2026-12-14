@@ -713,7 +713,7 @@ The Terms & Condition and Payment Terms texts are the options of `quote_terms_te
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/` | `{ categories, fieldsByModule, moduleTabs, moduleSettings }` (`?includeInactive`); `moduleSettings.leads.ratingNewLead` = new-lead Rating limits (missing = default) |
+| GET | `/` | `{ categories, fieldsByModule, moduleTabs, moduleSettings, sharedFields, virtualFieldsByModule }` (`virtualFieldsByModule` (CRM-476): the fixed fields of modules without a form, `sub-opportunities`, shaped like form fields) (`?includeInactive`); `moduleSettings.leads.ratingNewLead` = new-lead Rating limits (missing = default) |
 | POST | `/categories` | `{ label, module, description?, options? }`; key derived from label |
 | PATCH | `/categories/:categoryKey` | `{ label?, description?, module? }` |
 | DELETE | `/categories/:categoryKey` | Hard delete (admin-created only; removes options + linked custom fields) |
@@ -1692,7 +1692,7 @@ The catalog of 31 currencies is `modules/currencies/currency.catalog.ts`.
 The Reports page (`modules/reports`, as of 2026-12-08). Any signed-in user; each call checks the role's **View** on the
 report's module (403 otherwise; **Export** for `/export`), and every run goes through the module's list engine, so a
 reader only sees records their role lets them view. Modules: every module with a form (`leads` … `development-projects`;
-not Documents).
+not Documents), and `sub-opportunities` (CRM-476: its fixed fields, checked against **Opportunities** rights).
 
 Definition (`report.definition.ts`): `{ kind: 'table', columns: [column key] (1–50), conditions?, sortBy?: column key,
 sortOrder: 'asc' | 'desc', view, chart, chartBy?, chartMeasure? }` or `{ kind: 'summary', groups: [{ fieldKey, bucket?:

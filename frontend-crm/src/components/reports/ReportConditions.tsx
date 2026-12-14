@@ -9,8 +9,7 @@ import { useMassFilterColumns } from '@/components/settings/mass-update/useMassF
 import { describeRule, isConditionGroup, MAX_RULES, validateConditions, type ConditionGroup, type ConditionNode, type ConditionRule } from '@/lib/conditions/conditions';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useMasterData } from '@/hooks/queries/useMasterData';
-import { moduleNavLabel } from '@/types/formConfig.types';
-import { MAX_REPORT_CONDITION_DEPTH, relatedKey, type ReportConditions, type ReportModule, type ReportRelatedLink } from '@/types/report.types';
+import { reportModuleLabel, MAX_REPORT_CONDITION_DEPTH, relatedKey, type ReportConditions, type ReportModule, type ReportRelatedLink } from '@/types/report.types';
 import { hintSx } from './reportUi';
 
 /**
@@ -76,7 +75,7 @@ export function useReportConditionFields(
     return useMemo(() => {
         if (linked.length === 0 && extra.length === 0) return own.fields.map((f) => asBuilderField(f));
         return [
-            ...own.fields.map((f) => asBuilderField(f, moduleNavLabel(module))),
+            ...own.fields.map((f) => asBuilderField(f, reportModuleLabel(module))),
             ...linked.flatMap((l) => l.fields.map((f) => asBuilderField(f, `${l.link.label} (${l.link.many ? 'related records' : 'linked record'})`))),
             ...extra,
         ];

@@ -18,6 +18,13 @@ export const CRM_MODULE_KEYS = [
 
 export type CrmModuleKey = (typeof CRM_MODULE_KEYS)[number];
 
+/** Modules with a fixed field list and no Form Builder form (backend form-configs/virtualForms.ts, CRM-476): reports cover them like a form's module. */
+export const VIRTUAL_FORM_MODULES = ['sub-opportunities'] as const;
+export type VirtualFormModule = (typeof VIRTUAL_FORM_MODULES)[number];
+/** A module whose fields come from its form, or from a fixed list. */
+export type FormModuleKey = CrmModuleKey | VirtualFormModule;
+export const isVirtualFormModule = (module: string): module is VirtualFormModule => (VIRTUAL_FORM_MODULES as readonly string[]).includes(module);
+
 export const CRM_MODULE_LABELS: Record<CrmModuleKey, string> = {
     leads: 'Leads',
     opportunities: 'Opportunities',
@@ -304,6 +311,8 @@ export interface FormConfigsPayload {
     moduleSettings?: Partial<Record<CrmModuleKey, Record<string, unknown>>>;
     /** Shared fields (CRM-471), by label. */
     sharedFields?: SharedFieldDto[];
+    /** Fixed fields of the modules without a form (CRM-476). */
+    virtualFieldsByModule?: Partial<Record<VirtualFormModule, FormFieldDefinitionDto[]>>;
 }
 
 /** A section of a module form, as configured. */

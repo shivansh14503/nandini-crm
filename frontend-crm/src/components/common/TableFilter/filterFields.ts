@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { findCrmUser, isListedUser } from '@/services/masterData.store';
-import type { CrmModuleKey, FormConfigsPayload, FormFieldDefinitionDto } from '@/types/formConfig.types';
+import type { FormConfigsPayload, FormFieldDefinitionDto, FormModuleKey } from '@/types/formConfig.types';
 import type { CrmUser } from '@/types/user.types';
 import { COUNTRY_OPTIONS } from '@/data/addressMaster';
 import type { DataTableColumn } from '../DataTable/types';
@@ -26,7 +26,7 @@ import { OPPORTUNITY_OUTCOME_FILTER_KEY, OPPORTUNITY_OUTCOMES, outcomeOfStage } 
  * field keys or the pseudo fields below; ones a module's form no longer has (deleted / hidden) are skipped.
  * Every other active form field can still be added from "Add field".
  */
-export const DEFAULT_FILTER_KEYS: Record<CrmModuleKey, string[]> = {
+export const DEFAULT_FILTER_KEYS: Record<FormModuleKey, string[]> = {
     leads: ['nextFollowupDate', 'assignedTo', 'leadSource', 'leadType', 'status', 'rating', 'productCategory', 'createdAt', 'createdBy', 'anyNumber', 'converted', 'ageDays', 'unmodifiedDays'],
     opportunities: ['nextFollowupDate', 'assignedTo', 'leadSource', 'type', 'salesStage', 'productCategory', 'organizationName', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
     quotations: ['quotationDate', 'validUntil', 'assignedTo', 'quoteStage', 'company', 'organizationName', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
@@ -38,6 +38,7 @@ export const DEFAULT_FILTER_KEYS: Record<CrmModuleKey, string[]> = {
     'development-projects': ['status', 'assignedTo', 'organizationName', 'tallyRelease', 'expectedCloseDate', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
     activities: ['followupType', 'status', 'assignedTo', 'startAt', 'relatedTo', 'organizationName', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
     referrals: ['status', 'assignedTo', 'companyName', 'designation', 'department', 'anyNumber', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
+    'sub-opportunities': ['status', 'invoiceNo', 'invoiceDate', 'grandTotal', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
 };
 
 /** Lookup fields that hold a CRM user. */
@@ -104,7 +105,7 @@ function anyOfFields(liveFields: FormFieldDefinitionDto[]): FilterFieldDef[] {
 }
 
 /** Built-in record fields every module has, which aren't on the forms. */
-function pseudoFields(module: CrmModuleKey, users: FilterOption[]): FilterFieldDef[] {
+function pseudoFields(module: FormModuleKey, users: FilterOption[]): FilterFieldDef[] {
     const fields: FilterFieldDef[] = [
         { key: 'createdAt', label: 'Date Created', kind: 'date', getValue: (r) => record(r).createdAt },
         { key: 'updatedAt', label: 'Date Modified', kind: 'date', getValue: (r) => record(r).updatedAt },
@@ -177,7 +178,7 @@ function titleCase(label: string): string {
  * Filters for the list's columns that aren't form fields (their `filter` spec). A column without a spec isn't
  * offered; in development that is logged, so a new column doesn't silently go missing from the Filter dialog.
  */
-function columnFields<T>(module: CrmModuleKey, columns: DataTableColumn<T>[], known: Set<string>): FilterFieldDef[] {
+function columnFields<T>(module: FormModuleKey, columns: DataTableColumn<T>[], known: Set<string>): FilterFieldDef[] {
     const out: FilterFieldDef[] = [];
     for (const col of columns) {
         const key = col.fieldKey ?? col.id;
@@ -217,7 +218,7 @@ export interface ModuleFilterFields {
  * Filterable fields of a module: its configured form (labels, dropdown options), the list's other columns (their
  * `filter` spec) and the record audit fields. Pure over the form configs and the user directory.
  */
-export function moduleFilterFields<T = unknown>(configs: FormConfigsPayload | null, users: CrmUser[], module: CrmModuleKey, columns?: DataTableColumn<T>[]): ModuleFilterFields {
+export function moduleFilterFields<T = unknown>(configs: FormConfigsPayload | null, users: CrmUser[], module: FormModuleKey, columns?: DataTableColumn<T>[]): ModuleFilterFields {
     const people = userOptions(users);
     const all: FilterFieldDef[] = [];
     const seen = new Set<string>();
@@ -246,7 +247,7 @@ export function moduleFilterFields<T = unknown>(configs: FormConfigsPayload | nu
 }
 
 /** `moduleFilterFields` of the live form configs and users. Pass the list's columns so every column is a filter too. */
-export function useTableFilterFields<T = unknown>(module: CrmModuleKey, columns?: DataTableColumn<T>[]): ModuleFilterFields {
+export function useTableFilterFields<T = unknown>(module: FormModuleKey, columns?: DataTableColumn<T>[]): ModuleFilterFields {
     const configs = useFormConfigs();
     const { users } = useMasterData();
     return useMemo(() => moduleFilterFields(configs, users, module, columns), [configs, users, module, columns]);

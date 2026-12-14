@@ -7,7 +7,7 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { sendPaginated, sendSuccess, type PaginatedResult } from '../../../utils/apiResponse.js';
 import { HttpError } from '../../../utils/httpError.js';
 import { requireUser } from '../../../utils/requestContext.js';
-import type { CrmModuleKey } from '../../form-configs/formConfig.defaults.js';
+import { formFieldsOf, type FormModuleKey } from '../../form-configs/virtualForms.js';
 import { formConfigService, type FormConfigsPayload } from '../../form-configs/formConfig.service.js';
 import { BUILT_IN_AMOUNT_PREFIX } from '../../scorecards/scorecard.validator.js';
 import { noteListExport } from '../../security-alerts/securityAlert.signals.js';
@@ -73,7 +73,7 @@ export interface ListParts<X = unknown> {
 
 export interface ListModuleDef<Dto, X = unknown, ExportDto = Dto> {
     /** Form-config module (its fields become filters, sort keys and card fields). Omit for a module without a form. */
-    formModule?: CrmModuleKey;
+    formModule?: FormModuleKey;
     /** Permission module (access scope and route guards). */
     permissionModule: PermissionModule;
     /** `[dbo].[Table]` (the alias is the shape's). */
@@ -318,7 +318,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
     const countBodySchema = listQueryBaseSchema.pick({ criteria: true });
     type ListBody = z.infer<typeof listBodySchema>;
 
-    const formFields = (configs: FormConfigsPayload) => (def.formModule ? (configs.fieldsByModule[def.formModule] ?? []) : []);
+    const formFields = (configs: FormConfigsPayload) => (def.formModule ? formFieldsOf(configs, def.formModule) : []);
     /** Form field key → label (repeated labels with their section), for messages. */
     const fieldLabels = (parts: ListParts<X>) => distinctFieldLabels(formFields(parts.configs).filter((f) => !f.isDeleted));
 

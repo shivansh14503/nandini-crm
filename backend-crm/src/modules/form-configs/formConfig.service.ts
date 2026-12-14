@@ -56,6 +56,7 @@ import { recordLinkFor, recordLinkTargetOf, type RecordLinkSpec } from './record
 import { assertValidFieldRules, FIELD_RULES_SETTING_KEY } from './fieldRules.setting.js';
 import type { FieldRule } from '../conditions/core/fieldRules.js';
 import { fieldCheckProblems, hasSavedChecks, storedFieldChecks } from './checks/fieldChecks.js';
+import { VIRTUAL_FORM_FIELDS, type VirtualFormModule } from './virtualForms.js';
 
 export { isFieldTombstoned };
 
@@ -174,6 +175,8 @@ export interface FormConfigsPayload {
     moduleSettings: Partial<Record<CrmModuleKey, Record<string, unknown>>>;
     /** Shared fields (CRM-471), by label. */
     sharedFields: SharedFieldDto[];
+    /** Fixed fields of the modules without a form that reports cover (CRM-476, virtualForms.ts), so screens list them like form fields. */
+    virtualFieldsByModule?: Readonly<Record<VirtualFormModule, readonly FormFieldDefinitionDto[]>>;
 }
 
 /** Section each built-in field has on the hand-built form, by `module:fieldKey`. */
@@ -851,6 +854,7 @@ export const formConfigService = {
                 moduleTabs,
                 moduleSettings,
                 sharedFields: sharedRows.map((f) => toSharedFieldDto(f, categoryKeys)),
+                virtualFieldsByModule: VIRTUAL_FORM_FIELDS,
             };
         });
     },
