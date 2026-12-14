@@ -13,7 +13,7 @@ import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
-import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm, useDuplicateFieldCheck } from '../forms/rhf';
@@ -139,6 +139,7 @@ export default function LeadForm({
     breadcrumbItems,
 }: LeadFormProps) {
     const router = useRouter();
+    const recordReturn = useRecordReturn('leads');
     const [activeTab, setActiveTab] = useResetTab<LeadTabKey>('overview');
     const [audit, setAudit] = useState<RecordAuditStamp>();
     const [recordCode, setRecordCode] = useState('');
@@ -277,7 +278,7 @@ export default function LeadForm({
             const autoAssigned = !editing && autoAssign && !values.assignedTo?.trim() && Boolean(result?.assignedTo);
             // The save created / moved the lead's follow-up activity (P2-4) when it set a next follow-up on an open lead.
             const nextFollowUp = !isClosing && (!editing || response) && Boolean(values.nextFollowupDate);
-            setSaveFlash({
+            recordReturn.afterSave({
                 listPath: ROUTES.LEADS,
                 message: withFollowUpActivityFlash(
                     editing
@@ -291,7 +292,6 @@ export default function LeadForm({
                 severity: 'success',
                 recordId: result?.id ?? leadId,
             });
-            router.push(ROUTES.LEADS);
         } catch (err: unknown) {
             let message = err instanceof Error ? err.message : 'An error occurred while saving the lead.';
             if (err instanceof ApiClientError) {
@@ -310,9 +310,7 @@ export default function LeadForm({
         }
     });
 
-    const handleDiscard = () => {
-        router.push(ROUTES.LEADS);
-    };
+    const handleDiscard = () => recordReturn.leave(ROUTES.LEADS, leadId);
 
     return (
         <FormProvider {...methods}>

@@ -14,6 +14,11 @@ export interface SaveFlash {
     severity?: 'success' | 'error' | 'info' | 'warning';
     /** Record to open in the list's drawer. */
     recordId?: string;
+    /**
+     * Left for the saved record's own page instead of its list (the user's role hides the list, CRM-492): the app-wide
+     * `RecordPageSaveFlash` shows its toast there, and a page's own `useSaveFlash` doesn't take it.
+     */
+    recordPage?: boolean;
 }
 
 /** Kept in memory: client-side navigation keeps the JS runtime, and a stale flash must not survive a reload. */
@@ -31,8 +36,8 @@ export function setSaveFlash(flash: SaveFlash): void {
     pending = { ...flash, at: Date.now() };
 }
 
-function peekSaveFlash(listPath: string): (SaveFlash & { at: number }) | null {
-    if (!pending || pending.listPath !== listPath) return null;
+function peekSaveFlash(listPath: string, recordPage: boolean): (SaveFlash & { at: number }) | null {
+    if (!pending || pending.listPath !== listPath || Boolean(pending.recordPage) !== recordPage) return null;
     if (Date.now() - pending.at > MAX_AGE_MS) {
         pending = null;
         return null;
@@ -40,14 +45,17 @@ function peekSaveFlash(listPath: string): (SaveFlash & { at: number }) | null {
     return pending;
 }
 
-/** On mount, picks up a flash left for `listPath` and hands it to `onFlash` (once it is on screen). */
-export function useSaveFlash(listPath: string, onFlash: (flash: SaveFlash) => void): void {
+/**
+ * On mount, picks up a flash left for `listPath` and hands it to `onFlash` (once it is on screen). `recordPage` takes
+ * the flashes left for a record's own page instead (only `RecordPageSaveFlash` asks for those).
+ */
+export function useSaveFlash(listPath: string, onFlash: (flash: SaveFlash) => void, { recordPage = false }: { recordPage?: boolean } = {}): void {
     const onFlashRef = useRef(onFlash);
     useEffect(() => {
         onFlashRef.current = onFlash;
     });
     useEffect(() => {
-        const flash = peekSaveFlash(listPath);
+        const flash = peekSaveFlash(listPath, recordPage);
         if (!flash) return;
         onFlashRef.current(flash);
         // Consumed only if this instance stays mounted; an unmount first leaves it for the next instance.
@@ -55,5 +63,5 @@ export function useSaveFlash(listPath: string, onFlash: (flash: SaveFlash) => vo
             if (pending === flash) pending = null;
         }, SETTLE_MS);
         return () => window.clearTimeout(timer);
-    }, [listPath]);
+    }, [listPath, recordPage]);
 }

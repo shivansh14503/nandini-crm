@@ -15,7 +15,7 @@ import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlin
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
-import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
 import { organizationService } from '@/services';
@@ -247,6 +247,7 @@ export default function OrganizationForm({
     initialTab = 'overview',
 }: OrganizationFormProps) {
     const router = useRouter();
+    const recordReturn = useRecordReturn('organizations');
     const { user } = useAuth();
     // Admins holding the Data area (Admin › Roles, SEC-10) may open and edit an inactive account, as the API's lock does.
     const isAdmin = hasAdminArea(user, 'data');
@@ -521,8 +522,7 @@ export default function OrganizationForm({
                 if (created === undefined) return;
                 setIsDirty(false);
                 if (redirectAfter) {
-                    setSaveFlash({ listPath: ROUTES.ORGANIZATIONS, message: 'Organization created successfully!', severity: 'success', recordId: created?.id });
-                    router.push(ROUTES.ORGANIZATIONS);
+                    recordReturn.afterSave({ listPath: ROUTES.ORGANIZATIONS, message: 'Organization created successfully!', severity: 'success', recordId: created?.id });
                 } else {
                     setToast({ open: true, message: 'Organization created successfully!', severity: 'success' });
                     const fresh = withDefaultAssignee(
@@ -543,8 +543,7 @@ export default function OrganizationForm({
                 // fields left marked as edits would keep these values over later changes when it is shown again.
                 methods.reset(currentData as OrganizationFormData);
                 setIsDirty(false);
-                setSaveFlash({ listPath: ROUTES.ORGANIZATIONS, message: 'Organization updated successfully!', severity: 'success', recordId: organizationId });
-                router.push(ROUTES.ORGANIZATIONS);
+                recordReturn.afterSave({ listPath: ROUTES.ORGANIZATIONS, message: 'Organization updated successfully!', severity: 'success', recordId: organizationId });
             }
         } catch (err: unknown) {
             let message = err instanceof Error ? err.message : 'Something went wrong. Please try again.';
@@ -567,7 +566,7 @@ export default function OrganizationForm({
     };
 
     // While dirty, CommonFormLayout asks "Keep Editing" / "Discard & Leave" before this runs.
-    const handleDiscard = () => router.push(ROUTES.ORGANIZATIONS);
+    const handleDiscard = () => recordReturn.leave(ROUTES.ORGANIZATIONS, organizationId);
     const saveGate = recordSaveGate(mode, load);
 
     return (

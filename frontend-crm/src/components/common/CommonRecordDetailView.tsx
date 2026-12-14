@@ -13,6 +13,7 @@ import { RecordAuditFooter, type RecordAuditStamp } from './Drawer/RecordAuditFo
 import { useDoubleClickCopy } from './useDoubleClickCopy';
 import { FormSectionsSkeleton, RecordHeaderSkeleton } from './skeletons';
 import { isSearchOrigin, useListOrigin } from '@/utils/listOrigin';
+import { useListPathVisible } from '@/hooks/useRecordReturn';
 
 export interface RecordDetailTab {
     id: string;
@@ -102,8 +103,10 @@ export function CommonRecordDetailView({
     const copyCode = useDoubleClickCopy();
     // Back goes to the list the user started browsing from (carried as `?from=`), else this record's own list.
     const backTo = useListOrigin(backHref);
-    // Opened from the global search results: no "Back to List" (the user came from a search, not a list).
-    const showBack = !isSearchOrigin(backTo);
+    // Opened from the global search results: no "Back to List" (the user came from a search, not a list); nor when the
+    // user's role hides that list (CRM-492).
+    const listVisible = useListPathVisible();
+    const showBack = !isSearchOrigin(backTo) && listVisible(backTo);
 
     return (
         <Box sx={{ width: '100%', pb: 3 }}>

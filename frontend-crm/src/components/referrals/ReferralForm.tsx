@@ -9,7 +9,7 @@ import ContactPhoneOutlinedIcon from '@mui/icons-material/ContactPhoneOutlined';
 import { ApiClientError } from '@/services/apiClient';
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
-import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { type FormTabDefinition } from '../common/Drawer';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { CommonFormLayout } from '../common/CommonFormLayout';
@@ -147,6 +147,7 @@ export function applyReferralSaveError(err: unknown, methods: UseFormReturn<Refe
 
 export default function ReferralForm({ mode = 'create', initialData, referralId, breadcrumbItems }: ReferralFormProps) {
     const router = useRouter();
+    const recordReturn = useRecordReturn('referrals');
 
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useReferralRhfForm(mode, initialData);
     const { reset, control, formState } = methods;
@@ -183,13 +184,12 @@ export default function ReferralForm({ mode = 'create', initialData, referralId,
             if (!outcome) return;
             const { updated, saved } = outcome;
             reset(values);
-            setSaveFlash({
+            recordReturn.afterSave({
                 listPath: ROUTES.REFERRALS,
                 message: `Referral "${values.name}" ${updated ? 'updated' : 'created'} successfully!`,
                 severity: 'success',
                 recordId: saved?.id,
             });
-            router.push(ROUTES.REFERRALS);
         } catch (err: unknown) {
             showToast(applyReferralSaveError(err, methods), 'error');
         }
@@ -205,7 +205,7 @@ export default function ReferralForm({ mode = 'create', initialData, referralId,
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={REFERRAL_FORM_TABS}
                     activeTab="overview"
-                    onCancel={() => router.push(ROUTES.REFERRALS)}
+                    onCancel={() => recordReturn.leave(ROUTES.REFERRALS, referralId)}
                     onSave={mode === 'view' ? () => router.push(ROUTES.REFERRAL_EDIT(referralId!)) : handleSave}
                     submitting={isSubmitting}
                     saveLabel={mode === 'view' ? 'Edit Referral' : mode === 'edit' ? 'Update Referral' : 'Save Referral'}

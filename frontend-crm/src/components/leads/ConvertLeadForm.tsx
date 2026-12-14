@@ -18,6 +18,7 @@ import PublishedWithChangesIcon from '@mui/icons-material/PublishedWithChanges';
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
 import { setSaveFlash } from '@/utils/saveFlash';
+import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { BreadcrumbsSkeleton, FormCardSkeleton } from '../common/skeletons';
 import { RhfCheckbox, FormSection, useDuplicateConfirm, useRhfForm } from '@/components/forms';
@@ -135,6 +136,7 @@ const ORGANIZATION_ERROR_FIELDS = [
 
 export function ConvertLeadForm({ leadId, breadcrumbItems }: ConvertLeadFormProps) {
     const router = useRouter();
+    const leadReturn = useRecordReturn('leads');
     const { can } = usePermissions();
     const queryClient = useQueryClient();
     const [lead, setLead] = useState<Lead | null>(null);
@@ -275,17 +277,14 @@ export function ConvertLeadForm({ leadId, breadcrumbItems }: ConvertLeadFormProp
                 setSaveFlash({ listPath: detailPath, message, severity: 'success' });
                 router.push(detailPath);
             } else {
-                setSaveFlash({ listPath: ROUTES.LEADS, message, severity: 'success', recordId: leadId });
-                router.push(ROUTES.LEADS);
+                leadReturn.afterSave({ listPath: ROUTES.LEADS, message, severity: 'success', recordId: leadId });
             }
         } catch (err: unknown) {
             showToast(err instanceof Error ? err.message : 'Failed to convert lead.', 'error');
         }
     });
 
-    const handleDiscard = () => {
-        router.push(ROUTES.LEADS);
-    };
+    const handleDiscard = () => leadReturn.leave(ROUTES.LEADS, leadId);
 
     if (loading) {
         return (

@@ -14,6 +14,7 @@ import { NumberInputWheelGuard } from "@/components/common/NumberInputWheelGuard
 import { TabSelectsDropdownOption } from "@/components/common/TabSelectsDropdownOption";
 import { BackgroundImports } from "@/components/common/import/BackgroundImports";
 import { AdminRecentPagesTracker } from "@/components/settings/admin-home/AdminRecentPagesTracker";
+import { RecordPageSaveFlash } from "@/components/common/RecordPageSaveFlash";
 import { APP_CONFIG } from "@/config/constants";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
 import { COLOR_SCHEME_DEFAULT_MODE, COLOR_SCHEME_STORAGE_KEY } from "@/theme/colorScheme";
@@ -60,9 +61,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <NumberInputWheelGuard />
               <TabSelectsDropdownOption />
               {/* Reads usePathname(): with cacheComponents a URL hook outside <Suspense> blocks prerendering of every
-                  route ("blocking-prerender-client-hook"). It renders nothing, so it streams in with no fallback. */}
+                  route ("blocking-prerender-client-hook"). They render nothing until needed, so they stream in with no fallback. */}
               <Suspense fallback={null}>
                 <AdminRecentPagesTracker />
+                <RecordPageSaveFlash />
               </Suspense>
               {/* A session that ends while unsaved edits are on screen: sign in again without leaving the page.
                   The dialog itself loads on demand the first time it is needed. */}
