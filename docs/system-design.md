@@ -6005,3 +6005,42 @@ Every module list has a **Bulk action** menu that works on the ticked records. `
   has a queued / running / finished undo can't be undone again (409 `MASS_ACTION_UNDONE`); a failed or stopped undo can
   be started again and skips what it already put back.
 
+### 8.51 Sub-opportunities (CRM-472, plan CRM-389)
+
+A **sub-opportunity** is an invoice raised against part of an opportunity's line items, e.g. the finished half of a
+product. Plan (agreed with the project owner, 2026-12-14): Claude Doc "Sub-opportunities plan". Phase 1 (server,
+CRM-472) is `backend-crm/src/modules/sub-opportunities/`; screens are CRM-473 and PDFs / reports / search / Form
+Builder / record links CRM-474.
+
+- **The parent stays the whole deal.** Its lines, Grand Total and Sales Stage are never reduced and are what the
+  pipeline, scorecards, dashboards and reports count; sub-opportunities live in their own tables
+  (`SubOpportunity`, `SubOpportunityLineItem`), so no opportunity query has to filter them out. Closed Won means the
+  deal is won, not billed.
+- **One way of billing per opportunity.** Billed in full = the parent's own Invoice No / Date (then no
+  sub-opportunities); billed in parts = sub-opportunities (then the parent's Invoice No / Date stay empty, the last
+  part is one more sub-opportunity). Made only at Sales Stage PO, Advance Received or Closed Won
+  (`BILLABLE_SALES_STAGES`).
+- **Lines** (`subOpportunity.billing.ts`, pure): a copy of parent lines, which can only be left out or have their
+  quantity lowered, never above what is left (parent quantity − Draft and Invoiced parts; Cancelled frees it). Product,
+  Rate, Discount and GST are the parent line's; an amount discount is shared by quantity, the part billing the rest of
+  the line taking what is left of it. Product Category follows the lines (CRM-177). A parent line with several Tally
+  serials shares them out: each part picks from those no other live part carries.
+- **Totals:** the shared line math (`lineItemTotals`); the parent's Lump Sum Discount shared by Total Taxable Amount;
+  Round Off and GST split the parent's. The part that bills the last of the parent takes what is left of the Lump Sum
+  Discount, and its Round Off the paisa rounding left (≤ ₹1), so the parts add up to the parent's Grand Total exactly;
+  no part may go over what is left (`409 OVER_BILLED`).
+- **Status:** Draft (lines, Invoice No, Invoice Date editable; the parent's details shown live) → Invoiced (Invoice No
+  and Date needed; lines and totals worked out once more, the parent's details frozen in `frozenDetailsJson`) →
+  Cancelled (with a reason; frees its lines). A Draft is deleted, not cancelled. Numbers `<parent>-S<n>` are never
+  reused.
+- **Guards on the parent** (`subOpportunity.core.ts`, called by `opportunityService.update` / `remove` /
+  `bulkRemove`, so the form, mass update, bulk update and workflows all meet them): while it has a Draft or Invoiced
+  part, no Closed Lost, no own Invoice No / Date, billed lines keep product, Rate, Discount, GST, the serials parts
+  carry and at least the billed quantity, no delete; once a part is Invoiced, Lump Sum Discount and Round Off are
+  locked. A parent save re-works its Drafts' totals. Every sub-opportunity write locks the parent row
+  (`lockRecords('opportunity')`), so two parts can't bill the same quantity at once.
+- **Line ids are stable:** an opportunity save updates the lines it still sends (by id), creates new ones and deletes
+  the rest (`writeLineItems`), so `parentLineItemId` stays valid. The forms already send each saved line's id.
+- **Access** follows the parent: Opportunities permissions (no Roles row of its own), the parent's row-level access,
+  the parent's owner. Audit entity `SubOpportunity` (module `opportunities`), its trail readable by those who can see
+  the parent.

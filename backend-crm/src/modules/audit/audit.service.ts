@@ -49,6 +49,11 @@ const ROW_SCOPED_OWNERS: Partial<Record<AuditEntityType, { module: PermissionMod
     Contact: { module: 'contacts', load: (id) => prisma.contact.findUnique({ where: { id }, select: OWNER_SELECT }) },
     Lead: { module: 'leads', load: (id) => prisma.lead.findUnique({ where: { id }, select: OWNER_SELECT }) },
     Opportunity: { module: 'opportunities', load: (id) => prisma.opportunity.findUnique({ where: { id }, select: OWNER_SELECT }) },
+    // A sub-opportunity's trail follows its parent opportunity's access (CRM-472).
+    SubOpportunity: {
+        module: 'opportunities',
+        load: async (id) => (await prisma.subOpportunity.findUnique({ where: { id }, select: { opportunity: { select: OWNER_SELECT } } }))?.opportunity ?? null,
+    },
     Quotation: { module: 'quotations', load: (id) => prisma.quotation.findUnique({ where: { id }, select: OWNER_SELECT }) },
     Ticket: { module: 'tickets', load: (id) => prisma.ticket.findUnique({ where: { id }, select: OWNER_SELECT }) },
     Contract: { module: 'contracts', load: (id) => prisma.contract.findUnique({ where: { id }, select: OWNER_SELECT }) },
@@ -117,6 +122,10 @@ const ENTITY_TYPES: Record<string, AuditEntityType> = {
     leads: 'Lead',
     opportunity: 'Opportunity',
     opportunities: 'Opportunity',
+    'sub-opportunity': 'SubOpportunity',
+    'sub-opportunities': 'SubOpportunity',
+    subopportunity: 'SubOpportunity',
+    subopportunities: 'SubOpportunity',
     quotation: 'Quotation',
     quotations: 'Quotation',
     product: 'Product',
