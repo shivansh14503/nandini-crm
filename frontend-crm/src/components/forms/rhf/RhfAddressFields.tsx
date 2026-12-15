@@ -10,7 +10,7 @@ import {
     shouldResetStateForCountry,
 } from '../AddressPrimitives';
 import { useFormMode } from '@/context/FormModeContext';
-import { resolveCountryIso2 } from '@/data/addressMaster';
+import { resolveCountryIso2 } from '@/data/countryMaster';
 import type { FieldSize } from '../fieldSizing';
 
 interface RhfAddressFieldBaseProps<T extends FieldValues> {

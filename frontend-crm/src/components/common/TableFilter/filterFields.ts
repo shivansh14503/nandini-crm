@@ -6,7 +6,7 @@ import { useMasterData } from '@/hooks/queries/useMasterData';
 import { findCrmUser, isListedUser } from '@/services/masterData.store';
 import type { FormConfigsPayload, FormFieldDefinitionDto, FormModuleKey } from '@/types/formConfig.types';
 import type { CrmUser } from '@/types/user.types';
-import { COUNTRY_OPTIONS } from '@/data/addressMaster';
+import { COUNTRY_OPTIONS } from '@/data/countryMaster';
 import type { DataTableColumn } from '../DataTable/types';
 import {
     activeOptionValues,

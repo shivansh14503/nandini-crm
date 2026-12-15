@@ -3425,8 +3425,17 @@ frontend-crm/src/
 Everything the root layout mounts, and everything `config/constants.ts` imports, ships with every page, so both stay
 small. Rules:
 
-- **`config/constants.ts` imports nothing heavy.** The deprecated `INDIAN_STATES` / `COUNTRIES` lists, which need the
-  ISO 3166 address master (`data/addressMaster.ts`, 249 countries / 5,046 states), live in `config/addressOptions.ts`.
+- **`config/constants.ts` imports nothing heavy.**
+- **Country names are small, states are not (code review P6).** `data/countryMaster.ts` (249 countries, ~15 KB) holds
+  the country list, `DEFAULT_COUNTRY_CODE`, `resolveCountryIso2`, `getCountryNameByCode` and the search
+  normalisation; lists, drawers, table filters, phone fields and validations import only it. `data/addressMaster.ts`
+  (5,046 ISO 3166-2 subdivisions, ~200 KB) is imported only where an address is edited or a state is normalised: the
+  address form fields (`AddressPrimitives`, `RhfAddressSection`), `utils/addressForm.ts` (`normalizeAddressFields`),
+  the quotation form defaults (`components/quotations/quoteDefaults.ts`), the organization Address tab, Company
+  Details and the City manager. `utils/address.ts` (`formatAddressLine`, `normalizeCountryValue`) stays country-only.
+  The unused `config/addressOptions.ts` lists were removed. Not yet: list pages still ship the state lists, because
+  each list page bundles its module's New / Edit form (through the `@/components/<module>` and `@/components/forms`
+  barrels) and the form has an address section; loading those forms on demand (`next/dynamic`) would take them out.
 - **Root-layout UI that is rarely shown loads on demand** (`next/dynamic`, `ssr: false`) behind a tiny always-mounted
   watcher: `SessionExpiredGate` mounts `SessionExpiredDialog` the first time `sessionExpired` is set (then keeps it
   mounted for its transitions) and prefetches its chunk at idle once someone is signed in, so an expiry hours later

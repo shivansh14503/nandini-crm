@@ -1,4 +1,4 @@
-import { getCountryNameByCode } from '@/data/addressMaster';
+import { getCountryNameByCode } from '@/data/countryMaster';
 import { ADDRESS_PREFIXES, SYSTEM_FIELDS, type DrawerLayoutModule } from '@/lib/drawer-layout';
 import type { FieldType, FormConfigsPayload, FormFieldDefinitionDto } from '@/types/formConfig.types';
 import { distinctFieldLabels, findCategory, formatCustomValue, isBuiltInCountryField, isEmptyValue, moduleFields, optionLabelMap } from '@/utils/formConfig';

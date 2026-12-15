@@ -9,7 +9,7 @@ import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
-import { getCountryNameByCode } from '@/data/addressMaster';
+import { getCountryNameByCode } from '@/data/countryMaster';
 import { useDropdownOptionLabel, useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { chargesGst, currencyLabel } from '@/lib/currencies';
 import { exchangeRateText } from '@/utils/exchangeRateText';

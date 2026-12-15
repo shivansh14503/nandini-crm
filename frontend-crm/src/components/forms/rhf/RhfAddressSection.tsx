@@ -17,7 +17,8 @@ import { RhfTextField } from './RhfTextField';
 import { RhfPinCodeField } from './RhfPinCodeField';
 import { RhfCheckbox } from './RhfCheckbox';
 import { RhfCityField, RhfCountrySelect, RhfStateRegionField } from './RhfAddressFields';
-import { DEFAULT_COUNTRY_CODE, getSubdivisionsByCountry } from '@/data/addressMaster';
+import { DEFAULT_COUNTRY_CODE } from '@/data/countryMaster';
+import { getSubdivisionsByCountry } from '@/data/addressMaster';
 import { useFormMode } from '@/context/FormModeContext';
 
 export interface AddressFieldNames<T extends FieldValues> {

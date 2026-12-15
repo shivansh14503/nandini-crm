@@ -45,7 +45,7 @@ import {
     QuotationLineItemsSection,
     QuotationAddressSection,
 } from './sections';
-import { normalizeAddressFields } from '@/utils/address';
+import { normalizeAddressFields } from '@/utils/addressForm';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
@@ -53,6 +53,7 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { removedCategoriesMessage } from '@/components/forms/rhf/lineItemCategories';
 import { DEFAULT_CURRENCY } from '@/lib/line-items';
 import { useQuotationRevisionRules } from './quotationRevisions';
+import { buildQuotationDefaultsFromOpportunity, currentCustomerValues } from './quoteDefaults';
 import { useQuotationPdfTemplates } from '@/hooks/queries/useCompanySettings';
 import { ReviseQuotationButton, RevisionBanner } from './ReviseQuotationButton';
 
@@ -369,7 +370,7 @@ export function CreateQuoteForm({
             quotation.contactId ? fresh(contactDetailQuery(quotation.contactId)) : null,
         ]).then(([organization, contact]) => {
             if (!active) return;
-            const values = quotationService.currentCustomerValues(organization, contact);
+            const values = currentCustomerValues(organization, contact);
             currentCustomerRef.current = values;
             // The form shows once these are in (the page waits below), so nothing the user typed is replaced.
             reset(normalizeAddressFields<QuotationFormData>({ ...methods.getValues(), ...values }, QUOTATION_ADDRESS_PAIRS));
@@ -435,7 +436,7 @@ export function CreateQuoteForm({
                 ]);
                 if (!active) return;
 
-                const defaults = quotationService.buildQuotationDefaultsFromOpportunity(
+                const defaults = buildQuotationDefaultsFromOpportunity(
                     found,
                     org,
                     contact

@@ -34,7 +34,7 @@ import {
     type FormFieldDefinitionDto,
 } from '@/types/formConfig.types';
 import { groupSections, isBuiltInCountryField, isNeverRequiredField, moduleFields } from '@/utils/formConfig';
-import { COUNTRY_OPTIONS, getCountryByCode, type CountryMasterItem } from '@/data/addressMaster';
+import { COUNTRY_OPTIONS, getCountryByCode, type CountryMasterItem } from '@/data/countryMaster';
 import { Badge, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from './builderUi';
 import { useCodedFieldDefaults } from '@/context/CodedFieldDefaultsContext';
 import { LongTextInput } from '@/components/forms/LongTextInput';

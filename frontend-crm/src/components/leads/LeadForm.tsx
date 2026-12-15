@@ -29,7 +29,7 @@ import { ApiClientError, leadService } from '@/services';
 import { useLead } from '@/hooks/queries/useLeads';
 import { LeadConvertButton } from './LeadConvertAction';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
-import { normalizeAddressFields } from '@/utils/address';
+import { normalizeAddressFields } from '@/utils/addressForm';
 import { activityOnlyTypeIssues } from '@/utils/followupTypes';
 
 // Modular Lead Form Sections

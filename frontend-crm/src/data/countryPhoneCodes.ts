@@ -1,5 +1,5 @@
 import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js';
-import { COUNTRY_MASTER, DEFAULT_COUNTRY_CODE } from './addressMaster';
+import { COUNTRY_MASTER, DEFAULT_COUNTRY_CODE } from './countryMaster';
 
 /**
  * Country dial-code dataset for the international phone input. Names and ISO-3 codes come from the CRM address

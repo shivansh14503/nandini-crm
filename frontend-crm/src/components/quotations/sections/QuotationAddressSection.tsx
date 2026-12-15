@@ -21,7 +21,7 @@ import {
 import type { QuotationFormData } from '@/types/quotation.types';
 import { getSubdivisionsByCountry } from '@/data/addressMaster';
 import { countryIso2OrDefault } from '@/components/forms/AddressPrimitives';
-import { resolveQuoteAddress } from '@/services/quotation.service';
+import { resolveQuoteAddress } from '../quoteDefaults';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { currentContactsFirst, organizationContactLookupFilters } from '@/components/common/lookup';

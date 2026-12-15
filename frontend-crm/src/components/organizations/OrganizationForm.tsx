@@ -24,7 +24,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { focusFormField } from '@/utils/formFocus';
-import { normalizeAddressFields } from '@/utils/address';
+import { normalizeAddressFields } from '@/utils/addressForm';
 import { organizationFormSchema } from '../../validations';
 import type { OrganizationFormData } from '@/types/organization.types';
 
