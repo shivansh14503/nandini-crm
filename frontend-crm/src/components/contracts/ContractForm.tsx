@@ -1,567 +1,787 @@
-'use client';
+"use client";
 
-import { localNow, NO_PAST_DATES } from '@/utils/pastDates';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { organizationContactLookupFilters } from '@/components/common/lookup';
-import { useRouter } from 'next/navigation';
-import { FormProvider, useWatch } from 'react-hook-form';
-import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
-import EventRepeatOutlinedIcon from '@mui/icons-material/EventRepeatOutlined';
-import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
+import { localNow, NO_PAST_DATES } from "@/utils/pastDates";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { organizationContactLookupFilters } from "@/components/common/lookup";
+import { useRouter } from "next/navigation";
+import { FormProvider, useWatch } from "react-hook-form";
+import HistoryEduOutlinedIcon from "@mui/icons-material/HistoryEduOutlined";
+import EventRepeatOutlinedIcon from "@mui/icons-material/EventRepeatOutlined";
+import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 
-import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
-import { type FormTabDefinition } from '../common/Drawer';
-import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
-import { ROUTES } from '@/config/constants';
-import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
-import { useRecordReturn } from '@/hooks/useRecordReturn';
-import { opportunityLabel } from '@/utils/opportunityLabel';
-import { contractFormSchema } from '@/validations';
+import { type BreadcrumbItem } from "../common/AppBreadcrumbs";
+import { type FormTabDefinition } from "../common/Drawer";
+import type { RecordAuditStamp } from "../common/Drawer/RecordAuditFooter";
+import { ROUTES } from "@/config/constants";
+import { PdfActionsButton } from "@/components/pdf/PdfActionsButton";
+import { useRecordReturn } from "@/hooks/useRecordReturn";
+import { opportunityLabel } from "@/utils/opportunityLabel";
+import { contractFormSchema } from "@/validations";
 import {
-    CONTRACT_PERIODS,
-    CONTRACT_STATUSES,
-    CONTRACT_TYPES,
-    contractPeriodMonths,
-    type ContractFormData,
-} from '@/types/contract.types';
-import type { ExtendedOrganization } from '@/types/organization.types';
-import type { Contact } from '@/types/contact.types';
-import type { Opportunity } from '@/types/opportunity.types';
-import { useContractTitleProducts } from '@/hooks/queries/useProducts';
-import { useFieldChecks } from '@/hooks/useFieldChecks';
-import { contactService, contractService, opportunityService } from '@/services';
-import { useContract } from '@/hooks/queries/useContracts';
-import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf';
-import { useQueryClient } from '@tanstack/react-query';
-import { resolveLookupRecords, useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
-import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
+  CONTRACT_PERIODS,
+  CONTRACT_STATUSES,
+  CONTRACT_TYPES,
+  contractPeriodMonths,
+  type ContractFormData,
+} from "@/types/contract.types";
+import type { ExtendedOrganization } from "@/types/organization.types";
+import type { Contact } from "@/types/contact.types";
+import type { Opportunity } from "@/types/opportunity.types";
+import { useContractTitleProducts } from "@/hooks/queries/useProducts";
+import { useFieldChecks } from "@/hooks/useFieldChecks";
 import {
-    CommonFormLayout,
-    AppToast,
-    FIELD_MAX_LENGTH,
-    FormGrid,
-    FormGridItem,
-    FormSection,
-    RhfTextField,
-    RhfSelect,
-    RhfLookup,
-    RhfAmountField,
-    RhfDateTimeField,
-    RhfMultiAutocomplete,
-    useRhfForm,
-} from '@/components/forms';
-import { FormConfigProvider } from '@/context/FormConfigContext';
-import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
-import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import { autoFilledTerm, contractEndDate, newContractTerm, renewalReminderFor, type AutoFilledTerm } from './contractDates';
-import { contractFillFromOpportunity, contractTitleOptions, productsOfContractTitle, type OpportunityFilledField } from './contractFromOpportunity';
-import { useRenewalDaysBefore } from '@/utils/contractRenewal';
+  contactService,
+  contractService,
+  opportunityService,
+} from "@/services";
+import { useContract } from "@/hooks/queries/useContracts";
+import {
+  KEEP_USER_EDITS,
+  recordSaveGate,
+  useRecordFormSync,
+} from "@/components/forms/rhf";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  resolveLookupRecords,
+  useLookupSuggestions,
+} from "@/hooks/queries/useRecordLookups";
+import { useOrgContactSuggestions } from "@/components/forms/rhf/useOrgContactSuggestions";
+import {
+  CommonFormLayout,
+  AppToast,
+  FIELD_MAX_LENGTH,
+  FormGrid,
+  FormGridItem,
+  FormSection,
+  RhfTextField,
+  RhfSelect,
+  RhfLookup,
+  RhfAmountField,
+  RhfDateTimeField,
+  RhfMultiAutocomplete,
+  useRhfForm,
+} from "@/components/forms";
+import { FormConfigProvider } from "@/context/FormConfigContext";
+import { DynamicModuleCustomFields } from "@/components/forms/DynamicModuleCustomFields";
+import { useShowRecordNumber } from "@/hooks/queries/useDocumentSeries";
+import {
+  autoFilledTerm,
+  contractEndDate,
+  newContractTerm,
+  renewalReminderFor,
+  type AutoFilledTerm,
+} from "./contractDates";
+import {
+  contractFillFromOpportunity,
+  contractTitleOptions,
+  productsOfContractTitle,
+  type OpportunityFilledField,
+} from "./contractFromOpportunity";
+import { useRenewalDaysBefore } from "@/utils/contractRenewal";
 
 // ─── Single Source of Truth for Contract Form Tabs ────────────────────────────
-export const CONTRACT_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
-    {
-        id: 'overview',
-        label: 'OVERVIEW',
-        icon: <HistoryEduOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
+export const CONTRACT_FORM_TABS: (FormTabDefinition & { id: "overview" })[] = [
+  {
+    id: "overview",
+    label: "OVERVIEW",
+    icon: <HistoryEduOutlinedIcon sx={{ fontSize: 18 }} />,
+  },
 ];
 
 /** A blank contract. New records also get today's term (see `newContractTerm`), worked out when the form opens. */
 export const DEFAULT_CONTRACT_FORM: ContractFormData = {
-    contractTitle: '',
-    status: 'Not Started',
-    contractValue: '',
-    assignedTo: '',
-    organizationName: '',
-    organizationId: '',
-    contact: '',
-    contactId: '',
-    opportunity: '',
-    opportunityId: '',
-    tallySerialNo: '',
-    startDate: '',
-    endDate: '',
-    contractPeriod: '',
-    renewalReminderDate: '',
-    contractType: [],
-    invoiceNo: '',
-    invoiceDate: '',
-    billAmount: '',
-    description: '',
+  contractTitle: "",
+  status: "Not Started",
+  contractValue: "",
+  assignedTo: "",
+  organizationName: "",
+  organizationId: "",
+  contact: "",
+  contactId: "",
+  opportunity: "",
+  opportunityId: "",
+  tallySerialNo: "",
+  startDate: "",
+  endDate: "",
+  contractPeriod: "",
+  renewalReminderDate: "",
+  contractType: [],
+  invoiceNo: "",
+  invoiceDate: "",
+  billAmount: "",
+  description: "",
 };
 
 /** A contract is made from a Closed Won opportunity only (CRM-461): its picker and suggestions offer no other. */
-const CONTRACT_OPPORTUNITY_FILTERS = { salesStage: 'Closed Won' };
+const CONTRACT_OPPORTUNITY_FILTERS = { salesStage: "Closed Won" };
 
 /** The record id each lookup's name is linked to. */
-const LINKED_ID_FIELDS: Readonly<Record<string, 'organizationId' | 'contactId' | 'opportunityId'>> = {
-    organizationName: 'organizationId',
-    contact: 'contactId',
-    opportunity: 'opportunityId',
+const LINKED_ID_FIELDS: Readonly<
+  Record<string, "organizationId" | "contactId" | "opportunityId">
+> = {
+  organizationName: "organizationId",
+  contact: "contactId",
+  opportunity: "opportunityId",
 };
 
 interface OrganizationRef {
-    id?: string;
-    name: string;
+  id?: string;
+  name: string;
 }
 
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameName = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Resolve order: records of this organization (name contains, as the opportunity picker's filter) first. */
 const preferOrganization = (org: OrganizationRef) =>
-    org.name.trim() ? { conditions: { organizationName: { op: 'contains' as const, value: org.name.trim() } } } : null;
+  org.name.trim()
+    ? {
+        conditions: {
+          organizationName: { op: "contains" as const, value: org.name.trim() },
+        },
+      }
+    : null;
 
 /** Whether a contact / opportunity is on file under `org`: by id when both have one, else by name. */
-const inOrganization = (record: { organizationId?: string; organizationName: string }, org: OrganizationRef) =>
-    record.organizationId && org.id ? record.organizationId === org.id : sameName(record.organizationName, org.name);
+const inOrganization = (
+  record: { organizationId?: string; organizationName: string },
+  org: OrganizationRef,
+) =>
+  record.organizationId && org.id
+    ? record.organizationId === org.id
+    : sameName(record.organizationName, org.name);
 
 /** True when every record the field could mean sits under another organization (records without one never do). */
-const allOutside = (records: { organizationId?: string; organizationName: string }[], org: OrganizationRef) =>
-    records.length > 0 && records.every((r) => Boolean(r.organizationName) && !inOrganization(r, org));
+const allOutside = (
+  records: { organizationId?: string; organizationName: string }[],
+  org: OrganizationRef,
+) =>
+  records.length > 0 &&
+  records.every((r) => Boolean(r.organizationName) && !inOrganization(r, org));
 
 export interface ContractFormProps {
-    mode?: 'create' | 'edit' | 'view';
-    contractId?: string;
-    initialData?: Partial<ContractFormData>;
+  mode?: "create" | "edit" | "view";
+  contractId?: string;
+  initialData?: Partial<ContractFormData>;
 }
 
-export default function ContractForm({ mode = 'create', contractId, initialData }: ContractFormProps) {
-    const router = useRouter();
-    const recordReturn = useRecordReturn('contracts');
-    const [contractNumber, setContractNumber] = useState('');
-    const showNumber = useShowRecordNumber();
-    const [audit, setAudit] = useState<RecordAuditStamp>();
+export default function ContractForm({
+  mode = "create",
+  contractId,
+  initialData,
+}: ContractFormProps) {
+  const router = useRouter();
+  const recordReturn = useRecordReturn("contracts");
+  const [contractNumber, setContractNumber] = useState("");
+  const showNumber = useShowRecordNumber();
+  const [audit, setAudit] = useState<RecordAuditStamp>();
 
-    // Read once, like the form's own defaults: a new contract starts today and runs a year.
-    const [initial] = useState(() => {
-        const values: ContractFormData = { ...DEFAULT_CONTRACT_FORM, ...(mode === 'create' ? newContractTerm() : {}), ...initialData };
-        return { values, filled: autoFilledTerm(values) };
+  // Read once, like the form's own defaults: a new contract starts today and runs a year.
+  const [initial] = useState(() => {
+    const values: ContractFormData = {
+      ...DEFAULT_CONTRACT_FORM,
+      ...(mode === "create" ? newContractTerm() : {}),
+      ...initialData,
+    };
+    return { values, filled: autoFilledTerm(values) };
+  });
+  // End Date / Reminder values the form filled in: each follows later changes only while it still holds that value.
+  const filledTerm = useRef<AutoFilledTerm>(initial.filled);
+
+  // Tally Serial No's checks (Form Builder › Validations, CRM-449): hint, typing limit, numeric keyboard.
+  const tallySerialRules = useFieldChecks("contracts", "tallySerialNo");
+  // Renewal Rules (CRM-463): the reminder is the admin's days before the End Date, worked out, not typed.
+  const reminderDays = useRenewalDaysBefore();
+  const {
+    methods,
+    toast,
+    showToast,
+    closeToast,
+    createSubmitHandler,
+    stepwise,
+  } = useRhfForm<ContractFormData>({
+    schema: contractFormSchema,
+    noPastDates: NO_PAST_DATES.contract,
+    module: "contracts",
+    defaultValues: initial.values,
+    dropdownDefaults: { enabled: mode === "create", keep: initialData },
+    assigneeField: "assignedTo",
+  });
+
+  const {
+    reset,
+    getValues,
+    setValue,
+    getFieldState,
+    trigger,
+    watch,
+    control,
+    formState,
+  } = methods;
+  const { isDirty, isSubmitting } = formState;
+  const contractTitle = useWatch({ control, name: "contractTitle" });
+  const organizationName = useWatch({ control, name: "organizationName" });
+  const organizationId = useWatch({ control, name: "organizationId" });
+
+  const contactName = useWatch({ control, name: "contact" });
+  const queryClient = useQueryClient();
+  const editable = mode !== "view";
+
+  // Suggestions come from the server for what the fields say (CRM-153: no whole-table download). Organization
+  // suggestions include the same / similar legal names (the organization picker's fuzzy match).
+  const { names: organizationNames } = useLookupSuggestions(
+    "organization",
+    organizationName ?? "",
+    { similar: true, enabled: editable },
+  );
+
+  // Contact suggestions narrow to the chosen organization's contacts when it has any (by its id when linked, else
+  // its exact name). Contacts who left their job aren't offered (the Contact Search popup's Left Job filter is locked to No).
+  const { names: contactNames } = useOrgContactSuggestions(contactName, {
+    organizationId,
+    organizationName,
+    enabled: editable,
+  });
+  // Opportunity suggestions and picker open on the chosen organization's opportunities.
+  const opportunityFilters = useMemo(
+    () => (organizationName?.trim() ? { organizationName } : undefined),
+    [organizationName],
+  );
+
+  const shownContractNumber = showNumber("contract") ? contractNumber : "";
+  const defaultBreadcrumbs: BreadcrumbItem[] = [
+    { label: "Support" },
+    { label: "Contracts", href: ROUTES.CONTRACTS },
+    {
+      label:
+        mode === "create"
+          ? "Create Contract"
+          : `${mode === "view" ? "View" : "Edit"}: ${contractTitle || shownContractNumber || "Contract"}`,
+    },
+  ];
+
+  // The saved contract, through the query its page and drawer share (CRM-157): from a list, its row draws the form
+  // at once and the record refreshes it; a refresh keeps what the user has changed.
+  const contractQuery = useContract(contractId, { placeholderFromList: true });
+  const load = useRecordFormSync(
+    contractId,
+    contractQuery,
+    (found, { keepEdits }) => {
+      const values = { ...DEFAULT_CONTRACT_FORM, ...found };
+      setContractNumber(found.contractNumber);
+      setAudit({
+        createdAt: found.createdAt,
+        createdBy: found.createdBy,
+        updatedAt: found.updatedAt,
+        updatedBy: found.updatedBy,
+        assignedTo: found.assignedTo,
+      });
+      reset(values, keepEdits ? KEEP_USER_EDITS : undefined);
+      // From the values now on the form (the user's own dates stay through a refresh).
+      filledTerm.current = autoFilledTerm(keepEdits ? getValues() : values);
+    },
+  );
+
+  // Typing another name into a lookup unlinks its record, so the API resolves the new name instead of keeping
+  // the old link. Only the user's edits ('change' events) count: picking a record (from the list or by an exact
+  // match) links it again right after via onSelectRecord, and the form's own setValue calls never unlink.
+  useEffect(() => {
+    const { unsubscribe } = watch((_values, { name, type }) => {
+      const idField = name ? LINKED_ID_FIELDS[name] : undefined;
+      if (type === "change" && idField && getValues(idField))
+        setValue(idField, "", { shouldDirty: true });
     });
-    // End Date / Reminder values the form filled in: each follows later changes only while it still holds that value.
-    const filledTerm = useRef<AutoFilledTerm>(initial.filled);
+    return unsubscribe;
+  }, [watch, getValues, setValue]);
 
-    // Tally Serial No's checks (Form Builder › Validations, CRM-449): hint, typing limit, numeric keyboard.
-    const tallySerialRules = useFieldChecks('contracts', 'tallySerialNo');
-    // Renewal Rules (CRM-463): the reminder is the admin's days before the End Date, worked out, not typed.
-    const reminderDays = useRenewalDaysBefore();
-    const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useRhfForm<ContractFormData>({
-        schema: contractFormSchema,
-        noPastDates: NO_PAST_DATES.contract,
-        module: 'contracts',
-        defaultValues: initial.values,
-        dropdownDefaults: { enabled: mode === 'create', keep: initialData },
-        assigneeField: 'assignedTo',
-    });
+  const touch = { shouldDirty: true, shouldValidate: true } as const;
+  const dirty = { shouldDirty: true } as const;
 
-    const { reset, getValues, setValue, getFieldState, trigger, watch, control, formState } = methods;
-    const { isDirty, isSubmitting } = formState;
-    const contractTitle = useWatch({ control, name: 'contractTitle' });
-    const organizationName = useWatch({ control, name: 'organizationName' });
-    const organizationId = useWatch({ control, name: 'organizationId' });
+  // Contract Title: the Contract Titles saved on the Product Catalog's Active products with Contract Create = Yes
+  // (CRM-458, CRM-466), each once. A title saved before that no product carries now stays offered.
+  const titleProducts = useContractTitleProducts(editable);
+  const titleOptions = useMemo(
+    () => contractTitleOptions(titleProducts.data ?? [], contractTitle),
+    [titleProducts.data, contractTitle],
+  );
 
-    const contactName = useWatch({ control, name: 'contact' });
-    const queryClient = useQueryClient();
-    const editable = mode !== 'view';
+  // ── Term: Start Date / Period → End Date → Renewal Reminder ─────────────
+  // The reminder always follows the End Date (CRM-463); the API works out the same value when the contract is saved.
+  const followEndDate = (endDate: string) => {
+    const reminder = renewalReminderFor(endDate, localNow(), reminderDays);
+    if (reminder === getValues("renewalReminderDate")) return;
+    setValue("renewalReminderDate", reminder, touch);
+    filledTerm.current.renewalReminderDate = reminder;
+  };
 
-    // Suggestions come from the server for what the fields say (CRM-153: no whole-table download). Organization
-    // suggestions include the same / similar legal names (the organization picker's fuzzy match).
-    const { names: organizationNames } = useLookupSuggestions('organization', organizationName ?? '', { similar: true, enabled: editable });
-
-    // Contact suggestions narrow to the chosen organization's contacts when it has any (by its id when linked, else
-    // its exact name). Contacts who left their job aren't offered (the Contact Search popup's Left Job filter is locked to No).
-    const { names: contactNames } = useOrgContactSuggestions(contactName, { organizationId, organizationName, enabled: editable });
-    // Opportunity suggestions and picker open on the chosen organization's opportunities.
-    const opportunityFilters = useMemo(() => (organizationName?.trim() ? { organizationName } : undefined), [organizationName]);
-
-    const shownContractNumber = showNumber('contract') ? contractNumber : '';
-    const defaultBreadcrumbs: BreadcrumbItem[] = [
-        { label: 'Support' },
-        { label: 'Contracts', href: ROUTES.CONTRACTS },
-        {
-            label: mode === 'create' ? 'Create Contract' : `${mode === 'view' ? 'View' : 'Edit'}: ${contractTitle || shownContractNumber || 'Contract'}`,
-        },
-    ];
-
-    // The saved contract, through the query its page and drawer share (CRM-157): from a list, its row draws the form
-    // at once and the record refreshes it; a refresh keeps what the user has changed.
-    const contractQuery = useContract(contractId, { placeholderFromList: true });
-    const load = useRecordFormSync(contractId, contractQuery, (found, { keepEdits }) => {
-        const values = { ...DEFAULT_CONTRACT_FORM, ...found };
-        setContractNumber(found.contractNumber);
-        setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
-        reset(values, keepEdits ? KEEP_USER_EDITS : undefined);
-        // From the values now on the form (the user's own dates stay through a refresh).
-        filledTerm.current = autoFilledTerm(keepEdits ? getValues() : values);
-    });
-
-    // Typing another name into a lookup unlinks its record, so the API resolves the new name instead of keeping
-    // the old link. Only the user's edits ('change' events) count: picking a record (from the list or by an exact
-    // match) links it again right after via onSelectRecord, and the form's own setValue calls never unlink.
-    useEffect(() => {
-        const { unsubscribe } = watch((_values, { name, type }) => {
-            const idField = name ? LINKED_ID_FIELDS[name] : undefined;
-            if (type === 'change' && idField && getValues(idField)) setValue(idField, '', { shouldDirty: true });
-        });
-        return unsubscribe;
-    }, [watch, getValues, setValue]);
-
-    const touch = { shouldDirty: true, shouldValidate: true } as const;
-    const dirty = { shouldDirty: true } as const;
-
-    // Contract Title: the Contract Titles saved on the Product Catalog's Active products with Contract Create = Yes
-    // (CRM-458, CRM-466), each once. A title saved before that no product carries now stays offered.
-    const titleProducts = useContractTitleProducts(editable);
-    const titleOptions = useMemo(() => contractTitleOptions(titleProducts.data ?? [], contractTitle), [titleProducts.data, contractTitle]);
-
-    // ── Term: Start Date / Period → End Date → Renewal Reminder ─────────────
-    // The reminder always follows the End Date (CRM-463); the API works out the same value when the contract is saved.
-    const followEndDate = (endDate: string) => {
-        const reminder = renewalReminderFor(endDate, localNow(), reminderDays);
-        if (reminder === getValues('renewalReminderDate')) return;
-        setValue('renewalReminderDate', reminder, touch);
-        filledTerm.current.renewalReminderDate = reminder;
-    };
-
-    // A new contract's reminder uses the admin's days once the configuration has loaded (the form opens with 15).
-    useEffect(() => {
-        if (mode !== 'create') return;
-        const reminder = renewalReminderFor(getValues('endDate') ?? '', localNow(), reminderDays);
-        if (reminder !== getValues('renewalReminderDate')) {
-            setValue('renewalReminderDate', reminder);
-            filledTerm.current.renewalReminderDate = reminder;
-        }
-    }, [mode, reminderDays, getValues, setValue]);
-
-    const fillEndDate = (endDate: string) => {
-        setValue('endDate', endDate, touch);
-        filledTerm.current.endDate = endDate;
-        followEndDate(endDate);
-    };
-
-    const handleStartDateChange = (startDate: string) => {
-        if (startDate && getValues('endDate') === filledTerm.current.endDate) {
-            fillEndDate(contractEndDate(startDate, getValues('contractPeriod')));
-        } else if (getFieldState('endDate').error) {
-            // "End Date cannot be before the Start Date" may no longer hold.
-            void trigger('endDate');
-        }
-    };
-
-    // Picking a period with a length (1 Year, 13 Months…) always sets the End Date from the Start Date.
-    const handlePeriodChange = (period: string) => {
-        const startDate = getValues('startDate');
-        if (startDate && contractPeriodMonths(period) !== null) fillEndDate(contractEndDate(startDate, period));
-    };
-
-    // ── Organization / contact / opportunity links ──────────────────────────
-    const clearContact = () => {
-        setValue('contact', '', dirty);
-        setValue('contactId', '', dirty);
-    };
-
-    const clearOpportunity = () => {
-        setValue('opportunity', '', dirty);
-        setValue('opportunityId', '', dirty);
-    };
-
-    /**
-     * Every contact the field could mean: the linked one, else the contacts of that name (asked of the server, at most
-     * five, those of `org` first, so one on file under `org` is always among them).
-     */
-    const currentContacts = (id: string, name: string, org: OrganizationRef): Promise<Contact[]> => {
-        if (id) return contactService.rows([id]);
-        return name ? resolveLookupRecords(queryClient, 'contact', name, { limit: 5, prefer: preferOrganization(org) }) : Promise.resolve([]);
-    };
-
-    /** The same for the opportunity: the linked one, else those labelled so (`opportunityLabel`, matched on the server). */
-    const currentOpportunities = (id: string, label: string, org: OrganizationRef): Promise<Opportunity[]> => {
-        if (id) return opportunityService.rows([id]);
-        return label ? resolveLookupRecords(queryClient, 'opportunity', label, { limit: 5, prefer: preferOrganization(org) }) : Promise.resolve([]);
-    };
-
-    /**
-     * After the organization changed: a contact or opportunity on file under another organization no longer applies.
-     * The records are asked of the server; when the answer arrives each field is cleared only if it (and the
-     * organization) still hold what was asked about.
-     */
-    const dropRecordsOutside = (org: OrganizationRef) => {
-        const contactId = getValues('contactId') ?? '';
-        const contact = getValues('contact')?.trim() ?? '';
-        const opportunityId = getValues('opportunityId') ?? '';
-        const opportunity = getValues('opportunity')?.trim() ?? '';
-        const unchanged = () => sameName(getValues('organizationName') ?? '', org.name);
-        void currentContacts(contactId, contact, org)
-            .then((records) => {
-                if (!unchanged() || (getValues('contactId') ?? '') !== contactId || !sameName(getValues('contact') ?? '', contact)) return;
-                if (allOutside(records, org)) clearContact();
-            })
-            .catch(() => {});
-        void currentOpportunities(opportunityId, opportunity, org)
-            .then((records) => {
-                if (!unchanged() || (getValues('opportunityId') ?? '') !== opportunityId || !sameName(getValues('opportunity') ?? '', opportunity)) return;
-                if (allOutside(records, org)) clearOpportunity();
-            })
-            .catch(() => {});
-    };
-
-    const handleOrganizationPicked = (org: ExtendedOrganization) => {
-        setValue('organizationId', org.id, dirty);
-        dropRecordsOutside({ id: org.id, name: org.organizationName });
-    };
-
-    const handleOrganizationCleared = () => {
-        setValue('organizationId', '', dirty);
-        clearContact();
-        clearOpportunity();
-    };
-
-    const handleContactPicked = (contact: Contact) => {
-        setValue('contactId', contact.id, dirty);
-        if (!contact.organizationName) return;
-        setValue('organizationName', contact.organizationName, touch);
-        setValue('organizationId', contact.organizationId ?? '', dirty);
-        dropRecordsOutside({ id: contact.organizationId, name: contact.organizationName });
-    };
-
-    // ── Values taken from the opportunity ───────────────────────────────────
-    // Tally Serial No (CRM-461) and the opportunity's own Invoice No / Invoice Date (CRM-464, one field since CRM-470). Each is filled
-    // while blank or still holding what the form filled in before, so a value the user typed is never overwritten.
-    const filledFromOpportunity = useRef<Partial<Record<OpportunityFilledField, string>>>({});
-    /** The opportunity last picked, in full (its line items), so a new Contract Title can pick its serial again. */
-    const pickedOpportunity = useRef<Opportunity | null>(null);
-
-    const fillFromOpportunity = (opportunity: Opportunity, fields: readonly OpportunityFilledField[]) => {
-        const fill = contractFillFromOpportunity(opportunity, productsOfContractTitle(titleProducts.data ?? [], getValues('contractTitle') ?? ''));
-        for (const field of fields) {
-            const current = (getValues(field) ?? '').trim();
-            if (current && current !== filledFromOpportunity.current[field]) continue;
-            if (!fill[field] || fill[field] === current) continue;
-            setValue(field, fill[field], touch);
-            filledFromOpportunity.current[field] = fill[field];
-        }
-    };
-
-    // The serial is the line item's whose product is the Contract Title, so a new title may pick another line's.
-    const handleContractTitleChange = () => {
-        const opportunity = pickedOpportunity.current;
-        if (opportunity && opportunity.id === getValues('opportunityId')) fillFromOpportunity(opportunity, ['tallySerialNo']);
-    };
-
-    // The opportunity brings its organization, contact, Tally serial number and bill details.
-    const handleOpportunityPicked = (opportunity: Opportunity) => {
-        setValue('opportunity', opportunityLabel(opportunity), touch);
-        setValue('opportunityId', opportunity.id, dirty);
-        if (opportunity.contact) {
-            setValue('contact', opportunity.contact, touch);
-            setValue('contactId', opportunity.contactId ?? '', dirty);
-        }
-        if (opportunity.organizationName) {
-            setValue('organizationName', opportunity.organizationName, touch);
-            setValue('organizationId', opportunity.organizationId ?? '', dirty);
-            dropRecordsOutside({ id: opportunity.organizationId, name: opportunity.organizationName });
-        }
-        // A picker row has no line items or invoice: those come from the full record, applied only while this
-        // opportunity is still the one picked.
-        pickedOpportunity.current = null;
-        void opportunityService
-            .getById(opportunity.id)
-            .then((full) => {
-                if (!full) throw new Error('Opportunity not found');
-                if (getValues('opportunityId') !== opportunity.id) return;
-                pickedOpportunity.current = full;
-                fillFromOpportunity(full, ['tallySerialNo', 'invoiceNo', 'invoiceDate']);
-            })
-            .catch(() => {
-                // The row's own serial (the lookup sends the first line's as `tallySerialNo`) is better than none.
-                if (getValues('opportunityId') === opportunity.id) fillFromOpportunity(opportunity, ['tallySerialNo']);
-            });
-    };
-
-    const submit = createSubmitHandler(async (values) => {
-        // Only the record itself is saved over, never values built from its list row.
-        if (!load.complete) return;
-        try {
-            let saved: { id: string } | undefined;
-            let message = '';
-            if (mode === 'create') {
-                const created = await contractService.create(values);
-                saved = created;
-                message = showNumber('contract') ? `Contract ${created.contractNumber} created successfully!` : 'Contract created successfully!';
-            } else if (contractId) {
-                saved = await contractService.update(contractId, values);
-                message = 'Contract updated successfully!';
-            }
-            reset(values);
-            recordReturn.afterSave({ listPath: ROUTES.CONTRACTS, message, severity: 'success', recordId: saved?.id ?? contractId });
-        } catch (err: unknown) {
-            showToast(err instanceof Error ? err.message : 'Failed to save contract.', 'error');
-        }
-    });
-
-    const handleDiscard = () => recordReturn.leave(ROUTES.CONTRACTS, contractId);
-
-    return (
-        <FormProvider {...methods}>
-            <FormConfigProvider module="contracts">
-                <CommonFormLayout
-                    loading={load.loading}
-                    {...recordSaveGate(mode, load)}
-                    isDirty={isDirty}
-                    breadcrumbItems={defaultBreadcrumbs}
-                    tabs={CONTRACT_FORM_TABS}
-                    activeTab="overview"
-                    onCancel={handleDiscard}
-                    onSave={mode === 'view' ? () => router.push(ROUTES.CONTRACT_EDIT(contractId!)) : submit}
-                    submitting={isSubmitting}
-                    saveLabel={mode === 'view' ? 'Edit Contract' : mode === 'edit' ? 'Update Contract' : 'Save Contract'}
-                    stepwise={stepwise}
-                    cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
-                    headerExtra={mode === 'view' && contractId ? <PdfActionsButton module="CONTRACT" recordId={contractId} /> : undefined}
-                    recordView={{
-                        title: contractTitle || shownContractNumber || '',
-                        code: shownContractNumber || undefined,
-                        subtitle: organizationName || undefined,
-                        avatarIcon: <HistoryEduOutlinedIcon sx={{ fontSize: 28 }} />,
-                        editHref: contractId ? ROUTES.CONTRACT_EDIT(contractId) : undefined,
-                        editLabel: 'Edit Contract',
-                        backHref: ROUTES.CONTRACTS,
-                        audit,
-                    }}
-                    mode={mode}
-                    toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={closeToast} />}
-                >
-                    {/* ── Contract Details ── */}
-                    <FormSection icon={<HistoryEduOutlinedIcon sx={{ fontSize: 18 }} />} label="Contract Details">
-                        <FormGrid columns={3}>
-                            <RhfSelect<ContractFormData>
-                                name="contractTitle"
-                                label="Contract Title"
-                                required
-                                options={titleOptions}
-                                keepOptions
-                                onValueChange={handleContractTitleChange}
-                                hint="Contract Titles saved on Product Catalog products"
-                                placeholder="Select Contract Title"
-                            />
-                            <RhfSelect<ContractFormData> name="status" label="Status" required options={[...CONTRACT_STATUSES]} placeholder="Select Status" />
-                            <RhfAmountField<ContractFormData> name="contractValue" label="Contract Value" hint="Total contract amount (₹)" />
-                            <RhfLookup<ContractFormData, 'user'>
-                                name="assignedTo"
-                                label="Contract Manager"
-                                required
-                                lookupType="user"
-                                placeholder="Assign to user..."
-                            />
-                            <RhfLookup<ContractFormData, 'organization'>
-                                name="organizationName"
-                                label="Organization Name"
-                                required
-                                options={organizationNames}
-                                lookupType="organization"
-                                onSelectRecord={handleOrganizationPicked}
-                                onClearRecord={handleOrganizationCleared}
-                                placeholder="Search or select organization..."
-                            />
-                            <RhfLookup<ContractFormData, 'contact'>
-                                name="contact"
-                                label="Contact Person"
-                                required
-                                options={contactNames}
-                                lookupType="contact"
-                                lockedLookupFilters={organizationContactLookupFilters(organizationName)}
-                                onSelectRecord={handleContactPicked}
-                                onClearRecord={() => setValue('contactId', '', dirty)}
-                                placeholder="Search or select contact..."
-                            />
-                            <RhfLookup<ContractFormData, 'opportunity'>
-                                name="opportunity"
-                                label="Opportunity"
-                                lookupType="opportunity"
-                                lookupFilters={opportunityFilters}
-                                lockedLookupFilters={CONTRACT_OPPORTUNITY_FILTERS}
-                                onSelectRecord={handleOpportunityPicked}
-                                onClearRecord={() => setValue('opportunityId', '', dirty)}
-                                hint="Closed Won only. Fills the organization, contact, serial and bill"
-                                placeholder="Search or select opportunity..."
-                            />
-                            <RhfTextField<ContractFormData>
-                                name="tallySerialNo"
-                                label="Tally Serial No"
-                                hint={tallySerialRules.hint}
-                                placeholder="e.g. 765432109"
-                                numericOnly={tallySerialRules.digitsOnly}
-                                maxLength={tallySerialRules.maxLength ?? FIELD_MAX_LENGTH.tallySerialNo}
-                                fieldSize="sm"
-                            />
-                        </FormGrid>
-                    </FormSection>
-
-                    {/* ── Term & Renewal ── */}
-                    <FormSection icon={<EventRepeatOutlinedIcon sx={{ fontSize: 18 }} />} label="Term & Renewal">
-                        <FormGrid columns={3}>
-                            <RhfTextField<ContractFormData>
-                                name="startDate"
-                                label="Contract Start Date"
-                                type="date"
-                                onChange={(e) => handleStartDateChange(e.target.value)}
-                            />
-                            <RhfTextField<ContractFormData>
-                                name="endDate"
-                                label="Contract End Date"
-                                type="date"
-                                hint="Start Date + Contract Period"
-                                onChange={(e) => followEndDate(e.target.value)}
-                            />
-                            <RhfSelect<ContractFormData>
-                                name="contractPeriod"
-                                label="Contract Period"
-                                options={CONTRACT_PERIODS}
-                                placeholder="Select Period"
-                                hint="Sets the End Date"
-                                onValueChange={handlePeriodChange}
-                            />
-                            <RhfDateTimeField<ContractFormData>
-                                dateName="renewalReminderDate"
-                                label="Renewal Reminder Date"
-                                combined
-                                disabled
-                                hint={`${reminderDays} days before the End Date, set by the admin`}
-                            />
-                            <RhfMultiAutocomplete<ContractFormData>
-                                name="contractType"
-                                label="Contract Type"
-                                options={CONTRACT_TYPES}
-                                placeholder="Select contract types..."
-                                size="lg"
-                            />
-                        </FormGrid>
-                    </FormSection>
-
-                    {/* ── Billing ── */}
-                    <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing">
-                        <FormGrid columns={3}>
-                            <RhfTextField<ContractFormData>
-                                name="invoiceNo"
-                                label="Invoice No"
-                                placeholder="e.g. INV-2026-0982"
-                                maxLength={FIELD_MAX_LENGTH.shortCode}
-                                fieldSize="sm"
-                            />
-                            <RhfTextField<ContractFormData> name="invoiceDate" label="Invoice Date" type="date" hint="Filled from the opportunity" allowPastDates />
-                            <RhfAmountField<ContractFormData> name="billAmount" label="Bill Amount" />
-                            <FormGridItem span="full">
-                                <RhfTextField<ContractFormData>
-                                    name="description"
-                                    label="Description"
-                                    multiline
-                                    placeholder="Scope, visits included, special terms..."
-                                />
-                            </FormGridItem>
-                        </FormGrid>
-                    </FormSection>
-                    <DynamicModuleCustomFields module="contracts" tabKey="overview" sx={{ px: 0, pb: 0 }} />
-                </CommonFormLayout>
-            </FormConfigProvider>
-        </FormProvider>
+  // A new contract's reminder uses the admin's days once the configuration has loaded (the form opens with 15).
+  useEffect(() => {
+    if (mode !== "create") return;
+    const reminder = renewalReminderFor(
+      getValues("endDate") ?? "",
+      localNow(),
+      reminderDays,
     );
+    if (reminder !== getValues("renewalReminderDate")) {
+      setValue("renewalReminderDate", reminder);
+      filledTerm.current.renewalReminderDate = reminder;
+    }
+  }, [mode, reminderDays, getValues, setValue]);
+
+  const fillEndDate = (endDate: string) => {
+    setValue("endDate", endDate, touch);
+    filledTerm.current.endDate = endDate;
+    followEndDate(endDate);
+  };
+
+  const handleStartDateChange = (startDate: string) => {
+    if (startDate && getValues("endDate") === filledTerm.current.endDate) {
+      fillEndDate(contractEndDate(startDate, getValues("contractPeriod")));
+    } else if (getFieldState("endDate").error) {
+      // "End Date cannot be before the Start Date" may no longer hold.
+      void trigger("endDate");
+    }
+  };
+
+  // Picking a period with a length (1 Year, 13 Months…) always sets the End Date from the Start Date.
+  const handlePeriodChange = (period: string) => {
+    const startDate = getValues("startDate");
+    if (startDate && contractPeriodMonths(period) !== null)
+      fillEndDate(contractEndDate(startDate, period));
+  };
+
+  // ── Organization / contact / opportunity links ──────────────────────────
+  const clearContact = () => {
+    setValue("contact", "", dirty);
+    setValue("contactId", "", dirty);
+  };
+
+  const clearOpportunity = () => {
+    setValue("opportunity", "", dirty);
+    setValue("opportunityId", "", dirty);
+  };
+
+  /**
+   * Every contact the field could mean: the linked one, else the contacts of that name (asked of the server, at most
+   * five, those of `org` first, so one on file under `org` is always among them).
+   */
+  const currentContacts = (
+    id: string,
+    name: string,
+    org: OrganizationRef,
+  ): Promise<Contact[]> => {
+    if (id) return contactService.rows([id]);
+    return name
+      ? resolveLookupRecords(queryClient, "contact", name, {
+          limit: 5,
+          prefer: preferOrganization(org),
+        })
+      : Promise.resolve([]);
+  };
+
+  /** The same for the opportunity: the linked one, else those labelled so (`opportunityLabel`, matched on the server). */
+  const currentOpportunities = (
+    id: string,
+    label: string,
+    org: OrganizationRef,
+  ): Promise<Opportunity[]> => {
+    if (id) return opportunityService.rows([id]);
+    return label
+      ? resolveLookupRecords(queryClient, "opportunity", label, {
+          limit: 5,
+          prefer: preferOrganization(org),
+        })
+      : Promise.resolve([]);
+  };
+
+  /**
+   * After the organization changed: a contact or opportunity on file under another organization no longer applies.
+   * The records are asked of the server; when the answer arrives each field is cleared only if it (and the
+   * organization) still hold what was asked about.
+   */
+  const dropRecordsOutside = (org: OrganizationRef) => {
+    const contactId = getValues("contactId") ?? "";
+    const contact = getValues("contact")?.trim() ?? "";
+    const opportunityId = getValues("opportunityId") ?? "";
+    const opportunity = getValues("opportunity")?.trim() ?? "";
+    const unchanged = () =>
+      sameName(getValues("organizationName") ?? "", org.name);
+    void currentContacts(contactId, contact, org)
+      .then((records) => {
+        if (
+          !unchanged() ||
+          (getValues("contactId") ?? "") !== contactId ||
+          !sameName(getValues("contact") ?? "", contact)
+        )
+          return;
+        if (allOutside(records, org)) clearContact();
+      })
+      .catch(() => {});
+    void currentOpportunities(opportunityId, opportunity, org)
+      .then((records) => {
+        if (
+          !unchanged() ||
+          (getValues("opportunityId") ?? "") !== opportunityId ||
+          !sameName(getValues("opportunity") ?? "", opportunity)
+        )
+          return;
+        if (allOutside(records, org)) clearOpportunity();
+      })
+      .catch(() => {});
+  };
+
+  const handleOrganizationPicked = (org: ExtendedOrganization) => {
+    setValue("organizationId", org.id, dirty);
+    dropRecordsOutside({ id: org.id, name: org.organizationName });
+  };
+
+  const handleOrganizationCleared = () => {
+    setValue("organizationId", "", dirty);
+    clearContact();
+    clearOpportunity();
+  };
+
+  const handleContactPicked = (contact: Contact) => {
+    setValue("contactId", contact.id, dirty);
+    if (!contact.organizationName) return;
+    setValue("organizationName", contact.organizationName, touch);
+    setValue("organizationId", contact.organizationId ?? "", dirty);
+    dropRecordsOutside({
+      id: contact.organizationId,
+      name: contact.organizationName,
+    });
+  };
+
+  // ── Values taken from the opportunity ───────────────────────────────────
+  // Tally Serial No (CRM-461) and the opportunity's own Invoice No / Invoice Date (CRM-464, one field since CRM-470). Each is filled
+  // while blank or still holding what the form filled in before, so a value the user typed is never overwritten.
+  const filledFromOpportunity = useRef<
+    Partial<Record<OpportunityFilledField, string>>
+  >({});
+  /** The opportunity last picked, in full (its line items), so a new Contract Title can pick its serial again. */
+  const pickedOpportunity = useRef<Opportunity | null>(null);
+
+  const fillFromOpportunity = (
+    opportunity: Opportunity,
+    fields: readonly OpportunityFilledField[],
+  ) => {
+    const fill = contractFillFromOpportunity(
+      opportunity,
+      productsOfContractTitle(
+        titleProducts.data ?? [],
+        getValues("contractTitle") ?? "",
+      ),
+    );
+    for (const field of fields) {
+      const current = (getValues(field) ?? "").trim();
+      if (current && current !== filledFromOpportunity.current[field]) continue;
+      if (!fill[field] || fill[field] === current) continue;
+      setValue(field, fill[field], touch);
+      filledFromOpportunity.current[field] = fill[field];
+    }
+  };
+
+  // The serial is the line item's whose product is the Contract Title, so a new title may pick another line's.
+  const handleContractTitleChange = () => {
+    const opportunity = pickedOpportunity.current;
+    if (opportunity && opportunity.id === getValues("opportunityId"))
+      fillFromOpportunity(opportunity, ["tallySerialNo"]);
+  };
+
+  // The opportunity brings its organization, contact, Tally serial number and bill details.
+  const handleOpportunityPicked = (opportunity: Opportunity) => {
+    setValue("opportunity", opportunityLabel(opportunity), touch);
+    setValue("opportunityId", opportunity.id, dirty);
+    if (opportunity.contact) {
+      setValue("contact", opportunity.contact, touch);
+      setValue("contactId", opportunity.contactId ?? "", dirty);
+    }
+    if (opportunity.organizationName) {
+      setValue("organizationName", opportunity.organizationName, touch);
+      setValue("organizationId", opportunity.organizationId ?? "", dirty);
+      dropRecordsOutside({
+        id: opportunity.organizationId,
+        name: opportunity.organizationName,
+      });
+    }
+    // A picker row has no line items or invoice: those come from the full record, applied only while this
+    // opportunity is still the one picked.
+    pickedOpportunity.current = null;
+    void opportunityService
+      .getById(opportunity.id)
+      .then((full) => {
+        if (!full) throw new Error("Opportunity not found");
+        if (getValues("opportunityId") !== opportunity.id) return;
+        pickedOpportunity.current = full;
+        fillFromOpportunity(full, [
+          "tallySerialNo",
+          "invoiceNo",
+          "invoiceDate",
+        ]);
+      })
+      .catch(() => {
+        // The row's own serial (the lookup sends the first line's as `tallySerialNo`) is better than none.
+        if (getValues("opportunityId") === opportunity.id)
+          fillFromOpportunity(opportunity, ["tallySerialNo"]);
+      });
+  };
+
+  const submit = createSubmitHandler(async (values) => {
+    // Only the record itself is saved over, never values built from its list row.
+    if (!load.complete) return;
+    try {
+      let saved: { id: string } | undefined;
+      let message = "";
+      if (mode === "create") {
+        const created = await contractService.create(values);
+        saved = created;
+        message = showNumber("contract")
+          ? `Contract ${created.contractNumber} created successfully!`
+          : "Contract created successfully!";
+      } else if (contractId) {
+        saved = await contractService.update(contractId, values);
+        message = "Contract updated successfully!";
+      }
+      reset(values);
+      recordReturn.afterSave({
+        listPath: ROUTES.CONTRACTS,
+        message,
+        severity: "success",
+        recordId: saved?.id ?? contractId,
+      });
+    } catch (err: unknown) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to save contract.",
+        "error",
+      );
+    }
+  });
+
+  const handleDiscard = () => recordReturn.leave(ROUTES.CONTRACTS, contractId);
+
+  return (
+    <FormProvider {...methods}>
+      <FormConfigProvider module="contracts">
+        <CommonFormLayout
+          loading={load.loading}
+          {...recordSaveGate(mode, load)}
+          isDirty={isDirty}
+          breadcrumbItems={defaultBreadcrumbs}
+          tabs={CONTRACT_FORM_TABS}
+          activeTab="overview"
+          onCancel={handleDiscard}
+          onSave={
+            mode === "view"
+              ? () => router.push(ROUTES.CONTRACT_EDIT(contractId!))
+              : submit
+          }
+          submitting={isSubmitting}
+          saveLabel={
+            mode === "view"
+              ? "Edit Contract"
+              : mode === "edit"
+                ? "Update Contract"
+                : "Save Contract"
+          }
+          stepwise={stepwise}
+          cancelLabel={mode === "view" ? "Back" : "Cancel"}
+          headerExtra={
+            mode === "view" && contractId ? (
+              <PdfActionsButton module="CONTRACT" recordId={contractId} />
+            ) : undefined
+          }
+          recordView={{
+            title: contractTitle || shownContractNumber || "",
+            code: shownContractNumber || undefined,
+            subtitle: organizationName || undefined,
+            avatarIcon: <HistoryEduOutlinedIcon sx={{ fontSize: 28 }} />,
+            editHref: contractId ? ROUTES.CONTRACT_EDIT(contractId) : undefined,
+            editLabel: "Edit Contract",
+            backHref: ROUTES.CONTRACTS,
+            audit,
+          }}
+          mode={mode}
+          toast={
+            <AppToast
+              open={toast.open}
+              message={toast.message}
+              severity={toast.severity}
+              onClose={closeToast}
+            />
+          }
+        >
+          {/* ── Contract Details ── */}
+          <FormSection
+            icon={<HistoryEduOutlinedIcon sx={{ fontSize: 18 }} />}
+            label="Contract Details"
+          >
+            <FormGrid columns={3}>
+              <RhfSelect<ContractFormData>
+                name="contractTitle"
+                label="Contract Title"
+                required
+                options={titleOptions}
+                keepOptions
+                onValueChange={handleContractTitleChange}
+                hint={
+                  titleProducts.isSuccess && titleOptions.length === 0
+                    ? "No Contract Titles yet: add one on a product (Contract Create = Yes)"
+                    : "Contract Titles saved on Product Catalog products"
+                }
+                placeholder="Select Contract Title"
+              />
+              <RhfSelect<ContractFormData>
+                name="status"
+                label="Status"
+                required
+                options={[...CONTRACT_STATUSES]}
+                placeholder="Select Status"
+              />
+              <RhfAmountField<ContractFormData>
+                name="contractValue"
+                label="Contract Value"
+                hint="Total contract amount (₹)"
+              />
+              <RhfLookup<ContractFormData, "user">
+                name="assignedTo"
+                label="Contract Manager"
+                required
+                lookupType="user"
+                placeholder="Assign to user..."
+              />
+              <RhfLookup<ContractFormData, "organization">
+                name="organizationName"
+                label="Organization Name"
+                required
+                options={organizationNames}
+                lookupType="organization"
+                onSelectRecord={handleOrganizationPicked}
+                onClearRecord={handleOrganizationCleared}
+                placeholder="Search or select organization..."
+              />
+              <RhfLookup<ContractFormData, "contact">
+                name="contact"
+                label="Contact Person"
+                required
+                options={contactNames}
+                lookupType="contact"
+                lockedLookupFilters={organizationContactLookupFilters(
+                  organizationName,
+                )}
+                onSelectRecord={handleContactPicked}
+                onClearRecord={() => setValue("contactId", "", dirty)}
+                placeholder="Search or select contact..."
+              />
+              <RhfLookup<ContractFormData, "opportunity">
+                name="opportunity"
+                label="Opportunity"
+                lookupType="opportunity"
+                lookupFilters={opportunityFilters}
+                lockedLookupFilters={CONTRACT_OPPORTUNITY_FILTERS}
+                onSelectRecord={handleOpportunityPicked}
+                onClearRecord={() => setValue("opportunityId", "", dirty)}
+                hint="Closed Won only. Fills the organization, contact, serial and bill"
+                placeholder="Search or select opportunity..."
+              />
+              <RhfTextField<ContractFormData>
+                name="tallySerialNo"
+                label="Tally Serial No"
+                hint={tallySerialRules.hint}
+                placeholder="e.g. 765432109"
+                numericOnly={tallySerialRules.digitsOnly}
+                maxLength={
+                  tallySerialRules.maxLength ?? FIELD_MAX_LENGTH.tallySerialNo
+                }
+                fieldSize="sm"
+              />
+            </FormGrid>
+          </FormSection>
+
+          {/* ── Term & Renewal ── */}
+          <FormSection
+            icon={<EventRepeatOutlinedIcon sx={{ fontSize: 18 }} />}
+            label="Term & Renewal"
+          >
+            <FormGrid columns={3}>
+              <RhfTextField<ContractFormData>
+                name="startDate"
+                label="Contract Start Date"
+                type="date"
+                onChange={(e) => handleStartDateChange(e.target.value)}
+              />
+              <RhfTextField<ContractFormData>
+                name="endDate"
+                label="Contract End Date"
+                type="date"
+                hint="Start Date + Contract Period"
+                onChange={(e) => followEndDate(e.target.value)}
+              />
+              <RhfSelect<ContractFormData>
+                name="contractPeriod"
+                label="Contract Period"
+                options={CONTRACT_PERIODS}
+                placeholder="Select Period"
+                hint="Sets the End Date"
+                onValueChange={handlePeriodChange}
+              />
+              <RhfDateTimeField<ContractFormData>
+                dateName="renewalReminderDate"
+                label="Renewal Reminder Date"
+                combined
+                disabled
+                hint={`${reminderDays} days before the End Date, set by the admin`}
+              />
+              <RhfMultiAutocomplete<ContractFormData>
+                name="contractType"
+                label="Contract Type"
+                options={CONTRACT_TYPES}
+                placeholder="Select contract types..."
+                size="lg"
+              />
+            </FormGrid>
+          </FormSection>
+
+          {/* ── Billing ── */}
+          <FormSection
+            icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />}
+            label="Billing"
+          >
+            <FormGrid columns={3}>
+              <RhfTextField<ContractFormData>
+                name="invoiceNo"
+                label="Invoice No"
+                placeholder="e.g. INV-2026-0982"
+                maxLength={FIELD_MAX_LENGTH.shortCode}
+                fieldSize="sm"
+              />
+              <RhfTextField<ContractFormData>
+                name="invoiceDate"
+                label="Invoice Date"
+                type="date"
+                hint="Filled from the opportunity"
+                allowPastDates
+              />
+              <RhfAmountField<ContractFormData>
+                name="billAmount"
+                label="Bill Amount"
+              />
+              <FormGridItem span="full">
+                <RhfTextField<ContractFormData>
+                  name="description"
+                  label="Description"
+                  multiline
+                  placeholder="Scope, visits included, special terms..."
+                />
+              </FormGridItem>
+            </FormGrid>
+          </FormSection>
+          <DynamicModuleCustomFields
+            module="contracts"
+            tabKey="overview"
+            sx={{ px: 0, pb: 0 }}
+          />
+        </CommonFormLayout>
+      </FormConfigProvider>
+    </FormProvider>
+  );
 }
