@@ -264,7 +264,7 @@ export function MakeSharedDialog({
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth={offerOthers ? 'md' : 'sm'} slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
             <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)', borderBottom: '1px solid var(--mui-palette-border-main)' }}>
-                Make &lsquo;{field.label}&rsquo; a Shared Field
+                Share &lsquo;{field.label}&rsquo; with Other Forms
             </DialogTitle>
             <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 1.75 }}>
                 <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-600)' }}>
@@ -273,7 +273,8 @@ export function MakeSharedDialog({
                         : 'The forms you tick share one field: every one takes the name, type, options, texts and validations of the one you keep. Where it sits, its width, Required and visibility stay each form’s own. Saved values stay as they are.'}
                 </Typography>
                 <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-text-blue-700)' }}>
-                    Nothing is shared yet: the forms you tick become shared when you press Make Shared and then Save Changes.
+                    &lsquo;{field.label}&rsquo; isn&apos;t shared yet, so there is nothing to unshare here. This only links forms: the forms you tick
+                    become shared when you press Make Shared and then Save Changes. To leave it unshared, press Cancel.
                 </Typography>
                 {candidates.length > 1 && (
                     <Box>
@@ -318,11 +319,6 @@ export function MakeSharedDialog({
                         {placement && <Typography sx={{ fontSize: '0.76rem', color: 'var(--crm-red-700)', mt: 0.5 }}>{placement}</Typography>}
                     </Box>
                 )}
-                {tooFew && (
-                    <Typography sx={{ fontSize: '0.76rem', color: 'var(--crm-amber-700)' }}>
-                        {offerOthers ? 'Pick at least one other form to share it with.' : 'Pick at least one other form that has it.'}
-                    </Typography>
-                )}
                 {joining.length > 1 && (
                     <Box>
                         {heading('Keep the settings of')}
@@ -353,11 +349,17 @@ export function MakeSharedDialog({
                     </Typography>
                 )}
             </DialogContent>
-            <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--mui-palette-border-main)' }}>
+            <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--mui-palette-border-main)', flexWrap: 'wrap', gap: 1 }}>
+                {tooFew && (
+                    <Typography id="make-shared-disabled-reason" role="status" sx={{ mr: 'auto', flex: '1 1 220px', minWidth: 0, fontSize: '0.78rem', color: 'var(--crm-amber-700)' }}>
+                        {offerOthers ? 'Tick at least one more form to share this field with.' : 'Tick at least one more form that has this field.'} Sharing needs two forms or
+                        more; to leave it unshared, press Cancel.
+                    </Typography>
+                )}
                 <Button onClick={onClose} variant="outlined" sx={secondaryButtonSx}>
                     Cancel
                 </Button>
-                <Button onClick={save} disabled={tooFew || Boolean(placement)} variant="contained" sx={primaryButtonSx}>
+                <Button onClick={save} disabled={tooFew || Boolean(placement)} aria-describedby={tooFew ? 'make-shared-disabled-reason' : undefined} variant="contained" sx={primaryButtonSx}>
                     Make Shared
                 </Button>
             </DialogActions>

@@ -470,8 +470,9 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         </Box>
                         <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
                             {linkedBuiltIn
-                                ? `A built-in field shared by these forms: its label, placeholder, hint and default value change on every one. Each keeps its own dropdown list, checks, tab, section, width, Required and visibility.${placeable ? ' On forms without the built-in field it is a custom field of the same kind.' : " This kind of built-in field can't be added to other forms."} Unshare ends the link.`
-                                : "Its label, type, options, placeholder, hint, default value and validations change on every form it is on. Tab, section, width, Required and visibility are each form's own."}
+                                ? `A built-in field shared by these forms: its label, placeholder, hint and default value change on every one. Each keeps its own dropdown list, checks, tab, section, width, Required and visibility.${placeable ? ' On forms without the built-in field it is a custom field of the same kind.' : " This kind of built-in field can't be added to other forms."}`
+                                : "Its label, type, options, placeholder, hint, default value and validations change on every form it is on. Tab, section, width, Required and visibility are each form's own."}{' '}
+                            To stop sharing it, press Unshare at the bottom of this window; Remove takes it off one form only.
                         </Typography>
                         <SharedFieldFormsList configs={configs} placements={sharedPlacements} currentId={field.id} canEdit={!saving} canRemove={(f) => !(linkedBuiltIn && f.isSystem)} onRemove={setRemoveTarget} />
                     </Box>
@@ -482,7 +483,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.25 }}>
                             <ShareOutlinedIcon sx={{ fontSize: 17, color: 'var(--mui-palette-text-muted)' }} />
                             <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)' }}>
-                                {otherPlaces.length ? `On ${otherPlaces.length + 1} forms` : 'Only on this form'}
+                                {otherPlaces.length ? `On ${otherPlaces.length + 1} forms · not shared` : 'Only on this form · not shared'}
                             </Typography>
                         </Box>
                         <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
