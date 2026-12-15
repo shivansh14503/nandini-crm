@@ -4305,6 +4305,17 @@ that only a few fields (country, state, city, phone country code, multi-selects,
   stays as typed. `data-tab-select="off"` leaves Tab alone. The global search and the Organization Name duplicate
   suggestions are not MUI Autocompletes and are not touched.
 
+- **Empty dropdowns say so (CRM-532)**: an open dropdown with nothing to pick shows one muted, non-selectable row,
+  never a blank sliver. "No options available" when the list has no options; "No results for "<typed text>"" when an
+  Autocomplete search matched nothing. Wired in `src/theme/theme.ts` from `components/common/EmptyDropdownMessage.tsx`:
+  `MuiAutocomplete.defaultProps.noOptionsText` is `NoOptionsMessage` (reads the focused combobox's text), and a
+  `MuiMenu` list rule adds the row to any `role="listbox"` menu (`Select`, `TextField select`) with no items (an item
+  that only carries a hidden value gets `HIDDEN_MENU_ITEM_CLASS` so it doesn't count). `StyledSelect` / `RhfSelect`
+  render it as a real row and take `emptyText` for a field hint (Contract Title: "No Contract Titles yet: add one on a
+  product (Contract Create = Yes)"). A field sets its own `noOptionsText` / `emptyText` only to say something more
+  useful (what to pick first, where options come from); `freeSolo` fields keep MUI's behaviour of no popup when there is
+  no suggestion.
+
 Rule for new work: `.claude/rules/dropdown-keyboard.md`.
 
 ### 8.16 Admin home and admin areas (`/admin`, admin plan F-06, CRM-210)

@@ -1,6 +1,13 @@
 "use client";
 
+import { createElement } from 'react';
 import { createTheme } from '@mui/material/styles';
+import {
+    HIDDEN_MENU_ITEM_CLASS,
+    NO_OPTIONS_TEXT,
+    NoOptionsMessage,
+    emptyDropdownRowSx,
+} from '@/components/common/EmptyDropdownMessage';
 
 /*
  * Light and dark color schemes, emitted as CSS variables (`--mui-palette-*`).
@@ -236,15 +243,31 @@ export const theme = createTheme({
         },
         // Via ModalProps: persistent/permanent drawers render a plain div and would leak a root-level prop to the DOM.
         MuiDrawer: { defaultProps: { ModalProps: { disableScrollLock: true } } },
-        MuiMenu: { defaultProps: { disableScrollLock: true } },
+        MuiMenu: {
+            defaultProps: { disableScrollLock: true },
+            // A Select / TextField select menu with no items shows a muted "No options available" row instead of a
+            // blank sliver (CRM-532). Menus of actions are role="menu" and never match. Items that only carry a hidden
+            // value are marked with HIDDEN_MENU_ITEM_CLASS so they don't count. See EmptyDropdownMessage.tsx.
+            styleOverrides: {
+                list: {
+                    [`&[role="listbox"]:not(:has(> li:not(.${HIDDEN_MENU_ITEM_CLASS})))::after`]: {
+                        ...emptyDropdownRowSx,
+                        content: `"${NO_OPTIONS_TEXT}"`,
+                        display: 'block',
+                    },
+                },
+            },
+        },
         // Every dropdown that filters as you type highlights its top match on each keystroke (and the selected / top
         // option when it opens), so Enter or Tab picks it. Free-text fields (freeSolo) turn it off per field so typed
         // text stays the value unless a suggestion is arrowed to. See .claude/rules/dropdown-keyboard.md.
         // The highlighted option (top match, arrowed-to or hovered) is tinted with the brand soft surface so it is
         // clearly visible in both modes; a selected option keeps MUI's selected tint.
         MuiAutocomplete: {
-            defaultProps: { autoHighlight: true },
+            // Empty list: "No options available"; a search that matched nothing: "No results for "…"" (CRM-532).
+            defaultProps: { autoHighlight: true, noOptionsText: createElement(NoOptionsMessage) },
             styleOverrides: {
+                noOptions: { ...emptyDropdownRowSx },
                 option: {
                     '&.Mui-focused:not([aria-selected="true"])': { backgroundColor: 'var(--mui-palette-primary-soft)' },
                 },

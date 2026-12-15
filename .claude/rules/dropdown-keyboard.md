@@ -22,4 +22,8 @@ root layout. New dropdowns get it for free, so:
   closes the list and keeps the typed text, and text with no matching suggestion stays as typed.
 - A list whose options aren't values (a search box that opens a record) sets `data-tab-select="off"`.
 
+**Empty lists say so** (CRM-532): an open dropdown with nothing to pick shows "No options available" (or "No results
+for "…"" after a search), app-wide from the theme. Don't add a one-off "No matches" text; pass `noOptionsText` /
+`emptyText` (StyledSelect, RhfSelect) only for a more useful hint, e.g. where the options come from.
+
 See `docs/system-design.md` §8.15.

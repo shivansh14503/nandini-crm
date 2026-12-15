@@ -36,6 +36,7 @@ import { CRM_MODULE_LABELS, type CrmModuleKey, type FormConfigsPayload } from '@
 import { DragHandle, inputSx, panelHeaderSx, surfaceSx } from '../form-customization/builderUi';
 import { useDragReorder } from '../form-customization/useDragReorder';
 import { draftOptionsFor, type DraftOption, type ScorecardDraft } from './scorecardDraft';
+import { HIDDEN_MENU_ITEM_CLASS } from '@/components/common/EmptyDropdownMessage';
 
 /**
  * Admin › List Scorecards: the editor of one module's cards. "Cards" picks the dropdown the cards count by, the
@@ -149,11 +150,6 @@ function CardsPanel({ module, configs, draft, base, edit, disabled }: ScorecardE
                         sx={inputSx}
                         slotProps={{ select: { displayEmpty: true } }}
                     >
-                        {dropdownFields.length === 0 && (
-                            <MenuItem value="" disabled sx={{ fontSize: '0.85rem' }}>
-                                No dropdown fields
-                            </MenuItem>
-                        )}
                         {dropdownFields.map((f) => (
                             <MenuItem key={f.fieldKey} value={f.fieldKey} sx={{ fontSize: '0.85rem' }}>
                                 {f.label}
@@ -545,7 +541,7 @@ function TotalsPanel({ module, configs, draft, edit, disabled, saved }: Scorecar
                         ))}
                         {/* A saved pick that is no longer offered still shows (and can be changed). */}
                         {!offered && (
-                            <MenuItem value={draft.currencyFieldKey} sx={{ display: 'none' }}>
+                            <MenuItem value={draft.currencyFieldKey} className={HIDDEN_MENU_ITEM_CLASS} sx={{ display: 'none' }}>
                                 {draft.currencyFieldKey} (no longer on the form)
                             </MenuItem>
                         )}

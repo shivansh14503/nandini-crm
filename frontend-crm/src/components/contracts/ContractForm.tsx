@@ -440,10 +440,13 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 options={titleOptions}
                                 keepOptions
                                 onValueChange={handleContractTitleChange}
-                                hint={
-                                    titleProducts.isSuccess && titleOptions.length === 0
-                                        ? 'No Contract Titles yet: add one on a product (Contract Create = Yes)'
-                                        : 'Contract Titles saved on Product Catalog products'
+                                hint="Contract Titles saved on Product Catalog products"
+                                emptyText={
+                                    titleProducts.isLoading
+                                        ? 'Loading Contract Titles…'
+                                        : titleProducts.isError
+                                          ? 'Could not load the Contract Titles'
+                                          : 'No Contract Titles yet: add one on a product (Contract Create = Yes)'
                                 }
                                 placeholder="Select Contract Title"
                             />

@@ -5,6 +5,7 @@ import { useFormMode } from '@/context/FormModeContext';
 import { useCurrentFieldName, useFieldOverride } from '@/context/FormConfigContext';
 import { ReadOnlyField } from './ReadOnlyField';
 import { fieldSizeSx, type FieldSize } from './fieldSizing';
+import { NO_OPTIONS_TEXT, emptyDropdownRowSx } from '@/components/common/EmptyDropdownMessage';
 
 export interface StyledSelectProps {
     label?: string;
@@ -25,6 +26,8 @@ export interface StyledSelectProps {
      * Stage): keep them instead of the field's whole configured list. Labels still come from the configuration.
      */
     keepOptions?: boolean;
+    /** What the open menu says when there is nothing to pick, e.g. where options come from. Default "No options available". */
+    emptyText?: string;
 }
 
 /**
@@ -44,6 +47,7 @@ export function StyledSelect({
     disabled,
     fieldSize,
     keepOptions = false,
+    emptyText,
 }: StyledSelectProps) {
     const { mode } = useFormMode();
     const fieldName = useCurrentFieldName();
@@ -99,8 +103,24 @@ export function StyledSelect({
                 }}
                 sx={{ fontSize: '0.85rem' }}
             >
-                <MenuItem value="" disabled sx={{ fontSize: '0.85rem', color: 'var(--crm-gray-400)', display: 'none' }}>
-                    <em>{placeholderText}</em>
+                {/* Hidden while there are options; with none it is the menu's one muted, non-selectable row. */}
+                <MenuItem
+                    value=""
+                    disabled
+                    sx={
+                        menuOptions.length
+                            ? { display: 'none' }
+                            : {
+                                  ...emptyDropdownRowSx,
+                                  minHeight: 0,
+                                  maxWidth: '24rem',
+                                  '&.Mui-disabled': { opacity: 1 },
+                                  // The empty value matches this row; it must not look picked or focused.
+                                  '&&&': { backgroundColor: 'transparent' },
+                              }
+                    }
+                >
+                    {emptyText || NO_OPTIONS_TEXT}
                 </MenuItem>
                 {menuOptions.map((o) => {
                     const removed = isRemovedValue && o === value;
