@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import { assertPermission, canDo } from '../shared/accessControl.js';
 import type { AuthUser } from '../../types/user.types.js';
@@ -143,6 +143,8 @@ interface Terms {
     token: string | null;
     /** Free text: names, emails, record numbers and the rest. */
     text: boolean;
+    /** The search index's three-letter pieces of the text, when the index can narrow this search (see `indexCandidates`). */
+    grams: string[] | null;
 }
 
 function analyze(q: string, minDigits: number): Terms {
@@ -152,6 +154,8 @@ function analyze(q: string, minDigits: number): Terms {
     const pan = code || phone || gst ? null : panSearch(q);
     const numeric = NUMERIC.test(q) ? q.replace(/\D/g, '') : '';
     const token = /^[a-z0-9]+$/i.test(q) && q.length >= MIN_IDENTIFIER_TOKEN ? q.toUpperCase() : null;
+    const text = !code && !phone && !gst && !pan;
+    const digits = !code && numeric.length >= minDigits ? numeric : null;
     return {
         q,
         lower: q.toLowerCase(),
@@ -159,10 +163,27 @@ function analyze(q: string, minDigits: number): Terms {
         phone,
         gst,
         pan,
-        digits: !code && numeric.length >= minDigits ? numeric : null,
+        digits,
         token,
-        text: !code && !phone && !gst && !pan,
+        text,
+        grams: text && !digits ? searchGrams(q) : null,
     };
+}
+
+/**
+ * Text the search index serves: printable ASCII without LIKE's wildcard characters (`%`, `_`, `[`), at least 3
+ * characters. For such text a LIKE match is plain case-insensitive containment in every collation the CRM runs on, so
+ * a record can match only if it has each three-letter piece of it.
+ */
+const INDEXED_TEXT = /^[A-Za-z0-9 !"#$&'()*+,./:;<=>?@\\^`{|}~-]{3,}$/;
+
+/** The distinct lowercased three-letter pieces of `q` (as dbo.searchGrams cuts stored text), or null when the index can't serve it. */
+export function searchGrams(q: string): string[] | null {
+    if (!INDEXED_TEXT.test(q)) return null;
+    const lower = q.toLowerCase();
+    const grams = new Set<string>();
+    for (let i = 0; i + 3 <= lower.length; i++) grams.add(lower.slice(i, i + 3));
+    return [...grams];
 }
 
 /** Clauses on phone columns: exact / partial for phone-shaped text, `contains` for shorter numbers. */
@@ -252,18 +273,75 @@ export function capMatches(matches: { id: string }[]): { ids: string[]; total: n
     return { ids, total: ids.length, more };
 }
 
+/** Tables with a search index (SearchGram `entity`, migration 20270319090000). */
+type SearchEntity = 'Lead' | 'Opportunity' | 'Quotation' | 'Organization' | 'Contact' | 'Ticket' | 'Contract' | 'Product';
+
+/** Most records the index may hand to the LIKE test; past it the text is common and the plain read finds it quickly. */
+export const INDEX_CANDIDATE_CAP = 1000;
+
+/**
+ * Most records the rarest piece of the text may be in for the index to be used: each of them is checked for the other
+ * pieces (an index seek each), so past this the plain read is as quick.
+ */
+export const INDEX_DRIVER_LIMIT = 5000;
+
+/** Pieces checked per search: any subset still finds every record holding the text, so a long text checks a few. */
+const MAX_GRAMS_CHECKED = 12;
+
+/** dbo.searchGrams' marker for stored text it can't cut into pieces (outside printable ASCII). */
+const UNINDEXED_MARK = '\u0001\u0001\u0001';
+
+/**
+ * Records of `entity` that may contain the search text (code review P1): those with every one of its three-letter
+ * pieces in SearchGram, plus those holding text the index can't cut (the marker). Null when the index wouldn't make
+ * the search faster (the text's rarest piece is in more than INDEX_DRIVER_LIMIT records, or more than
+ * INDEX_CANDIDATE_CAP records have them all): the search then reads as before.
+ *
+ * Two reads: how many records hold each piece (counted up to the limit), then the records holding the rarest piece
+ * that also hold the others, each an index seek, where LIKE '%text%' read every row of the table.
+ */
+export async function indexCandidates(entity: SearchEntity, grams: readonly string[]): Promise<string[] | null> {
+    const counts = await prisma.$queryRaw<{ gram: string; n: number }[]>(Prisma.sql`
+        SELECT [q].[gram], (SELECT COUNT(*) FROM (
+            SELECT TOP (${INDEX_DRIVER_LIMIT + 1}) 1 AS [x] FROM [dbo].[SearchGram] AS [g] WHERE [g].[entity] = ${entity} AND [g].[gram] = [q].[gram]
+        ) AS [t]) AS [n]
+        FROM OPENJSON(${JSON.stringify(grams)}) WITH ([gram] NVARCHAR(3) '$') AS [q]`);
+    const byRarity = [...counts].sort((a, b) => Number(a.n) - Number(b.n));
+    const rarest = byRarity[0];
+    if (!rarest || Number(rarest.n) > INDEX_DRIVER_LIMIT) return null;
+    const others = byRarity.slice(1, MAX_GRAMS_CHECKED).map((c) => c.gram);
+    const holds = others.map(
+        (gram) => Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[SearchGram] AS [o] WHERE [o].[entity] = ${entity} AND [o].[recordId] = [d].[recordId] AND [o].[gram] = ${gram})`,
+    );
+    const rows = await prisma.$queryRaw<{ recordId: string }[]>(Prisma.sql`
+        SELECT TOP (${INDEX_CANDIDATE_CAP + 1}) [c].[recordId] FROM (
+            SELECT [d].[recordId] FROM [dbo].[SearchGram] AS [d]
+            WHERE [d].[entity] = ${entity} AND [d].[gram] = ${rarest.gram}${holds.length ? Prisma.sql` AND ${Prisma.join(holds, ' AND ')}` : Prisma.empty}
+            UNION
+            SELECT [m].[recordId] FROM [dbo].[SearchGram] AS [m] WHERE [m].[entity] = ${entity} AND [m].[gram] = ${UNINDEXED_MARK}
+        ) AS [c]`);
+    return rows.length > INDEX_CANDIDATE_CAP ? null : rows.map((r) => r.recordId);
+}
+
 /**
  * One module's display rows (`take`, for the navbar suggestions) and, for the results page, its matching ids. The
  * ids query (`findIds`: TOP MAX_IDS_PER_MODULE + 1, most recently updated first) also gives the capped total and
- * `more`, so no COUNT over every match is run.
+ * `more`, so no COUNT over every match is run. Text the search index serves is first narrowed to its candidates
+ * (`indexCandidates`); the module's own clauses still decide which of them match, so the results don't change.
  */
-async function collect<W, R>(
+async function collect<W extends object, R>(
     ctx: Context,
-    where: W | null,
+    entity: SearchEntity,
+    found: W | null,
     find: (where: W) => Promise<R[]>,
     findIds: (where: W) => Promise<{ id: string }[]>,
     map: (row: R) => GlobalSearchResult,
 ): Promise<Found> {
+    let where = found;
+    if (where && ctx.t.grams) {
+        const candidates = await indexCandidates(entity, ctx.t.grams);
+        if (candidates) where = candidates.length ? ({ ...where, id: { in: candidates } } as W) : null;
+    }
     if (!where) return { rows: [], total: 0, more: false, ids: [] };
     const [rows, matches] = await Promise.all([
         ctx.take > 0 ? find(where) : Promise.resolve([]),
@@ -302,6 +380,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
         const where = clauses && { isDeleted: false, OR: clauses };
         return collect(
             ctx,
+            'Lead',
             where,
             (w) =>
                 prisma.lead.findMany({
@@ -377,6 +456,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
         const where = clauses && { isDeleted: false, OR: clauses };
         return collect(
             ctx,
+            'Opportunity',
             where,
             (w) =>
                 prisma.opportunity.findMany({
@@ -449,6 +529,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
         const where = clauses && { isDeleted: false, OR: clauses };
         return collect(
             ctx,
+            'Quotation',
             where,
             (w) =>
                 prisma.quotation.findMany({
@@ -521,6 +602,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
         const where = clauses && { isDeleted: false, OR: clauses };
         return collect(
             ctx,
+            'Organization',
             where,
             (w) =>
                 prisma.organization.findMany({
@@ -594,6 +676,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
         const where = clauses && { isDeleted: false, OR: clauses };
         return collect(
             ctx,
+            'Contact',
             where,
             (w) =>
                 prisma.contact.findMany({
@@ -661,6 +744,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
         const where = clauses && { isDeleted: false, OR: clauses };
         return collect(
             ctx,
+            'Ticket',
             where,
             (w) =>
                 prisma.ticket.findMany({
@@ -726,6 +810,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
         const where = clauses && { isDeleted: false, OR: clauses };
         return collect(
             ctx,
+            'Contract',
             where,
             (w) =>
                 prisma.contract.findMany({
@@ -785,6 +870,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
         const where = clauses && { isDeleted: false, OR: clauses };
         return collect(
             ctx,
+            'Product',
             where,
             (w) =>
                 prisma.product.findMany({

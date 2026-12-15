@@ -121,8 +121,12 @@ Each phase lists exit criteria so "done" is unambiguous.
       next to its id query: one `TOP 1001` id query per module gives the ids, a count capped at 1,000 and a `more`
       flag ("1,000+"), halving its queries; the navbar suggestions already read only the top 3 per module, in
       parallel. Also fixed product results, which selected a removed `isActive` column and failed every search that
-      reached products. Next: a search index table (prefix / token lookups) and opening "View all" on the module's own
-      server-side list once its search covers the same fields.
+      reached products. Next: opening "View all" on the module's own server-side list once its search covers the same
+      fields.
+- [x] **Global search index** — code review P1 (CRM-522, 2026-12-15): free-text searches first look up the
+      `SearchGram` trigram table (kept by triggers) and run the usual `contains` test only on the records holding every
+      piece of the text, so results don't change; on 100,000 leads a rare name went from 0.2–0.4 s to 10–40 ms. Short
+      common text, numbers, phones, codes and non-ASCII text read as before (database design §4.60).
 
 - [x] **User management** — done as Phase 17, Profile Phase 2 (Admin › Users, 2026-11-26): `/api/admin/users`
       (list, add, edit, deactivate / activate, reset password; sessions revoked on deactivate / reset / role change)
