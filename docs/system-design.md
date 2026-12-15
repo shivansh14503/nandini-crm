@@ -6309,7 +6309,10 @@ Fields tab), and each field row's "Also on" chips show where it is.
 - **Edit** a shared field's copy: lists every form it is on (tab › section, Required, hidden) with **Remove** for the
   other forms, **Add to More Forms** (placed on Apply, with this form's Required), and **Delete Shared Field**
   (confirm lists its forms).
-- **Make Shared** (Edit of a one-form custom field) turns it, and the same-key fields of other forms, into one.
+- **Edit of a field that isn't shared** (CRM-533) lists every form it is on, as its row's "Also on" chips (Convert
+  Lead included). Built-in fields: read-only (they can't go on other forms). Custom fields with same-key copies:
+  **Make Shared** there turns them into one. A custom field on one form: **Share with Other Forms** picks forms; on
+  Apply it is made shared (`makeShared`) and placed on them.
 
 - **Storage**: `SharedField` (label, key, type, placeholder, hint, default, dropdown, checks) plus one
   `FormFieldDefinition` row per form with `sharedFieldId`. The API copies the shared settings into every row on each
