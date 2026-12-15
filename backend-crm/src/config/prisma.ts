@@ -1,12 +1,13 @@
 import { PrismaMssql } from '@prisma/adapter-mssql';
 import { PrismaClient } from '../generated/prisma/client.js';
+import { withConnectionLimit } from './databaseUrl.js';
 import { ENV } from './env.js';
 import { logger } from './logger.js';
 import { assertPrismaClientCurrent } from './prismaClientCheck.js';
 
 /** Single Prisma client for the process, connected through the SQL Server driver adapter (Prisma 7). */
 export const prisma = new PrismaClient({
-    adapter: new PrismaMssql(ENV.DATABASE_URL),
+    adapter: new PrismaMssql(withConnectionLimit(ENV.DATABASE_URL, ENV.DB_POOL_SIZE)),
     log: [
         { level: 'warn', emit: 'event' },
         { level: 'error', emit: 'event' },

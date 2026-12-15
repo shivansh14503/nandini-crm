@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { prisma } from '../../../config/prisma.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { recentViewsService } from '../../../services/recentViews.service.js';
+import { cacheService } from '../../../services/cache.service.js';
 import { formConfigService } from '../../form-configs/formConfig.service.js';
 import { settingsService } from '../../settings/settings.service.js';
 import { setSnapshotForTests } from '../../roles/roleRegistry.js';
 import type { AuthUser } from '../../../types/user.types.js';
-import { createListQueries, labelRankSql } from './listEngine.js';
+import { createListQueries, labelRankSql, LIST_COUNT_TTL_SECONDS } from './listEngine.js';
 import type { ModuleTableShape } from './listQuery.js';
 
 const SHAPE: ModuleTableShape = {
@@ -30,7 +31,7 @@ let sqls: Prisma.Sql[] = [];
 let visible: string[] = [];
 let rowsAsked: string[][] = [];
 
-function queries(module: 'organizations' | 'quotations' = 'organizations') {
+function queries(module: 'organizations' | 'quotations' | 'documents' = 'organizations') {
     return createListQueries<{ id: string }>({
         permissionModule: module,
         table: '[dbo].[Organization]',
@@ -149,5 +150,41 @@ describe('record picker search (CRM-496)', () => {
     it('ranks the exact label, then a prefix, then any match', () => {
         const sql = labelRankSql(Prisma.raw('[x].[name]'), '  50% [off] ');
         assert.deepEqual(sql.values, ['50% [off]', '50[%] [[]off]%']);
+    });
+});
+
+describe('list page counts (code review N3)', () => {
+    /** The count keys read through the cache, with their TTL; the fetcher runs as on a miss. */
+    function watchCounts() {
+        const reads: { key: string; ttl: number }[] = [];
+        mock.method(cacheService, 'getOrSetGuarded', async (key: string, ttl: number, fetcher: () => Promise<unknown>) => {
+            reads.push({ key, ttl });
+            return fetcher();
+        });
+        return reads;
+    }
+
+    it('reuses one count while paging and sorting, and keys a new one for other filters or another user', async () => {
+        const reads = watchCounts();
+        visible = ['a', 'b'];
+        const page1 = await queries().query({ search: 'acme', page: 1, limit: 1 }, user);
+        await queries().query({ search: 'acme', page: 2, limit: 1 }, user);
+        await queries().query({ search: 'acme', sortBy: 'organizationName', sortOrder: 'asc' }, user);
+        await queries().query({ search: 'beta' }, user);
+        await queries().query({ search: 'acme' }, { id: 8, username: 'ravi', role: 'Own' });
+        assert.equal(page1.total, 2);
+        const keys = reads.map((r) => r.key);
+        assert.ok(keys.every((k) => k.startsWith('cache:counts:organizations:')));
+        assert.equal(new Set(keys.slice(0, 3)).size, 1, 'pages and sorts share the count');
+        assert.equal(new Set(keys).size, 3, 'another search and another user\'s scope count again');
+        assert.ok(reads.every((r) => r.ttl === LIST_COUNT_TTL_SECONDS));
+    });
+
+    it('counts modules no write invalidates (documents) every time, without the cache', async () => {
+        const reads = watchCounts();
+        visible = ['d1'];
+        assert.equal((await queries('documents').query({}, user)).total, 1);
+        assert.equal(reads.length, 0);
+        assert.equal(sqls.filter((sql) => /COUNT\(\*\)/.test(sql.sql)).length, 1);
     });
 });

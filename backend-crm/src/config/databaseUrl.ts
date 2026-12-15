@@ -37,3 +37,12 @@ export function resolveDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string
 
     return `sqlserver://${env.DB_SERVER}:${env.DB_PORT || '1433'};${query}`;
 }
+
+/**
+ * `url` with the driver's pool size (`connectionLimit`) set to `size`, unless the URL already sets one (code review
+ * N3: the adapter's default pool is 10 connections). For the runtime client only; the Prisma CLI needs no pool.
+ */
+export function withConnectionLimit(url: string, size: number): string {
+    if (/(^|;)\s*connectionLimit\s*=/.test(url)) return url;
+    return `${url.replace(/;+$/, '')};connectionLimit=${size}`;
+}

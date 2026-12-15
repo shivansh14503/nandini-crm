@@ -3,6 +3,25 @@ import type { Redis } from 'ioredis';
 import { isRedisReady, redis } from '../config/redis.js';
 import { logger } from '../config/logger.js';
 
+/** Modules whose writes call `invalidateEntityCaches`. */
+export const CACHED_ENTITIES = [
+    'organizations',
+    'contacts',
+    'leads',
+    'opportunities',
+    'quotations',
+    'products',
+    'tickets',
+    'contracts',
+    'development-projects',
+    'activities',
+    'referrals',
+    'users',
+] as const;
+export type CachedEntity = (typeof CACHED_ENTITIES)[number];
+
+export const isCachedEntity = (name: string): name is CachedEntity => (CACHED_ENTITIES as readonly string[]).includes(name);
+
 /**
  * Key namespaces used across the app. Keys in a versioned area (`cacheAreaOf`: search, dashboards, an entity's
  * lookups, form configs) are dropped with `invalidateAreas`; others with `invalidate` or `invalidatePattern`.
@@ -12,6 +31,8 @@ export const CACHE_KEYS = {
     addressMaster: 'cache:address-master',
     dashboard: (name: string) => `cache:dashboard:${name}`,
     search: (query: string) => `cache:search:${query}`,
+    /** A list page's match count (code review N3): one module's filtered, scoped COUNT, by a hash of its SQL. */
+    listCount: (module: CachedEntity, hash: string) => `cache:counts:${module}:${hash}`,
     /** A user's unread notification count (navbar bell), read with `getOrSetGuarded`; dropped by every write to their notifications. */
     notificationsUnread: (username: string) => `cache:notifications:unread:${username.trim().toLowerCase()}`,
     /** Busy times (P2-6): one person's company-calendar busy blocks in `[fromMs, toMs)` (60 s, TTL only: the CRM never writes them). */
@@ -26,33 +47,23 @@ export const CACHE_KEYS = {
 const SCAN_BATCH_SIZE = 200;
 
 /** Lookup namespaces (`cache:lookups:<name>…`) that are versioned areas: every cached entity, plus form configs. */
-const VERSIONED_LOOKUPS: ReadonlySet<string> = new Set<CachedEntity | 'form-configs'>([
-    'organizations',
-    'contacts',
-    'leads',
-    'opportunities',
-    'quotations',
-    'products',
-    'tickets',
-    'contracts',
-    'development-projects',
-    'activities',
-    'referrals',
-    'users',
-    'form-configs',
-]);
+const VERSIONED_LOOKUPS: ReadonlySet<string> = new Set<string>([...CACHED_ENTITIES, 'form-configs']);
 
 /**
  * A set of cache keys dropped together by changing one generation token instead of deleting the keys (code review
- * N2): global search results, dashboard widgets, one entity's lookups (`lookups:<entity>`, its busy times included)
- * or the form configs.
+ * N2): global search results, dashboard widgets, one entity's lookups (`lookups:<entity>`, its busy times included),
+ * one module's list counts (`counts:<entity>`, code review N3) or the form configs.
  */
-export type CacheArea = 'search' | 'dashboard' | `lookups:${CachedEntity}` | 'lookups:form-configs';
+export type CacheArea = 'search' | 'dashboard' | `lookups:${CachedEntity}` | `counts:${CachedEntity}` | 'lookups:form-configs';
 
 /** The versioned area a logical key (`CACHE_KEYS…`) belongs to, or null for a key dropped by name or pattern. */
 export function cacheAreaOf(key: string): CacheArea | null {
     if (key.startsWith('cache:search:')) return 'search';
     if (key.startsWith('cache:dashboard:')) return 'dashboard';
+    if (key.startsWith('cache:counts:')) {
+        const name = key.slice('cache:counts:'.length).split(':')[0];
+        return isCachedEntity(name) ? `counts:${name}` : null;
+    }
     if (!key.startsWith('cache:lookups:')) return null;
     const name = key.slice('cache:lookups:'.length).split(':')[0];
     return VERSIONED_LOOKUPS.has(name) ? (`lookups:${name}` as CacheArea) : null;
@@ -281,11 +292,11 @@ export const cacheService = {
     },
 
     /**
-     * Drops every cache an entity write can make stale: that entity's lookups, global search results and
-     * dashboard aggregates (one `MSET`). Call after the write's transaction commits.
+     * Drops every cache an entity write can make stale: that entity's lookups and list counts, global search results
+     * and dashboard aggregates (one `MSET`). Call after the write's transaction commits.
      */
     invalidateEntityCaches(entity: CachedEntity): Promise<void> {
-        return cacheService.invalidateAreas(`lookups:${entity}`, 'search', 'dashboard');
+        return cacheService.invalidateAreas(`lookups:${entity}`, `counts:${entity}`, 'search', 'dashboard');
     },
 };
 
@@ -310,17 +321,3 @@ async function readThrough<T>(key: string, ttlSeconds: number, fetcher: () => Pr
     }
     return value;
 }
-
-export type CachedEntity =
-    | 'organizations'
-    | 'contacts'
-    | 'leads'
-    | 'opportunities'
-    | 'quotations'
-    | 'products'
-    | 'tickets'
-    | 'contracts'
-    | 'development-projects'
-    | 'activities'
-    | 'referrals'
-    | 'users';

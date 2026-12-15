@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Request, Response, Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../../config/prisma.js';
@@ -8,6 +9,7 @@ import { sendPaginated, sendSuccess, type PaginatedResult } from '../../../utils
 import { HttpError } from '../../../utils/httpError.js';
 import { requireUser } from '../../../utils/requestContext.js';
 import { isRecentViewModule, MAX_RECENT_VIEWS, recentViewsService } from '../../../services/recentViews.service.js';
+import { CACHE_KEYS, cacheService, isCachedEntity } from '../../../services/cache.service.js';
 import { loadRecordPickerSettings } from '../../record-pickers/recordPickers.setting.js';
 import { formFieldsOf, type FormModuleKey } from '../../form-configs/virtualForms.js';
 import { formConfigService, type FormConfigsPayload } from '../../form-configs/formConfig.service.js';
@@ -181,6 +183,9 @@ export const MAX_ROWS_BY_IDS = 1000;
 export const MAX_RESOLVE_LIMIT = 5;
 /** Candidates `POST /resolve` reads before confirming labels in code. */
 const RESOLVE_CANDIDATES = 50;
+
+/** How long a list page's match count is reused while nothing in the module is saved (code review N3). */
+export const LIST_COUNT_TTL_SECONDS = 60;
 
 /** `POST /<module>/rows` body. */
 export const rowsBodySchema = z.object({ ids: z.array(z.string().trim().min(1).max(64)).max(MAX_ROWS_BY_IDS) });
@@ -513,15 +518,33 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         return unique.filter((id) => found.has(id.toLowerCase()));
     }
 
-    /** COUNT of the matches plus the ids of one window of them, in the list's order. */
-    async function idWindow(where: Prisma.Sql, orderBy: Prisma.Sql, skip: number, take: number) {
-        const [countRows, idRows] = await Promise.all([
-            prisma.$queryRaw<{ total: number }[]>(Prisma.sql`SELECT COUNT(*) AS [total] FROM ${FROM} WHERE ${where}`),
+    /**
+     * COUNT of the matches plus the ids of one window of them, in the list's order. With `cacheCount` (list pages) the
+     * COUNT is cached briefly (`cachedCount`), so paging and sorting don't count every match again.
+     */
+    async function idWindow(where: Prisma.Sql, orderBy: Prisma.Sql, skip: number, take: number, { cacheCount = false } = {}) {
+        const countSql = Prisma.sql`SELECT COUNT(*) AS [total] FROM ${FROM} WHERE ${where}`;
+        const countAll = async () => toNumber((await prisma.$queryRaw<{ total: number }[]>(countSql))[0]?.total);
+        const [total, idRows] = await Promise.all([
+            cacheCount ? cachedCount(countSql, countAll) : countAll(),
             prisma.$queryRaw<{ id: string }[]>(
                 Prisma.sql`SELECT ${col(A, 'id')} AS [id] FROM ${FROM} WHERE ${where} ORDER BY ${orderBy} OFFSET ${skip} ROWS FETCH NEXT ${take} ROWS ONLY`,
             ),
         ]);
-        return { total: toNumber(countRows[0]?.total), ids: idRows.map((r) => r.id) };
+        return { total, ids: idRows.map((r) => r.id) };
+    }
+
+    /**
+     * A list page's COUNT through Redis (code review N3): keyed by a hash of the COUNT's SQL and values (the filters,
+     * search, pill and the user's access scope), so moving to another page or sorting reuses it. Every write of the
+     * module drops it (`invalidateEntityCaches`, the `counts:<module>` area); a change elsewhere that moves a related
+     * filter's result (an organization field on the contacts list) shows within LIST_COUNT_TTL_SECONDS.
+     */
+    function cachedCount(countSql: Prisma.Sql, countAll: () => Promise<number>): Promise<number> {
+        const module = def.permissionModule;
+        if (!isCachedEntity(module)) return countAll();
+        const hash = createHash('sha256').update(countSql.sql).update('\u0000').update(JSON.stringify(countSql.values)).digest('hex').slice(0, 32);
+        return cacheService.getOrSetGuarded(CACHE_KEYS.listCount(module, hash), LIST_COUNT_TTL_SECONDS, countAll);
     }
 
     /**
@@ -609,7 +632,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             const input = listBodySchema.parse(body ?? {});
             const parts = await loadParts(user);
             const orderBy = action === 'view' ? await lookupOrder(user, parts, input) : order(parts, input);
-            const { total, ids } = await idWindow(rowsWhere(user, parts, input, action), orderBy, (input.page - 1) * input.limit, input.limit);
+            const { total, ids } = await idWindow(rowsWhere(user, parts, input, action), orderBy, (input.page - 1) * input.limit, input.limit, { cacheCount: true });
             return { data: await def.rowsByIds(ids, user), total, page: input.page, limit: input.limit };
         },
 
