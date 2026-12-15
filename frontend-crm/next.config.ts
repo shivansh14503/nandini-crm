@@ -67,6 +67,12 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
   partialPrefetching: true,
   turbopack: {
+    // exceljs's unzipper (0.12, pinned by the package.json override for its security fixes) has an S3 reader that
+    // requires '@aws-sdk/client-s3' only when called. The CRM never calls it, but the bundler resolves the require
+    // anyway and fails, so it resolves to an empty module instead.
+    resolveAlias: {
+      "@aws-sdk/client-s3": "./src/lib/emptyModule.ts",
+    },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
