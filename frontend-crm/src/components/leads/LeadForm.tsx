@@ -186,17 +186,19 @@ export default function LeadForm({
             mode === 'edit'
                 ? (values) => {
                       const { isClosing, wasClosed, remarks } = editKind(values);
-                      const closeOrReopen = isClosing ? !wasClosed : wasClosed;
                       return [
                           ...followUpEditIssues(values, followUpDecisionPending.current, {
-                              // Optional for a details-only edit; needed to close or reopen a lead, or with Remarks typed.
-                              requireResponse: closeOrReopen || remarks,
+                              // Every edit records a follow-up (CRM-540), except a closed lead staying closed with no Remarks.
+                              requireResponse: !(isClosing && wasClosed) || remarks,
                               skipFollowUp: isClosing,
-                              responseMessage: closeOrReopen
-                                  ? isClosing
+                              responseMessage:
+                                  isClosing && !wasClosed
                                       ? 'Pick a Customer Response to close the lead.'
-                                      : 'Pick a Customer Response to reopen the lead.'
-                                  : 'Pick a Customer Response to record these remarks.',
+                                      : wasClosed && !isClosing
+                                        ? 'Pick a Customer Response to reopen the lead.'
+                                        : isClosing
+                                          ? 'Pick a Customer Response to record these remarks.'
+                                          : 'Customer Response is required.',
                           }),
                           // Task / Note are Activities-only; a lead that already stores one keeps it.
                           ...activityOnlyTypeIssues(values.followupType, savedRef.current.followupType),
@@ -205,14 +207,15 @@ export default function LeadForm({
                 : mode === 'create'
                   ? (values) => [...followUpSlotIssues(values), ...activityOnlyTypeIssues(values.followupType)]
                   : undefined,
-        // A details-only edit records no follow-up (no Remarks needed); closing a lead schedules none.
+        // Closing a lead schedules no follow-up; a closed lead staying closed may change its details with no response.
         relaxedFields:
             mode === 'edit'
                 ? (values) => {
-                      const { isClosing, response, remarks } = editKind(values);
-                      if (isClosing) return ['nextFollowupDate', 'nextFollowupTime'];
-                      // Response or Remarks filled = a follow-up: the Form Builder's required fields apply to both.
-                      return response || remarks ? [] : ['remarks', 'customerResponse'];
+                      const { isClosing, wasClosed, response, remarks } = editKind(values);
+                      if (!isClosing) return [];
+                      return wasClosed && !response && !remarks
+                          ? ['nextFollowupDate', 'nextFollowupTime', 'remarks', 'customerResponse']
+                          : ['nextFollowupDate', 'nextFollowupTime'];
                   }
                 : mode === 'create'
                   ? // Not on a new lead's form (no follow-up to report on yet); with auto-assignment, Assigned To may stay blank.
@@ -268,11 +271,12 @@ export default function LeadForm({
             const editing = mode === 'edit' && Boolean(leadId);
             const isClosing = ratingConfig.closingStatuses.has(values.status ?? '');
             const response = Boolean(values.customerResponse?.trim());
-            // Details only: the stored response, remarks and follow-up stay (the server keeps them too).
+            // No response (only a closed lead staying closed): the stored response, remarks and follow-up stay. Customer
+            // Response is still sent, empty, so the server knows the edit came from the form (CRM-540).
             const payload: Partial<LeadFormData> & { followUpDecision?: FollowUpDecision } = !editing
                 ? values
                 : !response
-                  ? omitKeys(values, ['customerResponse', 'remarks', 'nextFollowupDate', 'nextFollowupTime'])
+                  ? omitKeys(values, ['remarks', 'nextFollowupDate', 'nextFollowupTime'])
                   : isClosing
                     ? values
                     : { ...values, followUpDecision: followUpDecision ?? undefined };
