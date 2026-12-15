@@ -229,7 +229,6 @@ export function StateRegionField({
                 getOptionDisabled={(option) => unlisted && option === selected}
                 // Diacritic-insensitive search ('karnten' finds 'Kärnten').
                 filterOptions={(opts, state) => (state.inputValue ? opts.filter((o) => matchesSearch(o, state.inputValue)) : opts)}
-                noOptionsText="No matching state"
                 disabled={disabled || !hasSubdivisions}
                 size="small"
                 renderInput={(params) => (

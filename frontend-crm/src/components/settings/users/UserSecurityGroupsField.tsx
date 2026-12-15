@@ -90,7 +90,7 @@ export function UserSecurityGroupsField({
                 getOptionDisabled={(o) => !savedIds.includes(o.id) && (!o.isActive || !userActive)}
                 onChange={(_e, next) => field.onChange(next.map((g) => g.id))}
                 onBlur={field.onBlur}
-                noOptionsText={groups.isError ? 'Could not load the groups' : 'No group matches'}
+                noOptionsText={groups.isError ? 'Could not load the groups' : undefined}
                 renderOption={(props, o) => {
                     const { key, ...rest } = props as React.HTMLAttributes<HTMLLIElement> & { key: React.Key };
                     return (

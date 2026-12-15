@@ -32,6 +32,8 @@ export interface RhfSelectProps<T extends FieldValues> {
     onValueChange?: (next: string, previous: string) => void;
     /** `options` are the admin's list already narrowed by the form: don't swap in the field's whole list (StyledSelect). */
     keepOptions?: boolean;
+    /** What the open menu says when there is nothing to pick (StyledSelect). */
+    emptyText?: string;
 }
 
 /** React Hook Form bound dropdown built on the shared {@link StyledSelect}. */
@@ -49,6 +51,7 @@ export function RhfSelect<T extends FieldValues>({
     sx,
     onValueChange,
     keepOptions = false,
+    emptyText,
 }: RhfSelectProps<T>) {
     const { field, fieldState } = useController<T>({ name });
     const size = resolveFieldSize(name, 'select', fieldSize ?? resolveOptionsFieldSize(options));
@@ -73,6 +76,7 @@ export function RhfSelect<T extends FieldValues>({
                 options={options}
                 optionLabels={optionLabels}
                 keepOptions={keepOptions}
+                emptyText={emptyText}
                 disabledOptions={disabledOptions}
                 placeholder={placeholder && !(narrow && placeholder.length > fit.chars) ? placeholder : narrow ? SELECT_PROMPT : undefined}
                 disabled={disabled}

@@ -193,7 +193,6 @@ export function ImportHistoryView() {
                     onChange={(_, option) => setRequestedBy(option?.username ?? null)}
                     getOptionLabel={(o) => o.name}
                     isOptionEqualToValue={(a, b) => a.username === b.username}
-                    noOptionsText="No user matches"
                     renderOption={({ key, ...props }, o) => (
                         <Box component="li" key={key} {...props}>
                             <Box sx={{ minWidth: 0 }}>
