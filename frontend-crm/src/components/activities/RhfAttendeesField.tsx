@@ -16,13 +16,10 @@ import { useMasterData } from '@/hooks/queries/useMasterData';
 import { useBusinessToday, userAwayStatus } from '@/utils/userAvailability';
 import type { ApiResponse } from '@/types/api.types';
 import type { ActivityAttendee } from '@/types/activity.types';
-import type { UserRoleTier } from '@/types/user.types';
-import { sortByUserTier, UserRoleTag, userRoleTier, userTierGroup } from '@/components/common/UserRoleTag';
 import { MAX_ACTIVITY_ATTENDEES, type ActivityFormValues } from '@/validations/activity.schema';
 import { ATTENDEE_RESPONSE_LABELS, attendeeResponseDot } from './ActivityBadges';
 
-/** Colleagues group by role tier (Admins, Managers, Team: CRM-500), then contacts and typed emails. */
-type Group = 'Admins' | 'Managers' | 'Team' | 'Contacts' | 'Email';
+type Group = 'Colleagues' | 'Contacts' | 'Email';
 
 interface AttendeeOption {
     /** `user:<username>` | `contact:<id>` | `email:<address>`: one attendee per identity (as the API keys them). */
@@ -30,8 +27,6 @@ interface AttendeeOption {
     group: Group;
     label: string;
     secondary?: string;
-    /** A colleague's role tier, for the role tag. */
-    tier?: UserRoleTier;
     attendee: ActivityAttendee;
 }
 
@@ -79,7 +74,6 @@ function AttendeeChipLabel({ attendee }: { attendee: ActivityAttendee }) {
             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {attendeeLabel(attendee)}
             </Box>
-            {attendee.kind === 'user' && <UserRoleTag user={attendee.username} />}
             <Box
                 component="span"
                 title={ATTENDEE_RESPONSE_LABELS[attendee.responseStatus ?? 'needsAction']}
@@ -141,10 +135,9 @@ export function RhfAttendeesField({ name, label, required, hint, organizationId 
     const today = useBusinessToday();
     const colleagues = useMemo<AttendeeOption[]>(
         () =>
-            sortByUserTier(getActiveUsers()).map((u) => ({
+            getActiveUsers().map((u) => ({
                 key: `user:${u.username.toLowerCase()}`,
-                group: userTierGroup(u) as Group,
-                tier: userRoleTier(u),
+                group: 'Colleagues' as const,
                 label: u.name || u.username,
                 // "Sales Manager • Sales · Out of office until 5 Dec": away colleagues can still be invited.
                 secondary: [[u.role, u.department].filter(Boolean).join(' • '), userAwayStatus(u, today)?.label].filter(Boolean).join(' · '),
@@ -183,7 +176,7 @@ export function RhfAttendeesField({ name, label, required, hint, organizationId 
     }, [colleagues, contacts, search, input]);
 
     const selected = useMemo<AttendeeOption[]>(
-        () => attendees.map((a) => ({ key: attendeeKey(a), group: a.kind === 'user' ? (userTierGroup(a.username) as Group) : a.kind === 'contact' ? 'Contacts' : 'Email', label: attendeeLabel(a), attendee: a })),
+        () => attendees.map((a) => ({ key: attendeeKey(a), group: a.kind === 'user' ? 'Colleagues' : a.kind === 'contact' ? 'Contacts' : 'Email', label: attendeeLabel(a), attendee: a })),
         [attendees]
     );
 
@@ -248,12 +241,9 @@ export function RhfAttendeesField({ name, label, required, hint, organizationId 
                     const o = typeof option === 'string' ? null : option;
                     return (
                         <Box component="li" key={key} {...rest} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start !important', gap: 0.1 }}>
-                            <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, maxWidth: '100%' }}>
-                                <Typography noWrap sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-slate-900)', minWidth: 0 }}>
-                                    {o ? o.label : String(option)}
-                                </Typography>
-                                {o?.tier && <UserRoleTag tier={o.tier} />}
-                            </Box>
+                            <Typography noWrap sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-slate-900)', maxWidth: '100%' }}>
+                                {o ? o.label : String(option)}
+                            </Typography>
                             {o?.secondary && (
                                 <Typography noWrap sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', maxWidth: '100%' }}>
                                     {o.secondary}

@@ -24,7 +24,6 @@ import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import BackspaceOutlinedIcon from '@mui/icons-material/BackspaceOutlined';
 import { SectionCard } from '@/components/forms/SectionCard';
 import { UserAvatar } from '@/components/common/UserAvatar';
-import { sortByUserTier, UserOptionContent, userTierGroup, withUserRoleTag } from '@/components/common/UserRoleTag';
 import { withoutKey } from '@/components/common/keyedOption';
 import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { countOf, hintSx } from '@/components/settings/mass-update/massUpdateUi';
@@ -86,8 +85,7 @@ export function BulkUpdateDialog({ open, module, ids, onClose }: BulkUpdateDialo
 
     const { users } = useMasterData();
     const owners = useMemo(
-        // Grouped Admins, Managers, Team, each with its role tag (CRM-500).
-        () => sortByUserTier(users.filter((u) => u.status === 'Active' && !u.isGroupUser && isAssignableUser(u)).sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username))),
+        () => users.filter((u) => u.status === 'Active' && !u.isGroupUser && isAssignableUser(u)).sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username)),
         [users],
     );
 
@@ -270,19 +268,17 @@ function BulkFieldRow({ module, field, edit, owners, error, onChange, onClear, o
                             value={owner}
                             onChange={(_, u) => onChange(u ? u.username : undefined)}
                             getOptionLabel={(u) => u.name || u.username}
-                            groupBy={(u) => userTierGroup(u)}
                             isOptionEqualToValue={(a, b) => a.username === b.username}
                             renderOption={(props, u) => (
                                 <Box component="li" key={u.username} {...withoutKey(props)} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                     <UserAvatar name={u.name || u.username} photoUrl={u.photoUrl} size={24} />
-                                    <UserOptionContent
-                                        name={<Typography component="span" sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-900)' }}>{u.name || u.username}</Typography>}
-                                        user={u}
-                                        detail={[u.username, u.role].filter(Boolean).join(' · ')}
-                                    />
+                                    <Box sx={{ minWidth: 0 }}>
+                                        <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-900)' }}>{u.name || u.username}</Typography>
+                                        <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>{u.username}</Typography>
+                                    </Box>
                                 </Box>
                             )}
-                            renderInput={(params) => <TextField {...withUserRoleTag(params, owner)} label={label} placeholder="Unchanged" error={Boolean(error)} />}
+                            renderInput={(params) => <TextField {...params} label={label} placeholder="Unchanged" error={Boolean(error)} />}
                             sx={{ ...inputSx, width: '100%' }}
                         />
                     ) : (

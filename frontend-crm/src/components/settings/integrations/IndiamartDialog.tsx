@@ -34,7 +34,6 @@ import { ConfirmDeleteDialog, PillTabs, errorMessage, inputSx, primaryButtonSx, 
 import { useDropdownOptions } from '@/hooks/queries/useFormConfigs';
 import { useIndiamartMutations } from '@/hooks/queries/useIntegrationsAdmin';
 import { getCrmUsers } from '@/services/masterData.store';
-import { sortByUserTier, userOptionRow, userTierGroup, withUserRoleTag } from '@/components/common/UserRoleTag';
 import { PRODUCT_CATEGORIES } from '@/types/lead.types';
 import {
     INDIAMART_QUERY_TYPES,
@@ -191,9 +190,7 @@ function SettingsSection({ connector, onSaved }: { connector: Connector; onSaved
     const [draft, setDraft] = useState<IndiamartSettings>(saved);
     const [error, setError] = useState<string | null>(null);
     const categories = useDropdownOptions('shared_product_category', PRODUCT_CATEGORIES);
-    // Grouped Admins, Managers, Team, each with its role tag (CRM-500).
-    const activeUsers = useMemo(() => sortByUserTier(getCrmUsers().filter((u) => u.listed !== false && (!u.status || u.status === 'Active'))), []);
-    const ownerUser = activeUsers.find((u) => u.username === draft.owner) ?? null;
+    const activeUsers = useMemo(() => getCrmUsers().filter((u) => u.listed !== false && (!u.status || u.status === 'Active')), []);
     const dirty = !sameSettings(draft, saved);
     const rulesIncomplete = draft.productMap.some((r) => r.text.trim().length < 2 || !r.category);
     const noOwner = !draft.owner && !setup?.autoAssign;
@@ -221,15 +218,13 @@ function SettingsSection({ connector, onSaved }: { connector: Connector; onSaved
                 <Autocomplete
                     size="small"
                     options={activeUsers}
-                    value={ownerUser}
+                    value={activeUsers.find((u) => u.username === draft.owner) ?? null}
                     getOptionLabel={(u) => u.name || u.username}
-                    groupBy={(u) => userTierGroup(u)}
                     isOptionEqualToValue={(a, b) => a.username === b.username}
-                    renderOption={(props, u) => userOptionRow(props, u.username, u.name || u.username, u)}
                     onChange={(_, u) => patch({ owner: u?.username ?? null })}
                     renderInput={(params) => (
                         <TextField
-                            {...withUserRoleTag(params, ownerUser)}
+                            {...params}
                             label="Leads go to"
                             error={noOwner}
                             helperText={

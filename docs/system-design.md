@@ -6355,9 +6355,13 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
 - Unchanged: type-ahead suggestions under a field, Convert Lead's matches, duplicate checks and the client-mode
   pickers (users, Nature of Call).
 
-### 8.55 User pickers show who is Admin, Manager or Team (CRM-500)
+### 8.55 Security Groups members show who is Admin, Manager or Team (CRM-500, CRM-529)
 
-Every user picker tells at a glance who is an admin, a manager or a regular team member, in words (never colour alone).
+The Admin › Security Groups **Members** picker tells at a glance who is an admin, a manager or a regular team member,
+in words (never colour alone). **Only that picker** shows role tags: the owner asked for them nowhere else (CRM-529),
+so every other user picker (form user fields, attendees, Calendars, Bulk update, Reports to, helpdesk teams, approvals,
+workflows, auto-assignment, SLA, web forms, IndiaMART) and the Security Groups / Helpdesk Teams cards stay plain, with
+no tags, no Admins / Managers / Team grouping and no role second line. Don't add them to a new picker.
 
 - **Rule** (`backend-crm/src/modules/roles/roleTier.ts`, `userRoleTier`): **Admin** = a role with full admin panel
   access (Super Admin included; a role holding only some admin areas is not called Admin). **Manager** = anyone else
@@ -6365,25 +6369,13 @@ Every user picker tells at a glance who is an admin, a manager or a regular team
   **Team** = everyone else. A label only: access is still decided by the role. Sent as `roleTier` on each user of
   `GET /api/lookups/users`, worked out per request from the roles snapshot (`roleRegistry`), so a role or Reports to
   change shows within its refresh.
-- **Shared pieces** (`frontend-crm/src/components/common/UserRoleTag.tsx`): `UserRoleTag` (a small "Admin" /
-  "Manager" pill, nothing for Team), `UserChipLabel` / `userChips` (selected chips read "Anshul Gupta  Manager"),
-  `UserOptionContent` / `userOptionRow` (an option: name and tag, role on a second line), `sortByUserTier` +
-  `userTierGroup` (options grouped under Admins, Managers, Team: MUI groups neighbouring options, so sort first) and
-  `withUserRoleTag` (a single-select's input shows the picked user's tag at its end). Pickers that list other
-  shapes (security group members, Reports to, helpdesk team lead) look the tier up by username in the user directory.
-- **Where**: user fields on every form (`RhfLookup` `lookupType="user"`: assigned to, owner, Lead Given By…) and the
-  User Search picker, activity attendees (colleagues grouped by tier, then contacts and emails), the calendar's
-  Calendars picker, Bulk update's owner, Admin › Security Groups members, Admin › Users Reports to, helpdesk team
-  lead, approval steps and fallback approver, workflow actions (assign, activity for, notify), auto-assignment
-  (person, pool, fallback owner), SLA Reassign to, web form and IndiaMART "Leads go to". A new user picker uses the
-  same pieces.
-- **Read-only member lists** show the same tag (CRM-502): the member chips on each Admin › Security Groups card and the
-  Team Lead and Members of each Admin › Helpdesk Teams card. They look the tier up by username in the user directory
-  (the view calls `useMasterData()` so the tags appear once it loads).
-- **Picked people stay in the list** (CRM-503): a multi-select user picker keeps the people already chosen in its
-  option list, under their Admins / Managers / Team heading, with a check mark at the end of the row
-  (`SelectableUserOption`; `userOptionRow` adds it from the row's `aria-selected`). A click on a checked row takes the
-  person out. Don't set `filterSelectedOptions` on a user picker. Admin › Security Groups members works this way.
-- **Security Groups members leave out admins** (CRM-504): that picker offers Admins only while they are in the group
-  (saved members or picked now, shown checked); an admin who isn't a member isn't listed. Managers and Team are listed
-  as before, and other user pickers still list admins.
+- **Pieces** (`frontend-crm/src/components/common/UserRoleTag.tsx`): `UserRoleTag` (a small "Admin" / "Manager" pill,
+  nothing for Team), `UserChipLabel` (selected chips read "Anshul Gupta  Manager"), `sortByUserTier` + `userTierGroup`
+  (options grouped under Admins, Managers, Team: MUI groups neighbouring options, so sort first) and
+  `SelectableUserOption`. The picker looks the tier up by username in the user directory.
+- **Picked people stay in the list** (CRM-503): the Members picker keeps the people already chosen in its option list,
+  under their heading, with a check mark at the end of the row (`SelectableUserOption`). A click on a checked row takes
+  the person out.
+- **Admins left out unless members** (CRM-504): the picker offers Admins only while they are in the group (saved
+  members or picked now, shown checked); an admin who isn't a member isn't listed. Managers and Team are listed as
+  before.
