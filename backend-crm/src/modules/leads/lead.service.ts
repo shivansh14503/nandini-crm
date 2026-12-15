@@ -270,6 +270,10 @@ export const leadService = {
         const context = await loadFollowUpContext();
         const { followUpDecision, ...rest } = body;
         const response = typeof rest.customerResponse === 'string' ? rest.customerResponse.trim() : '';
+        // Remarks are part of a recorded follow-up: typed without a Customer Response they would be dropped (CRM-540).
+        if (!response && typeof rest.remarks === 'string' && rest.remarks.trim()) {
+            throwFieldIssues([{ path: ['customerResponse'], message: 'Pick a Customer Response to record these remarks.' }]);
+        }
         // Customer Response and Remarks belong to a recorded follow-up: a details-only save keeps the stored ones.
         const patch: Record<string, unknown> = response ? rest : omitKeys(rest, ['customerResponse', 'remarks']);
         if ('emailAddress' in patch) await assertEmailsDeliverable(patch.emailAddress, 'emailAddress', { leadId: id });
