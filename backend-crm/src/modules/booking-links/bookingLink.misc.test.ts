@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { bookingAccessOf, roleMayOwnLinks } from './bookingLink.access.js';
 import { buildIcs, escapeIcsText, foldIcsLine } from './bookingLink.ics.js';
-import { PublicRateLimitError, localHit, resetLocalPublicLimits } from '../../middlewares/publicRateLimit.js';
+import { PublicRateLimitError } from '../../middlewares/publicRateLimit.js';
+import { localHit, resetLocalLimits } from '../../middlewares/rateLimiter.js';
 import { chargeLink } from './bookingLink.rateLimit.js';
 import { SLUG_PATTERN, slugPart } from '../../utils/publicSlug.js';
 import { newSlug, parseAvailability, parseDurations } from './bookingLink.service.js';
@@ -143,7 +144,7 @@ describe('booking links: in-process rate limit', () => {
     });
 
     it('per-link charges: 30 booking attempts an hour per link (in process without Redis), then 429 with a retry time', async () => {
-        resetLocalPublicLimits();
+        resetLocalLimits();
         for (let i = 0; i < 30; i += 1) await chargeLink('book', 'link-x');
         await assert.rejects(chargeLink('book', 'link-x'), (err: unknown) => {
             assert.ok(err instanceof PublicRateLimitError);
@@ -154,6 +155,6 @@ describe('booking links: in-process rate limit', () => {
         });
         await chargeLink('book', 'link-y');
         await chargeLink('slots', 'link-x');
-        resetLocalPublicLimits();
+        resetLocalLimits();
     });
 });

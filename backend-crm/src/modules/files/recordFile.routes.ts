@@ -19,9 +19,10 @@ import { RECORD_FILE_LARGEST_BYTES, recordFileService } from './recordFile.servi
  *                    server: 500 FILE_KEY_UNAVAILABLE.
  */
 const router = Router();
+// Sign-in first, so a stranger can't make the API read a large body (code review S5).
+router.use(authenticate);
 // Base64 is 4/3 of the bytes, plus the JSON around it.
 router.use(express.json({ limit: Math.ceil((RECORD_FILE_LARGEST_BYTES * 4) / 3) + 64 * 1024 }));
-router.use(authenticate);
 
 router.post('/', async (req: Request, res: Response) => {
     sendCreated(res, await recordFileService.upload(req.body, requireUser(req)), 'File uploaded');
@@ -35,8 +36,10 @@ router.get('/:id', validateRequest({ params: idParamSchema }), async (req: Reque
             'Content-Type': file.mimeType,
             'Content-Length': String(file.data.length),
             'Content-Disposition': contentDisposition(file.inline ? 'inline' : 'attachment', file.fileName),
-            // Files never change once uploaded (a new upload gets a new id).
-            'Cache-Control': 'private, max-age=31536000, immutable',
+            // Never kept in the browser's cache (code review S14): on a shared PC an opened contract or document must
+            // not stay readable after sign-out or once the user loses access. Profile photos and PDF template images,
+            // which aren't documents, keep their long caching.
+            'Cache-Control': 'private, no-store',
             'X-Content-Type-Options': 'nosniff',
             'Cross-Origin-Resource-Policy': 'cross-origin',
         })

@@ -19,6 +19,7 @@ import { draftBodySchema, recordParamSchema, sendBodySchema } from './customerEm
 import { withTicketNumber } from '../email-to-ticket/emailToTicket.text.js';
 import { customerEmailTemplateService } from './customerEmailTemplate.service.js';
 import { assertRecordEditable, type EditableRow } from '../shared/recordEditAccess.js';
+import { scanUpload } from '../files/uploadScan.js';
 
 /**
  * Sending a customer email from a record (COM-01; the Email button of leads, opportunities, quotations, contacts and
@@ -252,13 +253,17 @@ export const customerEmailService = {
         const readiness = readinessOf(mailConfig);
         if (!readiness.ready) throw new HttpError(MAIL_DISABLED_MESSAGE, StatusCodes.SERVICE_UNAVAILABLE, { code: 'MAIL_DISABLED' });
 
-        const attachments = input.files.map(decodeFile);
+        const uploaded = input.files.map(decodeFile);
+        const attachments = [...uploaded];
         if (input.attachPdf && module === 'quotations') {
             const pdf = await pdfRenderService.renderRecordPdf({ module: 'QUOTATION', recordId, user });
             attachments.unshift({ fileName: safeFileName(pdf.fileName, ATTACHMENT_NAME_MAX), contentType: 'application/pdf', content: pdf.buffer });
         }
         const total = attachments.reduce((sum, a) => sum + a.content.length, 0);
         if (total > MAX_ATTACHMENT_BYTES) throw HttpError.badRequest(`Attachments can be at most ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB together.`, [{ path: ['files'], message: 'Too large.' }]);
+        // Files the user attached are virus scanned like every upload (code review S15), so nobody can send customers an
+        // infected file from the company's address: 422 VIRUS_FOUND / 503 VIRUS_SCANNER_UNAVAILABLE as for uploads.
+        for (const file of uploaded) await scanUpload(file.content, { kind: 'customer-email', fileName: file.fileName, username: user.username });
 
         let templateId: string | null = null;
         if (input.templateId) templateId = await customerEmailTemplateService.get(input.templateId, user).then((t) => t.id, () => null);

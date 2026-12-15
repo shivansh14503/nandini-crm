@@ -6,7 +6,8 @@ import express from 'express';
 import { errorHandler, notFoundHandler } from '../../middlewares/errorHandler.js';
 import { bookingDeps } from './bookingLink.public.js';
 import publicBookingRouter from './bookingLink.public.routes.js';
-import { PublicRateLimitError, resetLocalPublicLimits } from '../../middlewares/publicRateLimit.js';
+import { PublicRateLimitError } from '../../middlewares/publicRateLimit.js';
+import { resetLocalLimits } from '../../middlewares/rateLimiter.js';
 
 /**
  * The public router over HTTP (no Redis: the in-process rate limit counts): no sign-in, the response headers, one 404
@@ -30,7 +31,7 @@ after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
 afterEach(() => {
     mock.restoreAll();
-    resetLocalPublicLimits();
+    resetLocalLimits();
 });
 
 describe('public booking routes', () => {

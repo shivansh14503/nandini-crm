@@ -26,6 +26,25 @@ const BACKEND_URL = (
   process.env.BACKEND_URL || `http://localhost:${process.env.NEXT_PUBLIC_API_PORT || "8008"}`
 ).replace(/\/+$/, "");
 
+/**
+ * Security headers on every page (code review S4). Framing is refused everywhere except the public web forms, which a
+ * company website embeds through their embed code (an iframe), so no other site can lay the CRM under a fake button
+ * (clickjacking). HSTS only takes effect once the CRM is served over https; browsers ignore it on plain http.
+ */
+const SECURITY_HEADERS = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  // The camera stays available to this site (My Profile › photo); the rest is off.
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()" },
+];
+const NO_FRAMING = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+];
+/** A web form page (`/web-forms/<slug>`) may be framed by any site; everything else may not. */
+const WEB_FORM_PAGE = "/web-forms/:slug";
+
 /** Longest wait for a forwarded API response (Next's default of 30 s is shorter than a large PDF or export). */
 const API_PROXY_TIMEOUT_MS = Number(process.env.API_PROXY_TIMEOUT_MS) || 300_000;
 
@@ -56,6 +75,15 @@ const nextConfig: NextConfig = {
     },
   },
   allowedDevOrigins: ['103.30.73.127', '10.0.32.127'],
+  async headers() {
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      // Every path but a web form page; `/` on its own, since the pattern below needs at least one character.
+      { source: "/", headers: NO_FRAMING },
+      { source: "/:path((?!web-forms/).+)", headers: NO_FRAMING },
+      { source: WEB_FORM_PAGE, headers: [{ key: "Content-Security-Policy", value: "frame-ancestors *" }] },
+    ];
+  },
   // Forward every browser API call to the backend (before any page, so the root `[...slug]` route never sees
   // `/api/...`). Calls made straight to NEXT_PUBLIC_API_URL skip this.
   async rewrites() {

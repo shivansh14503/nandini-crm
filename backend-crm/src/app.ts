@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import express, { type Express, type Request, type Response } from 'express';
 import cors from 'cors';
 import { compressionMiddleware } from './middlewares/compression.js';
+import { requireSessionToken } from './middlewares/authMiddleware.js';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
@@ -78,6 +79,7 @@ import { seedFormConfigsSafely } from './modules/form-configs/formConfig.seed.js
 import { seedCompaniesSafely } from './modules/company-settings/company.service.js';
 import { loadProductCatalogSheetSafely } from './modules/products/productCatalog.load.js';
 import { recalculateLineItemTotalsOnceSafely } from './modules/shared/lineItemTotals.recalculate.js';
+import { hashLegacyPasswordsSafely } from './modules/auth/legacyPasswords.js';
 import { pdfAssetRouter, pdfSavedItemRouter, pdfTemplateRouter } from './modules/pdf/pdf.routes.js';
 import recordFileRouter from './modules/files/recordFile.routes.js';
 import profileRouter from './modules/profile/profile.routes.js';
@@ -129,13 +131,10 @@ app.use(auditContextMiddleware);
 app.use(helmet());
 app.use(
     cors({
-        origin: (origin, callback) => {
-            if (!origin) return callback(null, true);
-            if (!ENV.IS_PRODUCTION || isAppOrigin(origin)) {
-                return callback(null, true);
-            }
-            return callback(new Error(`CORS blocked for origin: ${origin}`));
-        },
+        // Only the CRM's own origins (config/origins.ts, code review S3), in every environment. Any other origin gets no
+        // CORS headers, so the browser keeps the answer from that page; the request isn't failed here (a same-origin
+        // call through the /api proxy also carries an Origin, and needs no CORS).
+        origin: (origin, callback) => callback(null, !origin || isAppOrigin(origin)),
         credentials: true,
         // Browsers cache a preflight for 2 h (Chrome caps it there), so a cross-origin frontend (NEXT_PUBLIC_API_URL
         // or direct mode) sends one OPTIONS per endpoint and method, not one per request. Same-origin calls (the
@@ -180,13 +179,15 @@ app.use('/api/public/booking', publicBookingRouter);
 app.use('/api/public/web-forms', publicWebFormRouter);
 // The company logo without sign-in (ORG-01: sign-in page, app header, emails); no body.
 app.use('/api/public/company', companyBrandingRouter);
+// The larger parsers below read a body only from a signed-in user (requireSessionToken, code review S5); their routers
+// below still run the full `authenticate`.
 // The company logo upload (base64, ORG-01) parses with a 2 MB limit, like PDF logos; the rest of the route below.
-app.use('/api/company-settings/logo', express.json({ limit: '2mb' }));
-app.use('/api/company-settings/companies/images', express.json({ limit: '2mb' }));
+app.use('/api/company-settings/logo', requireSessionToken, express.json({ limit: '2mb' }));
+app.use('/api/company-settings/companies/images', requireSessionToken, express.json({ limit: '2mb' }));
 // My Profile › Signature (CRM-428): a PDF image, up to 1 MB once decoded.
-app.use('/api/me/signature', express.json({ limit: '2mb' }));
+app.use('/api/me/signature', requireSessionToken, express.json({ limit: '2mb' }));
 // A customer email carries its attachments base64 encoded (COM-01: 10 MB of files at most).
-app.use('/api/record-emails', express.json({ limit: SEND_BODY_LIMIT }));
+app.use('/api/record-emails', requireSessionToken, express.json({ limit: SEND_BODY_LIMIT }));
 app.use(express.json({ limit: '1mb' }));
 
 // ── Health check ───────────────────────────────────────────────────────────────
@@ -309,6 +310,8 @@ async function start(): Promise<Server> {
     dropUnreadCountsOnRedisReady();
     connectRedis();
     await connectDatabase();
+    // Plain-text passwords from before bcrypt are hashed before anyone can sign in (code review S10).
+    await hashLegacyPasswordsSafely();
     // Outbound email settings snapshot (isMailConfigured), refreshed every 30 s.
     startMailConfigRefresh();
     // Job schedules (SYS-01): this process's snapshot of the setting, refreshed every minute.
@@ -352,7 +355,8 @@ async function start(): Promise<Server> {
     // from 2 minutes after start-up, once per outage across processes).
     startWorkersWatch();
     if (ENV.RUN_WORKERS) startWorkers();
-    return app.listen(ENV.PORT, () => logger.info(`API listening on port ${ENV.PORT}`));
+    const onListening = () => logger.info(`API listening on ${ENV.LISTEN_HOST ?? 'all interfaces'}, port ${ENV.PORT}`);
+    return ENV.LISTEN_HOST ? app.listen(ENV.PORT, ENV.LISTEN_HOST, onListening) : app.listen(ENV.PORT, onListening);
 }
 
 /** Start-up lines on Admin › Integrations readiness, file encryption and virus scanning (the admin pages show the same). */

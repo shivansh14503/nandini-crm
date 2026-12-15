@@ -6,9 +6,10 @@ import { loginPathWithNext } from '@/utils/safeNextPath';
  *
  * 1. `/api/...` (CRM-154). Same-origin API calls, forwarded to the backend by the rewrite in next.config.ts, must still
  *    tell the API who the visitor is: its rate limits and audit entries key on the client's IP. Next.js does not add
- *    `X-Forwarded-For` to a rewritten request by itself, but when this proxy runs the request carries one (the
- *    visitor's address, or the one a load balancer in front of Next.js already set), so it is passed on explicitly
- *    here. The API trusts it only from the proxies TRUST_PROXY names (backend-crm/src/config/env.ts).
+ *    `X-Forwarded-For` to a rewritten request by itself, but when this proxy runs the request carries one, so it is
+ *    passed on explicitly here. `server.mjs` sets that header from the real connection (or from the reverse proxies
+ *    TRUSTED_PROXY_HOPS names) before Next.js sees the request, so a browser can't send a made-up address (code review
+ *    S7). The API trusts it only from the proxies TRUST_PROXY names (backend-crm/src/config/env.ts).
  *
  * 2. Pages (CRM-155). A page request without the session cookie (`token`, backend-crm/src/config/env.ts COOKIE.NAME)
  *    is redirected to `/login?next=<path and query>` before any HTML is sent, so a signed-out visitor never sees the

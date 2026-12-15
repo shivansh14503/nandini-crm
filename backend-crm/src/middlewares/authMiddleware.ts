@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { ENV } from '../config/env.js';
+import { accountStillActive } from '../modules/auth/accountStatus.js';
 import { sessionService } from '../modules/auth/session.service.js';
 import { tokenService, type VerifiedToken } from '../modules/auth/token.service.js';
 import { HttpError } from '../utils/httpError.js';
@@ -57,8 +58,10 @@ async function impersonatorStillAllowed(verified: VerifiedToken, imp: Impersonat
 
 /**
  * Requires a valid session: verifies the JWT, then (for tracked sessions) checks Redis that it hasn't been
- * revoked. If Redis is unreachable the signed, unexpired JWT is trusted so an outage doesn't log everyone out.
- * Deactivating a user (Admin › Users) revokes their tracked sessions, so those end here at once.
+ * revoked. If Redis can't answer, or the session is untracked (opened while Redis was down), the account itself must
+ * still be active (accountStatus.ts, read from the database and kept 30 s; code review S11), so an outage doesn't log
+ * everyone out but a deactivated user stays out. Deactivating a user (Admin › Users) revokes their tracked sessions, so
+ * those end here at once.
  * A "Sign in as" session (the token's `imp` claim, SEC-11c) also needs the admin behind it to still be signed in and
  * allowed (impersonatorStillAllowed); otherwise it is signed out and the request gets the same 401 as an ended session.
  */
@@ -72,9 +75,9 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     // A request the web app sent on its own while nobody used the page (X-CRM-Idle, SEC-02) doesn't hold off the idle
     // timeout. Trusting the header is safe: it can only shorten the sender's own session.
     const touch = req.get(USER_IDLE_HEADER) !== '1';
-    if (verified.tracked && (await sessionService.isActive(verified.id, verified.jti, { touch })) === false) {
-        return next(HttpError.unauthorized(SESSION_ENDED));
-    }
+    const sessionActive = verified.tracked ? await sessionService.isActive(verified.id, verified.jti, { touch }) : null;
+    if (sessionActive === false) return next(HttpError.unauthorized(SESSION_ENDED));
+    if (sessionActive === null && !(await accountStillActive(verified.id))) return next(HttpError.unauthorized(SESSION_ENDED));
     if (verified.impersonator && !(await impersonatorStillAllowed(verified, verified.impersonator, touch))) {
         await sessionService.revoke(verified.id, verified.jti);
         return next(HttpError.unauthorized(SESSION_ENDED));
@@ -84,6 +87,16 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     await ensureFresh();
     req.user = { id: verified.id, username: verified.username, role: currentRoleOf(verified.id, verified.role) };
     req.auth = { jti: verified.jti, tracked: verified.tracked, ...(verified.impersonator ? { impersonator: verified.impersonator } : {}) };
+    next();
+}
+
+/**
+ * For a large body parser mounted in app.ts ahead of its router's `authenticate` (code review S5): a request without a
+ * valid, unexpired session token gets 401 before its body is read, so nobody signed out can make the API parse
+ * megabytes of JSON. Only the token's signature is checked here; the router's `authenticate` still does the full check.
+ */
+export function requireSessionToken(req: Request, _res: Response, next: NextFunction): void {
+    if (!tryVerifyToken(readToken(req))) return next(HttpError.unauthorized());
     next();
 }
 

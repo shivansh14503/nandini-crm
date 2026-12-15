@@ -23,7 +23,7 @@ import type { PdfModuleAdapter } from './contexts/contextTypes.js';
 const admin = requireAdminArea('customization');
 const perUser = (req: Request) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`);
 
-/** Template documents can be large once JSON-encoded, so these routers parse with 2 MB. */
+/** Template documents can be large once JSON-encoded, so these routers parse with 2 MB, after sign-in (code review S5). */
 const jsonBody = express.json({ limit: '2mb' });
 
 /**
@@ -95,8 +95,8 @@ pdfTemplateRouter.delete('/:id', admin, validateRequest({ params: idParamSchema 
  *   DELETE /:key    blocked while a template references it                           (admin)
  */
 export const pdfAssetRouter = Router();
-pdfAssetRouter.use(jsonBody);
 pdfAssetRouter.use(authenticate);
+pdfAssetRouter.use(jsonBody);
 
 pdfAssetRouter.post('/', admin, pdfAssetController.upload);
 pdfAssetRouter.get('/:key', validateRequest({ params: assetKeyParamSchema }), pdfAssetController.get);
@@ -111,8 +111,8 @@ pdfAssetRouter.delete('/:key', admin, validateRequest({ params: assetKeyParamSch
  *   DELETE /:id                    soft delete (templates keep their copies)
  */
 export const pdfSavedItemRouter = Router();
-pdfSavedItemRouter.use(jsonBody);
 pdfSavedItemRouter.use(authenticate);
+pdfSavedItemRouter.use(jsonBody);
 pdfSavedItemRouter.use(admin);
 
 pdfSavedItemRouter.get('/', pdfSavedItemController.list);

@@ -6,7 +6,8 @@ import { noteVirusFound, type VirusFoundSignal } from '../security-alerts/securi
 
 /**
  * Virus scanning of every stored upload (CRM-344): record files (opportunity Upload Doc, development project files),
- * profile photos, PDF template images and the company logo. Each upload is scanned in memory with ClamAV before it is
+ * profile photos, PDF template images, the company logo and files attached to a customer email (code review S15, scanned
+ * before sending; nothing is stored). Each upload is scanned in memory with ClamAV before it is
  * encrypted and saved:
  *   - clean → saved, `scanStatus` 'clean';
  *   - infected → refused (`422 VIRUS_FOUND`), nothing saved, audited and alerted to the Monitoring admins;
@@ -23,6 +24,7 @@ export const UPLOAD_KINDS = {
     'pdf-image': 'PDF template image',
     'company-logo': 'Company logo',
     tickets: 'Ticket email attachment',
+    'customer-email': 'Customer email attachment',
 } as const;
 export type UploadKind = keyof typeof UPLOAD_KINDS;
 

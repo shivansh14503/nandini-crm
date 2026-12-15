@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { HttpError } from '../utils/httpError.js';
-import { createRateLimiter, rateLimitHit } from './rateLimiter.js';
+import { createRateLimiter, localHit, rateLimitHit } from './rateLimiter.js';
 
 /**
  * Rate limits of the public pages (booking pages, web forms): counted in Redis (fixed windows); whenever Redis can't
@@ -18,29 +18,6 @@ export const PUBLIC_RATE_LIMIT_MESSAGE = 'Too many requests. Please wait a littl
 export interface PublicLimit {
     max: number;
     windowSeconds: number;
-}
-
-const windows = new Map<string, { count: number; resetAt: number }>();
-const MAX_KEYS = 20_000;
-
-/** One hit on the in-process counter `key`. */
-export function localHit(key: string, max: number, windowSeconds: number, now: number = Date.now()): { allowed: boolean; retryAfterSeconds: number } {
-    const entry = windows.get(key);
-    if (!entry || entry.resetAt <= now) {
-        if (windows.size >= MAX_KEYS) {
-            for (const [k, e] of windows) if (e.resetAt <= now) windows.delete(k);
-            if (windows.size >= MAX_KEYS) windows.clear();
-        }
-        windows.set(key, { count: 1, resetAt: now + windowSeconds * 1000 });
-        return { allowed: true, retryAfterSeconds: 0 };
-    }
-    entry.count += 1;
-    return { allowed: entry.count <= max, retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
-}
-
-/** Tests: forget the in-process counts. */
-export function resetLocalPublicLimits(): void {
-    windows.clear();
 }
 
 export const byIp = (req: Request): string => `ip:${req.ip ?? 'unknown'}`;

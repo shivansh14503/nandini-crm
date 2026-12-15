@@ -1,19 +1,25 @@
 import { ENV } from './env.js';
 
 /**
- * Which browser origins are the CRM itself. Used by CORS (app.ts). (P2-2's calendar OAuth start also used it; that
- * flow was retired in P2-2b.)
+ * Which browser origins are the CRM itself (code review S3). Used by CORS (app.ts) and the cross-site request guard
+ * (middlewares/requestOrigin.ts).
  *
- * LAN_ORIGIN: plain-http localhost / 127.0.0.1 / private 192.168.x.x and 10.x.x.x addresses (the office server and
- * developer machines). Pure, apart from reading CLIENT_ORIGIN.
+ * Only CLIENT_ORIGIN, the origins listed in CORS_ALLOWED_ORIGINS, and a page on this machine (`localhost` /
+ * `127.0.0.1`, any port: developer machines) count. Other office-network addresses no longer do: any device there could
+ * serve a page that reads the API as the signed-in user. The browser normally calls `/api` on the app's own address
+ * (the Next.js proxy), which needs no CORS at all.
  */
-export const LAN_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/;
+export const LOOPBACK_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-/**
- * True when `origin` is CLIENT_ORIGIN or matches LAN_ORIGIN. Deliberately stricter than the non-production CORS rule
- * (which allows any origin): a value that passes here is where an OAuth callback may send the browser back to.
- */
-export function isAppOrigin(origin: string | null | undefined, clientOrigin: string = ENV.CLIENT_ORIGIN): boolean {
+const trimSlash = (origin: string) => origin.trim().replace(/\/+$/, '');
+
+/** True when `origin` is CLIENT_ORIGIN, listed in `allowed` (CORS_ALLOWED_ORIGINS) or a loopback page. Pure. */
+export function isAppOrigin(
+    origin: string | null | undefined,
+    clientOrigin: string = ENV.CLIENT_ORIGIN,
+    allowed: readonly string[] = ENV.CORS_ALLOWED_ORIGINS,
+): boolean {
     if (!origin || typeof origin !== 'string') return false;
-    return origin === clientOrigin.replace(/\/+$/, '') || LAN_ORIGIN.test(origin);
+    if (origin === trimSlash(clientOrigin) || LOOPBACK_ORIGIN.test(origin)) return true;
+    return allowed.some((entry) => trimSlash(entry) === origin);
 }

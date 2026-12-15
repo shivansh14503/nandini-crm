@@ -55,7 +55,7 @@ function requestHosts(headers: OriginCheckInput['headers']): string[] {
     return hosts;
 }
 
-/** True when `origin` is the CRM's own address: CLIENT_ORIGIN / the office addresses CORS allows, or the request's own host. */
+/** True when `origin` is the CRM's own address: an origin CORS allows (config/origins.ts), or the request's own host. */
 export function isOwnOrigin(origin: string, headers: OriginCheckInput['headers'], clientOrigin: string = ENV.CLIENT_ORIGIN): boolean {
     if (isAppOrigin(origin, clientOrigin)) return true;
     const host = originOf(origin) ? new URL(origin).host.toLowerCase() : null;

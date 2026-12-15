@@ -10,6 +10,7 @@ import { hashPassword } from '../auth/auth.service.js';
 import { inviteService, revokeOutstandingInvites, type InviteSendOutcome } from '../auth/invite.service.js';
 import type { InvitePurpose } from '../auth/invite.token.js';
 import { sessionService } from '../auth/session.service.js';
+import { forgetAccountStatus } from '../auth/accountStatus.js';
 import { hasLockoutState, isLocked, LOCKOUT_CLEARED } from '../auth/accountLockout.js';
 import { loadCalendarSettings } from '../integrations/integration.settings.js';
 import { joinFullName, photoUrlOf, resolveNameParts } from '../profile/profile.dto.js';
@@ -577,7 +578,9 @@ export const userAdminService = {
             await audit(tx, actor, id, 'STATUS_CHANGE', { isActive: { from: true, to: false } });
             return true;
         });
-        // After the commit: tracked sessions end at once (authenticate checks Redis); untracked ones at token expiry.
+        // After the commit: tracked sessions end at once (authenticate checks Redis); while Redis can't answer, and for
+        // untracked sessions, authenticate reads the account's status instead (accountStatus.ts).
+        forgetAccountStatus(id);
         const signedOutSessions = await sessionService.revokeAll(id);
         if (changed) await invalidateUserCaches();
         const dto = await loadDto(id);
@@ -624,6 +627,7 @@ export const userAdminService = {
             await audit(tx, actor, id, 'DELETE', snapshot);
             return { id, username: before.username };
         });
+        forgetAccountStatus(id);
         await sessionService.revokeAll(id);
         await invalidateUserCaches();
         return removed;

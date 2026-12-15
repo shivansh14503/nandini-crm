@@ -21,7 +21,19 @@ const envSchema = z
     .object({
         NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
         PORT: z.coerce.number().int().positive().default(8008),
+        /**
+         * Address the API listens on (code review S7). Unset: every network interface, as before. `127.0.0.1` keeps
+         * the API reachable only from this machine (the Next.js `/api` proxy), when browsers and calendar webhooks
+         * never call it directly.
+         */
+        LISTEN_HOST: optionalText,
         CLIENT_ORIGIN: z.url().default('http://localhost:8007'),
+        /**
+         * More browser origins allowed to call the API with the sign-in cookie (CORS), comma separated, e.g.
+         * `http://10.0.32.127:8007`. Only needed when a page calls the API directly (NEXT_PUBLIC_API_URL / direct mode)
+         * from an address other than CLIENT_ORIGIN; the usual same-origin `/api` proxy needs none (code review S3).
+         */
+        CORS_ALLOWED_ORIGINS: optionalText,
         /**
          * Express `trust proxy`: which proxies in front of the API may report the client's address (X-Forwarded-For),
          * for rate limits and audit IPs. A hop count (`1`, `2`), `true` / `false`, or addresses / names such as
@@ -345,7 +357,12 @@ export const ENV = {
     NODE_ENV: env.NODE_ENV,
     IS_PRODUCTION: env.NODE_ENV === 'production',
     PORT: env.PORT,
+    LISTEN_HOST: env.LISTEN_HOST ?? null,
     CLIENT_ORIGIN: env.CLIENT_ORIGIN,
+    CORS_ALLOWED_ORIGINS: (env.CORS_ALLOWED_ORIGINS ?? '')
+        .split(',')
+        .map((origin) => origin.trim().replace(/\/+$/, ''))
+        .filter(Boolean),
     TRUST_PROXY: parseTrustProxy(env.TRUST_PROXY, env.NODE_ENV === 'production'),
     LOG_LEVEL: env.LOG_LEVEL,
     JWT_SECRET: env.JWT_SECRET ?? DEV_JWT_SECRET,

@@ -31,8 +31,15 @@ for (const [net, prefix] of [
     BLOCKED.addSubnet(net, prefix, 'ipv4');
 }
 for (const [net, prefix] of [
-    ['::', 128],
-    ['::1', 128],
+    // IPv4-compatible (::a.b.c.d, which also covers :: and ::1). IPv4-mapped (::ffff:a.b.c.d, also in hex) needs no
+    // entry: the block list checks it against the IPv4 ranges above.
+    ['::', 96],
+    // Addresses that carry an IPv4 address inside, which a gateway turns back into IPv4 (code review S13): NAT64
+    // (well-known and local-use), 6to4 and Teredo.
+    ['64:ff9b::', 96],
+    ['64:ff9b:1::', 48],
+    ['2002::', 16],
+    ['2001::', 32],
     ['fc00::', 7],
     ['fe80::', 10],
     ['ff00::', 8],
