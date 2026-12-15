@@ -29,6 +29,7 @@ import {
 import { activeFieldChecks } from '@/lib/field-checks/fieldChecks';
 import { getModuleColor } from '@/theme/moduleColors';
 import { canGoOnOtherForms, findCategoryByKey, makeSharedGroup, modulesWithKey, sharedFieldPlacements } from './configDraft';
+import { fieldDifferences } from './sameField';
 import { useConfigDraftActions, useHasUnsavedChanges, type ConfigDraftActions } from './useConfigDraft';
 import { ModuleTargetsPicker, placementError, resolvePlacement, type Placement, type PlacementTargets } from './DropdownPlacement';
 import { Badge, errorMessage, primaryButtonSx, secondaryButtonSx } from './builderUi';
@@ -78,7 +79,7 @@ export function stageSharedFieldPlacements(
 }
 
 /** A form's name in its module tint (the forms a shared field is on). */
-export function FormChip({ module, hidden, title }: { module: CrmModuleKey; hidden?: boolean; title?: string }) {
+export function FormChip({ module, hidden, title, label }: { module: CrmModuleKey; hidden?: boolean; title?: string; /** Shown instead of the module's name (e.g. Convert Lead). */ label?: string }) {
     const color = getModuleColor(module);
     return (
         <Tooltip title={title ?? ''} arrow>
@@ -101,7 +102,7 @@ export function FormChip({ module, hidden, title }: { module: CrmModuleKey; hidd
                 }}
             >
                 <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: color.main, flexShrink: 0 }} />
-                {CRM_MODULE_LABELS[module]}
+                {label ?? CRM_MODULE_LABELS[module]}
                 {hidden && <VisibilityOffOutlinedIcon sx={{ fontSize: 11 }} />}
             </Box>
         </Tooltip>
@@ -346,8 +347,9 @@ export function MakeSharedDialog({
                 )}
                 {leftOut.length > 0 && (
                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-amber-700)' }}>
-                        Stays separate (another kind of input, so its values can&apos;t be shared):{' '}
-                        {leftOut.map((f) => `${CRM_MODULE_LABELS[f.module]} — ${f.label} (${FIELD_TYPE_LABELS[f.fieldType] ?? f.fieldType})`).join(', ')}
+                        Stays separate (same name, but not the same field, CRM-546):{' '}
+                        {leftOut.map((f) => `${CRM_MODULE_LABELS[f.module]} — ${f.label} (${fieldDifferences(configs, field, f).join(', ')})`).join('; ')}. Make
+                        them work the same way first to share them.
                     </Typography>
                 )}
             </DialogContent>

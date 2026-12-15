@@ -303,7 +303,7 @@ export function ConvertLeadFieldsPanel({ module, configs, canEdit, notify }: Con
                                 sectionBlockProps={sectionBlockProps}
                                 onSectionPointerDown={onSectionPointerDown}
                                 canDragSection={sections.length > 1}
-                                placesOf={(field) => fieldPlaces(configs, field)}
+                                placesOf={(field) => fieldPlaces(configs, field, { includeConvert: false })}
                             />
                         );
                     })}

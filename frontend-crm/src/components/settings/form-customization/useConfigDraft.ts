@@ -692,9 +692,11 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
                 if (isTempId(fieldId)) fail(`Save the new field '${field.label}' first, then make it shared.`);
                 if (field.sharedFieldId) fail(`${field.label} is already a shared field.`);
                 assertNotSharedKey(s, field.label, field.fieldKey.toLowerCase(), undefined, { builtInToo: true });
-                const forms = makeSharedGroup(s, field, fieldIds).group.length;
+                // Always name the forms that join: the API's own check is looser than the Form Builder's same-field rule (CRM-546).
+                const joining = makeSharedGroup(s, field, fieldIds).group.map((f) => f.id).filter((joinId) => !isTempId(joinId));
+                const forms = joining.length;
                 const id = newTempId('shared');
-                push({ kind: 'makeShared', id, fieldId, ...(fieldIds ? { fieldIds } : {}), summary: `Made '${field.label}' a shared field (${forms} form${forms === 1 ? '' : 's'})` });
+                push({ kind: 'makeShared', id, fieldId, fieldIds: joining, summary: `Made '${field.label}' a shared field (${forms} form${forms === 1 ? '' : 's'})` });
                 return { id };
             },
 

@@ -14,6 +14,7 @@ import type {
     UpdateOptionPayload,
 } from '@/types/formConfig.types';
 import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, CUSTOM_FIELD_TYPES, recordLinkTargetOf, sectionKeyFromLabel } from '@/types/formConfig.types';
+import { fieldDifferences } from './sameField';
 
 /**
  * Unsaved admin changes to the form configuration. Every edit in the builder becomes a `DraftOp`; the draft
@@ -130,23 +131,22 @@ function applySharedParts(field: FormFieldDefinitionDto, shared: SharedFieldDto,
 }
 
 /**
- * Same-key fields that can't share `source`'s values (another kind of input, or a record link to another module)
- * stay separate when it is made shared; the rest join it, or those of them `fieldIds` picks (`source` always joins).
- * A built-in field (CRM-535) groups with the built-in copies of the other forms only. Same rule as the API's
- * makeFieldShared.
+ * Same-key fields that aren't the same field as `source` (`fieldDifferences`, CRM-546: another type of input, other
+ * options, link, default value, validations or field rules) stay separate when it is made shared; the rest join it,
+ * or those of them `fieldIds` picks (`source` always joins). A built-in field (CRM-535) groups with the built-in
+ * copies of the other forms only. The API's makeFieldShared refuses only what can't share values (type, link), so
+ * the stricter rule is the Form Builder's.
  */
 export function makeSharedGroup(
     s: FormConfigsPayload,
     source: FormFieldDefinitionDto,
     fieldIds?: readonly string[],
 ): { group: FormFieldDefinitionDto[]; leftOut: FormFieldDefinitionDto[] } {
-    const choice = (t: string) => t === 'select' || t === 'multiselect';
-    const link = (f: FormFieldDefinitionDto) => recordLinkTargetOf(f)?.module ?? null;
     const sameKey = allFields(s).filter(
         (f) => f.isSystem === source.isSystem && !f.isDeleted && !f.sharedFieldId && f.fieldKey.toLowerCase() === source.fieldKey.toLowerCase(),
     );
-    const fits = (f: FormFieldDefinitionDto) =>
-        (f.fieldType === source.fieldType || (!source.isSystem && choice(f.fieldType) && choice(source.fieldType))) && link(f) === link(source);
+    // Only the same field can join (CRM-546): same type, options, link, default, validations and field rules.
+    const fits = (f: FormFieldDefinitionDto) => f.id === source.id || fieldDifferences(s, source, f).length === 0;
     const picked = (f: FormFieldDefinitionDto) => f.id === source.id || !fieldIds || fieldIds.includes(f.id);
     return { group: sameKey.filter((f) => fits(f) && picked(f)), leftOut: sameKey.filter((f) => !fits(f)) };
 }

@@ -1722,6 +1722,10 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
 - [x] Only fields that are really shared show where they are (CRM-543, 2026-12-15): no "Same field on" chips and no
       "On N forms" list for fields that merely share a name; their Edit keeps a quiet Share with Other Forms. Validations no longer offers "Apply to the same field in other
       forms" (CRM-544).
+- [x] "Also on" is back for the same field on other forms, matched strictly (CRM-546, 2026-12-15): same key, kind,
+      type, dropdown list, link, default value, validations and Field Rules (system-design §8.52 "Same field"). Rows
+      show "Also on" chips, Edit lists the forms with Make Shared, Validations offers "Apply to the same field in
+      other forms" again, and Make Shared lets only the same field join. Same-name fields that differ show nothing.
 
 ### Phase 27 — Bulk action right in Admin › Roles (CRM-490, 2026-12-14)
 
