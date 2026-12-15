@@ -53,14 +53,10 @@ export interface LookupFieldProps {
     /** Most characters the input accepts (typed or pasted), e.g. the field's schema limit. */
     maxLength?: number;
     /**
-     * What a suggestion shows in the dropdown (e.g. a user's name, role tag and role, `UserOptionContent`). Omit to show
-     * the option's text.
+     * Extra content after a suggestion's text in the dropdown (e.g. a user's "Out of office until …" chip); null for
+     * none. Omit to keep the default option rendering.
      */
-    renderOptionContent?: (option: string) => React.ReactNode;
-    /** Groups the suggestions under headers (e.g. Admins, Managers, Team); `options` must already be in group order. */
-    groupBy?: (option: string) => string;
-    /** Shown at the end of the input beside the value (e.g. the picked user's role tag). */
-    valueAdornment?: React.ReactNode;
+    optionAdornment?: (option: string) => React.ReactNode;
     /**
      * A plain autocomplete: no `[ > ]` directory button and no separate `[X]` button. Typing filters the options and
      * the input's own small clear icon empties it, as on the other plain autocompletes (e.g. RhfSuggestField).
@@ -117,9 +113,7 @@ export function LookupField({
     uppercase = false,
     formatValue,
     maxLength,
-    renderOptionContent,
-    groupBy,
-    valueAdornment,
+    optionAdornment,
     optionsLoading = false,
     onInputChange,
     plain = false,
@@ -173,14 +167,19 @@ export function LookupField({
                     return (q ? opts.filter((o) => o.toLowerCase().includes(q)) : opts).slice(0, MAX_VISIBLE_OPTIONS);
                 }}
                 onChange={(_, newValue) => onChange(newValue || '')}
-                groupBy={groupBy}
                 renderOption={
-                    renderOptionContent
+                    optionAdornment
                         ? (props, option) => {
                               const { key, ...optionProps } = props;
+                              const adornment = optionAdornment(option);
                               return (
                                   <li key={key} {...optionProps}>
-                                      {renderOptionContent(option)}
+                                      <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', minWidth: 0 }}>
+                                          <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                                              {option}
+                                          </Box>
+                                          {adornment}
+                                      </Box>
                                   </li>
                               );
                           }
@@ -194,23 +193,11 @@ export function LookupField({
                         placeholder={placeholder}
                         required={required}
                         inputRef={sanitizerRef}
-                        slotProps={{
-                            ...params.slotProps,
-                            ...(maxLength ? { htmlInput: { ...params.slotProps.htmlInput, maxLength } } : {}),
-                            ...(valueAdornment
-                                ? {
-                                      input: {
-                                          ...params.slotProps.input,
-                                          endAdornment: (
-                                              <>
-                                                  {valueAdornment}
-                                                  {params.slotProps.input.endAdornment}
-                                              </>
-                                          ),
-                                      },
-                                  }
-                                : {}),
-                        }}
+                        slotProps={
+                            maxLength
+                                ? { ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, maxLength } }
+                                : params.slotProps
+                        }
                     />
                 )}
             />

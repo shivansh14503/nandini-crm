@@ -9,11 +9,9 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined';
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import { AppToast } from '@/components/common/AppToast';
-import { UserRoleTag } from '@/components/common/UserRoleTag';
 import { deleteIconButtonSx, iconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
 import { Badge, ConfirmDeleteDialog, EmptyState, errorMessage, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
-import { useMasterData } from '@/hooks/queries';
 import { useHelpdeskTeamsAdmin, useRemoveHelpdeskTeam } from '@/hooks/queries/useHelpdeskTeams';
 import type { HelpdeskTeam } from '@/types/helpdeskTeam.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
@@ -75,35 +73,12 @@ function MailboxStatus({ team }: { team: HelpdeskTeam }) {
     );
 }
 
-/** A person on a team's card: the name, then their Admin / Manager role tag (CRM-502). */
-function TeamPerson({ name, user }: { name: string; user: string }) {
-    return (
-        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, maxWidth: '100%', verticalAlign: 'middle' }}>
-            <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                {name}
-            </Box>
-            <UserRoleTag user={user} />
-        </Box>
-    );
-}
-
-/** The team's active members (first few, then "and N more"), each with their role tag. */
-function TeamMembers({ team }: { team: HelpdeskTeam }) {
+function membersText(team: HelpdeskTeam): string {
     const active = team.members.filter((m) => m.isActive);
-    if (active.length === 0) return <>No active members</>;
-    const shown = active.slice(0, MEMBERS_SHOWN);
-    const more = active.length - shown.length;
-    return (
-        <>
-            {shown.map((m, i) => (
-                <React.Fragment key={m.id}>
-                    {i > 0 && ', '}
-                    <TeamPerson name={m.name} user={m.username} />
-                </React.Fragment>
-            ))}
-            {more > 0 && ` and ${fmtCount(more)} more`}
-        </>
-    );
+    if (active.length === 0) return 'No active members';
+    const names = active.slice(0, MEMBERS_SHOWN).map((m) => m.name);
+    const more = active.length - names.length;
+    return more > 0 ? `${names.join(', ')} and ${fmtCount(more)} more` : names.join(', ');
 }
 
 /**
@@ -114,8 +89,6 @@ function TeamMembers({ team }: { team: HelpdeskTeam }) {
  */
 export function HelpdeskTeamsView() {
     const query = useHelpdeskTeamsAdmin();
-    // Team Lead and Members show their role tag (CRM-502) from the user directory; re-render once it loads.
-    useMasterData();
     const remove = useRemoveHelpdeskTeam();
     const [editing, setEditing] = useState<HelpdeskTeam | 'new' | null>(null);
     const [removing, setRemoving] = useState<HelpdeskTeam | null>(null);
@@ -263,12 +236,10 @@ export function HelpdeskTeamsView() {
                                     </Box>
                                 </Box>
                                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }, gap: 1.5 }}>
-                                    <Fact label="Team Lead">{team.leadName ? <TeamPerson name={team.leadName} user={team.leadName} /> : 'No lead'}</Fact>
+                                    <Fact label="Team Lead">{team.leadName || 'No lead'}</Fact>
                                     <Fact label="Team Email">{team.email || 'Not set'}</Fact>
                                     <Fact label="Open tickets">{fmtCount(team.openTickets)}</Fact>
-                                    <Fact label={`Members (${fmtCount(team.members.filter((m) => m.isActive).length)})`}>
-                                        <TeamMembers team={team} />
-                                    </Fact>
+                                    <Fact label={`Members (${fmtCount(team.members.filter((m) => m.isActive).length)})`}>{membersText(team)}</Fact>
                                 </Box>
                                 {team.emailToTicket && <MailboxStatus team={team} />}
                             </Box>

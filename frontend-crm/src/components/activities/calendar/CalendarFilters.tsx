@@ -7,7 +7,6 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { getActiveUsers, findCrmUser } from '@/services/masterData.store';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { UserAwayChip } from '@/components/common/UserAwayChip';
-import { sortByUserTier, UserChipLabel, UserOptionContent, userTierGroup } from '@/components/common/UserRoleTag';
 import { getModuleColor, type ModuleKey } from '@/theme/moduleColors';
 import { ACTIVITY_STATUSES, type ActivityStatus, type CalendarSource } from '@/types/activity.types';
 import { addDays } from '@/utils/zonedTime';
@@ -232,9 +231,7 @@ export function CalendarFilters({ values, onChange, me, typeOptions, typeLabel, 
                 <Autocomplete
                     multiple
                     size="small"
-                    // Grouped Admins, Managers, Team, each with its role tag (CRM-500).
-                    options={sortByUserTier(users).map((u) => u.username)}
-                    groupBy={(u) => userTierGroup(u)}
+                    options={users.map((u) => u.username)}
                     value={selectedUsers}
                     onChange={(_, next) => set({ users: next.length === 1 && next[0].toLowerCase() === me.toLowerCase() ? [] : next })}
                     getOptionLabel={userLabel}
@@ -246,7 +243,12 @@ export function CalendarFilters({ values, onChange, me, typeOptions, typeLabel, 
                         const { key, ...optionProps } = props;
                         return (
                             <li key={key} {...optionProps}>
-                                <UserOptionContent name={userLabel(username)} user={username} adornment={<UserAwayChip user={findCrmUser(username)} />} />
+                                <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', minWidth: 0 }}>
+                                    <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                                        {userLabel(username)}
+                                    </Box>
+                                    <UserAwayChip user={findCrmUser(username)} />
+                                </Box>
                             </li>
                         );
                     }}
@@ -258,7 +260,7 @@ export function CalendarFilters({ values, onChange, me, typeOptions, typeLabel, 
                                     key={key}
                                     size="small"
                                     {...itemProps}
-                                    label={<UserChipLabel name={userLabel(username)} user={username} />}
+                                    label={userLabel(username)}
                                     onDelete={selected.length > 1 ? itemProps.onDelete : undefined}
                                     sx={{
                                         height: 24,

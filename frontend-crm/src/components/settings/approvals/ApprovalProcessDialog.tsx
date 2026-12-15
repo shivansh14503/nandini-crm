@@ -33,7 +33,6 @@ import { useDragReorder } from '@/components/settings/form-customization/useDrag
 import { hintSx, moduleTitle, recordNounOf } from '@/components/settings/workflows/workflowUi';
 import { validateConditions, type ConditionGroup } from '@/lib/conditions/conditions';
 import { getCrmUsers } from '@/services/masterData.store';
-import { sortByUserTier, userChips, userOptionRow, userTierGroup, withUserRoleTag } from '@/components/common/UserRoleTag';
 import {
     MAX_STEPS,
     MAX_STEP_GROUPS,
@@ -128,7 +127,7 @@ interface PersonPickerProps {
 
 /** One optional person, by username. A person who has left stays shown as "(inactive)" until changed. */
 function PersonPicker({ label, helperText, value, users, onChange }: PersonPickerProps) {
-    const active = useMemo(() => sortByUserTier(users.filter((u) => u.status === 'Active')), [users]);
+    const active = useMemo(() => users.filter((u) => u.status === 'Active'), [users]);
     const chosen = users.find((u) => u.username.toLowerCase() === (value ?? '').toLowerCase()) ?? null;
     return (
         <Autocomplete
@@ -136,11 +135,10 @@ function PersonPicker({ label, helperText, value, users, onChange }: PersonPicke
             options={active}
             value={chosen}
             getOptionLabel={userLabel}
-            groupBy={(u) => userTierGroup(u)}
             isOptionEqualToValue={(a, b) => a.username === b.username}
-            renderOption={(props, o) => userOptionRow(props, o.username, userLabel(o), o)}
+            renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
             onChange={(_, u) => onChange(u?.username ?? null)}
-            renderInput={(params) => <TextField {...withUserRoleTag(params, chosen)} label={label} helperText={helperText} sx={inputSx} />}
+            renderInput={(params) => <TextField {...params} label={label} helperText={helperText} sx={inputSx} />}
             sx={{ width: '100%', maxWidth: 420 }}
         />
     );
@@ -156,7 +154,7 @@ interface StepEditorProps {
 
 /** Who a step asks, and whether one approval is enough. */
 function StepEditor({ step, options, users, issue, onChange }: StepEditorProps) {
-    const active = useMemo(() => sortByUserTier(users.filter((u) => u.status === 'Active')), [users]);
+    const active = useMemo(() => users.filter((u) => u.status === 'Active'), [users]);
     const chosenUsers = step.users.map((name) => users.find((u) => u.username.toLowerCase() === name.toLowerCase())).filter((u): u is CrmUser => Boolean(u));
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
@@ -187,9 +185,7 @@ function StepEditor({ step, options, users, issue, onChange }: StepEditorProps) 
                     getOptionLabel={userLabel}
                     isOptionEqualToValue={(a, b) => a.username === b.username}
                     getOptionDisabled={() => step.users.length >= MAX_STEP_USERS}
-                    groupBy={(u) => userTierGroup(u)}
-                    renderOption={(props, o) => userOptionRow(props, o.username, userLabel(o), o)}
-                    renderValue={userChips(userLabel, (u) => u)}
+                    renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
                     onChange={(_, list) => onChange({ ...step, users: list.map((u) => u.username) })}
                     renderInput={(params) => <TextField {...params} label="People" error={Boolean(issue)} helperText={issue ?? undefined} sx={inputSx} />}
                 />

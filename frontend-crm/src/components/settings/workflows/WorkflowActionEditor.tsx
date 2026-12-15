@@ -12,7 +12,6 @@ import type { MassFieldValue } from '@/types/massActions.types';
 import { MAX_DUE_DAYS, MAX_NOTIFY_ROLES, MAX_NOTIFY_USERS, type WorkflowAction, type WorkflowActionType, type WorkflowModule, type WorkflowOptions } from '@/types/workflow.types';
 import { hintSx } from './workflowUi';
 import { keyedOption } from '@/components/common/keyedOption';
-import { sortByUserTier, userChips, userOptionRow, userTierGroup, withUserRoleTag } from '@/components/common/UserRoleTag';
 
 /** An action as the editor holds it: "Set a field" may have no value picked yet; `key` identifies the row while dragging. */
 export type DraftAction = (Exclude<WorkflowAction, { type: 'setField' }> | { type: 'setField'; fieldKey: string; value: MassFieldValue | undefined }) & { key: string };
@@ -126,8 +125,7 @@ const userLabel = (u: CrmUser) => (u.status && u.status !== 'Active' ? `${u.name
 
 /** The settings of one action, by its type. */
 export function WorkflowActionEditor({ module, action, options, catalog, catalogLoading, users, issue, onChange }: WorkflowActionEditorProps) {
-    // Grouped Admins, Managers, Team, each with its role tag (CRM-500).
-    const activeUsers = useMemo(() => sortByUserTier(users.filter((u) => u.status === 'Active')), [users]);
+    const activeUsers = useMemo(() => users.filter((u) => u.status === 'Active'), [users]);
     const findUser = (username: string | null) => users.find((u) => u.username.toLowerCase() === (username ?? '').toLowerCase()) ?? null;
     const shortRef = useRef<HTMLInputElement | null>(null);
     const longRef = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
@@ -196,10 +194,9 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                     value={findUser(action.username)}
                     getOptionLabel={userLabel}
                     isOptionEqualToValue={(a, b) => a.username === b.username}
-                    groupBy={(u) => userTierGroup(u)}
-                    renderOption={(props, o) => userOptionRow(props, o.username, userLabel(o), o)}
+                    renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
                     onChange={(_, u) => set({ username: u?.username ?? '' })}
-                    renderInput={(params) => <TextField {...withUserRoleTag(params, findUser(action.username))} label={`New ${options.ownerLabel ?? 'owner'}`} sx={inputSx} />}
+                    renderInput={(params) => <TextField {...params} label={`New ${options.ownerLabel ?? 'owner'}`} sx={inputSx} />}
                     sx={{ width: '100%', maxWidth: 420 }}
                 />
             );
@@ -253,10 +250,9 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                             value={findUser(action.username)}
                             getOptionLabel={userLabel}
                             isOptionEqualToValue={(a, b) => a.username === b.username}
-                            groupBy={(u) => userTierGroup(u)}
-                    renderOption={(props, o) => userOptionRow(props, o.username, userLabel(o), o)}
+                            renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
                             onChange={(_, u) => set({ username: u?.username ?? null })}
-                            renderInput={(params) => <TextField {...withUserRoleTag(params, findUser(action.username))} label="Person" sx={inputSx} />}
+                            renderInput={(params) => <TextField {...params} label="Person" sx={inputSx} />}
                             sx={{ width: '100%', maxWidth: 420 }}
                         />
                     )}
@@ -310,10 +306,8 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                             value={action.users.map((u) => findUser(u) ?? ({ username: u, name: u } as CrmUser))}
                             getOptionLabel={userLabel}
                             isOptionEqualToValue={(a, b) => a.username === b.username}
-                            groupBy={(u) => userTierGroup(u)}
-                    renderOption={(props, o) => userOptionRow(props, o.username, userLabel(o), o)}
+                            renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
                             onChange={(_, next) => set({ users: next.slice(0, MAX_NOTIFY_USERS).map((u) => u.username) })}
-                            renderValue={userChips(userLabel, (u) => u.username)}
                             renderInput={(params) => <TextField {...params} label="People" sx={inputSx} />}
                         />
                         <Autocomplete
