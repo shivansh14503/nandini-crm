@@ -69,6 +69,7 @@ export function UserRoleTag({ user, tier }: { user?: UserRef; tier?: UserRoleTie
             sx={{
                 display: 'inline-flex',
                 alignItems: 'center',
+                justifyContent: 'center',
                 flexShrink: 0,
                 px: 0.6,
                 height: 18,
@@ -79,10 +80,14 @@ export function UserRoleTag({ user, tier }: { user?: UserRef; tier?: UserRoleTie
                 lineHeight: 1,
                 letterSpacing: '0.02em',
                 whiteSpace: 'nowrap',
+                // Inter's line box sits the capitals high; trim it to the capitals so the word is centred (CRM-501).
+                // Browsers without text-box get the same centring from a 2px nudge.
+                '& > span': { textBox: 'trim-both cap alphabetic' },
+                '@supports not (text-box: trim-both cap alphabetic)': { pt: '2px' },
                 ...TIER_TAG_SX[t],
             }}
         >
-            {label}
+            <span>{label}</span>
         </Box>
     );
 }
