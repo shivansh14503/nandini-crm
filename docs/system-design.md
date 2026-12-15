@@ -6348,7 +6348,9 @@ Fields tab), and each field row's "Also on" chips show where it is.
   not offered when locked there). Records keep their values. Draft op `unshareField`.
 - **Make Shared**: the dialog lists the forms that have the field (ticked by default, this form fixed) and, below,
   every other form, each with a tab / section to add it on (CRM-539; forms with another field under the key can't be
-  picked). It says nothing is shared until Make Shared and Save Changes. The admin picks whose settings win; the rows join, dropdowns they no longer use are released as
+  picked). Titled "Share '<label>' with Other Forms", it says the field isn't shared yet (nothing to unshare there),
+  nothing is shared until Make Shared and Save Changes, and Cancel leaves it unshared; while too few forms are
+  ticked, the reason shows beside the disabled button (CRM-542). Unshare lives in the Edit of a shared field. The admin picks whose settings win; the rows join, dropdowns they no longer use are released as
   for a deleted field, and same-key fields of another kind of input stay separate (listed in the dialog).
 - **Draft**: `createSharedField`, `makeShared` and `deleteSharedField` ops, and `createField` with `sharedFieldId`, are
   staged with the rest of the Form Builder and saved with Save Changes (`configDraft.ts`).
