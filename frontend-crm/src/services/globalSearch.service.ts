@@ -103,8 +103,8 @@ export async function searchCrm(rawQuery: string, options: SearchCrmOptions = {}
 }
 
 /**
- * POST /api/search/records: the list rows (the module's list API shape) of matched records, in `ids` order. Like
- * the search itself, not limited by who owns the records.
+ * POST /api/search/records: the list rows (the module's list API shape) of matched records, in `ids` order. Only the
+ * records the user may open (row-level access): others are left out, so there can be fewer rows than ids.
  */
 export async function fetchSearchRecords<T extends { id: string }>(
     category: GlobalSearchCategory,

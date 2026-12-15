@@ -9,20 +9,27 @@ import type { EntityCodePrefix } from '../../utils/codeGenerator.js';
 import type { SeriesModule } from '../document-series/documentSeries.format.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import { detectEntityCode, gstSearchPrefix, panSearch, phoneSearch, phoneWhere, type PhoneSearch } from '../shared/searchTerms.js';
-import { contactRowsByIds } from '../contacts/contact.listQuery.js';
+import { contactListQueries, contactRowsByIds } from '../contacts/contact.listQuery.js';
+import { leadListQueries } from '../leads/lead.listQuery.js';
 import { leadService } from '../leads/lead.service.js';
-import { opportunityFullRowsByIds } from '../opportunities/opportunity.listQuery.js';
+import { opportunityFullRowsByIds, opportunityListQueries } from '../opportunities/opportunity.listQuery.js';
+import { organizationListQueries } from '../organizations/organization.listQuery.js';
 import { organizationService } from '../organizations/organization.service.js';
+import { productListQueries } from '../products/product.listQuery.js';
 import { productService } from '../products/product.service.js';
+import { quotationListQueries } from '../quotations/quotation.listQuery.js';
 import { quotationService } from '../quotations/quotation.service.js';
+import { ticketListQueries } from '../tickets/ticket.listQuery.js';
 import { ticketService } from '../tickets/ticket.service.js';
+import { contractListQueries } from '../contracts/contract.listQuery.js';
 import { contractService } from '../contracts/contract.service.js';
 
 /**
  * Global search: one query across every module, matched on record numbers (Document Series), names, emails,
  * phone numbers, GSTIN, PAN and bank account numbers. Shapes mirror frontend-crm/src/services/globalSearch.service.ts.
  *
- * Search is not limited by row-level access: every user finds every (non-deleted) record, whoever owns it.
+ * The matches (titles, counts, ids) are not limited by row-level access: every user finds every (non-deleted) record,
+ * whoever owns it. The records themselves (`records`, the results page's rows) are: only those the user may open.
  */
 
 /** Result groups in Sales navbar order (leads → opportunities → quotations → organizations → contacts), then the rest. */
@@ -893,12 +900,15 @@ export const searchService = {
 
     /**
      * The list rows (each module's list API shape) of matched records, in the order of `ids`, so the results page
-     * can show them in the module's own table. Not limited by row-level access, like the search itself.
+     * can show them in the module's own table. Only records the user may open (the scope a record page or drawer
+     * opens at: View Own, Group, helpdesk teams): an id the user can't open is left out, as an unknown one is.
      */
     async records(body: unknown, user: AuthUser): Promise<{ id: string }[]> {
         const { module, ids } = searchRecordsSchema.parse(body ?? {});
         assertPermission(user, module, 'view');
-        const rows: { id: string }[] = await RECORD_LOADERS[module](ids, user);
+        const visible = await RECORD_SCOPES[module].visibleIds(ids, user, 'view');
+        if (visible.length === 0) return [];
+        const rows: { id: string }[] = await RECORD_LOADERS[module](visible, user);
         const byId = new Map(rows.map((row) => [row.id, row]));
         return ids.map((id) => byId.get(id)).filter((row): row is { id: string } => Boolean(row));
     },
@@ -909,6 +919,19 @@ export const searchRecordsSchema = z.object({
     ids: z.array(z.string().trim().min(1).max(50)).max(MAX_IDS_PER_MODULE),
 });
 
+/** Each module's list engine: which of a set of ids the user may open (its row-level access, tickets' team rule included). */
+const RECORD_SCOPES: Record<GlobalSearchCategory, { visibleIds(ids: string[], user: AuthUser, action: 'view'): Promise<string[]> }> = {
+    leads: leadListQueries,
+    opportunities: opportunityListQueries,
+    quotations: quotationListQueries,
+    organizations: organizationListQueries,
+    contacts: contactListQueries,
+    tickets: ticketListQueries,
+    contracts: contractListQueries,
+    products: productListQueries,
+};
+
+/** Loads rows by id without an owner filter: call only with ids `RECORD_SCOPES` kept. */
 const RECORD_LOADERS: Record<GlobalSearchCategory, (ids: string[], user: AuthUser) => Promise<{ id: string }[]>> = {
     leads: (ids) => leadService.listByIds(ids),
     // Full rows (line items included, CRM-159) with Quote Created / Quote Sent, as POST /api/opportunities/query
