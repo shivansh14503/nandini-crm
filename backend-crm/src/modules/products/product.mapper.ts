@@ -21,6 +21,7 @@ export interface ProductDto {
     /** The title a contract for this product takes (CRM-466); empty unless Contract Create = Yes. */
     contractTitle: string;
     /** Yes / No (CRM-391). */
+    showTallySerial: string;
     tallySerialRequired: string;
     /** Yes / No (CRM-443). */
     multipleTallySerials: string;
@@ -59,6 +60,7 @@ export function toProductDto(row: Product): ProductDto {
         msp: decimalToString(row.msp),
         contractCreate: row.contractCreate,
         contractTitle: text(row.contractTitle),
+        showTallySerial: row.showTallySerial,
         tallySerialRequired: row.tallySerialRequired,
         multipleTallySerials: row.multipleTallySerials,
         description: text(row.description),
@@ -95,6 +97,7 @@ export function toProductData(input: ProductInput): Omit<Prisma.ProductUnchecked
         contractCreate: input.contractCreate,
         // Only a product with Contract Create = Yes carries a Contract Title.
         contractTitle: input.contractCreate === CONTRACT_CREATE_YES ? nullable(input.contractTitle) : null,
+        showTallySerial: input.showTallySerial,
         tallySerialRequired: input.tallySerialRequired,
         multipleTallySerials: input.multipleTallySerials,
         description: nullable(input.description),

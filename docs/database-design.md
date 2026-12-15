@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270320090000_shared_built_in_fields` (Jira CRM-535: `SharedField.isBuiltIn`), as of 2026-12-15. Before it
+> `20270321090000_show_tally_serial` (Jira CRM-537: `Product.showTallySerial`, set Yes where `tallySerialRequired` was
+> Yes; products field rule), as of 2026-12-15. Before it `20270320090000_shared_built_in_fields` (Jira CRM-535: `SharedField.isBuiltIn`), as of 2026-12-15. Before it
 > `20270316090000_converted_lead_submodules` (Jira CRM-493: data only, a saved `ModuleSetting (<form>, submodules)`
 > turns on Organizations / Contacts / Opportunities on leads and Leads on contacts and opportunities, keeping the
 > admin's order), as of 2026-12-14. Before it
@@ -483,8 +484,8 @@ the line up to the gross amount), `discountType` (NVARCHAR(20), `percentage` (de
 `20261222090000_line_item_discount_type`, existing lines `percentage`), `discountAmount` (= gross × discount %, or the
 amount), `taxRate` (GST, a `product_tax_rate` option such as `18%`; the product's Tax Rate when it has one),
 `taxableAmount` (= gross − discount amount), `description`, `note`, `tallySerialNo` (NVARCHAR(1000), CRM-390: 9 digits
-starting with 7, checked by the API except a value already saved; required at every save when the product's
-`tallySerialRequired` is `Yes`, CRM-445; several comma separated when its `multipleTallySerials` is `Yes`, CRM-443,
+starting with 7, checked by the API except a value already saved; shown when the product's `showTallySerial` is
+`Yes` (CRM-537) and required at every save when its `tallySerialRequired` is `Yes` too, CRM-445; several comma separated when its `multipleTallySerials` is `Yes`, CRM-443,
 migration `20270307090000_multiple_tally_serials`; `QuotationLineItem` has none), `sortOrder`. The three amounts are DECIMAL(18,2)
 (default 0) and always computed by the API (`modules/shared/lineItemMath.ts`, mirrored by the frontend's
 `lib/line-items`). Only `discount`, `description` and `note` may be empty. Totals: Gross Amount = Σ gross, Discount = Σ
@@ -700,8 +701,11 @@ that migration: products with Tax Type None got Tax Rate `0%`), `discount` DECIM
 Create is `Yes` and required then, null with `No`; the contract form's Contract Title list is these titles, each once.
 CRM-466, migration `20270314090000_product_contract_title`, which gave existing Contract Create products their product
 name; `20270319090000_clear_copied_product_contract_titles` (CRM-530) emptied every title still equal to its product's
-name, so the list holds only titles typed on the product form), `tallySerialRequired` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
-`product_tally_serial_required`, CRM-391), `multipleTallySerials` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
+name, so the list holds only titles typed on the product form), `showTallySerial` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
+`product_show_tally_serial`, CRM-537: an opportunity line item with the product shows a Tally Serial No; migration
+`20270321090000_show_tally_serial` set it to `Yes` on every product whose `tallySerialRequired` was `Yes`),
+`tallySerialRequired` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
+`product_tally_serial_required`, CRM-391: the shown serial is required; counts only with `showTallySerial` `Yes`), `multipleTallySerials` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
 `product_multiple_tally_serials`, CRM-443), `description`, `termsAndConditions`, `status` NVARCHAR(30) (`Active` / `Inactive`, default
 `Active`; fixed dropdown `product_status`), `inactivityReason` NVARCHAR(500), `inactiveSince` DATETIME2 (the exact moment, shown as date + time) and
 `inactivatedBy` NVARCHAR(50) (username), `customDataJson`, audit/soft-delete. Only roles with the admin panel (`isAdminUser`) change

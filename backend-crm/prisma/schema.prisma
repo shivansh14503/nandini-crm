@@ -885,8 +885,11 @@ model Product {
   /// The title a contract for this product takes (CRM-466): set while Contract Create = Yes (required then), else null.
   /// The contract form's Contract Title list is these titles, each once.
   contractTitle      String?  @db.NVarChar(100)
-  /// Yes / No (fixed options, CRM-391 / CRM-445): an opportunity line item with this product shows a Tally Serial No and
-  /// needs one at every save; with No the line has none.
+  /// Yes / No (fixed options, CRM-537): an opportunity line item with this product shows a Tally Serial No; with No the
+  /// line has none (unless it already holds one).
+  showTallySerial    String   @default("No") @db.NVarChar(3)
+  /// Yes / No (fixed options, CRM-391 / CRM-445 / CRM-537): a shown Tally Serial No is needed at every save. Applies only
+  /// while Show Tally Serial No is Yes (the products form's field rule shows it then).
   tallySerialRequired String  @default("No") @db.NVarChar(3)
   /// Yes / No (fixed options, CRM-443): an opportunity line item with this product may hold several Tally Serial Nos.
   multipleTallySerials String @default("No") @db.NVarChar(3)

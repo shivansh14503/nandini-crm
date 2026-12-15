@@ -151,8 +151,8 @@ export interface CrmLineItemsEditorProps {
     locked?: boolean;
     lockedHint?: string;
     /**
-     * Opportunities (CRM-390): a line whose product has Tally Serial Required = Yes shows a required Tally Serial No
-     * (CRM-445), picked from the organization's serials (`organizationId`, CRM-448) or typed.
+     * Opportunities (CRM-390): a line whose product has Show Tally Serial No = Yes shows a Tally Serial No (CRM-537),
+     * required when its Tally Serial Required is Yes too (CRM-445), picked from the organization's serials (`organizationId`, CRM-448) or typed.
      */
     tallySerial?: { organizationId?: string };
 }
@@ -205,7 +205,9 @@ type CatalogProduct = Pick<Product, 'id' | 'productName'> & {
     description?: string | null;
     status?: string | null;
     productCategory?: string | null;
-    /** Yes: the line shows and needs a Tally Serial No (CRM-391 / CRM-445). */
+    /** Yes: the line shows a Tally Serial No (CRM-537). */
+    showTallySerial?: string | null;
+    /** Yes (with showTallySerial Yes): the shown Tally Serial No is needed (CRM-391 / CRM-445). */
     tallySerialRequired?: string | null;
     /** Yes: the line may hold several Tally Serial Nos (CRM-443). */
     multipleTallySerials?: string | null;
@@ -320,7 +322,7 @@ interface TallySerialInputProps {
     organizationId?: string;
     /** The line's product: its serials are listed first. */
     productId?: string;
-    /** The product's Tally Serial Required is Yes (CRM-445): the red mark. */
+    /** The product's Show Tally Serial No and Tally Serial Required are Yes (CRM-445 / CRM-537): the red mark. */
     required: boolean;
     /** The product's Multiple Tally Serials is Yes (CRM-443): pick or type several. */
     multiple: boolean;
@@ -849,11 +851,13 @@ export function CrmLineItemsEditor({
         return map;
     }, [lineProducts, pickedProducts]);
     const productOf = (item: LineItem) => (item.productId ? productById.get(item.productId) : undefined);
-    // The Product Catalog decides the line's Tally Serial No (CRM-445 / CRM-443): shown and required for a product with
-    // Tally Serial Required = Yes (a line that already holds one keeps showing it), several for Multiple Tally Serials.
-    const serialRequired = (item: LineItem) => productOf(item)?.tallySerialRequired === 'Yes';
+    // The Product Catalog decides the line's Tally Serial No (CRM-537 / CRM-445 / CRM-443): shown for a product with
+    // Show Tally Serial No = Yes (a line that already holds one keeps showing it), required when its Tally Serial
+    // Required is Yes too, several for Multiple Tally Serials.
+    const serialShown = (item: LineItem) => productOf(item)?.showTallySerial === 'Yes';
+    const serialRequired = (item: LineItem) => serialShown(item) && productOf(item)?.tallySerialRequired === 'Yes';
     const multipleSerials = (item: LineItem) => productOf(item)?.multipleTallySerials === 'Yes';
-    const showSerial = (item: LineItem) => Boolean(tallySerial) && (serialRequired(item) || Boolean(item.tallySerialNo?.trim()));
+    const showSerial = (item: LineItem) => Boolean(tallySerial) && (serialShown(item) || Boolean(item.tallySerialNo?.trim()));
     const rateLocked = (item: LineItem) => catalogRate(productOf(item)) > 0;
     const taxLocked = (item: LineItem) => Boolean(catalogTaxRate(productOf(item)));
     // A linked product whose catalog values are still on their way: Rate and GST wait read-only (no flash of an
@@ -1382,8 +1386,8 @@ export function CrmLineItemsEditor({
                                     {/*
                                       * One row (CRM-444 / CRM-450): Description on the left, two units tall; Tally Serial No and Note stacked on
                                       * the right, one unit each, their top and bottom edges level with the Description's. Longer Description text
-                                      * makes the Note taller with it. The serial shows only for a product whose Tally Serial Required is Yes
-                                      * (CRM-445), or a line that already holds one; without it Description and Note sit side by side.
+                                      * makes the Note taller with it. The serial shows only for a product whose Show Tally Serial No is Yes
+                                      * (CRM-537), or a line that already holds one; without it Description and Note sit side by side.
                                       */}
                                     <Box
                                         sx={{

@@ -159,7 +159,9 @@ export interface ProductLookupDto {
     taxRate: string;
     description: string;
     status: string;
-    /** Yes / No: an opportunity line item with it shows and needs a Tally Serial No (CRM-391 / CRM-445). */
+    /** Yes / No: an opportunity line item with it shows a Tally Serial No (CRM-537). */
+    showTallySerial: string;
+    /** Yes / No: a shown Tally Serial No is needed (CRM-391 / CRM-445; only with showTallySerial Yes). */
     tallySerialRequired: string;
     /** Yes / No: that line may hold several Tally Serial Nos (CRM-443). */
     multipleTallySerials: string;
@@ -548,6 +550,7 @@ export const lookupService = {
                 taxRate: p.taxRate ?? '',
                 description: p.description ?? '',
                 status: p.status,
+                showTallySerial: p.showTallySerial,
                 tallySerialRequired: p.tallySerialRequired,
                 multipleTallySerials: p.multipleTallySerials,
                 contractTitle: p.contractTitle ?? '',

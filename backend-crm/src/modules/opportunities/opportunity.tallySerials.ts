@@ -10,8 +10,9 @@ import { loadModuleFieldConfig } from '../form-configs/customFieldValidator.js';
  *   CRM-449: by default 9 digits starting with 7), picked from the organization's serials or
  *   typed (CRM-393). The opportunity-level field is gone; its old value moved to the first line item (migration
  *   20270224090000_line_item_tally_serials), or stays in `Opportunity.tallySerialNo` when there was no line.
- * - A line whose product has Tally Serial Required = Yes (Product Catalog, CRM-391) shows a serial and needs one at
- *   every save (CRM-445; until then only at Closed Won). The Product Catalog is the only place that decides it.
+ * - A line whose product has Show Tally Serial No = Yes (Product Catalog, CRM-537) shows a serial; when the product's
+ *   Tally Serial Required is Yes too (CRM-391), it needs one at every save (CRM-445). Tally Serial Required counts only
+ *   while Show Tally Serial No is Yes. The Product Catalog is the only place that decides it.
  * - A line whose product has Multiple Tally Serials = Yes (CRM-443) may hold several, stored comma separated in
  *   `tallySerialNo` ("712345678, 712345679"); any other line holds one.
  * - While an opportunity is Closed Won, its line serials are stored on its organization (`OrganizationTallySerial`,
@@ -22,7 +23,7 @@ import { loadModuleFieldConfig } from '../form-configs/customFieldValidator.js';
 export const CLOSED_WON_STAGE = 'Closed Won';
 export const isClosedWon = (salesStage: string | null | undefined): boolean => (salesStage ?? '').trim() === CLOSED_WON_STAGE;
 
-/** The Product Catalog's Yes for Tally Serial Required (the line needs a serial) and Multiple Tally Serials. */
+/** The Product Catalog's Yes for Show Tally Serial No, Tally Serial Required and Multiple Tally Serials. */
 export const TALLY_SERIAL_REQUIRED = 'Yes';
 
 const serialOf = (value: string | null | undefined): string => (value ?? '').trim();
@@ -84,13 +85,16 @@ export function lineSerialIssues(
     return issues;
 }
 
-/** The serial settings (Tally Serial Required, Multiple Tally Serials) of the products among `productIds`. */
+/**
+ * The serial settings of the products among `productIds`: `required` = Show Tally Serial No and Tally Serial Required
+ * both Yes (CRM-537), `multiple` = Multiple Tally Serials Yes.
+ */
 export async function productSerialRules(tx: Pick<TransactionClient, 'product'>, productIds: readonly string[]): Promise<{ required: Set<string>; multiple: Set<string> }> {
     const ids = [...new Set(productIds.filter(Boolean))];
     if (ids.length === 0) return { required: new Set(), multiple: new Set() };
-    const rows = await tx.product.findMany({ where: { id: { in: ids } }, select: { id: true, tallySerialRequired: true, multipleTallySerials: true } });
+    const rows = await tx.product.findMany({ where: { id: { in: ids } }, select: { id: true, showTallySerial: true, tallySerialRequired: true, multipleTallySerials: true } });
     return {
-        required: new Set(rows.filter((row) => row.tallySerialRequired === TALLY_SERIAL_REQUIRED).map((row) => row.id)),
+        required: new Set(rows.filter((row) => row.showTallySerial === TALLY_SERIAL_REQUIRED && row.tallySerialRequired === TALLY_SERIAL_REQUIRED).map((row) => row.id)),
         multiple: new Set(rows.filter((row) => row.multipleTallySerials === TALLY_SERIAL_REQUIRED).map((row) => row.id)),
     };
 }
