@@ -6132,9 +6132,9 @@ A dialog opened while a record detail drawer (`EntityDetailDrawer`) is open neve
 Every field's editor in the Form Builder has a **Validations** card: checks the value must pass, run in order, each
 with an on / off switch, its own error message (empty → a sentence written from the label and the check) and a
 remove button. Rows are dragged into order (`useDragReorder`, Alt + ↑ / ↓). "Try a value" runs the checks as the
-admin types. A field present on other forms (same key, type and kind, e.g. Tally Serial No on Contracts and
-Development Projects) offers **Apply to the same field in other forms**, on by default: the editor stages the same
-list on those fields. The field list shows "N checks" on fields with checks.
+admin types. Checks belong to the field on its own form; a field with the same key on another form keeps its own
+(the old "Apply to the same field in other forms" switch was removed in CRM-544); a shared field's checks are the
+same on every form it is on. The field list shows "N checks" on fields with checks.
 
 - **Core** (`backend-crm/src/modules/form-configs/checks/fieldChecks.ts`, pure; frontend copy `lib/field-checks`
   written by `npm run sync:field-checks`, kept equal by `contractSync.test.ts`): check types, which field types offer
@@ -6328,8 +6328,7 @@ same key or name on another form is not shared and its row and editor say nothin
 - **What is shared / per form**: label, key, type, options, placeholder, hint, default value and validations are the
   shared field's (one field, one name and key everywhere). Tab, section, order (drag and drop), width, Required,
   form / drawer visibility, Convert Lead settings and Field Rules are each form's own.
-- **Editing** a copy's shared settings on any form changes them on every form (the field editor says so; its
-  "apply to other forms" switch is hidden). A rename moves stored values on every form it is on.
+- **Editing** a copy's shared settings on any form changes them on every form (the field editor says so). A rename moves stored values on every form it is on.
 - **Keys**: a shared field's key may not be any other custom field's on any form, and a new or renamed field of one
   form can't take a shared field's key (it is added with the shared field's Edit › Add to More Forms instead).
 - **Removing / deleting**: removing a copy takes it off that form only; the shared field stays on its
@@ -6338,7 +6337,7 @@ same key or name on another form is not shared and its row and editor say nothin
   values. Its dropdown stays while the shared field exists and can't be deleted on its own.
 - **Built-in fields** (CRM-535): Make Shared links a built-in field with the built-in copies of the forms ticked (at
   least two forms in all). They share label, placeholder, hint and default value; each keeps its column, type, dropdown list
-  and checks (its Validations "apply to other forms" switch stays). Delete Shared Field and Remove of a built-in copy
+  and checks (set on each form). Delete Shared Field and Remove of a built-in copy
   are hidden (Unshare instead), and deleting a copy leaves the link, which ends with one form left.
   CRM-539: when a custom field can be its kind of input (`CUSTOM_FIELD_TYPES`), it can go on forms without it (Make
   Shared's "Also add it to other forms", Edit › Add to More Forms): there it is a custom field under the built-in key
