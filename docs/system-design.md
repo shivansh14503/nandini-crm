@@ -6303,9 +6303,9 @@ A **shared field** is defined once and placed on any number of forms, like a sha
 Shared Fields tab (removed in CRM-531): sharing is managed only in the field editor (Add Field / Edit on a form's Form
 Fields tab), and each field row's "Also on" chips show where it is.
 
-- **Add Field › Shared field** switch: **Create a new shared field** (define it, then "Also add it to" other forms) or
-  **Use an existing shared field** (search all shared fields, each showing its forms; only tab, section, width,
-  Required and visibility are set, plus other forms to add it to).
+- **Add Field › Shared field** switch creates a new shared field (define it, then "Also add it to" other forms). An
+  existing shared field goes on more forms from its Edit › Add to More Forms (CRM-534: no "use an existing one" in
+  Add Field).
 - **Edit** a shared field's copy: lists every form it is on (tab › section, Required, hidden) with **Remove** for the
   other forms, **Add to More Forms** (placed on Apply, with this form's Required), and **Delete Shared Field**
   (confirm lists its forms).
@@ -6325,9 +6325,9 @@ Fields tab), and each field row's "Also on" chips show where it is.
 - **Editing** a copy's shared settings on any form changes them on every form (the field editor says so; its
   "apply to other forms" switch is hidden). A rename moves stored values on every form it is on.
 - **Keys**: a shared field's key may not be any other custom field's on any form, and a new or renamed field of one
-  form can't take a shared field's key (it is placed with Add Field › Use an existing shared field instead). Built-in fields are not shared.
-- **Removing / deleting**: removing a copy takes it off that form only; the shared field stays (also with no form,
-  then still offered under Use an existing shared field). Deleting the shared field (field editor, with the list of
+  form can't take a shared field's key (it is added with the shared field's Edit › Add to More Forms instead). Built-in fields are not shared.
+- **Removing / deleting**: removing a copy takes it off that form only; the shared field stays on its
+  other forms. Removing its last form deletes the shared field (CRM-534), so none is left on no form. Deleting the shared field (field editor, with the list of
   its forms) deletes every copy; records keep their
   values. Its dropdown stays while the shared field exists and can't be deleted on its own.
 - **Make Shared**: the admin picks whose settings win; the rows join, dropdowns they no longer use are released as

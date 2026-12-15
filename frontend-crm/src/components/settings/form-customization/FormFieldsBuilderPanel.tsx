@@ -55,7 +55,7 @@ import {
 } from './builderUi';
 import { FieldEditorModal } from './FieldEditorModal';
 import { useDragReorder, type GroupDragProps, type RowDragProps } from './useDragReorder';
-import { categoryAfterFieldRemoval, isTempId } from './configDraft';
+import { categoryAfterFieldRemoval, isTempId, sharedFieldPlacements } from './configDraft';
 import { convertFieldUnavailableReason, hasOwnConvertSettings, isLockedOnConvert } from '@/utils/convertLeadFields';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import type { ConvertModule } from '@/validations/convertLead.schema';
@@ -157,6 +157,8 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
     const tabKey = tabs.some((t) => t.key === selectedTab) ? selectedTab : (tabs[0]?.key ?? 'overview');
     const [editor, setEditor] = useState<{ open: boolean; field?: FormFieldDefinitionDto; sectionKey?: string }>({ open: false });
     const [deleteTarget, setDeleteTarget] = useState<FormFieldDefinitionDto | null>(null);
+    /** The field being deleted is the only form of its shared field: deleting it deletes the shared field. */
+    const lastSharedCopy = Boolean(deleteTarget?.sharedFieldId && sharedFieldPlacements(configs, deleteTarget.sharedFieldId).length <= 1);
     const [newTabOpen, setNewTabOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const draft = useConfigDraftActions();
@@ -421,19 +423,22 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
 
             <ConfirmDeleteDialog
                 open={Boolean(deleteTarget)}
-                title={deleteTarget?.sharedFieldId ? `Remove '${deleteTarget.label}' from this form?` : `Delete '${deleteTarget?.label ?? ''}' permanently?`}
-                confirmLabel={deleteTarget?.sharedFieldId ? 'Remove from Form' : 'Delete Field'}
+                title={deleteTarget?.sharedFieldId && !lastSharedCopy ? `Remove '${deleteTarget.label}' from this form?` : `Delete '${deleteTarget?.label ?? ''}' permanently?`}
+                confirmLabel={deleteTarget?.sharedFieldId && !lastSharedCopy ? 'Remove from Form' : 'Delete Field'}
                 onClose={() => setDeleteTarget(null)}
                 onConfirm={() => {
                     const target = deleteTarget;
                     setDeleteTarget(null);
-                    if (target) void run(() => draft.deleteField(target.id));
+                    if (!target) return;
+                    // The last form of a shared field: the shared field goes too, so none is left on no form.
+                    if (target.sharedFieldId && lastSharedCopy) void run(() => draft.deleteSharedField(target.sharedFieldId!));
+                    else void run(() => draft.deleteField(target.id));
                 }}
             >
-                {deleteTarget?.sharedFieldId ? (
+                {deleteTarget?.sharedFieldId && !lastSharedCopy ? (
                     <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
-                        The shared field is taken off the {CRM_MODULE_LABELS[module]} form and drawer. It stays on its other forms, and Add Field ›
-                        Shared field › Use an existing shared field adds it back. Values already stored on records stay as they are.
+                        The shared field is taken off the {CRM_MODULE_LABELS[module]} form and drawer. It stays on its other forms, and Edit ›
+                        Add to More Forms on any of them adds it back. Values already stored on records stay as they are.
                     </Typography>
                 ) : (
                     <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
