@@ -23,7 +23,7 @@ import { apiFieldErrors } from '@/components/settings/users/userAdminUi';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { useCreateSecurityGroup, useSecurityGroupUsers, useSetSecurityGroupMembers, useUpdateSecurityGroup } from '@/hooks/queries/useSecurityGroups';
 import { SECURITY_GROUP_NAME_MAX_LENGTH, type SecurityGroupDto, type SecurityGroupUserOption } from '@/types/securityGroup.types';
-import { SelectableUserOption, sortByUserTier, UserChipLabel, UserRoleTag, userTierGroup } from '@/components/common/UserRoleTag';
+import { SelectableUserOption, sortByUserTier, UserChipLabel, UserRoleTag, userRoleTier, userTierGroup } from '@/components/common/UserRoleTag';
 import { descendantIdsOf } from './securityGroupTree';
 
 export interface SecurityGroupDialogProps {
@@ -69,8 +69,14 @@ function SecurityGroupEditor({ open, group, defaultParentId, groups, onClose, on
     // Members already in the group stay listed even if they were deactivated since; new picks are active users only.
     const userById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
     const selected = memberIds.map((id) => userById.get(id) ?? fallbackUser(group, id)).filter((u): u is SecurityGroupUserOption => Boolean(u));
-    // Grouped Admins, Managers, Team (CRM-500).
-    const options = sortByUserTier(users.filter((u) => u.isActive || memberIds.includes(u.id)), (u) => u.username);
+    // Grouped Admins, Managers, Team (CRM-500). Admins are listed only while they are in the group (saved or picked):
+    // an admin who isn't a member isn't offered (CRM-504).
+    const savedIds = useMemo(() => new Set(group?.members.map((m) => m.id) ?? []), [group]);
+    const inGroup = (id: number) => savedIds.has(id) || memberIds.includes(id);
+    const options = sortByUserTier(
+        users.filter((u) => (u.isActive || memberIds.includes(u.id)) && (inGroup(u.id) || userRoleTier(u.username) !== 'admin')),
+        (u) => u.username,
+    );
 
     const nameError = fieldErrors.name || (touched && !name.trim() ? 'Group Name is required.' : '');
 
