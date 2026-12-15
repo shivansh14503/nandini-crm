@@ -32,7 +32,6 @@ import {
     type CustomFieldType,
     type FormConfigsPayload,
     type FormFieldDefinitionDto,
-    type SharedFieldDto,
 } from '@/types/formConfig.types';
 import { groupSections, isBuiltInCountryField, isNeverRequiredField, moduleFields } from '@/utils/formConfig';
 import { COUNTRY_OPTIONS, getCountryByCode, type CountryMasterItem } from '@/data/countryMaster';
@@ -42,7 +41,7 @@ import { LongTextInput } from '@/components/forms/LongTextInput';
 import { checkTypesFor, fieldCheckProblems, rulesWithChecks, storedFieldChecks, type FieldCheck } from '@/lib/field-checks/fieldChecks';
 import { FieldChecksEditor } from './FieldChecksEditor';
 import { ModuleTargetsPicker, placementError, type PlacementTargets } from './DropdownPlacement';
-import { FormChip, formsPhrase, MakeSharedDialog, SharedFieldFormsList, tabLabelOf, SharedFieldPicker, stageSharedFieldPlacements } from './SharedFieldDialogs';
+import { FormChip, formsPhrase, MakeSharedDialog, SharedFieldFormsList, tabLabelOf, stageSharedFieldPlacements } from './SharedFieldDialogs';
 import { isTempId, makeSharedGroup, sharedFieldPlacements } from './configDraft';
 import { fieldPlaces } from './fieldPlaces';
 import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
@@ -113,8 +112,6 @@ interface Draft {
     applyChecksElsewhere: boolean;
     /** Creating: a shared field (CRM-471), placed on this form and on `shareTargets`. */
     shared: boolean;
-    /** Creating a shared field: define a new one, or place an existing one (`existingShared`) on this form. */
-    sharedSource: 'new' | 'existing';
     /**
      * Creating a shared field: the other forms to place it on too. Editing a shared field: the forms to add it to
      * when Apply is clicked (CRM-531).
@@ -159,7 +156,6 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         checks: field ? storedFieldChecks(field) : [],
         applyChecksElsewhere: true,
         shared: false,
-        sharedSource: 'new',
         shareTargets: {},
     });
 
@@ -168,15 +164,11 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [makeSharedOpen, setMakeSharedOpen] = useState(false);
-    /** Creating: the existing shared field picked to place on this form. */
-    const [existingShared, setExistingShared] = useState<SharedFieldDto | null>(null);
     /** Editing a shared field: the other form whose copy is being removed, and the delete-everywhere confirm. */
     const [removeTarget, setRemoveTarget] = useState<FormFieldDefinitionDto | null>(null);
     const [deleteSharedOpen, setDeleteSharedOpen] = useState(false);
     const [addFormsOpen, setAddFormsOpen] = useState(false);
     const sharedFields = configs.sharedFields ?? [];
-    /** Creating: place an existing shared field (its definition is the shared field's; only placement is set here). */
-    const placingExisting = isCreate && draft.shared && draft.sharedSource === 'existing';
     /** The shared field this form's copy belongs to (CRM-471), and every form it is on, this one included. */
     const sharedDef = field?.sharedFieldId ? sharedFields.find((f) => f.id === field.sharedFieldId) : undefined;
     const sharedPlacements = useMemo(() => (field?.sharedFieldId ? sharedFieldPlacements(configs, field.sharedFieldId) : []), [configs, field]);
@@ -184,9 +176,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     const otherPlaces = useMemo(() => (field && !field.sharedFieldId ? fieldPlaces(configs, field) : []), [configs, field]);
     /** Forms that already hold the shared field: they can't be picked again. */
     const sharedLinkedModules = useMemo(() => {
-        const placed = field?.sharedFieldId ? sharedPlacements : placingExisting && existingShared ? sharedFieldPlacements(configs, existingShared.id) : [];
-        return new Set<string>([module, ...placed.map((f) => f.module), ...otherPlaces.map((p) => p.module)]);
-    }, [configs, existingShared, field, module, otherPlaces, placingExisting, sharedPlacements]);
+        return new Set<string>([module, ...sharedPlacements.map((f) => f.module), ...otherPlaces.map((p) => p.module)]);
+    }, [module, otherPlaces, sharedPlacements]);
     /** A saved field of one form that can become a shared field (Make shared). */
     const canMakeShared = Boolean(field && !field.isSystem && !field.sharedFieldId && !field.isDeleted && !isTempId(field.id));
     const sameKeyForms = useMemo(() => (canMakeShared && field ? makeSharedGroup(configs, field).group.filter((f) => f.id !== field.id) : []), [canMakeShared, configs, field]);
@@ -260,11 +251,9 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     );
 
     const validate = (): string | null => {
-        if (placingExisting && !existingShared) return 'Pick the shared field to add to this form.';
-        if (!placingExisting && !draft.label.trim()) return 'Label is required.';
+        if (!draft.label.trim()) return 'Label is required.';
         if (draft.tabKey === NEW_TAB && !draft.newTabLabel.trim()) return 'Enter a name for the new tab.';
         if (sectionChoice === NEW_SECTION && !draft.newSectionLabel.trim()) return 'Enter a name for the new section.';
-        if (placingExisting) return placementError(configs, draft.shareTargets) ?? null;
         if (isCreate && fieldType === 'recordlink' && !draft.linkModule) return 'Choose which module this field links to.';
         const checkProblem = fieldCheckProblems(fieldType, offeredChecks)[0];
         if (checkProblem) return `Validations: ${checkProblem.message}`;
@@ -300,24 +289,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         const sectionKey = section ? section.sectionKey : sectionKeyFromLabel(sectionLabel);
         try {
             const tabKey = resolveTab();
-            if (placingExisting && existingShared) {
-                // An existing shared field (CRM-531): its definition stays as it is; this form sets where it sits.
-                staged.createField({
-                    module,
-                    label: existingShared.label,
-                    fieldType: existingShared.fieldType as CustomFieldType,
-                    tabKey,
-                    sectionKey,
-                    sectionLabel,
-                    fieldSize: draft.fieldSize || null,
-                    isRequired: draft.isRequired,
-                    isVisibleInForm: draft.isVisibleInForm,
-                    isVisibleInDrawer: draft.isVisibleInDrawer,
-                    sharedFieldId: existingShared.id,
-                });
-                const others = stageSharedFieldPlacements(staged, configs, existingShared, draft.isRequired, draft.shareTargets);
-                notify(`Shared field '${existingShared.label}' added to ${others + 1} form${others ? 's' : ''} — click Save Changes to apply it`, 'info');
-            } else if (isCreate && draft.shared) {
+            if (isCreate && draft.shared) {
                 // A shared field (CRM-471): defined once, then placed on this form and the other forms picked.
                 const label = draft.label.trim();
                 const created = staged.createSharedField({
@@ -476,48 +448,6 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             Define it once and place it on several forms. Its label, type, options, texts and validations stay the same everywhere; each
                             form sets where it sits, its width, Required and visibility.
                         </Typography>
-                        {draft.shared && (
-                            <Box sx={{ mt: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-                                <RadioGroup
-                                    row
-                                    value={draft.sharedSource}
-                                    onChange={(e) => {
-                                        set('sharedSource', e.target.value as Draft['sharedSource']);
-                                        set('shareTargets', {});
-                                    }}
-                                >
-                                    <FormControlLabel value="new" control={<Radio size="small" />} label={<Typography sx={{ fontSize: '0.82rem' }}>Create a new shared field</Typography>} />
-                                    <FormControlLabel
-                                        value="existing"
-                                        control={<Radio size="small" />}
-                                        label={<Typography sx={{ fontSize: '0.82rem' }}>Use an existing shared field ({sharedFields.length})</Typography>}
-                                    />
-                                </RadioGroup>
-                                {placingExisting && (
-                                    <>
-                                        <SharedFieldPicker
-                                            configs={configs}
-                                            module={module}
-                                            value={existingShared}
-                                            onChange={(picked) => {
-                                                setExistingShared(picked);
-                                                set('shareTargets', {});
-                                            }}
-                                        />
-                                        {existingShared && (
-                                            <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                                {FIELD_TYPE_LABELS[existingShared.fieldType] ?? existingShared.fieldType}
-                                                {(() => {
-                                                    const forms = sharedFieldPlacements(configs, existingShared.id);
-                                                    return forms.length ? `, on ${formsPhrase(forms)}` : ', not on any form yet';
-                                                })()}
-                                                . Its name, type, options, texts and validations are the shared field&apos;s: edit them from any form it is on.
-                                            </Typography>
-                                        )}
-                                    </>
-                                )}
-                            </Box>
-                        )}
                     </Box>
                 )}
 
@@ -584,8 +514,6 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                 )}
 
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
-                    {!placingExisting && (
-                    <>
                     <Box>
                         {label('Label *')}
                         <TextField size="small" fullWidth value={draft.label} onChange={(e) => set('label', e.target.value)} sx={inputSx} slotProps={{ htmlInput: { maxLength: 120 } }} autoFocus />
@@ -610,10 +538,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         </TextField>
                     </Box>
 
-                    </>
-                    )}
 
-                    {recordLink && !placingExisting && (
+                    {recordLink && (
                         <Box>
                             {label(isCreate ? 'Links To *' : 'Links To')}
                             <TextField
@@ -711,8 +637,6 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             ))}
                         </TextField>
                     </Box>
-                    {!placingExisting && (
-                    <>
                     <Box>
                         {label('Placeholder')}
                         <TextField
@@ -771,8 +695,6 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             />
                         </Box>
                     )}
-                    </>
-                    )}
                 </Box>
 
                 {countryField && (
@@ -782,7 +704,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     </Alert>
                 )}
 
-                {choice && !countryField && !placingExisting && (
+                {choice && !countryField && (
                     <Box sx={{ mt: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
                         <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)', mb: 1 }}>Dropdown Options</Typography>
                         {isCreate && (
@@ -826,7 +748,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     </Box>
                 )}
 
-                {((isCreate && draft.shared && (!placingExisting || existingShared)) || field?.sharedFieldId || canShareOut) && (
+                {((isCreate && draft.shared) || field?.sharedFieldId || canShareOut) && (
                     <Box sx={{ mt: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
                         {isCreate || addFormsOpen ? (
                             <>
@@ -854,16 +776,14 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     </Box>
                 )}
 
-                {!placingExisting && (
-                    <FieldChecksEditor
-                        field={{ fieldKey: field?.fieldKey ?? '', fieldType, isSystem: builtIn, label: draft.label.trim() }}
-                        checks={offeredChecks}
-                        onChange={(checks) => set('checks', checks)}
-                        sameFieldElsewhere={[...new Set(sameFieldElsewhere.map((f) => CRM_MODULE_LABELS[f.module as CrmModuleKey]))]}
-                        applyElsewhere={draft.applyChecksElsewhere}
-                        onApplyElsewhereChange={(apply) => set('applyChecksElsewhere', apply)}
-                    />
-                )}
+                <FieldChecksEditor
+                    field={{ fieldKey: field?.fieldKey ?? '', fieldType, isSystem: builtIn, label: draft.label.trim() }}
+                    checks={offeredChecks}
+                    onChange={(checks) => set('checks', checks)}
+                    sameFieldElsewhere={[...new Set(sameFieldElsewhere.map((f) => CRM_MODULE_LABELS[f.module as CrmModuleKey]))]}
+                    applyElsewhere={draft.applyChecksElsewhere}
+                    onApplyElsewhereChange={(apply) => set('applyChecksElsewhere', apply)}
+                />
 
                 <Box sx={{ mt: 2.5, display: 'flex', flexWrap: 'wrap', gap: 3 }}>
                     <FormControlLabel

@@ -2,7 +2,6 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-    Autocomplete,
     Box,
     Button,
     Dialog,
@@ -12,7 +11,6 @@ import {
     FormControlLabel,
     Radio,
     RadioGroup,
-    TextField,
     Tooltip,
     Typography,
 } from '@mui/material';
@@ -29,10 +27,10 @@ import {
 } from '@/types/formConfig.types';
 import { activeFieldChecks } from '@/lib/field-checks/fieldChecks';
 import { getModuleColor } from '@/theme/moduleColors';
-import { findCategoryByKey, makeSharedGroup, sharedFieldPlacements } from './configDraft';
+import { findCategoryByKey, makeSharedGroup } from './configDraft';
 import { useConfigDraftActions, useHasUnsavedChanges, type ConfigDraftActions } from './useConfigDraft';
 import { resolvePlacement, type Placement, type PlacementTargets } from './DropdownPlacement';
-import { Badge, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from './builderUi';
+import { Badge, errorMessage, primaryButtonSx, secondaryButtonSx } from './builderUi';
 
 export type Notify = (message: string, severity?: 'success' | 'error' | 'info' | 'warning') => void;
 
@@ -110,51 +108,6 @@ export function FormChip({ module, hidden, title, label }: { module: CrmModuleKe
 }
 
 // ── Dialogs ──────────────────────────────────────────────────────────────────
-
-/** The shared fields an admin can place on a form (Add Field › Shared field › Use an existing one). */
-export function SharedFieldPicker({
-    configs,
-    module,
-    value,
-    onChange,
-}: {
-    configs: FormConfigsPayload;
-    module: CrmModuleKey;
-    value: SharedFieldDto | null;
-    onChange: (value: SharedFieldDto | null) => void;
-}) {
-    const options = configs.sharedFields ?? [];
-    const onForm = (f: SharedFieldDto) => sharedFieldPlacements(configs, f.id).some((p) => p.module === module);
-    return (
-        <Autocomplete<SharedFieldDto>
-            size="small"
-            options={options}
-            value={value}
-            onChange={(_, picked) => onChange(picked)}
-            getOptionLabel={(f) => f.label}
-            getOptionDisabled={onForm}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
-            noOptionsText="No shared fields yet"
-            renderOption={(props, f) => {
-                const { key, ...rest } = props as React.HTMLAttributes<HTMLLIElement> & { key: string };
-                const forms = sharedFieldPlacements(configs, f.id);
-                return (
-                    <Box component="li" key={key} {...rest} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start !important', gap: 0.25 }}>
-                        <Typography sx={{ fontSize: '0.85rem', fontWeight: 600 }}>
-                            {f.label}
-                            <Typography component="span" sx={{ ml: 1, fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)' }}>
-                                {FIELD_TYPE_LABELS[f.fieldType] ?? f.fieldType}
-                                {onForm(f) ? ' · already on this form' : ''}
-                            </Typography>
-                        </Typography>
-                        <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>{forms.length ? `On ${formsPhrase(forms)}` : 'Not on any form yet'}</Typography>
-                    </Box>
-                );
-            }}
-            renderInput={(params) => <TextField {...params} label="Shared field" placeholder="Search shared fields…" sx={inputSx} />}
-        />
-    );
-}
 
 /**
  * The forms a shared field is on (Edit Field of a shared field): where it sits on each, that form's Required and
