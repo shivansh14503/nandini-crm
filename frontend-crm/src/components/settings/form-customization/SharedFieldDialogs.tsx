@@ -206,7 +206,8 @@ export function MakeSharedDialog({
     const draft = useConfigDraftActions();
     const builtIn = field.isSystem;
     const { group: candidates, leftOut } = useMemo(() => makeSharedGroup(configs, field), [configs, field]);
-    const [picked, setPicked] = useState<Set<string>>(() => new Set(candidates.map((f) => f.id)));
+    /** Only this form starts ticked (CRM-545): the admin ticks the other forms that join. */
+    const [picked, setPicked] = useState<Set<string>>(() => new Set([field.id]));
     const [sourceId, setSourceId] = useState(field.id);
     const joining = candidates.filter((f) => picked.has(f.id));
     const source = joining.find((f) => f.id === sourceId) ?? field;
@@ -216,7 +217,8 @@ export function MakeSharedDialog({
     const hasKey = useMemo(() => modulesWithKey(configs, field.fieldKey), [configs, field.fieldKey]);
     const adding = Object.keys(targets).length;
     const forms = joining.length + adding;
-    const tooFew = builtIn && forms < 2;
+    /** Sharing needs this form and at least one more (ticked above, or added below). */
+    const tooFew = forms < 2;
     const placement = adding ? placementError(configs, targets) : undefined;
 
     const toggle = (id: string, on: boolean) =>
