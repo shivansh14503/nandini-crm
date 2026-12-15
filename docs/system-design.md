@@ -6286,12 +6286,19 @@ Builder / record links CRM-474.
     Invoice, Delete (closes the drawer) and View Opportunity; Edit while Draft; Changes is its own audit trail.
     Sub-opportunities have no drawer layout of their own.
 
-### 8.52 Shared fields (Form Builder › Shared Fields, CRM-471)
+### 8.52 Shared fields (Form Builder field editor, CRM-471, CRM-531)
 
-A **shared field** is defined once and placed on any number of forms, like a shared dropdown. Admins create one with
-the field editor's **Shared field** switch (Form Builder › Shared Fields › New, or Add Field on any form), pick the
-other forms it goes on, place an existing one with **Add Shared Field** on a form's Form Fields tab, or turn same-key
-fields into one with **Make Shared** (field editor, and the tab's "Same field on several forms" list).
+A **shared field** is defined once and placed on any number of forms, like a shared dropdown. There is no separate
+Shared Fields tab (removed in CRM-531): sharing is managed only in the field editor (Add Field / Edit on a form's Form
+Fields tab), and each field row's "Also on" chips show where it is.
+
+- **Add Field › Shared field** switch: **Create a new shared field** (define it, then "Also add it to" other forms) or
+  **Use an existing shared field** (search all shared fields, each showing its forms; only tab, section, width,
+  Required and visibility are set, plus other forms to add it to).
+- **Edit** a shared field's copy: lists every form it is on (tab › section, Required, hidden) with **Remove** for the
+  other forms, **Add to More Forms** (placed on Apply, with this form's Required), and **Delete Shared Field**
+  (confirm lists its forms).
+- **Make Shared** (Edit of a one-form custom field) turns it, and the same-key fields of other forms, into one.
 
 - **Storage**: `SharedField` (label, key, type, placeholder, hint, default, dropdown, checks) plus one
   `FormFieldDefinition` row per form with `sharedFieldId`. The API copies the shared settings into every row on each
@@ -6304,9 +6311,10 @@ fields into one with **Make Shared** (field editor, and the tab's "Same field on
 - **Editing** a copy's shared settings on any form changes them on every form (the field editor says so; its
   "apply to other forms" switch is hidden). A rename moves stored values on every form it is on.
 - **Keys**: a shared field's key may not be any other custom field's on any form, and a new or renamed field of one
-  form can't take a shared field's key (it is placed with Add Shared Field instead). Built-in fields are not shared.
-- **Removing / deleting**: removing a copy takes it off that form only; the shared field stays (also with no form).
-  Deleting the shared field (Shared Fields tab, with the list of its forms) deletes every copy; records keep their
+  form can't take a shared field's key (it is placed with Add Field › Use an existing shared field instead). Built-in fields are not shared.
+- **Removing / deleting**: removing a copy takes it off that form only; the shared field stays (also with no form,
+  then still offered under Use an existing shared field). Deleting the shared field (field editor, with the list of
+  its forms) deletes every copy; records keep their
   values. Its dropdown stays while the shared field exists and can't be deleted on its own.
 - **Make Shared**: the admin picks whose settings win; the rows join, dropdowns they no longer use are released as
   for a deleted field, and same-key fields of another kind of input stay separate (listed in the dialog).

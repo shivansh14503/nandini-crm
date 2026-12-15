@@ -32,18 +32,21 @@ import {
     type CustomFieldType,
     type FormConfigsPayload,
     type FormFieldDefinitionDto,
+    type SharedFieldDto,
 } from '@/types/formConfig.types';
 import { groupSections, isBuiltInCountryField, isNeverRequiredField, moduleFields } from '@/utils/formConfig';
 import { COUNTRY_OPTIONS, getCountryByCode, type CountryMasterItem } from '@/data/countryMaster';
-import { Badge, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from './builderUi';
+import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from './builderUi';
 import { useCodedFieldDefaults } from '@/context/CodedFieldDefaultsContext';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { checkTypesFor, fieldCheckProblems, rulesWithChecks, storedFieldChecks, type FieldCheck } from '@/lib/field-checks/fieldChecks';
 import { FieldChecksEditor } from './FieldChecksEditor';
 import { ModuleTargetsPicker, placementError, type PlacementTargets } from './DropdownPlacement';
-import { MakeSharedDialog, stageSharedFieldPlacements } from './SharedFieldDialogs';
+import { formsPhrase, MakeSharedDialog, SharedFieldFormsList, SharedFieldPicker, stageSharedFieldPlacements } from './SharedFieldDialogs';
 import { isTempId, makeSharedGroup, sharedFieldPlacements } from './configDraft';
 import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined';
 
 /**
  * What to store for a field's placeholder / hint: null (= the form's own text) while it's still the form's coded
@@ -67,8 +70,6 @@ export interface FieldEditorModalProps {
     /** Pre-selected tab (and section) when creating. */
     defaultTabKey?: string;
     defaultSectionKey?: string;
-    /** Creating: start with "Shared field" on (Form Builder › Shared Fields › New, CRM-471). */
-    startShared?: boolean;
     notify: (message: string, severity?: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
@@ -111,6 +112,12 @@ interface Draft {
     applyChecksElsewhere: boolean;
     /** Creating: a shared field (CRM-471), placed on this form and on `shareTargets`. */
     shared: boolean;
+    /** Creating a shared field: define a new one, or place an existing one (`existingShared`) on this form. */
+    sharedSource: 'new' | 'existing';
+    /**
+     * Creating a shared field: the other forms to place it on too. Editing a shared field: the forms to add it to
+     * when Apply is clicked (CRM-531).
+     */
     shareTargets: PlacementTargets;
 }
 
@@ -120,7 +127,7 @@ interface Draft {
  * to any tab or section; core-locked fields stay required and visible.
  * The parent mounts it per edit (with a `key`), so each opening starts from the field's saved values.
  */
-export function FieldEditorModal({ open, onClose, module, configs, field, defaultTabKey, defaultSectionKey, startShared = false, notify }: FieldEditorModalProps) {
+export function FieldEditorModal({ open, onClose, module, configs, field, defaultTabKey, defaultSectionKey, notify }: FieldEditorModalProps) {
     const tabs = configs.moduleTabs[module] ?? [];
     const isCreate = !field;
     const locked = Boolean(field?.isCoreLocked);
@@ -150,7 +157,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         newOptions: '',
         checks: field ? storedFieldChecks(field) : [],
         applyChecksElsewhere: true,
-        shared: startShared,
+        shared: false,
+        sharedSource: 'new',
         shareTargets: {},
     });
 
@@ -159,11 +167,23 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [makeSharedOpen, setMakeSharedOpen] = useState(false);
-    /** This form's copy of a shared field (CRM-471): its other forms take its name, type, options, texts and checks. */
-    const sharedForms = useMemo(
-        () => (field?.sharedFieldId ? sharedFieldPlacements(configs, field.sharedFieldId).filter((f) => f.id !== field.id) : []),
-        [configs, field],
-    );
+    /** Creating: the existing shared field picked to place on this form. */
+    const [existingShared, setExistingShared] = useState<SharedFieldDto | null>(null);
+    /** Editing a shared field: the other form whose copy is being removed, and the delete-everywhere confirm. */
+    const [removeTarget, setRemoveTarget] = useState<FormFieldDefinitionDto | null>(null);
+    const [deleteSharedOpen, setDeleteSharedOpen] = useState(false);
+    const [addFormsOpen, setAddFormsOpen] = useState(false);
+    const sharedFields = configs.sharedFields ?? [];
+    /** Creating: place an existing shared field (its definition is the shared field's; only placement is set here). */
+    const placingExisting = isCreate && draft.shared && draft.sharedSource === 'existing';
+    /** The shared field this form's copy belongs to (CRM-471), and every form it is on, this one included. */
+    const sharedDef = field?.sharedFieldId ? sharedFields.find((f) => f.id === field.sharedFieldId) : undefined;
+    const sharedPlacements = useMemo(() => (field?.sharedFieldId ? sharedFieldPlacements(configs, field.sharedFieldId) : []), [configs, field]);
+    /** Forms that already hold the shared field: they can't be picked again. */
+    const sharedLinkedModules = useMemo(() => {
+        const placed = field?.sharedFieldId ? sharedPlacements : placingExisting && existingShared ? sharedFieldPlacements(configs, existingShared.id) : [];
+        return new Set<string>([module, ...placed.map((f) => f.module)]);
+    }, [configs, existingShared, field, module, placingExisting, sharedPlacements]);
     /** A saved field of one form that can become a shared field (Make shared). */
     const canMakeShared = Boolean(field && !field.isSystem && !field.sharedFieldId && !field.isDeleted && !isTempId(field.id));
     const sameKeyForms = useMemo(() => (canMakeShared && field ? makeSharedGroup(configs, field).group.filter((f) => f.id !== field.id) : []), [canMakeShared, configs, field]);
@@ -235,9 +255,11 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     );
 
     const validate = (): string | null => {
-        if (!draft.label.trim()) return 'Label is required.';
+        if (placingExisting && !existingShared) return 'Pick the shared field to add to this form.';
+        if (!placingExisting && !draft.label.trim()) return 'Label is required.';
         if (draft.tabKey === NEW_TAB && !draft.newTabLabel.trim()) return 'Enter a name for the new tab.';
         if (sectionChoice === NEW_SECTION && !draft.newSectionLabel.trim()) return 'Enter a name for the new section.';
+        if (placingExisting) return placementError(configs, draft.shareTargets) ?? null;
         if (isCreate && fieldType === 'recordlink' && !draft.linkModule) return 'Choose which module this field links to.';
         const checkProblem = fieldCheckProblems(fieldType, offeredChecks)[0];
         if (checkProblem) return `Validations: ${checkProblem.message}`;
@@ -245,7 +267,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
             if (draft.optionsMode === 'existing' && !draft.dropdownCategoryKey) return 'Choose a dropdown for the options.';
             if (draft.optionsMode === 'new' && !draft.newOptions.split('\n').some((o) => o.trim())) return 'Add at least one option.';
         }
-        if (isCreate && draft.shared) {
+        if ((isCreate && draft.shared) || field?.sharedFieldId) {
             const placement = placementError(configs, draft.shareTargets);
             if (placement) return placement;
         }
@@ -273,7 +295,24 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         const sectionKey = section ? section.sectionKey : sectionKeyFromLabel(sectionLabel);
         try {
             const tabKey = resolveTab();
-            if (isCreate && draft.shared) {
+            if (placingExisting && existingShared) {
+                // An existing shared field (CRM-531): its definition stays as it is; this form sets where it sits.
+                staged.createField({
+                    module,
+                    label: existingShared.label,
+                    fieldType: existingShared.fieldType as CustomFieldType,
+                    tabKey,
+                    sectionKey,
+                    sectionLabel,
+                    fieldSize: draft.fieldSize || null,
+                    isRequired: draft.isRequired,
+                    isVisibleInForm: draft.isVisibleInForm,
+                    isVisibleInDrawer: draft.isVisibleInDrawer,
+                    sharedFieldId: existingShared.id,
+                });
+                const others = stageSharedFieldPlacements(staged, configs, existingShared, draft.isRequired, draft.shareTargets);
+                notify(`Shared field '${existingShared.label}' added to ${others + 1} form${others ? 's' : ''} — click Save Changes to apply it`, 'info');
+            } else if (isCreate && draft.shared) {
                 // A shared field (CRM-471): defined once, then placed on this form and the other forms picked.
                 const label = draft.label.trim();
                 const created = staged.createSharedField({
@@ -354,7 +393,12 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                 if (checksChanged && draft.applyChecksElsewhere) {
                     for (const other of sameFieldElsewhere) staged.updateField(other.id, { validationRules: rulesWithChecks(other.validationRules, offeredChecks) });
                 }
-                notify(`'${draft.label.trim()}' updated — click Save Changes to apply it`, 'info');
+                // A shared field added to more forms from its editor (CRM-531).
+                const added =
+                    field!.sharedFieldId && Object.keys(draft.shareTargets).length
+                        ? stageSharedFieldPlacements(staged, configs, { id: field!.sharedFieldId, label: draft.label.trim(), fieldType: field!.fieldType }, draft.isRequired, draft.shareTargets)
+                        : 0;
+                notify(`'${draft.label.trim()}' updated${added ? ` and added to ${added} more form${added === 1 ? '' : 's'}` : ''} — click Save Changes to apply it`, 'info');
             }
             onClose();
         } catch (err) {
@@ -415,15 +459,81 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         This field is locked: it always stays required and visible, and cannot be deleted.
                     </Alert>
                 )}
+                {isCreate && (
+                    <Box sx={{ mb: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
+                        <FormControlLabel
+                            sx={{ m: 0 }}
+                            control={<Switch size="small" checked={draft.shared} onChange={(e) => set('shared', e.target.checked)} />}
+                            label={<Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)' }}>Shared field</Typography>}
+                        />
+                        <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
+                            Define it once and place it on several forms. Its label, type, options, texts and validations stay the same everywhere; each
+                            form sets where it sits, its width, Required and visibility.
+                        </Typography>
+                        {draft.shared && (
+                            <Box sx={{ mt: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+                                <RadioGroup
+                                    row
+                                    value={draft.sharedSource}
+                                    onChange={(e) => {
+                                        set('sharedSource', e.target.value as Draft['sharedSource']);
+                                        set('shareTargets', {});
+                                    }}
+                                >
+                                    <FormControlLabel value="new" control={<Radio size="small" />} label={<Typography sx={{ fontSize: '0.82rem' }}>Create a new shared field</Typography>} />
+                                    <FormControlLabel
+                                        value="existing"
+                                        control={<Radio size="small" />}
+                                        label={<Typography sx={{ fontSize: '0.82rem' }}>Use an existing shared field ({sharedFields.length})</Typography>}
+                                    />
+                                </RadioGroup>
+                                {placingExisting && (
+                                    <>
+                                        <SharedFieldPicker
+                                            configs={configs}
+                                            module={module}
+                                            value={existingShared}
+                                            onChange={(picked) => {
+                                                setExistingShared(picked);
+                                                set('shareTargets', {});
+                                            }}
+                                        />
+                                        {existingShared && (
+                                            <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)' }}>
+                                                {FIELD_TYPE_LABELS[existingShared.fieldType] ?? existingShared.fieldType}
+                                                {(() => {
+                                                    const forms = sharedFieldPlacements(configs, existingShared.id);
+                                                    return forms.length ? `, on ${formsPhrase(forms)}` : ', not on any form yet';
+                                                })()}
+                                                . Its name, type, options, texts and validations are the shared field&apos;s: edit them from any form it is on.
+                                            </Typography>
+                                        )}
+                                    </>
+                                )}
+                            </Box>
+                        )}
+                    </Box>
+                )}
+
                 {field?.sharedFieldId && (
-                    <Alert severity="info" icon={<ShareOutlinedIcon fontSize="small" />} sx={{ mb: 2, borderRadius: '8px', fontSize: '0.8rem' }}>
-                        Shared field{sharedForms.length > 0 ? `, also on ${sharedForms.map((f) => CRM_MODULE_LABELS[f.module]).join(', ')}` : ''}. Its label, type,
-                        options, placeholder, hint, default value and validations change on every form it is on. Tab, section, width, Required and
-                        visibility are this form&apos;s own.
-                    </Alert>
+                    <Box sx={{ mb: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.25 }}>
+                            <ShareOutlinedIcon sx={{ fontSize: 17, color: 'var(--crm-text-blue-600)' }} />
+                            <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)' }}>
+                                Shared field · on {sharedPlacements.length} form{sharedPlacements.length === 1 ? '' : 's'}
+                            </Typography>
+                        </Box>
+                        <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
+                            Its label, type, options, placeholder, hint, default value and validations change on every form it is on. Tab, section, width,
+                            Required and visibility are each form&apos;s own.
+                        </Typography>
+                        <SharedFieldFormsList configs={configs} placements={sharedPlacements} currentId={field.id} canEdit={!saving} onRemove={setRemoveTarget} />
+                    </Box>
                 )}
 
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
+                    {!placingExisting && (
+                    <>
                     <Box>
                         {label('Label *')}
                         <TextField size="small" fullWidth value={draft.label} onChange={(e) => set('label', e.target.value)} sx={inputSx} slotProps={{ htmlInput: { maxLength: 120 } }} autoFocus />
@@ -448,7 +558,10 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         </TextField>
                     </Box>
 
-                    {recordLink && (
+                    </>
+                    )}
+
+                    {recordLink && !placingExisting && (
                         <Box>
                             {label(isCreate ? 'Links To *' : 'Links To')}
                             <TextField
@@ -546,6 +659,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             ))}
                         </TextField>
                     </Box>
+                    {!placingExisting && (
+                    <>
                     <Box>
                         {label('Placeholder')}
                         <TextField
@@ -604,6 +719,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             />
                         </Box>
                     )}
+                    </>
+                    )}
                 </Box>
 
                 {countryField && (
@@ -613,7 +730,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     </Alert>
                 )}
 
-                {choice && !countryField && (
+                {choice && !countryField && !placingExisting && (
                     <Box sx={{ mt: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
                         <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)', mb: 1 }}>Dropdown Options</Typography>
                         {isCreate && (
@@ -657,41 +774,43 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     </Box>
                 )}
 
-                {isCreate && (
+                {((isCreate && draft.shared && (!placingExisting || existingShared)) || field?.sharedFieldId) && (
                     <Box sx={{ mt: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
-                        <FormControlLabel
-                            sx={{ m: 0 }}
-                            control={<Switch size="small" checked={draft.shared} onChange={(e) => set('shared', e.target.checked)} />}
-                            label={<Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)' }}>Shared field</Typography>}
-                        />
-                        <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
-                            Define it once and place it on several forms. Its label, type, options, texts and validations stay the same everywhere; each
-                            form sets where it sits, its width, Required and visibility.
-                        </Typography>
-                        {draft.shared && (
-                            <Box sx={{ mt: 1.5 }}>
-                                <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)', mb: 0.75 }}>Also add it to</Typography>
+                        {isCreate || addFormsOpen ? (
+                            <>
+                                <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)', mb: 0.25 }}>
+                                    {isCreate ? 'Also add it to' : 'Add it to more forms'}
+                                </Typography>
+                                <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', mb: 0.75 }}>
+                                    Each form picked gets it with this form&apos;s Required setting; change Required on that form&apos;s Form Fields tab.
+                                </Typography>
                                 <ModuleTargetsPicker
                                     configs={configs}
                                     targets={draft.shareTargets}
                                     onChange={(next) => set('shareTargets', next)}
-                                    linkedModules={new Set([module])}
-                                    linkedReason="Placed on this form as set above"
-                                    linkedBadge="This form"
+                                    linkedModules={sharedLinkedModules}
+                                    linkedReason="The shared field is on this form already"
+                                    linkedBadge="On form"
                                 />
-                            </Box>
+                            </>
+                        ) : (
+                            <Button size="small" variant="outlined" startIcon={<AddRoundedIcon />} onClick={() => setAddFormsOpen(true)} disabled={saving} sx={secondaryButtonSx}>
+                                Add to More Forms
+                            </Button>
                         )}
                     </Box>
                 )}
 
-                <FieldChecksEditor
-                    field={{ fieldKey: field?.fieldKey ?? '', fieldType, isSystem: builtIn, label: draft.label.trim() }}
-                    checks={offeredChecks}
-                    onChange={(checks) => set('checks', checks)}
-                    sameFieldElsewhere={[...new Set(sameFieldElsewhere.map((f) => CRM_MODULE_LABELS[f.module as CrmModuleKey]))]}
-                    applyElsewhere={draft.applyChecksElsewhere}
-                    onApplyElsewhereChange={(apply) => set('applyChecksElsewhere', apply)}
-                />
+                {!placingExisting && (
+                    <FieldChecksEditor
+                        field={{ fieldKey: field?.fieldKey ?? '', fieldType, isSystem: builtIn, label: draft.label.trim() }}
+                        checks={offeredChecks}
+                        onChange={(checks) => set('checks', checks)}
+                        sameFieldElsewhere={[...new Set(sameFieldElsewhere.map((f) => CRM_MODULE_LABELS[f.module as CrmModuleKey]))]}
+                        applyElsewhere={draft.applyChecksElsewhere}
+                        onApplyElsewhereChange={(apply) => set('applyChecksElsewhere', apply)}
+                    />
+                )}
 
                 <Box sx={{ mt: 2.5, display: 'flex', flexWrap: 'wrap', gap: 3 }}>
                     <FormControlLabel
@@ -717,6 +836,22 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                 </Box>
             </DialogContent>
             <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--mui-palette-border-main)', flexWrap: 'wrap', gap: 1 }}>
+                {field?.sharedFieldId && sharedDef && (
+                    <Button
+                        onClick={() => setDeleteSharedOpen(true)}
+                        disabled={saving}
+                        variant="outlined"
+                        startIcon={<DeleteOutlineOutlinedIcon />}
+                        sx={{
+                            ...secondaryButtonSx,
+                            mr: 'auto',
+                            '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' },
+                        }}
+                        title="Delete the shared field and take it off every form it is on"
+                    >
+                        Delete Shared Field
+                    </Button>
+                )}
                 {canMakeShared && (
                     <Button
                         onClick={() => setMakeSharedOpen(true)}
@@ -741,6 +876,52 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                 </Button>
             </DialogActions>
             {makeSharedOpen && field && <MakeSharedDialog configs={configs} field={field} onClose={() => setMakeSharedOpen(false)} onDone={onClose} notify={notify} />}
+
+            <ConfirmDeleteDialog
+                open={Boolean(removeTarget)}
+                title={`Remove '${removeTarget?.label ?? ''}' from the ${removeTarget ? CRM_MODULE_LABELS[removeTarget.module] : ''} form?`}
+                confirmLabel="Remove"
+                onClose={() => setRemoveTarget(null)}
+                onConfirm={() => {
+                    const target = removeTarget;
+                    setRemoveTarget(null);
+                    if (!target) return;
+                    try {
+                        staged.deleteField(target.id);
+                        notify(`'${target.label}' removed from the ${CRM_MODULE_LABELS[target.module]} form — click Save Changes to apply it`, 'info');
+                    } catch (err) {
+                        setError(errorMessage(err));
+                    }
+                }}
+            >
+                <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
+                    The shared field stays on its other forms and can be added back later. Values already saved on records stay as they are.
+                </Typography>
+            </ConfirmDeleteDialog>
+
+            <ConfirmDeleteDialog
+                open={deleteSharedOpen}
+                title={`Delete the shared field '${sharedDef?.label ?? ''}'?`}
+                confirmLabel="Delete Shared Field"
+                onClose={() => setDeleteSharedOpen(false)}
+                onConfirm={() => {
+                    setDeleteSharedOpen(false);
+                    if (!sharedDef) return;
+                    try {
+                        staged.deleteSharedField(sharedDef.id);
+                        notify(`Shared field '${sharedDef.label}' deleted — click Save Changes to apply it`, 'info');
+                        onClose();
+                    } catch (err) {
+                        setError(errorMessage(err));
+                    }
+                }}
+            >
+                <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
+                    It is taken off every form it is on: {formsPhrase(sharedPlacements)}. Values already saved on records stay as they are but are no
+                    longer shown.
+                </Typography>
+                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The deletion is applied when you click Save Changes.</Typography>
+            </ConfirmDeleteDialog>
         </Dialog>
     );
 }

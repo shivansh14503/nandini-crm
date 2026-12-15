@@ -10,7 +10,6 @@ import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
 import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
-import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
 import RuleRoundedIcon from '@mui/icons-material/RuleRounded';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
@@ -40,7 +39,6 @@ import { BulkActionsPanel } from './BulkActionsPanel';
 import { BULK_ACTION_FORMS, BULK_ACTIONS_SETTING, orderedBulkActions } from '@/config/bulkActions.config';
 import PlaylistAddCheckRoundedIcon from '@mui/icons-material/PlaylistAddCheckRounded';
 import { FieldRulesPanel } from './FieldRulesPanel';
-import { SharedFieldsPanel } from './SharedFieldsPanel';
 import { FIELD_RULES_SETTING_KEY } from '@/lib/conditions/fieldRules';
 import { storedModuleFieldRules } from '@/utils/fieldRules';
 import { entityOfForm, orderedSubmodules, SUBMODULES_SETTING } from '@/config/relatedModules.config';
@@ -58,8 +56,8 @@ import { CONTRACT_RENEWAL_SETTING } from '@/utils/contractRenewal';
 
 const NO_CODED_DEFAULTS: CodedFieldDefaultsMap = {};
 
-type BuilderView = 'dropdowns' | 'fields' | 'sharedFields' | 'fieldRules' | 'rules' | 'preview' | 'drawer' | 'submodules' | 'bulkActions';
-const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'sharedFields', 'fieldRules', 'rules', 'preview', 'drawer', 'submodules', 'bulkActions'];
+type BuilderView = 'dropdowns' | 'fields' | 'fieldRules' | 'rules' | 'preview' | 'drawer' | 'submodules' | 'bulkActions';
+const BUILDER_VIEWS: readonly BuilderView[] = ['dropdowns', 'fields', 'fieldRules', 'rules', 'preview', 'drawer', 'submodules', 'bulkActions'];
 
 /**
  * `?module=leads&view=rules` (admin home and search links, ROUTES.FORM_CUSTOMIZATION_FOR): the form and view to open
@@ -94,7 +92,6 @@ const VIEWS = [
     { key: 'dropdowns' as const, label: 'Dropdowns', icon: <ListAltOutlinedIcon sx={{ fontSize: 17 }} /> },
     { key: 'fields' as const, label: 'Form Fields & Sections', icon: <ViewQuiltOutlinedIcon sx={{ fontSize: 17 }} /> },
     // Fields defined once and placed on several forms (CRM-471), listed the same on every form.
-    { key: 'sharedFields' as const, label: 'Shared Fields', icon: <ShareOutlinedIcon sx={{ fontSize: 17 }} /> },
     // When an option is picked, show / hide / require fields, fill one in, limit a dropdown or check a value (CRM-407).
     { key: 'fieldRules' as const, label: 'Field Rules', icon: <RuleRoundedIcon sx={{ fontSize: 17 }} /> },
     // Leads: how a lead's Rating (Hot / Warm / Cold) is worked out ("Rating Rules"). Opportunities: which Customer
@@ -246,7 +243,6 @@ export function FormCustomizationView() {
     /** Forms whose list has a Bulk action menu (not Convert Lead). */
     const showBulkActions = Boolean(module && !convert && BULK_ACTION_FORMS.includes(module));
     const bulkActionsTouched = ops.some((op) => op.kind === 'setModuleSetting' && op.module === module && op.key === BULK_ACTIONS_SETTING);
-    const sharedFieldsTouched = ops.some((op) => op.kind === 'createSharedField' || op.kind === 'makeShared' || op.kind === 'deleteSharedField');
     const fieldRulesTouched = ops.some((op) => op.kind === 'setModuleSetting' && op.module === module && op.key === FIELD_RULES_SETTING_KEY);
     const shownSubmodules = useMemo(
         () => (submodulesEntity && configs ? orderedSubmodules(submodulesEntity, configs).filter((s) => s.shown).length : undefined),
@@ -258,8 +254,7 @@ export function FormCustomizationView() {
         (selectedView === 'drawer' && !showDrawer) ||
         (selectedView === 'submodules' && !submodulesEntity) ||
         (selectedView === 'bulkActions' && !showBulkActions) ||
-        (selectedView === 'fieldRules' && convert) ||
-        (selectedView === 'sharedFields' && convert)
+        (selectedView === 'fieldRules' && convert)
             ? 'dropdowns'
             : selectedView;
     const changeView = (next: BuilderView) => {
@@ -267,7 +262,7 @@ export function FormCustomizationView() {
         setView(next);
     };
     const viewItems = VIEWS.filter(
-        (v) => (v.key !== 'rules' || showRules) && (v.key !== 'drawer' || showDrawer) && (v.key !== 'submodules' || submodulesEntity) && (v.key !== 'bulkActions' || showBulkActions) && (v.key !== 'fieldRules' || !convert) && (v.key !== 'sharedFields' || !convert),
+        (v) => (v.key !== 'rules' || showRules) && (v.key !== 'drawer' || showDrawer) && (v.key !== 'submodules' || submodulesEntity) && (v.key !== 'bulkActions' || showBulkActions) && (v.key !== 'fieldRules' || !convert),
     ).map((v) => ({
         ...v,
         label: v.key === 'rules' ? rulesLabel : v.label,
@@ -284,9 +279,7 @@ export function FormCustomizationView() {
                         ? orderedBulkActions(module, configs).filter((a) => a.shown).length
                         : v.key === 'fieldRules'
                           ? storedModuleFieldRules(configs, module).length
-                          : v.key === 'sharedFields'
-                            ? (configs.sharedFields?.length ?? 0)
-                            : undefined,
+                          : undefined,
         hasUnsaved:
             v.key === 'dropdowns'
                 ? viewsTouched.dropdowns
@@ -300,9 +293,7 @@ export function FormCustomizationView() {
                         ? bulkActionsTouched
                         : v.key === 'fieldRules'
                           ? fieldRulesTouched
-                          : v.key === 'sharedFields'
-                            ? sharedFieldsTouched
-                            : false,
+                          : false,
         unsavedTooltip:
             v.key === 'dropdowns'
                 ? 'Unsaved dropdown changes on this form'
@@ -314,9 +305,7 @@ export function FormCustomizationView() {
                       ? 'Unsaved bulk action changes on this form'
                       : v.key === 'fieldRules'
                         ? 'Unsaved field rule changes on this form'
-                        : v.key === 'sharedFields'
-                          ? 'Unsaved shared field changes'
-                          : 'Unsaved field, section or tab changes on this form',
+                        : 'Unsaved field, section or tab changes on this form',
     }));
 
     return (
@@ -546,7 +535,6 @@ export function FormCustomizationView() {
                                     <>
                                         {view === 'dropdowns' && <DropdownManagerPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} />}
                                         {view === 'fields' && <FormFieldsBuilderPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} unsavedTabs={unsavedTabs} />}
-                                        {view === 'sharedFields' && <SharedFieldsPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} />}
                                         {view === 'fieldRules' && <FieldRulesPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} />}
                                         {view === 'rules' && showRules && module === 'opportunities' && (
                                             <ResponseRulesPanel configs={configs} canEdit={canEditRules && !saving} notify={notify} onManageOptions={() => setView('dropdowns')} />

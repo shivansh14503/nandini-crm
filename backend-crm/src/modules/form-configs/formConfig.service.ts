@@ -151,7 +151,7 @@ export interface FormFieldDefinitionDto {
 }
 
 /**
- * A field defined once and placed on several forms (Form Builder › Shared Fields, CRM-471). The forms it is on are
+ * A field defined once and placed on several forms (Form Builder field editor, CRM-471). The forms it is on are
  * the fields with its `sharedFieldId`; it may be on none (kept until deleted).
  */
 export interface SharedFieldDto {
@@ -455,7 +455,7 @@ function categoryLockReason(
     if (systemOption) return `Its option '${systemOption.label}' drives CRM logic.`;
     const core = linkedFields.find((f) => f.isSystem && f.isCoreLocked);
     if (core) return `The core field '${core.label}' (${core.module}) takes its options from it.`;
-    // Deleting the shared field (Form Builder › Shared Fields) releases it.
+    // Deleting the shared field (field editor › Delete Shared Field) releases it.
     if (sharedFields[0]) return `The shared field '${sharedFields[0].label}' takes its options from it.`;
     if (APP_REQUIRED_CATEGORY_KEYS.has(key)) return 'CRM screens (lead conversion, quick create, quotations) read it directly.';
     return null;
@@ -1534,7 +1534,7 @@ export const formConfigService = {
     },
 
     /**
-     * Creates a shared field (Form Builder › Shared Fields, CRM-471): defined once, then placed on forms with
+     * Creates a shared field (Form Builder field editor, CRM-471): defined once, then placed on forms with
      * POST /fields { sharedFieldId }. Its key comes from the label and may not be any custom field's on any form.
      */
     async createSharedField(body: unknown, user: AuthUser): Promise<SharedFieldDto> {

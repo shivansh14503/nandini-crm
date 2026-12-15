@@ -277,7 +277,7 @@ export interface FormFieldDefinitionDto {
     /** A built-in field an admin deleted (kept as an inactive, hidden tombstone). */
     isDeleted?: boolean;
     /**
-     * This form's copy of a shared field (Form Builder › Shared Fields, CRM-471): its label, key, type, dropdown, texts,
+     * This form's copy of a shared field (Form Builder field editor, CRM-471): its label, key, type, dropdown, texts,
      * default and checks are the shared field's, on every form; placement, width, Required and visibility are this form's.
      */
     sharedFieldId?: string | null;
