@@ -4,8 +4,8 @@ import React, { createContext, useContext, useMemo, useRef } from 'react';
 
 /**
  * Lets a module's list view (LeadsMasterView, ContactsMasterView, …) render inside the global search results page:
- * the view shows the matched records (`useSearchScopedRows`, fed by POST /api/search/records, which is not limited
- * by row-level access) instead of its own list, and `CommonMasterView` drops its page chrome (breadcrumbs, summary
+ * the view shows the matched records (`useSearchScopedRows`, fed by POST /api/search/records, which returns only the
+ * records the user may open) instead of its own list, and `CommonMasterView` drops its page chrome (breadcrumbs, summary
  * cards, filter pills, footer). Columns, column manager, record drawer, toolbar and pagination stay exactly as on
  * the module's own page.
  */
