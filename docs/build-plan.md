@@ -1654,6 +1654,9 @@ Vishal's subtasks under Contract (CRM-5).
       Contract Create is Yes), not the product names: each title once, A to Z. Several products may share a title; the
       Tally Serial No then comes from the first line item holding any of them. Existing Contract Create products got
       their product name as title (migration `20270314090000_product_contract_title`) (CRM-466, Shivansh 2026-12-14).
+- [x] That copied product name made the list look like product names, so titles still equal to their product's name are
+      emptied (migration `20270319090000_clear_copied_product_contract_titles`): the list shows only titles typed on the
+      product form, and the field says to add one on a product when there are none (CRM-530, Shivansh 2026-12-15).
 - [x] Contract Manager is the same user field as Assigned To on the other forms (CRM-459).
 - [x] Picking the Opportunity fills the Tally Serial No from the full record: the line item whose product is the
       Contract Title, else the first line with a serial; a new Contract Title picks its line's serial again while the
