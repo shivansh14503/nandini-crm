@@ -6288,3 +6288,6 @@ Every user picker tells at a glance who is an admin, a manager or a regular team
   option list, under their Admins / Managers / Team heading, with a check mark at the end of the row
   (`SelectableUserOption`; `userOptionRow` adds it from the row's `aria-selected`). A click on a checked row takes the
   person out. Don't set `filterSelectedOptions` on a user picker. Admin › Security Groups members works this way.
+- **Security Groups members leave out admins** (CRM-504): that picker offers Admins only while they are in the group
+  (saved members or picked now, shown checked); an admin who isn't a member isn't listed. Managers and Team are listed
+  as before, and other user pickers still list admins.
