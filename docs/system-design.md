@@ -61,7 +61,7 @@ round trip per call, and one build still works on localhost, LAN IPs and the ser
 
 | Variable (frontend) | When read | Effect |
 | --- | --- | --- |
-| `BACKEND_URL` | `next build` / `next dev` (baked into the rewrites) | Where `/api/*` is forwarded. Unset: `http://localhost:NEXT_PUBLIC_API_PORT` |
+| `BACKEND_URL` | `next build` / `npm run dev` (baked into the rewrites) | Where `/api/*` is forwarded. Unset: `http://localhost:NEXT_PUBLIC_API_PORT` |
 | `API_PROXY_TIMEOUT_MS` | build | Longest wait for a forwarded response (default 300 000; Next's own 30 s is too short for big exports) |
 | `NEXT_PUBLIC_API_URL` | build (inlined) | A separate API address the browser calls **directly** (cross-origin, CORS applies). Existing deployments that set it keep working unchanged |
 | `NEXT_PUBLIC_API_MODE=direct` | build (inlined) | The old direct calls to `<page protocol>//<page hostname>:NEXT_PUBLIC_API_PORT` |
@@ -72,9 +72,14 @@ Details of the forwarding:
 - Forwarded bodies are capped at 20 MB (`experimental.proxyClientMaxBodySize`; the largest API parser is 15 MB, record
   file uploads), and the wait at `API_PROXY_TIMEOUT_MS`.
 - **Client IP.** Next.js adds no `X-Forwarded-For` to a rewritten request by itself, so `frontend-crm/src/proxy.ts`
-  (for `/api/...`) passes the visitor's address on (or the one a load balancer in front already set). The API
-  reads it only from proxies it trusts (`TRUST_PROXY`, §9); otherwise every visitor would share the Next.js server's
-  IP in rate limits and audit entries.
+  (for `/api/...`) passes the visitor's address on. The app runs through its own small server,
+  `frontend-crm/server.mjs` (`npm run dev` = `node server.mjs --dev -p 8007`, `npm run start` = `node server.mjs -p 8007`;
+  `-H` sets the listening address), which **replaces** any `X-Forwarded-For` the browser sent with the connection's real
+  address before Next.js sees the request (code review S7): Next.js on its own keeps a client-sent header, so anyone
+  could fake their IP past the per-IP rate limits and into the audit log. Behind nginx or a load balancer set
+  `TRUSTED_PROXY_HOPS` (frontend, default 0) to the number of proxies in front, and the address they appended is used
+  instead. The API reads the header only from proxies it trusts (`TRUST_PROXY`, §9); otherwise every visitor would
+  share the Next.js server's IP in rate limits and audit entries.
 - **Compression.** The API compresses its own responses (§3.2); the Next.js server passes a compressed body on as
   is and gzips any other compressible response itself, unless it carries `Cache-Control: no-transform`.
 - **Streaming.** Responses are piped, not buffered. A `text/event-stream` response must not be compressed on the way
@@ -140,10 +145,13 @@ sequenceDiagram
     S-->>B: 200 { success: true, data, message }
 ```
 
-Order of global middleware (`src/app.ts`): `helmet` → `cors` (credentials, LAN origins allowed, preflights cached
+Order of global middleware (`src/app.ts`): `helmet` → `cors` (credentials, only the CRM's own origins: `config/origins.ts`, preflights cached
 for 2 h with `Access-Control-Max-Age: 7200`) → `pino-http` → `compression` (CRM-154: gzip / brotli for responses of
 1 KB and more; never `text/event-stream`, PDFs, Office files, zips, images, audio or video;
-`middlewares/compression.ts`) → `/api/webhooks` → `cookie-parser` → routers that need bigger bodies (`/api/import` 10 MB, `/api/pdf-*` 2 MB) → `express.json` (1 MB)
+`middlewares/compression.ts`) → `/api/webhooks` → `cookie-parser` → CSRF guard → routers that need bigger bodies (`/api/import` 10 MB, `/api/pdf-*` 2 MB, `/api/files`;
+each runs `authenticate` before its parser) → bigger parsers for `/api/company-settings/logo`, `…/companies/images`,
+`/api/me/signature` (2 MB) and `/api/record-emails` (15 MB), each behind `requireSessionToken` (a valid signed token
+or 401 before the body is read; code review S5) → `express.json` (1 MB)
 → `/api/health` → module routers → `notFoundHandler` → `errorHandler`.
 
 ### 3.3 Startup and shutdown
@@ -222,8 +230,9 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
 **Authentication**
 
 - `POST /api/auth/login` checks the bcrypt hash (12 rounds). Unknown usernames are compared against a dummy hash so
-  timing doesn't reveal valid usernames. Legacy plain-text passwords are compared in constant time and
-  re-hashed to bcrypt on the next successful login. After the Redis session is recorded the user row is read again:
+  timing doesn't reveal valid usernames. Only bcrypt hashes are ever matched: plain-text passwords left from before
+  bcrypt are replaced at every API start-up by the bcrypt hash of that text (`auth/legacyPasswords.ts`, code review
+  S10; users and `PasswordHistory`), so the same password keeps working and none stays readable. After the Redis session is recorded the user row is read again:
   if an admin deactivated the user while the password was being checked (their `revokeAll`
   ran before this session existed), the new session is deleted and the sign-in refused (403 `ACCOUNT_INACTIVE` / 401
   `INVALID_CREDENTIALS`). A user still **Invited** (`Users.invitePending`: never set a password from their link) gets
@@ -241,8 +250,12 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   password** (a dummy bcrypt compare keeps the timing), audited as `LOGIN_FAILED` (`reason: Account locked`). A
   successful sign-in, a password set from an emailed link, and an admin's **Unlock account** (Admin › Users row menu,
   `POST /api/admin/users/:id/unlock`, audited `ACCOUNT_UNLOCKED`, NOTICE) clear all three columns. A database failure
-  while counting is logged and the sign-in still answers `401` (the per-address limit still applies). The lock message
-  names the account only after five wrong passwords, a deliberate trade-off for a clear message.
+  while counting is logged and the sign-in still answers `401` (the per-address limit still applies). **Unknown
+  usernames lock too** (code review S9, `auth/unknownUserLockout.ts`): wrong passwords for a name that doesn't exist
+  are counted by the same policy and rules in Redis (`auth:lockout:unknown:<sha256 of the lower-cased name>`, kept
+  until the window or the lock ends), and answer `423 ACCOUNT_LOCKED` at the same point, so "locked" no longer tells
+  an outsider that a username is real. Without Redis they are not counted (always `401`). Anyone can still lock a real
+  account for the lock time by typing wrong passwords for it; the per-address limit and the lock time bound that.
 - On success the API signs a **JWT** (HS256, `JWT_SECRET`, expiry = `SESSION_TTL_SECONDS`, default 8 h) with
   `{ id, username, role, tracked, jti }` (plus `imp` on a "Sign in as" session, below) and sets it as an **httpOnly cookie** named `token`
   (`secure` in production, `SameSite=Lax` unless `COOKIE_SAME_SITE` says otherwise). A `Bearer` header is accepted as a fallback.
@@ -255,8 +268,11 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   are not checked.
 - The session is also written to Redis as `session:{userId}:{jti}` with the same TTL. A *tracked* token whose key
   is missing is treated as revoked (logout, a password change, "Sign out" on My Profile). If Redis is unreachable at
-  login the token is issued *untracked*; if Redis is unreachable at request time, a valid JWT is trusted so an outage
-  doesn't log everyone out.
+  login the token is issued *untracked*. When Redis can't answer at request time, and for every untracked token, the
+  account itself is checked instead (code review S11, `auth/accountStatus.ts`): the user must still exist, be active
+  and not be Invited, read from `Users` and kept in memory 30 s per user (a deactivation in the same process clears it
+  at once). So an outage doesn't log everyone out, but a deactivated user's kept cookie stops working within 30 s.
+  Single sign-outs and "sign out everywhere" without a deactivation can't be enforced while Redis is down.
 - **Session rules** (SEC-02; Admin › Sessions › Session rules, company setting `security.sessionPolicy`,
   `modules/auth/sessionPolicy.ts`, pure core `auth/core/sessionRules.ts` copied to the frontend with the password
   rules): rules for everyone and, optionally, per role (keyed by `Roles.id`; a role without its own follows
@@ -347,7 +363,7 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
     with no cookie. The sign-in page opens `/set-password?token=…` ("Your password has expired"), where choosing a new
     password signs the user in as for any link.
 - **Change password** (`POST /api/auth/change-password`, My Profile › Security): the current password is checked like a
-  sign-in (bcrypt, or a legacy plain-text row; always required), the new one against the company's password policy (above: its rules, not the current password, not a
+  sign-in (bcrypt; always required), the new one against the company's password policy (above: its rules, not the current password, not a
   remembered one; 128 characters at most; the frontend's live checklist uses the same rules core). The replaced hash goes
   into `PasswordHistory` and the user's outstanding set-password links are revoked in the same transaction. The bcrypt hash and `passwordChangedAt` are written in one transaction with a
   `PASSWORD_CHANGE` audit entry (no password in it; `currentPassword`, `newPassword` and `confirmPassword` are
@@ -653,12 +669,22 @@ contract-tested.
 
 **Other protections**
 
-- `helmet` headers; CORS allows `CLIENT_ORIGIN` and private LAN origins only (any origin in dev). Same-origin calls
-  through the Next.js `/api` proxy (§2) don't use CORS at all; direct calls cache their preflight for 2 h.
+- `helmet` headers on API responses. The web app's pages get their own (`headers()` in `frontend-crm/next.config.ts`,
+  code review S4): `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Strict-Transport-Security` (used by browsers once the site is on https), a `Permissions-Policy` that allows only
+  the camera (profile photo) and no microphone, location, payment or USB, and `X-Frame-Options: DENY` +
+  `frame-ancestors 'none'` so no other website can show the CRM inside a frame (clickjacking). Public web forms
+  (`/web-forms/:slug`) are the one exception: their embed code puts them in an iframe on the customer's site, so they
+  send `frame-ancestors *` instead.
+- CORS (code review S3, `config/origins.ts` `isAppOrigin`, the same list the cross-site request guard uses) allows
+  only `CLIENT_ORIGIN`, `localhost` / `127.0.0.1` on any port, and the exact origins listed in `CORS_ALLOWED_ORIGINS`
+  (comma separated, e.g. the server's LAN address when the browser calls the API directly), in every environment.
+  Other origins, private LAN addresses included, get no CORS headers. Same-origin calls through the Next.js `/api`
+  proxy (§2) don't use CORS at all; direct calls cache their preflight for 2 h.
 - Zod validation on every body/query/param; sort fields are whitelisted so arbitrary column names never reach Prisma.
 - Admin form configuration (required fields, option lists, formats) is re-enforced server-side by
   `customFieldValidator.ts`, so API clients and stale tabs can't bypass it.
-- Rate limits in Redis (fail-open): failed logins per IP, PDF renders per user, PDF previews per user, password changes
+- Rate limits in Redis (fail-open, except failed logins, which count in memory without Redis): failed logins per IP, PDF renders per user, PDF previews per user, password changes
   per user, session sign-outs per user.
 - Profile photos (`/api/user-photos/:id`, any signed-in user) are served only after their bytes were recognised as
   PNG, JPEG or WebP at upload, with `nosniff` and the detected `Content-Type` (no SVG, so no script in an image).
@@ -1569,7 +1595,8 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `ratelimit:change-password:user:{id}` | counter | 15 min | `POST /api/auth/change-password` | 10 password changes (right or wrong) / 15 min / user |
 | `ratelimit:session-revoke:user:{id}` | counter | 10 min | `DELETE /api/me/sessions[/:id]` | 30 session sign-outs / 10 min / user |
 | `ratelimit:forgot-password:ip:{ip}` | counter | 15 min | `POST /api/auth/forgot-password` | 5 requests / 15 min / IP (every request counts; in-process counter while Redis can't count) |
-| `ratelimit:login:{ip}` | counter | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` (15 min) | failed logins only | Brute-force protection (default 10 failures / window); reset on success |
+| `ratelimit:login:{ip}` | counter | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` (15 min) | failed logins only | Brute-force protection (default 10 failures / window); reset on success (in-memory per process whenever Redis can't count; never fails open, code review S12) |
+| `auth:lockout:unknown:{sha256}` | string (JSON lockout state) | the lockout window or lock, whichever is longer, + 60 s | wrong passwords for a username that doesn't exist (code review S9) | Locks a made-up name like a real account so the answers match (§3.6) |
 | `secalert:login-failed:{ip}` | counter (fixed window) | the failed sign-ins rule's window (built-in 10 min) | failed logins (unknown username, locked account, wrong password; SEC-12) | Security alert `failed_sign_ins` raised at once when it reaches the rule's threshold; never reset by a success (§3.6) |
 | `secalert:login-names:{ip}` | set (usernames) | the same window, refreshed on each add | failed logins of accounts that exist (SEC-12) | The accounts tried from that IP, for the alert's details (never what was typed for an unknown username) |
 | `secalert:sweep` | string (random token) | 55 s | the security alert sweep, `SET NX` each minute (SEC-12) | Only one API / worker process sweeps per minute (§5.8) |
@@ -1675,8 +1702,8 @@ opens) always counts in SQL and re-caches that the same way.
 | Feature | Behaviour |
 | --- | --- |
 | Caching | Every read goes to SQL Server |
-| Sessions | New logins issue untracked tokens (no session limit or idle timeout for them; they end at the longest session); existing tokens are trusted until they expire; logout, a password change, My Profile's Sign out and Admin › Sessions can't revoke; the My Profile and Admin › Sessions lists are empty |
-| Rate limiting | Disabled (requests allowed), except the integration connection test, busy times (`GET /api/activities/busy`, P2-6) and the public booking page (Phase 4), which count in memory per process instead |
+| Sessions | New logins issue untracked tokens (no session limit or idle timeout for them; they end at the longest session); existing tokens are trusted until they expire while the account is still active (checked in SQL, 30 s cache, code review S11); logout, a password change, My Profile's Sign out and Admin › Sessions can't revoke; the My Profile and Admin › Sessions lists are empty |
+| Rate limiting | Disabled (requests allowed), except failed sign-ins (code review S12), the integration connection test, busy times (`GET /api/activities/busy`, P2-6) and the public booking page (Phase 4), which count in memory per process instead. Unknown usernames don't lock (§3.6) |
 | Public booking page (Phase 4) | Link lookups, holidays and busy times read SQL on every request; rate limits count in process (never open); the booking itself is unchanged (SQL application lock) |
 | Busy times (P2-6) | The CRM part reads SQL on every request; the company-calendar part is memoised in process (60 s, at most 1,000 entries) instead of Redis; the provider call budget counts in process |
 | Audit events (logins, PDF generated, import summaries) | Written directly to SQL instead of queued |
@@ -4680,7 +4707,7 @@ database-design §4.47.
 
 ```mermaid
 flowchart TB
-    U["Users (LAN / internet)"] --> FE["Next.js server :8007<br/>npm run build && npm start"]
+    U["Users (LAN / internet)"] --> FE["Next.js server :8007 (server.mjs)<br/>npm run build && npm start"]
     FE -- "/api/* (same-origin rewrite)" --> API["API :8008<br/>npm run build && npm run start:prod<br/>RUN_WORKERS=false"]
     U -. "only with NEXT_PUBLIC_API_URL / direct mode" .-> API
     WRK["Worker process<br/>npm run worker:prod"] 
@@ -4700,7 +4727,9 @@ flowchart TB
   through another load balancer (`BACKEND_URL` a public address, e.g. two App Services) = `TRUST_PROXY=2`.
 - The frontend's `BACKEND_URL` (where `/api` is forwarded, §2) is read at `next build`: build with the production
   value. The API port then only needs to be reachable from the Next.js server, not from browsers (unless
-  `NEXT_PUBLIC_API_URL` / direct mode is used, or calendar webhooks reach the API at `PUBLIC_API_URL`).
+  `NEXT_PUBLIC_API_URL` / direct mode is used, or calendar webhooks reach the API at `PUBLIC_API_URL`). In that case
+  set `LISTEN_HOST=127.0.0.1` (API, unset = all interfaces) or close port 8008 in the firewall, so nobody can reach the
+  API around the Next.js server (code review S7).
 - `BOOKING_SIGNING_KEY` (optional, ≥ 32 chars, same on every API instance): signs booking-page slot tokens; unset =
   derived from `JWT_SECRET` (§3.6 Public booking pages). The public page needs the `trust proxy` setting above, or
   every visitor shares one IP rate limit.

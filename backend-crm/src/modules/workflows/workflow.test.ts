@@ -222,6 +222,13 @@ describe('webhook addresses', () => {
         }
     });
 
+    it('refuses IPv6 forms that carry an IPv4 address inside (code review S13)', () => {
+        for (const ip of ['::7f00:1', '::127.0.0.1', '::ffff:7f00:1', '64:ff9b::a00:1', '64:ff9b:1::a00:1', '2002:a00:1::1', '2001:0:4136:e378::1']) {
+            assert.equal(isPublicAddress(ip), false, ip);
+        }
+        assert.equal(isPublicAddress('2001:4860:4860::8888'), true, 'an ordinary public 2001: address');
+    });
+
     it('never connects to an address it refuses', async () => {
         const result = await postWebhook('https://10.0.0.1/hook', {}, {});
         assert.deepEqual(result, { ok: false, status: 0, message: 'The address must be a public one.' });

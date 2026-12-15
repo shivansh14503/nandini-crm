@@ -28,9 +28,10 @@ import { importBodySchema, importEntityParamSchema, importIdParamSchema } from '
  *   POST /jobs/:importId/cancel → removes a queued import, or stops a running one before its next row (owner only)
  */
 const router = Router();
+// Sign-in first, so a stranger can't make the API read a large body (code review S5).
+router.use(authenticate);
 // Imports carry up to 5,000 rows, so they get a larger body limit than the API's default 1 MB.
 router.use(express.json({ limit: '10mb' }));
-router.use(authenticate);
 
 // Saved column mappings (DAT-04 PR E), before `/:entity` so `POST /mappings` is not read as an entity.
 router.use('/mappings', importMappingsRouter);

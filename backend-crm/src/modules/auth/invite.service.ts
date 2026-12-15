@@ -9,7 +9,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { AUTH_ME_SELECT, toAuthMeDto } from '../profile/profile.dto.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { hashPassword, historyHashOf, isReusedPassword, type LoginResult } from './auth.service.js';
+import { hashPassword, isReusedPassword, type LoginResult } from './auth.service.js';
 import { companySettingsService } from '../company-settings/companySettings.service.js';
 import { EMAIL_TEMPLATES, renderEmailTemplate, type EmailTemplateKey } from '../email/email.templates.js';
 import { loadTemplateOverride, personVars } from '../email/email.templateStore.js';
@@ -385,7 +385,7 @@ export const inviteService = {
             }
             const current = await tx.user.findUnique({ where: { id: user.id }, select: { isActive: true, invitePending: true, passwordHash: true } });
             if (!current?.isActive) throw invalidInvite();
-            if (!current.invitePending) await rememberReplacedPassword(tx, user.id, await historyHashOf(current.passwordHash), passwordChangedAt);
+            if (!current.invitePending) await rememberReplacedPassword(tx, user.id, current.passwordHash, passwordChangedAt);
             await revokeOutstandingInvites(tx, user.id, { exceptId: row.id, now: passwordChangedAt });
             // A new password also ends any lockout (the account may have been locked by the guesses that prompted it).
             await tx.user.update({ where: { id: user.id }, data: { passwordHash, passwordChangedAt, invitePending: false, ...LOCKOUT_CLEARED } });

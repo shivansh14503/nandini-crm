@@ -34,7 +34,7 @@ model User {
   // Int keeps the existing auth contract (frontend `User.id: number`).
   id                 Int       @id @default(autoincrement()) @map("Id")
   username           String    @unique @map("Username") @db.NVarChar(50)
-  /// bcrypt hash. Legacy plain-text values are re-hashed on the user's next successful login.
+  /// bcrypt hash. Plain-text values from before bcrypt are hashed at start-up (auth/legacyPasswords.ts, code review S10).
   passwordHash       String    @map("Password") @db.NVarChar(255)
   role               String    @default("Sales Executive") @map("Role") @db.NVarChar(50)
   /// Company email, stored trimmed and lower-cased. Unique among active, non-group users (hand-written filtered
@@ -237,7 +237,7 @@ model UserImportRow {
 model PasswordHistory {
   id           Int      @id @default(autoincrement())
   userId       Int
-  /// The replaced password's hash (bcrypt, or a legacy value verifyPassword still reads). Never a password.
+  /// The replaced password's bcrypt hash. Never a password.
   passwordHash String   @db.NVarChar(255)
   createdAt    DateTime @default(now())
 

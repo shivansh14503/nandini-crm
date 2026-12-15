@@ -76,3 +76,7 @@ desktop.ini
 
 # Prisma generated client (rebuilt by `npm install` / `prisma generate`)
 /backend-crm/src/generated/
+
+# Whole-repository dumps for AI tools (code review S16): never committed
+repopack-output.txt
+repomix-output.*

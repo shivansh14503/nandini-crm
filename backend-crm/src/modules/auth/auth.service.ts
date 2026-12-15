@@ -1,4 +1,4 @@
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { StatusCodes } from 'http-status-codes';
 import { prisma } from '../../config/prisma.js';
@@ -15,6 +15,7 @@ import { loadSessionRules } from './sessionPolicy.js';
 import { assertSessionAllowed, openSession } from './sessionStart.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
 import { tokenService } from './token.service.js';
+import { recordUnknownUserFailure } from './unknownUserLockout.js';
 import { noteFailedSignIn } from '../security-alerts/securityAlert.signals.js';
 import type { ChangePasswordInput, LoginInput } from './auth.validator.js';
 import type { AuthSession, AuthUser, Impersonator } from '../../types/user.types.js';
@@ -31,19 +32,7 @@ export function hashPassword(plain: string): Promise<string> {
     return bcrypt.hash(plain, BCRYPT_ROUNDS);
 }
 
-/** Constant-time comparison for legacy plain-text passwords (hashing first equalizes the lengths). */
-function plainTextMatches(candidate: string, stored: string): boolean {
-    const a = createHash('sha256').update(candidate).digest();
-    const b = createHash('sha256').update(stored).digest();
-    return timingSafeEqual(a, b);
-}
-
 export const isBcryptHash = (stored: string): boolean => BCRYPT_HASH_PATTERN.test(stored);
-
-/** What password history keeps for a replaced stored value: the hash itself, or a bcrypt hash of a legacy plain-text value. */
-export async function historyHashOf(stored: string): Promise<string> {
-    return isBcryptHash(stored) ? stored : hashPassword(stored);
-}
 
 /**
  * Whether `password` is the current one (`currentHash`) or one of the user's last `historyCount` passwords (SEC-01).
@@ -54,13 +43,12 @@ export async function isReusedPassword(userId: number, password: string, current
     return matchesAnyHash(password, hashes, verifyPassword);
 }
 
-/** Checks a password against the stored value; `needsRehash` flags legacy plain-text rows to migrate to bcrypt. */
-export async function verifyPassword(candidate: string, stored: string): Promise<{ valid: boolean; needsRehash: boolean }> {
-    if (BCRYPT_HASH_PATTERN.test(stored)) {
-        return { valid: await bcrypt.compare(candidate, stored), needsRehash: false };
-    }
-    const valid = plainTextMatches(candidate, stored);
-    return { valid, needsRehash: valid };
+/**
+ * Checks a password against its stored bcrypt hash. Anything else never matches: plain-text passwords from before bcrypt
+ * are hashed at start-up (legacyPasswords.ts, code review S10), so none is ever compared as text.
+ */
+export async function verifyPassword(candidate: string, stored: string): Promise<{ valid: boolean }> {
+    return { valid: isBcryptHash(stored) && (await bcrypt.compare(candidate, stored)) };
 }
 
 export interface LoginResult {
@@ -157,17 +145,21 @@ export const authService = {
     async loginUser(credentials: LoginInput, context: SessionMetadata = {}): Promise<LoginResult | PasswordExpiredResult> {
         const user = await prisma.user.findUnique({ where: { username: credentials.username }, include: { photo: { select: { id: true } } } });
 
+        const now = new Date();
         if (!user) {
             await bcrypt.compare(credentials.password, await dummyHash());
             await loginRateLimit.recordFailure(context.ip);
             // Security alerts (SEC-12) count it per IP, though the audit log leaves unknown usernames out.
             void noteFailedSignIn(context.ip, null);
+            // A made-up name "locks" after the same wrong passwords as a real account, so the answer doesn't tell which
+            // usernames exist (code review S9).
+            const lockedUntil = await recordUnknownUserFailure(credentials.username, await getLockoutPolicy(), now);
+            if (lockedUntil) throw accountLocked(lockedUntil, now);
             throw new HttpError(INVALID_CREDENTIALS, StatusCodes.UNAUTHORIZED, { code: 'INVALID_CREDENTIALS' });
         }
 
         // Locked after too many wrong passwords (accountLockout.ts): refused without checking the password, so guessing
         // can't go on while it lasts. The dummy compare keeps the answer as slow as a real check.
-        const now = new Date();
         if (isLocked(user.lockedUntil, now)) {
             await bcrypt.compare(credentials.password, await dummyHash());
             await loginRateLimit.recordFailure(context.ip);
@@ -183,7 +175,7 @@ export const authService = {
             throw accountLocked(user.lockedUntil, now);
         }
 
-        const { valid, needsRehash } = await verifyPassword(credentials.password, user.passwordHash);
+        const { valid } = await verifyPassword(credentials.password, user.passwordHash);
         if (!valid) {
             await loginRateLimit.recordFailure(context.ip);
             void noteFailedSignIn(context.ip, user.username);
@@ -263,13 +255,11 @@ export const authService = {
             throw err;
         }
 
-        const rehashed = needsRehash ? await hashPassword(credentials.password) : null;
         await prisma.user.update({
             where: { id: user.id },
             // A successful sign-in ends the run of wrong passwords.
-            data: { lastLoginAt: new Date(), ...LOCKOUT_CLEARED, ...(rehashed ? { passwordHash: rehashed } : {}) },
+            data: { lastLoginAt: new Date(), ...LOCKOUT_CLEARED },
         });
-        if (needsRehash) logger.info({ userId: user.id }, 'Migrated legacy plain-text password to bcrypt');
 
         await loginRateLimit.reset(context.ip);
 
@@ -279,7 +269,7 @@ export const authService = {
         // password was being checked ran its revokeAll before this session was recorded, so it is caught here instead.
         // One that commits after this read revokes the session itself (its revokeAll runs after its commit).
         const fresh = await prisma.user.findUnique({ where: { id: user.id }, select: { isActive: true, passwordHash: true } });
-        if (!fresh || !fresh.isActive || fresh.passwordHash !== (rehashed ?? user.passwordHash)) {
+        if (!fresh || !fresh.isActive || fresh.passwordHash !== user.passwordHash) {
             if (tracked) await sessionService.revoke(user.id, jti);
             if (fresh && !fresh.isActive) throw accountInactive();
             throw new HttpError(INVALID_CREDENTIALS, StatusCodes.UNAUTHORIZED, { code: 'INVALID_CREDENTIALS' });
@@ -352,7 +342,7 @@ export const authService = {
             if (current.passwordHash !== row.passwordHash && !(await verifyPassword(input.currentPassword, current.passwordHash)).valid) {
                 throw wrongPassword();
             }
-            await rememberReplacedPassword(tx, row.id, await historyHashOf(current.passwordHash), passwordChangedAt);
+            await rememberReplacedPassword(tx, row.id, current.passwordHash, passwordChangedAt);
             // Set-password links issued for the old password (a reset, or one handed out at sign-in for an expired
             // password to whoever typed it) must not outlive it.
             await tx.userInvite.updateMany({ where: { userId: row.id, usedAt: null, revokedAt: null }, data: { revokedAt: passwordChangedAt } });
