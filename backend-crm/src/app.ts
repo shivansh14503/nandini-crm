@@ -102,6 +102,7 @@ import securityGroupRouter from './modules/security-groups/securityGroup.routes.
 import { seedRolesSafely } from './modules/roles/roleSeed.js';
 import { serializeRequestForLog } from './utils/redactUrl.js';
 import { isAppOrigin } from './config/origins.js';
+import { requireSameOriginForChanges } from './middlewares/requestOrigin.js';
 import calendarConnectionRouter from './modules/calendar-sync/connection.routes.js';
 import calendarWebhookRouter from './modules/calendar-sync/webhook.routes.js';
 import bookingLinkRouter from './modules/booking-links/bookingLink.routes.js';
@@ -162,6 +163,8 @@ app.use(compressionMiddleware());
 // cookie and body parsers with their own (Google: headers only; Graph: JSON ≤ 256 KB), their own rate limit.
 app.use('/api/webhooks', calendarWebhookRouter);
 app.use(cookieParser());
+// Data-changing requests that carry the sign-in cookie must come from the CRM's own pages (CSRF, code review S2).
+app.use(requireSameOriginForChanges);
 // Mounted before the global body parser: imports carry up to 5,000 rows and parse with their own 10 MB limit.
 app.use('/api/import', importRouter);
 // PDF template documents, saved library items and logo uploads (base64) parse with their own 2 MB limit.

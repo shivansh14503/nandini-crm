@@ -34,6 +34,12 @@ const envSchema = z
         JWT_SECRET: z.string().min(1).optional(),
         /** Lifetime of a login session: JWT expiry, auth cookie max-age and Redis session TTL. */
         SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(8 * 60 * 60),
+        /**
+         * SameSite of the sign-in cookie. `lax` (default): the browser keeps it off requests other websites start, so they
+         * can't act as the signed-in user (CSRF). `none` only for a frontend on another site that calls the API directly
+         * (`NEXT_PUBLIC_API_URL` on a different domain); it needs https.
+         */
+        COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
 
         DATABASE_URL: z.string({ error: 'DATABASE_URL (or DB_SERVER + DB_* variables) is required.' }).min(1),
         REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
@@ -377,6 +383,7 @@ export const ENV = {
     COOKIE: {
         NAME: 'token',
         MAX_AGE_MS: env.SESSION_TTL_SECONDS * 1000,
+        SAME_SITE: env.COOKIE_SAME_SITE,
     },
     /** In-app notifications and the morning summary email (src/modules/notifications). */
     NOTIFICATIONS: {
