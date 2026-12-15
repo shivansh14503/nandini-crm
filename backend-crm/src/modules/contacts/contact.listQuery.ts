@@ -23,6 +23,7 @@ const CONTACT_SHAPE: ModuleTableShape = {
     dayColumns: new Set(),
     bitColumns: new Set(['isPrimaryContact', 'doNotCall', 'isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'Contact',
     specialSource: (key) => {
         if (key === 'communicationType') return { jsonArray: col(C, 'communicationTypeJson') };
         if (key === 'emailAddress') return { exists: anyEmail };

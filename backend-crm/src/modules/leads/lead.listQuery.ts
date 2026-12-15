@@ -25,6 +25,7 @@ const LEAD_SHAPE: ModuleTableShape = {
     dayColumns: new Set(['nextFollowupDate', 'ratingAgeingFrom']),
     bitColumns: new Set(['copyAddressFromLeft', 'isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'Lead',
     specialSource: (key) => {
         if (key === 'productCategory') return { jsonArray: col(L, 'productCategoryJson') };
         if (key === 'emailAddress') {

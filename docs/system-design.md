@@ -3524,8 +3524,14 @@ longer in it; the address master and libphonenumber remain there through the lea
   `/summary` for form pickers). The pickers' four (`/lookup`, `/lookup/summary`, `/rows`, `/resolve`) ask for opening
   records (`view`), the rest for the list (CRM-494). All of them apply the caller's row-level access, so
   the last three never return a record the user couldn't open. Criteria compile with `criteriaSql.ts` (the SQL twin of
-  `TableFilter/applyFilter.ts`: same operators, dates on the business timezone, custom fields through `OPENJSON`,
-  user and country aliases); `listQuery.ts` maps form fields to SQL fields, row-level access and ORDER BY. Text
+  `TableFilter/applyFilter.ts`: same operators, dates on the business timezone, custom fields through their indexed
+  copy in `CustomFieldValue`, user and country aliases); `listQuery.ts` maps form fields to SQL fields, row-level access and ORDER BY.
+  A custom field (code review P2, database design §4.59) is tested with an `EXISTS` over its copied rows: "is one of"
+  and "is" also seek the `(entity, fieldKey, valueKey)` index, negations ("is none of", "is not") wrap the `EXISTS` so
+  a record without a value still passes, and a sort reads the copied value by primary key. Measured on 100,000 leads
+  (SQL Server 2025 Express): a dropdown filter ~1 s → ~0.1 s, a text "is" ~1.3 s → 4 ms, a multi-select ~3 s → 0.35 s,
+  a checkbox ~5.7 s → 0.5 s, dates ~1.7 s → 0.5 s, numbers ~0.8 s → 0.5 s, sorts ~25% faster; results identical to
+  the JSON reads on a randomized check (malformed JSON, nulls, lists, objects, long and padded values). Text
   columns sort by the database collation ("Activity 10" before "Activity 3"), not the browser's natural number order. Values
   that come from other tables (an opportunity's Quote Created / Sent, a contact's Location, a product's Usage, a
   document's opportunity) are worked out in SQL and carried on the rows. Scorecards count on the server:

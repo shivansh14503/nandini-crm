@@ -37,6 +37,7 @@ export const REFERRAL_SHAPE: ModuleTableShape = {
     dayColumns: new Set(),
     bitColumns: new Set(['isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'Referral',
     specialSource: (key) => {
         if (key === 'status') return { scalar: referralStatusSql() };
         if (key === 'emailAddress') return { exists: emailExists };

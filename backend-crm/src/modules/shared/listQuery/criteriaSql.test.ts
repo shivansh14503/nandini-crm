@@ -5,12 +5,13 @@ import {
     booleanField,
     col,
     compileCriteria,
+    customValueSql,
+    type CustomValueRef,
     dateField,
     dateRange,
     daysSinceField,
     escapeLike,
     isConditionComplete,
-    jsonPath,
     numberField,
     optionsField,
     textField,
@@ -137,9 +138,52 @@ describe('compileCriteria', () => {
 });
 
 describe('helpers', () => {
-    it('quotes JSON paths and LIKE patterns', () => {
-        assert.equal(jsonPath('gst_no'), '$."gst_no"');
-        assert.equal(jsonPath('a"b'), '$."a\\"b"');
+    it('escapes LIKE patterns', () => {
         assert.equal(escapeLike('[x]'), '[[]x]');
+    });
+});
+
+describe('custom fields through the CustomFieldValue copy (code review P2)', () => {
+    const ref = (key: string): CustomValueRef => ({ entity: 'Lead', recordId: col('l', 'id'), key });
+    const flat = (sql: Prisma.Sql) => sql.sql.replace(/\s+/g, ' ');
+    const one = (field: SqlFilterField, c: Parameters<SqlFilterField['match']>[0]) => field.match(c, ctx)!;
+
+    it('reads the value of the record, field and seq -1 by the primary key', () => {
+        const sql = customValueSql(ref('cf_region'));
+        assert.match(flat(sql), /^\(SELECT \[cfv\]\.\[value\] FROM \[dbo\]\.\[CustomFieldValue\] AS \[cfv\] WHERE \[cfv\]\.\[entity\] = \? AND \[cfv\]\.\[fieldKey\] = \? AND \[cfv\]\.\[recordId\] = \[l\]\.\[id\] AND \[cfv\]\.\[seq\] = -1\)$/);
+        assert.deepEqual(sql.values, ['Lead', 'cf_region']);
+    });
+
+    it('"is one of" tests the indexed valueKey too, unless a picked value is longer than it holds', () => {
+        const source = { scalar: customValueSql(ref('cf_region')), custom: ref('cf_region') };
+        const picked = flat(one(optionsField('cf_region', source), { op: 'in', values: ['North'] }));
+        assert.match(picked, /^EXISTS \(SELECT 1 FROM \[dbo\]\.\[CustomFieldValue\] AS \[cfv\] WHERE .* AND \[cfv\]\.\[seq\] = -1 AND \[cfv\]\.\[valueKey\] COLLATE DATABASE_DEFAULT IN .* AND LTRIM\(RTRIM\(\[cfv\]\.\[value\]\)\)/);
+        const long = flat(one(optionsField('cf_region', source), { op: 'in', values: ['x'.repeat(401)] }));
+        assert.doesNotMatch(long, /valueKey/);
+        // "Is none of" negates the whole test, so a record without a value passes.
+        assert.match(flat(one(optionsField('cf_region', source), { op: 'not_in', values: ['North'] })), /^\(CASE WHEN EXISTS /);
+    });
+
+    it('a multi-select tests its elements and its own value (every seq)', () => {
+        const sql = flat(one(optionsField('cf_tags', { customList: ref('cf_tags') }), { op: 'in', values: ['t3'] }));
+        assert.doesNotMatch(sql, /\[seq\] = -1/);
+        assert.match(sql, /valueKey/);
+    });
+
+    it('text "is" seeks the valueKey; contains and phone digits test the value only', () => {
+        const source = { scalar: customValueSql(ref('cf_ref')), custom: ref('cf_ref') };
+        assert.match(flat(one(textField('cf_ref', source), { op: 'equals', value: 'R-1' })), /\[cfv\]\.\[valueKey\] = \?/);
+        assert.doesNotMatch(flat(one(textField('cf_ref', source), { op: 'contains', value: 'R-1' })), /valueKey/);
+        assert.doesNotMatch(flat(one(textField('cf_ref', source, { digitsOnly: true }), { op: 'equals', value: '98765' })), /valueKey/);
+    });
+
+    it('numbers and dates are tested in the copy; "is not" negates from outside', () => {
+        const r = ref('cf_budget');
+        const field = numberField('cf_budget', customValueSql(r), r);
+        assert.match(flat(one(field, { op: 'gte', value: '10' })), /^EXISTS \(SELECT 1 FROM \[dbo\]\.\[CustomFieldValue\]/);
+        assert.match(flat(one(field, { op: 'not_equals', value: '10' })), /^\(CASE WHEN EXISTS .* = \?\) THEN 1 ELSE 0 END = 0\)$/);
+        assert.equal(field.match({ op: 'gte', value: 'x' }, ctx), null);
+        const due = dateField('cf_due', customValueSql(ref('cf_due')), 'text', ref('cf_due'));
+        assert.match(flat(one(due, { op: 'this_month' })), /^EXISTS \(.*LEFT\(\[cfv\]\.\[value\], 10\) >= \?/);
     });
 });

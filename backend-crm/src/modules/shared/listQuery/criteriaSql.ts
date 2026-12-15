@@ -51,6 +51,54 @@ export function jsonValue(jsonColumn: Prisma.Sql, key: string): Prisma.Sql {
     return Prisma.sql`(SELECT TOP 1 [cf].[value] FROM OPENJSON(${safeJson(jsonColumn)}) AS [cf] WHERE [cf].[key] = ${key})`;
 }
 
+/**
+ * A custom field of one record in CustomFieldValue, the indexed copy of every record's custom-data JSON that a trigger
+ * keeps (code review P2, migration 20270318090000): the record's table (`entity`), its id and the field key.
+ */
+export interface CustomValueRef {
+    entity: string;
+    recordId: Prisma.Sql;
+    key: string;
+}
+
+/** The copy's rows of a custom field of the record (`[cfv]` by default). */
+const customRows = (ref: CustomValueRef, alias = 'cfv'): Prisma.Sql => {
+    const a = (column: string) => Prisma.raw(`[${alias}].[${column}]`);
+    return Prisma.sql`${a('entity')} = ${ref.entity} AND ${a('fieldKey')} = ${ref.key} AND ${a('recordId')} = ${ref.recordId}`;
+};
+
+/**
+ * A custom field's value from the copy, as NVARCHAR(MAX): exactly what OPENJSON reads under its key in the record's
+ * custom-data JSON (a list or an object as its JSON text), NULL without one. One index seek, where reading the JSON
+ * parsed the whole document on every row.
+ */
+export function customValueSql(ref: CustomValueRef): Prisma.Sql {
+    return Prisma.sql`(SELECT [cfv].[value] FROM [dbo].[CustomFieldValue] AS [cfv] WHERE ${customRows(ref)} AND [cfv].[seq] = -1)`;
+}
+
+/**
+ * Whether any copied value of the field passes `predicate`: its own value, and with `list` also each element of a list
+ * (a multi-select). `keyed` is a test of the indexed `valueKey` (the trimmed value's first 400 characters) that every
+ * value passing `predicate` also passes, so the database can seek the index for it.
+ */
+function customValueExists(ref: CustomValueRef, list: boolean, predicate: (value: Prisma.Sql) => Prisma.Sql, keyed?: (valueKey: Prisma.Sql) => Prisma.Sql): Prisma.Sql {
+    const parts = [customRows(ref)];
+    if (!list) parts.push(Prisma.sql`[cfv].[seq] = -1`);
+    if (keyed) parts.push(keyed(Prisma.raw('[cfv].[valueKey]')));
+    parts.push(predicate(Prisma.raw('[cfv].[value]')));
+    return Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[CustomFieldValue] AS [cfv] WHERE ${Prisma.join(parts, ' AND ')})`;
+}
+
+/**
+ * `predicate` on a custom field's copied value, as an EXISTS the database answers from the copy's rows (faster than
+ * testing `customValueSql` row by row). Same answer as `predicate(customValueSql(ref))` for any predicate that never
+ * holds on NULL; a negation goes outside (`notSql(customValueTest(…))`).
+ */
+export const customValueTest = (ref: CustomValueRef, predicate: (value: Prisma.Sql) => Prisma.Sql): Prisma.Sql => customValueExists(ref, false, predicate);
+
+/** Longest value the copy's `valueKey` holds whole. */
+const VALUE_KEY_LENGTH = 400;
+
 /** The column when it holds valid JSON, else NULL (OPENJSON / JSON_QUERY error on malformed text). */
 export const safeJson = (jsonColumn: Prisma.Sql) => Prisma.sql`CASE WHEN ISJSON(${jsonColumn}) = 1 THEN ${jsonColumn} END`;
 
@@ -61,9 +109,6 @@ export const safeJson = (jsonColumn: Prisma.Sql) => Prisma.sql`CASE WHEN ISJSON(
 export function inJsonList(expr: Prisma.Sql, values: readonly string[]): Prisma.Sql {
     return Prisma.sql`${expr} COLLATE DATABASE_DEFAULT IN (SELECT [v].[v] COLLATE DATABASE_DEFAULT FROM OPENJSON(${JSON.stringify(values)}) WITH ([v] NVARCHAR(4000) '$') AS [v])`;
 }
-
-/** `$."key"` with quotes escaped for a JSON path. */
-export const jsonPath = (key: string) => `$."${key.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 /** `%text%` for LIKE, with LIKE's wildcards escaped (SQL Server bracket syntax). */
 export const likeContains = (text: string) => `%${escapeLike(text)}%`;
@@ -181,38 +226,40 @@ export function isConditionComplete(kind: FilterKind, c: FilterCondition, today:
 
 /** Where a field's values live: one scalar per record, a JSON array of strings, or a list of SQL expressions. */
 export type ValueSource =
-    | { scalar: Prisma.Sql }
+    /** One value per record; `custom` when it is a custom field's copied value (`customValueSql`), tested in the copy. */
+    | { scalar: Prisma.Sql; custom?: CustomValueRef }
     /** A JSON array column holding strings (`["Tally", "AMC"]`): matched element by element. */
     | { jsonArray: Prisma.Sql }
-    /** A custom multi-select stored inside a JSON object column, under `key`. */
-    | { jsonObjectArray: Prisma.Sql; key: string }
+    /** A custom multi-select: its copied value and each element of its list. */
+    | { customList: CustomValueRef }
     /** Several scalars (e.g. every phone field): matches when any of them does. */
     | { anyOf: Prisma.Sql[] }
     /** Rows of a child table: `EXISTS (SELECT 1 FROM ... WHERE <link> AND <value predicate on column>)`. */
     | { exists: (predicate: (value: Prisma.Sql) => Prisma.Sql) => Prisma.Sql };
 
-/** `predicate(value)` over every value of the source, OR-ed (EXISTS for arrays and child rows). */
-export function anyValue(source: ValueSource, predicate: (value: Prisma.Sql) => Prisma.Sql): Prisma.Sql {
-    if ('scalar' in source) return predicate(source.scalar);
+/**
+ * `predicate(value)` over every value of the source, OR-ed (EXISTS for arrays and child rows). `keyed`: the same test
+ * on a custom field copy's indexed `valueKey`, implied by `predicate` (see `customValueExists`).
+ */
+export function anyValue(source: ValueSource, predicate: (value: Prisma.Sql) => Prisma.Sql, keyed?: (valueKey: Prisma.Sql) => Prisma.Sql): Prisma.Sql {
+    // A custom value is tested in the copy: no row there means no value, as predicate(NULL) never holds.
+    if ('scalar' in source) return source.custom ? customValueExists(source.custom, false, predicate, keyed) : predicate(source.scalar);
     if ('anyOf' in source) return or(source.anyOf.map(predicate)) ?? Prisma.sql`1 = 0`;
     if ('jsonArray' in source) {
         return Prisma.sql`EXISTS (SELECT 1 FROM OPENJSON(${safeJson(source.jsonArray)}) AS [j] WHERE ${predicate(Prisma.raw('[j].[value]'))})`;
     }
-    if ('jsonObjectArray' in source) {
-        // A multi-select's value is an array; JSON_QUERY reads it (a scalar under the key falls back to JSON_VALUE).
-        const path = jsonPath(source.key);
-        const doc = safeJson(source.jsonObjectArray);
-        return Prisma.sql`(EXISTS (SELECT 1 FROM OPENJSON(JSON_QUERY(${doc}, ${path})) AS [j] WHERE ${predicate(Prisma.raw('[j].[value]'))}) OR ${predicate(jsonValue(source.jsonObjectArray, source.key))})`;
-    }
+    // A multi-select's value is a list: any element, or the value itself (an older record may hold one string).
+    if ('customList' in source) return customValueExists(source.customList, true, predicate, keyed);
     return source.exists(predicate);
 }
 
 /** The field has a value: any of the source's values is there (not NULL, not blank). */
 function filledSql(source: ValueSource): Prisma.Sql {
-    if (!('jsonObjectArray' in source)) return anyValue(source, hasText);
-    // A custom multi-select: its array has a value (`[]` is empty), or the key holds one scalar (OPENJSON types 1–3).
-    const value = Prisma.raw('[cf].[value]');
-    return Prisma.sql`EXISTS (SELECT 1 FROM OPENJSON(${safeJson(source.jsonObjectArray)}) AS [cf] WHERE [cf].[key] = ${source.key} AND (([cf].[type] IN (1, 2, 3) AND ${hasText(value)}) OR ([cf].[type] = 4 AND EXISTS (SELECT 1 FROM OPENJSON(${value}) AS [j] WHERE ${hasText(Prisma.raw('[j].[value]'))}))))`;
+    if (!('customList' in source)) return anyValue(source, hasText);
+    // A custom multi-select: its list has a value (`[]` is empty), or the key holds one scalar (JSON types 1–3).
+    const ref = source.customList;
+    const element = Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[CustomFieldValue] AS [cfe] WHERE ${customRows(ref, 'cfe')} AND [cfe].[seq] >= 0 AND ${hasText(Prisma.raw('[cfe].[value]'))})`;
+    return Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[CustomFieldValue] AS [cfv] WHERE ${customRows(ref)} AND [cfv].[seq] = -1 AND (([cfv].[jsonType] IN (1, 2, 3) AND ${hasText(Prisma.raw('[cfv].[value]'))}) OR ([cfv].[jsonType] = 4 AND ${element})))`;
 }
 
 export interface OptionsFieldOptions {
@@ -238,7 +285,9 @@ export function optionsField(key: string, source: ValueSource, opts: OptionsFiel
             }
             if (wanted.size === 0) return null;
             const list = [...wanted];
-            const any = anyValue(source, (value) => inJsonList(Prisma.sql`LTRIM(RTRIM(${value}))`, list));
+            // A custom value is one of them only if its indexed key is too (keys hold values of up to 400 characters whole).
+            const keyed = list.every((v) => v.length <= VALUE_KEY_LENGTH) ? (key: Prisma.Sql) => inJsonList(key, list) : undefined;
+            const any = anyValue(source, (value) => inJsonList(Prisma.sql`LTRIM(RTRIM(${value}))`, list), keyed);
             return c.op === 'not_in' ? notSql(any) : any;
         },
     };
@@ -257,10 +306,15 @@ export function textField(key: string, source: ValueSource, opts: { digitsOnly?:
             const byDigits = Boolean(opts.digitsOnly && digits(q));
             const whole = c.op === 'equals' || c.op === 'not_equals';
             if (!whole && c.op !== 'contains' && c.op !== 'not_contains') return null;
-            const found = anyValue(source, (value) => {
-                if (whole) return byDigits ? Prisma.sql`${digitsOf(value)} = ${digits(q)}` : Prisma.sql`LTRIM(RTRIM(${value})) = ${q}`;
-                return byDigits ? Prisma.sql`${digitsOf(value)} LIKE ${likeContains(digits(q))}` : Prisma.sql`${value} LIKE ${likeContains(q)}`;
-            });
+            const keyed = whole && !byDigits && q.length <= VALUE_KEY_LENGTH ? (key: Prisma.Sql) => Prisma.sql`${key} = ${q}` : undefined;
+            const found = anyValue(
+                source,
+                (value) => {
+                    if (whole) return byDigits ? Prisma.sql`${digitsOf(value)} = ${digits(q)}` : Prisma.sql`LTRIM(RTRIM(${value})) = ${q}`;
+                    return byDigits ? Prisma.sql`${digitsOf(value)} LIKE ${likeContains(digits(q))}` : Prisma.sql`${value} LIKE ${likeContains(q)}`;
+                },
+                keyed,
+            );
             return c.op === 'not_equals' || c.op === 'not_contains' ? notSql(found) : found;
         },
     };
@@ -293,14 +347,26 @@ function compareNumber(value: Prisma.Sql, c: SqlCondition): Prisma.Sql | null {
     }
 }
 
-/** Numbers (amounts, percentages): at least / at most / exactly, more / less than, between. */
-export function numberField(key: string, expr: Prisma.Sql): SqlFilterField {
+/**
+ * Numbers (amounts, percentages): at least / at most / exactly, more / less than, between. `custom`: `expr` is that
+ * custom field's copied value, tested in the copy.
+ */
+export function numberField(key: string, expr: Prisma.Sql, custom?: CustomValueRef): SqlFilterField {
     return {
         key,
         kind: 'number',
         match: (c) => {
-            const value = numberOf(expr);
-            return emptinessSql(c.op, () => Prisma.sql`${value} IS NOT NULL`) ?? compareNumber(value, c);
+            if (!custom) {
+                const value = numberOf(expr);
+                return emptinessSql(c.op, () => Prisma.sql`${value} IS NOT NULL`) ?? compareNumber(value, c);
+            }
+            const emptiness = emptinessSql(c.op, () => customValueTest(custom, (v) => Prisma.sql`${numberOf(v)} IS NOT NULL`));
+            if (emptiness) return emptiness;
+            // "Is not" holds for a record without a number: negate the copy's "is" from outside.
+            const test = c.op === 'not_equals' ? { ...c, op: 'equals' as const } : c;
+            if (!compareNumber(Prisma.sql`0`, test)) return null;
+            const found = customValueTest(custom, (v) => compareNumber(numberOf(v), test) as Prisma.Sql);
+            return c.op === 'not_equals' ? notSql(found) : found;
         },
     };
 }
@@ -322,32 +388,39 @@ export const jsonTruthy = (expr: Prisma.Sql) => Prisma.sql`ISNULL(${expr}, '') I
  * day boundaries. `day`: a DATE column. `text`: a stored `YYYY-MM-DD…` string (custom date fields), compared on
  * its first 10 characters.
  */
-export function dateField(key: string, expr: Prisma.Sql, storage: 'timestamp' | 'day' | 'text'): SqlFilterField {
+export function dateField(key: string, expr: Prisma.Sql, storage: 'timestamp' | 'day' | 'text', custom?: CustomValueRef): SqlFilterField {
+    // A custom date (text) is tested in its copy (`custom`); every test below is false on NULL, so EXISTS gives the same answer.
+    const test = (predicate: (value: Prisma.Sql) => Prisma.Sql) => (custom ? customValueTest(custom, predicate) : predicate(expr));
     return {
         key,
         kind: 'date',
         match: (c, ctx) => {
-            const emptiness = emptinessSql(c.op, () => (storage === 'text' ? hasText(expr) : Prisma.sql`${expr} IS NOT NULL`));
+            const emptiness = emptinessSql(c.op, () => test((value) => (storage === 'text' ? hasText(value) : Prisma.sql`${value} IS NOT NULL`)));
             if (emptiness) return emptiness;
             const range = dateRange(c, ctx.today);
             if (!range) return null;
             const [from, to] = range;
-            const parts: Prisma.Sql[] = [];
-            if (storage === 'timestamp') {
-                if (from) parts.push(Prisma.sql`${expr} >= ${zonedStartOfDay(from, ctx.timeZone)}`);
-                if (to) parts.push(Prisma.sql`${expr} < ${zonedStartOfDay(addDays(to, 1), ctx.timeZone)}`);
-            } else if (storage === 'day') {
-                if (from) parts.push(Prisma.sql`${expr} >= CAST(${from} AS DATE)`);
-                if (to) parts.push(Prisma.sql`${expr} <= CAST(${to} AS DATE)`);
-            } else {
-                const day = Prisma.sql`LEFT(${expr}, 10)`;
-                parts.push(Prisma.sql`${day} LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`);
-                if (from) parts.push(Prisma.sql`${day} >= ${from}`);
-                if (to) parts.push(Prisma.sql`${day} <= ${to}`);
-            }
-            return Prisma.join(parts, ' AND ');
+            return test((expr) => dateRangeSql(expr, storage, from, to, ctx.timeZone));
         },
     };
+}
+
+/** `expr` falls in the inclusive days [from, to] ('' = open end), by its storage. */
+function dateRangeSql(expr: Prisma.Sql, storage: 'timestamp' | 'day' | 'text', from: string, to: string, timeZone: string): Prisma.Sql {
+    const parts: Prisma.Sql[] = [];
+    if (storage === 'timestamp') {
+        if (from) parts.push(Prisma.sql`${expr} >= ${zonedStartOfDay(from, timeZone)}`);
+        if (to) parts.push(Prisma.sql`${expr} < ${zonedStartOfDay(addDays(to, 1), timeZone)}`);
+    } else if (storage === 'day') {
+        if (from) parts.push(Prisma.sql`${expr} >= CAST(${from} AS DATE)`);
+        if (to) parts.push(Prisma.sql`${expr} <= CAST(${to} AS DATE)`);
+    } else {
+        const day = Prisma.sql`LEFT(${expr}, 10)`;
+        parts.push(Prisma.sql`${day} LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`);
+        if (from) parts.push(Prisma.sql`${day} >= ${from}`);
+        if (to) parts.push(Prisma.sql`${day} <= ${to}`);
+    }
+    return Prisma.join(parts, ' AND ');
 }
 
 /**

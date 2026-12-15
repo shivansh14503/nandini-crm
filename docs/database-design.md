@@ -2284,6 +2284,34 @@ to the record (five modules): readers keep only live records the user may open; 
 
 Migration `20270317090000_recent_views`.
 
+### 4.59 `CustomFieldValue` (indexed copy of custom field values, code review P2, CRM-524)
+
+Custom field values live in each record's `customDataJson`, which forms and APIs read and write. A list filter or sort
+on a custom field parsed that JSON on every row (`OPENJSON`), so this table keeps an indexed copy that the list engine
+(`criteriaSql.ts` / `listQuery.ts`) filters, counts and sorts through instead. **Never written by the app**: an
+`AFTER INSERT, UPDATE, DELETE` trigger `<Table>_customFieldValues` on each of the 11 tables with custom data
+(Organization, Contact, Referral, Lead, Product, Opportunity, Quotation, Ticket, Contract, DevelopmentProject, Activity)
+rewrites a record's rows in the same transaction as the write, whatever makes it (forms, imports, bulk updates, merges,
+dropdown and field key renames, scripts, raw SQL). An update that doesn't set `customDataJson` (or `id`) skips it; a
+hard delete removes the rows. The rows come from one inline function, `dbo.customFieldValueRows(@json)`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `entity` | NVARCHAR(40) | The record's table (`Lead`, `Opportunity`, …) |
+| `recordId` | NVARCHAR(50) | The record's id (no FK: 11 tables) |
+| `fieldKey` | NVARCHAR(80) | The JSON key (custom field key); keys over 80 characters aren't copied |
+| `seq` | INT | `-1`: the key's value; `0, 1, …`: the elements of a list (multi-select) or an object under it |
+| `jsonType` | TINYINT | OPENJSON's type: 0 null, 1 string, 2 number, 3 true / false, 4 array, 5 object |
+| `value` | NVARCHAR(MAX) NULL | Exactly what OPENJSON reads (a list or object as its JSON text) |
+| `valueKey` | NVARCHAR(400) NULL | `LEFT(LTRIM(RTRIM(value)), 400)`: the indexed key "is one of" / "is" filters seek |
+
+PK `(entity, recordId, fieldKey, seq)` (clustered: a record's value is one seek); index `(entity, fieldKey, valueKey)`.
+No computed column or filtered index, so writes to the record tables need no particular `SET` options. A malformed
+`customDataJson` gives no rows (as `ISJSON` guarded reads gave NULL); a key repeated in one document keeps one value.
+Migration `20270318090000_custom_field_values` creates the table, the function and the triggers and copies every
+existing record (about 40 s per 100,000 records with 10 custom values each on SQL Server Express). To rebuild the copy
+by hand, run the migration's last block (the `DELETE` and the 11 `INSERT … CROSS APPLY dbo.customFieldValueRows`).
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
