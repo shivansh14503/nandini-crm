@@ -502,6 +502,7 @@ function productsLayout(): DrawerLayoutDocument {
                     f('b-taxrate', 'taxRate', 'standard'),
                     f('b-contract', 'contractCreate', 'chip'),
                     f('b-contract-title', 'contractTitle', 'standard'),
+                    f('b-tally-show', 'showTallySerial', 'chip'),
                     f('b-tally-required', 'tallySerialRequired', 'chip'),
                     f('b-tally-multiple', 'multipleTallySerials', 'chip'),
                 ]),

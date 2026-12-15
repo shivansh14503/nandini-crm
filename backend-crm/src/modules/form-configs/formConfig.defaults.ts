@@ -162,6 +162,7 @@ export const FIXED_OPTION_CATEGORY_KEYS: ReadonlySet<string> = new Set([
     'quote_company',
     'shared_left_job',
     'product_contract_create',
+    'product_show_tally_serial',
     'product_tally_serial_required',
     'product_multiple_tally_serials',
     'opportunity_add_document',
@@ -700,10 +701,17 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
     // ── Products ──
     { key: 'product_contract_create', label: 'Contract Create', module: 'products', description: 'Fixed options: Yes / No.', options: yesNo('Yes') },
     {
+        key: 'product_show_tally_serial',
+        label: 'Show Tally Serial No',
+        module: 'products',
+        description: 'Fixed options: Yes / No. Yes: an opportunity line item with the product shows a Tally Serial No.',
+        options: yesNo('Yes'),
+    },
+    {
         key: 'product_tally_serial_required',
         label: 'Tally Serial Required',
         module: 'products',
-        description: 'Fixed options: Yes / No. Yes: an opportunity line item with the product shows a Tally Serial No and needs one at every save.',
+        description: 'Fixed options: Yes / No. Yes: a shown Tally Serial No (Show Tally Serial No = Yes) is needed at every save.',
         options: yesNo('Yes'),
     },
     {
@@ -869,6 +877,7 @@ export const DEFAULT_SELECTED_OPTIONS: Readonly<Record<string, readonly string[]
     contact_communication_type: ['Call', 'Email'],
     shared_left_job: ['No'],
     product_contract_create: ['No'],
+    product_show_tally_serial: ['No'],
     product_tally_serial_required: ['No'],
     product_multiple_tally_serials: ['No'],
     opportunity_add_document: ['No'],
@@ -1174,7 +1183,10 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         // CRM-466: the title contracts for this product take (the contract form's Contract Title list); the form shows
         // and requires it while Contract Create is Yes.
         t('contractTitle', 'Contract Title'),
-        // CRM-391 / CRM-445: Yes shows the opportunity line item's Tally Serial No and makes it required.
+        // CRM-537: Yes shows the opportunity line item's Tally Serial No. The form's field rule (PRODUCT_TALLY_SERIAL_RULES)
+        // shows Tally Serial Required and Multiple Tally Serials only then.
+        sel('showTallySerial', 'Show Tally Serial No', 'product_show_tally_serial'),
+        // CRM-391 / CRM-445: Yes makes the shown Tally Serial No required at every save.
         sel('tallySerialRequired', 'Tally Serial Required', 'product_tally_serial_required'),
         // CRM-443: Yes lets that line hold several Tally Serial Nos.
         sel('multipleTallySerials', 'Multiple Tally Serials', 'product_multiple_tally_serials'),

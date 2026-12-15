@@ -81,6 +81,7 @@ const DEFAULT_FORM: ProductFormData = {
     msp: '',
     contractCreate: 'No',
     contractTitle: '',
+    showTallySerial: 'No',
     tallySerialRequired: 'No',
     multipleTallySerials: 'No',
     description: '',
@@ -349,10 +350,18 @@ export default function ProductForm({
                                     />
                                 )}
 
+                                {/* CRM-537: the form's field rule shows the two below only while this is Yes. */}
+                                <RhfSelect<ProductFormData>
+                                    name="showTallySerial"
+                                    label="Show Tally Serial No"
+                                    hint="Yes: opportunity line items show its Tally Serial No"
+                                    options={YES_NO_OPTIONS}
+                                />
+
                                 <RhfSelect<ProductFormData>
                                     name="tallySerialRequired"
                                     label="Tally Serial Required"
-                                    hint="Yes: opportunity line items show and need its Tally Serial No"
+                                    hint="Yes: the shown Tally Serial No must be filled at every save"
                                     options={YES_NO_OPTIONS}
                                 />
 

@@ -5935,6 +5935,10 @@ refused because a form has no previous value) and one or more **actions**:
   (`fieldRuleProblems`) apply the rules like the forms.
 - Starting rules (migration `20270225090000_field_rules_advance_amount`, CRM-387 / CRM-388): Opportunities "Advance
   Amount" shown at Advance Received and Closed Won, required at Advance Received, can't be more than Actual (Before Tax).
+- Products (migration `20270321090000_show_tally_serial`, CRM-537, `PRODUCT_TALLY_SERIAL_RULES`): Show Tally Serial No
+  Yes shows Tally Serial Required and Multiple Tally Serials (cleared to No while hidden). The opportunity line item
+  reads Show Tally Serial No to show its Tally Serial No and needs one only when Tally Serial Required is Yes too, so a
+  Required Yes left behind on a product with Show No (e.g. by an edited rule or the API) does nothing.
 - Web forms and IndiaMART intake don't apply field rules: channel intake never refuses an enquiry.
 
 ### 8.43 Approvals (AUT-03, CRM-419)

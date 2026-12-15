@@ -213,11 +213,26 @@ export const BUILT_IN_FORM_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
     ],
 };
 
+/**
+ * Products (CRM-537): Tally Serial Required and Multiple Tally Serials only mean something while Show Tally Serial No is
+ * Yes, so they show (and are reset while hidden) only then. Seeded by migration `20270321090000_show_tally_serial`.
+ */
+export const PRODUCT_TALLY_SERIAL_RULES: FieldRule[] = [
+    {
+        id: 'tally-serial-options-when-shown',
+        name: 'Tally Serial options when Show Tally Serial No is Yes',
+        enabled: true,
+        when: when('showTallySerial', ['Yes']),
+        actions: [{ type: 'show', fields: ['tallySerialRequired', 'multipleTallySerials'], clear: true }],
+    },
+];
+
 /** Every rule a new database starts with, per form (an admin may change or delete them). */
 export const DEFAULT_FIELD_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
     leads: BUILT_IN_FORM_RULES.leads,
     organizations: BUILT_IN_FORM_RULES.organizations,
     opportunities: [...ADVANCE_AMOUNT_RULES, ...(BUILT_IN_FORM_RULES.opportunities ?? [])],
+    products: PRODUCT_TALLY_SERIAL_RULES,
 };
 
 /**

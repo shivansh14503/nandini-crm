@@ -48,7 +48,9 @@ export const productInputSchema = z
         contractCreate: enumWithDefault('Contract Create', ['Yes', 'No'], 'No'),
         // CRM-466: the title a contract for this product takes; required with Contract Create = Yes, dropped with No.
         contractTitle: optionalText('Contract Title', L.option),
-        // CRM-391 / CRM-445: Yes shows the opportunity line item's Tally Serial No and makes it required at every save.
+        // CRM-537: Yes shows the opportunity line item's Tally Serial No.
+        showTallySerial: enumWithDefault('Show Tally Serial No', ['Yes', 'No'], 'No'),
+        // CRM-391 / CRM-445 / CRM-537: Yes makes a shown Tally Serial No required at every save.
         tallySerialRequired: enumWithDefault('Tally Serial Required', ['Yes', 'No'], 'No'),
         // CRM-443: Yes lets that line hold several Tally Serial Nos.
         multipleTallySerials: enumWithDefault('Multiple Tally Serials', ['Yes', 'No'], 'No'),

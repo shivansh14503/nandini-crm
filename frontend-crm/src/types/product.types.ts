@@ -52,7 +52,9 @@ export interface ProductFormData {
     /** CRM-466: the title a contract for this product takes, set while Contract Create = Yes (the contract form's
      *  Contract Title list). */
     contractTitle: string;
-    /** Yes / No (CRM-391 / CRM-445): an opportunity line item with this product shows and needs a Tally Serial No. */
+    /** Yes / No (CRM-537): an opportunity line item with this product shows a Tally Serial No. */
+    showTallySerial: string;
+    /** Yes / No (CRM-391 / CRM-445): a shown Tally Serial No is needed (counts only with showTallySerial Yes). */
     tallySerialRequired: string;
     /** Yes / No (CRM-443): that line may hold several Tally Serial Nos. */
     multipleTallySerials: string;

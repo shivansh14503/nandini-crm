@@ -22,7 +22,8 @@ const lineItemShape = z.object({
     description: optionalLongText,
     note: optionalLongText,
     // Opportunity lines only (CRM-390). The API checks it: 9 digits starting with 7 (a serial saved before the rule
-    // keeps saving), and required at Closed Won for a product with Tally Serial Required = Yes (CRM-391).
+    // keeps saving), and required at every save for a product with Show Tally Serial No and Tally Serial Required Yes
+    // (CRM-445 / CRM-537).
     tallySerialNo: optionalString,
 });
 

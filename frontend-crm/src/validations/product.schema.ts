@@ -19,6 +19,7 @@ export const productFormSchema = z
     contractCreate: optionalString.default('No'),
     /** CRM-466: the title a contract for this product takes (the contract form's Contract Title list). */
     contractTitle: optionalText('Contract Title', L.option),
+    showTallySerial: optionalString.default('No'),
     tallySerialRequired: optionalString.default('No'),
     multipleTallySerials: optionalString.default('No'),
     description: optionalLongText,
