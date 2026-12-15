@@ -653,7 +653,7 @@ export function SectionBlock({
     onSectionPointerDown: RowDragProps['onPointerDown'];
     /** False when this is the tab's only section. */
     canDragSection: boolean;
-    /** Other forms a shared field is on (shown under its label). */
+    /** Other forms with the field, shared or the same field (shown under its label). */
     placesOf: (field: FormFieldDefinitionDto) => FieldPlace[];
 }) {
     const deleteBlockedBy =
@@ -799,10 +799,11 @@ export function SectionBlock({
 // ── Field row ────────────────────────────────────────────────────────────────
 
 /**
- * The other forms a shared field is on, one chip per form tinted with its module colour (CRM-543: a field that only
- * has the same name on another form isn't shared and gets none).
+ * The other forms with this field, one chip per form tinted with its module colour: "Shared with" (share icon) for a
+ * shared field; "Also on" for the same field on other forms, same key and same behaviour (CRM-546, `fieldDifferences`).
+ * A field that only has the same name on another form gets none (CRM-543).
  */
-function SharedPlaces({ places }: { places: FieldPlace[] }) {
+function SharedPlaces({ places, shared }: { places: FieldPlace[]; shared: boolean }) {
     return (
         <Box sx={{ mt: 0.4, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
             <Tooltip
@@ -810,8 +811,9 @@ function SharedPlaces({ places }: { places: FieldPlace[] }) {
                 title={
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
                         <span>
-                            Shared field: also on these forms, with the same label, type, options, texts and validations. Placement, width, Required and
-                            visibility are each form&rsquo;s own.
+                            {shared
+                                ? 'Shared field: also on these forms, with the same label, type, options, texts and validations. Placement, width, Required and visibility are each form\u2019s own.'
+                                : 'The same field is on these forms: same name, type, options, validations and field rules. Each form still keeps its own copy; Edit › Make Shared links them so they stay the same.'}
                         </span>
                         {places.map((p) => (
                             <span key={p.key}>• {describePlace(p)}</span>
@@ -820,14 +822,14 @@ function SharedPlaces({ places }: { places: FieldPlace[] }) {
                 }
             >
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.35, color: 'var(--mui-palette-text-muted)', cursor: 'default' }}>
-                    <ShareOutlinedIcon sx={{ fontSize: 12, color: 'var(--crm-text-blue-600)' }} />
+                    {shared && <ShareOutlinedIcon sx={{ fontSize: 12, color: 'var(--crm-text-blue-600)' }} />}
                     <Typography component="span" sx={{ fontSize: '0.7rem', fontWeight: 600 }}>
-                        Shared with
+                        {shared ? 'Shared with' : 'Also on'}
                     </Typography>
                 </Box>
             </Tooltip>
             {places.map((p) => {
-                const color = getModuleColor(p.module);
+                const color = getModuleColor(p.module === 'convert' ? 'leads' : p.module);
                 return (
                     <Tooltip key={p.key} title={describePlace(p)} arrow>
                         <Box
@@ -874,7 +876,7 @@ export function FieldRow({
     places,
 }: {
     field: FormFieldDefinitionDto;
-    /** Other forms a shared field is on (see `fieldPlaces`), listed under its label. */
+    /** Other forms with the field, shared or the same field (see `fieldPlaces`), listed under its label. */
     places?: FieldPlace[];
     canEdit: boolean;
     busy: boolean;
@@ -948,7 +950,7 @@ export function FieldRow({
                         <OwnConvertSettings field={field} disabled={!canEdit || busy} onReset={() => void onPatch({ convertIsRequired: null, convertFieldSize: null })} />
                     )}
                 </Box>
-                {places && places.length > 0 && <SharedPlaces places={places} />}
+                {places && places.length > 0 && <SharedPlaces places={places} shared={Boolean(field.sharedFieldId)} />}
             </Box>
 
             <Box>

@@ -6132,9 +6132,10 @@ A dialog opened while a record detail drawer (`EntityDetailDrawer`) is open neve
 Every field's editor in the Form Builder has a **Validations** card: checks the value must pass, run in order, each
 with an on / off switch, its own error message (empty → a sentence written from the label and the check) and a
 remove button. Rows are dragged into order (`useDragReorder`, Alt + ↑ / ↓). "Try a value" runs the checks as the
-admin types. Checks belong to the field on its own form; a field with the same key on another form keeps its own
-(the old "Apply to the same field in other forms" switch was removed in CRM-544); a shared field's checks are the
-same on every form it is on. The field list shows "N checks" on fields with checks.
+admin types. Checks belong to the field on its own form; a shared field's checks are the same on every form it is
+on. When the same field (§8.52 "Same field": same key, type, options, link, default, validations and field rules) is
+on other forms, the card offers "Apply to the same field in other forms" (on by default, CRM-546), so they stay the
+same field; a field that only shares a name with another form's field gets no such switch (CRM-544). The field list shows "N checks" on fields with checks.
 
 - **Core** (`backend-crm/src/modules/form-configs/checks/fieldChecks.ts`, pure; frontend copy `lib/field-checks`
   written by `npm run sync:field-checks`, kept equal by `contractSync.test.ts`): check types, which field types offer
@@ -6305,8 +6306,19 @@ Builder / record links CRM-474.
 
 A **shared field** is defined once and placed on any number of forms, like a shared dropdown. There is no separate
 Shared Fields tab (removed in CRM-531): sharing is managed only in the field editor (Add Field / Edit on a form's Form
-Fields tab), and a shared field's row shows "Shared with" chips for its other forms. A field that only has the
-same key or name on another form is not shared and its row and editor say nothing about other forms (CRM-543).
+Fields tab), and a shared field's row shows "Shared with" chips for its other forms. A field that isn't shared but
+is the **same field** on other forms (below) shows "Also on" chips; a field that only has the same key or name on
+another form is not the same field and its row and editor say nothing about other forms (CRM-543, CRM-546).
+
+- **Same field (CRM-546)**: two fields on two forms are the same field only when they have the same key AND are the
+  same kind (both built-in or both custom) AND the same type of input AND take their options from the same dropdown
+  list AND link to the same module AND have the same default value AND the same switched-on validations (type, value,
+  message; order ignored) AND the same enabled Field Rules acting on them (each rule's conditions plus its show / hide
+  / require / fill in / limit options / check actions on the field; rules where the field is only a condition act on
+  other fields and don't count). Label, placeholder, hint, tab, section, width, Required, visibility and Convert Lead
+  settings may differ: they are presentation or each form's own. Duplicate Rules are module rules (Admin › Duplicate
+  Rules), not part of a field. Core: `sameField.ts` (`fieldDifferences`, `isSameField`, `sameFieldElsewhere`);
+  `fieldPlaces.ts` turns them into row chips and the Edit list (Convert Lead included when it shows the field).
 
 - **Add Field › Shared field** switch creates a new shared field (define it, then "Also add it to" other forms). An
   existing shared field goes on more forms from its Edit › Add to More Forms (CRM-534: no "use an existing one" in
@@ -6314,11 +6326,11 @@ same key or name on another form is not shared and its row and editor say nothin
 - **Edit** a shared field's copy: lists every form it is on (tab › section, Required, hidden) with **Remove** for the
   other forms, **Add to More Forms** (placed on Apply, with this form's Required), and **Delete Shared Field**
   (confirm lists its forms).
-- **Edit of a field that isn't shared** (CRM-533, CRM-543) lists no other forms: it shows only a quiet line with
-  **Share with Other Forms**. For a built-in field or a custom field with same-key copies it opens the Make Shared
-  dialog (which lists the forms that can join and the forms it can be added to); for a custom field on one form it
-  opens a form picker, and on Apply the field is made shared (`makeShared`) and placed on them. A built-in field
-  that can't be shared shows nothing.
+- **Edit of a field that isn't shared** (CRM-533, CRM-543, CRM-546): when the same field is on other forms, an
+  "Also on N other forms · not linked yet" box lists them (tab › section, other label, hidden) with **Make Shared**.
+  Otherwise only a quiet line with **Share with Other Forms**: for a built-in field it opens the Make Shared dialog;
+  for a custom field on one form it opens a form picker, and on Apply the field is made shared (`makeShared`) and
+  placed on them. A built-in field that can't be shared shows nothing.
 
 - **Storage**: `SharedField` (label, key, type, placeholder, hint, default, dropdown, checks) plus one
   `FormFieldDefinition` row per form with `sharedFieldId`. The API copies the shared settings into every row on each
@@ -6353,7 +6365,9 @@ same key or name on another form is not shared and its row and editor say nothin
   picked). Titled "Share '<label>' with Other Forms", it says the field isn't shared yet (nothing to unshare there),
   nothing is shared until Make Shared and Save Changes, and Cancel leaves it unshared; until at least one more form
   is ticked or picked, the reason shows beside the disabled button (CRM-542). Unshare lives in the Edit of a shared field. The admin picks whose settings win; the rows join, dropdowns they no longer use are released as
-  for a deleted field, and same-key fields of another kind of input stay separate (listed in the dialog).
+  for a deleted field. Only the same field can join (CRM-546): same-key fields that differ stay separate, listed in
+  the dialog with what differs ("different options", "different field rules"…); the draft op always sends the
+  joining field ids, because the API's own check (`makeFieldShared`) refuses only another kind of input or link.
 - **Draft**: `createSharedField`, `makeShared` and `deleteSharedField` ops, and `createField` with `sharedFieldId`, are
   staged with the rest of the Form Builder and saved with Save Changes (`configDraft.ts`).
 

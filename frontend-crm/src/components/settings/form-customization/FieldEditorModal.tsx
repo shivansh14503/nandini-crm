@@ -41,8 +41,10 @@ import { LongTextInput } from '@/components/forms/LongTextInput';
 import { checkTypesFor, fieldCheckProblems, rulesWithChecks, storedFieldChecks, type FieldCheck } from '@/lib/field-checks/fieldChecks';
 import { FieldChecksEditor } from './FieldChecksEditor';
 import { ModuleTargetsPicker, placementError, type PlacementTargets } from './DropdownPlacement';
-import { formsPhrase, MakeSharedDialog, SharedFieldFormsList, stageSharedFieldPlacements, UnshareFieldDialog } from './SharedFieldDialogs';
+import { FormChip, formsPhrase, MakeSharedDialog, SharedFieldFormsList, stageSharedFieldPlacements, tabLabelOf, UnshareFieldDialog } from './SharedFieldDialogs';
 import { canGoOnOtherForms, isTempId, makeSharedGroup, modulesWithKey, sharedFieldPlacements } from './configDraft';
+import { fieldPlaces } from './fieldPlaces';
+import { isSameField, sameFieldElsewhere } from './sameField';
 import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined';
@@ -108,6 +110,8 @@ interface Draft {
     newOptions: string;
     /** Form Builder › Validations (CRM-449): the field's checks, in the order they run. */
     checks: FieldCheck[];
+    /** Save the checks on the same field of the other forms too (CRM-546: on by default, so they stay the same field). */
+    applyChecksElsewhere: boolean;
     /** Creating: a shared field (CRM-471), placed on this form and on `shareTargets`. */
     shared: boolean;
     /**
@@ -152,6 +156,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         dropdownCategoryKey: field?.dropdownCategoryKey ?? '',
         newOptions: '',
         checks: field ? storedFieldChecks(field) : [],
+        applyChecksElsewhere: true,
         shared: false,
         shareTargets: {},
     });
@@ -170,6 +175,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     /** The shared field this form's copy belongs to (CRM-471), and every form it is on, this one included. */
     const sharedDef = field?.sharedFieldId ? sharedFields.find((f) => f.id === field.sharedFieldId) : undefined;
     const sharedPlacements = useMemo(() => (field?.sharedFieldId ? sharedFieldPlacements(configs, field.sharedFieldId) : []), [configs, field]);
+    /** A field that isn't shared: the same field on other forms (CRM-546: same key and same behaviour), as its row's "Also on" chips. */
+    const otherPlaces = useMemo(() => (field && !field.sharedFieldId ? fieldPlaces(configs, field) : []), [configs, field]);
     /** Forms that already hold the shared field, or another field under its key: they can't be picked. */
     const sharedLinkedModules = useMemo(() => {
         const taken = field ? modulesWithKey(configs, field.fieldKey) : new Set<string>();
@@ -241,6 +248,17 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     }, [draft.checks, fieldType]);
     const savedChecks = useMemo(() => (field ? storedFieldChecks(field) : []), [field]);
     const checksChanged = JSON.stringify(offeredChecks) !== JSON.stringify(savedChecks);
+    /**
+     * The same field on other forms (CRM-546: same key, type, options, link, default, validations and field rules),
+     * which can take the same checks so they stay the same field. A shared field's checks are its own on every form,
+     * except linked built-in fields (CRM-535), which keep their own: their copies that are the same field are offered.
+     */
+    const checksElsewhere = useMemo(() => {
+        if (!field) return [];
+        if (!field.sharedFieldId) return sameFieldElsewhere(configs, field);
+        if (!field.isSystem) return [];
+        return sharedPlacements.filter((other) => !other.isDeleted && isSameField(configs, field, other));
+    }, [configs, field, sharedPlacements]);
     const validate = (): string | null => {
         if (!draft.label.trim()) return 'Label is required.';
         if (draft.tabKey === NEW_TAB && !draft.newTabLabel.trim()) return 'Enter a name for the new tab.';
@@ -357,6 +375,10 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         : {}),
                     ...(checksChanged ? { validationRules: rulesWithChecks(field!.validationRules, offeredChecks) } : {}),
                 });
+                // The same field on other forms gets the same checks (CRM-546), unless the admin keeps them to this form.
+                if (checksChanged && draft.applyChecksElsewhere) {
+                    for (const other of checksElsewhere) staged.updateField(other.id, { validationRules: rulesWithChecks(other.validationRules, offeredChecks) });
+                }
                 // Shared with more forms from its editor (CRM-531): a one-form custom field becomes a shared field first.
                 let added = 0;
                 if (Object.keys(draft.shareTargets).length) {
@@ -456,8 +478,60 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     </Box>
                 )}
 
-                {/* A field that isn't shared says nothing about other forms (CRM-543): only a quiet way to share it. */}
-                {field && !field.sharedFieldId && (offerMakeShared || canShareOut || (!field.isSystem && isTempId(field.id))) && (
+                {/* The same field on other forms (CRM-546: same key and same behaviour): where it is, and Make Shared. */}
+                {field && !field.sharedFieldId && otherPlaces.length > 0 && (
+                    <Box sx={{ mb: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.25 }}>
+                            <ShareOutlinedIcon sx={{ fontSize: 17, color: 'var(--mui-palette-text-muted)' }} />
+                            <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)' }}>
+                                Also on {otherPlaces.length} other form{otherPlaces.length === 1 ? '' : 's'} · not linked yet
+                            </Typography>
+                        </Box>
+                        <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
+                            The same field (same name, type, options, validations and field rules) is on these forms, but each form keeps its own copy, so a
+                            change here doesn&apos;t reach them.
+                            {offerMakeShared
+                                ? builtIn
+                                    ? ' Make Shared links them so the label, placeholder, hint and default value stay the same.'
+                                    : ' Make Shared links them into one field, so the label, texts, options and validations stay the same.'
+                                : ''}
+                        </Typography>
+                        <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '8px', overflow: 'hidden', backgroundColor: 'var(--mui-palette-background-paper)' }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', px: 1.5, py: 0.75, minHeight: 40 }}>
+                                <FormChip module={module} />
+                                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>
+                                    {tabLabelOf(configs, field)} › {field.sectionLabel}
+                                </Typography>
+                                <Badge tone="shared">This form</Badge>
+                            </Box>
+                            {otherPlaces.map((p) => (
+                                <Box key={p.key} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', px: 1.5, py: 0.75, minHeight: 40, borderTop: '1px solid var(--mui-palette-border-light)' }}>
+                                    <FormChip module={p.module === 'convert' ? 'leads' : p.module} label={p.name} />
+                                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>
+                                        {p.location}
+                                        {p.otherLabel ? ` · labelled '${p.otherLabel}'` : ''}
+                                    </Typography>
+                                    {p.hidden && <Badge tone="neutral">Hidden on form</Badge>}
+                                </Box>
+                            ))}
+                        </Box>
+                        {(offerMakeShared || (canShareOut && !addFormsOpen)) && (
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                startIcon={<ShareOutlinedIcon />}
+                                onClick={() => (offerMakeShared ? setMakeSharedOpen(true) : setAddFormsOpen(true))}
+                                disabled={saving}
+                                sx={{ ...secondaryButtonSx, mt: 1.25 }}
+                            >
+                                {offerMakeShared ? 'Make Shared' : 'Share with Other Forms'}
+                            </Button>
+                        )}
+                    </Box>
+                )}
+
+                {/* No same field elsewhere (a same-name field that works differently doesn't count, CRM-543): only a quiet way to share it. */}
+                {field && !field.sharedFieldId && otherPlaces.length === 0 && (offerMakeShared || canShareOut || (!field.isSystem && isTempId(field.id))) && (
                     <Box
                         sx={{
                             mb: 2.5,
@@ -761,6 +835,9 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     field={{ fieldKey: field?.fieldKey ?? '', fieldType, isSystem: builtIn, label: draft.label.trim() }}
                     checks={offeredChecks}
                     onChange={(checks) => set('checks', checks)}
+                    sameFieldElsewhere={[...new Set(checksElsewhere.map((f) => CRM_MODULE_LABELS[f.module]))]}
+                    applyElsewhere={draft.applyChecksElsewhere}
+                    onApplyElsewhereChange={(apply) => set('applyChecksElsewhere', apply)}
                 />
 
                 <Box sx={{ mt: 2.5, display: 'flex', flexWrap: 'wrap', gap: 3 }}>
