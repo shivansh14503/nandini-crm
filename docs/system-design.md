@@ -178,10 +178,12 @@ or 401 before the body is read; code review S5) → `express.json` (1 MB)
    kept. The `ModuleSetting` row `system` / `lineItemSummaryTotals` marks it done; a failure is logged and retried on
    the next start-up.
 6. Seed built-in PDF templates (Classic, Modern, Compact).
-7. Resume bulk email checks a restart interrupted (`resumeEmailValidationRuns`).
-   Then the in-process timers: mass update resume (§5.7), the security alert sweep (§5.8) and the hourly storage /
-   backup check (§3.6a, first run 2 minutes after start-up); the standalone worker starts the same three.
-8. Start BullMQ workers if `RUN_WORKERS=true`.
+7. Resume bulk email checks a restart interrupted (`resumeEmailValidationRuns`) and start the workers watch (§3.6c).
+8. If `RUN_WORKERS=true` (the default): `startBackgroundJobs()` (`jobs/backgroundJobs.ts`, code review P4) starts the
+   BullMQ workers and the recurring sweeps: mass update resume (§5.7), record merge resume, the interrupted-import
+   sweep, the security alert sweep (§5.8), the hourly storage / backup check (§3.6a, first run 2 minutes after
+   start-up), the recycle bin purge and the IndiaMART pull check. The standalone worker (`jobs/worker.ts`) starts the
+   same set, so with `RUN_WORKERS=false` the API only answers requests (§9.1).
 9. `listen(PORT)`.
 
 On `SIGINT`/`SIGTERM`: stop accepting connections → stop keep-alive → let workers finish in-flight jobs → close the
@@ -207,8 +209,8 @@ comes from these places instead:
 | BullMQ mail worker | Same; the morning summary, on its own queue so slow SMTP never delays a reminder. It builds and sends 3 users' emails at a time | **concurrency 1**; 3 SMTP sends in flight |
 | PDF rendering | Separate **Chromium processes**; one shared browser, a fresh incognito context + page per job | `PDF_MAX_CONCURRENCY` (default 3) via an in-process FIFO `Semaphore` |
 
-Because the import worker shares the event loop with HTTP handling when `RUN_WORKERS=true`, production should run
-`npm run worker:prod` as its own process and set `RUN_WORKERS=false` on the API.
+Because the workers and sweeps share the event loop with HTTP handling when `RUN_WORKERS=true`, production should run
+`npm run worker:prod` as its own process and set `RUN_WORKERS=false` on the API (§9.1).
 
 ### 3.5 Data consistency and race-condition handling
 
@@ -4836,7 +4838,23 @@ notifications (written by the API after a save) still appear, but reminders, ren
 processes are safe: claims and unique dedupe keys stop double delivery. Without Redis the worker falls back to a
 one-minute database check (§4.3); off-hours contract renewals wait for the 07:00 sweep. A mass update (§5.7) queued
 while Redis is up waits for a worker; one left queued or interrupted for more than a minute is picked up again by the
-resume sweep (API and standalone worker, every 30 s), and Cancel ends one that no process is running.
+resume sweep (whichever process runs the background jobs, every 30 s), and Cancel ends one that no process is running.
+
+**Running the worker as its own process (code review P4).** The workers and every recurring sweep
+(`jobs/backgroundJobs.ts`) start together, in the API while `RUN_WORKERS=true` (default) or in the worker process. To
+split them, so a big import, export or PDF run never slows the screens:
+
+1. Give the worker the same `backend-crm/.env` as the API (same database, Redis, `JWT_SECRET`, encryption keys, SMTP).
+2. Start it next to the API: `npm run worker` (no build, like `npm run dev`), or `npm run build` then
+   `npm run worker:prod`. Keep it running as a service: on Linux `pm2 start npm --name crm-worker -- run worker:prod`
+   then `pm2 save` (PM2 restarts it after a crash or reboot with `pm2 startup`); on Windows NSSM
+   (`nssm install crm-worker npm.cmd run worker:prod`, start-up directory `backend-crm`).
+3. Once Admin › Jobs Monitor lists the worker process, set `RUN_WORKERS=false` in the API's `.env` and restart the
+   API. Running both for a while is safe (several processes never deliver twice).
+4. Watch it: Admin › Jobs Monitor and System Health show the worker; with no worker heartbeat for 3 minutes the
+   workers watch (which stays in the API) rings the Monitoring admins' bell.
+
+Going back is step 3 in reverse: `RUN_WORKERS=true`, restart the API, stop the worker.
 
 ### 9.2 Integrations key and public address (before Calendar sync is used)
 
@@ -5057,7 +5075,7 @@ makes every browser subscribe again.
 | Calendar sync not yet complete (P2-1, P2-2b, P2-3b, P2-3c, P2-5) | As of 2026-11-26 admins connect the company calendars, everyone with a company email is enrolled and health-checked, enrolled people's activities are pushed to their calendars (P2-3b, §5.4), the first-sync backfill, Send invitations and the sync status UI landed in P2-3c, and changes made in the calendar come back by polling in office hours (P2-5, §5.4). Since P2-7 (as of 2026-11-26) calendar webhooks make changes arrive in seconds when `PUBLIC_API_URL` is https (§5.4, §9.2.2); they were tested against hand-written Google / Graph answers, the fake provider and in-memory doubles only (no real Google, Microsoft or SQL Server was reachable), and a webhook outside `CALENDAR_SYNC_HOURS` is dropped by design (the morning poll covers it). Since P2-8 (as of 2026-11-26) customer meetings are imported from the calendar and replies go both ways; tested against the fake provider, hand-written Google / Graph answers and in-memory doubles only (no real SQL Server, Google or Microsoft was reachable). Whether Google's `calendar.events.owned` scope lets the `rsvp` job PATCH an invitation copy (first-run check F3) is unknown until a real run: a refusal is shown on the link (`rsvp_refused`) and the fallback (an owner decision) is the broader `https://www.googleapis.com/auth/calendar.events` scope, which needs both a one-line follow-up change to `GOOGLE_DWD_SCOPES` (`integration.constants.ts`) and the matching domain-wide delegation entry in the Google Admin console; until then Google replies stay CRM-only while Outlook replies are unaffected. Repeating events and events longer than 31 days are not synced back (the link says why); whether to support them is an open owner decision (R20). The P2-5 pull (Google sync tokens / 410 resync, Graph delta / re-baseline) was tested against the fake provider and hand-written provider answers only. Activities created while a person's row was stopped get no link (the P2-3c backfill runs once, at the row's first `ok`). The P2-3b push code (`20261128100000_activity_calendar_sync`) was tested against the fake provider, recorded Google / Graph answers and in-memory doubles only; no real SQL Server, Google or Microsoft was reachable when it was built. The JWT signing, token exchanges, probes and error mapping were written against the providers' documented answers and tested with a local RSA key; no real Google / Microsoft / SQL Server call was made when P2-1, P2-2 and P2-2b were built. Each process pauses a provider by itself after a long 429 (not shared through Redis). |
 | Recurring activities are CRM-only (Calendar Phase 4) | As of 2026-11-26 a series lives in the CRM as one row per occurrence over a rolling 90-day horizon, grown by the 00:20 nightly step. Not yet: importing or editing provider recurring series (P2-8 imports single events only; an imported meeting never repeats and a series edit never rewrites a meeting organized outside the CRM, as of 2026-11-27), dragging an occurrence in the calendar asks no scope (it is a "This event" edit, so it becomes an exception). Without Redis the horizon stops growing until the next nightly run (90 days of slack). The migration `20261215110000_recurring_activities` and the series code were tested with in-memory doubles only; no real SQL Server, Google or Microsoft was reachable when they were built. |
 | Integrations key is a single point of loss | Losing `INTEGRATIONS_ENCRYPTION_KEY` makes stored secrets unreadable (re-enter them); keep it in the password manager (§9.2). |
-| Workers inside the API by default | Long imports share the event loop with requests unless `RUN_WORKERS=false` + separate worker. |
+| Workers inside the API by default | Long imports and the sweeps share the event loop with requests unless `RUN_WORKERS=false` + separate worker (§9.1). |
 | Rate limits fail open | Intentional for availability; brute-force protection disappears while Redis is down. |
 | Stale README PDF section | Describes the removed Handlebars engine. |
 | `SequenceCounter` doc comment | Points to `documentSeries.sequence.ts`; the code lives in `documentSeries.service.ts`. |

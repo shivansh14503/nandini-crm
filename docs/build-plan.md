@@ -128,7 +128,9 @@ Each phase lists exit criteria so "done" is unambiguous.
       (list, add, edit, deactivate / activate, reset password; sessions revoked on deactivate / reset / role change)
       and the admin page at `/admin/users`. Self-service `POST /auth/change-password` with sign-out of other sessions
       shipped in Phase 17, Profile Phase 1.
-- [ ] **Run workers separately** — document and default production to `RUN_WORKERS=false` + `npm run worker:prod`.
+- [x] **Run workers separately** — code review P4 (CRM-521, 2026-12-15): the workers and every recurring sweep start
+      together (`jobs/backgroundJobs.ts`), in the API only while `RUN_WORKERS=true`; steps to run `npm run worker:prod`
+      as a service in `docs/system-design.md` §9.1. The default stays `true` (one process) until the worker runs.
 - [ ] **CI pipeline** — on every PR: `npm ci`, `prisma validate`, backend `typecheck` + `test`, frontend `lint` + `build`.
 - [ ] **Deployment artefacts** — Dockerfile for API (with Chromium, see README) and frontend; env checklist.
 - [ ] **Backups & migration runbook** — how `db:deploy` runs, rollback approach, SQL Server backup schedule and retention.
