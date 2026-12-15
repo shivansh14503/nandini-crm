@@ -6305,7 +6305,8 @@ Builder / record links CRM-474.
 
 A **shared field** is defined once and placed on any number of forms, like a shared dropdown. There is no separate
 Shared Fields tab (removed in CRM-531): sharing is managed only in the field editor (Add Field / Edit on a form's Form
-Fields tab), and each field row's "Also on" chips show where it is.
+Fields tab), and a shared field's row shows "Shared with" chips for its other forms. A field that only has the
+same key or name on another form is not shared and its row and editor say nothing about other forms (CRM-543).
 
 - **Add Field › Shared field** switch creates a new shared field (define it, then "Also add it to" other forms). An
   existing shared field goes on more forms from its Edit › Add to More Forms (CRM-534: no "use an existing one" in
@@ -6313,10 +6314,11 @@ Fields tab), and each field row's "Also on" chips show where it is.
 - **Edit** a shared field's copy: lists every form it is on (tab › section, Required, hidden) with **Remove** for the
   other forms, **Add to More Forms** (placed on Apply, with this form's Required), and **Delete Shared Field**
   (confirm lists its forms).
-- **Edit of a field that isn't shared** (CRM-533) lists every form it is on, as its row's "Also on" chips (Convert
-  Lead included). Built-in fields: read-only (they can't go on other forms). Custom fields with same-key copies:
-  **Make Shared** there turns them into one. A custom field on one form: **Share with Other Forms** picks forms; on
-  Apply it is made shared (`makeShared`) and placed on them.
+- **Edit of a field that isn't shared** (CRM-533, CRM-543) lists no other forms: it shows only a quiet line with
+  **Share with Other Forms**. For a built-in field or a custom field with same-key copies it opens the Make Shared
+  dialog (which lists the forms that can join and the forms it can be added to); for a custom field on one form it
+  opens a form picker, and on Apply the field is made shared (`makeShared`) and placed on them. A built-in field
+  that can't be shared shows nothing.
 
 - **Storage**: `SharedField` (label, key, type, placeholder, hint, default, dropdown, checks) plus one
   `FormFieldDefinition` row per form with `sharedFieldId`. The API copies the shared settings into every row on each

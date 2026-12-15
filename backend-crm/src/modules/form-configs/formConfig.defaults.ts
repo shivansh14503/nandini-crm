@@ -207,13 +207,6 @@ export const CUSTOMER_RESPONSE_CATEGORY_KEYS = {
 /** The single list all three modules used before the split; start-up seeding splits it (formConfig.seed.ts). */
 export const LEGACY_CUSTOMER_RESPONSE_CATEGORY_KEY = 'shared_customer_response';
 
-/**
- * Field keys that are NOT one shared field across modules even though the key and label match: the Form Builder
- * doesn't mark them "Also on" other forms and each module's copy keeps its own list and settings. Mirrored in
- * frontend-crm/src/utils/formConfig.ts (UNSHARED_FIELD_KEYS).
- */
-export const UNSHARED_FIELD_KEYS: ReadonlySet<string> = new Set(['customerResponse']);
-
 const yesNo = (first: 'No' | 'Yes'): DefaultOption[] => withSystem(first === 'No' ? ['No', 'Yes'] : ['Yes', 'No'], ['Yes', 'No']);
 
 // Customer Response defaults: the lead Rating rule and the opportunity Sales Stages of each option. Leads and

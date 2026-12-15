@@ -39,8 +39,8 @@ export function activeOptionValues(category: DropdownCategoryDto | undefined, fa
 
 /**
  * Customer Response has the same key (`customerResponse`) and label on Leads, Opportunities and Activities, but it is
- * NOT one shared field: each module has its own list, configured on its own in the Form Builder (a deliberate
- * exception, see UNSHARED_FIELD_KEYS). Mirrors backend CUSTOMER_RESPONSE_CATEGORY_KEYS (formConfig.defaults.ts).
+ * NOT one shared field: each module has its own list, configured on its own in the Form Builder. Mirrors backend
+ * CUSTOMER_RESPONSE_CATEGORY_KEYS (formConfig.defaults.ts).
  */
 export const CUSTOMER_RESPONSE_CATEGORIES = {
     leads: 'lead_customer_response',
@@ -58,13 +58,6 @@ export function activityResponseCategory(relatedModule: string | null | undefine
     if (relatedModule === 'opportunities') return CUSTOMER_RESPONSE_CATEGORIES.opportunities;
     return CUSTOMER_RESPONSE_CATEGORIES.activities;
 }
-
-/**
- * Field keys that are not one shared field across modules even though key and label match: the Form Builder doesn't
- * mark them "Also on" other forms, and each module's copy keeps its own list and settings. Today only Customer
- * Response (leads and opportunities need different options). Mirrors backend UNSHARED_FIELD_KEYS.
- */
-export const UNSHARED_FIELD_KEYS: ReadonlySet<string> = new Set(['customerResponse']);
 
 /** The Followup Type list leads, opportunities and activities share. */
 export const FOLLOWUP_TYPE_CATEGORY_KEY = 'shared_followup_type';

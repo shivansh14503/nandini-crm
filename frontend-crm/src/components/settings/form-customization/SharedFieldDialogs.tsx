@@ -78,7 +78,7 @@ export function stageSharedFieldPlacements(
 }
 
 /** A form's name in its module tint (the forms a shared field is on). */
-export function FormChip({ module, hidden, title, label }: { module: CrmModuleKey; hidden?: boolean; title?: string; /** Shown instead of the module's name (e.g. Convert Lead). */ label?: string }) {
+export function FormChip({ module, hidden, title }: { module: CrmModuleKey; hidden?: boolean; title?: string }) {
     const color = getModuleColor(module);
     return (
         <Tooltip title={title ?? ''} arrow>
@@ -101,7 +101,7 @@ export function FormChip({ module, hidden, title, label }: { module: CrmModuleKe
                 }}
             >
                 <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: color.main, flexShrink: 0 }} />
-                {label ?? CRM_MODULE_LABELS[module]}
+                {CRM_MODULE_LABELS[module]}
                 {hidden && <VisibilityOffOutlinedIcon sx={{ fontSize: 11 }} />}
             </Box>
         </Tooltip>

@@ -41,9 +41,8 @@ import { LongTextInput } from '@/components/forms/LongTextInput';
 import { checkTypesFor, fieldCheckProblems, rulesWithChecks, storedFieldChecks, type FieldCheck } from '@/lib/field-checks/fieldChecks';
 import { FieldChecksEditor } from './FieldChecksEditor';
 import { ModuleTargetsPicker, placementError, type PlacementTargets } from './DropdownPlacement';
-import { FormChip, formsPhrase, MakeSharedDialog, SharedFieldFormsList, tabLabelOf, stageSharedFieldPlacements, UnshareFieldDialog } from './SharedFieldDialogs';
+import { formsPhrase, MakeSharedDialog, SharedFieldFormsList, stageSharedFieldPlacements, UnshareFieldDialog } from './SharedFieldDialogs';
 import { canGoOnOtherForms, isTempId, makeSharedGroup, modulesWithKey, sharedFieldPlacements } from './configDraft';
-import { fieldPlaces } from './fieldPlaces';
 import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined';
@@ -174,13 +173,11 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     /** The shared field this form's copy belongs to (CRM-471), and every form it is on, this one included. */
     const sharedDef = field?.sharedFieldId ? sharedFields.find((f) => f.id === field.sharedFieldId) : undefined;
     const sharedPlacements = useMemo(() => (field?.sharedFieldId ? sharedFieldPlacements(configs, field.sharedFieldId) : []), [configs, field]);
-    /** A field that isn't shared: the other forms (and Convert Lead) with the same field, as its "Same field on" chips show. */
-    const otherPlaces = useMemo(() => (field && !field.sharedFieldId ? fieldPlaces(configs, field) : []), [configs, field]);
     /** Forms that already hold the shared field, or another field under its key: they can't be picked. */
     const sharedLinkedModules = useMemo(() => {
         const taken = field ? modulesWithKey(configs, field.fieldKey) : new Set<string>();
-        return new Set<string>([module, ...taken, ...sharedPlacements.map((f) => f.module), ...otherPlaces.map((p) => p.module)]);
-    }, [configs, field, module, otherPlaces, sharedPlacements]);
+        return new Set<string>([module, ...taken, ...sharedPlacements.map((f) => f.module)]);
+    }, [configs, field, module, sharedPlacements]);
     /** A saved field of one form that can become a shared field (Make shared). */
     const canMakeShared = Boolean(field && !field.sharedFieldId && !field.isDeleted && !isTempId(field.id));
     const sameKeyForms = useMemo(() => (canMakeShared && field ? makeSharedGroup(configs, field).group.filter((f) => f.id !== field.id) : []), [canMakeShared, configs, field]);
@@ -478,47 +475,39 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     </Box>
                 )}
 
-                {field && !field.sharedFieldId && (
-                    <Box sx={{ mb: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.25 }}>
-                            <ShareOutlinedIcon sx={{ fontSize: 17, color: 'var(--mui-palette-text-muted)' }} />
-                            <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)' }}>
-                                {otherPlaces.length ? `On ${otherPlaces.length + 1} forms · not shared` : 'Only on this form · not shared'}
-                            </Typography>
-                        </Box>
-                        <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
-                            {builtIn
-                                ? offerMakeShared
-                                    ? `A built-in field${sameKeyForms.length ? ', also on the forms below, each with its own label and texts' : ' of this form'}. Make it shared to keep its label, placeholder, hint and default value the same on the forms you pick (each keeps its own dropdown list and checks)${placeable ? '; forms without it get it as a custom field' : ''}.`
-                                    : "A built-in field of this form. This kind of built-in field can't be added to other forms."
-                                : sameKeyForms.length
-                                  ? 'The same field (same key and value) is on the forms below, but each keeps its own label and settings. Make it one shared field to keep them the same and add it to more forms.'
-                                  : canShareOut
-                                    ? 'Share it to place the same field on other forms: its label, type, options, texts and validations then stay the same everywhere.'
-                                    : 'Save the new field first (Save Changes), then share it with other forms from here.'}
+                {/* A field that isn't shared says nothing about other forms (CRM-543): only a quiet way to share it. */}
+                {field && !field.sharedFieldId && (offerMakeShared || canShareOut || (!field.isSystem && isTempId(field.id))) && (
+                    <Box
+                        sx={{
+                            mb: 2.5,
+                            px: 1.5,
+                            py: 1,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 1.25,
+                            flexWrap: 'wrap',
+                            borderRadius: '10px',
+                            border: '1px solid var(--mui-palette-border-main)',
+                            backgroundColor: 'var(--mui-palette-background-subtle)',
+                        }}
+                    >
+                        <Typography sx={{ flex: '1 1 240px', minWidth: 0, fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)' }}>
+                            {offerMakeShared || canShareOut
+                                ? builtIn
+                                    ? 'Share it to keep its label, placeholder, hint and default value the same on the forms you pick.'
+                                    : 'Share it to use this one field on other forms, with the same label, type, options, texts and validations.'
+                                : 'Save the new field first (Save Changes) to share it with other forms.'}
                         </Typography>
-                        <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '8px', overflow: 'hidden', backgroundColor: 'var(--mui-palette-background-paper)' }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', px: 1.5, py: 0.75, minHeight: 40 }}>
-                                <FormChip module={module} />
-                                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>
-                                    {tabLabelOf(configs, field)} › {field.sectionLabel}
-                                </Typography>
-                                <Badge tone="shared">This form</Badge>
-                            </Box>
-                            {otherPlaces.map((p) => (
-                                <Box key={p.key} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', px: 1.5, py: 0.75, minHeight: 40, borderTop: '1px solid var(--mui-palette-border-light)' }}>
-                                    <FormChip module={p.module === 'convert' ? 'leads' : p.module} label={p.name} />
-                                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>
-                                        {p.location}
-                                        {p.otherLabel ? ` · labelled '${p.otherLabel}'` : ''}
-                                    </Typography>
-                                    {p.hidden && <Badge tone="neutral">Hidden on form</Badge>}
-                                </Box>
-                            ))}
-                        </Box>
-                        {offerMakeShared && (
-                            <Button size="small" variant="outlined" startIcon={<ShareOutlinedIcon />} onClick={() => setMakeSharedOpen(true)} disabled={saving} sx={{ ...secondaryButtonSx, mt: 1.25 }}>
-                                Make Shared
+                        {(offerMakeShared || (canShareOut && !addFormsOpen)) && (
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                startIcon={<ShareOutlinedIcon />}
+                                onClick={() => (offerMakeShared ? setMakeSharedOpen(true) : setAddFormsOpen(true))}
+                                disabled={saving}
+                                sx={secondaryButtonSx}
+                            >
+                                Share with Other Forms
                             </Button>
                         )}
                     </Box>
@@ -759,7 +748,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     </Box>
                 )}
 
-                {((isCreate && draft.shared) || (field?.sharedFieldId && (!linkedBuiltIn || placeable)) || canShareOut) && (
+                {((isCreate && draft.shared) || (field?.sharedFieldId && (!linkedBuiltIn || placeable)) || (canShareOut && addFormsOpen)) && (
                     <Box sx={{ mt: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
                         {isCreate || addFormsOpen ? (
                             <>
@@ -781,7 +770,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             </>
                         ) : (
                             <Button size="small" variant="outlined" startIcon={<AddRoundedIcon />} onClick={() => setAddFormsOpen(true)} disabled={saving} sx={secondaryButtonSx}>
-                                {field?.sharedFieldId ? 'Add to More Forms' : 'Share with Other Forms'}
+                                Add to More Forms
                             </Button>
                         )}
                     </Box>
