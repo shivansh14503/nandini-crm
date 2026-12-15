@@ -1717,6 +1717,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       No "use an existing shared field" in Add Field (CRM-534); removing its last form deletes it.
 - [x] Built-in fields can be shared across the forms that have them (label, placeholder, hint, default; CRM-535), and
       any shared field can be Unshared, keeping it on or removing it from the other forms (CRM-536), 2026-12-15.
+- [x] Make Shared lists every form (forms without the field get a tab / section; built-in fields go there as custom
+      fields of the same kind), and rows say "Shared with" vs "Same field on" (CRM-539), 2026-12-15.
 
 ### Phase 27 — Bulk action right in Admin › Roles (CRM-490, 2026-12-14)
 

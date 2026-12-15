@@ -28,9 +28,9 @@ import {
 } from '@/types/formConfig.types';
 import { activeFieldChecks } from '@/lib/field-checks/fieldChecks';
 import { getModuleColor } from '@/theme/moduleColors';
-import { findCategoryByKey, makeSharedGroup, sharedFieldPlacements } from './configDraft';
+import { canGoOnOtherForms, findCategoryByKey, makeSharedGroup, modulesWithKey, sharedFieldPlacements } from './configDraft';
 import { useConfigDraftActions, useHasUnsavedChanges, type ConfigDraftActions } from './useConfigDraft';
-import { resolvePlacement, type Placement, type PlacementTargets } from './DropdownPlacement';
+import { ModuleTargetsPicker, placementError, resolvePlacement, type Placement, type PlacementTargets } from './DropdownPlacement';
 import { Badge, errorMessage, primaryButtonSx, secondaryButtonSx } from './builderUi';
 
 export type Notify = (message: string, severity?: 'success' | 'error' | 'info' | 'warning') => void;
@@ -119,6 +119,7 @@ export function SharedFieldFormsList({
     placements,
     currentId,
     canEdit,
+    canRemove = () => true,
     onRemove,
 }: {
     configs: FormConfigsPayload;
@@ -126,12 +127,14 @@ export function SharedFieldFormsList({
     /** This form's copy. */
     currentId: string;
     canEdit: boolean;
+    /** Whether a form's copy can be removed here (default: every other form's). */
+    canRemove?: (field: FormFieldDefinitionDto) => boolean;
     onRemove: (field: FormFieldDefinitionDto) => void;
 }) {
     return (
         <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '8px', overflow: 'hidden', backgroundColor: 'var(--mui-palette-background-paper)' }}>
             {placements.map((f, i) => (
-                <SharedFieldFormRow key={f.id} field={f} configs={configs} first={i === 0} current={f.id === currentId} canEdit={canEdit} onRemove={() => onRemove(f)} />
+                <SharedFieldFormRow key={f.id} field={f} configs={configs} first={i === 0} current={f.id === currentId} canEdit={canEdit && canRemove(f)} onRemove={() => onRemove(f)} />
             ))}
         </Box>
     );
@@ -182,8 +185,9 @@ function SharedFieldFormRow({
 
 /**
  * Makes a field and the same field on other forms one shared field. The admin picks which forms join (CRM-535) and
- * whose settings every form takes; fields of another kind of input stay separate. A built-in field shares only its
- * label, placeholder, hint and default value with the forms that already have it.
+ * whose settings every form takes; fields of another kind of input stay separate. Every other form is offered too
+ * (CRM-539): the ones picked there get the field added. A built-in field shares only its label, placeholder, hint
+ * and default value; on a form without it, it is added as a custom field of the same kind and key.
  */
 export function MakeSharedDialog({
     configs,
@@ -206,7 +210,14 @@ export function MakeSharedDialog({
     const [sourceId, setSourceId] = useState(field.id);
     const joining = candidates.filter((f) => picked.has(f.id));
     const source = joining.find((f) => f.id === sourceId) ?? field;
-    const tooFew = builtIn && joining.length < 2;
+    /** Forms without the field, picked to get it (with a tab / section each). */
+    const [targets, setTargets] = useState<PlacementTargets>({});
+    const offerOthers = canGoOnOtherForms(field);
+    const hasKey = useMemo(() => modulesWithKey(configs, field.fieldKey), [configs, field.fieldKey]);
+    const adding = Object.keys(targets).length;
+    const forms = joining.length + adding;
+    const tooFew = builtIn && forms < 2;
+    const placement = adding ? placementError(configs, targets) : undefined;
 
     const toggle = (id: string, on: boolean) =>
         setPicked((prev) => {
@@ -237,8 +248,10 @@ export function MakeSharedDialog({
 
     const save = () => {
         try {
-            draft.makeShared(source.id, joining.map((f) => f.id));
-            notify(`'${source.label}' is now a shared field on ${joining.length} form${joining.length === 1 ? '' : 's'} — click Save Changes to apply it`, 'info');
+            if (placement) throw new Error(placement);
+            const shared = draft.makeShared(source.id, joining.map((f) => f.id));
+            if (adding) stageSharedFieldPlacements(draft, configs, { id: shared.id, label: source.label, fieldType: source.fieldType }, false, targets);
+            notify(`'${source.label}' will be shared on ${forms} form${forms === 1 ? '' : 's'} — click Save Changes to apply it`, 'info');
             onDone?.();
             onClose();
         } catch (err) {
@@ -249,21 +262,22 @@ export function MakeSharedDialog({
     const heading = (text: string) => <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)', mb: 0.5 }}>{text}</Typography>;
 
     return (
-        <Dialog open onClose={onClose} fullWidth maxWidth="sm" slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
+        <Dialog open onClose={onClose} fullWidth maxWidth={offerOthers ? 'md' : 'sm'} slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
             <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)', borderBottom: '1px solid var(--mui-palette-border-main)' }}>
                 Make &lsquo;{field.label}&rsquo; a Shared Field
             </DialogTitle>
             <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 1.75 }}>
                 <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-600)' }}>
                     {builtIn
-                        ? 'A built-in field: the forms you pick share its label, placeholder, hint and default value. Each keeps its own dropdown list, checks, place on the form, width, Required and visibility. Saved values stay as they are.'
-                        : candidates.length > 1
-                          ? 'The forms you pick share one field: every one takes the name, type, options, texts and validations of the one you keep. Where it sits, its width, Required and visibility stay each form’s own. Saved values stay as they are.'
-                          : 'The field becomes a shared field you can add to other forms. Where it sits, its width, Required and visibility stay each form’s own.'}
+                        ? 'A built-in field: the forms you tick share its label, placeholder, hint and default value. Each keeps its own dropdown list, checks, place on the form, width, Required and visibility. Saved values stay as they are.'
+                        : 'The forms you tick share one field: every one takes the name, type, options, texts and validations of the one you keep. Where it sits, its width, Required and visibility stay each form’s own. Saved values stay as they are.'}
+                </Typography>
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-text-blue-700)' }}>
+                    Nothing is shared yet: the forms you tick become shared when you press Make Shared and then Save Changes.
                 </Typography>
                 {candidates.length > 1 && (
                     <Box>
-                        {heading('Share it on')}
+                        {heading('Forms that have this field')}
                         <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '8px', overflow: 'hidden' }}>
                             {candidates.map((f, i) => (
                                 <FormControlLabel
@@ -282,8 +296,32 @@ export function MakeSharedDialog({
                                 />
                             ))}
                         </Box>
-                        {tooFew && <Typography sx={{ fontSize: '0.76rem', color: 'var(--crm-amber-700)', mt: 0.5 }}>Pick at least one other form.</Typography>}
                     </Box>
+                )}
+                {offerOthers && (
+                    <Box>
+                        {heading(candidates.length > 1 ? 'Also add it to other forms' : 'Share it on')}
+                        <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', mb: 0.75 }}>
+                            Pick a form and where the field goes on it.
+                            {builtIn ? ' There it is added as a custom field, with the values saved on its own records.' : ''} Required starts off; change it on that form&apos;s Form Fields tab.
+                        </Typography>
+                        <Box sx={{ maxHeight: 340, overflowY: 'auto', borderRadius: '8px' }}>
+                            <ModuleTargetsPicker
+                                configs={configs}
+                                targets={targets}
+                                onChange={setTargets}
+                                linkedModules={hasKey}
+                                linkedReason="This form already has a field under this name (listed above when it can join)"
+                                linkedBadge="Has it"
+                            />
+                        </Box>
+                        {placement && <Typography sx={{ fontSize: '0.76rem', color: 'var(--crm-red-700)', mt: 0.5 }}>{placement}</Typography>}
+                    </Box>
+                )}
+                {tooFew && (
+                    <Typography sx={{ fontSize: '0.76rem', color: 'var(--crm-amber-700)' }}>
+                        {offerOthers ? 'Pick at least one other form to share it with.' : 'Pick at least one other form that has it.'}
+                    </Typography>
                 )}
                 {joining.length > 1 && (
                     <Box>
@@ -319,7 +357,7 @@ export function MakeSharedDialog({
                 <Button onClick={onClose} variant="outlined" sx={secondaryButtonSx}>
                     Cancel
                 </Button>
-                <Button onClick={save} disabled={tooFew} variant="contained" sx={primaryButtonSx}>
+                <Button onClick={save} disabled={tooFew || Boolean(placement)} variant="contained" sx={primaryButtonSx}>
                     Make Shared
                 </Button>
             </DialogActions>

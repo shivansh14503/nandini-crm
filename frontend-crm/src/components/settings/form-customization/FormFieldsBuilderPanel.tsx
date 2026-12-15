@@ -798,7 +798,10 @@ export function SectionBlock({
 
 // ── Field row ────────────────────────────────────────────────────────────────
 
-/** "Also on" line of a shared field: one chip per other form, tinted with that form's module colour. */
+/**
+ * The other forms with this field, one chip per form tinted with its module colour: "Shared with" (share icon) for a
+ * shared field, "Same field on" (no share icon, CRM-539) for one that isn't, so the two don't look alike.
+ */
 function SharedPlaces({ places, shared }: { places: FieldPlace[]; shared: boolean }) {
     return (
         <Box sx={{ mt: 0.4, display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
@@ -809,7 +812,7 @@ function SharedPlaces({ places, shared }: { places: FieldPlace[]; shared: boolea
                         <span>
                             {shared
                                 ? 'Shared field: also on these forms, with the same label, type, options, texts and validations. Placement, width, Required and visibility are each form\u2019s own.'
-                                : 'The same field (same key) is also on these forms. Its stored value is shared, but each form has its own label and settings: make it a shared field (Edit › Make Shared) to keep them the same.'}
+                                : 'Not shared: these forms have their own field under the same name, each with its own label and settings. To share it, open Edit › Make Shared.'}
                         </span>
                         {places.map((p) => (
                             <span key={p.key}>• {describePlace(p)}</span>
@@ -818,9 +821,9 @@ function SharedPlaces({ places, shared }: { places: FieldPlace[]; shared: boolea
                 }
             >
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.35, color: 'var(--mui-palette-text-muted)', cursor: 'default' }}>
-                    <ShareOutlinedIcon sx={{ fontSize: 12 }} />
+                    {shared && <ShareOutlinedIcon sx={{ fontSize: 12, color: 'var(--crm-text-blue-600)' }} />}
                     <Typography component="span" sx={{ fontSize: '0.7rem', fontWeight: 600 }}>
-                        Also on
+                        {shared ? 'Shared with' : 'Same field on'}
                     </Typography>
                 </Box>
             </Tooltip>
