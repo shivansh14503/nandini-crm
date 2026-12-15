@@ -440,7 +440,11 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 options={titleOptions}
                                 keepOptions
                                 onValueChange={handleContractTitleChange}
-                                hint="Contract Titles saved on Product Catalog products"
+                                hint={
+                                    titleProducts.isSuccess && titleOptions.length === 0
+                                        ? 'No Contract Titles yet: add one on a product (Contract Create = Yes)'
+                                        : 'Contract Titles saved on Product Catalog products'
+                                }
                                 placeholder="Select Contract Title"
                             />
                             <RhfSelect<ContractFormData> name="status" label="Status" required options={[...CONTRACT_STATUSES]} placeholder="Select Status" />
