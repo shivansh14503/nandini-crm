@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isClosedWon, lineSerialIssues, opportunityTallySerial, serialRequiredMessage, serialsToStore, singleSerialMessage, splitSerials } from './opportunity.tallySerials.js';
+import {
+    isClosedWon,
+    lineSerialIssues,
+    opportunityTallySerial,
+    planSerialSync,
+    serialRequiredMessage,
+    serialsToStore,
+    singleSerialMessage,
+    splitSerials,
+    type RestoreCandidate,
+    type SerialOpportunity,
+    type SerialRow,
+} from './opportunity.tallySerials.js';
 
 const gold = { productId: 'p-gold', productName: 'TallyPrime Gold' };
 const amc = { productId: 'p-amc', productName: 'Tally AMC' };
@@ -78,5 +90,97 @@ describe('opportunityTallySerial', () => {
         assert.equal(opportunityTallySerial({ tallySerialNo: '700000000', lineItems: [{ tallySerialNo: '' }, { tallySerialNo: '711111111' }] }), '711111111');
         assert.equal(opportunityTallySerial({ tallySerialNo: ' 700000000 ', lineItems: [] }), '700000000');
         assert.equal(opportunityTallySerial({}), '');
+    });
+});
+
+/** A live opportunity of organization `org` with one line per serial (code review P5). */
+function opp(id: string, org: string | null, serials: string[], salesStage = 'Closed Won', extra: Partial<SerialOpportunity> = {}): SerialOpportunity {
+    return {
+        id,
+        organizationId: org,
+        salesStage,
+        isDeleted: false,
+        tallySerialNo: null,
+        lineItems: serials.map((serial, i) => ({ productId: `p-${serial}`, productName: `Product ${serial}`, tallySerialNo: serial, sortOrder: i })),
+        ...extra,
+    };
+}
+
+const row = (id: string, organizationId: string, serialNo: string, opportunityId: string | null, productId: string | null = `p-${serialNo}`): SerialRow => ({
+    id,
+    organizationId,
+    serialNo,
+    opportunityId,
+    productId,
+    productName: productId ? `Product ${serialNo}` : null,
+});
+
+const candidate = (o: SerialOpportunity, createdAt: string): RestoreCandidate => ({ ...o, createdAt: new Date(createdAt) });
+const byId = (...opps: SerialOpportunity[]) => new Map(opps.map((o) => [o.id, o]));
+
+describe('planSerialSync', () => {
+    it('stores the serials of a Closed Won opportunity its organization does not hold yet', () => {
+        const a = opp('a', 'org1', ['700000001', '700000002']);
+        const plan = planSerialSync(['a'], byId(a), [row('r1', 'org1', '700000001', 'other')], []);
+        assert.deepEqual(plan.deleteIds, []);
+        assert.deepEqual(plan.create.map((r) => [r.organizationId, r.serialNo, r.opportunityId]), [['org1', '700000002', 'a']]);
+    });
+
+    it('takes back the serials of an opportunity that left Closed Won, and restores one another opportunity still carries', () => {
+        const a = opp('a', 'org1', ['700000001'], 'Proposal');
+        const b = opp('b', 'org1', ['700000001']);
+        const plan = planSerialSync(['a'], byId(a), [row('r1', 'org1', '700000001', 'a')], [candidate(b, '2026-01-02'), candidate(a, '2026-01-01')]);
+        assert.deepEqual(plan.deleteIds, ['r1']);
+        assert.deepEqual(plan.create.map((r) => [r.serialNo, r.opportunityId]), [['700000001', 'b']]);
+    });
+
+    it('restores from the oldest other opportunity, never the one giving the serial up', () => {
+        const a = opp('a', 'org1', [], 'Closed Won', { isDeleted: true });
+        const b = opp('b', 'org1', ['700000001']);
+        const c = opp('c', 'org1', ['700000001']);
+        const plan = planSerialSync(['a'], byId(a), [row('r1', 'org1', '700000001', 'a')], [candidate(c, '2026-01-03'), candidate(b, '2026-01-02')]);
+        assert.deepEqual(plan.create.map((r) => r.opportunityId), ['b']);
+    });
+
+    it('works through the batch in order: a later opportunity sees what an earlier one stored', () => {
+        const a = opp('a', 'org1', ['700000001']);
+        const b = opp('b', 'org1', ['700000001']);
+        const plan = planSerialSync(['a', 'b'], byId(a, b), [], []);
+        assert.deepEqual(plan.create.map((r) => r.opportunityId), ['a']);
+    });
+
+    it('moves nothing twice when a restored serial goes to an opportunity later in the batch', () => {
+        const a = opp('a', 'org1', [], 'Lost');
+        const b = opp('b', 'org1', ['700000001']);
+        const plan = planSerialSync(['a', 'b'], byId(a, b), [row('r1', 'org1', '700000001', 'a')], [candidate(b, '2026-01-01')]);
+        assert.deepEqual(plan.deleteIds, ['r1']);
+        assert.deepEqual(plan.create.map((r) => [r.serialNo, r.opportunityId]), [['700000001', 'b']]);
+    });
+
+    it('updates its own rows when a line changes product, and leaves other opportunities\' rows alone', () => {
+        const a = opp('a', 'org1', ['700000001', '700000002']);
+        const plan = planSerialSync(['a'], byId(a), [row('r1', 'org1', '700000001', 'a', 'old'), row('r2', 'org1', '700000002', 'other', 'old')], []);
+        assert.deepEqual(plan.update, [{ id: 'r1', productId: 'p-700000001', productName: 'Product 700000001' }]);
+        assert.deepEqual(plan.create, []);
+    });
+
+    it('takes back every row of an opportunity moved to another organization and stores them there', () => {
+        const a = opp('a', 'org2', ['700000001']);
+        const plan = planSerialSync(['a'], byId(a), [row('r1', 'org1', '700000001', 'a')], []);
+        assert.deepEqual(plan.deleteIds, ['r1']);
+        assert.deepEqual(plan.create.map((r) => [r.organizationId, r.serialNo]), [['org2', '700000001']]);
+    });
+
+    it('takes back the rows of an opportunity that no longer exists', () => {
+        const plan = planSerialSync(['gone'], new Map(), [row('r1', 'org1', '700000001', 'gone')], []);
+        assert.deepEqual(plan.deleteIds, ['r1']);
+        assert.deepEqual(plan.create, []);
+    });
+
+    it('stores each serial of a line holding several once, and the legacy value of an opportunity without lines', () => {
+        const a = { ...opp('a', 'org1', []), lineItems: [{ productId: 'p', productName: 'P', tallySerialNo: '700000001, 700000002, 700000001', sortOrder: 0 }] };
+        const b = opp('b', 'org2', [], 'Closed Won', { tallySerialNo: '700000009' });
+        const plan = planSerialSync(['a', 'b'], byId(a, b), [], []);
+        assert.deepEqual(plan.create.map((r) => [r.organizationId, r.serialNo]), [['org1', '700000001'], ['org1', '700000002'], ['org2', '700000009']]);
     });
 });

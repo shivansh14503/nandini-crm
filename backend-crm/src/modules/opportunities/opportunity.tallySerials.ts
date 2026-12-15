@@ -161,68 +161,217 @@ const OPPORTUNITY_SERIAL_SELECT = {
     lineItems: { select: { productId: true, productName: true, tallySerialNo: true, sortOrder: true } },
 } as const;
 
+/** A row of `OrganizationTallySerial` as the sync sees it. */
+export interface SerialRow {
+    id: string;
+    organizationId: string;
+    serialNo: string;
+    opportunityId: string | null;
+    productId: string | null;
+    productName: string | null;
+}
+
+/** An opportunity as the sync reads it (`OPPORTUNITY_SERIAL_SELECT`). */
+export type SerialOpportunity = Parameters<typeof serialsToStore>[0] & { id: string };
+
+/** A Closed Won opportunity that may store a serial taken back from another, with its creation order. */
+export type RestoreCandidate = SerialOpportunity & { createdAt: Date };
+
+/** What a sync writes: rows to delete, rows to create (`id` is a placeholder) and rows whose product follows a line's. */
+export interface SerialSyncPlan {
+    deleteIds: string[];
+    create: Omit<SerialRow, 'id'>[];
+    update: { id: string; productId: string | null; productName: string | null }[];
+}
+
+const NEW_ROW = 'new:';
+const rowKey = (organizationId: string, serialNo: string) => `${organizationId}\u0000${serialNo}`;
+
+/**
+ * The writes that bring the organization serials of `ids` in line with their opportunities (pure; code review P5).
+ * Works through the opportunities one by one, in order, on an in-memory copy of the serial rows, so each sees the
+ * rows the earlier ones stored or took back, exactly as one query round per opportunity did:
+ * - its rows it no longer carries (or all of them once it isn't Closed Won, is deleted or moved) are taken back;
+ * - the serials its organization doesn't hold yet are stored from it, and its own rows follow a line's new product;
+ * - a serial it took back that another Closed Won opportunity of the organization still carries (`candidates`, oldest
+ *   first) is stored again from that one.
+ *
+ * `rows` must hold every row stored from one of `ids` and every row of the involved organizations with one of the
+ * serials involved; `candidates` the live Closed Won opportunities of those organizations whose lines (or legacy
+ * value) may carry a serial taken back.
+ */
+export function planSerialSync(
+    ids: readonly string[],
+    opportunities: ReadonlyMap<string, SerialOpportunity>,
+    rows: readonly SerialRow[],
+    candidates: readonly RestoreCandidate[],
+): SerialSyncPlan {
+    const live = new Map(rows.map((row) => [row.id, { ...row }]));
+    let created = 0;
+    const deleted = new Set<string>();
+    const touched = new Set<string>();
+    const byKey = () => {
+        const held = new Set<string>();
+        for (const row of live.values()) held.add(rowKey(row.organizationId, row.serialNo));
+        return held;
+    };
+    const ordered = [...candidates].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+    for (const opportunityId of new Set(ids)) {
+        const opportunity = opportunities.get(opportunityId);
+        const wanted = opportunity ? serialsToStore(opportunity) : [];
+        const organizationId = opportunity?.organizationId ?? null;
+        const stored = [...live.values()].filter((row) => row.opportunityId === opportunityId);
+
+        // Taken back: no longer carried here (or in another organization now).
+        const wantedKeys = new Set(wanted.map((s) => s.serialNo));
+        const gone = stored.filter((row) => row.organizationId !== organizationId || !wantedKeys.has(row.serialNo));
+        for (const row of gone) {
+            live.delete(row.id);
+            if (!row.id.startsWith(NEW_ROW)) deleted.add(row.id);
+        }
+
+        // Stored: what the organization doesn't hold yet (from any opportunity); its own rows follow a line's product.
+        if (organizationId && wanted.length > 0) {
+            const held = byKey();
+            for (const serial of wanted) {
+                if (!held.has(rowKey(organizationId, serial.serialNo))) {
+                    const id = `${NEW_ROW}${created++}`;
+                    live.set(id, { id, organizationId, opportunityId, ...serial });
+                    continue;
+                }
+                for (const row of live.values()) {
+                    if (row.organizationId !== organizationId || row.serialNo !== serial.serialNo || row.opportunityId !== opportunityId) continue;
+                    if (row.productId !== serial.productId || row.productName !== serial.productName) {
+                        row.productId = serial.productId;
+                        row.productName = serial.productName;
+                        touched.add(row.id);
+                    }
+                }
+            }
+        }
+
+        // A serial taken back that another Closed Won opportunity of the organization still carries stays stored, from it.
+        for (const row of gone) {
+            if (byKey().has(rowKey(row.organizationId, row.serialNo))) continue;
+            for (const other of ordered) {
+                if (other.id === opportunityId || other.organizationId !== row.organizationId) continue;
+                const serial = serialsToStore(other).find((s) => s.serialNo === row.serialNo);
+                if (!serial) continue;
+                const id = `${NEW_ROW}${created++}`;
+                live.set(id, { id, organizationId: row.organizationId, opportunityId: other.id, ...serial });
+                break;
+            }
+        }
+    }
+
+    const plan: SerialSyncPlan = { deleteIds: [...deleted], create: [], update: [] };
+    for (const row of live.values()) {
+        if (row.id.startsWith(NEW_ROW)) {
+            const { id: _id, ...data } = row;
+            plan.create.push(data);
+        } else if (touched.has(row.id)) {
+            plan.update.push({ id: row.id, productId: row.productId, productName: row.productName });
+        }
+    }
+    return plan;
+}
+
+/** Largest `IN (…)` list one query sends (SQL Server takes at most 2,100 parameters). */
+const IN_CHUNK = 1000;
+
+function chunks<T>(items: readonly T[], size = IN_CHUNK): T[][] {
+    const out: T[][] = [];
+    for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+    return out;
+}
+
+const SERIAL_ROW_SELECT = { id: true, organizationId: true, serialNo: true, opportunityId: true, productId: true, productName: true } as const;
+
 /**
  * Brings the organization serials stored from these opportunities in line with them (CRM-392): a Closed Won
  * opportunity stores each of its serials its organization doesn't hold yet; serials it no longer carries, or all of
  * them once it isn't Closed Won (or is deleted, or moved to another organization), are taken back, and a serial
  * another Closed Won opportunity of the organization still carries is stored from that one instead.
  * Call after every write that can change an opportunity's stage, organization, lines or deletion.
+ *
+ * Set-based (code review P5): a few reads for the whole batch, the changes worked out in memory (`planSerialSync`),
+ * then one delete, one insert and grouped updates, in chunks, instead of 3 to 6+ queries per opportunity.
  */
 export async function syncOpportunityTallySerials(tx: TransactionClient, opportunityIds: readonly string[], actor: string): Promise<void> {
-    for (const opportunityId of new Set(opportunityIds)) {
-        const opportunity = await tx.opportunity.findUnique({ where: { id: opportunityId }, select: OPPORTUNITY_SERIAL_SELECT });
-        const wanted = opportunity ? serialsToStore(opportunity) : [];
-        const organizationId = opportunity?.organizationId ?? null;
-        const stored = await tx.organizationTallySerial.findMany({ where: { opportunityId }, select: { id: true, organizationId: true, serialNo: true } });
+    const ids = [...new Set(opportunityIds)];
+    if (ids.length === 0) return;
 
-        // Taken back: no longer carried here (or in another organization now).
-        const wantedKeys = new Set(wanted.map((s) => s.serialNo));
-        const gone = stored.filter((row) => row.organizationId !== organizationId || !wantedKeys.has(row.serialNo));
-        if (gone.length > 0) await tx.organizationTallySerial.deleteMany({ where: { id: { in: gone.map((row) => row.id) } } });
+    const opportunities = new Map<string, SerialOpportunity>();
+    const storedRows: SerialRow[] = [];
+    for (const part of chunks(ids)) {
+        const [opps, stored] = await Promise.all([
+            tx.opportunity.findMany({ where: { id: { in: part } }, select: OPPORTUNITY_SERIAL_SELECT }),
+            tx.organizationTallySerial.findMany({ where: { opportunityId: { in: part } }, select: SERIAL_ROW_SELECT }),
+        ]);
+        for (const opp of opps) opportunities.set(opp.id, opp);
+        storedRows.push(...stored);
+    }
 
-        // Stored: what the organization doesn't hold yet (from any opportunity).
-        if (organizationId && wanted.length > 0) {
-            const held = await tx.organizationTallySerial.findMany({
-                where: { organizationId, serialNo: { in: wanted.map((s) => s.serialNo) } },
-                select: { id: true, serialNo: true, opportunityId: true, productId: true, productName: true },
-            });
-            const heldKeys = new Set(held.map((row) => row.serialNo));
-            const missing = wanted.filter((s) => !heldKeys.has(s.serialNo));
-            if (missing.length > 0) {
-                await tx.organizationTallySerial.createMany({ data: missing.map((s) => ({ ...s, organizationId, opportunityId, createdBy: actor })) });
-            }
-            // Its own rows follow a line's new product.
-            for (const row of held.filter((r) => r.opportunityId === opportunityId)) {
-                const now = wanted.find((s) => s.serialNo === row.serialNo);
-                if (now && (now.productId !== row.productId || now.productName !== row.productName)) {
-                    await tx.organizationTallySerial.update({ where: { id: row.id }, data: { productId: now.productId, productName: now.productName } });
-                }
+    // Every row of the involved organizations with one of the serials involved.
+    const organizationIds = [...new Set([...[...opportunities.values()].map((o) => o.organizationId), ...storedRows.map((r) => r.organizationId)].filter((id): id is string => Boolean(id)))];
+    const serials = [...new Set([...[...opportunities.values()].flatMap((o) => serialsToStore(o).map((s) => s.serialNo)), ...storedRows.map((r) => r.serialNo)])];
+    const rows = new Map(storedRows.map((row) => [row.id, row]));
+    if (organizationIds.length > 0 && serials.length > 0) {
+        for (const orgPart of chunks(organizationIds, 500)) {
+            for (const serialPart of chunks(serials, 1500)) {
+                const held = await tx.organizationTallySerial.findMany({ where: { organizationId: { in: orgPart }, serialNo: { in: serialPart } }, select: SERIAL_ROW_SELECT });
+                for (const row of held) rows.set(row.id, row);
             }
         }
-
-        // A serial taken back that another Closed Won opportunity of the organization still carries stays stored, from it.
-        for (const row of gone) await restoreFromOtherOpportunity(tx, row.organizationId, row.serialNo, opportunityId, actor);
     }
-}
 
-async function restoreFromOtherOpportunity(tx: TransactionClient, organizationId: string, serialNo: string, excludeId: string, actor: string): Promise<void> {
-    const stillHeld = await tx.organizationTallySerial.findFirst({ where: { organizationId, serialNo }, select: { id: true } });
-    if (stillHeld) return;
-    const other = await tx.opportunity.findFirst({
-        where: {
-            id: { not: excludeId },
-            organizationId,
-            isDeleted: false,
-            salesStage: CLOSED_WON_STAGE,
-            // A line may hold several serials, comma separated (CRM-443); serialsToStore below checks the exact one.
-            OR: [{ lineItems: { some: { tallySerialNo: { contains: serialNo } } } }, { tallySerialNo: serialNo, lineItems: { none: {} } }],
-        },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: OPPORTUNITY_SERIAL_SELECT,
+    // Opportunities that may store a serial taken back: only needed when a row can go.
+    const mayGo = storedRows.filter((row) => {
+        const opp = opportunities.get(row.opportunityId ?? '');
+        return !opp || opp.organizationId !== row.organizationId || !serialsToStore(opp).some((s) => s.serialNo === row.serialNo);
     });
-    const serial = other ? serialsToStore(other).find((s) => s.serialNo === serialNo) : undefined;
-    if (!other || !serial) return;
-    await tx.organizationTallySerial.create({ data: { ...serial, organizationId, opportunityId: other.id, createdBy: actor } });
+    const candidates: RestoreCandidate[] = [];
+    if (mayGo.length > 0) {
+        const goneOrgs = [...new Set(mayGo.map((row) => row.organizationId))];
+        const goneSerials = [...new Set(mayGo.map((row) => row.serialNo))];
+        for (const orgPart of chunks(goneOrgs, 500)) {
+            for (const serialPart of chunks(goneSerials, 200)) {
+                candidates.push(
+                    ...(await tx.opportunity.findMany({
+                        where: {
+                            organizationId: { in: orgPart },
+                            isDeleted: false,
+                            salesStage: CLOSED_WON_STAGE,
+                            // A line may hold several serials, comma separated (CRM-443); planSerialSync checks the exact one.
+                            OR: [
+                                ...serialPart.map((serialNo) => ({ lineItems: { some: { tallySerialNo: { contains: serialNo } } } })),
+                                { tallySerialNo: { in: serialPart }, lineItems: { none: {} } },
+                            ],
+                        },
+                        select: { ...OPPORTUNITY_SERIAL_SELECT, createdAt: true },
+                    })),
+                );
+            }
+        }
+    }
+
+    const plan = planSerialSync(ids, opportunities, [...rows.values()], [...new Map(candidates.map((c) => [c.id, c])).values()]);
+    for (const part of chunks(plan.deleteIds)) await tx.organizationTallySerial.deleteMany({ where: { id: { in: part } } });
+    for (const part of chunks(plan.create, 200)) await tx.organizationTallySerial.createMany({ data: part.map((row) => ({ ...row, organizationId: row.organizationId, createdBy: actor })) });
+    // Rows whose product changed, grouped by the product they now have.
+    const byProduct = new Map<string, { productId: string | null; productName: string | null; ids: string[] }>();
+    for (const row of plan.update) {
+        const key = JSON.stringify([row.productId, row.productName]);
+        const group = byProduct.get(key) ?? { productId: row.productId, productName: row.productName, ids: [] };
+        group.ids.push(row.id);
+        byProduct.set(key, group);
+    }
+    for (const group of byProduct.values()) {
+        for (const part of chunks(group.ids)) {
+            await tx.organizationTallySerial.updateMany({ where: { id: { in: part } }, data: { productId: group.productId, productName: group.productName } });
+        }
+    }
 }
 
 /** One of an organization's serials (`GET /api/lookups/tally-serials`). */
