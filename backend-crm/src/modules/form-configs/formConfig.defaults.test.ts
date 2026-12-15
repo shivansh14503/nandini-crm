@@ -14,7 +14,6 @@ import {
     FIXED_OPTION_CATEGORY_KEYS,
     FOLLOWUP_TYPE_CATEGORY_KEY,
     MODULE_TABS,
-    UNSHARED_FIELD_KEYS,
 } from './formConfig.defaults.js';
 
 /** docs/field-locking-policy.md: which built-in fields the form builder may relax. */
@@ -208,7 +207,6 @@ describe('Customer Response lists', () => {
     const stages = (DEFAULT_CATEGORIES.find((c) => c.key === 'opportunity_sales_stage')?.options ?? []).map((o) => (typeof o === 'string' ? o : o.value));
 
     it('gives Leads, Opportunities and Activities their own list under the same key and label (not a shared field)', () => {
-        assert.ok(UNSHARED_FIELD_KEYS.has('customerResponse'));
         for (const module of ['leads', 'opportunities', 'activities'] as const) {
             const key = CUSTOMER_RESPONSE_CATEGORY_KEYS[module];
             assert.equal(byKey(module, 'customerResponse').dropdownCategoryKey, key, module);

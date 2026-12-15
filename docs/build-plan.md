@@ -1673,7 +1673,7 @@ Vishal's subtasks under Contract (CRM-5).
 - [x] Invoice No / Invoice Date are one field on Opportunities and Contracts (CRM-470): the contract's Bill Number /
       Bill Date took the opportunity's key and label (`invoiceNo`, `invoiceDate`; migration
       `20270311090000_contract_invoice_fields` rewrites the columns, form fields and saved settings), so the Form
-      Builder marks each "Also on" the other form. Invoice Date takes past dates on both forms (the opportunity's no
+      Builder can link them with Make Shared. Invoice Date takes past dates on both forms (the opportunity's no
       longer refuses one).
 - [x] Renewal Reminder Date can't be typed: the API works it out (create, End Date change, import) as the
       admin's days before the End Date at 11:00 (`contracts.renewalReminder` `{ daysBefore }`, default 15), blank when
@@ -1719,6 +1719,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       any shared field can be Unshared, keeping it on or removing it from the other forms (CRM-536), 2026-12-15.
 - [x] Make Shared lists every form (forms without the field get a tab / section; built-in fields go there as custom
       fields of the same kind), and rows say "Shared with" vs "Same field on" (CRM-539), 2026-12-15.
+- [x] Only fields that are really shared show where they are (CRM-543, 2026-12-15): no "Same field on" chips and no
+      "On N forms" list for fields that merely share a name; their Edit keeps a quiet Share with Other Forms.
 
 ### Phase 27 — Bulk action right in Admin › Roles (CRM-490, 2026-12-14)
 
