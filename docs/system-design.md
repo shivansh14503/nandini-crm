@@ -6272,3 +6272,6 @@ Every user picker tells at a glance who is an admin, a manager or a regular team
   lead, approval steps and fallback approver, workflow actions (assign, activity for, notify), auto-assignment
   (person, pool, fallback owner), SLA Reassign to, web form and IndiaMART "Leads go to". A new user picker uses the
   same pieces.
+- **Read-only member lists** show the same tag (CRM-502): the member chips on each Admin › Security Groups card and the
+  Team Lead and Members of each Admin › Helpdesk Teams card. They look the tier up by username in the user directory
+  (the view calls `useMasterData()` so the tags appear once it loads).
