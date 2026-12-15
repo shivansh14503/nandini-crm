@@ -22,6 +22,7 @@ import {
     CONVERT_FIELD_NAMES,
     convertFieldUnavailableReason,
     CRM_MODULES,
+    CUSTOM_FIELD_TYPES,
     DEFAULT_FIELDS,
     FIXED_OPTION_CATEGORY_KEYS,
     isConvertModule,
@@ -1266,8 +1267,10 @@ export const formConfigService = {
         const field = await runInTransaction(async (tx) => {
             // A shared field placed on this form brings its own settings (CRM-471).
             const shared = input.sharedFieldId ? await findSharedField(tx, input.sharedFieldId) : null;
-            if (shared?.isBuiltIn) {
-                const message = `"${shared.label}" links built-in fields; it can't be added to forms that don't have that field.`;
+            // A link of built-in fields (CRM-539) goes on a form without that field as a custom field under the same
+            // key (its values kept as the record's custom data), when its kind of input is one a custom field can be.
+            if (shared?.isBuiltIn && !(CUSTOM_FIELD_TYPES as readonly string[]).includes(shared.fieldType)) {
+                const message = `"${shared.label}" is a built-in field of a kind custom fields can't be; it can only link the forms that have it.`;
                 throw HttpError.badRequest(message, [{ message, path: ['sharedFieldId'] }]);
             }
             let categoryId: string | null = null;
@@ -1437,14 +1440,19 @@ export const formConfigService = {
             // record's value, saved filters and PDF template paths to the new key. A built-in field keeps its column.
             // A shared field's copies on the other forms (CRM-471): its label, key, type, dropdown, texts, default and
             // checks follow this edit there too.
-            const siblings = before.sharedFieldId
+            // A form's copy of linked built-in fields (CRM-535/539) shares only label and texts; its key stays the
+            // built-in one, even on a form where it is a custom field.
+            const linkedBuiltIn = before.sharedFieldId
+                ? Boolean((await tx.sharedField.findUnique({ where: { id: before.sharedFieldId }, select: { isBuiltIn: true } }))?.isBuiltIn)
+                : false;
+            const siblings = before.sharedFieldId && !linkedBuiltIn
                 ? await tx.formFieldDefinition.findMany({
                       where: { sharedFieldId: before.sharedFieldId, id: { not: before.id } },
                   })
                 : [];
             let renameKey: string | null = null;
             let migrationNote: string | undefined;
-            if (!before.isSystem && input.label !== undefined && input.label !== before.label) {
+            if (!before.isSystem && !linkedBuiltIn && input.label !== undefined && input.label !== before.label) {
                 await lockModuleFields(tx, before.module);
                 const next = await customFieldKey(tx, before.module, input.label, before);
                 if (next !== before.fieldKey) {
@@ -1510,8 +1518,8 @@ export const formConfigService = {
             const changes: Record<string, unknown> = diffRecords(before, after);
             if (migrationNote) changes.reason = migrationNote;
 
-            if (after.sharedFieldId && sharedPartsDiffer(syncedPartsOf(before, before.isSystem), syncedPartsOf(after, after.isSystem))) {
-                await syncSharedField(tx, after.sharedFieldId, syncedPartsOf(after, after.isSystem), user);
+            if (after.sharedFieldId && sharedPartsDiffer(syncedPartsOf(before, linkedBuiltIn), syncedPartsOf(after, linkedBuiltIn))) {
+                await syncSharedField(tx, after.sharedFieldId, syncedPartsOf(after, linkedBuiltIn), user);
             }
 
             // A dropdown list named after this field and used by it alone (e.g. a custom "Lead Type" field's list)
@@ -1579,7 +1587,7 @@ export const formConfigService = {
             if (isFieldTombstoned(field.validationRulesJson)) throw HttpError.notFound('Form field not found');
             await removeFieldFromForm(tx, field, user);
             // A link of built-in fields (CRM-535) left on one form has nothing to share: it ends.
-            if (field.isSystem && field.sharedFieldId) await endLoneBuiltInLink(tx, field.sharedFieldId, user);
+            if (field.sharedFieldId) await endLoneBuiltInLink(tx, field.sharedFieldId, user);
         });
         await invalidateFormConfigCaches();
         return { id: fieldId };
@@ -1645,7 +1653,7 @@ export const formConfigService = {
      * type, dropdown, texts, default and checks. `fieldIds` (optional) picks which of the other forms' copies join;
      * all fitting ones otherwise. Each form keeps its own placement, width, Required and visibility. Same-key fields
      * of another kind of input (a number vs a date) can't share values and stay as they are.
-     * A built-in field (CRM-535) links only the built-in copies of the other forms (at least one), and they share
+     * A built-in field (CRM-535) links only the built-in copies of the other forms, and they share
      * just label, placeholder, hint and default value: each keeps its column, type, dropdown list and checks.
      */
     async makeFieldShared(
@@ -1679,11 +1687,6 @@ export const formConfigService = {
             const picked = (f: FormFieldDefinition) => f.id === source.id || !fieldIds || fieldIds.includes(f.id);
             const group = sameKey.filter((f) => fits(f) && picked(f));
             const leftOut = sameKey.filter((f) => !fits(f));
-            if (builtIn && group.length < 2) {
-                throw HttpError.badRequest(
-                    `${source.label} is a built-in field: pick at least one other form that has it to share it with.`,
-                );
-            }
 
             const shared = await tx.sharedField.create({
                 data: builtIn
@@ -1691,7 +1694,8 @@ export const formConfigService = {
                           ...builtInSharedPartsOf(source),
                           fieldKey: source.fieldKey,
                           fieldType: source.fieldType,
-                          dropdownCategoryId: null,
+                          // The source's list: what the field offers on forms it is added to (CRM-539).
+                          dropdownCategoryId: source.dropdownCategoryId,
                           validationRulesJson: null,
                           isBuiltIn: true,
                       }

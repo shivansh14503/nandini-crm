@@ -503,8 +503,10 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
                 if (field.isCoreLocked && payload.isRequired === false) fail(`${field.label} is a core field and must stay required.`);
                 if (field.isCoreLocked && payload.isVisibleInForm === false) fail(`${field.label} is a core field and cannot be hidden.`);
                 if (field.isCoreLocked && payload.convertIsRequired === false) fail(`${field.label} is a core field and must stay required.`);
-                // A renamed builder-added field takes a key from its new label: refused when another field has it.
-                if (!field.isSystem && payload.label !== undefined && payload.label !== field.label) {
+                // A renamed builder-added field takes a key from its new label: refused when another field has it. A
+                // form's copy of linked built-in fields keeps the built-in key (CRM-539).
+                const linkedBuiltIn = Boolean(field.sharedFieldId && findSharedField(s, field.sharedFieldId)?.isBuiltIn);
+                if (!field.isSystem && !linkedBuiltIn && payload.label !== undefined && payload.label !== field.label) {
                     fieldKeyFor(s, field.module, payload.label, field.id);
                     // A shared field's key is its own on every form it is on (CRM-471).
                     if (field.sharedFieldId) sharedFieldKeyFor(s, payload.label, field.sharedFieldId);
@@ -691,8 +693,6 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
                 if (field.sharedFieldId) fail(`${field.label} is already a shared field.`);
                 assertNotSharedKey(s, field.label, field.fieldKey.toLowerCase(), undefined, { builtInToo: true });
                 const forms = makeSharedGroup(s, field, fieldIds).group.length;
-                // A built-in field (CRM-535) is shared only with the forms that already have it.
-                if (field.isSystem && forms < 2) fail(`${field.label} is a built-in field: pick at least one other form that has it to share it with.`);
                 const id = newTempId('shared');
                 push({ kind: 'makeShared', id, fieldId, ...(fieldIds ? { fieldIds } : {}), summary: `Made '${field.label}' a shared field (${forms} form${forms === 1 ? '' : 's'})` });
                 return { id };

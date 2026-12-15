@@ -13,7 +13,7 @@ import type {
     UpdateFieldPayload,
     UpdateOptionPayload,
 } from '@/types/formConfig.types';
-import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, recordLinkTargetOf, sectionKeyFromLabel } from '@/types/formConfig.types';
+import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, CUSTOM_FIELD_TYPES, recordLinkTargetOf, sectionKeyFromLabel } from '@/types/formConfig.types';
 
 /**
  * Unsaved admin changes to the form configuration. Every edit in the builder becomes a `DraftOp`; the draft
@@ -150,6 +150,15 @@ export function makeSharedGroup(
     const picked = (f: FormFieldDefinitionDto) => f.id === source.id || !fieldIds || fieldIds.includes(f.id);
     return { group: sameKey.filter((f) => fits(f) && picked(f)), leftOut: sameKey.filter((f) => !fits(f)) };
 }
+/** Forms that have a field (deleted built-in ones too) under `fieldKey`: a shared field with that key can't go there. */
+export const modulesWithKey = (s: FormConfigsPayload, fieldKey: string): Set<string> =>
+    new Set(allFields(s).filter((f) => f.fieldKey.toLowerCase() === fieldKey.toLowerCase()).map((f) => f.module));
+/**
+ * Whether a field (shared, or about to be) can be added to forms that don't have it: a custom field can, a built-in
+ * one only when a custom field can be its kind of input (CRM-539), as a custom field under the same key there.
+ */
+export const canGoOnOtherForms = (field: Pick<FormFieldDefinitionDto, 'fieldType'>): boolean =>
+    (CUSTOM_FIELD_TYPES as readonly string[]).includes(field.fieldType);
 export const findCategoryByKey = (s: FormConfigsPayload, key: string) => s.categories.find((c) => c.key === key);
 export const findFieldById = (s: FormConfigsPayload, id: string) => allFields(s).find((f) => f.id === id);
 export function findOptionById(s: FormConfigsPayload, id: string): { category: DropdownCategoryDto; option: DropdownOptionDto } | undefined {
@@ -381,8 +390,9 @@ function applyOp(s: FormConfigsPayload, op: DraftOp): void {
                 placeholder: source.placeholder,
                 hint: source.hint,
                 defaultValue: source.defaultValue,
-                // Built-in fields keep their own dropdown lists and checks (CRM-535).
-                dropdownCategoryKey: builtIn ? null : source.dropdownCategoryKey,
+                // Built-in fields keep their own dropdown lists and checks (CRM-535); the source's list is what the
+                // field offers on forms it is added to (CRM-539).
+                dropdownCategoryKey: source.dropdownCategoryKey,
                 validationRules: builtIn ? null : source.validationRules,
                 isBuiltIn: builtIn,
             };
@@ -394,7 +404,7 @@ function applyOp(s: FormConfigsPayload, op: DraftOp): void {
                 if (!builtIn && released.dropdownCategoryKey && released.dropdownCategoryKey !== shared.dropdownCategoryKey) releaseCategory(s, released);
             }
             const category = shared.dropdownCategoryKey ? findCategoryByKey(s, shared.dropdownCategoryKey) : undefined;
-            if (category && !category.isSystem && new Set(group.map((f) => f.module)).size > 1) category.module = 'shared';
+            if (!builtIn && category && !category.isSystem && new Set(group.map((f) => f.module)).size > 1) category.module = 'shared';
             return;
         }
         case 'unshareField': {
@@ -480,6 +490,12 @@ function applyOp(s: FormConfigsPayload, op: DraftOp): void {
                 applySharedParts(field, shared, s);
                 field.fieldKey = shared.fieldKey;
                 field.sharedFieldId = shared.id;
+                // A link of built-in fields placed on a form without the field (CRM-539): a custom field of its kind.
+                if (shared.isBuiltIn) {
+                    field.fieldType = shared.fieldType;
+                    field.validationRules = null;
+                    setCategoryLink(s, field, shared.dropdownCategoryKey);
+                }
                 const target = recordLinkTargetOf(shared);
                 if (target) Object.assign(field, { recordLink: { idKey: 'id', module: target.module, inValue: true }, opensRecordInNewTab: true });
             }
@@ -590,7 +606,7 @@ function applyOp(s: FormConfigsPayload, op: DraftOp): void {
             const sharedId = field.sharedFieldId;
             removeFieldFromForm(s, field);
             // Mirrors the API: a link of built-in fields left on one form has nothing to share, so it ends (CRM-535).
-            const shared = field.isSystem && sharedId ? findSharedField(s, sharedId) : undefined;
+            const shared = sharedId ? findSharedField(s, sharedId) : undefined;
             if (shared?.isBuiltIn && sharedFieldPlacements(s, shared.id).length <= 1) {
                 for (const f of sharedFieldPlacements(s, shared.id)) f.sharedFieldId = null;
                 s.sharedFields = (s.sharedFields ?? []).filter((f) => f.id !== shared.id);

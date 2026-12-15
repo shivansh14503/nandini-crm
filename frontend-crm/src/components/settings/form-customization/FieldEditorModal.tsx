@@ -42,7 +42,7 @@ import { checkTypesFor, fieldCheckProblems, rulesWithChecks, storedFieldChecks, 
 import { FieldChecksEditor } from './FieldChecksEditor';
 import { ModuleTargetsPicker, placementError, type PlacementTargets } from './DropdownPlacement';
 import { FormChip, formsPhrase, MakeSharedDialog, SharedFieldFormsList, tabLabelOf, stageSharedFieldPlacements, UnshareFieldDialog } from './SharedFieldDialogs';
-import { isTempId, makeSharedGroup, sharedFieldPlacements } from './configDraft';
+import { canGoOnOtherForms, isTempId, makeSharedGroup, modulesWithKey, sharedFieldPlacements } from './configDraft';
 import { fieldPlaces } from './fieldPlaces';
 import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
@@ -174,19 +174,24 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     /** The shared field this form's copy belongs to (CRM-471), and every form it is on, this one included. */
     const sharedDef = field?.sharedFieldId ? sharedFields.find((f) => f.id === field.sharedFieldId) : undefined;
     const sharedPlacements = useMemo(() => (field?.sharedFieldId ? sharedFieldPlacements(configs, field.sharedFieldId) : []), [configs, field]);
-    /** A field that isn't shared: the other forms (and Convert Lead) with the same field, as its "Also on" chips show. */
+    /** A field that isn't shared: the other forms (and Convert Lead) with the same field, as its "Same field on" chips show. */
     const otherPlaces = useMemo(() => (field && !field.sharedFieldId ? fieldPlaces(configs, field) : []), [configs, field]);
-    /** Forms that already hold the shared field: they can't be picked again. */
+    /** Forms that already hold the shared field, or another field under its key: they can't be picked. */
     const sharedLinkedModules = useMemo(() => {
-        return new Set<string>([module, ...sharedPlacements.map((f) => f.module), ...otherPlaces.map((p) => p.module)]);
-    }, [module, otherPlaces, sharedPlacements]);
+        const taken = field ? modulesWithKey(configs, field.fieldKey) : new Set<string>();
+        return new Set<string>([module, ...taken, ...sharedPlacements.map((f) => f.module), ...otherPlaces.map((p) => p.module)]);
+    }, [configs, field, module, otherPlaces, sharedPlacements]);
     /** A saved field of one form that can become a shared field (Make shared). */
     const canMakeShared = Boolean(field && !field.sharedFieldId && !field.isDeleted && !isTempId(field.id));
     const sameKeyForms = useMemo(() => (canMakeShared && field ? makeSharedGroup(configs, field).group.filter((f) => f.id !== field.id) : []), [canMakeShared, configs, field]);
     /** A custom field on this form alone: it can be shared with other forms right here (made shared on Apply). */
     const canShareOut = canMakeShared && !field?.isSystem && sameKeyForms.length === 0;
-    /** Built-in fields linked across forms (CRM-535): only label and texts are shared; they can't go on other forms. */
+    /** Built-in fields linked across forms (CRM-535): only label and texts are shared. */
     const linkedBuiltIn = Boolean(sharedDef?.isBuiltIn);
+    /** Whether the field can go on forms that don't have it (a built-in one as a custom field there, CRM-539). */
+    const placeable = Boolean(field && canGoOnOtherForms(field));
+    /** Make Shared offers the forms with the same field and, where it can go there, every other form. */
+    const offerMakeShared = canMakeShared && (sameKeyForms.length > 0 || (Boolean(field?.isSystem) && placeable));
 
     const touched = useRef(new Set<keyof Draft>());
     const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
@@ -465,10 +470,10 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         </Box>
                         <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
                             {linkedBuiltIn
-                                ? "A built-in field shared by these forms: its label, placeholder, hint and default value change on every one. Each keeps its own dropdown list, checks, tab, section, width, Required and visibility. Built-in fields can't be added to other forms; Unshare ends the link."
+                                ? `A built-in field shared by these forms: its label, placeholder, hint and default value change on every one. Each keeps its own dropdown list, checks, tab, section, width, Required and visibility.${placeable ? ' On forms without the built-in field it is a custom field of the same kind.' : " This kind of built-in field can't be added to other forms."} Unshare ends the link.`
                                 : "Its label, type, options, placeholder, hint, default value and validations change on every form it is on. Tab, section, width, Required and visibility are each form's own."}
                         </Typography>
-                        <SharedFieldFormsList configs={configs} placements={sharedPlacements} currentId={field.id} canEdit={!saving && !linkedBuiltIn} onRemove={setRemoveTarget} />
+                        <SharedFieldFormsList configs={configs} placements={sharedPlacements} currentId={field.id} canEdit={!saving} canRemove={(f) => !(linkedBuiltIn && f.isSystem)} onRemove={setRemoveTarget} />
                     </Box>
                 )}
 
@@ -482,9 +487,9 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         </Box>
                         <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
                             {builtIn
-                                ? sameKeyForms.length
-                                    ? "A built-in field, also on the forms below, each with its own label and texts. Make it shared to keep its label, placeholder, hint and default value the same on the forms you pick (each keeps its own dropdown list and checks). Built-in fields can't be added to other forms."
-                                    : "A built-in field of this form. Built-in fields can't be added to other forms."
+                                ? offerMakeShared
+                                    ? `A built-in field${sameKeyForms.length ? ', also on the forms below, each with its own label and texts' : ' of this form'}. Make it shared to keep its label, placeholder, hint and default value the same on the forms you pick (each keeps its own dropdown list and checks)${placeable ? '; forms without it get it as a custom field' : ''}.`
+                                    : "A built-in field of this form. This kind of built-in field can't be added to other forms."
                                 : sameKeyForms.length
                                   ? 'The same field (same key and value) is on the forms below, but each keeps its own label and settings. Make it one shared field to keep them the same and add it to more forms.'
                                   : canShareOut
@@ -510,7 +515,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                                 </Box>
                             ))}
                         </Box>
-                        {sameKeyForms.length > 0 && (
+                        {offerMakeShared && (
                             <Button size="small" variant="outlined" startIcon={<ShareOutlinedIcon />} onClick={() => setMakeSharedOpen(true)} disabled={saving} sx={{ ...secondaryButtonSx, mt: 1.25 }}>
                                 Make Shared
                             </Button>
@@ -753,7 +758,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     </Box>
                 )}
 
-                {((isCreate && draft.shared) || (field?.sharedFieldId && !linkedBuiltIn) || canShareOut) && (
+                {((isCreate && draft.shared) || (field?.sharedFieldId && (!linkedBuiltIn || placeable)) || canShareOut) && (
                     <Box sx={{ mt: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
                         {isCreate || addFormsOpen ? (
                             <>
