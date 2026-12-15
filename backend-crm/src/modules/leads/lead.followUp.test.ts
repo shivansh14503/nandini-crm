@@ -81,6 +81,17 @@ describe('planLeadEdit — details only', () => {
     });
 });
 
+describe('planLeadEdit — lead form edits (CRM-540)', () => {
+    it('needs a Customer Response on an open lead', () => {
+        assert.equal(refusedAt(() => edit({ responseRequired: true })), 'customerResponse');
+    });
+
+    it('still lets a closed lead that stays closed change its details', () => {
+        const closed = state({ status: 'Dead', nextFollowupDate: null, nextFollowupTime: null });
+        assert.deepEqual(edit({ responseRequired: true, state: closed, nextStatus: 'Dead', next: { date: '', time: '' } }), { data: {}, followUp: null });
+    });
+});
+
 describe('planLeadEdit — recording a follow-up', () => {
     const response = 'Asked to call back later';
 

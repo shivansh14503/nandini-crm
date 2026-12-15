@@ -190,8 +190,13 @@ export function frozenRatingColumns(state: LeadRatingState, today: string): Part
 
 export interface PlanLeadEditInput {
     state: LeadRatingState;
-    /** The Customer Response the save records ('' = details only). */
+    /** The Customer Response the save records ('' = none). */
     response: string;
+    /**
+     * The edit came from the lead form, which sends Customer Response on every save (CRM-540): it must record a
+     * follow-up, except on a closed lead that stays closed. Bulk updates and imports send none and change details only.
+     */
+    responseRequired?: boolean;
     remarks: string;
     /** `followUpDecision` from the request body. */
     decision: unknown;
@@ -207,16 +212,18 @@ export interface PlanLeadEditInput {
  * The follow-up rules of a lead edit: what it may change and the Rating it gives. Throws a 400 naming the field to
  * fix; otherwise returns the columns to write and the history block.
  */
-export function planLeadEdit({ state, response, remarks, decision, nextStatus, next, config, now }: PlanLeadEditInput): FollowUpPlan {
+export function planLeadEdit({ state, response, responseRequired = false, remarks, decision, nextStatus, next, config, now }: PlanLeadEditInput): FollowUpPlan {
     const today = now.slice(0, 10);
     const previous: Slot = { date: toDateOnly(state.nextFollowupDate), time: state.nextFollowupTime ?? '' };
     const wasClosed = config.closingStatuses.has(state.status);
     const closing = config.closingStatuses.has(nextStatus);
 
-    // Details only: the follow-up, the Rating and the counter stay as they are.
+    // No response (a closed lead staying closed, a bulk update, an import): the follow-up, the Rating and the counter
+    // stay as they are.
     if (!response) {
         if (closing && !wasClosed) throw fieldError('customerResponse', 'Pick a Customer Response to close the lead.');
         if (wasClosed && !closing) throw fieldError('customerResponse', 'Pick a Customer Response and schedule a follow-up to reopen the lead.');
+        if (responseRequired && !(wasClosed && closing)) throw fieldError('customerResponse', 'Customer Response is required.');
         if (!closing && !sameSlot(previous, next)) throw fieldError('customerResponse', 'Pick a Customer Response to change the next follow-up.');
         return { data: {}, followUp: null };
     }

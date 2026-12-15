@@ -261,20 +261,23 @@ export const leadService = {
     },
 
     /**
-     * An edit either records a follow-up (a Customer Response is sent: the Rating is worked out again and a
-     * FOLLOW_UP history row written) or changes details only (no response: the follow-up, Rating and unanswered
-     * calls stay as they are). See `planLeadEdit` and docs/lead-rating-rules.md §3.
+     * A lead form edit records a follow-up (a Customer Response is required: the Rating is worked out again and a
+     * FOLLOW_UP history row written), except on a closed lead that stays closed (CRM-540). Bulk updates and imports
+     * send no response and change details only (the follow-up, Rating and unanswered calls stay as they are). See
+     * `planLeadEdit` and docs/lead-rating-rules.md §3.
      */
     async update(id: string, body: Record<string, unknown>, user: AuthUser): Promise<LeadDto> {
         const fieldConfig = await loadModuleFieldConfig('leads');
         const context = await loadFollowUpContext();
         const { followUpDecision, ...rest } = body;
         const response = typeof rest.customerResponse === 'string' ? rest.customerResponse.trim() : '';
+        // The lead form always sends the field; bulk updates and imports never do.
+        const responseRequired = 'customerResponse' in rest;
         // Remarks are part of a recorded follow-up: typed without a Customer Response they would be dropped (CRM-540).
         if (!response && typeof rest.remarks === 'string' && rest.remarks.trim()) {
             throwFieldIssues([{ path: ['customerResponse'], message: 'Pick a Customer Response to record these remarks.' }]);
         }
-        // Customer Response and Remarks belong to a recorded follow-up: a details-only save keeps the stored ones.
+        // Customer Response and Remarks belong to a recorded follow-up: a save without one keeps the stored ones.
         const patch: Record<string, unknown> = response ? rest : omitKeys(rest, ['customerResponse', 'remarks']);
         if ('emailAddress' in patch) await assertEmailsDeliverable(patch.emailAddress, 'emailAddress', { leadId: id });
         const { after: updated, rows } = await retryOnceOnUniqueViolation(() => runInTransaction(async (tx) => {
@@ -305,6 +308,7 @@ export const leadService = {
             const plan = planLeadEdit({
                 state: existing,
                 response,
+                responseRequired,
                 remarks: input.remarks ?? '',
                 decision: followUpDecision,
                 nextStatus: input.status,
