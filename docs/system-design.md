@@ -5841,7 +5841,12 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
   shown as chips and stored comma separated in `tallySerialNo` (`splitSerials` / `joinSerials`, front and back).
   Without it a line takes one. Each serial is checked and stored on the organization separately.
 - **Stored on the organization** (CRM-392): `OrganizationTallySerial` (database-design §4.5), kept in step with the
-  opportunity by `syncOpportunityTallySerials` after every save, delete and restore.
+  opportunity by `syncOpportunityTallySerials` after every save, delete and restore. Set-based since code review P5
+  (CRM-526): one read of the batch's opportunities and serial rows (and, only when a serial is taken back, of the
+  organizations' other Closed Won opportunities that may keep it), the changes worked out in memory by
+  `planSerialSync` (opportunities in order, each seeing what the earlier ones stored or took back), then one delete,
+  one insert and updates grouped by product, in chunks of at most 1,000 ids. Deleting 300 Closed Won opportunities
+  went from about 4.5 s to 0.9 s of serial work on SQL Server 2025 Express.
 - **Products submodule** (CRM-394 / CRM-446 / CRM-447): called just "Products" everywhere. It lists the catalogue
   products the record's lines carry (an organization: the lines of its Closed Won opportunities), one row per product,
   with the Product Catalog's columns only: no quantity, amount or Tally Serial No columns.
