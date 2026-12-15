@@ -171,7 +171,9 @@ export default function LeadForm({
         const isClosing = closing.has(values.status ?? '');
         const wasClosed = closing.has(savedRef.current.status);
         const response = Boolean(values.customerResponse?.trim());
-        return { isClosing, wasClosed, response };
+        // Remarks belong to a recorded follow-up: typed, they need a Customer Response (CRM-540).
+        const remarks = Boolean(values.remarks?.trim());
+        return { isClosing, wasClosed, response, remarks };
     };
 
     // Lead auto-assignment (AUT-02): while it is on, a new lead may leave Assigned To blank and the rules pick the owner.
@@ -183,13 +185,18 @@ export default function LeadForm({
         extraRules:
             mode === 'edit'
                 ? (values) => {
-                      const { isClosing, wasClosed } = editKind(values);
+                      const { isClosing, wasClosed, remarks } = editKind(values);
+                      const closeOrReopen = isClosing ? !wasClosed : wasClosed;
                       return [
                           ...followUpEditIssues(values, followUpDecisionPending.current, {
-                              // Optional for a details-only edit; needed to close a lead or to reopen one.
-                              requireResponse: isClosing ? !wasClosed : wasClosed,
+                              // Optional for a details-only edit; needed to close or reopen a lead, or with Remarks typed.
+                              requireResponse: closeOrReopen || remarks,
                               skipFollowUp: isClosing,
-                              responseMessage: isClosing ? 'Pick a Customer Response to close the lead.' : 'Pick a Customer Response to reopen the lead.',
+                              responseMessage: closeOrReopen
+                                  ? isClosing
+                                      ? 'Pick a Customer Response to close the lead.'
+                                      : 'Pick a Customer Response to reopen the lead.'
+                                  : 'Pick a Customer Response to record these remarks.',
                           }),
                           // Task / Note are Activities-only; a lead that already stores one keeps it.
                           ...activityOnlyTypeIssues(values.followupType, savedRef.current.followupType),
@@ -202,9 +209,10 @@ export default function LeadForm({
         relaxedFields:
             mode === 'edit'
                 ? (values) => {
-                      const { isClosing, response } = editKind(values);
+                      const { isClosing, response, remarks } = editKind(values);
                       if (isClosing) return ['nextFollowupDate', 'nextFollowupTime'];
-                      return response ? [] : ['remarks', 'customerResponse'];
+                      // Response or Remarks filled = a follow-up: the Form Builder's required fields apply to both.
+                      return response || remarks ? [] : ['remarks', 'customerResponse'];
                   }
                 : mode === 'create'
                   ? // Not on a new lead's form (no follow-up to report on yet); with auto-assignment, Assigned To may stay blank.
