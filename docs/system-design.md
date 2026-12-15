@@ -84,8 +84,10 @@ Details of the forwarding:
   paged JSON requests and needs nothing special.)
 - **Cookies.** The `token` cookie has no `Domain` (host-only) and `Path=/`; through the proxy the browser stores it
   for the app's own host, and cookies ignore ports, so a session started under the old direct calls carries over.
-  `SameSite=None; Secure` in production / `Lax` in development is unchanged and still works for a cross-origin
-  `NEXT_PUBLIC_API_URL` (production needs https either way).
+  It is `SameSite=Lax` in every environment (`COOKIE_SAME_SITE`, code review S2): through the proxy the cookie is
+  never needed cross-site, and Lax keeps other websites from acting as the signed-in user. A cross-origin
+  `NEXT_PUBLIC_API_URL` on the same site (same host, another port) still works; one on another domain needs
+  `COOKIE_SAME_SITE=none`, which is always `Secure` (https).
 
 ## 3. Backend design
 
@@ -243,7 +245,14 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
   names the account only after five wrong passwords, a deliberate trade-off for a clear message.
 - On success the API signs a **JWT** (HS256, `JWT_SECRET`, expiry = `SESSION_TTL_SECONDS`, default 8 h) with
   `{ id, username, role, tracked, jti }` (plus `imp` on a "Sign in as" session, below) and sets it as an **httpOnly cookie** named `token`
-  (`secure` + `SameSite=None` in production, `Lax` in dev). A `Bearer` header is accepted as a fallback.
+  (`secure` in production, `SameSite=Lax` unless `COOKIE_SAME_SITE` says otherwise). A `Bearer` header is accepted as a fallback.
+- **Cross-site request guard** (CSRF, code review S2; `middlewares/requestOrigin.ts`, mounted right after the cookie
+  parser): a POST, PUT, PATCH or DELETE that carries the sign-in cookie must come from the CRM's own pages:
+  `Sec-Fetch-Site: same-origin`, or an `Origin` (else the `Referer`'s origin) that is CLIENT_ORIGIN, an address CORS
+  allows, or the request's own host (`Host` / `X-Forwarded-Host`). Otherwise `403 CROSS_SITE_REQUEST`. Origin `null` is
+  refused; a request with no origin at all (scripts, server-side calls) passes unless `Sec-Fetch-Site` says cross-site
+  or same-site. Reads, requests without the cookie (sign-in, Bearer tokens) and `/api/public/*` / `/api/webhooks/*`
+  are not checked.
 - The session is also written to Redis as `session:{userId}:{jti}` with the same TTL. A *tracked* token whose key
   is missing is treated as revoked (logout, a password change, "Sign out" on My Profile). If Redis is unreachable at
   login the token is issued *untracked*; if Redis is unreachable at request time, a valid JWT is trusted so an outage

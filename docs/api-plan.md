@@ -2116,6 +2116,7 @@ Limited responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Res
 | 401 | (none) / `INVALID_CREDENTIALS` | Missing, invalid, expired or revoked session; wrong password |
 | 403 | `ACCOUNT_INACTIVE` / (none) | Deactivated user; role or row-level access denied (Admin › Roles: "Your role doesn't allow you to … ", or the record is outside an Own scope) |
 | 403 | `IMPERSONATION_FORBIDDEN` | Admin › Users › Sign in as (SEC-11c): "Not available while you’re signed in as someone else." on change password, the My Profile writes (profile, photo, preferences, signing sessions out), booking link writes, the email log list, and signing in as someone again |
+| 403 | `CROSS_SITE_REQUEST` | A POST / PUT / PATCH / DELETE carrying the sign-in cookie that didn't come from the CRM's own pages (another website, a sandboxed frame), code review S2; see system-design.md, *Cross-site request guard* |
 | 403 | `INVITE_PENDING` | Sign-in with the right password by a user who hasn't set a password from their invite link yet |
 | 404 | `NOT_FOUND` | Missing or soft-deleted record; unknown route |
 | 423 | `ACCOUNT_LOCKED` | Sign-in while the account is locked after too many wrong passwords (the message says for how many more minutes) |
