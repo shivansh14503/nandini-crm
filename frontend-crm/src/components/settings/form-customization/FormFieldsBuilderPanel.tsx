@@ -158,7 +158,9 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
     const [editor, setEditor] = useState<{ open: boolean; field?: FormFieldDefinitionDto; sectionKey?: string }>({ open: false });
     const [deleteTarget, setDeleteTarget] = useState<FormFieldDefinitionDto | null>(null);
     /** The field being deleted is the only form of its shared field: deleting it deletes the shared field. */
-    const lastSharedCopy = Boolean(deleteTarget?.sharedFieldId && sharedFieldPlacements(configs, deleteTarget.sharedFieldId).length <= 1);
+    const lastSharedCopy = Boolean(deleteTarget?.sharedFieldId && !deleteTarget.isSystem && sharedFieldPlacements(configs, deleteTarget.sharedFieldId).length <= 1);
+    /** A copy of a shared field made in the Form Builder: deleting it takes it off this form only. */
+    const sharedCopy = Boolean(deleteTarget?.sharedFieldId && !deleteTarget.isSystem && !lastSharedCopy);
     const [newTabOpen, setNewTabOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const draft = useConfigDraftActions();
@@ -423,8 +425,8 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
 
             <ConfirmDeleteDialog
                 open={Boolean(deleteTarget)}
-                title={deleteTarget?.sharedFieldId && !lastSharedCopy ? `Remove '${deleteTarget.label}' from this form?` : `Delete '${deleteTarget?.label ?? ''}' permanently?`}
-                confirmLabel={deleteTarget?.sharedFieldId && !lastSharedCopy ? 'Remove from Form' : 'Delete Field'}
+                title={sharedCopy && deleteTarget ? `Remove '${deleteTarget.label}' from this form?` : `Delete '${deleteTarget?.label ?? ''}' permanently?`}
+                confirmLabel={sharedCopy ? 'Remove from Form' : 'Delete Field'}
                 onClose={() => setDeleteTarget(null)}
                 onConfirm={() => {
                     const target = deleteTarget;
@@ -435,7 +437,7 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                     else void run(() => draft.deleteField(target.id));
                 }}
             >
-                {deleteTarget?.sharedFieldId && !lastSharedCopy ? (
+                {sharedCopy ? (
                     <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
                         The shared field is taken off the {CRM_MODULE_LABELS[module]} form and drawer. It stays on its other forms, and Edit ›
                         Add to More Forms on any of them adds it back. Values already stored on records stay as they are.

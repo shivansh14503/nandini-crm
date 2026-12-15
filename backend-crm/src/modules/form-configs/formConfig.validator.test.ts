@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MODULE_SETTING_SCHEMAS, updateOptionSchema } from './formConfig.validator.js';
+import { makeSharedSchema, MODULE_SETTING_SCHEMAS, unshareFieldSchema, updateOptionSchema } from './formConfig.validator.js';
 import { EMAIL_HISTORY_FORMS, OWN_SUBMODULE, SUBMODULE_FORMS } from './submodules.setting.js';
 
 describe('option meta: calendarSync (Admin › Integrations › Calendar & email)', () => {
@@ -104,5 +104,19 @@ describe('module setting <form>:submodules (Form Builder › Submodules)', () =>
         assert.equal(schema.safeParse([{ id: 'history', shown: true }, { id: 'history', shown: false }]).success, false);
         assert.equal(schema.safeParse([{ id: 'history' }]).success, false);
         assert.equal(schema.safeParse([{ id: 'history', shown: true, label: 'x' }]).success, false);
+    });
+});
+
+describe('shared fields: make shared and unshare (CRM-535, CRM-536)', () => {
+    it('make shared takes the forms picked, or none (all fitting forms)', () => {
+        assert.deepEqual(makeSharedSchema.parse({}), {});
+        assert.deepEqual(makeSharedSchema.parse({ fieldIds: ['a', 'b'] }).fieldIds, ['a', 'b']);
+        assert.equal(makeSharedSchema.safeParse({ fieldIds: [''] }).success, false);
+    });
+    it('unshare needs the field kept and what the other forms do', () => {
+        assert.equal(unshareFieldSchema.safeParse({ keepFieldId: 'f1', others: 'keep' }).success, true);
+        assert.equal(unshareFieldSchema.safeParse({ keepFieldId: 'f1', others: 'remove' }).success, true);
+        assert.equal(unshareFieldSchema.safeParse({ keepFieldId: 'f1', others: 'delete' }).success, false);
+        assert.equal(unshareFieldSchema.safeParse({ others: 'keep' }).success, false);
     });
 });

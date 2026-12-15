@@ -41,12 +41,13 @@ import { LongTextInput } from '@/components/forms/LongTextInput';
 import { checkTypesFor, fieldCheckProblems, rulesWithChecks, storedFieldChecks, type FieldCheck } from '@/lib/field-checks/fieldChecks';
 import { FieldChecksEditor } from './FieldChecksEditor';
 import { ModuleTargetsPicker, placementError, type PlacementTargets } from './DropdownPlacement';
-import { FormChip, formsPhrase, MakeSharedDialog, SharedFieldFormsList, tabLabelOf, stageSharedFieldPlacements } from './SharedFieldDialogs';
+import { FormChip, formsPhrase, MakeSharedDialog, SharedFieldFormsList, tabLabelOf, stageSharedFieldPlacements, UnshareFieldDialog } from './SharedFieldDialogs';
 import { isTempId, makeSharedGroup, sharedFieldPlacements } from './configDraft';
 import { fieldPlaces } from './fieldPlaces';
 import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined';
+import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
 
 /**
  * What to store for a field's placeholder / hint: null (= the form's own text) while it's still the form's coded
@@ -167,6 +168,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     /** Editing a shared field: the other form whose copy is being removed, and the delete-everywhere confirm. */
     const [removeTarget, setRemoveTarget] = useState<FormFieldDefinitionDto | null>(null);
     const [deleteSharedOpen, setDeleteSharedOpen] = useState(false);
+    const [unshareOpen, setUnshareOpen] = useState(false);
     const [addFormsOpen, setAddFormsOpen] = useState(false);
     const sharedFields = configs.sharedFields ?? [];
     /** The shared field this form's copy belongs to (CRM-471), and every form it is on, this one included. */
@@ -179,10 +181,12 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         return new Set<string>([module, ...sharedPlacements.map((f) => f.module), ...otherPlaces.map((p) => p.module)]);
     }, [module, otherPlaces, sharedPlacements]);
     /** A saved field of one form that can become a shared field (Make shared). */
-    const canMakeShared = Boolean(field && !field.isSystem && !field.sharedFieldId && !field.isDeleted && !isTempId(field.id));
+    const canMakeShared = Boolean(field && !field.sharedFieldId && !field.isDeleted && !isTempId(field.id));
     const sameKeyForms = useMemo(() => (canMakeShared && field ? makeSharedGroup(configs, field).group.filter((f) => f.id !== field.id) : []), [canMakeShared, configs, field]);
     /** A custom field on this form alone: it can be shared with other forms right here (made shared on Apply). */
-    const canShareOut = canMakeShared && sameKeyForms.length === 0;
+    const canShareOut = canMakeShared && !field?.isSystem && sameKeyForms.length === 0;
+    /** Built-in fields linked across forms (CRM-535): only label and texts are shared; they can't go on other forms. */
+    const linkedBuiltIn = Boolean(sharedDef?.isBuiltIn);
 
     const touched = useRef(new Set<keyof Draft>());
     const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
@@ -241,8 +245,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     /** The same field on other forms (same key, type and kind), which can take the same checks. */
     const sameFieldElsewhere = useMemo(
         () =>
-            // A shared field's checks are its own on every form: nothing to choose.
-            field && !field.sharedFieldId
+            // A shared field's checks are its own on every form: nothing to choose (linked built-in fields keep their own).
+            field && (!field.sharedFieldId || field.isSystem)
                 ? (Object.keys(configs.fieldsByModule) as CrmModuleKey[])
                       .filter((m) => m !== module)
                       .flatMap((m) => moduleFields(configs, m).filter((f) => f.fieldKey === field.fieldKey && f.fieldType === field.fieldType && f.isSystem === field.isSystem && !f.isDeleted))
@@ -460,10 +464,11 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             </Typography>
                         </Box>
                         <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
-                            Its label, type, options, placeholder, hint, default value and validations change on every form it is on. Tab, section, width,
-                            Required and visibility are each form&apos;s own.
+                            {linkedBuiltIn
+                                ? "A built-in field shared by these forms: its label, placeholder, hint and default value change on every one. Each keeps its own dropdown list, checks, tab, section, width, Required and visibility. Built-in fields can't be added to other forms; Unshare ends the link."
+                                : "Its label, type, options, placeholder, hint, default value and validations change on every form it is on. Tab, section, width, Required and visibility are each form's own."}
                         </Typography>
-                        <SharedFieldFormsList configs={configs} placements={sharedPlacements} currentId={field.id} canEdit={!saving} onRemove={setRemoveTarget} />
+                        <SharedFieldFormsList configs={configs} placements={sharedPlacements} currentId={field.id} canEdit={!saving && !linkedBuiltIn} onRemove={setRemoveTarget} />
                     </Box>
                 )}
 
@@ -477,8 +482,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         </Box>
                         <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
                             {builtIn
-                                ? otherPlaces.length
-                                    ? "A built-in field, on every form below with the same name and stored value. Each form keeps its own label and settings, and built-in fields can't be added to other forms."
+                                ? sameKeyForms.length
+                                    ? "A built-in field, also on the forms below, each with its own label and texts. Make it shared to keep its label, placeholder, hint and default value the same on the forms you pick (each keeps its own dropdown list and checks). Built-in fields can't be added to other forms."
                                     : "A built-in field of this form. Built-in fields can't be added to other forms."
                                 : sameKeyForms.length
                                   ? 'The same field (same key and value) is on the forms below, but each keeps its own label and settings. Make it one shared field to keep them the same and add it to more forms.'
@@ -748,7 +753,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     </Box>
                 )}
 
-                {((isCreate && draft.shared) || field?.sharedFieldId || canShareOut) && (
+                {((isCreate && draft.shared) || (field?.sharedFieldId && !linkedBuiltIn) || canShareOut) && (
                     <Box sx={{ mt: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
                         {isCreate || addFormsOpen ? (
                             <>
@@ -810,20 +815,33 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
             </DialogContent>
             <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--mui-palette-border-main)', flexWrap: 'wrap', gap: 1 }}>
                 {field?.sharedFieldId && sharedDef && (
-                    <Button
-                        onClick={() => setDeleteSharedOpen(true)}
-                        disabled={saving}
-                        variant="outlined"
-                        startIcon={<DeleteOutlineOutlinedIcon />}
-                        sx={{
-                            ...secondaryButtonSx,
-                            mr: 'auto',
-                            '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' },
-                        }}
-                        title="Delete the shared field and take it off every form it is on"
-                    >
-                        Delete Shared Field
-                    </Button>
+                    <Box sx={{ mr: 'auto', display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                        <Button
+                            onClick={() => setUnshareOpen(true)}
+                            disabled={saving}
+                            variant="outlined"
+                            startIcon={<LinkOffRoundedIcon />}
+                            sx={secondaryButtonSx}
+                            title="Stop sharing it: this form keeps it; keep it on the other forms or remove it from them"
+                        >
+                            Unshare
+                        </Button>
+                        {!linkedBuiltIn && (
+                            <Button
+                                onClick={() => setDeleteSharedOpen(true)}
+                                disabled={saving}
+                                variant="outlined"
+                                startIcon={<DeleteOutlineOutlinedIcon />}
+                                sx={{
+                                    ...secondaryButtonSx,
+                                    '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' },
+                                }}
+                                title="Delete the shared field and take it off every form it is on"
+                            >
+                                Delete Shared Field
+                            </Button>
+                        )}
+                    </Box>
                 )}
                 <Button onClick={onClose} disabled={saving} variant="outlined" sx={secondaryButtonSx}>
                     Cancel
@@ -833,6 +851,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                 </Button>
             </DialogActions>
             {makeSharedOpen && field && <MakeSharedDialog configs={configs} field={field} onClose={() => setMakeSharedOpen(false)} onDone={onClose} notify={notify} />}
+            {unshareOpen && field && <UnshareFieldDialog configs={configs} field={field} onClose={() => setUnshareOpen(false)} onDone={onClose} notify={notify} />}
 
             <ConfirmDeleteDialog
                 open={Boolean(removeTarget)}

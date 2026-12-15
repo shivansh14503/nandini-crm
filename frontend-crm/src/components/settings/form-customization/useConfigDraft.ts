@@ -82,7 +82,13 @@ export interface ConfigDraftActions {
     /** A new shared field (CRM-471), on no form yet: place it with createField({ sharedFieldId }). */
     createSharedField(payload: CreateSharedFieldPayload): { id: string; label: string };
     /** Makes a saved custom field, with every same-key custom field of other forms, one shared field with its settings. */
-    makeShared(fieldId: string): { id: string };
+    /** `fieldIds`: the other forms' copies to join (all fitting ones when left out); a built-in field needs one. */
+    makeShared(fieldId: string, fieldIds?: string[]): { id: string };
+    /**
+     * Ends a shared field (CRM-536): `keepFieldId`'s form keeps it as its own field; the other forms keep theirs as
+     * separate fields, or lose them (`removeOthers`).
+     */
+    unshareField(sharedFieldId: string, keepFieldId: string, removeOthers: boolean): void;
     /** Deletes a shared field and takes it off every form (records keep their values). */
     deleteSharedField(sharedFieldId: string): void;
 }
@@ -120,9 +126,11 @@ function fieldKeyFor(s: FormConfigsPayload, module: CrmModuleKey, label: string,
 }
 
 /** Refuses a name whose key is a shared field's (CRM-471): that field is added to the form instead. */
-function assertNotSharedKey(s: FormConfigsPayload, label: string, key: string, selfSharedId?: string | null): void {
-    const shared = s.sharedFields?.find((f) => f.id !== selfSharedId && f.fieldKey.toLowerCase() === key);
-    if (shared) fail(`"${label}" is the shared field "${shared.label}". Add it to the form with Add shared field, or choose a different name.`);
+function assertNotSharedKey(s: FormConfigsPayload, label: string, key: string, selfSharedId?: string | null, { builtInToo = false } = {}): void {
+    // Built-in fields linked across forms (CRM-535) stay on their own forms: they don't block a custom field's name,
+    // only another shared field's key (one key per shared field).
+    const shared = s.sharedFields?.find((f) => f.id !== selfSharedId && (builtInToo || !f.isBuiltIn) && f.fieldKey.toLowerCase() === key);
+    if (shared) fail(`"${label}" is the shared field "${shared.label}". Add it to the form from its Edit › Add to More Forms, or choose a different name.`);
 }
 
 /**
@@ -131,7 +139,7 @@ function assertNotSharedKey(s: FormConfigsPayload, label: string, key: string, s
  */
 function sharedFieldKeyFor(s: FormConfigsPayload, label: string, selfId?: string): string {
     const key = customFieldKeyFor(label);
-    assertNotSharedKey(s, label, key, selfId);
+    assertNotSharedKey(s, label, key, selfId, { builtInToo: true });
     const plain = allFields(s).find((f) => !f.isSystem && !f.isDeleted && f.sharedFieldId !== selfId && f.fieldKey.toLowerCase() === key);
     if (plain) fail(`"${label}" clashes with the field "${plain.label}" on ${moduleLabel(plain.module)}. Open that field and use Make shared, or choose a different name.`);
     if (selfId) for (const f of sharedFieldPlacements(s, selfId)) fieldKeyFor(s, f.module, label, f.id);
@@ -676,22 +684,42 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
                 return { id, label: payload.label };
             },
 
-            makeShared(fieldId) {
+            makeShared(fieldId, fieldIds) {
                 const s = current();
                 const field = findFieldById(s, fieldId) ?? fail('Field not found.');
                 if (isTempId(fieldId)) fail(`Save the new field '${field.label}' first, then make it shared.`);
-                if (field.isSystem) fail(`${field.label} is a built-in field; only fields added in the Form Builder can be shared.`);
                 if (field.sharedFieldId) fail(`${field.label} is already a shared field.`);
-                assertNotSharedKey(s, field.label, field.fieldKey.toLowerCase());
+                assertNotSharedKey(s, field.label, field.fieldKey.toLowerCase(), undefined, { builtInToo: true });
+                const forms = makeSharedGroup(s, field, fieldIds).group.length;
+                // A built-in field (CRM-535) is shared only with the forms that already have it.
+                if (field.isSystem && forms < 2) fail(`${field.label} is a built-in field: pick at least one other form that has it to share it with.`);
                 const id = newTempId('shared');
-                const forms = makeSharedGroup(s, field).group.length;
-                push({ kind: 'makeShared', id, fieldId, summary: `Made '${field.label}' a shared field (${forms} form${forms === 1 ? '' : 's'})` });
+                push({ kind: 'makeShared', id, fieldId, ...(fieldIds ? { fieldIds } : {}), summary: `Made '${field.label}' a shared field (${forms} form${forms === 1 ? '' : 's'})` });
                 return { id };
+            },
+
+            unshareField(sharedFieldId, keepFieldId, removeOthers) {
+                const s = current();
+                const shared = findSharedField(s, sharedFieldId) ?? fail('Shared field not found.');
+                const rows = sharedFieldPlacements(s, sharedFieldId);
+                if (!rows.some((f) => f.id === keepFieldId)) fail('That field is not on this shared field.');
+                const others = rows.filter((f) => f.id !== keepFieldId);
+                const locked = removeOthers ? others.filter((f) => f.isCoreLocked) : [];
+                if (locked.length) fail(`'${shared.label}' is locked on ${locked.map((f) => moduleLabel(f.module)).join(', ')}, so it can't be removed there. Keep it on the other forms instead.`);
+                const where = others.map((f) => moduleLabel(f.module)).join(', ');
+                push({
+                    kind: 'unshareField',
+                    sharedFieldId,
+                    keepFieldId,
+                    removeOthers,
+                    summary: `Unshared '${shared.label}'${where ? (removeOthers ? `, removed from ${where}` : `, kept on ${where}`) : ''}`,
+                });
             },
 
             deleteSharedField(sharedFieldId) {
                 const s = current();
                 const shared = findSharedField(s, sharedFieldId) ?? fail('Shared field not found.');
+                if (shared.isBuiltIn) fail(`'${shared.label}' links built-in fields, which can't be deleted together. Unshare it instead.`);
                 const rowIds = sharedFieldPlacements(s, sharedFieldId).map((f) => f.id);
                 const created = opsRef.current.find((op) => op.kind === 'createSharedField' && op.id === sharedFieldId);
                 const madeShared = opsRef.current.some((op) => op.kind === 'makeShared' && op.id === sharedFieldId);

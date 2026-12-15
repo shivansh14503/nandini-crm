@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import {
     Box,
     Button,
+    Checkbox,
     Dialog,
     DialogActions,
     DialogContent,
@@ -27,7 +28,7 @@ import {
 } from '@/types/formConfig.types';
 import { activeFieldChecks } from '@/lib/field-checks/fieldChecks';
 import { getModuleColor } from '@/theme/moduleColors';
-import { findCategoryByKey, makeSharedGroup } from './configDraft';
+import { findCategoryByKey, makeSharedGroup, sharedFieldPlacements } from './configDraft';
 import { useConfigDraftActions, useHasUnsavedChanges, type ConfigDraftActions } from './useConfigDraft';
 import { resolvePlacement, type Placement, type PlacementTargets } from './DropdownPlacement';
 import { Badge, errorMessage, primaryButtonSx, secondaryButtonSx } from './builderUi';
@@ -180,8 +181,9 @@ function SharedFieldFormRow({
 }
 
 /**
- * Makes a field and the same field on other forms one shared field. The admin picks whose settings (name, type,
- * options, texts, validations) every form takes; fields of another kind of input stay separate.
+ * Makes a field and the same field on other forms one shared field. The admin picks which forms join (CRM-535) and
+ * whose settings every form takes; fields of another kind of input stay separate. A built-in field shares only its
+ * label, placeholder, hint and default value with the forms that already have it.
  */
 export function MakeSharedDialog({
     configs,
@@ -191,19 +193,35 @@ export function MakeSharedDialog({
     notify,
 }: {
     configs: FormConfigsPayload;
-    /** The field the admin started from (its settings are offered first). */
+    /** The field the admin started from (always joins; its settings are offered first). */
     field: FormFieldDefinitionDto;
     onClose: () => void;
     onDone?: () => void;
     notify: Notify;
 }) {
     const draft = useConfigDraftActions();
-    const candidates = useMemo(() => makeSharedGroup(configs, field).group, [configs, field]);
+    const builtIn = field.isSystem;
+    const { group: candidates, leftOut } = useMemo(() => makeSharedGroup(configs, field), [configs, field]);
+    const [picked, setPicked] = useState<Set<string>>(() => new Set(candidates.map((f) => f.id)));
     const [sourceId, setSourceId] = useState(field.id);
-    const source = candidates.find((f) => f.id === sourceId) ?? field;
-    const { group, leftOut } = useMemo(() => makeSharedGroup(configs, source), [configs, source]);
+    const joining = candidates.filter((f) => picked.has(f.id));
+    const source = joining.find((f) => f.id === sourceId) ?? field;
+    const tooFew = builtIn && joining.length < 2;
+
+    const toggle = (id: string, on: boolean) =>
+        setPicked((prev) => {
+            const next = new Set(prev);
+            if (on) next.add(id);
+            else next.delete(id);
+            return next;
+        });
 
     const describe = (f: FormFieldDefinitionDto) => {
+        if (builtIn) {
+            return [f.label !== source.label && `labelled '${f.label}'`, f.placeholder && `placeholder '${f.placeholder}'`, f.hint && `hint '${f.hint}'`, f.defaultValue && `default '${f.defaultValue}'`]
+                .filter(Boolean)
+                .join(' · ');
+        }
         const dropdown = f.dropdownCategoryKey ? findCategoryByKey(configs, f.dropdownCategoryKey)?.label : undefined;
         const checks = activeFieldChecks(f).length;
         return [
@@ -219,8 +237,8 @@ export function MakeSharedDialog({
 
     const save = () => {
         try {
-            draft.makeShared(source.id);
-            notify(`'${source.label}' is now a shared field on ${group.length} form${group.length === 1 ? '' : 's'} — click Save Changes to apply it`, 'info');
+            draft.makeShared(source.id, joining.map((f) => f.id));
+            notify(`'${source.label}' is now a shared field on ${joining.length} form${joining.length === 1 ? '' : 's'} — click Save Changes to apply it`, 'info');
             onDone?.();
             onClose();
         } catch (err) {
@@ -228,22 +246,50 @@ export function MakeSharedDialog({
         }
     };
 
+    const heading = (text: string) => <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)', mb: 0.5 }}>{text}</Typography>;
+
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="sm" slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
             <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)', borderBottom: '1px solid var(--mui-palette-border-main)' }}>
                 Make &lsquo;{field.label}&rsquo; a Shared Field
             </DialogTitle>
-            <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+            <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 1.75 }}>
                 <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-600)' }}>
-                    {group.length > 1
-                        ? `The same field on ${formsPhrase(group)} becomes one shared field. Every form takes the name, type, options, texts and validations of the one you pick; where it sits, its width, Required and visibility stay each form's own. Saved values stay as they are.`
-                        : 'The field becomes a shared field you can add to other forms. Where it sits, its width, Required and visibility stay each form’s own.'}
+                    {builtIn
+                        ? 'A built-in field: the forms you pick share its label, placeholder, hint and default value. Each keeps its own dropdown list, checks, place on the form, width, Required and visibility. Saved values stay as they are.'
+                        : candidates.length > 1
+                          ? 'The forms you pick share one field: every one takes the name, type, options, texts and validations of the one you keep. Where it sits, its width, Required and visibility stay each form’s own. Saved values stay as they are.'
+                          : 'The field becomes a shared field you can add to other forms. Where it sits, its width, Required and visibility stay each form’s own.'}
                 </Typography>
                 {candidates.length > 1 && (
                     <Box>
-                        <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)', mb: 0.5 }}>Keep the settings of</Typography>
+                        {heading('Share it on')}
+                        <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '8px', overflow: 'hidden' }}>
+                            {candidates.map((f, i) => (
+                                <FormControlLabel
+                                    key={f.id}
+                                    sx={{ m: 0, px: 1, py: 0.25, width: '100%', alignItems: 'center', borderTop: i ? '1px solid var(--mui-palette-border-light)' : 'none' }}
+                                    control={<Checkbox size="small" checked={picked.has(f.id)} disabled={f.id === field.id} onChange={(e) => toggle(f.id, e.target.checked)} />}
+                                    label={
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', minWidth: 0, py: 0.5 }}>
+                                            <FormChip module={f.module} hidden={!f.isVisibleInForm} />
+                                            {f.id === field.id && <Badge tone="shared">This form</Badge>}
+                                            <Typography component="span" sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
+                                                {tabLabelOf(configs, f)} › {f.sectionLabel}
+                                            </Typography>
+                                        </Box>
+                                    }
+                                />
+                            ))}
+                        </Box>
+                        {tooFew && <Typography sx={{ fontSize: '0.76rem', color: 'var(--crm-amber-700)', mt: 0.5 }}>Pick at least one other form.</Typography>}
+                    </Box>
+                )}
+                {joining.length > 1 && (
+                    <Box>
+                        {heading('Keep the settings of')}
                         <RadioGroup value={source.id} onChange={(e) => setSourceId(e.target.value)}>
-                            {candidates.map((f) => (
+                            {joining.map((f) => (
                                 <FormControlLabel
                                     key={f.id}
                                     value={f.id}
@@ -254,7 +300,7 @@ export function MakeSharedDialog({
                                             <Typography sx={{ fontSize: '0.84rem', fontWeight: 600 }}>
                                                 {CRM_MODULE_LABELS[f.module]} — {f.label}
                                             </Typography>
-                                            <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>{describe(f)}</Typography>
+                                            <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>{describe(f) || 'No placeholder, hint or default value'}</Typography>
                                         </Box>
                                     }
                                 />
@@ -273,7 +319,7 @@ export function MakeSharedDialog({
                 <Button onClick={onClose} variant="outlined" sx={secondaryButtonSx}>
                     Cancel
                 </Button>
-                <Button onClick={save} variant="contained" sx={primaryButtonSx}>
+                <Button onClick={save} disabled={tooFew} variant="contained" sx={primaryButtonSx}>
                     Make Shared
                 </Button>
             </DialogActions>
@@ -281,3 +327,98 @@ export function MakeSharedDialog({
     );
 }
 
+/**
+ * Ends a shared field (CRM-536). The form the admin is on keeps it as its own field; for the other forms they pick
+ * keeping it there (a separate field on each, with the settings it has now) or removing it from them.
+ */
+export function UnshareFieldDialog({
+    configs,
+    field,
+    onClose,
+    onDone,
+    notify,
+}: {
+    configs: FormConfigsPayload;
+    /** This form's copy: it stays. */
+    field: FormFieldDefinitionDto;
+    onClose: () => void;
+    onDone?: () => void;
+    notify: Notify;
+}) {
+    const draft = useConfigDraftActions();
+    const others = field.sharedFieldId ? sharedFieldPlacements(configs, field.sharedFieldId).filter((f) => f.id !== field.id) : [];
+    const locked = others.filter((f) => f.isCoreLocked);
+    const [choice, setChoice] = useState<'keep' | 'remove'>('keep');
+    const where = formsPhrase(others);
+
+    const save = () => {
+        if (!field.sharedFieldId) return;
+        try {
+            draft.unshareField(field.sharedFieldId, field.id, choice === 'remove');
+            notify(
+                `'${field.label}' is no longer shared${others.length ? (choice === 'remove' ? `; removed from ${where}` : `; kept on ${where}`) : ''} — click Save Changes to apply it`,
+                'info',
+            );
+            onDone?.();
+            onClose();
+        } catch (err) {
+            notify(errorMessage(err), 'error');
+        }
+    };
+
+    return (
+        <Dialog open onClose={onClose} fullWidth maxWidth="sm" slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
+            <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)', borderBottom: '1px solid var(--mui-palette-border-main)' }}>
+                Unshare &lsquo;{field.label}&rsquo;
+            </DialogTitle>
+            <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-600)' }}>
+                    It stays on the {CRM_MODULE_LABELS[field.module]} form as that form&apos;s own field, with its settings as they are now.
+                    {others.length ? ' What should happen on the other forms?' : ''}
+                </Typography>
+                {others.length > 0 && (
+                    <RadioGroup value={choice} onChange={(e) => setChoice(e.target.value as 'keep' | 'remove')}>
+                        <FormControlLabel
+                            value="keep"
+                            sx={{ alignItems: 'flex-start', m: 0, py: 0.5 }}
+                            control={<Radio size="small" sx={{ mt: -0.5 }} />}
+                            label={
+                                <Box>
+                                    <Typography sx={{ fontSize: '0.84rem', fontWeight: 600 }}>Keep it on {where}</Typography>
+                                    <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)' }}>
+                                        Each form keeps it as a separate field. Changing it on one form no longer changes the others.
+                                    </Typography>
+                                </Box>
+                            }
+                        />
+                        <FormControlLabel
+                            value="remove"
+                            disabled={locked.length > 0}
+                            sx={{ alignItems: 'flex-start', m: 0, py: 0.5 }}
+                            control={<Radio size="small" sx={{ mt: -0.5 }} />}
+                            label={
+                                <Box>
+                                    <Typography sx={{ fontSize: '0.84rem', fontWeight: 600 }}>Remove it from {where}</Typography>
+                                    <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)' }}>
+                                        {locked.length
+                                            ? `Not possible: it is locked on ${formsPhrase(locked)}.`
+                                            : 'It is taken off those forms and drawers. Values already saved on records stay as they are.'}
+                                    </Typography>
+                                </Box>
+                            }
+                        />
+                    </RadioGroup>
+                )}
+                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The change is applied when you click Save Changes.</Typography>
+            </DialogContent>
+            <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--mui-palette-border-main)' }}>
+                <Button onClick={onClose} variant="outlined" sx={secondaryButtonSx}>
+                    Cancel
+                </Button>
+                <Button onClick={save} variant="contained" sx={primaryButtonSx}>
+                    Unshare
+                </Button>
+            </DialogActions>
+        </Dialog>
+    );
+}

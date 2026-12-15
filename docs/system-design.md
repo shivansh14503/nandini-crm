@@ -6330,7 +6330,15 @@ Fields tab), and each field row's "Also on" chips show where it is.
   other forms. Removing its last form deletes the shared field (CRM-534), so none is left on no form. Deleting the shared field (field editor, with the list of
   its forms) deletes every copy; records keep their
   values. Its dropdown stays while the shared field exists and can't be deleted on its own.
-- **Make Shared**: the admin picks whose settings win; the rows join, dropdowns they no longer use are released as
+- **Built-in fields** (CRM-535): Make Shared links a built-in field with the built-in copies of the forms ticked (at
+  least two forms). They share label, placeholder, hint and default value; each keeps its column, type, dropdown list
+  and checks (its Validations "apply to other forms" switch stays). They can't be added to other forms, Remove and
+  Delete Shared Field are hidden (Unshare instead), and deleting a copy leaves the link, which ends with one form left.
+  `SharedField.isBuiltIn`; its key doesn't block a custom field's name on forms without that built-in field.
+- **Unshare** (CRM-536, Edit of any shared field's copy): this form keeps it as its own field; for the other forms the
+  admin picks **Keep it** (a separate field on each, settings as they are now) or **Remove it** (taken off those forms;
+  not offered when locked there). Records keep their values. Draft op `unshareField`.
+- **Make Shared**: the dialog lists the forms to share it on (ticked by default, this form fixed); the admin picks whose settings win; the rows join, dropdowns they no longer use are released as
   for a deleted field, and same-key fields of another kind of input stay separate (listed in the dialog).
 - **Draft**: `createSharedField`, `makeShared` and `deleteSharedField` ops, and `createField` with `sharedFieldId`, are
   staged with the rest of the Form Builder and saved with Save Changes (`configDraft.ts`).

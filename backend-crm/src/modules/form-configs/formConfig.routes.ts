@@ -34,7 +34,9 @@ import {
  *                                                     (a shared field's copy: takes it off that form only)
  *   POST   /shared-fields                             { label, fieldType, placeholder?, hint?, defaultValue?, dropdownCategoryKey? | newOptions?,
  *                                                       validationRules? }  shared field (CRM-471); placed with POST /fields { sharedFieldId }
- *   POST   /fields/:fieldId/make-shared               the field and every same-key custom field of other forms become one shared field
+ *   POST   /fields/:fieldId/make-shared               { fieldIds? } the field and the same field of other forms (all, or the copies
+ *                                                     picked) become one shared field; a built-in field links its built-in copies (CRM-535)
+ *   POST   /shared-fields/:sharedFieldId/unshare      { keepFieldId, others: 'keep' | 'remove' } ends it (CRM-536)
  *   DELETE /shared-fields/:sharedFieldId              deletes it and takes it off every form (records keep their values)
  *   PUT    /modules/:module/fields/reorder            { fieldIds }
  *   PATCH  /modules/:module/sections/:sectionKey      { sectionLabel }
@@ -73,6 +75,7 @@ router.patch('/fields/:fieldId', admin, validateRequest({ params: fieldIdParamSc
 router.delete('/fields/:fieldId', admin, validateRequest({ params: fieldIdParamSchema }), formConfigController.deleteField);
 router.post('/fields/:fieldId/make-shared', admin, validateRequest({ params: fieldIdParamSchema }), formConfigController.makeFieldShared);
 router.post('/shared-fields', admin, formConfigController.createSharedField);
+router.post('/shared-fields/:sharedFieldId/unshare', admin, validateRequest({ params: sharedFieldIdParamSchema }), formConfigController.unshareField);
 router.delete('/shared-fields/:sharedFieldId', admin, validateRequest({ params: sharedFieldIdParamSchema }), formConfigController.deleteSharedField);
 router.put('/modules/:module/fields/reorder', admin, validateRequest({ params: moduleParamSchema }), formConfigController.reorderFields);
 router.put('/modules/:module/fields/convert-order', admin, validateRequest({ params: moduleParamSchema }), formConfigController.reorderConvertFields);

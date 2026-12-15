@@ -36,6 +36,8 @@ import {
     createCategorySchema,
     createFieldSchema,
     createSharedFieldSchema,
+    makeSharedSchema,
+    unshareFieldSchema,
     createOptionSchema,
     formConfigQuerySchema,
     MODULE_SETTING_SCHEMAS,
@@ -164,6 +166,8 @@ export interface SharedFieldDto {
     defaultValue: string | null;
     dropdownCategoryKey: string | null;
     validationRules: Record<string, unknown> | null;
+    /** Links built-in fields (CRM-535): only label, placeholder, hint and default value are shared. */
+    isBuiltIn: boolean;
 }
 
 export interface FormConfigsPayload {
@@ -390,6 +394,7 @@ const toSharedFieldDto = (f: SharedField, categoryKeys: Map<string, string>): Sh
     defaultValue: f.defaultValue,
     dropdownCategoryKey: f.dropdownCategoryId ? (categoryKeys.get(f.dropdownCategoryId) ?? null) : null,
     validationRules: parseJsonObject(f.validationRulesJson),
+    isBuiltIn: f.isBuiltIn,
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -502,9 +507,10 @@ export async function customFieldKey(
     const key = fieldKeyFromLabel(label);
     if (self && self.fieldKey.toLowerCase() === key) return self.fieldKey;
     // One field, one key (CRM-471): a shared field's key is its own on every form.
-    const shared = await tx.sharedField.findUnique({ where: { fieldKey: key }, select: { id: true, label: true } });
-    if (shared && shared.id !== self?.sharedFieldId) {
-        const message = `"${label}" is the shared field "${shared.label}". Add it to this form with Add shared field, or choose a different name.`;
+    const shared = await tx.sharedField.findUnique({ where: { fieldKey: key }, select: { id: true, label: true, isBuiltIn: true } });
+    // Built-in fields linked across forms (CRM-535) live on their own forms only; the module's own clash checks below apply.
+    if (shared && !shared.isBuiltIn && shared.id !== self?.sharedFieldId) {
+        const message = `"${label}" is the shared field "${shared.label}". Add it to this form from its Edit › Add to More Forms, or choose a different name.`;
         throw HttpError.conflict(message, [{ message, path: ['label'] }]);
     }
     const other = await tx.formFieldDefinition.findFirst({
@@ -605,7 +611,18 @@ const SHARED_PARTS = [
 type SharedParts = Pick<SharedField, (typeof SHARED_PARTS)[number]>;
 const sharedPartsOf = (row: SharedParts): SharedParts =>
     Object.fromEntries(SHARED_PARTS.map((k) => [k, row[k]])) as SharedParts;
-const sharedPartsDiffer = (a: SharedParts, b: SharedParts) => SHARED_PARTS.some((k) => a[k] !== b[k]);
+/**
+ * What built-in fields linked across forms share (CRM-535): each form keeps its column (key, type), its built-in
+ * dropdown list and its checks.
+ */
+const BUILT_IN_SHARED_PARTS = ['label', 'placeholder', 'hint', 'defaultValue'] as const;
+type BuiltInSharedParts = Pick<SharedField, (typeof BUILT_IN_SHARED_PARTS)[number]>;
+const builtInSharedPartsOf = (row: BuiltInSharedParts): BuiltInSharedParts =>
+    Object.fromEntries(BUILT_IN_SHARED_PARTS.map((k) => [k, row[k]])) as BuiltInSharedParts;
+/** The parts of `row` its shared field gives every form: all of them, or a built-in field's few. */
+const syncedPartsOf = (row: SharedParts, builtIn: boolean): Partial<SharedParts> => (builtIn ? builtInSharedPartsOf(row) : sharedPartsOf(row));
+const sharedPartsDiffer = (a: Partial<SharedParts>, b: Partial<SharedParts>) =>
+    (Object.keys(b) as (keyof SharedParts)[]).some((k) => a[k] !== b[k]);
 
 /**
  * The key a dropdown named `label` has. A dropdown added in the form builder takes its name in snake_case (it keeps
@@ -761,11 +778,11 @@ async function resolveTabLabel(tx: TransactionClient, module: CrmModuleKey, tabK
 async function syncSharedField(
     tx: TransactionClient,
     sharedFieldId: string,
-    parts: SharedParts,
+    parts: Partial<SharedParts>,
     user: AuthUser,
 ): Promise<void> {
     const before = await findSharedField(tx, sharedFieldId);
-    if (!sharedPartsDiffer(sharedPartsOf(before), parts)) return;
+    if (!sharedPartsDiffer(before, parts)) return;
     const after = await tx.sharedField.update({ where: { id: sharedFieldId }, data: parts });
     await tx.formFieldDefinition.updateMany({ where: { sharedFieldId }, data: parts });
     const changes: Record<string, unknown> = diffRecords(before, after);
@@ -778,6 +795,66 @@ async function syncSharedField(
             changes: withMeta(changes, user, { module: 'shared', fieldKey: after.fieldKey, fieldLabel: after.label }),
         });
     }
+}
+
+/**
+ * Takes `field` off its form: a custom field is deleted, a built-in one stays as a hidden tombstone (so start-up
+ * seeding doesn't bring it back) and leaves any shared field. Its admin-created dropdown follows it off the form.
+ */
+async function removeFieldFromForm(tx: TransactionClient, field: FormFieldDefinition, user: AuthUser, reason?: string): Promise<void> {
+    if (field.isSystem) {
+        await tx.formFieldDefinition.update({
+            where: { id: field.id },
+            data: {
+                isActive: false,
+                isVisibleInForm: false,
+                isVisibleInDrawer: false,
+                isVisibleInConvert: false,
+                isRequired: false,
+                convertIsRequired: null,
+                convertFieldSize: null,
+                convertSortOrder: null,
+                convertSectionKey: null,
+                dropdownCategoryId: null,
+                validationRulesJson: JSON.stringify({ _deleted: true }),
+                sharedFieldId: null,
+            },
+        });
+    } else {
+        await tx.formFieldDefinition.delete({ where: { id: field.id } });
+    }
+    await auditService.record(tx, {
+        entityType: 'FormField',
+        entityId: field.id,
+        action: 'DELETE',
+        changedBy: user.username,
+        changes: withMeta(
+            { module: field.module, fieldKey: field.fieldKey, label: field.label, fieldType: field.fieldType, ...(reason ? { reason } : {}) },
+            user,
+            { module: field.module, fieldKey: field.fieldKey, fieldLabel: field.label },
+        ),
+    });
+    await releaseFieldCategory(tx, field, user);
+}
+
+/** Ends a link of built-in fields (CRM-535) that is on one form or none: there is nothing left to share. */
+async function endLoneBuiltInLink(tx: TransactionClient, sharedFieldId: string, user: AuthUser): Promise<void> {
+    const shared = await tx.sharedField.findUnique({ where: { id: sharedFieldId } });
+    if (!shared?.isBuiltIn) return;
+    if ((await tx.formFieldDefinition.count({ where: { sharedFieldId } })) > 1) return;
+    await tx.formFieldDefinition.updateMany({ where: { sharedFieldId }, data: { sharedFieldId: null } });
+    await tx.sharedField.delete({ where: { id: sharedFieldId } });
+    await auditService.record(tx, {
+        entityType: 'FormField',
+        entityId: sharedFieldId,
+        action: 'DELETE',
+        changedBy: user.username,
+        changes: withMeta(
+            { sharedField: true, builtIn: true, fieldKey: shared.fieldKey, label: shared.label, reason: 'Left on one form' },
+            user,
+            { module: 'shared', fieldKey: shared.fieldKey, fieldLabel: shared.label },
+        ),
+    });
 }
 
 // ── Service ──────────────────────────────────────────────────────────────────
@@ -1189,6 +1266,10 @@ export const formConfigService = {
         const field = await runInTransaction(async (tx) => {
             // A shared field placed on this form brings its own settings (CRM-471).
             const shared = input.sharedFieldId ? await findSharedField(tx, input.sharedFieldId) : null;
+            if (shared?.isBuiltIn) {
+                const message = `"${shared.label}" links built-in fields; it can't be added to forms that don't have that field.`;
+                throw HttpError.badRequest(message, [{ message, path: ['sharedFieldId'] }]);
+            }
             let categoryId: string | null = null;
             if (shared) {
                 categoryId = shared.dropdownCategoryId;
@@ -1429,8 +1510,8 @@ export const formConfigService = {
             const changes: Record<string, unknown> = diffRecords(before, after);
             if (migrationNote) changes.reason = migrationNote;
 
-            if (after.sharedFieldId && sharedPartsDiffer(sharedPartsOf(before), sharedPartsOf(after))) {
-                await syncSharedField(tx, after.sharedFieldId, sharedPartsOf(after), user);
+            if (after.sharedFieldId && sharedPartsDiffer(syncedPartsOf(before, before.isSystem), syncedPartsOf(after, after.isSystem))) {
+                await syncSharedField(tx, after.sharedFieldId, syncedPartsOf(after, after.isSystem), user);
             }
 
             // A dropdown list named after this field and used by it alone (e.g. a custom "Lead Type" field's list)
@@ -1496,38 +1577,9 @@ export const formConfigService = {
             const field = await findField(tx, fieldId);
             if (field.isCoreLocked) throw HttpError.badRequest('Core locked fields cannot be deleted.');
             if (isFieldTombstoned(field.validationRulesJson)) throw HttpError.notFound('Form field not found');
-            if (field.isSystem) {
-                await tx.formFieldDefinition.update({
-                    where: { id: field.id },
-                    data: {
-                        isActive: false,
-                        isVisibleInForm: false,
-                        isVisibleInDrawer: false,
-                        isVisibleInConvert: false,
-                        isRequired: false,
-                        convertIsRequired: null,
-                        convertFieldSize: null,
-                        convertSortOrder: null,
-                        convertSectionKey: null,
-                        dropdownCategoryId: null,
-                        validationRulesJson: JSON.stringify({ _deleted: true }),
-                    },
-                });
-            } else {
-                await tx.formFieldDefinition.delete({ where: { id: field.id } });
-            }
-            await auditService.record(tx, {
-                entityType: 'FormField',
-                entityId: field.id,
-                action: 'DELETE',
-                changedBy: user.username,
-                changes: withMeta({ module: field.module, fieldKey: field.fieldKey, label: field.label, fieldType: field.fieldType }, user, {
-                    module: field.module,
-                    fieldKey: field.fieldKey,
-                    fieldLabel: field.label,
-                }),
-            });
-            await releaseFieldCategory(tx, field, user);
+            await removeFieldFromForm(tx, field, user);
+            // A link of built-in fields (CRM-535) left on one form has nothing to share: it ends.
+            if (field.isSystem && field.sharedFieldId) await endLoneBuiltInLink(tx, field.sharedFieldId, user);
         });
         await invalidateFormConfigCaches();
         return { id: fieldId };
@@ -1589,44 +1641,63 @@ export const formConfigService = {
     },
 
     /**
-     * Makes a field of one form, and every other custom field with its key, one shared field (CRM-471) with `fieldId`'s
-     * label, type, dropdown, texts, default and checks. Each form keeps its own placement, width, Required and
-     * visibility. Same-key fields of another kind of input (a number vs a date) can't share values and stay as they are.
+     * Makes a field and the same field (same key) of other forms one shared field (CRM-471), with `fieldId`'s label,
+     * type, dropdown, texts, default and checks. `fieldIds` (optional) picks which of the other forms' copies join;
+     * all fitting ones otherwise. Each form keeps its own placement, width, Required and visibility. Same-key fields
+     * of another kind of input (a number vs a date) can't share values and stay as they are.
+     * A built-in field (CRM-535) links only the built-in copies of the other forms (at least one), and they share
+     * just label, placeholder, hint and default value: each keeps its column, type, dropdown list and checks.
      */
     async makeFieldShared(
         fieldId: string,
+        body: unknown,
         user: AuthUser,
     ): Promise<{ sharedField: SharedFieldDto; linked: number; leftOut: { module: string; label: string }[] }> {
+        const { fieldIds } = makeSharedSchema.parse(body ?? {});
         const result = await runInTransaction(async (tx) => {
             const source = await findField(tx, fieldId);
             if (isFieldTombstoned(source.validationRulesJson)) throw HttpError.notFound('Form field not found');
-            if (source.isSystem)
-                throw HttpError.badRequest(
-                    `${source.label} is a built-in field; only fields added in the Form Builder can be shared.`,
-                );
             if (source.sharedFieldId) throw HttpError.conflict(`${source.label} is already a shared field.`);
+            const builtIn = source.isSystem;
             const taken = await tx.sharedField.findUnique({
                 where: { fieldKey: source.fieldKey },
                 select: { label: true },
             });
             if (taken) throw nameClash(source.label, `the shared field "${taken.label}"`);
 
-            const sameKey = await tx.formFieldDefinition.findMany({
-                where: { fieldKey: source.fieldKey, isSystem: false, sharedFieldId: null },
-            });
+            const sameKey = (
+                await tx.formFieldDefinition.findMany({
+                    where: { fieldKey: source.fieldKey, isSystem: builtIn, sharedFieldId: null },
+                })
+            ).filter((f) => !isFieldTombstoned(f.validationRulesJson));
             const linkOf = (f: FormFieldDefinition) =>
                 recordLinkTargetOf({ ...f, validationRules: parseJsonObject(f.validationRulesJson) });
             const fits = (f: FormFieldDefinition) =>
                 (f.fieldType === source.fieldType ||
-                    (CHOICE_TYPES.has(f.fieldType) && CHOICE_TYPES.has(source.fieldType))) &&
+                    (!builtIn && CHOICE_TYPES.has(f.fieldType) && CHOICE_TYPES.has(source.fieldType))) &&
                 linkOf(f) === linkOf(source);
-            const group = sameKey.filter(fits);
+            const picked = (f: FormFieldDefinition) => f.id === source.id || !fieldIds || fieldIds.includes(f.id);
+            const group = sameKey.filter((f) => fits(f) && picked(f));
             const leftOut = sameKey.filter((f) => !fits(f));
+            if (builtIn && group.length < 2) {
+                throw HttpError.badRequest(
+                    `${source.label} is a built-in field: pick at least one other form that has it to share it with.`,
+                );
+            }
 
             const shared = await tx.sharedField.create({
-                data: { ...sharedPartsOf(source), validationRulesJson: source.validationRulesJson },
+                data: builtIn
+                    ? {
+                          ...builtInSharedPartsOf(source),
+                          fieldKey: source.fieldKey,
+                          fieldType: source.fieldType,
+                          dropdownCategoryId: null,
+                          validationRulesJson: null,
+                          isBuiltIn: true,
+                      }
+                    : { ...sharedPartsOf(source), validationRulesJson: source.validationRulesJson },
             });
-            const parts = sharedPartsOf(shared);
+            const parts = syncedPartsOf(shared, builtIn);
             for (const row of group) {
                 assertModule(row.module);
                 await lockModuleFields(tx, row.module);
@@ -1634,7 +1705,7 @@ export const formConfigService = {
                     where: { id: row.id },
                     data: { ...parts, sharedFieldId: shared.id },
                 });
-                const changes: Record<string, unknown> = diffRecords(sharedPartsOf(row), parts);
+                const changes: Record<string, unknown> = diffRecords(syncedPartsOf(row, builtIn), parts);
                 changes.sharedField = { from: null, to: shared.label };
                 await auditService.record(tx, {
                     entityType: 'FormField',
@@ -1648,21 +1719,23 @@ export const formConfigService = {
                     }),
                 });
             }
-            // Dropdowns the other forms used before follow them off (deleted when nothing else uses them).
-            for (const row of group) {
-                if (row.dropdownCategoryId && row.dropdownCategoryId !== shared.dropdownCategoryId)
-                    await releaseFieldCategory(tx, row, user);
-            }
-            // The shared field's own dropdown is now every form's: listed as shared.
-            if (shared.dropdownCategoryId) {
-                const category = await tx.dropdownCategory.findUnique({ where: { id: shared.dropdownCategoryId } });
-                if (
-                    category &&
-                    !category.isSystem &&
-                    category.module !== 'shared' &&
-                    new Set(group.map((f) => f.module)).size > 1
-                ) {
-                    await tx.dropdownCategory.update({ where: { id: category.id }, data: { module: 'shared' } });
+            if (!builtIn) {
+                // Dropdowns the other forms used before follow them off (deleted when nothing else uses them).
+                for (const row of group) {
+                    if (row.dropdownCategoryId && row.dropdownCategoryId !== shared.dropdownCategoryId)
+                        await releaseFieldCategory(tx, row, user);
+                }
+                // The shared field's own dropdown is now every form's: listed as shared.
+                if (shared.dropdownCategoryId) {
+                    const category = await tx.dropdownCategory.findUnique({ where: { id: shared.dropdownCategoryId } });
+                    if (
+                        category &&
+                        !category.isSystem &&
+                        category.module !== 'shared' &&
+                        new Set(group.map((f) => f.module)).size > 1
+                    ) {
+                        await tx.dropdownCategory.update({ where: { id: category.id }, data: { module: 'shared' } });
+                    }
                 }
             }
             await auditService.record(tx, {
@@ -1673,6 +1746,7 @@ export const formConfigService = {
                 changes: withMeta(
                     {
                         sharedField: true,
+                        ...(builtIn ? { builtIn: true } : {}),
                         fieldKey: shared.fieldKey,
                         label: shared.label,
                         fieldType: shared.fieldType,
@@ -1697,12 +1771,83 @@ export const formConfigService = {
     },
 
     /**
+     * Ends a shared field (CRM-536) without losing the field where the admin is: `keepFieldId`'s form keeps it as its
+     * own field. The other forms' copies either stay there as separate fields, each with the settings it has now
+     * (`others: 'keep'`), or are removed from those forms (`'remove'`: deleted, a built-in one hidden as when
+     * deleted). Records keep their values.
+     */
+    async unshareField(sharedFieldId: string, body: unknown, user: AuthUser): Promise<{ id: string }> {
+        const input = unshareFieldSchema.parse(body);
+        await runInTransaction(async (tx) => {
+            const shared = await findSharedField(tx, sharedFieldId);
+            const rows = await tx.formFieldDefinition.findMany({ where: { sharedFieldId } });
+            if (!rows.some((r) => r.id === input.keepFieldId)) {
+                throw HttpError.badRequest('The field to keep is not one of this shared field’s forms.', [
+                    { message: 'Not on this shared field', path: ['keepFieldId'] },
+                ]);
+            }
+            const others = rows.filter((r) => r.id !== input.keepFieldId);
+            if (input.others === 'remove') {
+                const locked = others.filter((r) => r.isCoreLocked);
+                if (locked.length > 0) {
+                    throw HttpError.badRequest(
+                        `"${shared.label}" can't be removed from ${locked.map((r) => moduleName(r.module)).join(', ')}: it is locked there. Keep it on the other forms instead.`,
+                    );
+                }
+            }
+            await tx.formFieldDefinition.updateMany({ where: { sharedFieldId }, data: { sharedFieldId: null } });
+            await tx.sharedField.delete({ where: { id: shared.id } });
+
+            const removed: string[] = [];
+            if (input.others === 'remove') {
+                for (const row of others) {
+                    assertModule(row.module);
+                    await lockModuleFields(tx, row.module);
+                    await removeFieldFromForm(tx, row, user, `Shared field '${shared.label}' unshared and removed from this form`);
+                    removed.push(row.module);
+                }
+            }
+            await auditService.record(tx, {
+                entityType: 'FormField',
+                entityId: shared.id,
+                action: 'DELETE',
+                changedBy: user.username,
+                changes: withMeta(
+                    {
+                        sharedField: true,
+                        unshared: true,
+                        fieldKey: shared.fieldKey,
+                        label: shared.label,
+                        keptOn: rows.filter((r) => !removed.includes(r.module)).map((r) => r.module),
+                        removedFrom: removed,
+                    },
+                    user,
+                    { module: 'shared', fieldKey: shared.fieldKey, fieldLabel: shared.label },
+                ),
+            });
+            // Its dropdown now belongs to the forms still using it (listed under that form when only one does).
+            if (shared.dropdownCategoryId) {
+                await releaseFieldCategory(
+                    tx,
+                    { module: 'shared', fieldKey: shared.fieldKey, label: shared.label, dropdownCategoryId: shared.dropdownCategoryId },
+                    user,
+                );
+            }
+        });
+        await invalidateFormConfigCaches();
+        return { id: sharedFieldId };
+    },
+
+    /**
      * Deletes a shared field and takes it off every form it is on (CRM-471). Values already stored on records are left
      * as they are, as for any deleted field. Its dropdown goes too when nothing else uses it.
      */
     async deleteSharedField(sharedFieldId: string, user: AuthUser): Promise<{ id: string }> {
         await runInTransaction(async (tx) => {
             const shared = await findSharedField(tx, sharedFieldId);
+            if (shared.isBuiltIn) {
+                throw HttpError.badRequest(`"${shared.label}" links built-in fields, which can't be deleted together. Unshare it instead.`);
+            }
             const rows = await tx.formFieldDefinition.findMany({ where: { sharedFieldId } });
             for (const row of rows) {
                 await tx.formFieldDefinition.delete({ where: { id: row.id } });
