@@ -46,8 +46,6 @@ import bulkUpdateRouter from './modules/mass-actions/bulkUpdate.routes.js';
 import duplicateRouter from './modules/duplicates/duplicate.routes.js';
 import recordMergeRouter from './modules/record-merge/recordMerge.routes.js';
 import duplicateRulesAdminRouter from './modules/duplicates/duplicateRules.admin.routes.js';
-import { startMassActionResume, stopMassActionResume } from './modules/mass-actions/massAction.service.js';
-import { startRecordMergeResume, stopRecordMergeResume } from './modules/record-merge/recordMerge.runner.js';
 import importHistoryRouter from './modules/imports/importHistory.routes.js';
 import exportHistoryRouter from './modules/exports/exportHistory.routes.js';
 import recycleBinRouter from './modules/recycle-bin/recycleBin.routes.js';
@@ -60,11 +58,7 @@ import { discountPolicyAdminRouter, discountPolicyRouter } from './modules/disco
 import { recordPickersRouter } from './modules/record-pickers/recordPickers.routes.js';
 import { helpdeskTeamAdminRouter, helpdeskTeamRouter } from './modules/helpdesk-teams/helpdeskTeam.routes.js';
 import { slaPolicyAdminRouter } from './modules/sla/sla.routes.js';
-import { startRecycleBinPurge } from './modules/recycle-bin/recycleBin.purge.js';
-import { startImportRunSweep, stopImportRunSweep } from './modules/imports/importRun.sweep.js';
-import { startSecurityAlertSweep, stopSecurityAlertSweep } from './modules/security-alerts/securityAlert.sweep.js';
 import systemHealthRouter from './modules/system-health/systemHealth.routes.js';
-import { startSystemHealthCheck, stopSystemHealthCheck } from './modules/system-health/systemHealth.check.js';
 import tableFilterRouter from './modules/table-filters/tableFilter.routes.js';
 import reportRouter from './modules/reports/report.routes.js';
 import dashboardRouter from './modules/dashboards/dashboard.routes.js';
@@ -92,11 +86,10 @@ import { seedPdfTemplatesSafely } from './modules/pdf/pdfTemplate.seed.js';
 import { shutdownPdfRenderer } from './modules/pdf/renderer/puppeteerRenderer.js';
 import { closeMail } from './services/mail.service.js';
 import { closeQueues } from './jobs/queues.js';
-import { startWorkers, stopWorkers } from './jobs/workers/index.js';
+import { startBackgroundJobs, stopBackgroundJobs } from './jobs/backgroundJobs.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 import integrationRouter from './modules/integrations/integration.routes.js';
 import { startConnectorRefresh, stopConnectorRefresh } from './modules/integrations/connector.store.js';
-import { startIndiamartPulls, stopIndiamartPulls } from './modules/integrations/indiamart.pull.js';
 import userAdminRouter from './modules/user-admin/userAdmin.routes.js';
 import sessionsAdminRouter from './modules/sessions-admin/sessionsAdmin.routes.js';
 import roleRouter from './modules/roles/role.routes.js';
@@ -332,29 +325,11 @@ async function start(): Promise<Server> {
     await seedRolesSafely();
     // Bulk email checks a restart interrupted (Settings › Email Validation) carry on.
     resumeEmailValidationRuns();
-    // Mass updates a restart or a crash interrupted (Admin › Data › Mass Update) carry on from their last chunk
-    // (checked now and every 30 s).
-    startMassActionResume();
-    // Record merges (DAT-02): stalled background merges / undos carry on, and finished merges get their second
-    // straggler sweep 20 s after they finished (checked now and every 30 s, with or without Redis).
-    startRecordMergeResume();
-    // Import history (DAT-04): queued / running imports silent for 5 minutes with no live job become `interrupted`
-    // (checked now and every minute, with or without Redis; imports are never resumed).
-    startImportRunSweep();
-    // Security alerts (SEC-12): failed sign-ins and deletes recounted every minute (one process at a time with Redis).
-    startSecurityAlertSweep();
-    // Storage and backup warnings (DAT-07 / DAT-08): checked every hour from 2 minutes after start-up (one process at
-    // a time with Redis).
-    startSystemHealthCheck();
-    // Recycle bin (DAT-06): records deleted longer ago than the setting's days are deleted for good, every 6 hours
-    // (one process at a time with Redis; nothing when the setting is Never).
-    startRecycleBinPurge();
-    // IndiaMART (INT-01): checks every minute whether a pull is due (one pull at a time across processes).
-    startIndiamartPulls();
     // Jobs monitor (SYS-02): no worker heartbeat for 3 minutes rings the Monitoring admins' bell (checked every minute
     // from 2 minutes after start-up, once per outage across processes).
     startWorkersWatch();
-    if (ENV.RUN_WORKERS) startWorkers();
+    // Workers and sweeps (code review P4): here unless RUN_WORKERS=false, then in the worker process.
+    if (ENV.RUN_WORKERS) startBackgroundJobs();
     const onListening = () => logger.info(`API listening on ${ENV.LISTEN_HOST ?? 'all interfaces'}, port ${ENV.PORT}`);
     return ENV.LISTEN_HOST ? app.listen(ENV.PORT, ENV.LISTEN_HOST, onListening) : app.listen(ENV.PORT, onListening);
 }
@@ -391,14 +366,8 @@ function registerShutdown(server: Server): void {
         logger.info({ signal }, 'Shutting down');
         server.close(async () => {
             stopDatabaseKeepAlive();
-            stopMassActionResume();
-            stopRecordMergeResume();
-            stopImportRunSweep();
-            stopSecurityAlertSweep();
-            stopSystemHealthCheck();
-            stopIndiamartPulls();
             stopWorkersWatch();
-            await stopWorkers();
+            await stopBackgroundJobs();
             closeMail();
             stopMailConfigRefresh();
             stopJobSchedulesRefresh();
