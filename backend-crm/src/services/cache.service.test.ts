@@ -2,7 +2,19 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { Redis } from 'ioredis';
-import { guardedReadThrough, redisGuardStore, unlinkMatching, type GuardStore } from './cache.service.js';
+import {
+    bumpGenerations,
+    cacheAreaOf,
+    CACHE_KEYS,
+    generationKey,
+    guardedReadThrough,
+    readGeneration,
+    redisGuardStore,
+    unlinkMatching,
+    versionedKey,
+    type CacheArea,
+    type GuardStore,
+} from './cache.service.js';
 
 /** In-memory Redis double with the same NX / compare-and-set semantics; `ttls` records each write's TTL. */
 function fakeStore() {
@@ -238,6 +250,111 @@ describe('guardedReadThrough for invalidated lookups, form configs and search', 
     });
 });
 
+/** GET / SET NX / MSET over a map, counting commands (generation tokens). */
+function fakeGenerationClient(data = new Map<string, string>()) {
+    const commands: string[] = [];
+    const client = {
+        get: async (key: string) => {
+            commands.push('get');
+            return data.get(key) ?? null;
+        },
+        set: async (key: string, value: string, nx?: 'NX') => {
+            commands.push('set');
+            if (nx && data.has(key)) return null;
+            data.set(key, value);
+            return 'OK';
+        },
+        mset: async (...pairs: string[]) => {
+            commands.push('mset');
+            for (let i = 0; i < pairs.length; i += 2) data.set(pairs[i], pairs[i + 1]);
+            return 'OK';
+        },
+    } as unknown as Parameters<typeof readGeneration>[0] & Parameters<typeof bumpGenerations>[0];
+    return { data, commands, client };
+}
+
+/** One versioned guarded read, as `cacheService.getOrSetGuarded` does it. */
+async function versionedRead<T>(gens: ReturnType<typeof fakeGenerationClient>['client'], store: GuardStore, key: string, fetcher: () => Promise<T>) {
+    const area = cacheAreaOf(key)!;
+    return guardedReadThrough(store, () => true, versionedKey(key, area, await readGeneration(gens, area)), 60, fetcher);
+}
+
+describe('versioned cache areas (code review N2)', () => {
+    it('puts search, dashboards, entity lookups and form configs in areas, and leaves the rest to keys and patterns', () => {
+        const cases: [string, CacheArea | null][] = [
+            [CACHE_KEYS.search('all:1:20:t:-:d3:abc'), 'search'],
+            [CACHE_KEYS.dashboard('widget:asha:Sales:1f'), 'dashboard'],
+            [CACHE_KEYS.lookups('organizations:50'), 'lookups:organizations'],
+            [CACHE_KEYS.lookups('users:active'), 'lookups:users'],
+            [CACHE_KEYS.lookups('form-configs:all'), 'lookups:form-configs'],
+            [CACHE_KEYS.activityBusy('h1', 1, 2), 'lookups:activities'],
+            [CACHE_KEYS.lookups('development-projects:10'), 'lookups:development-projects'],
+            [CACHE_KEYS.lookups('company-settings'), null],
+            [CACHE_KEYS.lookups('settings:mail'), null],
+            [CACHE_KEYS.lookups('nature-of-calls'), null],
+            [CACHE_KEYS.lookups('usersx:1'), null],
+            [`${CACHE_KEYS.addressMaster}:cities:IN-DL:20`, null],
+            [CACHE_KEYS.notificationsUnread('Asha'), null],
+        ];
+        assert.deepEqual(cases.map(([key]) => [key, cacheAreaOf(key)]), cases);
+    });
+
+    it('stores a key under its area\'s generation', () => {
+        assert.equal(versionedKey('cache:search:all:1:x', 'search', 'g1'), 'cache:search@g1:all:1:x');
+        assert.equal(versionedKey('cache:lookups:users:active', 'lookups:users', 'g2'), 'cache:lookups:users@g2:active');
+        assert.equal(versionedKey('cache:lookups:activities:busy:h:1:2', 'lookups:activities', 'g3'), 'cache:lookups:activities@g3:busy:h:1:2');
+    });
+
+    it('drops three areas with one command, whatever Redis holds', async () => {
+        const { data, commands, client } = fakeGenerationClient();
+        for (let i = 0; i < 10_000; i++) data.set(`cache:search@old:${i}`, '{}');
+        await bumpGenerations(client, ['lookups:leads', 'search', 'dashboard']);
+        assert.deepEqual(commands, ['mset']);
+        assert.ok(data.has(generationKey('lookups:leads')) && data.has(generationKey('search')) && data.has(generationKey('dashboard')));
+        await bumpGenerations(client, []);
+        assert.deepEqual(commands, ['mset']);
+    });
+
+    it('creates a generation once and agrees on it; a lost token is replaced by a new one, never an old one', async () => {
+        const { data, client } = fakeGenerationClient();
+        const first = await readGeneration(client, 'search');
+        assert.equal(await readGeneration(client, 'search'), first);
+        await bumpGenerations(client, ['search']);
+        const second = await readGeneration(client, 'search');
+        assert.notEqual(second, first);
+        data.delete(generationKey('search'));
+        const third = await readGeneration(client, 'search');
+        assert.ok(third !== first && third !== second);
+    });
+
+    it('serves the cached value until the area is bumped, then reads the source', async () => {
+        const gens = fakeGenerationClient();
+        const { store } = fakeStore();
+        const key = CACHE_KEYS.lookups('organizations:50');
+        let reads = 0;
+        const fetcher = async () => [++reads];
+        assert.deepEqual(await versionedRead(gens.client, store, key, fetcher), [1]);
+        await tick();
+        assert.deepEqual(await versionedRead(gens.client, store, key, fetcher), [1]);
+        await bumpGenerations(gens.client, ['lookups:contacts']);
+        assert.deepEqual(await versionedRead(gens.client, store, key, fetcher), [1], 'another entity\'s write leaves it');
+        await bumpGenerations(gens.client, ['lookups:organizations', 'search', 'dashboard']);
+        assert.deepEqual(await versionedRead(gens.client, store, key, fetcher), [2]);
+    });
+
+    it('never serves a value read while a write bumped the area', async () => {
+        const gens = fakeGenerationClient();
+        const { store } = fakeStore();
+        const key = CACHE_KEYS.search('all:1:x');
+        await versionedRead(gens.client, store, key, async () => {
+            await bumpGenerations(gens.client, ['search']);
+            return { stale: true };
+        });
+        await tick();
+        assert.deepEqual(await versionedRead(gens.client, store, key, async () => ({ stale: false })), { stale: false });
+    });
+});
+
 /**
  * Against a real Redis (the Lua compare-and-set, SET NX / EX, SCAN + UNLINK). Skipped unless REDIS_TEST_URL is set,
  * e.g. `redis-server --port 6390 --save '' &` then `REDIS_TEST_URL=redis://127.0.0.1:6390 npm test`.
@@ -322,5 +439,26 @@ describe('guardedReadThrough against Redis', { skip: process.env.REDIS_TEST_URL 
         await client.ping();
         assert.ok(((await client.strlen(bigKey)) as number) > 2_000_000);
         assert.deepEqual(await guardedReadThrough(store, live, bigKey, 60, async () => ({})), big);
+    });
+
+    it('drops a versioned area with MSET and keeps the old generation\'s values out of reach', async () => {
+        const area: CacheArea = 'search';
+        const genKey = generationKey(area);
+        await client.del(genKey);
+        try {
+            const key = CACHE_KEYS.search(`${prefix}q`);
+            const first = await readGeneration(client, area);
+            assert.equal(await client.ttl(genKey), -1, 'the generation never expires');
+            await guardedReadThrough(store, live, versionedKey(key, area, first), 30, async () => ({ n: 1 }));
+            await client.ping();
+            assert.equal(await client.get(versionedKey(key, area, first)), '{"n":1}');
+            await bumpGenerations(client, [area]);
+            const second = await readGeneration(client, area);
+            assert.notEqual(second, first);
+            assert.equal(await client.get(versionedKey(key, area, second)), null);
+            await client.unlink(versionedKey(key, area, first));
+        } finally {
+            await client.del(genKey);
+        }
     });
 });

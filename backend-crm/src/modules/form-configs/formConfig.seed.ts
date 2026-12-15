@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import type { TransactionClient } from '../../config/prisma.js';
 import { logger } from '../../config/logger.js';
-import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
+import { cacheService } from '../../services/cache.service.js';
 import { splitLegacyCustomerResponse } from './customerResponseSplit.js';
 import { CONVERT_FIELD_NAMES, DEFAULT_CATEGORIES, DEFAULT_FIELDS, DEFAULT_SELECTED_OPTIONS, isConvertModule, isFieldTombstoned, sectionKeyFromLabel, type DefaultOption } from './formConfig.defaults.js';
 
@@ -185,7 +185,7 @@ export async function ensureFormConfigsSeeded(): Promise<void> {
     changed += await retireContractTitleDropdown();
 
     // Always: a migration run before this start-up may have changed the configuration behind the cache's back.
-    await cacheService.invalidatePattern(`${CACHE_KEYS.lookups('form-configs')}*`);
+    await cacheService.invalidateAreas('lookups:form-configs');
     if (changed > 0) logger.info({ changed }, 'Form & dropdown configuration defaults seeded');
 }
 

@@ -579,7 +579,7 @@ describe('People', () => {
             changedBy: 'admin',
             changes: { email: { from: null, to: 'new.person@nandiniinfosys.com' } },
         });
-        assert.ok(state.cacheInvalidations.includes('cache:lookups:users*'));
+        assert.ok(state.cacheInvalidations.includes('lookups:users'));
         assert.equal(saved.calendar.connection?.accountEmail, 'new.person@nandiniinfosys.com');
         assert.equal(saved.calendar.connection?.status, 'pending');
     });

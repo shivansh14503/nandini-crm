@@ -430,7 +430,7 @@ async function optionAuditMeta(tx: TransactionClient, option: DropdownOption): P
 
 /** Drops the cached form-config payloads (`cache:lookups:form-configs:{all|active}`). Call after the write commits. */
 export async function invalidateFormConfigCaches(): Promise<void> {
-    await cacheService.invalidatePattern(`${CACHE_KEYS.lookups('form-configs')}*`);
+    await cacheService.invalidateAreas('lookups:form-configs');
 }
 
 /** A live (not deleted) category by key. */
@@ -785,7 +785,7 @@ async function syncSharedField(
 export const formConfigService = {
     /** Every category (with options) and every field grouped by module. Inactive rows only with `includeInactive`. */
     async getAllConfigs(includeInactive = false): Promise<FormConfigsPayload> {
-        // Guarded: every config write drops `cache:lookups:form-configs*`, so a payload read while one commits is not cached.
+        // Guarded: every config write drops the `lookups:form-configs` area, so a payload read while one commits is not cached.
         return cacheService.getOrSetGuarded(configCacheKey(includeInactive), CONFIG_TTL_SECONDS, async () => {
             const [categories, allRows, settingRows, sharedRows] = await Promise.all([
                 prisma.dropdownCategory.findMany({

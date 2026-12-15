@@ -8,7 +8,7 @@ import { invalidateUserLookupCaches, lookupService } from '../modules/lookups/lo
 import { searchService } from '../modules/search/search.service.js';
 import { invalidateUserCaches } from '../modules/users/userEmail.service.js';
 import { auditService } from './audit.service.js';
-import { CACHE_KEYS, cacheService, type GuardedReadOptions } from './cache.service.js';
+import { CACHE_KEYS, cacheAreaOf, cacheService, type CacheArea, type GuardedReadOptions } from './cache.service.js';
 
 /**
  * Which cache read each caller uses: every key a CRM write invalidates must be read with `getOrSetGuarded` (a plain
@@ -36,15 +36,20 @@ function watchReads(stub: (key: string) => unknown): Read[] {
     return reads;
 }
 
-/** The glob patterns (SCAN MATCH) one writer's own invalidator deletes. */
-async function patternsOf(invalidate: () => Promise<void>): Promise<string[]> {
+/** The glob patterns (SCAN MATCH) and versioned areas one writer's own invalidator drops. */
+async function dropsOf(invalidate: () => Promise<void>): Promise<{ patterns: string[]; areas: CacheArea[] }> {
     const patterns: string[] = [];
-    const spy = mock.method(cacheService, 'invalidatePattern', async (pattern: string) => {
+    const areas: CacheArea[] = [];
+    const patternSpy = mock.method(cacheService, 'invalidatePattern', async (pattern: string) => {
         patterns.push(pattern);
     });
+    const areaSpy = mock.method(cacheService, 'invalidateAreas', async (...dropped: CacheArea[]) => {
+        areas.push(...dropped);
+    });
     await invalidate();
-    spy.mock.restore();
-    return patterns;
+    patternSpy.mock.restore();
+    areaSpy.mock.restore();
+    return { patterns, areas };
 }
 
 /** A user who sees every record (only such a user shares the cached unfiltered record lookups). */
@@ -91,10 +96,11 @@ describe('cached reads', () => {
 
         for (const [index, [, writer, invalidate]] of expected.entries()) {
             const { key } = reads[index];
-            const patterns = await patternsOf(invalidate);
+            const { patterns, areas } = await dropsOf(invalidate);
+            const area = cacheAreaOf(key);
             assert.ok(
-                patterns.some((pattern) => matches(pattern, key)),
-                `${key} is read guarded but the invalidation of ${writer} (${patterns.join(', ')}) does not cover it`,
+                area ? areas.includes(area) : patterns.some((pattern) => matches(pattern, key)),
+                `${key} is read guarded but the invalidation of ${writer} (${[...patterns, ...areas].join(', ')}) does not cover it`,
             );
         }
     });
@@ -203,8 +209,8 @@ describe('option renames', () => {
             return result;
         };
         mock.method(auditService, 'record', async () => undefined);
-        mock.method(cacheService, 'invalidatePattern', async (pattern: string) => {
-            events.push(`drop ${pattern}`);
+        mock.method(cacheService, 'invalidateAreas', async (...areas: string[]) => {
+            events.push(`drop ${areas.join(', ')}`);
         });
         mock.method(cacheService, 'invalidateEntityCaches', async (entity: string) => {
             events.push(`drop ${entity} caches`);
@@ -216,11 +222,11 @@ describe('option renames', () => {
     it('drops the entity caches of the modules whose records it rewrote, after the commit', async () => {
         const events = await renameOption({ label: 'Computer Hardware' }, { Product: ['p-1', 'p-2'] });
         // Products' lookup, search and dashboards held 'Hardware'; no lead stored it, so lead caches are left alone.
-        assert.deepEqual(events, ['update Product', 'commit', 'drop cache:lookups:form-configs*', 'drop products caches']);
+        assert.deepEqual(events, ['update Product', 'commit', 'drop lookups:form-configs', 'drop products caches']);
     });
 
     it('drops only the form configs when no record stored the value, or the option was not renamed', async () => {
-        assert.deepEqual(await renameOption({ label: 'Computer Hardware' }, {}), ['commit', 'drop cache:lookups:form-configs*']);
-        assert.deepEqual(await renameOption({ isDefault: true }, { Product: ['p-1'] }), ['commit', 'drop cache:lookups:form-configs*']);
+        assert.deepEqual(await renameOption({ label: 'Computer Hardware' }, {}), ['commit', 'drop lookups:form-configs']);
+        assert.deepEqual(await renameOption({ isDefault: true }, { Product: ['p-1'] }), ['commit', 'drop lookups:form-configs']);
     });
 });

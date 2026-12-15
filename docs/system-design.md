@@ -141,7 +141,7 @@ sequenceDiagram
     S->>D: sp_getapplock crm:lead:id:{id}
     S->>D: read row → assertRecordAccess → validate → UPDATE → INSERT AuditLog
     S->>D: COMMIT
-    S->>R: invalidate cache:lookups:leads*, cache:search:*, cache:dashboard:*
+    S->>R: MSET cache:gen:lookups:leads, cache:gen:search, cache:gen:dashboard (new generations)
     S-->>B: 200 { success: true, data, message }
 ```
 
@@ -1612,6 +1612,7 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `ratelimit:booking-book-ip:ip:{ip}` / `ratelimit:booking-book-link:link:{linkId}` | counter | 1 h | `POST /api/public/booking/:slug/book` | 10 / hour / IP (every request) and 30 / hour / link (only valid, unused slot tokens) (same fallback) |
 | `ratelimit:activity-busy-calls:booking:{linkId}` / `…:booking-book:{linkId}` | counter | 60 s | booking page slots / book | 120 provider calls / min shared by all visitors of one link's slot pages; a separate 120 for its bookings' re-reads |
 | `ratelimit:integration-test:user:{id}` | counter | 60 s | `POST /api/admin/integrations/providers/:provider/test` | 6 connection tests / min / admin (in-memory per process whenever Redis can't count) |
+| `cache:gen:{area}` | string (random generation token) | none | `getOrSet` / `getOrSetGuarded` of a key in a versioned area (`SET NX` when missing); `invalidateAreas` / `invalidateEntityCaches` (`MSET`) | Current generation of a versioned cache area: `search`, `dashboard`, `lookups:{entity}`, `lookups:form-configs` (code review N2, §4.2) |
 | `cache:lookups:users:{all\|active}` | JSON, guarded ¹ | 5 min | lookups | User picker list; dropped by a company email change (`invalidateUserCaches`, Admin › Integrations › People), by every Admin › Users write (`invalidateUserCaches`) and by My Profile name / photo changes (`invalidateUserLookupCaches`) |
 | `cache:lookups:organizations:{limit}` / `contacts:{limit}` / `products:{limit}` | JSON, guarded ¹ | 5 min | lookups (no search term only) | Lookup dialogs' default lists |
 | `cache:lookups:nature-of-calls` | JSON | 1 h | lookups (plain read) | Seeded master list; TTL only |
@@ -1624,7 +1625,7 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `cache:address-master:cities:{state}:{limit}` | JSON, guarded ¹ | 24 h | lookups | A state's biggest cities; dropped by city admin writes |
 | `cache:search:{category\|all}:{page}:{limit}:{t\|-}:{i\|-}:d{minDigits}:{sha256}` | JSON, guarded ¹ (180 s placeholder) | 30 s | global search | Search results; everyone sees the same results, so one entry per query (hashed, so user text never reaches a key or SCAN pattern) |
 | `cache:calendar:busy:{username}:{fromMs}:{toMs}` | JSON (`[[startMs, endMs, kind], …]`) | 60 s | `GET /api/activities/busy` (P2-6) | One person's company-calendar busy blocks for a window (times only; `fromMs` / `toMs` on the 15-minute grid); only successful reads are kept; TTL only. Read with one `MGET`, written with one `MULTI` |
-| `cache:lookups:activities:busy:{sha256(people)[:24]}:{fromMs}:{toMs}` | JSON, guarded ¹ | 30 s | `GET /api/activities/busy` (P2-6) | The CRM part (people's Planned activity blocks) for a people set and window (on the 15-minute grid); dropped by every activity write (`invalidateEntityCaches('activities')`, pattern `cache:lookups:activities*`) |
+| `cache:lookups:activities:busy:{sha256(people)[:24]}:{fromMs}:{toMs}` | JSON, guarded ¹ | 30 s | `GET /api/activities/busy` (P2-6) | The CRM part (people's Planned activity blocks) for a people set and window (on the 15-minute grid); dropped by every activity write (`invalidateEntityCaches('activities')`, the `lookups:activities` area) |
 | `cache:booking-link:{slug}` | JSON (`{ row, ownerName }` or `null` = 404), guarded ¹ | 60 s | public booking page | A live link with its owner's name, or a miss; dropped by every link write and (pattern) by a booking-settings save |
 | `cache:booking-holidays:{from}:{to}` | JSON (days) | 10 min | public booking page | Company holidays in the asked days; TTL only (a holiday added meanwhile is caught by the booking's own re-check within 10 min) |
 | `cache:email-domain:{domain}` | JSON string (`mx`, `a_only`, `null_mx`, `not_found`) | 24 h | email checks (plain read) | DNS answer for a domain; TTL only (an `unknown` answer is dropped at once) |
@@ -1649,14 +1650,29 @@ commands fail immediately instead of hanging, and reconnects in the background (
 
 ¹ Read with `cacheService.getOrSetGuarded`, so the key briefly holds a `pending:<uuid>` placeholder while it is read
 (§4.2). `cache:dashboard:widget:<username>:<role>:<sha1>` holds one user's dashboard widget result (RPT-01, §8.33) for 120 s;
-every `invalidateEntityCaches` drops them all.
+every `invalidateEntityCaches` drops them all. Keys of a versioned area (search, dashboards, entity lookups, form
+configs) are stored as `cache:{area}@{generation}…` (§4.2); the table shows their logical names.
 
 ### 4.2 Cache invalidation
 
 Caches are read-through. After a write **commits**, the service calls
-`cacheService.invalidateEntityCaches(entity)`, which deletes `cache:lookups:{entity}*`, every `cache:search:*` and
-every `cache:dashboard:*` using `SCAN` + `UNLINK` (never `KEYS`, so Redis isn't blocked). Form-config writes drop
-`cache:lookups:form-configs*` (`invalidateFormConfigCaches`), city admin writes `cache:address-master:cities:*`. Two form-config writes rewrite
+`cacheService.invalidateEntityCaches(entity)`, which drops that entity's lookups (`cache:lookups:{entity}…`, its
+busy times included), every global search result and every dashboard widget with **one `MSET`** (code review N2).
+
+**Versioned cache areas.** Search, dashboards, each cached entity's lookups and the form configs are *areas*
+(`cacheAreaOf` in `services/cache.service.ts`). Each area has a generation token in `cache:gen:{area}` (no TTL), and
+its keys are stored under that generation: the logical key `cache:search:all:1:…` lives at
+`cache:search@{gen}:all:1:…`, `cache:lookups:users:active` at `cache:lookups:users@{gen}:active`. Callers still pass
+the logical key (`CACHE_KEYS…`) to `getOrSet` / `getOrSetGuarded`, which read the generation first (one extra `GET`).
+Invalidating an area (`cacheService.invalidateAreas`) writes a fresh token, so its old values are never read again
+and expire on their own TTL (30 s for search, 2 min for dashboards, 5 min for entity lookups, 1 h for form configs).
+This is the "namespace versioning" pattern of memcached and Rails cache keys: O(1) whatever Redis holds, where the
+`SCAN` + `UNLINK` it replaced walked every Redis key three times on every record save. Tokens are random, not
+counters, so a token lost from Redis (the start-up `cache:*` flush, an eviction) is replaced by one no earlier value
+was stored under, and old values can never come back. A token that can't be read means the source, uncached.
+Form-config writes drop the `lookups:form-configs` area (`invalidateFormConfigCaches`), user writes `lookups:users`,
+document series saves `search`. Keys outside the areas are still dropped by name (`invalidate`) or, for rare admin
+writes, by pattern (`invalidatePattern`, `SCAN` + `UNLINK`, never `KEYS`): city admin writes `cache:address-master:cities:*`. Two form-config writes rewrite
 records too, so they also call `invalidateEntityCaches` for the modules they touched: renaming a dropdown option (its
 stored value follows, e.g. every organization's Customer Type or product's Product Category; only the modules whose records
 held the old value) and renaming a custom field's key. The one-off `npm run align:backend-names -- --apply` drops the
@@ -1672,13 +1688,15 @@ the TTL (an hour for form configs, a day for cities). The guarded read closes th
 `pending:<uuid>` placeholder (`SET NX`), reads the source, then swaps the placeholder for the value only if the
 placeholder is still there (Lua compare-and-set). An invalidation in between deletes the placeholder (`SCAN MATCH`
 matches key names whatever they hold), so the swap does nothing and the next read goes to the source. A placeholder
-written after the scan started belongs to a read that began after the commit, so missing it is harmless. A reader
+written after the scan started belongs to a read that began after the commit, so missing it is harmless. In a
+versioned area the read's key belongs to the generation it started in: a write in between starts a new generation,
+so the value the read caches sits under a key nothing reads any more. A reader
 that finds another's placeholder reads the source and does not cache (it is never handed the placeholder). A read
 that outlives its placeholder is not cached either: the swap finds no placeholder or another reader's. Placeholders
 live 90 s (a cold connect is up to 30 s, the driver's request timeout 15 s, a busy SQL Server can take up to a
 minute to answer); search's live 180 s, because a search runs a document series query and then up to 27
 queries on a 10-connection pool. A placeholder left behind by a crash only keeps that key uncached, never stale,
-until it expires. Cost: one more round trip on a miss; a hit is the same single `GET`. Values are JSON (`null` and
+until it expires. Cost: one more round trip on a miss; a hit is the same single `GET` (plus the generation's `GET` in a versioned area). Values are JSON (`null` and
 empty lists are cached; `undefined` is not). Redis down or a failed Redis call: the source, uncached, no error.
 Keys only their TTL expires stay on the plain `cacheService.getOrSet`: nature of calls and countries/states
 (no CRM write changes them; the seed drops `cache:*`), and DNS answers. Users moved to the guarded read in P2-1,

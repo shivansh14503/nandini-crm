@@ -28,7 +28,7 @@ import { opportunityTallySerial } from '../opportunities/opportunity.tallySerial
  * user who sees every record (View = All) shares the cached unfiltered list. Products are the catalogue (no owner
  * column) and stay open to every signed-in user, as before. Lists that CRM writes change
  * (organizations, contacts, products, cities) are dropped by those writes
- * (`cache:lookups:<entity>*`, `cache:address-master:cities:*`) and read with `getOrSetGuarded`, so a list read while
+ * (the `lookups:<entity>` cache area, `cache:address-master:cities:*`) and read with `getOrSetGuarded`, so a list read while
  * a write commits is never cached; so does the user directory (company emails are edited on Admin › Integrations).
  * Lists the CRM never writes (nature of calls, countries and states) only expire by TTL and use plain `getOrSet`.
  */
@@ -284,7 +284,7 @@ export interface CityLookupDto {
  * commits.
  */
 export function invalidateUserLookupCaches(): Promise<void> {
-    return cacheService.invalidatePattern(`${CACHE_KEYS.lookups('users')}:*`);
+    return cacheService.invalidateAreas('lookups:users');
 }
 
 function toOrganizationLookupDto(o: Prisma.OrganizationGetPayload<object>): OrganizationLookupDto {
@@ -306,7 +306,7 @@ function toOrganizationLookupDto(o: Prisma.OrganizationGetPayload<object>): Orga
 /** Every user (or the active ones) as the pickers show them, cached for all callers; the per-caller flags come after. */
 function cachedUsers(includeInactive: boolean | undefined): Promise<SharedCrmUserDto[]> {
     // Guarded: My Profile edits change a user's name, photo and out-of-office (invalidateUserLookupCaches), and Admin › API
-    // Integrations › People changes users' emails (users/userEmail.service.ts drops `cache:lookups:users*`), so a
+    // Integrations › People changes users' emails (users/userEmail.service.ts drops the `lookups:users` area), so a
     // list read while either write commits is not cached. Sign-in only sets lastLoginAt.
     return cacheService.getOrSetGuarded(CACHE_KEYS.lookups(`users:${includeInactive ? 'all' : 'active'}`), ENTITY_TTL_SECONDS, async () => {
         const rows = await prisma.user.findMany({
