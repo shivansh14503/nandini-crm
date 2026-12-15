@@ -4220,3 +4220,24 @@ model RecentView {
   @@index([userId, module, viewedAt])
   @@index([module, recordId])
 }
+
+/// Indexed copy of the custom field values in each record's customDataJson (code review P2, Jira CRM-524), so list
+/// filters and sorts on a custom field don't parse the JSON of every row. Written only by the AFTER INSERT / UPDATE /
+/// DELETE trigger `<Table>_customFieldValues` on the 11 tables with custom fields (migration 20270318090000), in the
+/// same transaction as the record write; never written by the app. customDataJson stays the source the forms read.
+model CustomFieldValue {
+  /// Table of the record (`Lead`, `Opportunity`, …).
+  entity   String  @db.NVarChar(40)
+  recordId String  @db.NVarChar(50)
+  fieldKey String  @db.NVarChar(80)
+  /// -1: the key's value exactly as OPENJSON reads it; 0, 1, …: the elements of a list (multi-select) or object.
+  seq      Int
+  /// OPENJSON's type of the value: 0 null, 1 string, 2 number, 3 true / false, 4 array, 5 object.
+  jsonType Int     @db.TinyInt
+  value    String? @db.NVarChar(Max)
+  /// The trimmed value's first 400 characters, indexed for "is one of" / "is" filters.
+  valueKey String? @db.NVarChar(400)
+
+  @@id([entity, recordId, fieldKey, seq])
+  @@index([entity, fieldKey, valueKey])
+}

@@ -25,6 +25,7 @@ export const QUOTATION_SHAPE: ModuleTableShape = {
     dayColumns: new Set(['quotationDate', 'validUntil']),
     bitColumns: new Set(['roundOff', 'copyAddressFromBilling', 'isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'Quotation',
     // Product Category (copied from the opportunity) is a JSON list, filtered element by element as on opportunities.
     specialSource: (key) => (key === 'productCategory' ? { jsonArray: col(Q, 'productCategoryJson') } : undefined),
 };

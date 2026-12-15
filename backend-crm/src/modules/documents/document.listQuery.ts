@@ -93,6 +93,7 @@ const DOCUMENT_SHAPE: ModuleTableShape = {
     bitColumns: new Set(['isDeleted']),
     // Documents have no form and no custom fields.
     customDataColumn: 'id',
+    customValueEntity: null,
 };
 
 // ── Access ───────────────────────────────────────────────────────────────────

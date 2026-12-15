@@ -31,6 +31,7 @@ export const ACTIVITY_SHAPE: ModuleTableShape = {
     dayColumns: new Set(),
     bitColumns: new Set(['allDay', 'externalOrganizer', 'seriesException', 'isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'Activity',
 };
 
 /** SQL twin of `activityScopeWhere`: the role's scope for `action` (`list` on the list), or an invitation (attendee row) of the user. */

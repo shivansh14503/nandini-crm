@@ -18,7 +18,8 @@ import {
     dateField,
     daysSinceField,
     jsonTruthy,
-    jsonValue,
+    customValueSql,
+    customValueTest,
     numberField,
     numberOf,
     optionsField,
@@ -142,27 +143,33 @@ export interface ModuleTableShape {
     /** JSON column holding the custom field values. */
     customDataColumn: string;
     /**
+     * The table's name in CustomFieldValue, the trigger-kept copy custom fields are filtered and sorted through (code
+     * review P2); null for a source without custom fields (its custom fields aren't filterable).
+     */
+    customValueEntity: string | null;
+    /**
      * Built-in fields whose values aren't a plain column of the same name: a JSON array column, or child rows
      * (e.g. emails). Return the value source for the key, or undefined for "plain column".
      */
     specialSource?: (fieldKey: string) => ValueSource | undefined;
 }
 
-/** Where a form field's value lives: its column, a special source, or its key inside the custom-data JSON. */
+/** Where a form field's value lives: its column, a special source, or (a custom field) its copy in CustomFieldValue. */
 export function fieldSource(shape: ModuleTableShape, field: Pick<FormFieldDefinitionDto, 'isSystem' | 'fieldKey' | 'fieldType'>): ValueSource | null {
     if (field.isSystem) {
         const special = shape.specialSource?.(field.fieldKey);
         if (special) return special;
         return shape.columns.has(field.fieldKey) ? { scalar: col(shape.alias, field.fieldKey) } : null;
     }
-    const json = col(shape.alias, shape.customDataColumn);
-    if (field.fieldType === 'multiselect') return { jsonObjectArray: json, key: field.fieldKey };
+    if (!shape.customValueEntity) return null;
+    const ref = { entity: shape.customValueEntity, recordId: col(shape.alias, 'id'), key: field.fieldKey };
+    if (field.fieldType === 'multiselect') return { customList: ref };
     // A "Record link" value is `{ id, label }` (CRM-395): it filters and sorts by the linked record's name.
     if (field.fieldType === 'recordlink') {
-        const value = jsonValue(json, field.fieldKey);
+        const value = customValueSql(ref);
         return { scalar: Prisma.sql`JSON_VALUE(CASE WHEN ISJSON(${value}) = 1 THEN ${value} END, '$.label')` };
     }
-    return { scalar: jsonValue(json, field.fieldKey) };
+    return { scalar: customValueSql(ref), custom: ref };
 }
 
 /** One scalar SQL expression of a field (for sorting / grouping), or null when it has none (lists, child rows). */
@@ -186,6 +193,7 @@ function formFilterField(shape: ModuleTableShape, field: FormFieldDefinitionDto,
     if (USER_FIELD_KEYS.has(key)) return optionsField(key, source, { aliases: userAliases });
 
     const scalar = 'scalar' in source ? source.scalar : null;
+    const custom = 'scalar' in source ? source.custom : undefined;
     switch (field.fieldType) {
         case 'select':
         case 'multiselect': {
@@ -201,18 +209,20 @@ function formFilterField(shape: ModuleTableShape, field: FormFieldDefinitionDto,
         case 'datetime': {
             if (!scalar) return null;
             const storage = !field.isSystem ? 'text' : shape.dayColumns.has(key) ? 'day' : 'timestamp';
-            return dateField(key, scalar, storage);
+            return dateField(key, scalar, storage, custom);
         }
         case 'checkbox': {
             if (!scalar) return null;
-            return booleanField(key, field.isSystem && shape.bitColumns.has(key) ? Prisma.sql`ISNULL(${scalar}, 0) = 1` : jsonTruthy(scalar));
+            if (field.isSystem && shape.bitColumns.has(key)) return booleanField(key, Prisma.sql`ISNULL(${scalar}, 0) = 1`);
+            // A custom checkbox is tested in its copy: "yes" holds only with a value, as jsonTruthy is false on NULL.
+            return booleanField(key, custom ? customValueTest(custom, jsonTruthy) : jsonTruthy(scalar));
         }
         case 'lookup':
         case 'recordlink':
             return textField(key, source);
         default:
             if (TEXT_TYPES.has(field.fieldType)) return textField(key, source, { digitsOnly: field.fieldType === 'phone' });
-            if (NUMBER_TYPES.has(field.fieldType) && scalar) return numberField(key, scalar);
+            if (NUMBER_TYPES.has(field.fieldType) && scalar) return numberField(key, scalar, custom);
             // Uploaded files aren't filterable.
             return null;
     }
@@ -266,7 +276,7 @@ export function moduleFilterFields(
 // ── Sorting ──────────────────────────────────────────────────────────────────
 
 /**
- * ORDER BY for a sort key: a column of the table, a form field (custom ones through JSON_VALUE), else the
+ * ORDER BY for a sort key: a column of the table, a form field (custom ones through their copied value), else the
  * default column. Unknown keys never reach the SQL.
  */
 export function orderBySql(
@@ -283,7 +293,7 @@ export function orderBySql(
     return Prisma.sql`${expr} ${dir}, ${col(shape.alias, 'id')} ASC`;
 }
 
-/** What a sort key sorts by: a form field's value (custom ones through the JSON), else the column of that name; null when neither. */
+/** What a sort key sorts by: a form field's value (custom ones through their copied value), else the column of that name; null when neither. */
 export function sortScalar(shape: ModuleTableShape, configs: FormConfigsPayload, module: FormModuleKey | undefined, sortBy: string): Prisma.Sql | null {
     const field = module ? formFieldsOf(configs, module).find((f) => f.fieldKey === sortBy && !f.isDeleted) : undefined;
     if (field) {

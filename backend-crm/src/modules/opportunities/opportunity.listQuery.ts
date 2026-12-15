@@ -33,6 +33,7 @@ export const OPPORTUNITY_SHAPE: ModuleTableShape = {
     dayColumns: new Set(['nextFollowupDate', 'invoiceDate', 'documentDate']),
     bitColumns: new Set(['roundOff', 'isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'Opportunity',
     specialSource: (key) => {
         if (key === 'productCategory') return { jsonArray: col(O, 'productCategoryJson') };
         if (key === 'documentNo' || key === 'documentDate') return { scalar: documentColumn(key) };

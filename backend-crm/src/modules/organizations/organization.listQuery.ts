@@ -26,6 +26,7 @@ const ORGANIZATION_SHAPE: ModuleTableShape = {
     dayColumns: new Set(),
     bitColumns: new Set(['accountVerified', 'activeAmc', 'activeCloud', 'copyAddressFromBilling', 'isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'Organization',
 };
 
 /** Quick view pills of the Organizations list (`'all'` = none). */

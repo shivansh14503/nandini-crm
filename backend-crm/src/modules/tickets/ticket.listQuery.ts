@@ -26,6 +26,7 @@ export const TICKET_SHAPE: ModuleTableShape = {
     dayColumns: new Set(),
     bitColumns: new Set(['amcFlag', 'cloudFlag', 'isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'Ticket',
 };
 
 // ── Pills (tabs) ─────────────────────────────────────────────────────────────

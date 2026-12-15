@@ -23,6 +23,7 @@ export const DEV_PROJECT_SHAPE: ModuleTableShape = {
     dayColumns: new Set(['expectedCloseDate']),
     bitColumns: new Set(['isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'DevelopmentProject',
 };
 
 /** Quick view pills (`'all'` = none). */

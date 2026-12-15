@@ -11,7 +11,7 @@ const fields = new Map<string, SqlFilterField>(
     [
         optionsField('status', { scalar: col('l', 'status') }),
         optionsField('tags', { jsonArray: col('l', 'tagsJson') }),
-        optionsField('segments', { jsonObjectArray: col('l', 'customData'), key: 'segments' }),
+        optionsField('segments', { customList: { entity: 'Lead', recordId: col('l', 'id'), key: 'segments' } }),
         textField('name', { scalar: col('l', 'name') }),
         textField('mobile', { scalar: col('l', 'mobile') }, { digitsOnly: true }),
         numberField('amount', col('l', 'amount')),
@@ -57,8 +57,8 @@ describe('compileConditionTree', () => {
         assert.match(text(all({ field: 'tags', op: 'empty' }))!, /CASE WHEN EXISTS \(SELECT 1 FROM OPENJSON/);
         // A custom multi-select: an empty array is empty.
         const segments = sqlOf(all({ field: 'segments', op: 'not_empty' }))!;
-        assert.match(segments.sql, /\[cf\]\.\[type\] = 4 AND EXISTS \(SELECT 1 FROM OPENJSON\(\[cf\]\.\[value\]\)/);
-        assert.deepEqual(segments.values, ['segments']);
+        assert.match(segments.sql, /\[cfv\]\.\[jsonType\] = 4 AND EXISTS \(SELECT 1 FROM \[dbo\]\.\[CustomFieldValue\] AS \[cfe\]/);
+        assert.deepEqual(segments.values, ['Lead', 'segments', 'Lead', 'segments']);
         assert.match(text(all({ field: 'closeDate', op: 'empty' }))!, /CASE WHEN \[l\]\.\[closeDate\] IS NOT NULL THEN 1 ELSE 0 END = 0/);
         assert.match(text(all({ field: 'amount', op: 'not_empty' }))!, /TRY_CONVERT\(DECIMAL\(19, 4\).* IS NOT NULL/);
     });

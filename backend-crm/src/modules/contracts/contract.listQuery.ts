@@ -28,6 +28,7 @@ export const CONTRACT_SHAPE: ModuleTableShape = {
     dayColumns: new Set(['startDate', 'endDate', 'invoiceDate']),
     bitColumns: new Set(['isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'Contract',
     specialSource: (key) => (key === 'contractType' ? { jsonArray: col(CT, 'contractTypeJson') } : undefined),
 };
 

@@ -73,6 +73,7 @@ export const SUB_OPPORTUNITY_SHAPE: ModuleTableShape = {
     bitColumns: new Set(['isDeleted', 'roundOff']),
     // No custom fields: always NULL.
     customDataColumn: 'customDataJson',
+    customValueEntity: null,
 };
 
 /** The parent opportunity's access (its owner or creator) under Opportunities, never the sub-opportunity's creator. */

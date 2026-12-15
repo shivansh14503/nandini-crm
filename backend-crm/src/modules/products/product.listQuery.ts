@@ -27,6 +27,7 @@ const PRODUCT_SHAPE: ModuleTableShape = {
     dayColumns: new Set(),
     bitColumns: new Set(['isDeleted']),
     customDataColumn: 'customDataJson',
+    customValueEntity: 'Product',
 };
 
 // ── Pills ────────────────────────────────────────────────────────────────────
