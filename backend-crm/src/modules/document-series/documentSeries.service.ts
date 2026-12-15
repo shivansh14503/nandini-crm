@@ -1,7 +1,7 @@
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { ENV } from '../../config/env.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
-import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
+import { cacheService } from '../../services/cache.service.js';
 import { chunkCounters, importMemo, type ChunkCounter } from '../../services/importScope.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -383,7 +383,7 @@ export const documentSeriesService = {
             return buildConfigDto(tx);
         });
         // Which modules show their numbers may have changed; cached search results carry numbers.
-        await cacheService.invalidatePattern(`${CACHE_KEYS.search('')}*`);
+        await cacheService.invalidateAreas('search');
         return saved;
     },
 };

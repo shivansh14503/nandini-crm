@@ -1,9 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Redis } from 'ioredis';
 import { isRedisReady, redis } from '../config/redis.js';
 import { logger } from '../config/logger.js';
 
-/** Key namespaces used across the app; invalidate with a trailing `*`, e.g. `cacheService.invalidatePattern(CACHE_KEYS.lookups('*'))`. */
+/**
+ * Key namespaces used across the app. Keys in a versioned area (`cacheAreaOf`: search, dashboards, an entity's
+ * lookups, form configs) are dropped with `invalidateAreas`; others with `invalidate` or `invalidatePattern`.
+ */
 export const CACHE_KEYS = {
     lookups: (name: string) => `cache:lookups:${name}`,
     addressMaster: 'cache:address-master',
@@ -21,6 +24,73 @@ export const CACHE_KEYS = {
 } as const;
 
 const SCAN_BATCH_SIZE = 200;
+
+/** Lookup namespaces (`cache:lookups:<name>…`) that are versioned areas: every cached entity, plus form configs. */
+const VERSIONED_LOOKUPS: ReadonlySet<string> = new Set<CachedEntity | 'form-configs'>([
+    'organizations',
+    'contacts',
+    'leads',
+    'opportunities',
+    'quotations',
+    'products',
+    'tickets',
+    'contracts',
+    'development-projects',
+    'activities',
+    'referrals',
+    'users',
+    'form-configs',
+]);
+
+/**
+ * A set of cache keys dropped together by changing one generation token instead of deleting the keys (code review
+ * N2): global search results, dashboard widgets, one entity's lookups (`lookups:<entity>`, its busy times included)
+ * or the form configs.
+ */
+export type CacheArea = 'search' | 'dashboard' | `lookups:${CachedEntity}` | 'lookups:form-configs';
+
+/** The versioned area a logical key (`CACHE_KEYS…`) belongs to, or null for a key dropped by name or pattern. */
+export function cacheAreaOf(key: string): CacheArea | null {
+    if (key.startsWith('cache:search:')) return 'search';
+    if (key.startsWith('cache:dashboard:')) return 'dashboard';
+    if (!key.startsWith('cache:lookups:')) return null;
+    const name = key.slice('cache:lookups:'.length).split(':')[0];
+    return VERSIONED_LOOKUPS.has(name) ? (`lookups:${name}` as CacheArea) : null;
+}
+
+/** Where an area's current generation token lives. Never expires; `cache:*` is dropped at start-up with the values. */
+export const generationKey = (area: CacheArea) => `cache:gen:${area}`;
+
+/**
+ * A fresh generation token. Random rather than a counter, so a token lost from Redis (start-up flush, eviction) is
+ * replaced by one no earlier value was stored under: values of an old generation can never come back.
+ */
+export const newGeneration = () => randomBytes(6).toString('base64url');
+
+/** The Redis key a logical key is stored under in a generation: `cache:search:all:1:…` → `cache:search@<gen>:all:1:…`. */
+export function versionedKey(key: string, area: CacheArea, generation: string): string {
+    const prefix = `cache:${area}`;
+    return `${prefix}@${generation}${key.slice(prefix.length)}`;
+}
+
+/** An area's current generation token, writing a fresh one when it has none yet (`SET NX`, so concurrent readers agree). */
+export async function readGeneration(client: Pick<Redis, 'get' | 'set'>, area: CacheArea): Promise<string> {
+    const key = generationKey(area);
+    const current = await client.get(key);
+    if (current !== null) return current;
+    const fresh = newGeneration();
+    if ((await client.set(key, fresh, 'NX')) === 'OK') return fresh;
+    return (await client.get(key)) ?? fresh;
+}
+
+/**
+ * Starts a new generation of each area (one `MSET`): its values from now on are stored under new keys, so the
+ * earlier ones are never read again and expire on their own TTL. O(1) whatever Redis holds, unlike `SCAN`.
+ */
+export async function bumpGenerations(client: Pick<Redis, 'mset'>, areas: readonly CacheArea[]): Promise<void> {
+    if (areas.length === 0) return;
+    await client.mset(...areas.flatMap((area) => [generationKey(area), newGeneration()]));
+}
 
 /** Prefix of the placeholder a guarded read-through writes while it reads the source (never valid JSON). */
 const GUARD_PREFIX = 'pending:';
@@ -56,6 +126,24 @@ export function redisGuardStore(client: Redis): GuardStore {
 }
 
 const sharedGuardStore = redisGuardStore(redis);
+
+/**
+ * Runs a cache read on the key `key` is stored under now: itself, or its versioned key in its area's current
+ * generation. Redis down: `read(key)` (the read falls through to the source). The generation unreadable: the source,
+ * uncached (`fetcher`), so a value is never cached under a key an invalidation may already have left behind.
+ */
+async function onCurrentKey<T>(key: string, fetcher: () => Promise<T>, read: (storedKey: string) => Promise<T>): Promise<T> {
+    const area = cacheAreaOf(key);
+    if (!area || !isRedisReady()) return read(key);
+    let generation: string;
+    try {
+        generation = await readGeneration(redis, area);
+    } catch (err) {
+        logger.warn({ err: (err as Error).message, key }, 'Cache generation read failed; using database');
+        return fetcher();
+    }
+    return read(versionedKey(key, area, generation));
+}
 
 /**
  * Deletes every key matching a glob pattern with `SCAN` + `UNLINK` (never `KEYS`, so Redis is never blocked). SCAN
@@ -128,6 +216,9 @@ export async function guardedReadThrough<T>(
  * Redis-backed cache that never takes the API down: when Redis is unreachable every call logs at debug level
  * and falls through to the source of truth (the fetcher / database).
  *
+ * Keys in a versioned area (`cacheAreaOf`) are stored under their area's current generation (`versionedKey`), so a
+ * write drops a whole area with one `MSET` (`invalidateAreas`) instead of a `SCAN` of every key in Redis.
+ *
  * Pick the read by the key, and read a key only one way: `getOrSetGuarded` for anything a CRM write invalidates
  * (lookups, form configs, search, unread counts), `getOrSet` for keys only their TTL expires (data the CRM never
  * writes, such as DNS answers). A plain read of a guarded key would overwrite its placeholder.
@@ -138,36 +229,21 @@ export const cacheService = {
      * Not safe for a key that writes invalidate: a value read just before a write can be cached just after its
      * invalidation and served until the TTL. Use `getOrSetGuarded` there.
      */
-    async getOrSet<T>(key: string, ttlSeconds: number, fetcher: () => Promise<T>): Promise<T> {
-        if (isRedisReady()) {
-            try {
-                const cached = await redis.get(key);
-                if (cached !== null) return JSON.parse(cached) as T;
-            } catch (err) {
-                logger.warn({ err: (err as Error).message, key }, 'Cache read failed; using database');
-            }
-        }
-
-        const value = await fetcher();
-
-        if (isRedisReady() && value !== undefined) {
-            // Fire-and-forget: a failed cache write must not fail or slow the request.
-            redis.set(key, JSON.stringify(value), 'EX', ttlSeconds).catch((err: Error) => {
-                logger.warn({ err: err.message, key }, 'Cache write failed');
-            });
-        }
-        return value;
+    getOrSet<T>(key: string, ttlSeconds: number, fetcher: () => Promise<T>): Promise<T> {
+        return onCurrentKey(key, fetcher, (storedKey) => readThrough(storedKey, ttlSeconds, fetcher));
     },
 
     /**
      * `getOrSet` for a value whose writers invalidate it: a source read that overlaps an invalidation is not cached
      * (see `guardedReadThrough`). Only for keys read this way (they briefly hold a placeholder). Costs one more round
-     * trip than `getOrSet` on a miss (the placeholder); a hit is the same single `GET`.
+     * trip than `getOrSet` on a miss (the placeholder); a hit is the same single `GET` (plus the generation's for a
+     * key in a versioned area).
      */
     getOrSetGuarded<T>(key: string, ttlSeconds: number, fetcher: () => Promise<T>, options: GuardedReadOptions = {}): Promise<T> {
-        return guardedReadThrough(sharedGuardStore, isRedisReady, key, ttlSeconds, fetcher, options);
+        return onCurrentKey(key, fetcher, (storedKey) => guardedReadThrough(sharedGuardStore, isRedisReady, storedKey, ttlSeconds, fetcher, options));
     },
 
+    /** Deletes keys by name. Not for keys in a versioned area (`cacheAreaOf`): drop those with `invalidateAreas`. */
     async invalidate(...keys: string[]): Promise<void> {
         if (!isRedisReady() || keys.length === 0) return;
         try {
@@ -177,7 +253,11 @@ export const cacheService = {
         }
     },
 
-    /** Deletes every key matching a glob pattern (e.g. `cache:lookups:*`), placeholders included (`unlinkMatching`). */
+    /**
+     * Deletes every key matching a glob pattern (e.g. `cache:address-master:cities:*`), placeholders included
+     * (`unlinkMatching`). Scans all of Redis: for rare admin writes and start-up, never for record saves (versioned
+     * areas, `invalidateAreas`).
+     */
     async invalidatePattern(pattern: string): Promise<void> {
         if (!isRedisReady()) return;
         try {
@@ -188,17 +268,48 @@ export const cacheService = {
     },
 
     /**
-     * Drops every cache an entity write can make stale: that entity's lookups, global search results and
-     * dashboard aggregates. Call after the write's transaction commits.
+     * Drops every key of the given areas at once (`bumpGenerations`). A read that started before the write and
+     * finishes after it caches its value under the old generation, which nothing reads any more.
      */
-    async invalidateEntityCaches(entity: CachedEntity): Promise<void> {
-        await Promise.all([
-            cacheService.invalidatePattern(`${CACHE_KEYS.lookups(entity)}*`),
-            cacheService.invalidatePattern(`${CACHE_KEYS.search('')}*`),
-            cacheService.invalidatePattern(`${CACHE_KEYS.dashboard('')}*`),
-        ]);
+    async invalidateAreas(...areas: CacheArea[]): Promise<void> {
+        if (!isRedisReady() || areas.length === 0) return;
+        try {
+            await bumpGenerations(redis, areas);
+        } catch (err) {
+            logger.warn({ err: (err as Error).message, areas }, 'Cache invalidation failed');
+        }
+    },
+
+    /**
+     * Drops every cache an entity write can make stale: that entity's lookups, global search results and
+     * dashboard aggregates (one `MSET`). Call after the write's transaction commits.
+     */
+    invalidateEntityCaches(entity: CachedEntity): Promise<void> {
+        return cacheService.invalidateAreas(`lookups:${entity}`, 'search', 'dashboard');
     },
 };
+
+/** The plain read-through of `getOrSet` on the key the value is stored under. */
+async function readThrough<T>(key: string, ttlSeconds: number, fetcher: () => Promise<T>): Promise<T> {
+    if (isRedisReady()) {
+        try {
+            const cached = await redis.get(key);
+            if (cached !== null) return JSON.parse(cached) as T;
+        } catch (err) {
+            logger.warn({ err: (err as Error).message, key }, 'Cache read failed; using database');
+        }
+    }
+
+    const value = await fetcher();
+
+    if (isRedisReady() && value !== undefined) {
+        // Fire-and-forget: a failed cache write must not fail or slow the request.
+        redis.set(key, JSON.stringify(value), 'EX', ttlSeconds).catch((err: Error) => {
+            logger.warn({ err: err.message, key }, 'Cache write failed');
+        });
+    }
+    return value;
+}
 
 export type CachedEntity =
     | 'organizations'

@@ -233,7 +233,7 @@ export interface DoubleState {
     audits: AuditEntry[];
     /** Application lock keys taken (acquireLocks), in order. */
     locks: string[];
-    /** Patterns passed to cacheService.invalidatePattern, in order. */
+    /** Patterns passed to cacheService.invalidatePattern and areas to invalidateAreas, in order. */
     cacheInvalidations: string[];
     /** Form-config payload served to loadCalendarSettings (company domains live in moduleSettings.activities.calendarSync). */
     configs: FormConfigsPayload;
@@ -597,6 +597,9 @@ export function installConnectionDouble(
     mock.method(cacheService, 'invalidate', async () => undefined);
     mock.method(cacheService, 'invalidatePattern', async (pattern: string) => {
         state.cacheInvalidations.push(pattern);
+    });
+    mock.method(cacheService, 'invalidateAreas', async (...areas: string[]) => {
+        state.cacheInvalidations.push(...areas);
     });
     mock.method(formConfigService, 'getAllConfigs', async () => state.configs);
     return state;
