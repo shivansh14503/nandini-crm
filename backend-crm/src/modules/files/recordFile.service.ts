@@ -14,7 +14,7 @@ import { detectImageMime } from '../pdf/pdfAsset.service.js';
 
 /**
  * Files uploaded to a record field (an opportunity's Upload Doc, a development project's files). The form uploads the
- * file as soon as it is picked (base64 JSON), keeps the returned id, and the record links it when saved. Each module
+ * file as soon as it is picked (a multipart form, streamed: code review P3), keeps the returned id, and the record links it when saved. Each module
  * has its own types and size (`RECORD_FILE_RULES`); content is checked against the type by its first bytes wherever
  * the type has a signature. Contents are encrypted at rest with FILES_ENCRYPTION_KEY (fileCipher.ts, CRM-340), and a
  * file opens only for someone who may see a record it is on (or who uploaded it, until that record is saved). Files of
@@ -85,17 +85,25 @@ export const RECORD_FILE_MODULES = Object.keys(RECORD_FILE_RULES) as [RecordFile
 /** The largest file any module takes (the upload route's body limit is set from it). */
 export const RECORD_FILE_LARGEST_BYTES = Math.max(...Object.values(RECORD_FILE_RULES).map((r) => r.maxBytes));
 
+/** The most bytes of a module's file the upload reads (its own limit once the form named the module, else the largest). */
+export function recordFileByteLimit(module: string | undefined): number {
+    return module !== undefined && Object.hasOwn(RECORD_FILE_RULES, module) ? RECORD_FILE_RULES[module as RecordFileModule].maxBytes : RECORD_FILE_LARGEST_BYTES;
+}
+
+/** The text fields of an upload form (the file itself comes as the form's `file` part). */
 export const recordFileUploadSchema = z.object({
     module: z.enum(RECORD_FILE_MODULES, { error: `module must be one of: ${RECORD_FILE_MODULES.join(', ')}.` }),
     fileName: z.string({ error: 'File name is required.' }).trim().min(1, { message: 'File name is required.' }).max(200, { message: 'File name cannot exceed 200 characters.' }),
     /** What the browser called it; the stored type comes from the file's extension. */
     mimeType: z.string().trim().max(200).optional(),
-    /** Base64 (optionally a full data: URI); each module's size is checked once decoded. */
-    data: z
-        .string({ error: 'File data is required.' })
-        .min(4, { message: 'File data is required.' })
-        .max(Math.ceil((RECORD_FILE_LARGEST_BYTES * 4) / 3) + 128, { message: 'The file is too large.' }),
 });
+
+/** An upload as the route read it: the form's fields and the file's bytes (`truncated` when it passed the limit). */
+export interface RecordFileUpload {
+    fields: unknown;
+    data: Buffer;
+    truncated: boolean;
+}
 
 export { RECORD_FILE_SELECT, toRecordFileDto, type RecordFileDto } from './recordFile.dto.js';
 import { RECORD_FILE_SELECT, toRecordFileDto, type RecordFileDto } from './recordFile.dto.js';
@@ -136,14 +144,6 @@ export function recordFileType(module: RecordFileModule, fileName: string, decla
     return Object.values(types).find((t) => t.family !== 'any' && t.family !== 'text' && t.mime === declaredMime) ?? null;
 }
 
-function decodeBase64(input: string): Buffer {
-    const payload = input.replace(/^data:[\w/+.-]+;base64,/i, '').replace(/\s+/g, '');
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(payload) || payload.length % 4 === 1) {
-        throw HttpError.badRequest('File data is not valid base64.', [{ message: 'Invalid file data.', path: ['data'] }]);
-    }
-    return Buffer.from(payload, 'base64');
-}
-
 /** Types shown in the browser (the rest download). */
 const INLINE_TYPES: ReadonlySet<string> = new Set(Object.values(OFFICE_TYPES).filter((t) => t.family === 'pdf' || t.family === 'image').map((t) => t.mime));
 
@@ -180,16 +180,16 @@ export const recordFileStore = {
 };
 
 export const recordFileService = {
-    async upload(body: unknown, user: AuthUser): Promise<RecordFileDto> {
-        const input = recordFileUploadSchema.parse(body);
+    async upload(upload: RecordFileUpload, user: AuthUser): Promise<RecordFileDto> {
+        const input = recordFileUploadSchema.parse(upload.fields);
         const rule: RecordFileRule = RECORD_FILE_RULES[input.module];
         const type = recordFileType(input.module, input.fileName, input.mimeType);
         if (!type) throw HttpError.badRequest(rule.typesMessage, [{ message: rule.typesMessage, path: ['fileName'] }]);
-        const data = decodeBase64(input.data);
-        if (data.length === 0) throw HttpError.badRequest('The file is empty.', [{ message: 'The file is empty.', path: ['data'] }]);
-        if (data.length > rule.maxBytes) {
-            throw HttpError.badRequest(`Files cannot exceed ${rule.maxLabel}.`, [{ message: `Files cannot exceed ${rule.maxLabel}.`, path: ['data'] }]);
+        const { data } = upload;
+        if (upload.truncated || data.length > rule.maxBytes) {
+            throw HttpError.badRequest(`Files cannot exceed ${rule.maxLabel}.`, [{ message: `Files cannot exceed ${rule.maxLabel}.`, path: ['file'] }]);
         }
+        if (data.length === 0) throw HttpError.badRequest('The file is empty.', [{ message: 'The file is empty.', path: ['file'] }]);
         if (!matchesFamily(data, type.family, type.mime)) {
             throw HttpError.badRequest("The file's content doesn't match its type. " + rule.typesMessage, [{ message: 'File type does not match its content.', path: ['fileName'] }]);
         }

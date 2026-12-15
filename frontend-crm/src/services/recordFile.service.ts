@@ -5,6 +5,9 @@ import { ApiClientError, apiClient } from './apiClient';
 
 const ENDPOINT = '/api/files';
 
+/** How long one upload may take (a 25 MB file on a slow connection). */
+const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+
 const clientError = (message: string) => new ApiClientError(message, undefined, { message });
 
 /** Files uploaded to record fields (an opportunity's Upload Doc, a development project's files): uploaded when picked, linked when the record saves. */
@@ -17,13 +20,13 @@ export const recordFileService = {
         if (!mimeType) throw clientError(rule.typesMessage);
         if (file.size === 0) throw clientError('The file is empty.');
         if (file.size > rule.maxBytes) throw clientError(`Files cannot exceed ${Math.round(rule.maxBytes / (1024 * 1024))} MB.`);
-        const data = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result));
-            reader.onerror = () => reject(clientError('Could not read the file.'));
-            reader.readAsDataURL(file);
-        });
-        const res = await apiClient.post<ApiResponse<RecordFile>>(ENDPOINT, { module, fileName: file.name, mimeType, data });
+        // A multipart form streams the file as it is (no base64 text, a third smaller); `module` goes first so the
+        // server reads at most that module's limit. Large files on a slow line get longer than the usual 30 s.
+        const form = new FormData();
+        form.append('module', module);
+        form.append('mimeType', mimeType);
+        form.append('file', file, file.name);
+        const res = await apiClient.postForm<ApiResponse<RecordFile>>(ENDPOINT, form, { signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) });
         return res.data;
     },
 

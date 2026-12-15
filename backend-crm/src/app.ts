@@ -163,8 +163,8 @@ app.use('/api/import', importRouter);
 app.use('/api/pdf-templates', pdfTemplateRouter);
 app.use('/api/pdf-assets', pdfAssetRouter);
 app.use('/api/pdf-saved-items', pdfSavedItemRouter);
-// Record field uploads (an opportunity's Upload Doc, a development project's files; base64) parse with their own
-// limit, set from the largest file a module takes (recordFile.service.ts).
+// Record field uploads (an opportunity's Upload Doc, a development project's files): multipart forms read as a stream,
+// up to the largest file a module takes (recordFile.service.ts, utils/multipartUpload.ts).
 app.use('/api/files', recordFileRouter);
 // Public booking pages (no sign-in; Calendar Phase 4): own 16 KB parser, rate limits per IP and per link.
 app.use('/api/public/booking', publicBookingRouter);
