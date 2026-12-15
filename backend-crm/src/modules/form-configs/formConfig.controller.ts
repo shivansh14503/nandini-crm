@@ -49,7 +49,10 @@ export const formConfigController = {
         sendCreated(res, await formConfigService.createSharedField(req.body, requireUser(req)), 'Shared field added');
     },
     async makeFieldShared(req: Request, res: Response): Promise<void> {
-        sendSuccess(res, await formConfigService.makeFieldShared(param(req, 'fieldId'), requireUser(req)), 'Field made shared');
+        sendSuccess(res, await formConfigService.makeFieldShared(param(req, 'fieldId'), req.body, requireUser(req)), 'Field made shared');
+    },
+    async unshareField(req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await formConfigService.unshareField(param(req, 'sharedFieldId'), req.body, requireUser(req)), 'Field unshared');
     },
     async deleteSharedField(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await formConfigService.deleteSharedField(param(req, 'sharedFieldId'), requireUser(req)), 'Shared field deleted');

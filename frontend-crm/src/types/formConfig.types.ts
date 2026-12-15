@@ -294,6 +294,8 @@ export interface SharedFieldDto {
     defaultValue: string | null;
     dropdownCategoryKey: string | null;
     validationRules: Record<string, unknown> | null;
+    /** Links built-in fields (CRM-535): only label, placeholder, hint and default value are shared; it can't go on other forms. */
+    isBuiltIn?: boolean;
 }
 
 export interface ModuleTabDefinition {

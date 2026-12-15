@@ -66,8 +66,17 @@ export const formConfigService = {
     // ── Shared fields (CRM-471) ──
     createSharedField: (payload: CreateSharedFieldPayload) => mutate(apiClient.post<ApiResponse<SharedFieldDto>>(`${BASE}/shared-fields`, payload)),
     /** The field and every same-key custom field of other forms become one shared field with this field's settings. */
-    makeFieldShared: (fieldId: string) =>
-        mutate(apiClient.post<ApiResponse<{ sharedField: SharedFieldDto; linked: number; leftOut: { module: string; label: string }[] }>>(`${BASE}/fields/${enc(fieldId)}/make-shared`)),
+    /** `fieldIds`: the other forms' copies to join (all fitting ones when left out). */
+    makeFieldShared: (fieldId: string, fieldIds?: string[]) =>
+        mutate(
+            apiClient.post<ApiResponse<{ sharedField: SharedFieldDto; linked: number; leftOut: { module: string; label: string }[] }>>(
+                `${BASE}/fields/${enc(fieldId)}/make-shared`,
+                fieldIds ? { fieldIds } : {},
+            ),
+        ),
+    /** Ends a shared field (CRM-536): `keepFieldId` keeps it; the other forms keep theirs or lose them. */
+    unshareField: (sharedFieldId: string, payload: { keepFieldId: string; others: 'keep' | 'remove' }) =>
+        mutate(apiClient.post<ApiResponse<{ id: string }>>(`${BASE}/shared-fields/${enc(sharedFieldId)}/unshare`, payload)),
     /** Deletes the shared field and takes it off every form (records keep their values). */
     deleteSharedField: (sharedFieldId: string) => mutate(apiClient.delete<ApiResponse<{ id: string }>>(`${BASE}/shared-fields/${enc(sharedFieldId)}`)),
     reorderFields: (module: CrmModuleKey, fieldIds: string[]) =>

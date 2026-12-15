@@ -371,6 +371,15 @@ export const reorderConvertFieldsSchema = z.object({
 
 export const renameSectionSchema = z.object({ sectionLabel: label('Section', 120) });
 
+/** POST /fields/:fieldId/make-shared: which other forms' copies join (all fitting ones when left out). */
+export const makeSharedSchema = z.object({ fieldIds: z.array(z.string().trim().min(1).max(50)).max(50).optional() });
+
+/** POST /shared-fields/:sharedFieldId/unshare (CRM-536): the form that keeps it, and what the other forms do. */
+export const unshareFieldSchema = z.object({
+    keepFieldId: z.string().trim().min(1).max(50),
+    others: z.enum(['keep', 'remove']),
+});
+
 export type CreateSharedFieldInput = z.infer<typeof createSharedFieldSchema>;
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;

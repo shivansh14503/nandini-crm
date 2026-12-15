@@ -2311,6 +2311,10 @@ model SharedField {
   defaultValue        String?  @db.NVarChar(500)
   dropdownCategoryId  String?  @db.NVarChar(50)
   validationRulesJson String?  @db.NVarChar(Max)
+  /// Links built-in fields (CRM-535): the forms that already have the field share its label, placeholder, hint and
+  /// default value only; each keeps its column, type, dropdown and checks, and it can't go on other forms. Its
+  /// key may then repeat a custom field's of a form without that built-in field.
+  isBuiltIn           Boolean  @default(false)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
