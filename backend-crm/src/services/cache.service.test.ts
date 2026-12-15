@@ -280,7 +280,7 @@ async function versionedRead<T>(gens: ReturnType<typeof fakeGenerationClient>['c
 }
 
 describe('versioned cache areas (code review N2)', () => {
-    it('puts search, dashboards, entity lookups and form configs in areas, and leaves the rest to keys and patterns', () => {
+    it('puts search, dashboards, entity lookups and list counts and form configs in areas, and leaves the rest to keys and patterns', () => {
         const cases: [string, CacheArea | null][] = [
             [CACHE_KEYS.search('all:1:20:t:-:d3:abc'), 'search'],
             [CACHE_KEYS.dashboard('widget:asha:Sales:1f'), 'dashboard'],
@@ -289,6 +289,8 @@ describe('versioned cache areas (code review N2)', () => {
             [CACHE_KEYS.lookups('form-configs:all'), 'lookups:form-configs'],
             [CACHE_KEYS.activityBusy('h1', 1, 2), 'lookups:activities'],
             [CACHE_KEYS.lookups('development-projects:10'), 'lookups:development-projects'],
+            [CACHE_KEYS.listCount('leads', 'abc'), 'counts:leads'],
+            ['cache:counts:documents:abc', null],
             [CACHE_KEYS.lookups('company-settings'), null],
             [CACHE_KEYS.lookups('settings:mail'), null],
             [CACHE_KEYS.lookups('nature-of-calls'), null],

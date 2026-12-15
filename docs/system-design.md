@@ -197,8 +197,8 @@ comes from these places instead:
 | Where | How it runs concurrently | Bound |
 | --- | --- | --- |
 | HTTP requests | Interleaved on the event loop while each awaits I/O (SQL, Redis) | Node / OS |
-| SQL Server | Connection pool inside the mssql driver adapter; each interactive transaction holds one connection | Pool default; tx `maxWait` 5 s, `timeout` 15 s |
-| List pages (`list()` in the module services, the list engine) | The COUNT and the page query run side by side with `Promise.all`, each on its own pool connection; a read-only page needs no shared snapshot, so they are not wrapped in an array `$transaction` (which would run them one after the other on one connection; CRM-162) | Pool default |
+| SQL Server | Connection pool inside the mssql driver adapter; each interactive transaction holds one connection | `DB_POOL_SIZE` connections per process (default 20, code review N3; added to `DATABASE_URL` as `connectionLimit` unless the URL already sets it, `withConnectionLimit` in `config/databaseUrl.ts`); tx `maxWait` 5 s, `timeout` 15 s |
+| List pages (`list()` in the module services, the list engine) | The COUNT and the page query run side by side with `Promise.all`, each on its own pool connection; a read-only page needs no shared snapshot, so they are not wrapped in an array `$transaction` (which would run them one after the other on one connection; CRM-162). The list engine keeps each COUNT in Redis for 60 s (`cache:counts:{module}:{sha256}`), so turning pages of the same list runs only the page query (code review N3) | `DB_POOL_SIZE` |
 | bcrypt (login) | Runs on libuv's thread pool (4 threads by default), so hashing doesn't block the loop | 12 rounds |
 | BullMQ import worker | Async job loop on the same event loop (or the separate worker process) | **concurrency 1** |
 | BullMQ audit worker | Same | **concurrency 5** |
@@ -1614,7 +1614,8 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `ratelimit:booking-book-ip:ip:{ip}` / `ratelimit:booking-book-link:link:{linkId}` | counter | 1 h | `POST /api/public/booking/:slug/book` | 10 / hour / IP (every request) and 30 / hour / link (only valid, unused slot tokens) (same fallback) |
 | `ratelimit:activity-busy-calls:booking:{linkId}` / `…:booking-book:{linkId}` | counter | 60 s | booking page slots / book | 120 provider calls / min shared by all visitors of one link's slot pages; a separate 120 for its bookings' re-reads |
 | `ratelimit:integration-test:user:{id}` | counter | 60 s | `POST /api/admin/integrations/providers/:provider/test` | 6 connection tests / min / admin (in-memory per process whenever Redis can't count) |
-| `cache:gen:{area}` | string (random generation token) | none | `getOrSet` / `getOrSetGuarded` of a key in a versioned area (`SET NX` when missing); `invalidateAreas` / `invalidateEntityCaches` (`MSET`) | Current generation of a versioned cache area: `search`, `dashboard`, `lookups:{entity}`, `lookups:form-configs` (code review N2, §4.2) |
+| `cache:gen:{area}` | string (random generation token) | none | `getOrSet` / `getOrSetGuarded` of a key in a versioned area (`SET NX` when missing); `invalidateAreas` / `invalidateEntityCaches` (`MSET`) | Current generation of a versioned cache area: `search`, `dashboard`, `lookups:{entity}`, `lookups:form-configs`, `counts:{entity}` (code review N2 / N3, §4.2) |
+| `cache:counts:{module}:{sha256}` | JSON number, guarded ¹ | 60 s | list engine (`listEngine.query`, the generated list pages of the cached modules) | Total of a list query. The hash covers the COUNT statement and its values, so it differs for every filter, search and access scope. Turning pages, re-sorting and coming back to a list reuse it. Dropped by every write to that module (`invalidateEntityCaches(entity)`, the `counts:{entity}` area); modules outside the cached set (documents) count every time (code review N3) |
 | `cache:lookups:users:{all\|active}` | JSON, guarded ¹ | 5 min | lookups | User picker list; dropped by a company email change (`invalidateUserCaches`, Admin › Integrations › People), by every Admin › Users write (`invalidateUserCaches`) and by My Profile name / photo changes (`invalidateUserLookupCaches`) |
 | `cache:lookups:organizations:{limit}` / `contacts:{limit}` / `products:{limit}` | JSON, guarded ¹ | 5 min | lookups (no search term only) | Lookup dialogs' default lists |
 | `cache:lookups:nature-of-calls` | JSON | 1 h | lookups (plain read) | Seeded master list; TTL only |
@@ -1659,7 +1660,7 @@ configs) are stored as `cache:{area}@{generation}…` (§4.2); the table shows t
 
 Caches are read-through. After a write **commits**, the service calls
 `cacheService.invalidateEntityCaches(entity)`, which drops that entity's lookups (`cache:lookups:{entity}…`, its
-busy times included), every global search result and every dashboard widget with **one `MSET`** (code review N2).
+busy times included), its list totals (`cache:counts:{entity}…`, N3), every global search result and every dashboard widget with **one `MSET`** (code review N2).
 
 **Versioned cache areas.** Search, dashboards, each cached entity's lookups and the form configs are *areas*
 (`cacheAreaOf` in `services/cache.service.ts`). Each area has a generation token in `cache:gen:{area}` (no TTL), and
@@ -1697,7 +1698,7 @@ that finds another's placeholder reads the source and does not cache (it is neve
 that outlives its placeholder is not cached either: the swap finds no placeholder or another reader's. Placeholders
 live 90 s (a cold connect is up to 30 s, the driver's request timeout 15 s, a busy SQL Server can take up to a
 minute to answer); search's live 180 s, because a search runs a document series query and then up to 27
-queries on a 10-connection pool. A placeholder left behind by a crash only keeps that key uncached, never stale,
+queries on the `DB_POOL_SIZE` pool. A placeholder left behind by a crash only keeps that key uncached, never stale,
 until it expires. Cost: one more round trip on a miss; a hit is the same single `GET` (plus the generation's `GET` in a versioned area). Values are JSON (`null` and
 empty lists are cached; `undefined` is not). Redis down or a failed Redis call: the source, uncached, no error.
 Keys only their TTL expires stay on the plain `cacheService.getOrSet`: nature of calls and countries/states

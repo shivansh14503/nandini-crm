@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { resolveDatabaseUrl } from './databaseUrl.js';
+import { resolveDatabaseUrl, withConnectionLimit } from './databaseUrl.js';
 
 const base = { DB_SERVER: 'sql1', DB_USER: 'crm', DB_PASSWORD: 'pw' };
 const params = (env: NodeJS.ProcessEnv) => resolveDatabaseUrl(env)!.split(';').slice(1);
@@ -26,5 +26,17 @@ describe('resolveDatabaseUrl: connection encryption (CRM-340)', () => {
 
     it('stays unencrypted by default in development', () => {
         assert.ok(params({ ...base, NODE_ENV: 'development' }).includes('encrypt=false'));
+    });
+});
+
+describe('withConnectionLimit (code review N3)', () => {
+    it('sets the pool size the URL leaves unset', () => {
+        assert.equal(withConnectionLimit('sqlserver://x:1433;database=CRM', 20), 'sqlserver://x:1433;database=CRM;connectionLimit=20');
+        assert.equal(withConnectionLimit('sqlserver://x:1433;database=CRM;', 20), 'sqlserver://x:1433;database=CRM;connectionLimit=20');
+    });
+
+    it('keeps a pool size the URL sets itself', () => {
+        assert.equal(withConnectionLimit('sqlserver://x:1433;connectionLimit=5;database=CRM', 20), 'sqlserver://x:1433;connectionLimit=5;database=CRM');
+        assert.equal(withConnectionLimit('sqlserver://x:1433;database=CRM; connectionLimit=8', 20), 'sqlserver://x:1433;database=CRM; connectionLimit=8');
     });
 });
