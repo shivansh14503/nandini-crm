@@ -12,12 +12,11 @@ import {
     FormControlLabel,
     Radio,
     RadioGroup,
-    Switch,
     TextField,
     Tooltip,
     Typography,
 } from '@mui/material';
-import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
+import RemoveCircleOutlineRoundedIcon from '@mui/icons-material/RemoveCircleOutlineRounded';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import {
     CRM_MODULE_LABELS,
@@ -30,22 +29,14 @@ import {
 } from '@/types/formConfig.types';
 import { activeFieldChecks } from '@/lib/field-checks/fieldChecks';
 import { getModuleColor } from '@/theme/moduleColors';
-import { allFields, findCategoryByKey, isTempId, makeSharedGroup, sharedFieldPlacements } from './configDraft';
-import { useConfigDraftActions, type ConfigDraftActions } from './useConfigDraft';
-import {
-    defaultPlacement,
-    ModuleTargetsPicker,
-    PlacementFields,
-    placementError,
-    resolvePlacement,
-    type Placement,
-    type PlacementTargets,
-} from './DropdownPlacement';
-import { EmptyState, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from './builderUi';
+import { findCategoryByKey, makeSharedGroup, sharedFieldPlacements } from './configDraft';
+import { useConfigDraftActions, useHasUnsavedChanges, type ConfigDraftActions } from './useConfigDraft';
+import { resolvePlacement, type Placement, type PlacementTargets } from './DropdownPlacement';
+import { Badge, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from './builderUi';
 
 export type Notify = (message: string, severity?: 'success' | 'error' | 'info' | 'warning') => void;
 
-/** Shared Fields (CRM-471): the dialogs and helpers that place, create and convert shared fields. */
+/** Shared fields (CRM-471, managed in the field editor since CRM-531): the pieces that place, list and convert them. */
 
 export const tabLabelOf = (configs: FormConfigsPayload, field: FormFieldDefinitionDto) =>
     configs.moduleTabs[field.module]?.find((t) => t.key === field.tabKey)?.label ?? field.tabLabel ?? field.tabKey;
@@ -87,20 +78,6 @@ export function stageSharedFieldPlacements(
     return resolved.length;
 }
 
-/**
- * Same-key custom fields on two or more forms that aren't shared yet: each group can be made one shared field
- * (Make shared), so the same field stops being silent duplicates.
- */
-export function sameFieldSuggestions(configs: FormConfigsPayload): FormFieldDefinitionDto[][] {
-    const groups = new Map<string, FormFieldDefinitionDto[]>();
-    for (const f of allFields(configs)) {
-        if (f.isSystem || f.isDeleted || f.sharedFieldId || isTempId(f.id)) continue;
-        const key = f.fieldKey.toLowerCase();
-        groups.set(key, [...(groups.get(key) ?? []), f]);
-    }
-    return [...groups.values()].filter((g) => new Set(g.map((f) => f.module)).size > 1).sort((a, b) => a[0].label.localeCompare(b[0].label));
-}
-
 /** A form's name in its module tint (the forms a shared field is on). */
 export function FormChip({ module, hidden, title }: { module: CrmModuleKey; hidden?: boolean; title?: string }) {
     const color = getModuleColor(module);
@@ -134,156 +111,118 @@ export function FormChip({ module, hidden, title }: { module: CrmModuleKey; hidd
 
 // ── Dialogs ──────────────────────────────────────────────────────────────────
 
-/** Places a shared field on one or more forms (Shared Fields › Add to forms). */
-export function PlaceSharedFieldDialog({ shared, configs, module, onClose, notify }: { shared: SharedFieldDto; configs: FormConfigsPayload; module: CrmModuleKey; onClose: () => void; notify: Notify }) {
-    const draft = useConfigDraftActions();
-    const linkedModules = useMemo(() => new Set<string>(sharedFieldPlacements(configs, shared.id).map((f) => f.module)), [configs, shared.id]);
-    const [isRequired, setIsRequired] = useState(false);
-    const [targets, setTargets] = useState<PlacementTargets>(() => (linkedModules.has(module) ? {} : { [module]: defaultPlacement(configs, module) }));
-    const count = Object.keys(targets).length;
-    const error = count === 0 ? undefined : placementError(configs, targets);
-
-    const save = () => {
-        try {
-            const added = stageSharedFieldPlacements(draft, configs, shared, isRequired, targets);
-            notify(`'${shared.label}' added to ${added} form${added === 1 ? '' : 's'} — click Save Changes to apply it`, 'info');
-            onClose();
-        } catch (err) {
-            notify(errorMessage(err), 'error');
-        }
-    };
-
+/** The shared fields an admin can place on a form (Add Field › Shared field › Use an existing one). */
+export function SharedFieldPicker({
+    configs,
+    module,
+    value,
+    onChange,
+}: {
+    configs: FormConfigsPayload;
+    module: CrmModuleKey;
+    value: SharedFieldDto | null;
+    onChange: (value: SharedFieldDto | null) => void;
+}) {
+    const options = configs.sharedFields ?? [];
+    const onForm = (f: SharedFieldDto) => sharedFieldPlacements(configs, f.id).some((p) => p.module === module);
     return (
-        <Dialog open onClose={onClose} fullWidth maxWidth="md" slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
-            <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)', borderBottom: '1px solid var(--mui-palette-border-main)' }}>
-                Add &lsquo;{shared.label}&rsquo; to Forms
-            </DialogTitle>
-            <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <FormControlLabel
-                    sx={{ m: 0 }}
-                    control={<Switch size="small" checked={isRequired} onChange={(e) => setIsRequired(e.target.checked)} />}
-                    label={<Typography sx={{ fontSize: '0.84rem' }}>Required on these forms</Typography>}
-                />
-                <ModuleTargetsPicker
-                    configs={configs}
-                    targets={targets}
-                    onChange={setTargets}
-                    linkedModules={linkedModules}
-                    linkedReason="The shared field is already on this form"
-                    linkedBadge="On form"
-                />
-                {error && <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-red-700)' }}>{error}</Typography>}
-            </DialogContent>
-            <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--mui-palette-border-main)' }}>
-                <Button onClick={onClose} variant="outlined" sx={secondaryButtonSx}>
-                    Cancel
-                </Button>
-                <Button onClick={save} disabled={count === 0 || Boolean(error)} variant="contained" sx={primaryButtonSx}>
-                    Add to {count || ''} Form{count === 1 ? '' : 's'}
-                </Button>
-            </DialogActions>
-        </Dialog>
+        <Autocomplete<SharedFieldDto>
+            size="small"
+            options={options}
+            value={value}
+            onChange={(_, picked) => onChange(picked)}
+            getOptionLabel={(f) => f.label}
+            getOptionDisabled={onForm}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            noOptionsText="No shared fields yet"
+            renderOption={(props, f) => {
+                const { key, ...rest } = props as React.HTMLAttributes<HTMLLIElement> & { key: string };
+                const forms = sharedFieldPlacements(configs, f.id);
+                return (
+                    <Box component="li" key={key} {...rest} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start !important', gap: 0.25 }}>
+                        <Typography sx={{ fontSize: '0.85rem', fontWeight: 600 }}>
+                            {f.label}
+                            <Typography component="span" sx={{ ml: 1, fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)' }}>
+                                {FIELD_TYPE_LABELS[f.fieldType] ?? f.fieldType}
+                                {onForm(f) ? ' · already on this form' : ''}
+                            </Typography>
+                        </Typography>
+                        <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>{forms.length ? `On ${formsPhrase(forms)}` : 'Not on any form yet'}</Typography>
+                    </Box>
+                );
+            }}
+            renderInput={(params) => <TextField {...params} label="Shared field" placeholder="Search shared fields…" sx={inputSx} />}
+        />
     );
 }
 
-/** Form Builder › Fields › Add Shared Field: places an existing shared field on this form. */
-export function AddSharedFieldDialog({
-    module,
+/**
+ * The forms a shared field is on (Edit Field of a shared field): where it sits on each, that form's Required and
+ * visibility, and Remove for the other forms (this form's copy is removed from its row on the Form Fields tab).
+ */
+export function SharedFieldFormsList({
     configs,
-    tabKey,
-    onClose,
-    notify,
+    placements,
+    currentId,
+    canEdit,
+    onRemove,
 }: {
-    module: CrmModuleKey;
     configs: FormConfigsPayload;
-    /** The tab open in the builder: the field goes there unless another is picked. */
-    tabKey: string;
-    onClose: () => void;
-    notify: Notify;
+    placements: FormFieldDefinitionDto[];
+    /** This form's copy. */
+    currentId: string;
+    canEdit: boolean;
+    onRemove: (field: FormFieldDefinitionDto) => void;
 }) {
-    const draft = useConfigDraftActions();
-    const options = configs.sharedFields ?? [];
-    const onForm = (f: SharedFieldDto) => sharedFieldPlacements(configs, f.id).some((p) => p.module === module);
-    const [picked, setPicked] = useState<SharedFieldDto | null>(() => options.find((f) => !onForm(f)) ?? null);
-    const [placement, setPlacement] = useState<Placement>(() => defaultPlacement(configs, module, tabKey));
-    const [isRequired, setIsRequired] = useState(false);
-    const error = picked ? placementError(configs, { [module]: placement }) : 'Pick a shared field.';
-
-    const save = () => {
-        if (!picked) return;
-        try {
-            stageSharedFieldPlacements(draft, configs, picked, isRequired, { [module]: placement });
-            notify(`Shared field '${picked.label}' added — click Save Changes to apply it`, 'info');
-            onClose();
-        } catch (err) {
-            notify(errorMessage(err), 'error');
-        }
-    };
-
     return (
-        <Dialog open onClose={onClose} fullWidth maxWidth="sm" slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
-            <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)', borderBottom: '1px solid var(--mui-palette-border-main)' }}>
-                Add Shared Field — {CRM_MODULE_LABELS[module]}
-            </DialogTitle>
-            <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                {options.length === 0 ? (
-                    <EmptyState
-                        icon={<ShareOutlinedIcon />}
-                        title="No shared fields yet"
-                        description="Create one on the Shared Fields tab, or switch on 'Shared field' when you add a field."
-                    />
-                ) : (
-                    <>
-                        <Autocomplete<SharedFieldDto>
-                            size="small"
-                            options={options}
-                            value={picked}
-                            onChange={(_, value) => setPicked(value)}
-                            getOptionLabel={(f) => f.label}
-                            getOptionDisabled={onForm}
-                            isOptionEqualToValue={(a, b) => a.id === b.id}
-                            renderOption={(props, f) => {
-                                const { key, ...rest } = props as React.HTMLAttributes<HTMLLIElement> & { key: string };
-                                const forms = sharedFieldPlacements(configs, f.id);
-                                return (
-                                    <Box component="li" key={key} {...rest} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start !important', gap: 0.25 }}>
-                                        <Typography sx={{ fontSize: '0.85rem', fontWeight: 600 }}>
-                                            {f.label}
-                                            <Typography component="span" sx={{ ml: 1, fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)' }}>
-                                                {FIELD_TYPE_LABELS[f.fieldType] ?? f.fieldType}
-                                                {onForm(f) ? ' · already on this form' : ''}
-                                            </Typography>
-                                        </Typography>
-                                        <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                            {forms.length ? `On ${formsPhrase(forms)}` : 'Not on any form yet'}
-                                        </Typography>
-                                    </Box>
-                                );
-                            }}
-                            renderInput={(params) => <TextField {...params} label="Shared field" sx={inputSx} />}
-                        />
-                        <PlacementFields configs={configs} module={module} value={placement} onChange={setPlacement} />
-                        <FormControlLabel
-                            sx={{ m: 0 }}
-                            control={<Switch size="small" checked={isRequired} onChange={(e) => setIsRequired(e.target.checked)} />}
-                            label={<Typography sx={{ fontSize: '0.84rem' }}>Required on this form</Typography>}
-                        />
-                        <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}>
-                            Its name, type, options, texts and validations are the shared field&apos;s. Where it sits, its width, Required and visibility
-                            are this form&apos;s own.
-                        </Typography>
-                    </>
-                )}
-            </DialogContent>
-            <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--mui-palette-border-main)' }}>
-                <Button onClick={onClose} variant="outlined" sx={secondaryButtonSx}>
-                    Cancel
+        <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '8px', overflow: 'hidden', backgroundColor: 'var(--mui-palette-background-paper)' }}>
+            {placements.map((f, i) => (
+                <SharedFieldFormRow key={f.id} field={f} configs={configs} first={i === 0} current={f.id === currentId} canEdit={canEdit} onRemove={() => onRemove(f)} />
+            ))}
+        </Box>
+    );
+}
+
+function SharedFieldFormRow({
+    field,
+    configs,
+    first,
+    current,
+    canEdit,
+    onRemove,
+}: {
+    field: FormFieldDefinitionDto;
+    configs: FormConfigsPayload;
+    first: boolean;
+    current: boolean;
+    canEdit: boolean;
+    onRemove: () => void;
+}) {
+    const unsaved = useHasUnsavedChanges(field.id);
+    return (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', px: 1.5, py: 0.75, minHeight: 40, borderTop: first ? 'none' : '1px solid var(--mui-palette-border-light)' }}>
+            <FormChip module={field.module} />
+            <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>
+                {tabLabelOf(configs, field)} › {field.sectionLabel}
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+                {current && <Badge tone="shared">This form</Badge>}
+                {field.isRequired && <Badge tone="active">Required</Badge>}
+                {!field.isVisibleInForm && <Badge tone="neutral">Hidden on form</Badge>}
+                {unsaved && <Badge tone="unsaved">Unsaved</Badge>}
+            </Box>
+            {canEdit && !current && (
+                <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<RemoveCircleOutlineRoundedIcon />}
+                    onClick={onRemove}
+                    sx={{ ...secondaryButtonSx, py: 0.2, '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' } }}
+                >
+                    Remove
                 </Button>
-                <Button onClick={save} disabled={!picked || Boolean(error) || onForm(picked)} variant="contained" sx={primaryButtonSx}>
-                    Add Field
-                </Button>
-            </DialogActions>
-        </Dialog>
+            )}
+        </Box>
     );
 }
 

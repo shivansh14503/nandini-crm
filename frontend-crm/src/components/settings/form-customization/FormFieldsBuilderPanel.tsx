@@ -54,7 +54,6 @@ import {
     surfaceSx,
 } from './builderUi';
 import { FieldEditorModal } from './FieldEditorModal';
-import { AddSharedFieldDialog } from './SharedFieldDialogs';
 import { useDragReorder, type GroupDragProps, type RowDragProps } from './useDragReorder';
 import { categoryAfterFieldRemoval, isTempId } from './configDraft';
 import { convertFieldUnavailableReason, hasOwnConvertSettings, isLockedOnConvert } from '@/utils/convertLeadFields';
@@ -157,7 +156,6 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
     // Falls back to the first tab when the module changes.
     const tabKey = tabs.some((t) => t.key === selectedTab) ? selectedTab : (tabs[0]?.key ?? 'overview');
     const [editor, setEditor] = useState<{ open: boolean; field?: FormFieldDefinitionDto; sectionKey?: string }>({ open: false });
-    const [addSharedOpen, setAddSharedOpen] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<FormFieldDefinitionDto | null>(null);
     const [newTabOpen, setNewTabOpen] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -294,14 +292,9 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                     {canEdit && (
-                        <>
-                            <Button variant="outlined" size="small" startIcon={<ShareOutlinedIcon />} onClick={() => setAddSharedOpen(true)} sx={secondaryButtonSx}>
-                                Add Shared Field
-                            </Button>
-                            <Button variant="contained" size="small" startIcon={<AddRoundedIcon />} onClick={() => setEditor({ open: true })} sx={primaryButtonSx}>
-                                Add Field
-                            </Button>
-                        </>
+                        <Button variant="contained" size="small" startIcon={<AddRoundedIcon />} onClick={() => setEditor({ open: true })} sx={primaryButtonSx}>
+                            Add Field
+                        </Button>
                     )}
                 </Box>
             </Box>
@@ -411,8 +404,6 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                 />
             )}
 
-            {addSharedOpen && <AddSharedFieldDialog module={module} configs={configs} tabKey={tabKey} onClose={() => setAddSharedOpen(false)} notify={notify} />}
-
             {editor.open && (
             <FieldEditorModal
                 key={editor.field?.id ?? `new:${editor.sectionKey ?? ''}`}
@@ -441,8 +432,8 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
             >
                 {deleteTarget?.sharedFieldId ? (
                     <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
-                        The shared field is taken off the {CRM_MODULE_LABELS[module]} form and drawer. It stays on its other forms and under Shared
-                        Fields, so it can be added back later. Values already stored on records stay as they are.
+                        The shared field is taken off the {CRM_MODULE_LABELS[module]} form and drawer. It stays on its other forms, and Add Field ›
+                        Shared field › Use an existing shared field adds it back. Values already stored on records stay as they are.
                     </Typography>
                 ) : (
                     <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
@@ -929,7 +920,7 @@ export function FieldRow({
                         <Badge
                             tone="shared"
                             icon={<ShareOutlinedIcon sx={{ fontSize: 11 }} />}
-                            title="Shared field: its label, type, options, texts and validations are the same on every form it is on (Shared Fields tab)"
+                            title="Shared field: its label, type, options, texts and validations are the same on every form it is on (Edit shows its forms)"
                         >
                             Shared
                         </Badge>
