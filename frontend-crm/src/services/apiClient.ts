@@ -291,6 +291,10 @@ export const apiClient = {
             body: body !== undefined ? JSON.stringify(body) : undefined,
         }),
 
+    /** POST of a multipart form (file uploads): the browser sets the Content-Type and its boundary. */
+    postForm: <T>(endpoint: string, form: FormData, options?: RequestOptions) =>
+        request<T>(endpoint, { ...options, method: 'POST', body: form }),
+
     put: <T>(endpoint: string, body?: unknown, options?: RequestOptions) =>
         request<T>(endpoint, {
             ...options,

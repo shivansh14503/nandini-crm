@@ -69,8 +69,10 @@ round trip per call, and one build still works on localhost, LAN IPs and the ser
 
 Details of the forwarding:
 
-- Forwarded bodies are capped at 20 MB (`experimental.proxyClientMaxBodySize`; the largest API parser is 15 MB, record
-  file uploads), and the wait at `API_PROXY_TIMEOUT_MS`.
+- Forwarded bodies are capped at 26 MB (`experimental.proxyClientMaxBodySize`): the largest body the API takes is a
+  25 MB development project file, sent as a multipart form (code review P3). Next keeps only that much of a longer body
+  and forwards the cut-off part without an error, so the cap must stay above the API's largest upload. The wait is
+  capped at `API_PROXY_TIMEOUT_MS`.
 - **Client IP.** Next.js adds no `X-Forwarded-For` to a rewritten request by itself, so `frontend-crm/src/proxy.ts`
   (for `/api/...`) passes the visitor's address on. The app runs through its own small server,
   `frontend-crm/server.mjs` (`npm run dev` = `node server.mjs --dev -p 8007`, `npm run start` = `node server.mjs -p 8007`;
@@ -4791,6 +4793,14 @@ Uploaded files (`RecordFile`: an opportunity's Upload Doc, development project f
 and PDF template images (`PdfAsset`, CRM-342) live in SQL Server. Two layers protect them (the company logo is public on
 the sign-in page and isn't encrypted):
 
+- **Uploads are streamed multipart forms** (code review P3 step 1). `POST /api/files` takes `multipart/form-data`
+  (`module` first, then the `file` part), read as a stream by `utils/multipartUpload.ts` (busboy): the bytes are kept
+  once as they arrive, with no base64 text or JSON copy, and keeping stops at the module's limit (10 MB opportunities,
+  25 MB development projects), the rest drained and dropped. A declared length over the largest file plus 64 KB is
+  refused before anything is read (`413 PAYLOAD_TOO_LARGE`), and a body without a length is cut off there. Each file
+  then goes through the same type check, virus scan and encryption as before. On the wire a file is a third smaller than
+  as base64. The browser waits up to 5 minutes for an upload (other requests: 30 s). Profile photos, PDF template
+  images, the company logo and customer email attachments (all at most 1 to 10 MB) are still base64 JSON.
 - **Files encrypted at rest** (`services/fileCipher.ts`). `POST /api/files` encrypts the content with AES-256-GCM under
   the active key of `FILES_ENCRYPTION_KEY` (same `k2:<b64>,k1:<b64>` ring format as `INTEGRATIONS_ENCRYPTION_KEY`, but
   its own key), a random 12-byte IV per file, AAD `<Table>:<id>`; `GET /api/files/:id` decrypts it, as do

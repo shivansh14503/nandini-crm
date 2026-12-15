@@ -57,9 +57,10 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
     agentUpgrade: "security",
     proxyTimeout: API_PROXY_TIMEOUT_MS,
-    // Forwarded request bodies: Next keeps only the first 10 MB by default, but the API accepts up to 15 MB
-    // (record file uploads as base64, imports), so allow a little more than the largest backend parser.
-    proxyClientMaxBodySize: "20mb",
+    // Forwarded request bodies: Next keeps only the first 10 MB by default (and cuts the rest off silently). The
+    // largest body the API takes is a 25 MB development project file (a multipart form, code review P3), so allow a
+    // little more than that.
+    proxyClientMaxBodySize: "26mb",
   },
   cacheComponents: true,
   // React Compiler (babel-plugin-react-compiler): memoizes components and hooks at build time, so fewer
