@@ -52,6 +52,8 @@ export function ContactLookupModal({ open, onClose, onSelect, selectedValue, ini
         lockedFilterValues: lockedFilters,
         extraCriteria,
         mapRow: toLookupRow,
+        // The form's organization fills the Organization Name filter: open on its top contacts (CRM-538).
+        autoSearch: Boolean(lockedOrg),
     });
 
     // "Create Contact" opens the full contact form in a new tab; coming back reloads the popup's pages so the new

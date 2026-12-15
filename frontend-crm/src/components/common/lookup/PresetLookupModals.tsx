@@ -171,7 +171,14 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue, pro
     // a Product Category the first page loads as soon as a category is picked (prefetch, CRM-180), so the popup opens
     // on that category's products; it never shows another category's rows while they load.
     const canList = !restricted || allowed.length > 0;
-    const server = useServerLookupModal('products', { open: open && canList, spec, filterFields, prefetch: restricted && canList });
+    const server = useServerLookupModal('products', {
+        open: open && canList,
+        spec,
+        filterFields,
+        prefetch: restricted && canList,
+        // The record's Product Category picks the products: open on its top products (CRM-538).
+        autoSearch: restricted && canList,
+    });
 
     // The Active product the line names (exact name, any page), else an exact name among the loaded rows, as the
     // other record pickers resolve their highlight.
