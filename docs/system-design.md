@@ -6275,3 +6275,7 @@ Every user picker tells at a glance who is an admin, a manager or a regular team
 - **Read-only member lists** show the same tag (CRM-502): the member chips on each Admin › Security Groups card and the
   Team Lead and Members of each Admin › Helpdesk Teams card. They look the tier up by username in the user directory
   (the view calls `useMasterData()` so the tags appear once it loads).
+- **Picked people stay in the list** (CRM-503): a multi-select user picker keeps the people already chosen in its
+  option list, under their Admins / Managers / Team heading, with a check mark at the end of the row
+  (`SelectableUserOption`; `userOptionRow` adds it from the row's `aria-selected`). A click on a checked row takes the
+  person out. Don't set `filterSelectedOptions` on a user picker. Admin › Security Groups members works this way.

@@ -23,7 +23,7 @@ import { apiFieldErrors } from '@/components/settings/users/userAdminUi';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { useCreateSecurityGroup, useSecurityGroupUsers, useSetSecurityGroupMembers, useUpdateSecurityGroup } from '@/hooks/queries/useSecurityGroups';
 import { SECURITY_GROUP_NAME_MAX_LENGTH, type SecurityGroupDto, type SecurityGroupUserOption } from '@/types/securityGroup.types';
-import { sortByUserTier, UserChipLabel, UserRoleTag, userTierGroup } from '@/components/common/UserRoleTag';
+import { SelectableUserOption, sortByUserTier, UserChipLabel, UserRoleTag, userTierGroup } from '@/components/common/UserRoleTag';
 import { descendantIdsOf } from './securityGroupTree';
 
 export interface SecurityGroupDialogProps {
@@ -187,7 +187,6 @@ function SecurityGroupEditor({ open, group, defaultParentId, groups, onClose, on
                         loading={usersLoading}
                         disabled={saving}
                         disableCloseOnSelect
-                        filterSelectedOptions
                         isOptionEqualToValue={(a, b) => a.id === b.id}
                         getOptionLabel={(u) => `${u.name} (${u.username})`}
                         groupBy={(u) => userTierGroup(u.username)}
@@ -195,22 +194,29 @@ function SecurityGroupEditor({ open, group, defaultParentId, groups, onClose, on
                             setMemberIds(next.map((u) => u.id));
                             setFieldErrors((f) => ({ ...f, memberIds: '' }));
                         }}
-                        renderOption={(props, u) => {
+                        renderOption={(props, u, { selected }) => {
                             const { key, ...rest } = props as React.HTMLAttributes<HTMLLIElement> & { key: React.Key };
                             return (
-                                <Box component="li" key={key} {...rest} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start !important', gap: 0.1 }}>
-                                    <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', minWidth: 0 }}>
-                                        <Typography component="span" sx={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>
-                                            {u.name}
-                                            {!u.isActive ? ' · inactive' : ''}
-                                        </Typography>
-                                        <UserRoleTag user={u.username} />
-                                    </Box>
-                                    <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
-                                        {u.username} · {u.role}
-                                        {u.groups.length ? ` · in ${u.groups.join(', ')}` : ''}
-                                    </Typography>
-                                </Box>
+                                <li key={key} {...rest}>
+                                    <SelectableUserOption selected={selected}>
+                                        <Box component="span" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.1, minWidth: 0 }}>
+                                            <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', minWidth: 0 }}>
+                                                <Typography component="span" sx={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>
+                                                    {u.name}
+                                                    {!u.isActive ? ' · inactive' : ''}
+                                                </Typography>
+                                                <UserRoleTag user={u.username} />
+                                            </Box>
+                                            <Typography
+                                                component="span"
+                                                sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}
+                                            >
+                                                {u.username} · {u.role}
+                                                {u.groups.length ? ` · in ${u.groups.join(', ')}` : ''}
+                                            </Typography>
+                                        </Box>
+                                    </SelectableUserOption>
+                                </li>
                             );
                         }}
                         renderValue={(value, getItemProps) =>

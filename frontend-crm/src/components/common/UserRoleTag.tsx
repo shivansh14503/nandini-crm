@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Box, Chip, Typography, type AutocompleteRenderValueGetItemProps } from '@mui/material';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { keyedOption } from '@/components/common/keyedOption';
 import { findCrmUser } from '@/services/masterData.store';
 import type { CrmUser, UserRoleTier } from '@/types/user.types';
@@ -140,8 +141,25 @@ export function UserOptionContent({
 }
 
 /**
+ * A user option's content with a check mark at the end while the person is picked (CRM-503). Multi-select user pickers
+ * keep the people already chosen in the list, under their Admins / Managers / Team heading, so the list shows who is in
+ * (checked) and a click on a checked row takes the person out. Don't set `filterSelectedOptions` on them.
+ */
+export function SelectableUserOption({ selected, children }: { selected: boolean; children: React.ReactNode }) {
+    return (
+        <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%', minWidth: 0 }}>
+            <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+                {children}
+            </Box>
+            {selected ? <CheckRoundedIcon aria-hidden sx={{ flexShrink: 0, fontSize: 18, color: 'var(--crm-text-blue-600)' }} /> : null}
+        </Box>
+    );
+}
+
+/**
  * One user row of an Autocomplete, keyed by `id`, for `renderOption`:
- * `renderOption={(props, u) => userOptionRow(props, u.id, u.name, u.username)}`. Shows `UserOptionContent`.
+ * `renderOption={(props, u) => userOptionRow(props, u.id, u.name, u.username)}`. Shows `UserOptionContent`, with a
+ * check mark while the option is selected (MUI's `aria-selected` on the row).
  */
 export function userOptionRow(
     props: React.HTMLAttributes<HTMLLIElement> & { key?: React.Key },
@@ -150,7 +168,14 @@ export function userOptionRow(
     user: Parameters<typeof UserOptionContent>[0]['user'],
     detail?: React.ReactNode,
 ) {
-    return keyedOption(props, id, <UserOptionContent name={name} user={user} detail={detail} />);
+    const selected = props['aria-selected'] === true || props['aria-selected'] === 'true';
+    return keyedOption(
+        props,
+        id,
+        <SelectableUserOption selected={selected}>
+            <UserOptionContent name={name} user={user} detail={detail} />
+        </SelectableUserOption>,
+    );
 }
 
 type InputSlotProps = { slotProps: { input: { endAdornment?: React.ReactNode } & object } & object };
