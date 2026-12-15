@@ -4241,3 +4241,21 @@ model CustomFieldValue {
   @@id([entity, recordId, fieldKey, seq])
   @@index([entity, fieldKey, valueKey])
 }
+
+/// Trigram index for global search (code review P1, Jira CRM-522): the distinct lowercased 3-character pieces of each
+/// searched text column, so a search reads the records holding every piece of the query instead of running LIKE over
+/// every row. Written only by the AFTER INSERT / UPDATE / DELETE trigger `<Table>_searchGrams` on Lead, Opportunity,
+/// Quotation, Organization, Contact, Ticket, Contract, Product, EntityEmail and SubOpportunity (migration
+/// 20270319090000), never by the app. Text with a character outside printable ASCII is stored as the one marker gram
+/// U+0001 x3, so it is always checked by LIKE. `gram` uses the Latin1_General_BIN2 collation (set in the migration).
+model SearchGram {
+  /// Table of the record a search returns (`Lead`, `Opportunity`, …).
+  entity   String @db.NVarChar(40)
+  recordId String @db.NVarChar(50)
+  /// '' for the record's own columns; the EntityEmail / SubOpportunity id for grams that row adds to its parent.
+  source   String @db.NVarChar(50)
+  gram     String @db.NVarChar(3)
+
+  @@id([entity, recordId, source, gram])
+  @@index([entity, gram])
+}

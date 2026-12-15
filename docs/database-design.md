@@ -2313,6 +2313,45 @@ Migration `20270318090000_custom_field_values` creates the table, the function a
 existing record (about 40 s per 100,000 records with 10 custom values each on SQL Server Express). To rebuild the copy
 by hand, run the migration's last block (the `DELETE` and the 11 `INSERT … CROSS APPLY dbo.customFieldValueRows`).
 
+### 4.60 `SearchGram` (global search trigram index, code review P1, CRM-522)
+
+Global search matches any part of a name, email, number or code (`LIKE '%text%'`), which no ordinary index can serve,
+so every search read the searched columns of every row of 8 tables. This table holds each **trigram** (three-character
+piece, lowercased) of those columns: a record can contain the typed text only if it holds every trigram of it, so
+search first asks this table for the few records that hold them all and then runs its usual `contains` test on those
+only (`indexCandidates` in `search.service.ts`; system design §7 "Global search"). Results don't change. The same idea
+as PostgreSQL's `pg_trgm`. **Never written by the app**: `AFTER INSERT, UPDATE, DELETE` triggers `<Table>_searchGrams`
+keep it in the same transaction as the write; an update that sets none of the indexed columns (or `id`) skips them.
+
+| Table | Indexed columns (`entity`, `source` '') |
+| --- | --- |
+| Lead | `name`, `organizationName`, `tradeName`, `mailingName`, `gstNumber`, `leadCode` |
+| Opportunity | `opportunityName`, `organizationName`, `contact`, `contactEmail`, `invoiceNo`, `opportunityCode` |
+| Quotation | `organizationName`, `contact`, `preparedFor`, `contactEmail`, `gstNumber`, `quotationCode` |
+| Organization | `organizationName`, `tradeName`, `mailingName`, `sapCodeTallyId`, `billingCity`, `gstNumber`, `panNumber`, `cinNo`, `accountCode` |
+| Contact | `name`, `organizationName`, `contactCode` |
+| Ticket | `ticketSubject`, `organizationName`, `contact`, `contactEmail`, `ticketNumber` |
+| Contract | `contractTitle`, `organizationName`, `contact`, `opportunity`, `tallySerialNo`, `invoiceNo`, `contractNumber` |
+| Product | `productName`, `manufacturer`, `productCategory`, `productCode` |
+| EntityEmail | `email`, indexed under its Lead / Organization / Contact (`source` = the EntityEmail id) |
+| SubOpportunity | `invoiceNo`, `subOpportunityCode`, indexed under its parent Opportunity (`source` = the sub-opportunity id) |
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `entity` | NVARCHAR(40) | The table search returns (`Lead`, `Opportunity`, …) |
+| `recordId` | NVARCHAR(50) | That record's id (no FK: 8 tables) |
+| `source` | NVARCHAR(50) | `''` for the record's own columns; the EntityEmail / SubOpportunity id for the pieces that row adds |
+| `gram` | NVARCHAR(3) `COLLATE Latin1_General_BIN2` | One lowercased trigram (binary collation, so `'abc'` and `'ABC'` never meet) |
+
+PK `(entity, recordId, source, gram)` (clustered: a record's pieces are rewritten with one seek); index
+`(entity, gram)`. The pieces come from one inline function, `dbo.searchGrams(@text NVARCHAR(400))`; every indexed column
+must stay 400 characters or shorter (`search.index.test.ts` checks it, and that every column a text search reads is
+indexed). Text with a character outside printable ASCII (`ß`, `é`, Devanagari…) gets the marker `NCHAR(1)` x 3 instead,
+because the database's collation can match it in ways trigrams can't follow (`ß` = `ss`); search always reads records
+with the marker. Migration `20270319090000_search_grams` creates the table, function and triggers and indexes every
+existing record (about 11 trigrams per lead name; 1.09 million rows for 100,000 leads). To rebuild it by hand, run the
+migration's last block (the `DELETE` and the `INSERT … CROSS APPLY dbo.searchGrams` statements).
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
@@ -2325,8 +2364,9 @@ by hand, run the migration's last block (the `DELETE` and the 11 `INSERT … CRO
 - **`(isDeleted, createdAt)`** serves global-role lists.
 - **FK columns** are indexed (SQL Server doesn't do it automatically), which also speeds up name write-through
   `UPDATE … WHERE organizationId = …` and `contactId = …`.
-- **Search columns** (`name`, `mobile`, `organizationName`, `gstNumber`, `email`) have plain indexes; `contains` searches
-  still scan, but code/phone/GSTIN searches are rewritten as prefix (`startsWith`) or equality matches that can seek.
+- **Search columns** (`name`, `mobile`, `organizationName`, `gstNumber`, `email`) have plain indexes; code/phone/GSTIN
+  searches are rewritten as prefix (`startsWith`) or equality matches that can seek, and free-text `contains` searches
+  are narrowed through the `SearchGram` trigram index (§4.60) first.
 - **Activity ranges** are always bounded on both sides: a calendar or list window `[from, to)` reads
   `startAt >= from − 31 days AND startAt < to` (31 days = the longest an activity may last) and then keeps the ones
   that end after `from`, so `(isDeleted, startAt)` / `(isDeleted, assignedTo, startAt)` seek instead of scanning.
