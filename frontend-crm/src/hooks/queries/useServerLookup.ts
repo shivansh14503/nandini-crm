@@ -30,6 +30,12 @@ export interface ServerLookupModalOptions<M extends ListEngineModule, T> {
      * scope follows the form (the Product Catalog of a record's Product Category, CRM-180).
      */
     prefetch?: boolean;
+    /**
+     * The form narrowed the picker with one of its own values (the contact picker locked to the form's organization,
+     * the Product Catalog of the record's Product Category): it opens on its top N matches straight away, as after a
+     * Search, instead of recently viewed (CRM-538). Fixed scopes (Left Job = No, Partner, Closed Won) don't count.
+     */
+    autoSearch?: boolean;
 }
 
 /** Whether a picker's query is untouched: nothing typed in Search and every filter at its default or locked value. */
@@ -45,7 +51,7 @@ export function isBlankLookupQuery(state: LookupQueryState, filterFields: readon
  * - Untouched (nothing typed, filters at their defaults): the user's recently viewed records of the module that the
  *   picker's locked filters and pill keep (`POST /<module>/lookup/recent`), or nothing while the admin turns Recently
  *   viewed off (Admin › Customization › Record Pickers).
- * - A search (Search / Enter with text or a filter): its top N matches (`POST /<module>/lookup`, `limit` = the admin's
+ * - A search (Search / Enter with text or a filter, or a popup that opens with a filter filled or `autoSearch`): its top N matches (`POST /<module>/lookup`, `limit` = the admin's
  *   Records shown), best label matches first, with `total` for the "refine your search" note.
  *
  * Under the module's `lists()` key, so its writes refresh them.
@@ -57,7 +63,7 @@ export function isBlankLookupQuery(state: LookupQueryState, filterFields: readon
  */
 export function useServerLookupModal<M extends ListEngineModule, T = ListEngineRow<M>>(
     module: M,
-    { open, spec, filterFields = [], lockedFilterValues, extraCriteria, mapRow, prefetch = false }: ServerLookupModalOptions<M, T>
+    { open, spec, filterFields = [], lockedFilterValues, extraCriteria, mapRow, prefetch = false, autoSearch = false }: ServerLookupModalOptions<M, T>
 ): LookupServerSource<T> {
     const api = listEngineApi(module);
     const listsKey = listEngineListsKey(module);
@@ -86,7 +92,8 @@ export function useServerLookupModal<M extends ListEngineModule, T = ListEngineR
     );
     const current = state ?? openingState;
     const active = (open || prefetch) && current !== null && Boolean(spec);
-    const blank = current ? isBlankLookupQuery(current, filterFields, lockedFilterValues) : true;
+    // A field filled when the popup opens (a value carried over from the form, text typed in the field) is a search too.
+    const blank = !autoSearch && (current ? isBlankLookupQuery(current, filterFields, lockedFilterValues) : true);
     const { showRecent, resultLimit } = settings.data;
     const criteria = current && spec ? merge(spec.toCriteria(current.filters)) : null;
     const pill = spec?.pill;
