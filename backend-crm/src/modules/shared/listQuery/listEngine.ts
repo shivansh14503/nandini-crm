@@ -613,6 +613,13 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             return { data: await def.rowsByIds(ids, user), total, page: input.page, limit: input.limit };
         },
 
+        /**
+         * The ids of `ids` the user may see, in the order asked (unknown, deleted and hidden ones dropped): by the scope
+         * records open at (`view`, the default) or the list's (`list`). For callers that load rows another way, such as
+         * global search's results page.
+         */
+        visibleIds: (ids: string[], user: AuthUser, action: AccessAction = 'view'): Promise<string[]> => visibleIds(user, ids, action),
+
         /** Whether the module keeps recent views (a picker's `lookupRecent` / `picked`). */
         hasRecentViews: isRecentViewModule(def.permissionModule),
 
