@@ -15,7 +15,7 @@ import {
 } from '@/utils/formConfig';
 import { formatPhoneDisplay } from '@/utils/phone';
 import { primaryFirst } from '@/utils/primaryFirst';
-import { getCountryNameByCode } from '@/data/addressMaster';
+import { getCountryNameByCode } from '@/data/countryMaster';
 import type { DataTableColumn } from './types';
 import { ClampedText } from '../ClampedText';
 import { linkedRecordHref } from '../LinkedRecordField';

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { E164_REGEX, normalizeToE164, phoneIssue } from '../utils/phone';
-import { DEFAULT_COUNTRY_CODE, resolveCountryIso2 } from '../data/addressMaster';
+import { DEFAULT_COUNTRY_CODE, resolveCountryIso2 } from '../data/countryMaster';
 import { FIELD_MAX_LENGTH } from '../config/fieldLimits';
 
 /**

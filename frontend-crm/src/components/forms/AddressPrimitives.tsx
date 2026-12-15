@@ -18,18 +18,8 @@ import { ReadOnlyField } from './ReadOnlyField';
 import { useFormMode } from '@/context/FormModeContext';
 import { useConfiguredPlaceholder } from '@/context/FormConfigContext';
 import { useUndoSafeSanitizer } from './undoSafeInput';
-import {
-    COUNTRY_OPTIONS,
-    DEFAULT_COUNTRY_CODE,
-    findSubdivision,
-    getCountryByCode,
-    getCountryNameByCode,
-    getStateOptionLabelsForCountry,
-    getSubdivisionsByCountry,
-    matchesSearch,
-    resolveCountryIso2,
-    type CountryMasterItem,
-} from '@/data/addressMaster';
+import { COUNTRY_OPTIONS, DEFAULT_COUNTRY_CODE, getCountryByCode, getCountryNameByCode, matchesSearch, resolveCountryIso2, type CountryMasterItem } from '@/data/countryMaster';
+import { findSubdivision, getStateOptionLabelsForCountry, getSubdivisionsByCountry } from '@/data/addressMaster';
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 

@@ -23,7 +23,7 @@ import { wasModified } from '../common/Drawer/RecordAuditFooter';
 import { useSaveFlash } from '@/utils/saveFlash';
 import type { CsvColumn } from '@/utils/csvExport';
 import { exportDate, exportDateTime, exportList, exportMoney, exportNumber, exportUser, exportYesNo, selectedOrAll } from '@/utils/exportCells';
-import { getCountryNameByCode } from '@/data/addressMaster';
+import { getCountryNameByCode } from '@/data/countryMaster';
 import { type DataTableFilterItem } from '../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';

@@ -12,7 +12,7 @@ import { useFormContext } from 'react-hook-form';
 import { useRecordLinkField } from '../common/LinkedRecordField';
 import { RecordLink } from '../common/RecordLink';
 import { EmailActions, PhoneActions } from '../common/ContactActions';
-import { getCountryNameByCode } from '@/data/addressMaster';
+import { getCountryNameByCode } from '@/data/countryMaster';
 import { fmtDay, useDisplayFormats } from '@/utils/formats';
 import {
     COMPACT_FIT_PX,

@@ -29,15 +29,8 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import LocationCityOutlinedIcon from '@mui/icons-material/LocationCityOutlined';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-    COUNTRY_OPTIONS,
-    DEFAULT_COUNTRY_CODE,
-    getCountryByCode,
-    getSubdivisionsByCountry,
-    matchesSearch,
-    type CountryMasterItem,
-    type StateRegionMasterItem,
-} from '@/data/addressMaster';
+import { COUNTRY_OPTIONS, DEFAULT_COUNTRY_CODE, getCountryByCode, matchesSearch, type CountryMasterItem } from '@/data/countryMaster';
+import { getSubdivisionsByCountry, type StateRegionMasterItem } from '@/data/addressMaster';
 import { cityService, type CitySuggestion } from '@/services/city.service';
 import { useAuth } from '@/context/AuthContext';
 import { hasAdminArea } from '@/utils/adminRoles';

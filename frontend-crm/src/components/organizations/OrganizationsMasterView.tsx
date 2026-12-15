@@ -29,7 +29,7 @@ import {
 } from '@/hooks/queries';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import { getCountryNameByCode } from '@/data/addressMaster';
+import { getCountryNameByCode } from '@/data/countryMaster';
 import type { CsvColumn } from '@/utils/csvExport';
 import { exportDateTime, exportUser, exportYesNo } from '@/utils/exportCells';
 import type { ExtendedOrganization } from '@/types/organization.types';

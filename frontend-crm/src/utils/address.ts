@@ -1,4 +1,4 @@
-import { DEFAULT_COUNTRY_CODE, getCountryNameByCode, normalizeLegacyStateName, resolveCountryIso2 } from '@/data/addressMaster';
+import { DEFAULT_COUNTRY_CODE, getCountryNameByCode, resolveCountryIso2 } from '@/data/countryMaster';
 
 /**
  * Stored country value → ISO2 code. Empty becomes India; legacy names ('India', 'United States') become codes;
@@ -8,24 +8,6 @@ export function normalizeCountryValue(country?: string | null): string {
     const raw = (country ?? '').trim();
     if (!raw) return DEFAULT_COUNTRY_CODE;
     return resolveCountryIso2(raw) || raw;
-}
-
-/**
- * Returns a copy of `record` with each [countryField, stateField] pair normalised: country to ISO2
- * (see normalizeCountryValue) and state to the master's canonical name ('orissa' → 'Odisha'; manual entries kept).
- * Use when loading saved records into forms so legacy data prefills the address master fields.
- */
-export function normalizeAddressFields<T extends object>(
-    record: T,
-    pairs: ReadonlyArray<readonly [country: keyof T, state: keyof T]>
-): T {
-    const next: Record<keyof T, unknown> = { ...record };
-    for (const [countryKey, stateKey] of pairs) {
-        const country = normalizeCountryValue(next[countryKey] as string | undefined);
-        next[countryKey] = country;
-        next[stateKey] = normalizeLegacyStateName(next[stateKey] as string | undefined, country);
-    }
-    return next as T;
 }
 
 /**

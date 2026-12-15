@@ -189,9 +189,6 @@ export const ROUTES = {
     ADMIN_USERS: '/admin/users',
 };
 
-// The deprecated address lists (INDIAN_STATES, COUNTRIES) live in ./addressOptions so this file, which nearly every
-// screen imports, does not pull the whole ISO 3166 address master into every page's JavaScript.
-
 export const REGISTRATION_TYPES: string[] = [
     'Registered',
     'Unregistered',
