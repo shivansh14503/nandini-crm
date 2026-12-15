@@ -108,8 +108,6 @@ interface Draft {
     newOptions: string;
     /** Form Builder › Validations (CRM-449): the field's checks, in the order they run. */
     checks: FieldCheck[];
-    /** Save the checks on the same field of the other forms too (on by default: same field, same behaviour). */
-    applyChecksElsewhere: boolean;
     /** Creating: a shared field (CRM-471), placed on this form and on `shareTargets`. */
     shared: boolean;
     /**
@@ -154,7 +152,6 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         dropdownCategoryKey: field?.dropdownCategoryKey ?? '',
         newOptions: '',
         checks: field ? storedFieldChecks(field) : [],
-        applyChecksElsewhere: true,
         shared: false,
         shareTargets: {},
     });
@@ -244,18 +241,6 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
     }, [draft.checks, fieldType]);
     const savedChecks = useMemo(() => (field ? storedFieldChecks(field) : []), [field]);
     const checksChanged = JSON.stringify(offeredChecks) !== JSON.stringify(savedChecks);
-    /** The same field on other forms (same key, type and kind), which can take the same checks. */
-    const sameFieldElsewhere = useMemo(
-        () =>
-            // A shared field's checks are its own on every form: nothing to choose (linked built-in fields keep their own).
-            field && (!field.sharedFieldId || field.isSystem)
-                ? (Object.keys(configs.fieldsByModule) as CrmModuleKey[])
-                      .filter((m) => m !== module)
-                      .flatMap((m) => moduleFields(configs, m).filter((f) => f.fieldKey === field.fieldKey && f.fieldType === field.fieldType && f.isSystem === field.isSystem && !f.isDeleted))
-                : [],
-        [configs, module, field],
-    );
-
     const validate = (): string | null => {
         if (!draft.label.trim()) return 'Label is required.';
         if (draft.tabKey === NEW_TAB && !draft.newTabLabel.trim()) return 'Enter a name for the new tab.';
@@ -372,10 +357,6 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         : {}),
                     ...(checksChanged ? { validationRules: rulesWithChecks(field!.validationRules, offeredChecks) } : {}),
                 });
-                // Same field, same checks on the other forms (project rule), unless the admin keeps them to this form.
-                if (checksChanged && draft.applyChecksElsewhere) {
-                    for (const other of sameFieldElsewhere) staged.updateField(other.id, { validationRules: rulesWithChecks(other.validationRules, offeredChecks) });
-                }
                 // Shared with more forms from its editor (CRM-531): a one-form custom field becomes a shared field first.
                 let added = 0;
                 if (Object.keys(draft.shareTargets).length) {
@@ -780,9 +761,6 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     field={{ fieldKey: field?.fieldKey ?? '', fieldType, isSystem: builtIn, label: draft.label.trim() }}
                     checks={offeredChecks}
                     onChange={(checks) => set('checks', checks)}
-                    sameFieldElsewhere={[...new Set(sameFieldElsewhere.map((f) => CRM_MODULE_LABELS[f.module as CrmModuleKey]))]}
-                    applyElsewhere={draft.applyChecksElsewhere}
-                    onApplyElsewhereChange={(apply) => set('applyChecksElsewhere', apply)}
                 />
 
                 <Box sx={{ mt: 2.5, display: 'flex', flexWrap: 'wrap', gap: 3 }}>

@@ -30,10 +30,6 @@ export interface FieldChecksEditorProps {
     field: { fieldKey: string; fieldType: string; isSystem: boolean; label: string };
     checks: FieldCheck[];
     onChange: (checks: FieldCheck[]) => void;
-    /** Other forms with the same field (same key and type), e.g. "Development Projects". */
-    sameFieldElsewhere: string[];
-    applyElsewhere: boolean;
-    onApplyElsewhereChange: (apply: boolean) => void;
 }
 
 const newCheckId = () => `check-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -158,7 +154,7 @@ function CheckValueInput({ check, onChange }: { check: FieldCheck; onChange: (pa
  * reorder, Alt + ↑ / ↓ from the keyboard), each with an on / off switch, its own message and a remove button; a
  * "Try a value" box shows what a value would get. The same checks run in the form and on the server.
  */
-export function FieldChecksEditor({ field, checks, onChange, sameFieldElsewhere, applyElsewhere, onApplyElsewhereChange }: FieldChecksEditorProps) {
+export function FieldChecksEditor({ field, checks, onChange }: FieldChecksEditorProps) {
     const offered = checkTypesFor(field.fieldType);
     const locked = lockedFormatOf(field);
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -325,15 +321,6 @@ export function FieldChecksEditor({ field, checks, onChange, sameFieldElsewhere,
                             </Typography>
                         </Box>
                     )}
-                </Box>
-            )}
-
-            {sameFieldElsewhere.length > 0 && (
-                <Box sx={{ mt: 1.5, display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                    <LabeledSwitch checked={applyElsewhere} onChange={onApplyElsewhereChange} label="Apply to the same field in other forms" />
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--crm-slate-700)', minWidth: 0, flex: '1 1 220px' }}>
-                        Apply to the same field in other forms ({sameFieldElsewhere.join(', ')})
-                    </Typography>
                 </Box>
             )}
 

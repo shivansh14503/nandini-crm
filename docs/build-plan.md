@@ -1720,7 +1720,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
 - [x] Make Shared lists every form (forms without the field get a tab / section; built-in fields go there as custom
       fields of the same kind), and rows say "Shared with" vs "Same field on" (CRM-539), 2026-12-15.
 - [x] Only fields that are really shared show where they are (CRM-543, 2026-12-15): no "Same field on" chips and no
-      "On N forms" list for fields that merely share a name; their Edit keeps a quiet Share with Other Forms.
+      "On N forms" list for fields that merely share a name; their Edit keeps a quiet Share with Other Forms. Validations no longer offers "Apply to the same field in other
+      forms" (CRM-544).
 
 ### Phase 27 — Bulk action right in Admin › Roles (CRM-490, 2026-12-14)
 
