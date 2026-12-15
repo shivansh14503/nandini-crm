@@ -6372,7 +6372,7 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
   (`POST /<module>/lookup/recent`), under a "Recently viewed" heading. With **Show recently viewed records** off, or
   none to show, it shows the "Type to search" hint.
 - **Opened with a field already filled** (CRM-538): a value already typed in the field (Organization Name), a filter
-  the form carries over (a contract's or quotation's organization in the Opportunity picker; the form's organization
+  the form carries over (a contract's organization in the Opportunity picker; the form's organization
   locked in the Contact picker of a contract, quotation, opportunity, ticket or development project) or the record's
   Product Category scoping the Product Catalog opens straight on the **top N** of that search (as after Search, with
   the "Showing the top N of M" note), not on recently viewed. `useServerLookupModal` treats any filter away from its
