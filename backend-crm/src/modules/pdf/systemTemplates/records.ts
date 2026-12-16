@@ -45,7 +45,7 @@ function customerCard(): Block {
             caption('Customer'),
             title([{ field: 'customer.organizationName' }], 3, { fontSize: 10.5, margin: box(0) }),
             address('billing', ''),
-            field('customer.gstNo', 'GSTIN'),
+            field('customer.gstNumber', 'GST Number'),
             field('customer.contactName', 'Contact Person', { margin: box(1.5, 0, 0, 0) }),
             field('customer.contactMobile', 'Mobile'),
             field('customer.contactEmail', 'Email'),
@@ -93,7 +93,7 @@ function recordTemplate(layout: RecordLayout): SystemTemplate {
                             text([[{ field: 'company.companyAddress' }]], { fontSize: 8.5, color: '#475569' }, true),
                             field('company.companyPhone', 'Phone'),
                             field('company.companyEmail', 'Email'),
-                            field('company.companyGstin', 'GSTIN'),
+                            field('company.companyGstNumber', 'GST Number'),
                         ],
                         [
                             // A long heading ("DEVELOPMENT PROJECT") a size smaller, so it stays on one line.

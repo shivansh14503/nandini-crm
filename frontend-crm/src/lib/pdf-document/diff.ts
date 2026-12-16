@@ -46,7 +46,7 @@ const THEME_LABELS: [keyof Theme, string, string?][] = [
     ['companyAddress', 'Company address'],
     ['companyPhone', 'Company phone'],
     ['companyEmail', 'Company email'],
-    ['companyGstin', 'Company GSTIN'],
+    ['companyGstNumber', 'Company GST Number'],
     ['companyWebsite', 'Company website'],
 ];
 

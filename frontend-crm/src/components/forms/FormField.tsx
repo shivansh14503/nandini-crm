@@ -239,7 +239,7 @@ export function useFieldAutoSize(name: string | undefined): boolean {
     return customFieldAuto ?? Boolean(override?.sizeIsAuto);
 }
 
-/** Content capacity known from the field name alone (e.g. `gstNo` → 15 chars), for wrappers around custom controls. */
+/** Content capacity known from the field name alone (e.g. `gstNumber` → 15 chars), for wrappers around custom controls. */
 function fitFromName(name: string | undefined): FieldContentFit | undefined {
     const chars = resolveFieldMaxLength(name);
     return chars ? { chars, wide: isTaxIdentifierField(name) } : undefined;

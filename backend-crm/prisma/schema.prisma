@@ -351,7 +351,7 @@ model Company {
   /// principal | branch
   kind        String   @db.NVarChar(20)
   companyName String   @unique @db.NVarChar(200)
-  gstin       String?  @db.NVarChar(15)
+  gstNumber   String?  @db.NVarChar(15)
   pan         String?  @db.NVarChar(10)
   phone       String?  @db.NVarChar(16)
   email       String?  @db.NVarChar(120)
@@ -504,7 +504,7 @@ model Organization {
   accountName      String? @db.NVarChar(200)
   bankName         String? @db.NVarChar(100)
   ifscCode         String? @db.NVarChar(11)
-  /// Canonical GSTIN; the API also echoes it as the legacy `gstNumber` alias.
+  /// GST Number (15 characters); shown and required for GST registration types by a Field Rule.
   gstNumber        String? @db.NVarChar(15)
   cinNo            String? @db.NVarChar(21)
   tanNumber        String? @db.NVarChar(10)

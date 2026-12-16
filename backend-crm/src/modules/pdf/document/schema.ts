@@ -830,7 +830,7 @@ export const themeSchema = z.object({
     companyAddress: shortText(1000),
     companyPhone: shortText(100),
     companyEmail: shortText(200),
-    companyGstin: shortText(50),
+    companyGstNumber: shortText(50),
     companyWebsite: shortText(200),
 });
 export type Theme = z.infer<typeof themeSchema>;

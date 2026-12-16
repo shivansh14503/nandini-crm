@@ -286,7 +286,7 @@ export default function OrganizationForm({
         mode: 'onTouched',
     });
     const formConfigs = useFormConfigs();
-    // GSTIN / PAN another organization already uses are shown as soon as they're fully typed (blocked when a rule blocks).
+    // GST Number / PAN another organization already uses are shown as soon as they're fully typed (blocked when a rule blocks).
     // (The organization name has its own check with suggestions, `useOrganizationNameCheck`, on the same rules.)
     const { notices: taxIdNotices } = useDuplicateFieldCheck(methods, { module: 'organizations', fields: ORGANIZATION_DUPLICATE_FIELDS, recordId: organizationId, enabled: mode !== 'view' });
     // A save that matches a duplicate rule's warning asks "Save anyway?" (DAT-01).

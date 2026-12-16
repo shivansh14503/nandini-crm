@@ -16,7 +16,7 @@
  */
 
 /** The document shape this code writes (see DOCUMENT_UPGRADES). */
-export const DOCUMENT_VERSION = 2;
+export const DOCUMENT_VERSION = 3;
 
 // ─── CRM-111 line items and totals (before document versions) ──────────────────
 
@@ -144,10 +144,63 @@ export function upgradeLineItemParts(props: Record<string, unknown>): Record<str
     return { ...rest, columns: withDescriptionUnderName(columns as { key: string; visible: boolean }[]) };
 }
 
+// ─── CRM-573 "GSTIN" became "GST Number" ─────────────────────────────────────────
+
+/** Field paths renamed in CRM-573: the old path → today's (field blocks, text runs, details, rules, codes…). */
+export const RENAMED_GST_PATHS: Readonly<Record<string, string>> = {
+    'company.companyGstin': 'company.companyGstNumber',
+    'customer.gstNo': 'customer.gstNumber',
+};
+/** The theme's company GST Number key before CRM-573. */
+export const LEGACY_THEME_GST_KEY = 'companyGstin';
+/** Default labels that said "GSTIN" before CRM-573 (a label an admin typed differently stays). */
+const RELABELLED_GST_LABELS: Readonly<Record<string, string>> = {
+    GSTIN: 'GST Number',
+    'Customer GSTIN': 'Customer GST Number',
+    'Company GSTIN': 'Company GST Number',
+};
+const GST_PLACEHOLDERS = Object.entries(RENAMED_GST_PATHS).map(([from, to]) => [`{${from}}`, `{${to}}`] as const);
+
+/**
+ * `value` with every renamed GST path (as a whole string, an object key or a `{path}` placeholder) moved to today's
+ * path, and, when `relabel`, every old default "GSTIN" label to "GST Number". Returns the input itself when nothing
+ * changes, so callers can tell.
+ */
+function renameGst(value: unknown, relabel: boolean): unknown {
+    if (typeof value === 'string') {
+        if (value in RENAMED_GST_PATHS) return RENAMED_GST_PATHS[value];
+        if (relabel && value in RELABELLED_GST_LABELS) return RELABELLED_GST_LABELS[value];
+        return GST_PLACEHOLDERS.reduce((text, [from, to]) => (text.includes(from) ? text.split(from).join(to) : text), value);
+    }
+    if (Array.isArray(value)) {
+        const items = value.map((item) => renameGst(item, relabel));
+        return items.some((item, i) => item !== value[i]) ? items : value;
+    }
+    if (!isObject(value)) return value;
+    let changed = false;
+    const entries = Object.entries(value).map(([key, item]) => {
+        const renamedKey = RENAMED_GST_PATHS[key] ?? key;
+        const renamed = renameGst(item, relabel);
+        if (renamedKey !== key || renamed !== item) changed = true;
+        return [renamedKey, renamed] as const;
+    });
+    return changed ? Object.fromEntries(entries) : value;
+}
+
+/**
+ * Block step: a block still naming an old GST path (in a document, or a saved library item, which carries no version)
+ * gets today's paths, and its old default "GSTIN" labels with them. A block already on today's paths is left alone.
+ */
+export function upgradeGstPaths(value: unknown): unknown {
+    const renamed = renameGst(value, false);
+    return renamed === value ? value : renameGst(renamed, true);
+}
+
 // ─── Chains ─────────────────────────────────────────────────────────────────────
 
 /** Every block step, in the order they were added: run on a block before the schema checks it. */
-export function upgradeBlock(value: unknown): unknown {
+export function upgradeBlock(raw: unknown): unknown {
+    const value = upgradeGstPaths(raw);
     if (!isObject(value) || !isObject(value.props)) return value;
     if (value.type === 'lineItems') {
         const props = { ...value.props, columns: upgradeLineItemColumns(value.props.columns) };
@@ -163,6 +216,15 @@ export const DOCUMENT_UPGRADES: readonly { from: number; change: string; up: (do
         from: 1,
         change: 'Line-item cells hold parts (CRM-369); a header saved before CRM-348 prints on every page',
         up: (doc) => (isObject(doc.page) && doc.page.headerOn === undefined ? { ...doc, page: { ...doc.page, headerOn: 'everyPage' } } : doc),
+    },
+    {
+        from: 2,
+        change: '"GSTIN" became "GST Number" (CRM-573): the GST paths, the theme key and the default labels',
+        up: (doc) => {
+            const { [LEGACY_THEME_GST_KEY]: legacy, ...theme } = isObject(doc.theme) ? doc.theme : {};
+            const withTheme = isObject(doc.theme) ? { ...doc, theme: legacy === undefined ? theme : { ...theme, companyGstNumber: theme.companyGstNumber ?? legacy } } : doc;
+            return renameGst(withTheme, true) as Record<string, unknown>;
+        },
     },
 ];
 

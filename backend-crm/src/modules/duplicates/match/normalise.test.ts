@@ -18,8 +18,8 @@ describe('normaliseFor', () => {
         assert.deepEqual(normaliseFor('email', ['c@x.in', '']), ['c@x.in']);
     });
 
-    it('strips spaces from GSTIN / PAN and upper-cases them', () => {
-        assert.deepEqual(normaliseFor('gstin', ' 27aapfu 0939f1zv '), ['27AAPFU0939F1ZV']);
+    it('strips spaces from GST Number / PAN and upper-cases them', () => {
+        assert.deepEqual(normaliseFor('gstNumber', ' 27aapfu 0939f1zv '), ['27AAPFU0939F1ZV']);
         assert.deepEqual(normaliseFor('pan', 'aapfu0939f'), ['AAPFU0939F']);
     });
 
@@ -54,7 +54,7 @@ describe('lock keys', () => {
         assert.equal(dupLockKey('phone', '+919811234567'), 'dup:phone:+919811234567');
         assert.deepEqual(lockKeysFor({ method: 'phone', field: 'mobile' }, '9811234567'), ['dup:phone:+919811234567']);
         assert.deepEqual(lockKeysFor({ method: 'email', field: 'emailAddress' }, ['A@x.in']), ['dup:email:a@x.in']);
-        assert.deepEqual(lockKeysFor({ method: 'gstin', field: 'gstNumber' }, '27aapfu0939f1zv'), ['dup:gstin:27AAPFU0939F1ZV']);
+        assert.deepEqual(lockKeysFor({ method: 'gstNumber', field: 'gstNumber' }, '27aapfu0939f1zv'), ['dup:gstNumber:27AAPFU0939F1ZV']);
         assert.deepEqual(lockKeysFor({ method: 'pan', field: 'panNumber' }, 'aapfu0939f'), ['dup:pan:AAPFU0939F']);
         assert.deepEqual(lockKeysFor({ method: 'exact', field: 'productName' }, ' Tally Prime '), ['dup:exact:tally prime']);
         assert.deepEqual(lockKeysFor({ method: 'exact', field: 'name' }, 'Ravi Kumar'), ['dup:name:ravi kumar']);

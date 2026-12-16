@@ -39,7 +39,7 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
  *   GET /cities              ?country=IN&state=IN-DL&search&limit → CityLookupDto[] (searches not cached)
  *   GET /form-configs        ?includeInactive         → { categories, fieldsByModule, moduleTabs }
  *   GET /tax-id-holders      ?owner&gstNumber&panNumber&excludeId → TaxIdHolder[] with action (block | warn) and visible
- *                             (live, never cached; deprecated: answered by the duplicate rules `<owner>.gstin` / `.pan`)
+ *                             (live, never cached; deprecated: answered by the duplicate rules `<owner>.gstNumber` / `.pan`)
  *   GET /email-check         ?email                   → EmailCheckResult (stored result of an address already saved on any record, else free checks + mailbox check; rate limited)
  */
 const router = Router();
@@ -72,7 +72,7 @@ router.get('/nature-of-calls', handler(() => lookupService.natureOfCalls()));
 router.get('/address-master', handler((q) => lookupService.addressMaster(q)));
 router.get('/cities', handler((q) => lookupService.cities(q)));
 router.get('/form-configs', handler((q) => formConfigService.getConfigs(q)));
-// Not cached: a form asks "is this GSTIN / PAN taken?" right after typing it and needs the live answer.
+// Not cached: a form asks "is this GST Number / PAN taken?" right after typing it and needs the live answer.
 router.get(
     '/tax-id-holders',
     handler((q, user) => {

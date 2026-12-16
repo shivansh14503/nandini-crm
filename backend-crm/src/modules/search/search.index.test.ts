@@ -153,7 +153,7 @@ describe('search index migration', () => {
 
 describe('global search through the index', () => {
     it('indexes every column a text search reads, in every module', async () => {
-        // A single token of 5+ characters also searches the identifier columns (GSTIN, PAN, CIN).
+        // A single token of 5+ characters also searches the identifier columns (GST Number, PAN, CIN).
         await searchService.searchAll({ q: 'acmeco', ids: 'true', totals: 'true' });
         assert.deepEqual(new Set(wheres.map(([table]) => table)), new Set(Object.values(MODELS)));
         for (const [table, where] of wheres) {

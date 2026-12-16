@@ -124,7 +124,7 @@ async function loadSource(recordId: string): Promise<RecordSource> {
         customer: {
             organizationName: row.organizationName,
             mailingName: text(org?.mailingName),
-            gstNo: text(org?.gstNumber),
+            gstNumber: text(org?.gstNumber),
             contactName: row.contact,
             contactMobile: text(row.contactNumber),
             contactEmail: text(row.contactEmail),

@@ -218,9 +218,9 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
                     <RhfUppercaseField<LeadFormData>
                         name="gstNumber"
                         label="GST Number"
-                        hint="15-character GSTIN"
+                        hint="15-character GST Number"
                         placeholder="e.g. 06AFZFS3757G1Z9"
-                        maxLength={FIELD_MAX_LENGTH.gstin}
+                        maxLength={FIELD_MAX_LENGTH.gstNumber}
                         notice={notices.gstNumber}
                     />
                     <RhfSelect<LeadFormData> name="turnover" label="Turnover" hint="Annual bracket" options={turnoverOptions} placeholder="Select Turnover" />

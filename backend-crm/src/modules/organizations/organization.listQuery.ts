@@ -76,7 +76,7 @@ export const ORGANIZATION_SEARCH_COLUMNS = [
 
 /**
  * The search box: an organization number (`ORG-0042`) is a prefix match on the number; anything else is contains on
- * the name, nature of business, customer type, billing street / address, city, state and GSTIN, plus the number
+ * the name, nature of business, customer type, billing street / address, city, state and GST Number, plus the number
  * while numbers are shown.
  */
 function searchSql(search: string, parts: OrganizationParts): Prisma.Sql | null {

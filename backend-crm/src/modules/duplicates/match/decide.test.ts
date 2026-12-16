@@ -14,10 +14,10 @@ const names = (list: { name: string }[]) => list.map((h) => h.name);
 
 describe('decide', () => {
     it('lets a block win over warn matches, whatever is acknowledged', () => {
-        const hits = [hit('organizations.name', 'block', 'organizations'), hit('organizations.gstin', 'warn', 'organizations')];
+        const hits = [hit('organizations.name', 'block', 'organizations'), hit('organizations.gstNumber', 'warn', 'organizations')];
         const d = decide(hits, { onWarn: 'refuse' }, () => true);
         assert.deepEqual(names(d.blocks), ['organizations.name:organizations:exact:mobile']);
-        assert.deepEqual(names(d.acknowledged), ['organizations.gstin:organizations:exact:mobile']);
+        assert.deepEqual(names(d.acknowledged), ['organizations.gstNumber:organizations:exact:mobile']);
     });
 
     it('acknowledges only the warn matches a token covers', () => {

@@ -118,7 +118,7 @@ export function strongestAction(actions: readonly DupAction[]): DupAction {
     return actions.reduce<DupAction>((best, a) => (ACTION_RANK[a] > ACTION_RANK[best] ? a : best), 'allow');
 }
 
-/** One sentence for a match, e.g. "GSTIN 29ABCDE1234F1Z5 is already on organization ORG-4 · ACME." */
+/** One sentence for a match, e.g. "GST Number 29ABCDE1234F1Z5 is already on organization ORG-4 · ACME." */
 export function duplicateMatchMessage(match: DuplicateMatch): string {
     if (!match.visible || !match.name) return `${match.fieldLabel} ${match.value} is already on ${duplicateModuleWithArticle(match.module)} you can't open.`;
     const who = [match.code, match.name].filter(Boolean).join(' · ');

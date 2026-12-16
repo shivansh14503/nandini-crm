@@ -306,7 +306,7 @@ export default function LeadForm({
         } catch (err: unknown) {
             let message = err instanceof Error ? err.message : 'An error occurred while saving the lead.';
             if (err instanceof ApiClientError) {
-                // 409 / 400 responses name the offending fields (e.g. a GSTIN another lead uses): mark them inline.
+                // 409 / 400 responses name the offending fields (e.g. a GST Number another lead uses): mark them inline.
                 const fieldErrors = (err.details?.errors ?? []).filter((e) => e.path?.[0]);
                 fieldErrors.forEach((fieldErr) => {
                     methods.setError(fieldErr.path.join('.') as Path<LeadFormData>, { type: serverFieldErrorType(err), message: fieldErr.message });

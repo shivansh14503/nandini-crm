@@ -62,7 +62,7 @@ export const chunkRecord = (data: KeptOrganization['data'], emails: NormalizedEm
 
 /**
  * Bulk save of an import chunk of organizations (imports/bulkSave.ts), with `createOrganizationRecord`'s rules in its
- * order: number; the duplicate rules in force (legal name floor, company name, GSTIN, PAN, email; against live
+ * order: number; the duplicate rules in force (legal name floor, company name, GST Number, PAN, email; against live
  * organizations and the earlier kept rows: `findDuplicatesBatch`); assignee; Member Of link; address places.
  * Statements per chunk: counter MERGE, taken-numbers read, one lock call, one read per duplicate rule target (the
  * company-name rule reads each row's name on its own), the Member Of read, organization and email inserts, one read

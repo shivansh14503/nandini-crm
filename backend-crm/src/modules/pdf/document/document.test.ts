@@ -8,7 +8,7 @@ import { assembleQuotationContext } from '../contexts/quotationContext.js';
 import { buildSampleQuotationContext, SAMPLE_QUOTATION, SAMPLE_TOTAL_OPTIONS } from '../sampleContext.js';
 import { lineItemTotals } from '../../shared/lineItemMath.js';
 import { SYSTEM_TEMPLATES } from '../systemTemplates/index.js';
-import { QUOTATION_FACTORY } from '../systemTemplates/types.js';
+import { field, QUOTATION_FACTORY } from '../systemTemplates/types.js';
 import {
     blankDocument,
     blockName,
@@ -439,6 +439,41 @@ describe('line-item product and GST columns (CRM-368)', () => {
     });
 });
 
+describe('document upgrade: "GSTIN" became "GST Number" (CRM-573)', () => {
+    /** A field block as saved before CRM-573, on an old GST path with its old default label. */
+    const oldField = (path: string, label: string) => {
+        const block = field('customer.gstNumber', 'x');
+        return { ...block, props: { ...block.props, path, label } };
+    };
+
+    it('moves a version 2 document to the GST Number paths, theme key and labels; a label an admin typed stays', () => {
+        const v2 = JSON.parse(JSON.stringify(docWith([]))) as Record<string, unknown> & { theme: Record<string, unknown> };
+        const { companyGstNumber: _new, ...theme } = v2.theme;
+        v2.version = 2;
+        v2.theme = { ...theme, companyGstin: '27AAPFU0939F1ZV' };
+        v2.body = [createSection([100], [[oldField('customer.gstNo', 'GSTIN'), oldField('company.companyGstin', 'Company GSTIN'), oldField('customer.gstNo', 'Tax ID')] as unknown as Block[]])];
+        const doc = documentSchema.parse(v2);
+        assert.equal(doc.version, DOCUMENT_VERSION);
+        assert.equal(doc.theme.companyGstNumber, '27AAPFU0939F1ZV');
+        assert.equal('companyGstin' in doc.theme, false);
+        const props = doc.body.flatMap((section) => blocksIn(section.columns)).map((b) => (b as BlockOf<'field'>).props);
+        assert.deepEqual(props.map((p) => [p.path, p.label]), [
+            ['customer.gstNumber', 'GST Number'],
+            ['company.companyGstNumber', 'Company GST Number'],
+            ['customer.gstNumber', 'Tax ID'],
+        ]);
+        assert.equal(JSON.stringify(doc).includes('Gstin'), false);
+    });
+
+    it('moves a saved block (no version) to the GST Number path, and leaves a block on today\'s paths alone', () => {
+        const saved = savedItemContentSchema.parse({ kind: 'block', block: { ...oldField('customer.gstNo', 'Customer GSTIN'), style: {} } });
+        assert.ok(saved.kind === 'block' && saved.block.type === 'field');
+        assert.deepEqual([(saved.block as BlockOf<'field'>).props.path, (saved.block as BlockOf<'field'>).props.label], ['customer.gstNumber', 'Customer GST Number']);
+        const today = field('customer.gstNumber', 'GSTIN');
+        assert.equal(upgradeBlock(today), today, 'a label typed today on the new path is kept');
+    });
+});
+
 describe('document upgrades and cell parts (CRM-369)', () => {
     /** A Line items block as saved before cell parts (document version 1). */
     const v1LineItems = (descriptionUnderName: boolean, nameVisible = true) => {
@@ -449,8 +484,8 @@ describe('document upgrades and cell parts (CRM-369)', () => {
     };
     const columnsOf = (block: unknown) => (block as BlockOf<'lineItems'>).props.columns;
 
-    it('is at version 2, and new tables print the Description under the item name', () => {
-        assert.equal(DOCUMENT_VERSION, 2);
+    it('is at version 3, and new tables print the Description under the item name', () => {
+        assert.equal(DOCUMENT_VERSION, 3);
         const columns = createBlock('lineItems', QUOTATION_FACTORY).props.columns;
         assert.deepEqual(columns.find((c) => c.key === 'productName')?.parts?.map((p) => [p.key, p.placement, p.color, p.sizePct]), [['description', 'below', '#64748b', 90]]);
         assert.equal(columns.find((c) => c.key === 'description')?.visible, false);
@@ -485,9 +520,9 @@ describe('document upgrades and cell parts (CRM-369)', () => {
     it('brings documents and saved blocks up to date; a newer document is refused', () => {
         const v1 = { ...docWith([]), version: 1 } as Record<string, unknown>;
         delete v1.version;
-        assert.equal((upgradeDocument(v1) as { version: number }).version, 2, 'no version = version 1');
-        assert.equal(documentSchema.parse({ ...docWith([]), version: 1 }).version, 2);
-        assert.equal(documentSchema.safeParse({ ...docWith([]), version: 3 }).success, false);
+        assert.equal((upgradeDocument(v1) as { version: number }).version, DOCUMENT_VERSION, 'no version = version 1');
+        assert.equal(documentSchema.parse({ ...docWith([]), version: 1 }).version, DOCUMENT_VERSION);
+        assert.equal(documentSchema.safeParse({ ...docWith([]), version: DOCUMENT_VERSION + 1 }).success, false);
         const saved = savedItemContentSchema.parse({ kind: 'block', block: { ...v1LineItems(true), id: 'b1', style: {} } });
         assert.ok(saved.kind === 'block' && saved.block.type === 'lineItems' && saved.block.props.columns.some((c) => c.parts?.length));
     });

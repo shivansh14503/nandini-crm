@@ -81,7 +81,7 @@ export function DuplicatesView() {
                         Duplicates
                     </Typography>
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, lineHeight: 1.55 }}>
-                        Leads, contacts and organizations that share a mobile number, email, GSTIN, PAN or company name under your duplicate rules. Review
+                        Leads, contacts and organizations that share a mobile number, email, GST Number, PAN or company name under your duplicate rules. Review
                         each group, merge two records that are the same, mark the records that are different as not duplicates, and ignore placeholder
                         values such as a reception number. Every merge can be undone from the merge history.
                     </Typography>

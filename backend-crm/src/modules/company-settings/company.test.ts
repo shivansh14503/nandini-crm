@@ -22,7 +22,7 @@ const company = (overrides: Partial<CompanyDto> = {}): CompanyDto => ({
     id: 'c1',
     kind: 'principal',
     companyName: 'Nandini Infosystems',
-    gstin: '',
+    gstNumber: '',
     pan: '',
     phone: '',
     email: '',
@@ -71,8 +71,8 @@ describe('findIssuer', () => {
     });
 
     it('gives the details a PDF prints', () => {
-        const details = toIssuerDetails(company({ gstin: '06AAACN1234A1Z5', city: 'Gurugram', state: 'Haryana' }));
-        assert.equal(details.gstin, '06AAACN1234A1Z5');
+        const details = toIssuerDetails(company({ gstNumber: '06AAACN1234A1Z5', city: 'Gurugram', state: 'Haryana' }));
+        assert.equal(details.gstNumber, '06AAACN1234A1Z5');
         assert.equal(details.address, 'Gurugram\nHaryana');
     });
 
@@ -105,20 +105,20 @@ describe('withOneDefault', () => {
 
 describe('saveCompanySchema', () => {
     it('needs a name and turns blanks into undefined', () => {
-        const parsed = saveCompanySchema.parse({ companyName: ' Nandini Infosystems ', gstin: '', pan: null, website: ' ' });
+        const parsed = saveCompanySchema.parse({ companyName: ' Nandini Infosystems ', gstNumber: '', pan: null, website: ' ' });
         assert.equal(parsed.companyName, 'Nandini Infosystems');
-        assert.equal(parsed.gstin, undefined);
+        assert.equal(parsed.gstNumber, undefined);
         assert.equal(parsed.pan, undefined);
         assert.equal(parsed.website, undefined);
         assert.equal(saveCompanySchema.safeParse({ companyName: '' }).success, false);
     });
 
 
-    it('checks GSTIN, PAN, PIN code and website and uppercases the tax ids', () => {
-        const parsed = saveCompanySchema.parse({ companyName: 'A', gstin: '06aaacn1234a1z5', pan: 'aaacn1234a', postalCode: '122001', website: 'www.nandini.in' });
-        assert.equal(parsed.gstin, '06AAACN1234A1Z5');
+    it('checks GST Number, PAN, PIN code and website and uppercases the tax ids', () => {
+        const parsed = saveCompanySchema.parse({ companyName: 'A', gstNumber: '06aaacn1234a1zb', pan: 'aaacn1234a', postalCode: '122001', website: 'www.nandini.in' });
+        assert.equal(parsed.gstNumber, '06AAACN1234A1ZB');
         assert.equal(parsed.pan, 'AAACN1234A');
-        for (const bad of [{ gstin: '123' }, { pan: 'ABC' }, { postalCode: '12345' }, { website: 'not a site' }]) {
+        for (const bad of [{ gstNumber: '123' }, { gstNumber: '06AAACN1234A1Z5' }, { pan: 'ABC' }, { postalCode: '12345' }, { website: 'not a site' }]) {
             assert.equal(saveCompanySchema.safeParse({ companyName: 'A', ...bad }).success, false, JSON.stringify(bad));
         }
     });

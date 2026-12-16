@@ -10,7 +10,7 @@ import { isTaxIdentifierField, resolveFieldMaxLength, type FieldContentFit } fro
 
 /**
  * Room the lock takes at the end of a locked input: its 16px icon, a 4px gap and a little slack. "Auto" width adds it to the
- * value's width, so a full value (e.g. a 15-character GSTIN) never runs under the lock.
+ * value's width, so a full value (e.g. a 15-character GST Number) never runs under the lock.
  */
 export const LOCK_ADORNMENT_PX = 24;
 

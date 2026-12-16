@@ -46,12 +46,12 @@ describe('default duplicate rules', () => {
         assert.deepEqual(table, {
             'leads.mobile': 'phone/warn/whenChanged',
             'leads.email': 'email/warn/whenChanged',
-            'leads.gstin': 'gstin/warn/whenChanged',
+            'leads.gstNumber': 'gstNumber/warn/whenChanged',
             'contacts.mobile': 'phone/warn/whenChanged',
             'contacts.email': 'email/warn/whenChanged',
             'organizations.legalName': 'exact/block/whenChanged/locked',
             'organizations.name': 'companyName/block/whenChanged',
-            'organizations.gstin': 'gstin/warn/whenChanged',
+            'organizations.gstNumber': 'gstNumber/warn/whenChanged',
             'organizations.pan': 'pan/warn/whenChanged',
             'organizations.email': 'email/warn/whenChanged',
             'referrals.mobile': 'phone/warn/whenChanged',
@@ -193,16 +193,15 @@ describe('compileRulesDoc', () => {
 });
 
 describe('upgradeRulesDoc (CRM-357)', () => {
-    const v1Gstin = (over: Partial<DuplicateRule> = {}): DuplicateRule => ({
-        ...defaultRulesFor('leads').find((r) => r.id === 'leads.gstin')!,
-        targets: [{ module: 'leads', fields: ['gstNumber'], scope: 'open' }],
-        ...over,
-    });
-    const leadsOf = (rule: DuplicateRule) => defaultRulesFor('leads').map((r) => (r.id === rule.id ? rule : r));
+    const v1Targets: DuplicateRule['targets'] = [{ module: 'leads', fields: ['gstNumber'], scope: 'open' }];
+    /** The built-in lead GST Number rule as versions 1 to 3 stored it, under its "GSTIN" names (CRM-573). */
+    const v1GstNumber = (over: Partial<DuplicateRule> = {}): DuplicateRule =>
+        ({ ...defaultRulesFor('leads').find((r) => r.id === 'leads.gstNumber')!, id: 'leads.gstin', method: 'gstin', label: 'Same GSTIN', targets: v1Targets, ...over }) as unknown as DuplicateRule;
+    const leadsOf = (rule: DuplicateRule) => defaultRulesFor('leads').map((r) => (r.id === 'leads.gstNumber' ? rule : r));
 
-    it('makes the built-in lead GSTIN rule compare with organizations too', () => {
+    it('makes the built-in lead GST Number rule compare with organizations too', () => {
         assert.deepEqual(
-            DEFAULT_RULES.leads.find((r) => r.id === 'leads.gstin')?.targets,
+            DEFAULT_RULES.leads.find((r) => r.id === 'leads.gstNumber')?.targets,
             [
                 { module: 'leads', fields: ['gstNumber'], scope: 'open' },
                 { module: 'organizations', fields: ['gstNumber'], scope: 'live' },
@@ -211,26 +210,45 @@ describe('upgradeRulesDoc (CRM-357)', () => {
         assert.equal(defaultRulesDoc().version, RULES_DOC_VERSION);
     });
 
-    it("upgrades a version 1 lead GSTIN rule still on version 1's targets, keeping its name, action and switch", () => {
-        const doc = { version: 1 as const, modules: { leads: leadsOf(v1Gstin({ label: 'GST taken', action: 'block', enabled: false })) } };
+    it("upgrades a version 1 lead GST Number rule still on version 1's targets, keeping its name, action and switch", () => {
+        const doc = { version: 1 as const, modules: { leads: leadsOf(v1GstNumber({ label: 'GST taken', action: 'block', enabled: false })) } };
         const up = upgradeRulesDoc(doc);
         assert.equal(up.version, RULES_DOC_VERSION);
-        const rule = up.modules.leads!.find((r) => r.id === 'leads.gstin')!;
+        const rule = up.modules.leads!.find((r) => r.id === 'leads.gstNumber')!;
         assert.deepEqual(rule.targets.map((t) => t.module), ['leads', 'organizations']);
         assert.equal(rule.label, 'GST taken');
         assert.equal(rule.action, 'block');
         assert.equal(rule.enabled, false);
         // The rules in force compare with organizations.
-        assert.deepEqual(compileRulesDoc(doc).modules.leads.find((r) => r.id === 'leads.gstin')!.targets.map((t) => t.module), ['leads', 'organizations']);
+        assert.deepEqual(compileRulesDoc(doc).modules.leads.find((r) => r.id === 'leads.gstNumber')!.targets.map((t) => t.module), ['leads', 'organizations']);
     });
 
     it('keeps targets an admin changed, and leaves version 2 lead rules and the current version alone', () => {
-        const live = v1Gstin({ targets: [{ module: 'leads', fields: ['gstNumber'], scope: 'live' }] });
-        assert.deepEqual(upgradeRulesDoc({ version: 1 as const, modules: { leads: leadsOf(live) } }).modules.leads!.find((r) => r.id === 'leads.gstin')!.targets, live.targets);
-        const v2 = { version: 2 as const, modules: { leads: leadsOf(v1Gstin()) } };
-        assert.deepEqual(upgradeRulesDoc(v2).modules.leads, v2.modules.leads);
-        const current: DuplicateRulesDoc = { version: RULES_DOC_VERSION, modules: { leads: leadsOf(v1Gstin()) } };
+        const live = v1GstNumber({ targets: [{ module: 'leads', fields: ['gstNumber'], scope: 'live' }] });
+        assert.deepEqual(upgradeRulesDoc({ version: 1 as const, modules: { leads: leadsOf(live) } }).modules.leads!.find((r) => r.id === 'leads.gstNumber')!.targets, live.targets);
+        const v2 = { version: 2 as const, modules: { leads: leadsOf(v1GstNumber()) } };
+        const renamed = { ...defaultRulesFor('leads').find((r) => r.id === 'leads.gstNumber')!, targets: v1Targets };
+        assert.deepEqual(upgradeRulesDoc(v2).modules.leads, leadsOf(renamed));
+        const current: DuplicateRulesDoc = { version: RULES_DOC_VERSION, modules: { leads: leadsOf(renamed) } };
         assert.equal(upgradeRulesDoc(current), current);
+    });
+});
+
+describe('upgradeRulesDoc (CRM-573)', () => {
+    it('renames the GSTIN rules, method and built-in label to GST Number, keeping a label an admin changed', () => {
+        const stored = (id: string, label: string) => ({ ...defaultRulesFor('organizations').find((r) => r.id === 'organizations.gstNumber')!, id, method: 'gstin', label });
+        const own = { ...stored('r_abcdefghij', 'Tax id clash'), builtIn: false };
+        const doc = { version: 3 as const, modules: { organizations: [stored('organizations.gstin', 'Same GSTIN'), own] } } as unknown as Partial<DuplicateRulesDoc>;
+        const up = upgradeRulesDoc(doc);
+        assert.equal(up.version, RULES_DOC_VERSION);
+        assert.deepEqual(
+            up.modules!.organizations!.map((r) => [r.id, r.method, r.label]),
+            [
+                ['organizations.gstNumber', 'gstNumber', 'Same GST Number'],
+                ['r_abcdefghij', 'gstNumber', 'Tax id clash'],
+            ],
+        );
+        assert.equal(JSON.stringify(compileRulesDoc(doc)).includes('gstin'), false);
     });
 });
 

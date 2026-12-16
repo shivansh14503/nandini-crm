@@ -49,8 +49,8 @@ describe('phone search', () => {
     });
 });
 
-describe('GSTIN search', () => {
-    it('prefix-matches a GSTIN start or a full GSTIN, uppercased', () => {
+describe('GST Number search', () => {
+    it('prefix-matches a GST Number start or a full GST Number, uppercased', () => {
         assert.equal(gstSearchPrefix('27aaacr'), '27AAACR');
         assert.equal(gstSearchPrefix('27AAACR5055K1Z5'), '27AAACR5055K1Z5');
     });
@@ -65,7 +65,7 @@ describe('PAN search', () => {
         assert.equal(panSearch(' aaacr5055k '), 'AAACR5055K');
     });
 
-    it('ignores partial PANs, GSTINs and names', () => {
+    it('ignores partial PANs, GST Numbers and names', () => {
         for (const term of ['AAACR', 'AAACR5055', '27AAACR5055K1Z5', 'Reliance12']) assert.equal(panSearch(term), null, term);
     });
 });

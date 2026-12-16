@@ -24,7 +24,7 @@ type Toast = { open: boolean; message: string; severity: 'success' | 'error' | '
 /**
  * Duplicate finder (DAT-02 PR 1, Jira CRM-260), Admin › Data › Duplicates only (owner decision: nothing on forms,
  * record drawers or lists): groups of records of one module (Leads / Contacts / Organizations tabs) that share a
- * value under one duplicate rule (mobile, email, GSTIN, PAN, company name), oldest record first. Every group is
+ * value under one duplicate rule (mobile, email, GST Number, PAN, company name), oldest record first. Every group is
  * listed; records the admin can't open are counted, not shown. "Not duplicates" hides a group for everyone; "Ignore
  * this value" hides every group of a placeholder value. "Compare & merge" (PR 3) merges two records of a group (a
  * larger group asks which two first); the result offers Undo and opens the kept record.
@@ -210,7 +210,7 @@ function ModuleFinder({ module, onMerged }: { module: FinderModule; onMerged: (o
                     <EmptyState
                         icon={<JoinInnerOutlinedIcon sx={{ fontSize: 40 }} />}
                         title="No rule can group records here"
-                        description={`None of the ${noun} duplicate rules can group records. Add a mobile, email, GSTIN or PAN rule under Admin › Duplicate Rules.`}
+                        description={`None of the ${noun} duplicate rules can group records. Add a mobile, email, GST Number or PAN rule under Admin › Duplicate Rules.`}
                     />
                 </Box>
             ) : groupsQuery.isError ? (

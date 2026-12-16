@@ -137,12 +137,18 @@ const LEAD_SOURCE_RULES: FieldRule[] = [
     },
 ];
 
-/** Registration Type Registered or SEZ needs the GSTIN; other types store none (leads, organizations). */
+/**
+ * The registration types that carry a GST Number (CRM-573 added Composition Scheme): migration
+ * `20270323090000_gst_number_everywhere` adds it to a stored rule an admin hasn't changed.
+ */
+export const GST_REGISTRATION_TYPES = ['Registered', 'Composition Scheme', 'Special Economic Zone (SEZ)'];
+
+/** Registration Type Registered, Composition Scheme or SEZ needs the GST Number; other types store none (leads, organizations). */
 const GST_RULE: FieldRule = {
     id: 'gst-number-when-registered',
     name: 'GST Number when registered',
     enabled: true,
-    when: when('registrationType', ['Registered', 'Special Economic Zone (SEZ)']),
+    when: when('registrationType', GST_REGISTRATION_TYPES),
     actions: [
         { type: 'show', fields: ['gstNumber'], clear: true },
         { type: 'require', fields: ['gstNumber'] },

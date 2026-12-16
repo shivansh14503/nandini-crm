@@ -38,7 +38,7 @@ export interface SimilarOrganizationMatch {
 
 export interface OrganizationUniqueCheck {
     exists: boolean;
-    /** How the duplicate was found: same name (exact), same legal name written differently (canonical), or GSTIN. */
+    /** How the duplicate was found: same name (exact), same legal name written differently (canonical), or GST Number. */
     matchKind?: 'exact' | 'canonical' | 'gstNumber';
     field?: 'organizationName' | 'gstNumber';
     id?: string;

@@ -29,7 +29,7 @@ import {
 /**
  * OPPORTUNITY context (CRM-442): an opportunity prints like a quotation without terms (its products as line items, the
  * same totals, GST and amount in words, in rupees) from the principal company, with its own values under `opportunity`.
- * Its organization's GSTIN and addresses print with the Customer; each line also carries its Tally Serial No.
+ * Its organization's GST Number and addresses print with the Customer; each line also carries its Tally Serial No.
  */
 
 export interface OpportunitySource {
@@ -134,7 +134,7 @@ export async function opportunitySourceOf(row: OpportunitySourceRow): Promise<Op
             exchangeRate: 1,
             organizationName: row.organizationName,
             mailingName: text(org?.mailingName),
-            gstNo: text(org?.gstNumber),
+            gstNumber: text(org?.gstNumber),
             contactName: row.contact,
             contactMobile: text(row.contactNumber),
             contactEmail: text(row.contactEmail),

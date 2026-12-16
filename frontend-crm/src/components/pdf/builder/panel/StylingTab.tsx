@@ -347,7 +347,7 @@ function DocumentSettings({ meta, onMetaChange, isNew }: { meta: TemplateMeta; o
                         ['companyAddress', 'Address', 1000, true],
                         ['companyPhone', 'Phone', 100, false],
                         ['companyEmail', 'Email', 200, false],
-                        ['companyGstin', 'GSTIN', 50, false],
+                        ['companyGstNumber', 'GST Number', 50, false],
                         ['companyWebsite', 'Website', 200, false],
                     ] as const
                 ).map(([key, label, max, multiline]) => (

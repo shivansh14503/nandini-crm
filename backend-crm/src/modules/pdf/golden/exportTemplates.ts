@@ -1,3 +1,5 @@
+import { LEGACY_THEME_GST_KEY } from '../document/upgrades.js';
+
 /**
  * Pure part of `npm run pdf:export-templates` (scripts/exportPdfTemplates.ts, CRM-365): turns stored template / saved
  * item rows into golden corpus files. The stored JSON is kept as it is (not upgraded), so the corpus walks the same
@@ -11,7 +13,9 @@ const THEME_PLACEHOLDERS: Record<string, string> = {
     companyAddress: 'Plot 1, Example Industrial Estate\nExample City - 000000',
     companyPhone: '+91 00000 00000',
     companyEmail: 'info@example.com',
-    companyGstin: '00AAAAA0000A0Z0',
+    companyGstNumber: '00AAAAA0000A0Z0',
+    // A row saved before CRM-573 still names it the old way (stored JSON is exported as it is).
+    [LEGACY_THEME_GST_KEY]: '00AAAAA0000A0Z0',
     companyWebsite: 'www.example.com',
 };
 

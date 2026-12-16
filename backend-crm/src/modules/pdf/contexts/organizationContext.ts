@@ -117,7 +117,7 @@ async function loadSource(recordId: string): Promise<RecordSource> {
         customer: {
             organizationName: row.organizationName,
             mailingName: text(row.mailingName),
-            gstNo: text(row.gstNumber),
+            gstNumber: text(row.gstNumber),
             contactName: text(contact?.name),
             contactMobile: text(contact?.mobile),
             contactEmail: text(contact?.emailAddress[0]?.email),
@@ -155,7 +155,7 @@ export const SAMPLE_ORGANIZATION: Omit<RecordSource, 'customValues'> = {
         tallySerialNos: listValue(['765432109', '765432110']),
         addDescriptionAndScope: 'Textile manufacturer with two units in Surat. Uses Tally Prime for accounts and inventory across both units.',
         registrationType: 'Regular',
-        gstNumber: SAMPLE_CUSTOMER.gstNo,
+        gstNumber: SAMPLE_CUSTOMER.gstNumber,
         panNumber: 'AAKCS1234M',
         tanNumber: 'SRTS12345A',
         cinNo: 'U17110GJ2009PTC056789',

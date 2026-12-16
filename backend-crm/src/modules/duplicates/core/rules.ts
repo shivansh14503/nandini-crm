@@ -25,7 +25,7 @@ export const DUP_MODULES = ['leads', 'contacts', 'organizations', 'referrals', '
  */
 export type DupModule = (typeof DUP_MODULES)[number];
 /** `value` (CRM-462): any other form field, compared with the same field of the same module. */
-export const MATCH_METHODS = ['exact', 'phone', 'email', 'gstin', 'pan', 'companyName', 'fuzzyName', 'value'] as const;
+export const MATCH_METHODS = ['exact', 'phone', 'email', 'gstNumber', 'pan', 'companyName', 'fuzzyName', 'value'] as const;
 export type MatchMethod = (typeof MATCH_METHODS)[number];
 /** `allow` = a hint while typing; never refuses a save. */
 export const DUP_ACTIONS = ['block', 'warn', 'allow'] as const;
@@ -75,14 +75,15 @@ export interface FieldSpec {
 }
 
 /**
- * The stored document's version. 2 (CRM-357): the built-in "Same GSTIN" lead rule also compares with organizations.
+ * The stored document's version. 2 (CRM-357): the built-in "Same GST Number" lead rule also compares with organizations.
  * 3 (CRM-453): the built-in "Same product name" rule also runs when an edit changes the name.
+ * 4 (CRM-573): the GST Number rules and their match method are named after the GST Number field.
  * An older document is upgraded when read (`upgradeRulesDoc`); a save always writes the current version.
  */
-export const RULES_DOC_VERSION = 3;
+export const RULES_DOC_VERSION = 4;
 
 export interface DuplicateRulesDoc {
-    version: 1 | 2 | 3;
+    version: 1 | 2 | 3 | 4;
     modules: Partial<Record<DupModule, DuplicateRule[]>>;
 }
 
@@ -122,9 +123,9 @@ const DEFAULT_SEEDS: Record<DupModule, RuleSeed[]> = {
     leads: [
         { id: 'leads.mobile', label: 'Same mobile number', field: 'mobile', method: 'phone', action: 'warn', targets: [['leads', ['mobile', 'otherPhone'], 'open'], ['contacts', ['mobile', 'officePhone']]] },
         { id: 'leads.email', label: 'Same email address', field: 'emailAddress', method: 'email', action: 'warn', targets: [['leads', ['emailAddress'], 'open'], ['contacts', ['emailAddress']], ['organizations', ['corporateEmails']]] },
-        // A lead's GSTIN is compared with open leads and with organizations (customers), as its mobile and email are with
+        // A lead's GST Number is compared with open leads and with organizations (customers), as its mobile and email are with
         // contacts (CRM-357: a lead for a business already in the CRM used to pass unnoticed).
-        { id: 'leads.gstin', label: 'Same GSTIN', field: 'gstNumber', method: 'gstin', action: 'warn', targets: [['leads', ['gstNumber'], 'open'], ['organizations', ['gstNumber']]] },
+        { id: 'leads.gstNumber', label: 'Same GST Number', field: 'gstNumber', method: 'gstNumber', action: 'warn', targets: [['leads', ['gstNumber'], 'open'], ['organizations', ['gstNumber']]] },
     ],
     contacts: [
         { id: 'contacts.mobile', label: 'Same mobile number', field: 'mobile', method: 'phone', action: 'warn', targets: [['contacts', ['mobile', 'officePhone']], ['leads', ['mobile', 'otherPhone'], 'open']] },
@@ -133,7 +134,7 @@ const DEFAULT_SEEDS: Record<DupModule, RuleSeed[]> = {
     organizations: [
         { id: 'organizations.legalName', label: 'Same legal name', field: 'organizationName', method: 'exact', action: 'block', locked: true, targets: [['organizations', ['organizationName']]] },
         { id: 'organizations.name', label: 'Same company name', field: 'organizationName', method: 'companyName', action: 'block', targets: [['organizations', ['organizationName', 'tradeName']]] },
-        { id: 'organizations.gstin', label: 'Same GSTIN', field: 'gstNumber', method: 'gstin', action: 'warn', targets: [['organizations', ['gstNumber']]] },
+        { id: 'organizations.gstNumber', label: 'Same GST Number', field: 'gstNumber', method: 'gstNumber', action: 'warn', targets: [['organizations', ['gstNumber']]] },
         { id: 'organizations.pan', label: 'Same PAN', field: 'panNumber', method: 'pan', action: 'warn', targets: [['organizations', ['panNumber']]] },
         { id: 'organizations.email', label: 'Same corporate email', field: 'corporateEmails', method: 'email', action: 'warn', targets: [['organizations', ['corporateEmails']]] },
     ],
@@ -389,29 +390,57 @@ export function validateRulesDoc(doc: unknown, catalog: Partial<RuleFieldCatalog
 
 // ── Upgrade ──────────────────────────────────────────────────────────────────
 
-/** Version 1's built-in "Same GSTIN" lead rule compared with open leads only. */
-const V1_LEADS_GSTIN_TARGETS: DuplicateTarget[] = [{ module: 'leads', fields: ['gstNumber'], scope: 'open' }];
+/** Version 1's built-in "Same GST Number" lead rule compared with open leads only. */
+const V1_LEADS_GST_NUMBER_TARGETS: DuplicateTarget[] = [{ module: 'leads', fields: ['gstNumber'], scope: 'open' }];
 
 /** Up to version 2 the built-in "Same product name" rule never ran on an edit (CRM-108). */
 const V2_PRODUCTS_NAME_ON_UPDATE: OnUpdate = 'never';
 
+/** Up to version 3 the GST Number rules, their match method and their label were named "GSTIN" (CRM-573). */
+const V3_GST_RULE_IDS: Readonly<Record<string, string>> = { 'leads.gstin': 'leads.gstNumber', 'organizations.gstin': 'organizations.gstNumber' };
+const V3_GST_METHOD = 'gstin';
+const V3_GST_LABEL = 'Same GSTIN';
+
+/** Every rule of a version 3 (or older) document with the GST Number names (admins' own rules on the method too). */
+function renameGstRules(modules: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(
+        Object.entries(modules).map(([module, rules]) => [
+            module,
+            Array.isArray(rules)
+                ? rules.map((raw) => {
+                      const rule = asRecord(raw);
+                      if (!rule) return raw;
+                      const id = typeof rule.id === 'string' ? (V3_GST_RULE_IDS[rule.id] ?? rule.id) : rule.id;
+                      const method = rule.method === V3_GST_METHOD ? 'gstNumber' : rule.method;
+                      const label = rule.label === V3_GST_LABEL ? 'Same GST Number' : rule.label;
+                      return id === rule.id && method === rule.method && label === rule.label ? raw : { ...rule, id, method, label };
+                  })
+                : rules,
+        ]),
+    );
+}
+
 /**
  * A stored document as the current version reads it. Pure; returns the input when nothing changes.
- * - Version 1 → 2 (CRM-357): the built-in lead rule "Same GSTIN" still on version 1's targets (an admin never changed
+ * - Version 1 → 2 (CRM-357): the built-in lead rule "Same GST Number" still on version 1's targets (an admin never changed
  *   them) also compares with organizations, as the default now does. Targets an admin changed are kept.
  * - Version 2 → 3 (CRM-453): product names are unique, so the built-in "Same product name" rule still set to never run
  *   on an edit (version 2's only choice for it) runs when the name changes, as the default now does.
+ * - Version 3 → 4 (CRM-573): "GSTIN" became "GST Number": rule ids `<module>.gstin` → `<module>.gstNumber`, the match
+ *   method `gstin` → `gstNumber` and the built-in label "Same GSTIN" → "Same GST Number" (a label an admin changed stays).
+ *   Runs first, so the older steps see today's ids.
  */
 export function upgradeRulesDoc<T extends Partial<DuplicateRulesDoc> | null | undefined>(doc: T): T {
-    const modules = asRecord(doc?.modules);
-    if (!doc || !modules || doc.version === RULES_DOC_VERSION) return doc;
+    const stored = asRecord(doc?.modules);
+    if (!doc || !stored || doc.version === RULES_DOC_VERSION) return doc;
+    const modules = renameGstRules(stored);
     const next: Record<string, unknown> = { ...modules };
     if (doc.version === 1 && Array.isArray(modules.leads)) {
-        const gstin = defaultRule('leads', 'leads.gstin');
+        const gstNumber = defaultRule('leads', 'leads.gstNumber');
         next.leads = modules.leads.map((raw) => {
             const rule = asRecord(raw);
-            if (!gstin || rule?.id !== gstin.id || !Array.isArray(rule.targets) || !sameTargets(rule.targets as DuplicateTarget[], V1_LEADS_GSTIN_TARGETS)) return raw;
-            return { ...rule, targets: gstin.targets.map((t) => ({ ...t, fields: [...t.fields] })) };
+            if (!gstNumber || rule?.id !== gstNumber.id || !Array.isArray(rule.targets) || !sameTargets(rule.targets as DuplicateTarget[], V1_LEADS_GST_NUMBER_TARGETS)) return raw;
+            return { ...rule, targets: gstNumber.targets.map((t) => ({ ...t, fields: [...t.fields] })) };
         });
     }
     if (Array.isArray(modules.products)) {

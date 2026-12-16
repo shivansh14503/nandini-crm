@@ -231,10 +231,10 @@ export async function viewerFlags(user: AuthUser) {
 
 // ── Integrity checks (run inside the write transaction) ──────────────────────
 
-// Name, GSTIN, PAN and email duplicates are the duplicate rules' job (modules/duplicates, DAT-01: `organizations.legalName`
-// floor, `.name`, `.gstin`, `.pan`, `.email`), for forms and imports alike (the bulk save: `findDuplicatesBatch`).
+// Name, GST Number, PAN and email duplicates are the duplicate rules' job (modules/duplicates, DAT-01: `organizations.legalName`
+// floor, `.name`, `.gstNumber`, `.pan`, `.email`), for forms and imports alike (the bulk save: `findDuplicatesBatch`).
 
-/** The duplicate rule fields of an organization write (the duplicate rules read the GSTIN of GST-registered ones only). */
+/** The duplicate rule fields of an organization write (the duplicate rules read the GST Number of GST-registered ones only). */
 export const ruleValues = (input: OrganizationWriteInput): Record<string, unknown> => ({ ...input });
 
 /**
@@ -509,7 +509,7 @@ export const organizationService = {
         if (filters.createdWithinDays) where.createdAt = { gte: daysAgo(filters.createdWithinDays) };
         if (filters.recent) where.id = { in: await recentViewsService.list(user.id, RECENT_ENTITY) };
         if (page.search) {
-            // Codes and GSTINs are typed from the start: a prefix match seeks their index instead of scanning.
+            // Codes and GST Numbers are typed from the start: a prefix match seeks their index instead of scanning.
             const code = codeSearchPrefix(page.search, 'ORG');
             const gst = code ? null : gstSearchPrefix(page.search);
             if (code) where.OR = [{ accountCode: { startsWith: code } }];
@@ -559,7 +559,7 @@ export const organizationService = {
 
     async create(body: unknown, user: AuthUser): Promise<OrganizationDto> {
         const input = organizationInputSchema.parse(body);
-        // Nature of Partner, the GSTIN and the like follow the form's field rules (CRM-410).
+        // Nature of Partner, the GST Number and the like follow the form's field rules (CRM-410).
         input.customFields = await validateModulePayload('organizations', asPayload(body), input.customFields, { clearInto: input });
         await assertEmailsDeliverable(input.corporateEmails, 'corporateEmails');
 
@@ -662,7 +662,7 @@ export const organizationService = {
 
     /**
      * Restore from Admin › Audit Log: brings back a deleted organization, re-checked against every block and warn
-     * duplicate rule (name, GSTIN, PAN, emails; a warn passes once the user confirms it). Writes a RESTORE entry pointing
+     * duplicate rule (name, GST Number, PAN, emails; a warn passes once the user confirms it). Writes a RESTORE entry pointing
      * at the DELETE it reverses (`revertsId`).
      */
     async restore(id: string, user: AuthUser, revertsId?: string): Promise<void> {

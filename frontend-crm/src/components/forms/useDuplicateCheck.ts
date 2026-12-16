@@ -5,7 +5,7 @@ import { FIELD_CATALOG, type ValueKind } from '@/lib/duplicates/catalog';
 import type { DupModule } from '@/lib/duplicates/rules';
 import { duplicateService } from '@/services/duplicate.service';
 import type { DuplicateCheckResult, DuplicateMatch } from '@/types/duplicates.types';
-import { GST_REGEX, PAN_REGEX } from '@/validations/common';
+import { gstNumberProblem, PAN_REGEX } from '@/validations/common';
 
 /**
  * Duplicate rules (DAT-01): the forms' as-you-type check. Matching runs only on the server
@@ -64,8 +64,8 @@ export function isCompleteValue(kind: ValueKind, value: string): boolean {
             return value.replace(/\D/g, '').length >= MIN_PHONE_DIGITS;
         case 'email':
             return value.includes('@');
-        case 'gstin':
-            return GST_REGEX.test(value.replace(/\s/g, '').toUpperCase());
+        case 'gstNumber':
+            return gstNumberProblem(value.replace(/\s/g, '').toUpperCase()) === null;
         case 'pan':
             return PAN_REGEX.test(value.replace(/\s/g, '').toUpperCase());
         case 'value':
@@ -77,7 +77,7 @@ export function isCompleteValue(kind: ValueKind, value: string): boolean {
 
 /** Comparable form of a value, for "unchanged since load" (case and spaces don't count). */
 const comparable = (kind: ValueKind, value: string) =>
-    kind === 'phone' ? value.replace(/\D/g, '') : kind === 'gstin' || kind === 'pan' ? value.replace(/\s/g, '').toUpperCase() : value.toLowerCase();
+    kind === 'phone' ? value.replace(/\D/g, '') : kind === 'gstNumber' || kind === 'pan' ? value.replace(/\s/g, '').toUpperCase() : value.toLowerCase();
 
 /** Values per list the check endpoint takes (POST /api/duplicates/check; the server's MAX_EMAILS_PER_RECORD). */
 const MAX_LIST_VALUES = 20;
@@ -114,7 +114,7 @@ export function matchesByField(matches: readonly DuplicateMatch[]): Record<strin
 
 /**
  * Debounced POST /api/duplicates/check for a form's match fields (an `AbortController` per call). Values go out only
- * once complete: a phone number from 7 digits, an email with `@`, a full GSTIN / PAN, a name from 2 characters. Only
+ * once complete: a phone number from 7 digits, an email with `@`, a full GST Number / PAN, a name from 2 characters. Only
  * answers for the current values are reported, so stale matches vanish as soon as the user edits. Offline or a
  * refused check shows nothing: the save still checks.
  */

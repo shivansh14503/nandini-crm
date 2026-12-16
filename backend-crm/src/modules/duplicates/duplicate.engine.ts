@@ -3,7 +3,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { PERMISSION_MODULE_BY_KEY } from '../roles/permissions.js';
 import { canAccessRecord, canDo } from '../shared/accessControl.js';
-import { gstinRegistrationSql } from '../shared/registrationType.js';
+import { gstRegistrationSql } from '../shared/registrationType.js';
 import { acquireLocks } from '../shared/transactions.js';
 import { CONVERTED_STATUS } from '../leads/lead.validator.js';
 import { allowedTargetFields, FIELD_CATALOG, valueKindOf } from './core/catalog.js';
@@ -325,7 +325,7 @@ export type ScanPlan = { supported: true; sources: string[]; union: 'UNION' | 'U
  * columns (a lead's Other Phone groups with another lead's Mobile), mapped through the fixed maps above (unknown columns
  * are skipped). Only live rows, whatever the target scope (merged records are deleted, so never listed); leads under an
  * `open` target scope also leave out Converted leads; an organization's
- * GSTIN counts only for a GST registration type (as `subjectValues` compares it). Company names group on the stored
+ * GST Number counts only for a GST registration type (as `subjectValues` compares it). Company names group on the stored
  * `nameKey` / `tradeNameKey`; similar names don't group at all.
  */
 export function scanPlan(module: DupModule, rule: Pick<DuplicateRule, 'method' | 'targets' | 'field' | 'fieldSpec'>): ScanPlan {
@@ -380,7 +380,7 @@ export function scanPlan(module: DupModule, rule: Pick<DuplicateRule, 'method' |
     if (module === 'organizations' && rule.method === 'exact' && columns.length === 1 && columns[0] === 'organizationName') {
         return { supported: false, reason: SCAN_UNSUPPORTED.uniqueName };
     }
-    const gate = (column: string) => (module === 'organizations' && column === 'gstNumber' ? [gstinRegistrationSql('o.[registrationType]')] : []);
+    const gate = (column: string) => (module === 'organizations' && column === 'gstNumber' ? [gstRegistrationSql('o.[registrationType]')] : []);
     return {
         supported: true,
         union: 'UNION ALL',
@@ -570,7 +570,7 @@ async function ruleOf(db: Db, module: DupModule, ruleId: string): Promise<Duplic
 
 /**
  * Groups of live records of `module` sharing a key of rule `ruleId` (the DAT-02 finder's scan; docs/system-design.md
- * §3.11). GSTIN, PAN, email and exact rules group in SQL on the stored value; phone too, which is only right once the
+ * §3.11). GST Number, PAN, email and exact rules group in SQL on the stored value; phone too, which is only right once the
  * phone backfill (`npm run phones:normalize`) has run; company names on the stored name keys. Similar names: 400
  * NOT_SUPPORTED. Every count is of distinct records, so one record holding a value twice is never a group.
  */

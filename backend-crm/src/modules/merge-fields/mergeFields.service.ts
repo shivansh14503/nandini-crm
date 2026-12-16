@@ -147,7 +147,7 @@ export const mergeFieldsService = {
                       city: principal.city,
                       state: principal.state,
                       postalCode: principal.postalCode,
-                      gstin: principal.gstin,
+                      gstNumber: principal.gstNumber,
                       pan: principal.pan,
                   }
                 : {},

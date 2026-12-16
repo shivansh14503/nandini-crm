@@ -25,7 +25,7 @@ import {
 
 /**
  * TICKET context (CRM-442): a service report. The ticket's organization and contact print as the Customer (the
- * organization's GSTIN and addresses), the person it is assigned to as `assignedTo` (blank while it waits with its team).
+ * organization's GST Number and addresses), the person it is assigned to as `assignedTo` (blank while it waits with its team).
  */
 
 const notFound = () => HttpError.notFound('Ticket not found');
@@ -123,7 +123,7 @@ async function loadSource(recordId: string): Promise<RecordSource> {
         customer: {
             organizationName: row.organizationName,
             mailingName: text(org?.mailingName),
-            gstNo: text(org?.gstNumber),
+            gstNumber: text(org?.gstNumber),
             contactName: row.contact,
             contactMobile: text(row.contactNumber),
             contactEmail: text(row.contactEmail),

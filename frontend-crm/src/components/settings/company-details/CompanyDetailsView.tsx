@@ -87,7 +87,7 @@ function CompanyCard({
                 {!company.isActive && <Badge tone="locked">Inactive</Badge>}
             </Box>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' }, gap: 1.5 }}>
-                <Detail label="GSTIN" value={company.gstin} />
+                <Detail label="GST Number" value={company.gstNumber} />
                 <Detail label="PAN" value={company.pan} />
                 <Detail label="State" value={company.state} />
                 <Detail label="Phone" value={company.phone} />

@@ -42,7 +42,7 @@ export const lookupQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(200).catch(50).default(50),
 });
 
-/** Live GSTIN / PAN duplicate check for the forms (see `findTaxIdHolders`). */
+/** Live GST Number / PAN duplicate check for the forms (see `findTaxIdHolders`). */
 export const taxIdHoldersQuerySchema = z.object({
     owner: z.enum(['organization', 'lead']),
     gstNumber: z.string().trim().max(15).optional(),

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { z } from 'zod';
-import { isValidE164, optionalInstant, phone, requiredInstant } from './common.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { GST_CHECK_DIGIT_MESSAGE, GST_FORMAT_MESSAGE, GST_STATE_CODE_MESSAGE, gstCheckDigit, gstNumberProblem, isValidE164, optionalGst, optionalInstant, phone, requiredInstant } from './common.js';
 
 const schema = z.object({ startAt: optionalInstant('Start') });
 const parse = (startAt: unknown) => schema.safeParse({ startAt });
@@ -68,5 +71,42 @@ describe('phone (CRM-271)', () => {
     it('normalizes legacy Indian input before checking', () => {
         assert.equal(phone('Mobile').safeParse('98706 82342').data, '+919870682342');
         assert.equal(phone('Mobile').safeParse('9870682342234').success, false);
+    });
+});
+
+describe('GST Number (CRM-573)', () => {
+    it('accepts a valid GST Number and finds its check digit', () => {
+        for (const valid of ['27AAPFU0939F1ZV', '06AFZFS3757G1Z9', '29AAGCB7383J1Z4']) {
+            assert.equal(gstNumberProblem(valid), null, valid);
+            assert.equal(gstCheckDigit(valid.slice(0, 14)), valid[14]);
+        }
+    });
+
+    it('names the first problem: the format, then the state code, then the check digit', () => {
+        assert.equal(gstNumberProblem('27AAPFU0939F1Z'), GST_FORMAT_MESSAGE);
+        assert.equal(gstNumberProblem('27aapfu0939f1zv'), GST_FORMAT_MESSAGE, 'callers uppercase first');
+        for (const code of ['00', '39', '50', '96', '98']) assert.equal(gstNumberProblem(`${code}AAPFU0939F1ZV`), GST_STATE_CODE_MESSAGE, code);
+        assert.equal(gstNumberProblem('27AAPFU0939F1ZW'), GST_CHECK_DIGIT_MESSAGE);
+        assert.equal(gstNumberProblem('27AAPFU0939F1ZV'.replace('0939', '0993')), GST_CHECK_DIGIT_MESSAGE, 'swapped digits');
+    });
+
+    it('optionalGst: blank is undefined, a value is trimmed and uppercased, a wrong one refused with its problem', () => {
+        const schema = z.object({ gstNumber: optionalGst });
+        assert.equal(schema.parse({ gstNumber: '  ' }).gstNumber, undefined);
+        assert.equal(schema.parse({ gstNumber: null }).gstNumber, undefined);
+        assert.equal(schema.parse({ gstNumber: ' 27aapfu0939f1zv ' }).gstNumber, '27AAPFU0939F1ZV');
+        assert.equal(schema.safeParse({ gstNumber: '27AAPFU0939F1Z5' }).error?.issues[0]?.message, GST_CHECK_DIGIT_MESSAGE);
+    });
+
+    it('the forms check it the same way (frontend-crm/src/validations/common.ts)', () => {
+        const here = path.dirname(fileURLToPath(import.meta.url));
+        const code = (file: string) => {
+            const text = readFileSync(file, 'utf8');
+            const from = text.indexOf('const GST_STATE_CODE_REGEX');
+            const to = text.indexOf('\n}\n', text.indexOf('export function gstNumberProblem'));
+            assert.ok(from >= 0 && to > from, file);
+            return text.slice(from, to).replace(/\/\*\*[\s\S]*?\*\/\n/g, '');
+        };
+        assert.equal(code(path.resolve(here, '../../../frontend-crm/src/validations/common.ts')), code(path.resolve(here, 'common.ts')));
     });
 });

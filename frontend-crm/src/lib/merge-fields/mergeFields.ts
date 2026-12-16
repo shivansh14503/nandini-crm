@@ -129,7 +129,7 @@ export const COMPANY_MERGE_FIELDS: readonly { key: string; label: string }[] = [
     { key: 'city', label: 'City' },
     { key: 'state', label: 'State' },
     { key: 'postalCode', label: 'Postal Code' },
-    { key: 'gstin', label: 'GSTIN' },
+    { key: 'gstNumber', label: 'GST Number' },
     { key: 'pan', label: 'PAN' },
 ];
 

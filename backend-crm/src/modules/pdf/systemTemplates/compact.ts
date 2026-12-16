@@ -19,7 +19,7 @@ export const compactTemplate: SystemTemplate = {
                     [
                         logo(8, { margin: box(0, 0, 1, 0) }),
                         title([{ field: 'company.companyName' }], 3, { fontSize: 11, margin: box(0) }),
-                        text([[{ field: 'company.companyAddress' }], [{ field: 'company.companyPhone' }, '  ', { field: 'company.companyEmail' }, '  ', { field: 'company.companyGstin' }]], { color: '#64748b' }, true),
+                        text([[{ field: 'company.companyAddress' }], [{ field: 'company.companyPhone' }, '  ', { field: 'company.companyEmail' }, '  ', { field: 'company.companyGstNumber' }]], { color: '#64748b' }, true),
                     ],
                     [
                         title(['QUOTATION'], 2, { textAlign: 'right', color: 'accent', fontSize: 13, letterSpacing: 1, margin: box(0) }),
@@ -35,7 +35,7 @@ export const compactTemplate: SystemTemplate = {
                         title(['To: ', { field: 'customer.organizationName' }], 3, { fontSize: 9, margin: box(0) }),
                         address('billing', ''),
                         field('customer.contactName', 'Attn'),
-                        field('customer.gstNo', 'GSTIN'),
+                        field('customer.gstNumber', 'GST Number'),
                     ],
                     [details([['salesPerson.fullName', 'Sales Person'], ['salesPerson.phone', 'Phone'], ['quotation.otherRef', 'Reference']], { labelWidthPct: 45, valueBold: false })],
                 ],

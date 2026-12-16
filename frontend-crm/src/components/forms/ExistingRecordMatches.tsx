@@ -161,7 +161,7 @@ function MatchRow({ view, hover, showCode, showMatchedOn }: { view: RecordMatchV
 }
 
 /**
- * "Already in CRM" note listing the records that already use a value (mobile, email, GSTIN…). Its colour follows the
+ * "Already in CRM" note listing the records that already use a value (mobile, email, GST Number…). Its colour follows the
  * strongest action: red when a rule blocks the save, amber when it warns, muted for Allow hints ("Similar:"). Each
  * record links to its view page (new tab, so the form being filled isn't lost); a record the user can't open reads
  * "A contact you can't open", without a link. Built from spans only, so it can sit inside a field's helper text.

@@ -51,7 +51,7 @@ const countText = (value: number, customized: boolean) => (customized ? fmtCount
 /** A capped match count: "1,000+" when the module has more matches than the server counts (see `more`). */
 const matchCountText = (value: number, more: boolean, customized: boolean) => `${countText(value, customized)}${more ? '+' : ''}`;
 
-const SEARCHABLE_FIELDS = ['Record numbers', 'Names', 'Emails', 'Phone numbers', 'GSTIN', 'PAN', 'Bank account numbers'];
+const SEARCHABLE_FIELDS = ['Record numbers', 'Names', 'Emails', 'Phone numbers', 'GST Number', 'PAN', 'Bank account numbers'];
 
 /**
  * /search page body: a search box, module tabs with match counts, and every module's matches in that module's own
@@ -116,7 +116,7 @@ export function SearchResultsView() {
                                         ? `No ${SEARCH_CATEGORY_META[activeModule].label.toLowerCase()} match ‘${q}’`
                                         : `No matches for ‘${q}’`
                                 }
-                                body="Check the spelling, or try a record number, phone number, email, GSTIN, PAN or bank account number."
+                                body="Check the spelling, or try a record number, phone number, email, GST Number, PAN or bank account number."
                             />
                         ) : (
                             <Box sx={{ display: 'grid', gap: 3, minWidth: 0 }}>
@@ -236,7 +236,7 @@ function SearchBox({ initial, module }: { initial: string; module?: GlobalSearch
                 autoFocus={!initial}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Search by name, record number, email, phone, GSTIN, PAN or bank account…"
+                placeholder="Search by name, record number, email, phone, GST Number, PAN or bank account…"
                 inputProps={{ 'aria-label': 'Search all modules', maxLength: 100 }}
                 sx={{
                     flex: 1,

@@ -66,7 +66,7 @@ export interface GroupMemberDto {
 }
 
 export interface DuplicateGroupDto {
-    /** The stored value the records share (phone, email, GSTIN, PAN, name key): shown to the user. */
+    /** The stored value the records share (phone, email, GST Number, PAN, name key): shown to the user. */
     key: string;
     /** Distinct records in the group. */
     size: number;

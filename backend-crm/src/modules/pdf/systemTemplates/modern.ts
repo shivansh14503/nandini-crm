@@ -51,7 +51,7 @@ export const modernTemplate: SystemTemplate = {
                     [],
                     [
                         caption('Quotation Details'),
-                        details([['quotation.date', 'Date'], ['quotation.validUntil', 'Valid Until'], ['salesPerson.fullName', 'Sales Person'], ['quotation.otherRef', 'Reference'], ['customer.gstNo', 'Customer GSTIN']], { labelWidthPct: 42 }),
+                        details([['quotation.date', 'Date'], ['quotation.validUntil', 'Valid Until'], ['salesPerson.fullName', 'Sales Person'], ['quotation.otherRef', 'Reference'], ['customer.gstNumber', 'Customer GST Number']], { labelWidthPct: 42 }),
                     ],
                 ],
                 { margin: box(4, 0, 0, 0) },

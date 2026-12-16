@@ -33,7 +33,7 @@ import { matchKindOf, phoneMatchVariants, type NormalisedValue } from './match/n
  *
  *  • every row is planned as a create; all the planned values' locks are taken in one call (with the writer's own);
  *  • matches among stored records: one read per (method, target) for the whole chunk (`CandidateSource.findAll`:
- *    phone, email, GSTIN, PAN, exact). A read cut at its limit, and the company-name rule, are read row by row;
+ *    phone, email, GST Number, PAN, exact). A read cut at its limit, and the company-name rule, are read row by row;
  *  • matches among the chunk's own rows: the rows the writer kept before this one, compared in memory with the
  *    candidate source's own comparisons (`ChunkRecord`, through the same normalised keys);
  *  • `enforce(i, earlier)` then runs the engine's own steps (cap of 6 per rule, strongest rule per record, decide, 409,
@@ -215,7 +215,7 @@ function chunkValueMatches(method: CandidateRequest['method'], stored: string, i
             return phoneMatchVariants(input.key).includes(stored);
         case 'email':
             return stored.trim().toLowerCase() === input.key;
-        case 'gstin':
+        case 'gstNumber':
         case 'pan':
         case 'exact':
             return equalMatches(method, stored, input);

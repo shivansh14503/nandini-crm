@@ -44,15 +44,14 @@ function normalizeRegistrationType(value: unknown): unknown {
 }
 
 /**
- * Accepts legacy aliases before validation: `gstNumber` → `gstNumber`, `billingStreet` → `billingAddress`, and
- * legacy registration type spellings → the shared dropdown's values.
+ * Accepts legacy aliases before validation: `billingStreet` → `billingAddress`, `shippingStreet` →
+ * `shippingAddress`, and legacy registration type spellings → the shared dropdown's values.
  */
 function normalizeAliases(value: unknown): unknown {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
     const input = value as Record<string, unknown>;
     return {
         ...input,
-        gstNumber: input.gstNumber || input.gstNumber || undefined,
         billingAddress: input.billingAddress || input.billingStreet || undefined,
         shippingAddress: input.shippingAddress || input.shippingStreet || undefined,
         registrationType: normalizeRegistrationType(input.registrationType),
@@ -146,7 +145,7 @@ function refinePostalCodes(org: PostalFields, ctx: z.RefinementCtx): void {
 
 /**
  * `OrganizationFormData` rules from frontend-crm/src/validations/organization.schema.ts, for the form, Convert Lead and
- * imports. Which fields a record needs for its values (the GSTIN of a registered organization, a partner's Nature of
+ * imports. Which fields a record needs for its values (the GST Number of a registered organization, a partner's Nature of
  * Partner) are the form's field rules (CRM-410), checked by `checkModulePayload`.
  */
 export const organizationInputSchema = z.preprocess(normalizeAliases, organizationFields.superRefine(refinePostalCodes));

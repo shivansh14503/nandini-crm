@@ -10,7 +10,7 @@ export const organizationController = {
 
     /**
      * Deprecated (DAT-01): the suggestions are the service's name ranking; the verdict (`exists`, `warning`, `action`,
-     * `visible`) comes from the duplicate rules `organizations.legalName` / `.name` / `.gstin`.
+     * `visible`) comes from the duplicate rules `organizations.legalName` / `.name` / `.gstNumber`.
      */
     async checkUnique(req: Request, res: Response): Promise<void> {
         const user = requireUser(req);
