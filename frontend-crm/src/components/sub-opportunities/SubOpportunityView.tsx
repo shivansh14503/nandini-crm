@@ -62,11 +62,13 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
             actions={
                 record ? (
                     <>
+                        {/* Same order as the other record pages (CRM-555): Delete / Cancel Invoice, Mark as Invoiced,
+                            Print / PDF, View Opportunity beside Back to List, then Edit last as the one primary button. */}
+                        <SubOpportunityActions record={record} notify={notify} />
                         {/* Printed only by someone who may edit it (CRM-489). */}
                         <RecordEditableProvider editable={canRecord('opportunities', 'edit', record)}>
                             <PdfActionsButton module="OPPORTUNITY" recordKind="SUB_OPPORTUNITY" recordId={record.id} />
                         </RecordEditableProvider>
-                        <SubOpportunityActions record={record} notify={notify} />
                         <ViewOpportunityButton opportunityId={record.opportunityId} />
                     </>
                 ) : undefined
