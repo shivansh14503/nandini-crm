@@ -58,6 +58,8 @@ import { Bone } from '@/components/common/skeletons';
 const FULL_NAVBAR_MIN_WIDTH = 1420;
 
 /* ─── Nested flyout inside a pill's menu (e.g. All Activities › Calls, Meetings …) ─── */
+/** Menu list top padding (`py: 0.5`) + the 1px menu border: lifting the flyout by this lines up its first item. */
+const FLYOUT_ALIGN_PX = 5;
 const navMenuItemSx = {
     textDecoration: 'none',
     fontSize: '0.82rem',
@@ -161,7 +163,14 @@ function NavSubmenu({ item, showDot, onNavigate }: { item: NavLinkItem; showDot:
                 transition
                 role="presentation"
                 style={{ zIndex: 1 }}
-                modifiers={[{ name: 'offset', options: { offset: [-4, 4] } }]}
+                // Attached to the parent menu: no gap from its edge (distance 0 lays the flyout's border over the
+                // parent's), and lifted by the list padding + border (5px) so its first item lines up with this row.
+                modifiers={[{ name: 'offset', options: { offset: [-FLYOUT_ALIGN_PX, 0] } }]}
+                sx={{
+                    // Square the corners that touch the parent menu, so the two read as one joined menu.
+                    '&[data-popper-placement^="right"] .MuiPaper-root': { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 },
+                    '&[data-popper-placement^="left"] .MuiPaper-root': { borderTopRightRadius: 0, borderBottomRightRadius: 0 },
+                }}
             >
                 {({ TransitionProps }) => (
                     <Grow {...TransitionProps} timeout={120} style={{ transformOrigin: 'left top' }}>
