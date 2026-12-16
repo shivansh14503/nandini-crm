@@ -1,6 +1,9 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270324090000_search_grams_more_fields` (Jira CRM-574: the `<Table>_searchGrams` triggers of Lead, Opportunity,
+> Quotation, Organization, Contact, Ticket and Product also index the fields Admin › Global Search can switch on, §4.60;
+> no table change), as of 2026-12-16. Before it
 > `20270321090000_show_tally_serial` (Jira CRM-537: `Product.showTallySerial`, set Yes where `tallySerialRequired` was
 > Yes; products field rule), as of 2026-12-15. Before it `20270320090000_shared_built_in_fields` (Jira CRM-535: `SharedField.isBuiltIn`), as of 2026-12-15. Before it
 > `20270316090000_converted_lead_submodules` (Jira CRM-493: data only, a saved `ModuleSetting (<form>, submodules)`
@@ -2331,16 +2334,23 @@ only (`indexCandidates` in `search.service.ts`; system design §7 "Global search
 as PostgreSQL's `pg_trgm`. **Never written by the app**: `AFTER INSERT, UPDATE, DELETE` triggers `<Table>_searchGrams`
 keep it in the same transaction as the write; an update that sets none of the indexed columns (or `id`) skips them.
 
+Every text column of a field Admin › Global Search can switch on (search.catalog.ts, CRM-574) is indexed, whether it is
+switched on or not, so the setting never needs a re-index: migration `20270324090000_search_grams_more_fields` added
+the ones that weren't searched before (Lead designation … partnerCompany, Opportunity referredBy … panNumber, Quotation
+mailingName / billingCity, Organization shippingCity / tanNumber / msmeRegnNumber, Contact designation / department,
+Ticket natureOfCall, Product contractTitle), redefining those tables' triggers and re-indexing their rows.
+`search.index.test.ts` switches every field on and fails when a searched column isn't indexed.
+
 | Table | Indexed columns (`entity`, `source` '') |
 | --- | --- |
-| Lead | `name`, `organizationName`, `tradeName`, `mailingName`, `gstNumber`, `leadCode` |
-| Opportunity | `opportunityName`, `organizationName`, `contact`, `contactEmail`, `invoiceNo`, `opportunityCode` |
-| Quotation | `organizationName`, `contact`, `preparedFor`, `contactEmail`, `gstNumber`, `quotationCode` |
-| Organization | `organizationName`, `tradeName`, `mailingName`, `sapCodeTallyId`, `billingCity`, `gstNumber`, `panNumber`, `cinNo`, `accountCode` |
-| Contact | `name`, `organizationName`, `contactCode` |
-| Ticket | `ticketSubject`, `organizationName`, `contact`, `contactEmail`, `ticketNumber` |
+| Lead | `name`, `organizationName`, `tradeName`, `mailingName`, `gstNumber`, `leadCode`, `designation`, `department`, `primaryCity`, `referredBy`, `partnerCompany` |
+| Opportunity | `opportunityName`, `organizationName`, `contact`, `contactEmail`, `invoiceNo`, `opportunityCode`, `referredBy`, `partnerCompany`, `leadGivenBy`, `panNumber` |
+| Quotation | `organizationName`, `contact`, `preparedFor`, `contactEmail`, `gstNumber`, `quotationCode`, `mailingName`, `billingCity` |
+| Organization | `organizationName`, `tradeName`, `mailingName`, `sapCodeTallyId`, `billingCity`, `gstNumber`, `panNumber`, `cinNo`, `accountCode`, `shippingCity`, `tanNumber`, `msmeRegnNumber` |
+| Contact | `name`, `organizationName`, `contactCode`, `designation`, `department` |
+| Ticket | `ticketSubject`, `organizationName`, `contact`, `contactEmail`, `ticketNumber`, `natureOfCall` |
 | Contract | `contractTitle`, `organizationName`, `contact`, `opportunity`, `tallySerialNo`, `invoiceNo`, `contractNumber` |
-| Product | `productName`, `manufacturer`, `productCategory`, `productCode` |
+| Product | `productName`, `manufacturer`, `productCategory`, `productCode`, `contractTitle` |
 | EntityEmail | `email`, indexed under its Lead / Organization / Contact (`source` = the EntityEmail id) |
 | SubOpportunity | `invoiceNo`, `subOpportunityCode`, indexed under its parent Opportunity (`source` = the sub-opportunity id) |
 
