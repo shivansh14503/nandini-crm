@@ -11,6 +11,7 @@ import { notifyCrmUpdate } from '@/services/crmSync';
 import { isMassActionActive, type MassActionDto } from '@/types/massActions.types';
 import { fmtCount } from '@/utils/formats';
 import { UndoRunButton } from './UndoRunButton';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /**
  * A list's bulk update while it runs and once it ends: progress, counts, Cancel, then every record that was skipped
@@ -81,7 +82,7 @@ export function BulkUpdateProgress({ initial, onRunChange }: { initial: MassActi
                     group.items.length > 0 && (
                         <Box key={group.title} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                             <Box sx={{ px: 2, py: 1.25, borderBottom: '1px solid var(--mui-palette-border-light)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
-                                <Typography sx={sectionTitleSx}>
+                                <Typography sx={{ ...sectionTitleSx, ...sectionTitleCaseSx }}>
                                     {group.title} ({fmtCount(group.items.length)})
                                 </Typography>
                                 <Typography sx={hintSx}>{group.hint}</Typography>

@@ -15,9 +15,10 @@ import { JOB_STATE_LABELS, JOB_STATES, type JobQueue, type JobState, type JobWor
 import { fmtCount, fmtInstant } from '@/utils/formats';
 import { JobSchedulesPanel } from './JobSchedulesPanel';
 import { QueueJobsDialog } from './QueueJobsDialog';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const smallText = { fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' } as const;
-const headingSx = { fontSize: '0.92rem', fontWeight: 700, color: 'var(--crm-slate-900)' } as const;
+const headingSx = { fontSize: '0.92rem', fontWeight: 700, color: 'var(--crm-slate-900)', ...sectionTitleCaseSx } as const;
 
 /** A count tile's tone: failed red when any, running brand, the rest neutral. */
 function stateTone(state: JobState, count: number): Tone {

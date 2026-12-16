@@ -45,6 +45,7 @@ import { useDragReorder } from '@/components/settings/form-customization/useDrag
 import { useExportColumns, useExportFieldSetMutations, useExportFieldSets } from '@/hooks/queries/useExportFieldSets';
 import type { ExportColumnOption, ExportFieldSet } from '@/services/exportFieldSets.service';
 import { CRM_MODULE_KEYS, moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const MODULE_TABS = CRM_MODULE_KEYS.map((key) => ({ key, label: moduleNavLabel(key) }));
 
@@ -95,7 +96,7 @@ export function ExportFieldSetsView() {
 
             <Box sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--crm-slate-900)', flex: '1 1 auto' }}>{`${moduleNavLabel(module)} field sets`}</Typography>
+                    <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.88rem', color: 'var(--crm-slate-900)', flex: '1 1 auto' }}>{`${moduleNavLabel(module)} field sets`}</Typography>
                     <Button
                         variant="contained"
                         size="small"
@@ -293,7 +294,7 @@ function FieldSetEditor({ moduleLabel, set, columns, busy, onClose, onSave }: Fi
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 2, minWidth: 0 }}>
                     <Box sx={{ ...surfaceSx, display: 'flex', flexDirection: 'column', minWidth: 0, maxHeight: { xs: 320, md: 420 } }}>
                         <Box sx={{ ...panelHeaderSx, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                            <Typography sx={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--crm-slate-900)' }}>Fields on the form</Typography>
+                            <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.8rem', color: 'var(--crm-slate-900)' }}>Fields on the form</Typography>
                             <TextField
                                 size="small"
                                 placeholder="Search fields"
@@ -339,7 +340,7 @@ function FieldSetEditor({ moduleLabel, set, columns, busy, onClose, onSave }: Fi
 
                     <Box sx={{ ...surfaceSx, display: 'flex', flexDirection: 'column', minWidth: 0, maxHeight: { xs: 320, md: 420 } }}>
                         <Box sx={panelHeaderSx}>
-                            <Typography sx={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--crm-slate-900)' }}>{`Columns in the file (${picked.length})`}</Typography>
+                            <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.8rem', color: 'var(--crm-slate-900)' }}>{`Columns in the file (${picked.length})`}</Typography>
                         </Box>
                         <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0.5, overflowY: 'auto' }}>
                             {picked.length === 0 && (

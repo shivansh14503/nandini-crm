@@ -7,6 +7,7 @@ import { errorMessage, panelHeaderSx, surfaceSx } from '@/components/settings/fo
 import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
 import { CUSTOMER_EMAIL_SETTING_KEY, type CustomerEmailSettings } from '@/types/customerEmail.types';
 import { hintSx } from './emailUi';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /**
  * Admin › Email › Outbound Email › Customer emails (COM-01, setting `email.customerEmails`): whether emails people send
@@ -31,7 +32,7 @@ export function CustomerEmailsCard({ gmail }: { gmail: boolean }) {
     return (
         <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
             <Box sx={panelHeaderSx}>
-                <Typography sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-900)' }}>Customer emails</Typography>
+                <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-900)' }}>Customer emails</Typography>
                 <Typography sx={{ ...hintSx, mt: 0.25 }}>Emails people send with Send email on a lead, opportunity, quotation, contact or ticket.</Typography>
             </Box>
             <Box sx={{ p: { xs: 2, md: 2.5 }, display: 'flex', flexDirection: 'column', gap: 1.5 }}>

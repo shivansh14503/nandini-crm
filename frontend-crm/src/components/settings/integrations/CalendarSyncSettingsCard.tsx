@@ -7,6 +7,7 @@ import { useSaveCalendarSettings } from '@/hooks/queries/useIntegrationsAdmin';
 import { ACTIVITY_REMINDERS, type ActivityReminder } from '@/types/activity.types';
 import { BACKFILL_DAY_CHOICES, MAX_COMPANY_DOMAINS, type BackfillDays, type CalendarSyncSettings, type SyncType } from '@/types/integration.types';
 import { fieldErrorsOf, fieldLabelSx, hintSx } from './integrationUi';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** The fields this card edits (meeting import: P2-8). */
 type EditedSettings = Pick<
@@ -141,7 +142,7 @@ export function CalendarSyncSettingsCard({
     return (
         <Box component="section" aria-labelledby="calendar-sync-settings-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
             <Box sx={panelHeaderSx}>
-                <Typography id="calendar-sync-settings-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
+                <Typography id="calendar-sync-settings-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
                     Calendar sync settings
                 </Typography>
                 <Typography sx={hintSx}>Company-wide. They apply to every employee who connects a calendar.</Typography>

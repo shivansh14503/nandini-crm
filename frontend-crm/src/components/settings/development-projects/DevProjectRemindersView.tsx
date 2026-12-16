@@ -7,6 +7,7 @@ import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { findCrmUser } from '@/services/masterData.store';
 import { fmtInstant } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** The company setting this page edits (backend development-projects/devProject.reminders.setting.ts). */
 const SETTING_KEY = 'developmentProjects.reminders';
@@ -73,7 +74,7 @@ export function DevProjectRemindersView() {
 
             <Box sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography sx={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>Reminders</Typography>
+                    <Typography sx={{ ...sectionTitleCaseSx, fontSize: '0.92rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>Reminders</Typography>
                 </Box>
                 {REMINDERS.map((reminder, i) => (
                     <Box

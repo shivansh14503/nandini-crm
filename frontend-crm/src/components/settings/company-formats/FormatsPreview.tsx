@@ -14,6 +14,7 @@ import {
     type DisplayFormats,
 } from '@/lib/display-formats/displayFormats';
 import type { SaveCompanyFormatsPayload } from '@/types/companyFormats.types';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** Sample values of the preview: a Wednesday afternoon and a lakh-sized amount. */
 const SAMPLE_DAY = '2026-03-25';
@@ -43,7 +44,7 @@ export function FormatsPreview({ draft }: { draft: SaveCompanyFormatsPayload }) 
             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <VisibilityOutlinedIcon sx={{ fontSize: 18, color: 'var(--crm-text-blue-600)' }} />
                 <Box sx={{ minWidth: 0 }}>
-                    <Typography id="company-formats-preview-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                    <Typography id="company-formats-preview-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                         Preview
                     </Typography>
                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>As the formats above would show them.</Typography>

@@ -30,6 +30,7 @@ import { fmtCount } from '@/utils/formats';
 import { UndoRunButton } from '@/components/common/bulk-update/UndoRunButton';
 import { cellSx, countOf, detailRecordLabel, formatWhen, headCellSx, hintSx, moduleLabel, runActionLabel, sectionTitleSx } from './massUpdateUi';
 import { MassStatusPill } from './MassStatusPill';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** Recent runs of every admin with the Data area: status, who, when, module, action and counts. */
 export function MassHistory({ onDetails }: { onDetails: (id: string) => void }) {
@@ -40,7 +41,7 @@ export function MassHistory({ onDetails }: { onDetails: (id: string) => void }) 
         <Box sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <HistoryRoundedIcon sx={{ fontSize: 18, color: 'var(--crm-text-blue-600)' }} />
-                <Typography sx={sectionTitleSx}>History</Typography>
+                <Typography sx={{ ...sectionTitleSx, ...sectionTitleCaseSx }}>History</Typography>
             </Box>
             {history.isLoading ? (
                 <Box sx={{ p: 2 }}>

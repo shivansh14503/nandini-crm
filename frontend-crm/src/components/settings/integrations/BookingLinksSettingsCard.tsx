@@ -8,6 +8,7 @@ import { useBookingSettings, useSaveBookingSettings } from '@/hooks/queries/useB
 import { ROUTES } from '@/config/constants';
 import { BOOKING_CREATOR_SCOPES, BOOKING_CREATOR_SCOPE_LABELS, type BookingSettings } from '@/types/bookingLink.types';
 import { hintSx } from './integrationUi';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /**
  * Admin › Integrations › Booking links (Calendar Phase 4): the company switch (default off) and who may create
@@ -38,7 +39,7 @@ export function BookingLinksSettingsCard({ onDirtyChange, onToast }: { onDirtyCh
     return (
         <Box component="section" aria-labelledby="booking-links-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <Box sx={panelHeaderSx}>
-                <Typography id="booking-links-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
+                <Typography id="booking-links-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
                     Booking links
                 </Typography>
                 <Typography sx={hintSx}>

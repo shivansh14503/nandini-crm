@@ -5,6 +5,7 @@ import { Box } from '@mui/material';
 import { ClampedText } from '@/components/common/ClampedText';
 import type { MergeModule, MergeRecordRef, RecordMergeStatus } from '@/types/recordMerge.types';
 import { fmtInstant } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** Record merge (DAT-02 PR 3): shared labels, value display and status pills of the merge dialog, history and undo. */
 
@@ -128,7 +129,7 @@ export const MERGE_UNDO_LIMITS: string[] = [
 ];
 
 /** Section title inside the merge dialogs. */
-export const sectionTitleSx = { fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' } as const;
+export const sectionTitleSx = { fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)', ...sectionTitleCaseSx } as const;
 export const hintSx = { fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.55 } as const;
 
 export const tableHeadCellSx = {

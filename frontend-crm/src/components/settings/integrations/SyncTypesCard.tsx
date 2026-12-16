@@ -6,6 +6,7 @@ import { errorMessage, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfac
 import { useSaveSyncTypes, useSaveVideoTypes } from '@/hooks/queries/useIntegrationsAdmin';
 import type { SyncType } from '@/types/integration.types';
 import { hintSx } from './integrationUi';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /**
  * "What goes to calendars": one checkbox per Followup Type (option meta `calendarSync`; Task / Note locked off), and
@@ -67,7 +68,7 @@ export function SyncTypesCard({
     return (
         <Box component="section" aria-labelledby="sync-types-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <Box sx={panelHeaderSx}>
-                <Typography id="sync-types-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
+                <Typography id="sync-types-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
                     What goes to calendars
                 </Typography>
                 <Typography sx={hintSx}>Planned activities of the ticked Followup Types are copied to the owner&apos;s connected calendar.</Typography>

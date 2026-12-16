@@ -28,6 +28,7 @@ import type { Person, PersonCalendar, PersonWebhook, ProviderAdmin, UserEmailIss
 import { CalendarChoiceDialog } from './CalendarChoiceDialog';
 import { CompanyEmailDialog } from './CompanyEmailDialog';
 import { CALENDAR_PROVIDER_LABELS, type ChipTone, formatDateTime, hintSx, NOT_SYNCED_LABELS, PERSON_WEBHOOK_LABELS, StatusChip } from './integrationUi';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** People filters: `calendar_problem` is also what the admins' daily digest opens (`?tab=people&issue=calendar_problem`). */
 export type PeopleFilter = 'all' | 'calendar_problem' | 'not_synced' | 'issues' | UserEmailIssue;
@@ -201,7 +202,7 @@ export function PeopleTable({
             <Box sx={{ ...panelHeaderSx, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, flexWrap: 'wrap' }}>
                     <Box sx={{ flex: 1, minWidth: 200 }}>
-                        <Typography id="people-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
+                        <Typography id="people-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
                             People
                         </Typography>
                         <Typography sx={hintSx}>

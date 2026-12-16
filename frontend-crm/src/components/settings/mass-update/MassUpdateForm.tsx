@@ -37,6 +37,7 @@ import { countOf, dangerButtonSx, hintSx, moduleLabel, recordNoun, sectionTitleS
 import { isMassValueReady, massValueForApi, MassValueInput, useMassValueText } from './MassValueInput';
 import { useMassFilterColumns } from './useMassFilterColumns';
 import { withoutKey } from '@/components/common/keyedOption';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const NO_CONDITIONS: Record<string, FilterCondition> = {};
 const PREVIEW_DEBOUNCE_MS = 400;
@@ -78,7 +79,7 @@ function StepHeader({ step, title, hint }: { step: number; title: string; hint?:
                 {step}
             </Box>
             <Box sx={{ minWidth: 0 }}>
-                <Typography sx={sectionTitleSx}>{title}</Typography>
+                <Typography sx={{ ...sectionTitleSx, ...sectionTitleCaseSx }}>{title}</Typography>
                 {hint && <Typography sx={{ ...hintSx, fontSize: '0.74rem' }}>{hint}</Typography>}
             </Box>
         </Box>

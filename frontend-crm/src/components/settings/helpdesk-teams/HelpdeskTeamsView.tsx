@@ -16,6 +16,7 @@ import { useHelpdeskTeamsAdmin, useRemoveHelpdeskTeam } from '@/hooks/queries/us
 import type { HelpdeskTeam } from '@/types/helpdeskTeam.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
 import { HelpdeskTeamDialog } from './HelpdeskTeamDialog';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const buttonSize = { minHeight: 40 } as const;
 const linkSx = { color: 'var(--crm-text-blue-700)', fontWeight: 600 } as const;
@@ -178,7 +179,7 @@ export function HelpdeskTeamsView() {
 
             <Box component="section" aria-labelledby="helpdesk-teams-list" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography id="helpdesk-teams-list" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                    <Typography id="helpdesk-teams-list" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                         Teams
                     </Typography>
                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>

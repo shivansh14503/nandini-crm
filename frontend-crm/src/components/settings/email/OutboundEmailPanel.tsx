@@ -16,6 +16,7 @@ import { fmtInstant } from '@/utils/formats';
 import { buttonSize, Fact, fieldLabelSx, hintSx, StatusChip } from './emailUi';
 import { SmtpServerSection, smtpDraftOf, type SmtpDraft } from './SmtpServerSection';
 import { CustomerEmailsCard } from './CustomerEmailsCard';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 interface Draft extends SmtpDraft {
     provider: OutboundProvider;
@@ -158,7 +159,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
             {/* Connection status */}
             <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
                 <Box sx={{ ...panelHeaderSx, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-900)', flex: 1, minWidth: 0 }}>Connection status</Typography>
+                    <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-900)', flex: 1, minWidth: 0 }}>Connection status</Typography>
                     {status.ready ? <StatusChip tone="success">Sending is on</StatusChip> : <StatusChip tone="warning">Not sending</StatusChip>}
                 </Box>
                 <Box sx={{ p: { xs: 2, md: 2.5 }, display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -220,7 +221,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
             {/* Settings */}
             <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
                 <Box sx={{ ...panelHeaderSx }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-900)' }}>Sender</Typography>
+                    <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-900)' }}>Sender</Typography>
                 </Box>
                 <Box sx={{ p: { xs: 2, md: 2.5 }, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>

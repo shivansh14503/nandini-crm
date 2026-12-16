@@ -46,6 +46,7 @@ import {
     secondaryButtonSx,
     surfaceSx,
 } from './builderUi';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 type Notify = (message: string, severity?: 'success' | 'error' | 'info' | 'warning') => void;
 
@@ -173,7 +174,7 @@ export function CityManagerPanel({ canEdit, notify }: { canEdit: boolean; notify
         <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
             <Box sx={{ ...panelHeaderSx, py: 1.75 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)' }}>Address Cities</Typography>
+                    <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)' }}>Address Cities</Typography>
                     <Badge tone="shared">All address forms</Badge>
                 </Box>
                 <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mt: 0.5 }}>

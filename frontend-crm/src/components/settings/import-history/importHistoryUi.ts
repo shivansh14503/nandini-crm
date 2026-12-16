@@ -13,6 +13,7 @@ import {
 } from '@/types/importHistory.types';
 import type { PermissionAction, PermissionModule } from '@/utils/permissions';
 import { fmtCount, fmtInstant } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** The import wizard's modules, in navbar order (every CRM module but Development Projects, which has no import). */
 export const IMPORT_HISTORY_MODULES = CRM_MODULE_KEYS.filter((m): m is Exclude<CrmModuleKey, 'development-projects'> => m !== 'development-projects');
@@ -152,7 +153,7 @@ export const actionButtonSx = {
     },
 } as const;
 
-export const sectionTitleSx = { fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' } as const;
+export const sectionTitleSx = { fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)', ...sectionTitleCaseSx } as const;
 export const hintSx = { fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 } as const;
 
 /** Solid danger confirm (white text): deep red in both modes. */

@@ -24,6 +24,7 @@ import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, type Connector, type C
 import { fmtCount, fmtInstant } from '@/utils/formats';
 import { IndiamartDialog, type IndiamartTab } from './IndiamartDialog';
 import { QevKeyDialog } from './QevKeyDialog';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const ICONS: Record<string, React.ReactNode> = {
     google: <CalendarMonthOutlinedIcon />,
@@ -260,7 +261,7 @@ export function AllIntegrationsView({ onManageCalendar }: { onManageCalendar: ()
                         return (
                             <Box key={category} component="section" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                                 <Box sx={panelHeaderSx}>
-                                    <Typography component="h2" sx={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
+                                    <Typography component="h2" sx={{ ...sectionTitleCaseSx, fontSize: '0.92rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
                                         {CONNECTOR_CATEGORY_LABELS[category]}
                                     </Typography>
                                 </Box>

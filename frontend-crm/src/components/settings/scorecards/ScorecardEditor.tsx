@@ -37,6 +37,7 @@ import { DragHandle, inputSx, panelHeaderSx, surfaceSx } from '../form-customiza
 import { useDragReorder } from '../form-customization/useDragReorder';
 import { draftOptionsFor, type DraftOption, type ScorecardDraft } from './scorecardDraft';
 import { HIDDEN_MENU_ITEM_CLASS } from '@/components/common/EmptyDropdownMessage';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /**
  * Admin › List Scorecards: the editor of one module's cards. "Cards" picks the dropdown the cards count by, the
@@ -86,7 +87,7 @@ function PanelHeader({ title, description, action }: { title: string; descriptio
     return (
         <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                <Typography component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                     {title}
                 </Typography>
                 <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>{description}</Typography>

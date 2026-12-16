@@ -48,9 +48,10 @@ import {
 } from '@/types/integration.types';
 import { fmtInstant } from '@/utils/formats';
 import { IndiamartRunLog } from './IndiamartRunLog';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const smallText = { fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' } as const;
-const sectionTitle = { fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' } as const;
+const sectionTitle = { fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)', ...sectionTitleCaseSx } as const;
 const boxSx = { p: 1.5, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' } as const;
 const KEY_MIN = 20;
 const PULL_CHOICES = [5, 10, 15, 20, 30, 45, 60].filter((m) => m >= PULL_MINUTES_MIN && m <= PULL_MINUTES_MAX);

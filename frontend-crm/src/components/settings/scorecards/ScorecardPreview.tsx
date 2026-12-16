@@ -27,6 +27,7 @@ import { CRM_MODULE_LABELS, type CrmModuleKey, type FormConfigsPayload } from '@
 import { panelHeaderSx, surfaceSx } from '../form-customization/builderUi';
 import { draftConfig, type DraftMode, type ScorecardDraft } from './scorecardDraft';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** Lists whose built-in cards (no scorecard saved) are coded buckets over the status counts, not a default scorecard. */
 const BUILT_IN_STATUS_CARDS: Partial<Record<CrmModuleKey, (groups: readonly { value: string; count: number }[]) => StatusSummaryItem<string>[]>> = {
@@ -156,7 +157,7 @@ export function ScorecardPreview({ module, configs, draft, mode, defaults }: Sco
         <Box component="section" aria-label="Preview" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                    <Typography component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                         Preview
                     </Typography>
                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>

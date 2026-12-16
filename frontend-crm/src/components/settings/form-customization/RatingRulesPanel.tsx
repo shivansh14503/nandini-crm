@@ -31,6 +31,7 @@ import {
 } from '@/utils/leadRating';
 import { Badge, EmptyState, errorMessage, inputSx, LabeledSwitch, panelHeaderSx, secondaryButtonSx, surfaceSx } from './builderUi';
 import { useConfigDraftActions, useHasUnsavedChanges } from './useConfigDraft';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** Starting limits when an admin switches an option to a rule (the plan's defaults). */
 const RULE_STARTS: Record<RatingRuleKind, RatingRule> = {
@@ -169,7 +170,7 @@ function Card({ title, subtitle, action, children }: { title: string; subtitle: 
         <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
                 <Box sx={{ minWidth: 0 }}>
-                    <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>{title}</Typography>
+                    <Typography sx={{ ...sectionTitleCaseSx, fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>{title}</Typography>
                     <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>{subtitle}</Typography>
                 </Box>
                 {action}

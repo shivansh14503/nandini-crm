@@ -28,6 +28,7 @@ import { DuplicateRuleCard } from './DuplicateRuleCard';
 import { DuplicateRuleDialog } from './DuplicateRuleDialog';
 import { DuplicateTestPanel } from './DuplicateTestPanel';
 import { DUPLICATE_RULES_SETTING_KEY, newRule, storedRules, useRuleFields } from './duplicateRulesUi';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const LEAVE_MESSAGE = 'You have unsaved duplicate rule changes. Leave this page and lose them?';
 
@@ -251,7 +252,7 @@ export function DuplicateRulesView() {
                     {modulePicker}
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                         <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
-                            <Typography id="duplicate-rules-list" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                            <Typography id="duplicate-rules-list" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                                 {MODULE_LABELS[module]} rules
                             </Typography>
                             <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
@@ -298,7 +299,7 @@ export function DuplicateRulesView() {
 
             <Box component="section" aria-labelledby="duplicate-rules-test" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography id="duplicate-rules-test" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                    <Typography id="duplicate-rules-test" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                         Test a value
                     </Typography>
                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
