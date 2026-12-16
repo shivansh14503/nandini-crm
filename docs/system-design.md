@@ -5154,6 +5154,12 @@ and a gap between cards. Full width on phones; the body padding shrinks on small
 - Print / PDF views are unchanged. New form sections must use `FormSection`, never a heading plus `<Divider>`.
 - The gap between stacked cards uses the sibling selector `AFTER_SIBLING_SELECTOR` (`* + &`), never
   `:first-child` / `:nth-child`, which Emotion reports as unsafe for server-side rendering (CRM-269).
+- **Section names in capital letters** (CRM-579): every section title shows uppercase through CSS
+  (`sectionTitleCaseSx`: `text-transform: uppercase`, `letter-spacing: 0.05em`), never by changing the stored name.
+  Form Builder names, renames and drawer layout titles stay saved as typed (and the rename input shows them as
+  typed). Applied by `SectionCard` / `FormSection` titles, `SectionLabel` (Form Builder section headings),
+  `DrawerSectionCard` (drawers and the Drawer Layout builder) and Convert Lead's sub-section headings. Tab names,
+  field labels, page titles and buttons keep their case. Long names wrap (`overflow-wrap: anywhere`).
 
 
 **Admin cards** (CRM-276 / CRM-277): admin pages sit on `background-subtle`, so their cards use the shared

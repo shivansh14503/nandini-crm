@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Box, Typography } from '@mui/material';
-import { DynamicFormField, FormGrid } from '@/components/forms';
+import { DynamicFormField, FormGrid, sectionTitleCaseSx } from '@/components/forms';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { groupSections } from '@/utils/formConfig';
 import { convertFieldName, convertShownFields, isConvertInput } from '@/utils/convertLeadFields';
@@ -36,8 +36,8 @@ const sectionHeadingSx = {
     fontWeight: 700,
     color: 'var(--mui-palette-text-secondary)',
     fontSize: '0.74rem',
-    textTransform: 'uppercase',
-    letterSpacing: '0.05em',
+    ...sectionTitleCaseSx,
+    overflowWrap: 'anywhere',
     mb: 1.5,
 } as const;
 

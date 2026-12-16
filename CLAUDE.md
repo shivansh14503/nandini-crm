@@ -26,7 +26,8 @@ Every dropdown auto-highlights its top match while typing filters the list, and 
 
 Titled sections of a form or record view tab are **section cards**: wrap each section in `FormSection` (or
 `SectionCard` outside record forms) from `@/components/forms`, never a heading plus `<Divider>`: see
-`docs/system-design.md` §8.23.
+`docs/system-design.md` §8.23. Section names always show in **capital letters** through those shared components
+(CSS `sectionTitleCaseSx`, never a changed stored name): see [.claude/rules/section-titles.md](.claude/rules/section-titles.md).
 
 Reordering is always **drag and drop** (shared `useDragReorder` + `DragHandle` grip; Alt + ↑ / ↓ from the keyboard),
 never up / down arrow buttons: see [.claude/rules/drag-reorder.md](.claude/rules/drag-reorder.md).

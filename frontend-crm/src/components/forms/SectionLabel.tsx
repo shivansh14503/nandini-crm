@@ -3,6 +3,7 @@
 import React from 'react';
 import { Box, Typography, type SxProps, type Theme } from '@mui/material';
 import { useIsSectionDeleted, useSectionLabelOverride } from '@/context/FormConfigContext';
+import { sectionTitleCaseSx } from './SectionCard';
 
 export interface SectionLabelProps {
     icon?: React.ReactNode;
@@ -19,15 +20,17 @@ export function SectionLabel({ icon, label: baseLabel, sx }: SectionLabelProps) 
     const deleted = useIsSectionDeleted(baseLabel);
     if (deleted) return null;
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, ...sx }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, minWidth: 0, ...sx }}>
             {icon && <Box sx={{ color: 'var(--crm-text-blue-600)', display: 'flex' }}>{icon}</Box>}
             <Typography
                 variant="subtitle2"
                 sx={{
                     fontWeight: 700,
                     color: 'var(--mui-palette-text-primary)',
-                    fontSize: '0.82rem',
-                    letterSpacing: '0.02em',
+                    fontSize: '0.78rem',
+                    ...sectionTitleCaseSx,
+                    minWidth: 0,
+                    overflowWrap: 'anywhere',
                 }}
             >
                 {label}
