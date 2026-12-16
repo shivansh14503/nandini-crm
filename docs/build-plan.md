@@ -1755,6 +1755,14 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       shared tracker (`usePickerAutofill`, `utils/pickerAutofill.ts`), a rule (`.claude/rules/picker-autofill.md`) and a
       guard test (system design §8.57; Shivansh 2026-12-16).
 
+### Phase 29 — Document file names (CRM-572, 2026-12-16)
+
+- [x] Admin › Document Series › File names: the admin sets the name each record PDF (quotations, opportunities,
+      sub-opportunities, leads, organizations, contacts, tickets, contracts, development projects) is saved under,
+      from fields (number, revision, customer, contact, title, owner, template, date, financial year…) and fixed text,
+      with a live preview and Reset to default. Used for downloads, prints and email attachments alike; defaults are
+      the old names (system design §8.58; Shivansh 2026-12-16).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):

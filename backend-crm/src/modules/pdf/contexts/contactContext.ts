@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { assertRecordAccess } from '../../shared/accessControl.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { companyService } from '../../company-settings/company.service.js';
-import type { RecordMeta, PdfRecordAccess } from './contextTypes.js';
+import { ownerName, type RecordMeta, type PdfRecordAccess } from './contextTypes.js';
 import { issuerBranding } from './quotationContext.js';
 import {
     FIRST_EMAIL,
@@ -14,7 +14,6 @@ import {
     NO_ADDRESS,
     personOf,
     PERSON_SELECT,
-    recordFileBaseName,
     recordPdfAdapter,
     SAMPLE_BANK_ACCOUNTS,
     SAMPLE_BILLING,
@@ -57,14 +56,14 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     assertRecordAccess(user, row, 'contacts', access);
     const [shown, owner, principal] = await Promise.all([
         shownNumberModules(),
-        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
+        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true, fullName: true } }) : null,
         companyService.principalIssuer(),
     ]);
     const number = shown.has('contact') ? row.contactCode : '';
     return {
         id: row.id,
         updatedAt: latestOf(row.updatedAt, row.organization?.updatedAt),
-        fileBaseName: recordFileBaseName(number, row.name, 'contact'),
+        fileName: { number, customer: row.organizationName || row.name, organization: row.organizationName ?? '', contact: row.name, owner: ownerName(row.assignedTo, owner) },
         title: [number, row.name, row.organizationName].filter(Boolean).join(' · ') || 'Contact',
         branding: issuerBranding(principal),
         ...(owner?.signatureAssetKey ? { signatureAssetKey: owner.signatureAssetKey } : {}),
@@ -155,6 +154,7 @@ export const SAMPLE_CONTACT: Omit<RecordSource, 'customValues'> = {
 export const contactPdfAdapter = recordPdfAdapter({
     shape: { alias: 'contact', ownerAlias: 'assignedTo' },
     auditEntityType: 'Contact',
+    fileNameDocument: 'CONTACT',
     loadRecordMeta,
     loadSource,
     sample: SAMPLE_CONTACT,

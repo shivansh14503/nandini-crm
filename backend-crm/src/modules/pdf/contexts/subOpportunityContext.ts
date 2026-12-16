@@ -10,7 +10,7 @@ import { shownNumberModules } from '../../document-series/documentSeries.service
 import type { PdfContext } from '../pdf.types.js';
 import type { ContextBuildInput, PdfModuleAdapter, RecordMeta, PdfRecordAccess } from './contextTypes.js';
 import { assembleOpportunityContext, buildSampleOpportunityContext, OPPORTUNITY_SOURCE_INCLUDE, opportunitySourceOf, opportunityPdfAdapter, type OpportunitySource } from './opportunityContext.js';
-import { amountValue, dateValue, listValue, recordFileBaseName } from './recordContext.js';
+import { amountValue, dateValue, listValue } from './recordContext.js';
 
 /**
  * A sub-opportunity prints with the opportunity PDF templates (CRM-474): the parent's details, customer and sales
@@ -38,7 +38,8 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
         ...parentMeta,
         id: sub.id,
         updatedAt: sub.updatedAt > parentMeta.updatedAt ? sub.updatedAt : parentMeta.updatedAt,
-        fileBaseName: recordFileBaseName(sub.subOpportunityCode, who, 'sub-opportunity'),
+        // The parent's values (customer, its name, owner; its number only while opportunity numbers are shown) with its own number.
+        fileName: { ...parentMeta.fileName, number: sub.subOpportunityCode, opportunityNumber: parentMeta.fileName.number ?? '' },
         title: [sub.subOpportunityCode, who].filter(Boolean).join(' · ') || 'Sub-opportunity',
     };
 }
@@ -101,6 +102,7 @@ export async function buildSubOpportunityPdfContext(recordId: string, input: Con
 /** Prints with the OPPORTUNITY templates; its PDF events go on the sub-opportunity's own trail. */
 export const subOpportunityPdfAdapter = {
     auditEntityType: 'SubOpportunity',
+    fileNameDocument: 'SUB_OPPORTUNITY',
     loadRecordMeta,
     buildContext: buildSubOpportunityPdfContext,
     buildSampleContext: buildSampleOpportunityContext,

@@ -327,6 +327,12 @@ async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesC
     };
 }
 
+/** The financial year `date` falls in, written as Document Series writes it (`26-27`): the file names' `{fy}`. */
+export async function financialYearLabel(date: Date, db: Db = prisma): Promise<string> {
+    const [row, fyStartMonth] = await Promise.all([db.documentSeriesSettings.findUnique({ where: { id: SETTINGS_ID } }), financialYearStartMonth(db)]);
+    return financialYearOf(date, toSettings(row, fyStartMonth), ENV.BUSINESS_TIMEZONE).label;
+}
+
 /**
  * Modules whose record numbers the app may show: those an admin has added a series for. Modules without one still
  * get numbers (original numbering), but those stay in the backend and are never displayed.

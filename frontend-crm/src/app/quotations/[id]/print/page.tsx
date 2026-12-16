@@ -81,6 +81,7 @@ function QuotationPrintContent() {
             templateId={templateId}
             onTemplateChange={changeTemplate}
             pdfUrl={pdfUrl}
+            fileName={current?.fileName}
             loading={loading}
             error={error}
             onRetry={retry}

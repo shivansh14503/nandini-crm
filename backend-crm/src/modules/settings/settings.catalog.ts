@@ -20,3 +20,4 @@ import '../approvals/approval.setting.js';
 import '../discount-policy/discountPolicy.setting.js';
 import '../pdf/printButtons.setting.js';
 import '../record-pickers/recordPickers.setting.js';
+import '../document-series/documentFileNames.setting.js';
