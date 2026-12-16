@@ -16,6 +16,7 @@ import { PreventFileDropNavigation } from "@/components/common/PreventFileDropNa
 import { BackgroundImports } from "@/components/common/import/BackgroundImports";
 import { AdminRecentPagesTracker } from "@/components/settings/admin-home/AdminRecentPagesTracker";
 import { RecordPageSaveFlash } from "@/components/common/RecordPageSaveFlash";
+import { AppFreshness } from "@/components/common/AppFreshness";
 import { APP_CONFIG } from "@/config/constants";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
 import { COLOR_SCHEME_DEFAULT_MODE, COLOR_SCHEME_STORAGE_KEY } from "@/theme/colorScheme";
@@ -79,6 +80,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               {/* "Sign in as" (SEC-11c): who the admin is signed in as, with "Return to your account". Renders nothing
                   otherwise; after <main>, so its spacer lets the end of the page scroll out from under it. */}
               <ImpersonationBanner />
+              {/* After a deploy: "Update available · Refresh"; and Form Builder / settings saves reach open tabs (CRM-554). */}
+              <AppFreshness />
               {/* Imports left running after their wizard closed: live progress, then the list refreshes (cards load on demand). */}
               <BackgroundImports />
             </AuthProvider>

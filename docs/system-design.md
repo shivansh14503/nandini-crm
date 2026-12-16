@@ -4792,6 +4792,15 @@ flowchart TB
   `PDF renderer failed to launch Chromium` with the real error, the path, every path tried and a `fix`, and the 503
   `PDF_RENDERER_UNAVAILABLE` message names the cause.
 - Health probe: `GET /api/health` (excluded from request logs).
+- **Caching and updates (CRM-554)**: page HTML goes out `Cache-Control: no-cache` (next.config.ts `headers()`; Next's
+  own `s-maxage=31536000` on prerendered pages would let a caching proxy serve an old deploy's page), the hashed files
+  under `/_next/static` keep Next's `public, max-age=31536000, immutable`, and every API answer defaults to
+  `private, no-cache` (routes that set their own Cache-Control keep it). The build id (`CRM_BUILD_ID`, else the git
+  commit) is also the Next `deploymentId`: asset URLs carry `?dpl=<id>` and a tab on an older deploy makes a full page
+  load instead of a client navigation. `AppFreshness` (root layout) compares the tab's build with `/build-id.json`
+  every 5 min and on focus and shows "Update available · Refresh" (never reloads by itself), and reads
+  `GET /api/config-version` every minute and on focus to refetch Form Builder / settings configuration saved by
+  someone else. Works the same under `npm run dev` (the id is read when the dev server starts) and `npm start`.
 - Audit log: `AUDIT_DIGEST_DIR` must point at storage the database server can't write (another disk, a mounted
   share or blob container), or the digests prove little; `AUDIT_EXPORT_DIR` (default the OS temp folder) needs room
   for a day of exports (a CSV of a million entries is ~0.5 GB, an Excel file of 500 k entries ~45 MB). A database login that isn't db_owner needs

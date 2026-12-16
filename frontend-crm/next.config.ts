@@ -3,19 +3,29 @@ import { execSync } from "node:child_process";
 
 /**
  * Identifies this build to the browser (NEXT_PUBLIC_CRM_BUILD_ID): the configuration kept across reloads
- * (src/lib/queryPersistence.ts, CRM-158) is discarded when it changes. CRM_BUILD_ID wins (set it in CI / deploys);
- * otherwise the git commit, else the package version plus the build time.
+ * (src/lib/queryPersistence.ts, CRM-158) is discarded when it changes, and open tabs compare it with the server's
+ * (`/build-id.json`) to offer "Update available · Refresh" after a deploy (CRM-554). CRM_BUILD_ID wins (set it in CI /
+ * deploys); otherwise the git commit, else the package version plus the start time. Works the same for `next dev`
+ * (read when the dev server starts) and `next build`.
+ *
+ * The result is written back to CRM_BUILD_ID: Next.js loads this file in more than one process, and every one of them
+ * must agree (a time-based id would otherwise differ between them).
  */
 function buildId(): string {
-  if (process.env.CRM_BUILD_ID) return process.env.CRM_BUILD_ID;
-  try {
-    return execSync("git rev-parse --short=12 HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
-  } catch {
-    // No git (e.g. a Docker build without .git): the package version alone rarely changes between deploys, so the
-    // build time is added; a stale copy from the previous deploy must never meet new code.
-    return `${process.env.npm_package_version || "dev"}-${Date.now().toString(36)}`;
+  if (!process.env.CRM_BUILD_ID) {
+    let id: string;
+    try {
+      id = execSync("git rev-parse --short=12 HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    } catch {
+      // No git (e.g. a Docker build without .git): the package version alone rarely changes between deploys, so the
+      // time is added; a stale copy from the previous deploy must never meet new code.
+      id = `${process.env.npm_package_version || "dev"}-${Date.now().toString(36)}`;
+    }
+    process.env.CRM_BUILD_ID = id;
   }
+  return process.env.CRM_BUILD_ID;
 }
+const CRM_BUILD_ID = buildId();
 
 /**
  * Same-origin API (CRM-154): the browser calls `/api/...` on this app's own origin and the Next.js server forwards
@@ -42,6 +52,7 @@ const NO_FRAMING = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
 ];
+const PAGE_CACHE_HEADERS = [{ key: "Cache-Control", value: "no-cache" }];
 /** A web form page (`/web-forms/<slug>`) may be framed by any site; everything else may not. */
 const WEB_FORM_PAGE = "/web-forms/:slug";
 
@@ -51,8 +62,11 @@ const API_PROXY_TIMEOUT_MS = Number(process.env.API_PROXY_TIMEOUT_MS) || 300_000
 const nextConfig: NextConfig = {
   /* config options here */
   env: {
-    NEXT_PUBLIC_CRM_BUILD_ID: buildId(),
+    NEXT_PUBLIC_CRM_BUILD_ID: CRM_BUILD_ID,
   },
+  // Version skew protection (CRM-554): asset URLs carry `?dpl=<id>`, and a tab still running an earlier deploy makes a
+  // full page load instead of a client-side navigation, so it never mixes old code with new pages.
+  deploymentId: CRM_BUILD_ID,
   experimental: {
     agentFeedback: true,
     agentUpgrade: "security",
@@ -89,6 +103,12 @@ const nextConfig: NextConfig = {
       { source: "/", headers: NO_FRAMING },
       { source: "/:path((?!web-forms/).+)", headers: NO_FRAMING },
       { source: WEB_FORM_PAGE, headers: [{ key: "Content-Security-Policy", value: "frame-ancestors *" }] },
+      // Page HTML (CRM-554): prerendered pages otherwise go out as `s-maxage=31536000`, which a caching proxy in front of
+      // the CRM would keep for a year, serving the previous deploy's page (and its removed scripts) after an update.
+      // `no-cache` makes every cache check with this server first; an unchanged page is still a quick 304. Hashed
+      // files under /_next/static keep Next's `public, max-age=31536000, immutable` (it can't be overridden).
+      { source: "/", headers: PAGE_CACHE_HEADERS },
+      { source: "/:path((?!_next/|api/).+)", headers: PAGE_CACHE_HEADERS },
     ];
   },
   // Forward every browser API call to the backend (before any page, so the root `[...slug]` route never sees
