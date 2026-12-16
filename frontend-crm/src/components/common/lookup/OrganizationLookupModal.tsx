@@ -7,7 +7,7 @@ import { isListedUser } from '@/services/masterData.store';
 import type { ExtendedOrganization } from '@/types/organization.types';
 import type { EntityLookupModalProps } from '@/types/lookup.types';
 import { GenericLookupModal } from './GenericLookupModal';
-import { applyLookupCopy, ORGANIZATION_LOOKUP_PRESET, partnerOrganizationPreset } from './lookupConfigs';
+import { applyLookupCopy, ORGANIZATION_LOOKUP_PRESET, partnerOrganizationPreset, withAllOption } from './lookupConfigs';
 import { useDropdownOptionLabel, useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { isPartnerCustomerType } from '@/config/constants';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/organization.types';
@@ -58,12 +58,10 @@ export function OrganizationLookupModal({
             .map((u) => ({ value: u.username, label: u.name || u.username }))
             .sort((a, b) => a.label.localeCompare(b.label));
         // Customer Type offers the admin's active options (one at a time, "All" first), as the Organization form does.
-        const customerTypeOptions = [
-            { value: '', label: 'All' },
-            ...getOptions(CUSTOMER_TYPE_CATEGORY, CUSTOMER_TYPES).map((v) => ({ value: v, label: customerTypeLabel(v) })),
-        ];
+        // Every filter here is single select (CRM-581), "All" first.
+        const customerTypeOptions = withAllOption(getOptions(CUSTOMER_TYPE_CATEGORY, CUSTOMER_TYPES).map((v) => ({ value: v, label: customerTypeLabel(v) })));
         return preset.filterFields.map((f) =>
-            f.key === 'assignedTo' ? { ...f, options: userOptions } : f.key === 'customerType' ? { ...f, options: customerTypeOptions } : f
+            f.key === 'assignedTo' ? { ...f, options: withAllOption(userOptions) } : f.key === 'customerType' ? { ...f, options: customerTypeOptions } : f
         );
     }, [users, preset, getOptions, customerTypeLabel]);
 

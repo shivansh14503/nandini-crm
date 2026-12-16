@@ -6457,6 +6457,14 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
 - The Organization picker's **Customer Type** filter is a single select (a record has one Customer Type, CRM-575):
   "All" first, then the admin's active `org_customer_type` options by label (`OrganizationLookupModal` fills them in).
   The Partner Company picker shows it locked to Partner. List Advanced filters keep "is any of" like every dropdown.
+- **Every picker filter is a single select** (CRM-581): Nature of Business / Nature of Partner, Type of Entity and
+  Assigned to (Organization), Left Job and Assigned to (Contact), Sales Stage and Assigned to (Opportunity) take one
+  value, "All" first (`withAllOption` in `lookupConfigs.tsx`), so the menu closes as soon as an option is picked, like
+  every single-select dropdown in the app. Only multi-selects (`multiple`, `disableCloseOnSelect`) stay open to pick
+  more.
+- **The dialog's height fits its rows** (CRM-582): the same width for every picker, the height growing with the rows
+  shown (at most the top N) up to `min(680px, screen − 64px)`, where the results scroll inside. The results area keeps
+  a floor (`min(180px, 25vh)`) so the loading, empty and "Type to search" states don't jump.
 - **Search** (the button, or Enter in any filter box) asks for the top N matches (`POST /<module>/lookup`, `limit` =
   Records shown): label is the text, then label starts with it (`searchRankSql` / `labelRankSql`), then records the
   user viewed lately, then the list's order. When more match, "Showing the top N of M matches. Refine your search…".

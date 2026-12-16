@@ -175,8 +175,8 @@ const NO_DATA: never[] = [];
 const SCROLL_BATCH = 30;
 
 /**
- * Universal record picker dialog: filter bar and a results table, at one fixed size for every picker (the Product
- * Catalog's), so the dialog does not grow or shrink with the rows a filter leaves. Client mode filters `data` as you
+ * Universal record picker dialog: filter bar and a results table, the width of every picker the same and the height
+ * fitting the rows shown (a search shows at most the admin's top N), up to a cap where the results scroll (CRM-582). Client mode filters `data` as you
  * type and scrolls infinitely; server mode is search first (see LookupServerSource). Clicking a row (or Enter on it)
  * calls `onSelect` and closes the dialog; Up / Down move between rows, Down from a text box reaches the first one.
  */
@@ -363,8 +363,9 @@ function LookupDialog<T extends { id: string }>({
             maxWidth="lg"
             aria-labelledby="lookup-dialog-title"
             slotProps={{
-                // One fixed size for every picker: the width of maxWidth="lg" and a set height, capped to the screen.
-                paper: { sx: { borderRadius: '14px', boxShadow: '0 20px 50px rgba(15,23,42,0.18)', height: 'min(680px, calc(100% - 64px))', maxHeight: 'none' } },
+                // The width of maxWidth="lg"; the height fits the rows shown (CRM-582), up to 680px or the screen, where the
+                // results scroll inside. The results area keeps a floor so loading, empty and hint states don't jump.
+                paper: { sx: { borderRadius: '14px', boxShadow: '0 20px 50px rgba(15,23,42,0.18)', maxHeight: 'min(680px, calc(100% - 64px))' } },
             }}
         >
             <DialogTitle id="lookup-dialog-title" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pb: 1.5, borderBottom: '1px solid var(--mui-palette-border-main)' }}>
@@ -605,7 +606,7 @@ function LookupDialog<T extends { id: string }>({
                 )}
 
                 {/* Results */}
-                <TableContainer ref={scrollRef} sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+                <TableContainer ref={scrollRef} sx={{ flex: '1 1 auto', minHeight: 'min(180px, 25vh)', overflow: 'auto' }}>
                     {!awaitingSearch && (
                     <Table size="small" stickyHeader>
                         <TableHead>
