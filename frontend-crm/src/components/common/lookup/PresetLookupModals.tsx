@@ -14,6 +14,9 @@ import { OPPORTUNITY_SALES_STAGES, type Opportunity } from '@/types/opportunity.
 import { opportunityLabel } from '@/utils/opportunityLabel';
 import type { EntityLookupModalProps, LookupFilterValues } from '@/types/lookup.types';
 import type { ListSummaryQuery } from '@/services/listQuery.service';
+
+/** List filter (backend `OPPORTUNITY_CONTACT_FILTER`): the opportunity's contact person is exactly the value. */
+const OPPORTUNITY_CONTACT_FILTER = 'opportunityContact';
 import { GenericLookupModal } from './GenericLookupModal';
 import {
     NATURE_OF_CALL_LOOKUP_PRESET,
@@ -89,7 +92,21 @@ export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue,
     // Pages of POST /api/opportunities/lookup (filters, search box and sort on the server), only while open. Under the
     // opportunities list key, so opportunities created elsewhere show up without reopening.
     // Locked filters (a contract's Sales Stage = Closed Won, CRM-461) always apply and show locked.
-    const server = useServerLookupModal('opportunities', { open, spec: OPPORTUNITY_LOOKUP_PRESET.serverSpec, filterFields, lockedFilterValues });
+    // A form with a contact person locks the Contact Person filter to it (CRM-563): only that contact's opportunities
+    // (exact name), and the popup opens on their top N at once, as the contact picker does for the form's organization.
+    const lockedContact = lockedFilterValues?.contact?.trim() ?? '';
+    const extraCriteria = React.useMemo(
+        () => (lockedContact ? { conditions: { [OPPORTUNITY_CONTACT_FILTER]: { op: 'in' as const, values: [lockedContact] } } } : undefined),
+        [lockedContact]
+    );
+    const server = useServerLookupModal('opportunities', {
+        open,
+        spec: OPPORTUNITY_LOOKUP_PRESET.serverSpec,
+        filterFields,
+        lockedFilterValues,
+        extraCriteria,
+        autoSearch: Boolean(lockedContact),
+    });
 
     // The opportunity the field names (its label), this form's organization first; else an exact label among the rows.
     const selected = selectedValue?.trim().toLowerCase();
@@ -113,6 +130,7 @@ export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue,
             {...OPPORTUNITY_LOOKUP_PRESET}
             columns={columns}
             filterFields={filterFields}
+            subtitle={lockedContact ? `Opportunities of ${lockedContact}. Click a row to choose it.` : OPPORTUNITY_LOOKUP_PRESET.subtitle}
             initialFilterValues={initialFilterValues}
             lockedFilterValues={lockedFilterValues}
         />

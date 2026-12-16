@@ -172,6 +172,13 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     const { names: contactNames } = useOrgContactSuggestions(contactName, { organizationId, organizationName, enabled: editable });
     // Opportunity suggestions and picker open on the chosen organization's opportunities.
     const opportunityFilters = useMemo(() => (organizationName?.trim() ? { organizationName } : undefined), [organizationName]);
+    // Once a contact person is chosen (linked, not half typed), the picker and its suggestions offer only that contact's
+    // opportunities, and the picker opens on their top N (CRM-563). Closed Won stays fixed either way.
+    const contactId = useWatch({ control, name: 'contactId' });
+    const opportunityLockedFilters = useMemo(
+        () => (contactId && contactName?.trim() ? { ...CONTRACT_OPPORTUNITY_FILTERS, contact: contactName.trim() } : CONTRACT_OPPORTUNITY_FILTERS),
+        [contactId, contactName]
+    );
 
     const shownContractNumber = showNumber('contract') ? contractNumber : '';
     const defaultBreadcrumbs: BreadcrumbItem[] = [
@@ -315,8 +322,27 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
         clearOpportunity();
     };
 
+    /**
+     * After the contact person changed: an opportunity of another contact no longer applies (the Opportunity picker
+     * offers only the contact's opportunities, CRM-563). Cleared only if the fields still hold what was asked about.
+     */
+    const dropOpportunityOfOtherContact = (contact: string) => {
+        const opportunityId = getValues('opportunityId') ?? '';
+        const opportunity = getValues('opportunity')?.trim() ?? '';
+        if (!opportunityId && !opportunity) return;
+        const org = { id: getValues('organizationId') || undefined, name: getValues('organizationName') ?? '' };
+        void currentOpportunities(opportunityId, opportunity, org)
+            .then((records) => {
+                if ((getValues('opportunityId') ?? '') !== opportunityId || !sameName(getValues('opportunity') ?? '', opportunity)) return;
+                if (!sameName(getValues('contact') ?? '', contact)) return;
+                if (records.length && records.every((o) => !sameName(o.contact ?? '', contact))) clearOpportunity();
+            })
+            .catch(() => {});
+    };
+
     const handleContactPicked = (contact: Contact) => {
         setValue('contactId', contact.id, dirty);
+        dropOpportunityOfOtherContact(contact.name);
         if (!contact.organizationName) return;
         setValue('organizationName', contact.organizationName, touch);
         setValue('organizationId', contact.organizationId ?? '', dirty);
@@ -485,7 +511,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 label="Opportunity"
                                 lookupType="opportunity"
                                 lookupFilters={opportunityFilters}
-                                lockedLookupFilters={CONTRACT_OPPORTUNITY_FILTERS}
+                                lockedLookupFilters={opportunityLockedFilters}
                                 onSelectRecord={handleOpportunityPicked}
                                 onClearRecord={() => setValue('opportunityId', '', dirty)}
                                 hint="Closed Won only. Fills the organization, contact, serial and bill"

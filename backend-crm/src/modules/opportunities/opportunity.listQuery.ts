@@ -41,6 +41,9 @@ export const OPPORTUNITY_SHAPE: ModuleTableShape = {
     },
 };
 
+/** Filter key: the opportunity's contact person is exactly one of the values (`in`). */
+export const OPPORTUNITY_CONTACT_FILTER = 'opportunityContact';
+
 // ── Pills ────────────────────────────────────────────────────────────────────
 
 /** Quick view pills of the Opportunities list (`'all'` = none). */
@@ -235,6 +238,9 @@ const engine = createListQueries<OpportunityListRow, OpportunityExtra, Opportuni
         // The `subtotal` column shows Actual (Before Tax), not the Total Taxable Amount column of that name.
         fields.set('subtotal', numberField('subtotal', col(O, 'actualBeforeTax')));
         // The Opp Number column's filter (documentNumberColumn: text on the number).
+        // An Opportunity Search popup tied to a form's contact person (CRM-563): that contact's opportunities only, by
+        // exact (trimmed, case-insensitive) name, unlike a Contact filter, which matches contains.
+        fields.set(OPPORTUNITY_CONTACT_FILTER, optionsField(OPPORTUNITY_CONTACT_FILTER, { scalar: col(O, 'contact') }));
         if (!fields.has('opportunityCode')) fields.set('opportunityCode', textField('opportunityCode', { scalar: col(O, 'opportunityCode') }));
     },
     rowsByIds: opportunityRowsByIds,
