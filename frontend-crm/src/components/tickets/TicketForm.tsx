@@ -24,7 +24,6 @@ import {
     TICKET_STATUSES,
     type NatureOfCallItem,
     type TicketFormData,
-    type TicketPriority,
 } from '@/types/ticket.types';
 import type { ExtendedOrganization } from '@/types/organization.types';
 import type { Contact } from '@/types/contact.types';
@@ -62,6 +61,7 @@ import {
     LockedInputs,
     PICKED_CONTACT_HINT,
     usePickedContactLocks,
+    usePickerAutofill,
 } from '@/components/forms';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
@@ -213,19 +213,22 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
         reset({ ...DEFAULT_TICKET_FORM, ...found }, keepEdits ? KEEP_USER_EDITS : undefined);
     });
 
-    const touch = { shouldDirty: true, shouldValidate: true } as const;
     const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-    const clearContactFields = () => {
-        setValue('contact', '', { shouldDirty: true });
-        setValue('contactNumber', '', touch);
-        setValue('contactEmail', '', touch);
-    };
+    // What the organization, contact and Nature Of Call pickers fill in goes again when the pick does (cleared, typed
+    // over, or another record picked), wherever the user hasn't changed it (CRM-568). On a saved ticket, the address,
+    // number and email count as filled in by its organization and contact.
+    const autofill = usePickerAutofill<TicketFormData>(methods, {
+        loadedFills: { organizationName: ['accountAddress'], contact: ['contactNumber', 'contactEmail'] },
+    });
+
+    // The contact goes with the organization it belongs to; what it filled in goes with it.
+    const clearContact = () => setValue('contact', '', { shouldDirty: true });
 
     // ── Organization selection & clear ───────────────────────────────────────
     const handleOrganizationPicked = (org: ExtendedOrganization) => {
-        // Always overwrite: switching organizations must replace the previous one's address.
-        setValue('accountAddress', organizationAddress(org), touch);
+        // Switching organizations replaces the previous one's address.
+        autofill.pick('organizationName', { accountAddress: organizationAddress(org) });
         // A contact who belongs to a different organization no longer applies (asked of the server: the contacts of
         // that name, this organization's first).
         const currentContact = getValues('contact')?.trim();
@@ -238,56 +241,40 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                     // The fields moved on while the answer was on its way: it no longer applies.
                     if (!sameName(getValues('contact') ?? '', currentContact) || !sameName(getValues('organizationName') ?? '', org.organizationName)) return;
                     const match = found.find((c) => sameName(c.name, currentContact));
-                    if (match && match.organizationName && !sameName(match.organizationName, org.organizationName)) {
-                        clearContactFields();
-                    }
+                    if (match && match.organizationName && !sameName(match.organizationName, org.organizationName)) clearContact();
                 })
                 .catch(() => {});
         }
     };
 
-    const handleOrganizationCleared = () => {
-        setValue('accountAddress', '', touch);
-        clearContactFields();
-    };
+    // Clearing the organization clears its contact too (the address and contact details go with them).
+    const handleOrganizationCleared = clearContact;
 
-    // ── Contact selection & clear ────────────────────────────────────────────
+    // ── Contact selection ─────────────────────────────────────────────────────
+    // The contact brings its number, email and organization (with that organization's address).
     const handleContactPicked = (contact: Contact) => {
-        setValue('contactNumber', contact.mobile || '', touch);
-        setValue('contactEmail', primaryEmail(contact), touch);
-        if (contact.organizationName) {
-            const orgName = contact.organizationName;
-            setValue('organizationName', orgName, touch);
-            // The organization of that exact name, for its address (asked of the server).
-            void resolveLookupRecord(queryClient, 'organization', orgName)
-                .catch(() => null)
-                .then((found) => {
-                    // The organization changed while the answer was on its way: its own pick set the address.
-                    if (!sameName(getValues('organizationName') ?? '', orgName)) return;
-                    const org = found && sameName(found.organizationName, orgName) ? found : undefined;
-                    // No directory record for the contact's organization: don't leave a previous one's address behind.
-                    setValue('accountAddress', org ? organizationAddress(org) : '', touch);
-                });
-        }
-    };
-
-    const handleContactCleared = () => {
-        setValue('contactNumber', '', touch);
-        setValue('contactEmail', '', touch);
+        const orgName = contact.organizationName;
+        const picked = autofill.pick('contact', { contactNumber: contact.mobile, contactEmail: primaryEmail(contact), organizationName: orgName });
+        if (!orgName) return;
+        // The organization of that exact name, for its address (asked of the server).
+        void resolveLookupRecord(queryClient, 'organization', orgName)
+            .catch(() => null)
+            .then((found) => {
+                // The contact or the organization changed while the answer was on its way: it no longer applies.
+                if (!picked.current || !sameName(getValues('organizationName') ?? '', orgName)) return;
+                const org = found && sameName(found.organizationName, orgName) ? found : undefined;
+                // A previous organization's address already went with it (usePickerAutofill).
+                if (org) picked.fill({ accountAddress: organizationAddress(org) });
+            });
     };
 
     // ── Nature of call → suggested priority ──────────────────────────────────
-    // Priority set by the last nature-of-call pick. If the current priority differs from it (or from the
-    // default before any pick), the user chose it explicitly and it is left alone.
-    const autoPriorityRef = useRef<TicketPriority | null>(null);
+    // The picked nature of call suggests a priority while the priority is still the form's starting one (the admin's
+    // default, or the saved ticket's); clearing or replacing it puts that priority back. A priority the user chose stays.
     const handleNatureOfCallPicked = (item: NatureOfCallItem) => {
-        const current = getValues('ticketPriority');
-        // Before any pick, the form's starting priority (the admin's default, or empty).
-        const untouched = current === (autoPriorityRef.current ?? methods.control._defaultValues.ticketPriority ?? DEFAULT_TICKET_FORM.ticketPriority);
-        if (!untouched) return;
-        const suggested = NATURE_PRIORITY_TO_TICKET_PRIORITY[item.priority];
-        autoPriorityRef.current = suggested;
-        setValue('ticketPriority', suggested, touch);
+        const starting = methods.control._defaultValues.ticketPriority ?? DEFAULT_TICKET_FORM.ticketPriority;
+        const untouched = getValues('ticketPriority') === starting || autofill.filledBy('ticketPriority') === 'natureOfCall';
+        autofill.pick('natureOfCall', untouched ? { ticketPriority: NATURE_PRIORITY_TO_TICKET_PRIORITY[item.priority] } : {}, { restore: true });
     };
 
     // ── Helpdesk team ────────────────────────────────────────────────────────
@@ -387,7 +374,6 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                                 lookupType="contact"
                                 lockedLookupFilters={organizationContactLookupFilters(organizationName)}
                                 onSelectRecord={handleContactPicked}
-                                onClearRecord={handleContactCleared}
                                 placeholder="Search or select contact..."
                             />
 

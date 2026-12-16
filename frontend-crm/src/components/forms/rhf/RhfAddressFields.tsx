@@ -125,7 +125,7 @@ export function RhfCityField<T extends FieldValues>({
     ...props
 }: RhfCityFieldProps<T>) {
     const { field, fieldState } = useController<T>({ name });
-    const { control, setValue } = useFormContext<T>();
+    const { control, setValue, getFieldState } = useFormContext<T>();
     const country = useWatchedCountry<T>(countryFieldName, name);
     // useWatch must always be called; watch the own field when no state field is configured.
     const watchedState = useWatch({ control, name: (stateFieldName ?? name) as Path<T> });
@@ -140,9 +140,14 @@ export function RhfCityField<T extends FieldValues>({
             onChange={(v) => field.onChange(v)}
             countryValue={country}
             stateValue={state}
-            onStateSuggested={
+            onStateFilled={
                 stateFieldName
-                    ? (stateName) => setValue(stateFieldName, stateName as never, { shouldDirty: true, shouldValidate: true })
+                    ? (stateName, change) =>
+                          setValue(stateFieldName, stateName as never, {
+                              shouldDirty: true,
+                              // A state taken back is checked only to drop an error it showed.
+                              shouldValidate: change === 'fill' || getFieldState(stateFieldName).invalid,
+                          })
                     : undefined
             }
             error={fieldState.error?.message}

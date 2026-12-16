@@ -1747,6 +1747,14 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       Delete per action and per record. Existing roles got Yes where they had Edit or Delete (migration
       `20270315090000_role_bulk_action`); Admin › Data › Mass Update keeps the Data area (Shivansh 2026-12-14).
 
+### Phase 28 — Picker fills go away with the pick (CRM-568, 2026-12-16)
+
+- [x] Clearing a picker (its ×, typing over it, the form emptying it) or picking another record takes back every value
+      the pick filled in other fields, where the user hasn't changed it, on every form: contracts, tickets, development
+      projects, activities, quotations, opportunities, contacts, Referred By, line item products and City → State. One
+      shared tracker (`usePickerAutofill`, `utils/pickerAutofill.ts`), a rule (`.claude/rules/picker-autofill.md`) and a
+      guard test (system design §8.57; Shivansh 2026-12-16).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):

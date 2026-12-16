@@ -30,3 +30,4 @@ export * from './PhoneInput';
 export * from './RhfRecordLinkField';
 export * from './RhfFormattedTextField';
 export * from './useFileDrop';
+export * from './usePickerAutofill';
