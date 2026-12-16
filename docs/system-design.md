@@ -6268,8 +6268,10 @@ Builder / record links CRM-474.
   stores; nothing is saved or locked). The record page has Mark as Invoiced (asks for Invoice No / Date), Cancel
   Invoice (reason), Delete (Draft), View Opportunity and a Changes tab. The parent's Line Items tab (view) shows a
   **Billing** card (Billing Status, deal value / invoiced / in draft / left, per line ordered / invoiced / in draft /
-  left, its sub-opportunities). The list is `/sub-opportunities`, under Opportunities in the menu (Status tabs,
-  search, sort). Query keys: `subOpportunities`, `opportunities.billing(id)`; a sub-opportunity write refreshes the
+  left, its sub-opportunities). The list is `/sub-opportunities`, under Opportunities in the menu, built on the
+  shared list engine (`CommonMasterView` + `DataTable`, CRM-560) so it looks like every other list: Status cards
+  (All / Draft / Invoiced / Cancelled, counts from the list API), search, sort, column manager, selection, row View /
+  Edit (Draft), side drawer, Opportunities permissions and table tint; columns in `subOpportunityColumns.tsx`. Query keys: `subOpportunities`, `opportunities.billing(id)`; a sub-opportunity write refreshes the
   parents' Billing cards, a parent write the sub-opportunities.
 - **Connections (CRM-474):**
   - *Printing.* A sub-opportunity prints with the **Opportunity** PDF templates (no templates of its own):
@@ -6288,8 +6290,8 @@ Builder / record links CRM-474.
   - *Record links.* `sub-opportunities` is a Record Link target module (custom "Record link" fields can point to a
     sub-opportunity; picker matches its number, Invoice No or the parent's name / organization, access through the
     parent). Audit Log entries of a sub-opportunity are filed under Opportunities and link to its own page.
-  - *CSV export.* The Sub-opportunities list exports the rows of the current tab and search (client side, from the
-    list API, up to 10,000 rows).
+  - *CSV export.* The Sub-opportunities list exports the selected rows, else the rows of the current card and search
+    (client side through `MasterHeaderActions`, from the list API, up to 10,000 rows).
   - *Not in the Recycle Bin.* Only a Draft can be deleted, and bringing one back could bill lines that later parts
     have billed since, so deleted Drafts aren't offered for restore; make a new one instead.
   - *Invoice No unique (CRM-477):* duplicate rules `opportunities.invoiceNo` / `sub-opportunities.invoiceNo` (§8.17).
