@@ -39,6 +39,7 @@ import {
     createSharedFieldSchema,
     makeSharedSchema,
     unshareFieldSchema,
+    detachSharedFieldSchema,
     createOptionSchema,
     formConfigQuerySchema,
     MODULE_SETTING_SCHEMAS,
@@ -680,6 +681,53 @@ async function createCategoryWithOptions(
  * Moves a field to just after the last other field of its tab + section (or, for a new section, after the last
  * field of its tab, else at the end), then renumbers the module's fields 10, 20, … so the order stays unambiguous.
  */
+/**
+ * Links `source` (and the same-key copies `fieldIds` picks) to an existing shared field (CRM-549: a form whose copy
+ * was unshared links back). Each row takes the shared field's settings, as when it is added to a form; a row of
+ * another kind of input, linking another module, or on a form the shared field is already on stays as it is.
+ */
+async function joinSharedField(
+    tx: TransactionClient,
+    shared: SharedField,
+    source: FormFieldDefinition,
+    fieldIds: string[] | undefined,
+    user: AuthUser,
+): Promise<{ id: string; linked: number; leftOut: { module: string; label: string }[] }> {
+    const builtIn = Boolean(shared.isBuiltIn);
+    const onForms = new Set((await tx.formFieldDefinition.findMany({ where: { sharedFieldId: shared.id }, select: { module: true } })).map((r) => r.module));
+    const sameKey = (
+        await tx.formFieldDefinition.findMany({ where: { fieldKey: shared.fieldKey, isSystem: builtIn, sharedFieldId: null } })
+    ).filter((f) => !isFieldTombstoned(f.validationRulesJson) && !onForms.has(f.module));
+    const linkOf = (f: { fieldType: string; validationRulesJson: string | null }) =>
+        recordLinkTargetOf({ isSystem: false, fieldType: f.fieldType, validationRules: parseJsonObject(f.validationRulesJson) });
+    const fits = (f: FormFieldDefinition) =>
+        (f.fieldType === shared.fieldType || (!builtIn && CHOICE_TYPES.has(f.fieldType) && CHOICE_TYPES.has(shared.fieldType))) &&
+        (builtIn || linkOf(f) === linkOf(shared));
+    const picked = (f: FormFieldDefinition) => f.id === source.id || !fieldIds || fieldIds.includes(f.id);
+    if (!sameKey.some((f) => f.id === source.id) || !fits(source)) {
+        throw HttpError.badRequest(`'${source.label}' can't join the shared field "${shared.label}": it is another kind of input or is already on that form.`);
+    }
+    const group = sameKey.filter((f) => fits(f) && picked(f));
+    const parts = syncedPartsOf(shared, builtIn);
+    for (const row of group) {
+        assertModule(row.module);
+        await lockModuleFields(tx, row.module);
+        await tx.formFieldDefinition.update({ where: { id: row.id }, data: { ...parts, sharedFieldId: shared.id } });
+        const changes: Record<string, unknown> = diffRecords(syncedPartsOf(row, builtIn), parts);
+        changes.sharedField = { from: null, to: shared.label };
+        await auditService.record(tx, {
+            entityType: 'FormField',
+            entityId: row.id,
+            action: 'UPDATE',
+            changedBy: user.username,
+            changes: withMeta(changes, user, { module: row.module, fieldKey: row.fieldKey, fieldLabel: shared.label }),
+        });
+        // A custom row's own dropdown follows it off (the shared field's list is its now).
+        if (!builtIn && row.dropdownCategoryId && row.dropdownCategoryId !== shared.dropdownCategoryId) await releaseFieldCategory(tx, row, user);
+    }
+    return { id: shared.id, linked: group.length, leftOut: sameKey.filter((f) => !fits(f)).map((f) => ({ module: f.module, label: f.label })) };
+}
+
 /**
  * After `field` was deleted (or tombstoned and unlinked): its admin-created dropdown follows it off this form —
  * deleted when no other field uses it, otherwise handed over to the module(s) that still do.
@@ -1667,11 +1715,12 @@ export const formConfigService = {
             if (isFieldTombstoned(source.validationRulesJson)) throw HttpError.notFound('Form field not found');
             if (source.sharedFieldId) throw HttpError.conflict(`${source.label} is already a shared field.`);
             const builtIn = source.isSystem;
-            const taken = await tx.sharedField.findUnique({
-                where: { fieldKey: source.fieldKey },
-                select: { label: true },
-            });
-            if (taken) throw nameClash(source.label, `the shared field "${taken.label}"`);
+            const existing = await tx.sharedField.findUnique({ where: { fieldKey: source.fieldKey } });
+            if (existing) {
+                // A form whose copy was unshared (CRM-549) links back: it joins the shared field under its key.
+                if (Boolean(existing.isBuiltIn) !== builtIn) throw nameClash(source.label, `the shared field "${existing.label}"`);
+                return joinSharedField(tx, existing, source, fieldIds, user);
+            }
 
             const sameKey = (
                 await tx.formFieldDefinition.findMany({
@@ -1780,6 +1829,60 @@ export const formConfigService = {
      * (`others: 'keep'`), or are removed from those forms (`'remove'`: deleted, a built-in one hidden as when
      * deleted). Records keep their values.
      */
+    /**
+     * Unshares a shared field from some of its forms (CRM-549): those forms keep the field as their own, with the
+     * settings it has now; the other forms stay shared. When fewer than two forms would be left on it, the shared
+     * field ends (every form keeps its copy, as Unshare with "keep"). Records keep their values.
+     */
+    async detachSharedField(sharedFieldId: string, body: unknown, user: AuthUser): Promise<{ id: string; ended: boolean }> {
+        const { fieldIds } = detachSharedFieldSchema.parse(body);
+        const ended = await runInTransaction(async (tx) => {
+            const shared = await findSharedField(tx, sharedFieldId);
+            const rows = await tx.formFieldDefinition.findMany({ where: { sharedFieldId } });
+            const unknown = fieldIds.filter((id) => !rows.some((r) => r.id === id));
+            if (unknown.length > 0) {
+                throw HttpError.badRequest('A field to unshare is not one of this shared field’s forms.', [{ message: 'Not on this shared field', path: ['fieldIds'] }]);
+            }
+            const staying = rows.filter((r) => !fieldIds.includes(r.id) && !isFieldTombstoned(r.validationRulesJson));
+            const endsIt = staying.length < 2;
+            const detached = endsIt ? rows : rows.filter((r) => fieldIds.includes(r.id));
+            await tx.formFieldDefinition.updateMany({ where: { id: { in: detached.map((r) => r.id) } }, data: { sharedFieldId: null } });
+            for (const row of detached) {
+                await auditService.record(tx, {
+                    entityType: 'FormField',
+                    entityId: row.id,
+                    action: 'UPDATE',
+                    changedBy: user.username,
+                    changes: withMeta({ sharedField: { from: shared.label, to: null } }, user, { module: row.module, fieldKey: row.fieldKey, fieldLabel: row.label }),
+                });
+            }
+            if (endsIt) {
+                await tx.sharedField.delete({ where: { id: shared.id } });
+                await auditService.record(tx, {
+                    entityType: 'FormField',
+                    entityId: shared.id,
+                    action: 'DELETE',
+                    changedBy: user.username,
+                    changes: withMeta(
+                        { sharedField: true, unshared: true, fieldKey: shared.fieldKey, label: shared.label, keptOn: rows.map((r) => r.module), removedFrom: [] },
+                        user,
+                        { module: 'shared', fieldKey: shared.fieldKey, fieldLabel: shared.label },
+                    ),
+                });
+                if (shared.dropdownCategoryId) {
+                    await releaseFieldCategory(
+                        tx,
+                        { module: 'shared', fieldKey: shared.fieldKey, label: shared.label, dropdownCategoryId: shared.dropdownCategoryId },
+                        user,
+                    );
+                }
+            }
+            return endsIt;
+        });
+        await invalidateFormConfigCaches();
+        return { id: sharedFieldId, ended };
+    },
+
     async unshareField(sharedFieldId: string, body: unknown, user: AuthUser): Promise<{ id: string }> {
         const input = unshareFieldSchema.parse(body);
         await runInTransaction(async (tx) => {

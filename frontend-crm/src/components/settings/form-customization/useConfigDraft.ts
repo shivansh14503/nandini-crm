@@ -36,6 +36,7 @@ import {
     renameDefaultValue,
     replayOps,
     sharedFieldPlacements,
+    sharedFieldWithKey,
     tabLabelOf,
     uniqueKey,
     withoutDraftOption,
@@ -89,6 +90,8 @@ export interface ConfigDraftActions {
      * separate fields, or lose them (`removeOthers`).
      */
     unshareField(sharedFieldId: string, keepFieldId: string, removeOthers: boolean): void;
+    /** Unshares a shared field from these forms' copies only (CRM-549); under two forms left ends it. Returns whether it ended. */
+    detachSharedField(sharedFieldId: string, fieldIds: string[]): { ended: boolean };
     /** Deletes a shared field and takes it off every form (records keep their values). */
     deleteSharedField(sharedFieldId: string): void;
 }
@@ -691,6 +694,13 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
                 const field = findFieldById(s, fieldId) ?? fail('Field not found.');
                 if (isTempId(fieldId)) fail(`Save the new field '${field.label}' first, then make it shared.`);
                 if (field.sharedFieldId) fail(`${field.label} is already a shared field.`);
+                // A form whose copy was unshared links back to the shared field under its key (CRM-549).
+                const existing = sharedFieldWithKey(s, field);
+                if (existing) {
+                    if (sharedFieldPlacements(s, existing.id).some((f) => f.module === field.module)) fail(`'${existing.label}' is already shared on this form.`);
+                    push({ kind: 'makeShared', id: existing.id, fieldId, fieldIds: [fieldId], summary: `Linked '${field.label}' on ${moduleLabel(field.module)} back to the shared field '${existing.label}'` });
+                    return { id: existing.id };
+                }
                 assertNotSharedKey(s, field.label, field.fieldKey.toLowerCase(), undefined, { builtInToo: true });
                 // Always name the forms that join: the API's own check is looser than the Form Builder's same-field rule (CRM-546).
                 const joining = makeSharedGroup(s, field, fieldIds).group.map((f) => f.id).filter((joinId) => !isTempId(joinId));
@@ -716,6 +726,24 @@ export function useConfigDraft(base: FormConfigsPayload | undefined, refetch: ()
                     removeOthers,
                     summary: `Unshared '${shared.label}'${where ? (removeOthers ? `, removed from ${where}` : `, kept on ${where}`) : ''}`,
                 });
+            },
+
+            detachSharedField(sharedFieldId, fieldIds) {
+                const s = current();
+                const shared = findSharedField(s, sharedFieldId) ?? fail('Shared field not found.');
+                const rows = sharedFieldPlacements(s, sharedFieldId);
+                const leaving = rows.filter((f) => fieldIds.includes(f.id));
+                if (leaving.length !== fieldIds.length || leaving.length === 0) fail('That field is not on this shared field.');
+                const ended = rows.filter((f) => !fieldIds.includes(f.id) && !f.isDeleted).length < 2;
+                push({
+                    kind: 'detachSharedField',
+                    sharedFieldId,
+                    fieldIds,
+                    summary: ended
+                        ? `Unshared '${shared.label}' (one form was left, so every form keeps it as its own)`
+                        : `Unshared '${shared.label}' from ${leaving.map((f) => moduleLabel(f.module)).join(', ')}`,
+                });
+                return { ended };
             },
 
             deleteSharedField(sharedFieldId) {

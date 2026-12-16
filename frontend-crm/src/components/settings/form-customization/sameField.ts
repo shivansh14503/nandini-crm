@@ -30,10 +30,13 @@ export const isSameField = (configs: FormConfigsPayload, a: FormFieldDefinitionD
 
 /**
  * The same field on the other forms (see `fieldDifferences`), for a field that isn't shared: in navbar order, active
- * fields only. A shared field's copies are its shared placements instead (`fieldPlaces`).
+ * fields only. Shared copies count only with `includeShared` (a form unshared from a shared field still has the same
+ * field as its forms, CRM-549); a shared field's own copies are its shared placements instead (`fieldPlaces`).
  */
-export function sameFieldElsewhere(configs: FormConfigsPayload, field: FormFieldDefinitionDto): FormFieldDefinitionDto[] {
-    return CRM_MODULE_KEYS.flatMap((m) => configs.fieldsByModule[m] ?? []).filter((other) => other.isActive && !other.isDeleted && !other.sharedFieldId && isSameField(configs, field, other));
+export function sameFieldElsewhere(configs: FormConfigsPayload, field: FormFieldDefinitionDto, { includeShared = false } = {}): FormFieldDefinitionDto[] {
+    return CRM_MODULE_KEYS.flatMap((m) => configs.fieldsByModule[m] ?? []).filter(
+        (other) => other.isActive && !other.isDeleted && (includeShared || !other.sharedFieldId) && isSameField(configs, field, other),
+    );
 }
 
 const linkTarget = (f: FormFieldDefinitionDto): string => recordLinkTargetOf(f)?.module ?? f.recordLink?.module ?? f.recordLink?.moduleKey ?? '';

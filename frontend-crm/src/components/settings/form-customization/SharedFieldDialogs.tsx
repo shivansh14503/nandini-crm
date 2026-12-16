@@ -15,6 +15,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
 import RemoveCircleOutlineRoundedIcon from '@mui/icons-material/RemoveCircleOutlineRounded';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import {
@@ -122,6 +123,7 @@ export function SharedFieldFormsList({
     canEdit,
     canRemove = () => true,
     onRemove,
+    onUnshare,
 }: {
     configs: FormConfigsPayload;
     placements: FormFieldDefinitionDto[];
@@ -131,11 +133,22 @@ export function SharedFieldFormsList({
     /** Whether a form's copy can be removed here (default: every other form's). */
     canRemove?: (field: FormFieldDefinitionDto) => boolean;
     onRemove: (field: FormFieldDefinitionDto) => void;
+    /** Unshares it from that form only (CRM-549): the form keeps the field as its own. Every form's row offers it. */
+    onUnshare?: (field: FormFieldDefinitionDto) => void;
 }) {
     return (
         <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '8px', overflow: 'hidden', backgroundColor: 'var(--mui-palette-background-paper)' }}>
             {placements.map((f, i) => (
-                <SharedFieldFormRow key={f.id} field={f} configs={configs} first={i === 0} current={f.id === currentId} canEdit={canEdit && canRemove(f)} onRemove={() => onRemove(f)} />
+                <SharedFieldFormRow
+                    key={f.id}
+                    field={f}
+                    configs={configs}
+                    first={i === 0}
+                    current={f.id === currentId}
+                    canEdit={canEdit && canRemove(f)}
+                    onRemove={() => onRemove(f)}
+                    onUnshare={canEdit && onUnshare ? () => onUnshare(f) : undefined}
+                />
             ))}
         </Box>
     );
@@ -148,6 +161,7 @@ function SharedFieldFormRow({
     current,
     canEdit,
     onRemove,
+    onUnshare,
 }: {
     field: FormFieldDefinitionDto;
     configs: FormConfigsPayload;
@@ -155,6 +169,7 @@ function SharedFieldFormRow({
     current: boolean;
     canEdit: boolean;
     onRemove: () => void;
+    onUnshare?: () => void;
 }) {
     const unsaved = useHasUnsavedChanges(field.id);
     return (
@@ -169,6 +184,13 @@ function SharedFieldFormRow({
                 {!field.isVisibleInForm && <Badge tone="neutral">Hidden on form</Badge>}
                 {unsaved && <Badge tone="unsaved">Unsaved</Badge>}
             </Box>
+            {onUnshare && (
+                <Tooltip title={`Stop sharing it on the ${CRM_MODULE_LABELS[field.module]} form: that form keeps the field as its own, the others stay shared`} arrow>
+                    <Button size="small" variant="outlined" startIcon={<LinkOffRoundedIcon />} onClick={onUnshare} sx={{ ...secondaryButtonSx, py: 0.2 }}>
+                        Unshare
+                    </Button>
+                </Tooltip>
+            )}
             {canEdit && !current && (
                 <Button
                     size="small"

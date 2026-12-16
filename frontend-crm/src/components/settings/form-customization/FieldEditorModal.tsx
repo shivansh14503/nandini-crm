@@ -42,7 +42,7 @@ import { checkTypesFor, fieldCheckProblems, rulesWithChecks, storedFieldChecks, 
 import { FieldChecksEditor } from './FieldChecksEditor';
 import { ModuleTargetsPicker, placementError, type PlacementTargets } from './DropdownPlacement';
 import { FormChip, formsPhrase, MakeSharedDialog, SharedFieldFormsList, stageSharedFieldPlacements, tabLabelOf, UnshareFieldDialog } from './SharedFieldDialogs';
-import { canGoOnOtherForms, isTempId, makeSharedGroup, modulesWithKey, sharedFieldPlacements } from './configDraft';
+import { canGoOnOtherForms, isTempId, makeSharedGroup, modulesWithKey, sharedFieldPlacements, sharedFieldWithKey } from './configDraft';
 import { fieldPlaces } from './fieldPlaces';
 import { isSameField, sameFieldElsewhere } from './sameField';
 import ShareOutlinedIcon from '@mui/icons-material/ShareOutlined';
@@ -182,8 +182,22 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
         const taken = field ? modulesWithKey(configs, field.fieldKey) : new Set<string>();
         return new Set<string>([module, ...taken, ...sharedPlacements.map((f) => f.module)]);
     }, [configs, field, module, sharedPlacements]);
+    /**
+     * A shared field under this field's key that this form's copy isn't on (CRM-549: it was unshared from this form),
+     * with its other forms: this copy can link back to it (it then takes the shared field's settings).
+     */
+    const rejoin = useMemo(() => {
+        const shared = field && !field.isDeleted && !isTempId(field.id) ? sharedFieldWithKey(configs, field) : undefined;
+        if (!shared || !field) return undefined;
+        const placements = sharedFieldPlacements(configs, shared.id);
+        if (placements.some((f) => f.module === field.module)) return undefined;
+        const choice = (t: string) => t === 'select' || t === 'multiselect';
+        const fits = field.fieldType === shared.fieldType || (!field.isSystem && choice(field.fieldType) && choice(shared.fieldType));
+        const link = (f: { fieldType: string; validationRules?: Record<string, unknown> | null }) => recordLinkTargetOf(f)?.module ?? null;
+        return fits && (field.isSystem || link(field) === link(shared)) ? { shared, placements } : undefined;
+    }, [configs, field]);
     /** A saved field of one form that can become a shared field (Make shared). */
-    const canMakeShared = Boolean(field && !field.sharedFieldId && !field.isDeleted && !isTempId(field.id));
+    const canMakeShared = Boolean(field && !field.sharedFieldId && !field.isDeleted && !isTempId(field.id) && !rejoin);
     const sameKeyForms = useMemo(() => (canMakeShared && field ? makeSharedGroup(configs, field).group.filter((f) => f.id !== field.id) : []), [canMakeShared, configs, field]);
     /** A custom field on this form alone: it can be shared with other forms right here (made shared on Apply). */
     const canShareOut = canMakeShared && !field?.isSystem && sameKeyForms.length === 0;
@@ -472,14 +486,70 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             {linkedBuiltIn
                                 ? `A built-in field shared by these forms: its label, placeholder, hint and default value change on every one. Each keeps its own dropdown list, checks, tab, section, width, Required and visibility.${placeable ? ' On forms without the built-in field it is a custom field of the same kind.' : " This kind of built-in field can't be added to other forms."}`
                                 : "Its label, type, options, placeholder, hint, default value and validations change on every form it is on. Tab, section, width, Required and visibility are each form's own."}{' '}
-                            To stop sharing it, press Unshare at the bottom of this window; Remove takes it off one form only.
+                            Unshare on a form&apos;s row stops sharing it on that form only (the form keeps the field as its own); Unshare at the bottom
+                            of this window stops sharing it on every form; Remove takes it off one form.
                         </Typography>
-                        <SharedFieldFormsList configs={configs} placements={sharedPlacements} currentId={field.id} canEdit={!saving} canRemove={(f) => !(linkedBuiltIn && f.isSystem)} onRemove={setRemoveTarget} />
+                        <SharedFieldFormsList
+                            configs={configs}
+                            placements={sharedPlacements}
+                            currentId={field.id}
+                            canEdit={!saving}
+                            canRemove={(f) => !(linkedBuiltIn && f.isSystem)}
+                            onRemove={setRemoveTarget}
+                            onUnshare={(f) => {
+                                try {
+                                    const { ended } = staged.detachSharedField(field.sharedFieldId!, [f.id]);
+                                    notify(
+                                        ended
+                                            ? `'${field.label}' is no longer shared: only one form was left, so every form keeps it as its own — click Save Changes to apply it`
+                                            : `'${field.label}' unshared from the ${CRM_MODULE_LABELS[f.module]} form, which keeps it as its own — click Save Changes to apply it`,
+                                        'info',
+                                    );
+                                    // This form's copy is no longer the shared field this window edits.
+                                    if (ended || f.id === field.id) onClose();
+                                } catch (err) {
+                                    setError(errorMessage(err));
+                                }
+                            }}
+                        />
+                    </Box>
+                )}
+
+                {/* Unshared from this form earlier (CRM-549): link it back to the shared field. */}
+                {field && rejoin && (
+                    <Box sx={{ mb: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.25 }}>
+                            <ShareOutlinedIcon sx={{ fontSize: 17, color: 'var(--mui-palette-text-muted)' }} />
+                            <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--mui-palette-text-primary)' }}>Not shared on this form</Typography>
+                        </Box>
+                        <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
+                            &lsquo;{rejoin.shared.label}&rsquo; is a shared field on {formsPhrase(rejoin.placements) || 'no form'}, but this form keeps its own copy.
+                            Link it back to share it here again: this form then takes the shared field&apos;s{' '}
+                            {rejoin.shared.isBuiltIn ? 'label, placeholder, hint and default value' : 'label, type, options, texts and validations'}.
+                        </Typography>
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<ShareOutlinedIcon />}
+                            disabled={saving}
+                            sx={secondaryButtonSx}
+                            onClick={() => {
+                                try {
+                                    staged.makeShared(field.id);
+                                    notify(`'${field.label}' linked back to the shared field '${rejoin.shared.label}' — click Save Changes to apply it`, 'info');
+                                    onClose();
+                                } catch (err) {
+                                    setError(errorMessage(err));
+                                }
+                            }}
+                        >
+                            Link to Shared Field
+                        </Button>
                     </Box>
                 )}
 
                 {/* The same field on other forms (CRM-546: same key and same behaviour): where it is, and Make Shared. */}
-                {field && !field.sharedFieldId && otherPlaces.length > 0 && (
+                {field && !field.sharedFieldId && !rejoin && otherPlaces.length > 0 && (
                     <Box sx={{ mb: 2.5, p: 2, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.25 }}>
                             <ShareOutlinedIcon sx={{ fontSize: 17, color: 'var(--mui-palette-text-muted)' }} />
@@ -531,7 +601,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                 )}
 
                 {/* No same field elsewhere (a same-name field that works differently doesn't count, CRM-543): only a quiet way to share it. */}
-                {field && !field.sharedFieldId && otherPlaces.length === 0 && (offerMakeShared || canShareOut || (!field.isSystem && isTempId(field.id))) && (
+                {field && !field.sharedFieldId && !rejoin && otherPlaces.length === 0 && (offerMakeShared || canShareOut || (!field.isSystem && isTempId(field.id))) && (
                     <Box
                         sx={{
                             mb: 2.5,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { makeSharedSchema, MODULE_SETTING_SCHEMAS, unshareFieldSchema, updateOptionSchema } from './formConfig.validator.js';
+import { detachSharedFieldSchema, makeSharedSchema, MODULE_SETTING_SCHEMAS, unshareFieldSchema, updateOptionSchema } from './formConfig.validator.js';
 import { EMAIL_HISTORY_FORMS, OWN_SUBMODULE, SUBMODULE_FORMS } from './submodules.setting.js';
 
 describe('option meta: calendarSync (Admin › Integrations › Calendar & email)', () => {
@@ -118,5 +118,11 @@ describe('shared fields: make shared and unshare (CRM-535, CRM-536)', () => {
         assert.equal(unshareFieldSchema.safeParse({ keepFieldId: 'f1', others: 'remove' }).success, true);
         assert.equal(unshareFieldSchema.safeParse({ keepFieldId: 'f1', others: 'delete' }).success, false);
         assert.equal(unshareFieldSchema.safeParse({ others: 'keep' }).success, false);
+    });
+
+    it('unshare from some forms names at least one of its fields (CRM-549)', () => {
+        assert.equal(detachSharedFieldSchema.safeParse({ fieldIds: ['f1'] }).success, true);
+        assert.equal(detachSharedFieldSchema.safeParse({ fieldIds: [] }).success, false);
+        assert.equal(detachSharedFieldSchema.safeParse({}).success, false);
     });
 });

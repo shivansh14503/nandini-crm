@@ -68,6 +68,11 @@ export type DraftOp =
     | { kind: 'makeShared'; id: string; fieldId: string; /** The other forms' copies to join (all fitting when left out). */ fieldIds?: string[]; summary: string }
     /** Ends a shared field (CRM-536): `keepFieldId` stays as its form's own field; the others stay too, or are removed. */
     | { kind: 'unshareField'; sharedFieldId: string; keepFieldId: string; removeOthers: boolean; summary: string }
+    /**
+     * Unshares a shared field from some of its forms (CRM-549): they keep the field as their own; the rest stay shared.
+     * Under two forms left ends the shared field (every form keeps its copy).
+     */
+    | { kind: 'detachSharedField'; sharedFieldId: string; fieldIds: string[]; summary: string }
     /** Deletes the shared field and takes it off every form. */
     | { kind: 'deleteSharedField'; sharedFieldId: string; summary: string };
 
@@ -129,6 +134,15 @@ function applySharedParts(field: FormFieldDefinitionDto, shared: SharedFieldDto,
     field.validationRules = shared.validationRules;
     setCategoryLink(s, field, shared.dropdownCategoryKey);
 }
+
+/**
+ * The shared field that has `field`'s key (CRM-549: a form whose copy was unshared), when `field` itself isn't on it
+ * and is the same kind (built-in or custom): `field` can link back to it.
+ */
+export const sharedFieldWithKey = (s: FormConfigsPayload, field: FormFieldDefinitionDto): SharedFieldDto | undefined =>
+    field.sharedFieldId
+        ? undefined
+        : (s.sharedFields ?? []).find((f) => Boolean(f.isBuiltIn) === field.isSystem && f.fieldKey.toLowerCase() === field.fieldKey.toLowerCase());
 
 /**
  * Same-key fields that aren't the same field as `source` (`fieldDifferences`, CRM-546: another type of input, other
@@ -380,6 +394,19 @@ function applyOp(s: FormConfigsPayload, op: DraftOp): void {
         case 'makeShared': {
             const source = findFieldById(s, op.fieldId);
             if (!source || source.sharedFieldId) return;
+            const existing = findSharedField(s, op.id);
+            if (existing) {
+                // Links back to the shared field under its key (CRM-549), as the API does: the rows take its settings.
+                for (const id of op.fieldIds ?? [op.fieldId]) {
+                    const field = findFieldById(s, id);
+                    if (!field || field.sharedFieldId) continue;
+                    const released = { ...field };
+                    applySharedParts(field, existing, s);
+                    field.sharedFieldId = existing.id;
+                    if (!existing.isBuiltIn && released.dropdownCategoryKey && released.dropdownCategoryKey !== existing.dropdownCategoryKey) releaseCategory(s, released);
+                }
+                return;
+            }
             const { group } = makeSharedGroup(s, source, op.fieldIds);
             const builtIn = source.isSystem;
             const shared: SharedFieldDto = {
@@ -415,6 +442,26 @@ function applyOp(s: FormConfigsPayload, op: DraftOp): void {
             s.sharedFields = (s.sharedFields ?? []).filter((f) => f.id !== op.sharedFieldId);
             if (op.removeOthers) for (const field of rows) if (field.id !== op.keepFieldId) removeFieldFromForm(s, field);
             // Same as the API: its dropdown is now the remaining forms' (listed under the one form when only one uses it).
+            const key = shared.dropdownCategoryKey;
+            const category = key ? findCategoryByKey(s, key) : undefined;
+            if (category && !category.isSystem && category.module === 'shared') {
+                const modules = new Set(allFields(s).filter((f) => f.dropdownCategoryKey === key).map((f) => f.module));
+                if (modules.size === 1) category.module = [...modules][0];
+            }
+            return;
+        }
+        case 'detachSharedField': {
+            const shared = findSharedField(s, op.sharedFieldId);
+            if (!shared) return;
+            const rows = sharedFieldPlacements(s, op.sharedFieldId);
+            const staying = rows.filter((f) => !op.fieldIds.includes(f.id) && !f.isDeleted);
+            if (staying.length >= 2) {
+                for (const field of rows) if (op.fieldIds.includes(field.id)) field.sharedFieldId = null;
+                return;
+            }
+            // Same as the API: under two forms left, the shared field ends and every form keeps its copy.
+            for (const field of rows) field.sharedFieldId = null;
+            s.sharedFields = (s.sharedFields ?? []).filter((f) => f.id !== op.sharedFieldId);
             const key = shared.dropdownCategoryKey;
             const category = key ? findCategoryByKey(s, key) : undefined;
             if (category && !category.isSystem && category.module === 'shared') {
@@ -736,6 +783,7 @@ export function modulesTouchedBy(ops: DraftOp[], base: FormConfigsPayload, draft
                 break;
             case 'makeShared':
             case 'unshareField':
+            case 'detachSharedField':
             case 'deleteSharedField':
                 for (const f of sharedFieldRowsOf(op, base, draft)) touched.add(f.module);
                 break;
@@ -752,9 +800,9 @@ export function modulesTouchedBy(ops: DraftOp[], base: FormConfigsPayload, draft
     return touched;
 }
 
-/** The form fields a makeShared / unshareField / deleteSharedField op changes (saved rows, and those of the draft). */
+/** The form fields a makeShared / unshareField / detachSharedField / deleteSharedField op changes (saved rows, and those of the draft). */
 function sharedFieldRowsOf(
-    op: Extract<DraftOp, { kind: 'makeShared' | 'unshareField' | 'deleteSharedField' }>,
+    op: Extract<DraftOp, { kind: 'makeShared' | 'unshareField' | 'detachSharedField' | 'deleteSharedField' }>,
     base: FormConfigsPayload | undefined,
     draft: FormConfigsPayload | undefined,
 ) {
@@ -828,6 +876,7 @@ export function tabsTouchedBy(ops: DraftOp[], base: FormConfigsPayload | undefin
             }
             case 'makeShared':
             case 'unshareField':
+            case 'detachSharedField':
             case 'deleteSharedField':
                 for (const f of sharedFieldRowsOf(op, base, draft)) if (f.module === module) tabs.add(f.tabKey);
                 break;
@@ -901,6 +950,8 @@ export function opRefersTo(op: DraftOp, id: string): boolean {
             return op.id === id || op.fieldId === id;
         case 'unshareField':
             return op.sharedFieldId === id || op.keepFieldId === id;
+        case 'detachSharedField':
+            return op.sharedFieldId === id || op.fieldIds.includes(id);
         case 'deleteSharedField':
             return op.sharedFieldId === id;
         case 'updateField':
@@ -977,6 +1028,7 @@ export interface ConfigWriter {
     createSharedField(payload: CreateSharedFieldPayload): Promise<SharedFieldDto>;
     makeFieldShared(fieldId: string, fieldIds?: string[]): Promise<{ sharedField: Pick<SharedFieldDto, 'id'> }>;
     unshareField(sharedFieldId: string, payload: { keepFieldId: string; others: 'keep' | 'remove' }): Promise<unknown>;
+    detachSharedField(sharedFieldId: string, fieldIds: string[]): Promise<unknown>;
     deleteSharedField(sharedFieldId: string): Promise<unknown>;
 }
 
@@ -1048,6 +1100,9 @@ export async function replayOps(ops: DraftOp[], api: ConfigWriter): Promise<Repl
                 return;
             case 'unshareField':
                 await api.unshareField(rid(op.sharedFieldId), { keepFieldId: rid(op.keepFieldId), others: op.removeOthers ? 'remove' : 'keep' });
+                return;
+            case 'detachSharedField':
+                await api.detachSharedField(rid(op.sharedFieldId), op.fieldIds.map(rid));
                 return;
             case 'deleteSharedField':
                 await api.deleteSharedField(rid(op.sharedFieldId));
@@ -1130,6 +1185,8 @@ export async function replayOps(ops: DraftOp[], api: ConfigWriter): Promise<Repl
                 return { ...op, id: rid(op.id), fieldId: rid(op.fieldId), ...(op.fieldIds ? { fieldIds: op.fieldIds.map(rid) } : {}) };
             case 'unshareField':
                 return { ...op, sharedFieldId: rid(op.sharedFieldId), keepFieldId: rid(op.keepFieldId) };
+            case 'detachSharedField':
+                return { ...op, sharedFieldId: rid(op.sharedFieldId), fieldIds: op.fieldIds.map(rid) };
             case 'deleteSharedField':
                 return { ...op, sharedFieldId: rid(op.sharedFieldId) };
             case 'updateField':

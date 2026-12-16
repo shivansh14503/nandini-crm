@@ -77,6 +77,9 @@ export const formConfigService = {
     /** Ends a shared field (CRM-536): `keepFieldId` keeps it; the other forms keep theirs or lose them. */
     unshareField: (sharedFieldId: string, payload: { keepFieldId: string; others: 'keep' | 'remove' }) =>
         mutate(apiClient.post<ApiResponse<{ id: string }>>(`${BASE}/shared-fields/${enc(sharedFieldId)}/unshare`, payload)),
+    /** Unshares it from these forms' copies only (CRM-549): they keep the field as their own; the rest stay shared. */
+    detachSharedField: (sharedFieldId: string, fieldIds: string[]) =>
+        mutate(apiClient.post<ApiResponse<{ id: string; ended: boolean }>>(`${BASE}/shared-fields/${enc(sharedFieldId)}/detach`, { fieldIds })),
     /** Deletes the shared field and takes it off every form (records keep their values). */
     deleteSharedField: (sharedFieldId: string) => mutate(apiClient.delete<ApiResponse<{ id: string }>>(`${BASE}/shared-fields/${enc(sharedFieldId)}`)),
     reorderFields: (module: CrmModuleKey, fieldIds: string[]) =>
