@@ -860,6 +860,11 @@ export function CrmLineItemsEditor({
     const showSerial = (item: LineItem) => Boolean(tallySerial) && (serialShown(item) || Boolean(item.tallySerialNo?.trim()));
     const rateLocked = (item: LineItem) => catalogRate(productOf(item)) > 0;
     const taxLocked = (item: LineItem) => Boolean(catalogTaxRate(productOf(item)));
+    // The Description still holds the text its product filled in (not typed over): it goes with the product.
+    const descriptionFromProduct = (item: LineItem) => {
+        const filled = productOf(item)?.description?.trim();
+        return Boolean(filled) && item.description?.trim() === filled;
+    };
     // A linked product whose catalog values are still on their way: Rate and GST wait read-only (no flash of an
     // editable field that then locks).
     const lockPending = (item: LineItem) => Boolean(item.productId) && !productById.has(item.productId!) && lineProductsLoading;
@@ -984,7 +989,10 @@ export function CrmLineItemsEditor({
         },
     });
 
-    /** Fills the line from a catalog product: name, Rate (MRP), GST (Tax Rate) and, when empty, the description. */
+    /**
+     * Fills the line from a catalog product: name, Rate (MRP), GST (Tax Rate) and the description when it is empty or
+     * still the previous product's.
+     */
     const selectProduct = (id: string, product: CatalogProduct) => {
         const line = lines.find((item) => item.id === id);
         if (!line) return;
@@ -1001,7 +1009,7 @@ export function CrmLineItemsEditor({
             // A product without an MRP takes a typed Rate: keep one typed before, not the previous product's MRP.
             rate: rate > 0 ? rate : catalogRate(previous) > 0 ? 0 : line.rate,
             taxRate: gstApplies ? taxRate || (catalogTaxRate(previous) ? '' : line.taxRate) : NO_GST_RATE,
-            ...(line.description?.trim() ? {} : { description: product.description || '' }),
+            ...(line.description?.trim() && !descriptionFromProduct(line) ? {} : { description: product.description || '' }),
         };
         updateLine(id, updates);
         // A product of another category in place of the line's last product of a category: that category goes.
@@ -1016,7 +1024,10 @@ export function CrmLineItemsEditor({
      */
     const changeProductName = (id: string, name: string, match: CatalogProduct | undefined) => {
         if (match && name === match.productName) selectProduct(id, match);
-        else updateLine(id, { productName: name, productId: '' });
+        else {
+            const line = lines.find((item) => item.id === id);
+            updateLine(id, { productName: name, productId: '', ...(line && descriptionFromProduct(line) ? { description: '' } : {}) });
+        }
     };
 
     const clearProduct = (id: string) => {
@@ -1025,6 +1036,8 @@ export function CrmLineItemsEditor({
         const updates: Partial<LineItem> = {
             productName: '',
             productId: '',
+            // The description the product filled in goes with it; one the user wrote or edited stays.
+            ...(descriptionFromProduct(line) ? { description: '' } : {}),
             ...(rateLocked(line) ? { rate: 0 } : {}),
             ...(taxLocked(line) && gstApplies ? { taxRate: '' } : {}),
         };
