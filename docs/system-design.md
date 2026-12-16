@@ -5890,10 +5890,10 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
 - **Products submodule** (CRM-394 / CRM-446 / CRM-447): called just "Products" everywhere. It lists the catalogue
   products the record's lines carry (an organization: the lines of its Closed Won opportunities), one row per product,
   with the Product Catalog's columns only: no quantity, amount or Tally Serial No columns.
-- **Tally Serial No on the detail view** (CRM-446): the organization's and the opportunity's view page shows a read
-  only "Tally Serial No" card (`TallySerialNosSection`) listing every serial of the products linked to it, as chips
-  with their product (and deal) on hover: an organization's from `GET /api/lookups/tally-serials`, an opportunity's
-  from its own lines.
+- **Tally Serial Number on the detail view** (CRM-446 / CRM-570): the organization's and the opportunity's view page
+  shows a read only "Tally Serial Number" card (`TallySerialNosSection`) listing every serial of the products linked to
+  it, as plain chips (no hover tooltip): an organization's from `GET /api/lookups/tally-serials`, an opportunity's from
+  its own lines.
 - **Contract and Development Project Tally Serial No** (CRM-569): `RhfTallySerialField` (a `RhfSuggestField` with
   `showAllOnFocus`) offers the same organization serials the same way, and keeps a new serial as typed.
 - Contracts and Development Projects made from an opportunity take its first line item's (first) serial (opportunity lookup
