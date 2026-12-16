@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
-import { useFormContext, useWatch, type FieldPath, type FieldValues, type PathValue } from 'react-hook-form';
-import { RhfLookup } from './rhf';
+import React from 'react';
+import { useFormContext, type FieldPath, type FieldValues, type PathValue } from 'react-hook-form';
+import { RhfLookup, usePickerAutofill } from './rhf';
 import { FIELD_MAX_LENGTH } from '@/config/fieldLimits';
 
 export interface ReferredByLookupProps<T extends FieldValues> {
@@ -20,26 +20,9 @@ export interface ReferredByLookupProps<T extends FieldValues> {
  * When it is shown and required is up to the form's Field Rules (Lead Source CA / Reference to start with).
  */
 export function ReferredByLookup<T extends FieldValues>({ name, idName }: ReferredByLookupProps<T>) {
-    const { control, setValue } = useFormContext<T>();
-    const value = (useWatch({ control, name }) as string | undefined) ?? '';
-    const id = (useWatch({ control, name: idName }) as string | undefined) ?? '';
-
-    // The name the linked referral had when it was picked / loaded: editing the text away from it unlinks it.
-    const linked = useRef<{ id: string; name: string } | undefined>(undefined);
-    useEffect(() => {
-        if (!id) {
-            linked.current = undefined;
-            return;
-        }
-        if (linked.current?.id !== id) {
-            linked.current = { id, name: value };
-            return;
-        }
-        if (value.trim().toLowerCase() !== linked.current.name.trim().toLowerCase()) {
-            linked.current = undefined;
-            setValue(idName, '' as PathValue<T, FieldPath<T>>, { shouldDirty: true });
-        }
-    }, [id, value, idName, setValue]);
+    const { setValue } = useFormContext<T>();
+    // Editing the text away from the linked referral (or emptying it, e.g. a Field Rule hiding the field) unlinks it.
+    usePickerAutofill<T>(null, { linkedIds: { [name]: idName } as Partial<Record<FieldPath<T>, FieldPath<T>>> });
 
     return (
         <RhfLookup<T, 'referral'>
@@ -51,7 +34,6 @@ export function ReferredByLookup<T extends FieldValues>({ name, idName }: Referr
             nameCase={false}
             maxLength={FIELD_MAX_LENGTH.organizationName}
             onSelectRecord={(referral) => setValue(idName, referral.id as PathValue<T, FieldPath<T>>, { shouldDirty: true })}
-            onClearRecord={() => setValue(idName, '' as PathValue<T, FieldPath<T>>, { shouldDirty: true })}
         />
     );
 }

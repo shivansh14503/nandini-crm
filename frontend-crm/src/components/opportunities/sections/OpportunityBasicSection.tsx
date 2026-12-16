@@ -28,6 +28,7 @@ import {
     LockedInputs,
     PICKED_CONTACT_HINT,
     usePickedContactLocks,
+    usePickerAutofill,
     PartnerCompanyLookup,
     ReferredByLookup,
 } from '@/components/forms';
@@ -185,7 +186,10 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     // Number, email and organization taken from the picked contact are locked (as Convert Lead locks the lead's values).
     const locks = usePickedContactLocks<F>(control, contacts, { contact: 'contact', number: 'contactNumber', email: 'contactEmail', organization: 'organizationName' });
 
-    const touch = { shouldDirty: true, shouldValidate: true } as const;
+    // What the contact fills in (number, email, organization) goes again when the contact does (cleared, typed over, or
+    // another picked), wherever the user hasn't changed it (CRM-568); on a saved opportunity the number and email count
+    // as its contact's.
+    const autofill = usePickerAutofill<F>(null, { loadedFills: { contact: ['contactNumber', 'contactEmail'] } });
 
     // A contact who belongs to a different organization no longer applies: once the typed name is an organization
     // on file, a contact of another organization is cleared. Only once the name is edited: a saved record opens as it is.
@@ -207,11 +211,8 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
         if (!organizationRecords.records.some((o) => sameName(o.organizationName, typed))) return;
         if (!currentContact) return;
         const match = contactRecords.records.find((c) => sameName(c.name, currentContact));
-        if (match?.organizationName && !sameName(match.organizationName, typed)) {
-            setValue('contact', '', { shouldDirty: true });
-            setValue('contactNumber', '', { shouldDirty: true, shouldValidate: true });
-            setValue('contactEmail', '', { shouldDirty: true, shouldValidate: true });
-        }
+        // What the contact filled in goes with it.
+        if (match?.organizationName && !sameName(match.organizationName, typed)) setValue('contact', '', { shouldDirty: true });
     }, [organizationEdited, organizationName, settledOrganizationName, organizationRecords, contactRecords, getValues, setValue]);
 
     // Picking a contact fills in their number, email and organization. When people at several companies share the
@@ -220,9 +221,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     const handleContactPicked = (picked: Contact) => {
         const org = getValues('organizationName')?.trim();
         const fill = (contact: Contact) => {
-            setValue('contactNumber', contact.mobile || '', touch);
-            setValue('contactEmail', primaryEmail(contact), touch);
-            if (contact.organizationName) setValue('organizationName', contact.organizationName, touch);
+            autofill.pick('contact', { contactNumber: contact.mobile, contactEmail: primaryEmail(contact), organizationName: contact.organizationName });
         };
         const atOrg = (c: Contact) => isPickableContact(c) && sameName(c.name, picked.name) && sameName(c.organizationName ?? '', org ?? '');
         if (!org || atOrg(picked)) return fill(picked);
@@ -238,11 +237,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                 if (!sameName(getValues('contact') ?? '', picked.name)) return;
                 fill(namesake ?? picked);
             });
-    };
-
-    const handleContactCleared = () => {
-        setValue('contactNumber', '', touch);
-        setValue('contactEmail', '', touch);
     };
 
     // Line items follow the Product Category (CRM-173): removing a category that still has lines asks first.
@@ -280,7 +274,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                         lockedLookupFilters={organizationContactLookupFilters(organizationName)}
                         options={contactNames}
                         onSelectRecord={handleContactPicked}
-                        onClearRecord={handleContactCleared}
                         placeholder="Type or select contact..."
                         maxLength={FIELD_MAX_LENGTH.personName}
                     />

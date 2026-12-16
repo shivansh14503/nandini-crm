@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useFieldChecks } from '@/hooks/useFieldChecks';
 import { useRouter } from 'next/navigation';
-import { FormProvider, useWatch } from 'react-hook-form';
+import { FormProvider, useWatch, type FieldPath } from 'react-hook-form';
 import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
 import CurrencyRupeeOutlinedIcon from '@mui/icons-material/CurrencyRupeeOutlined';
 import ChecklistOutlinedIcon from '@mui/icons-material/ChecklistOutlined';
@@ -38,7 +38,7 @@ import type { Contact } from '@/types/contact.types';
 import { developmentProjectService } from '@/services/developmentProject.service';
 import { findCrmUser } from '@/services/masterData.store';
 import { useDevelopers, useDevelopmentProject } from '@/hooks/queries/useDevelopmentProjects';
-import { recordSaveGate, KEEP_USER_EDITS, useRecordFormSync } from '@/components/forms/rhf';
+import { recordSaveGate, KEEP_USER_EDITS, usePickerAutofill, useRecordFormSync } from '@/components/forms/rhf';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
 import {
@@ -100,8 +100,8 @@ export const DEFAULT_DEVELOPMENT_PROJECT_FORM: DevelopmentProjectFormData = {
     excelTemplateFiles: [],
 };
 
-/** The record id each lookup's name is linked to. */
-const LINKED_ID_FIELDS: Readonly<Record<string, 'organizationId' | 'contactId'>> = {
+/** The record id each lookup's name is linked to: typing another name unlinks it (usePickerAutofill). */
+const LINKED_ID_FIELDS: Partial<Record<FieldPath<DevelopmentProjectFormData>, FieldPath<DevelopmentProjectFormData>>> = {
     organizationName: 'organizationId',
     contact: 'contactId',
 };
@@ -144,7 +144,7 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
         assigneeField: 'assignedTo',
     });
 
-    const { reset, getValues, setValue, watch, control, formState } = methods;
+    const { reset, getValues, setValue, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
     const organizationName = useWatch({ control, name: 'organizationName' });
     const organizationId = useWatch({ control, name: 'organizationId' });
@@ -184,48 +184,37 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
     });
 
     // Typing another name into a lookup unlinks its record, so the API resolves the new name instead of keeping the old
-    // link. Only the user's edits ('change' events) count: picking a record links it again right after.
-    useEffect(() => {
-        const { unsubscribe } = watch((_values, { name, type }) => {
-            const idField = name ? LINKED_ID_FIELDS[name] : undefined;
-            if (type === 'change' && idField && getValues(idField)) setValue(idField, '', { shouldDirty: true });
-        });
-        return unsubscribe;
-    }, [watch, getValues, setValue]);
+    // link. What the contact picker fills in goes again when the contact does (cleared, typed over, or another picked),
+    // wherever the user hasn't changed it (CRM-568); on a saved project the number and email count as the contact's.
+    const autofill = usePickerAutofill<DevelopmentProjectFormData>(methods, {
+        linkedIds: LINKED_ID_FIELDS,
+        loadedFills: { contact: ['contactNumber', 'contactEmail'] },
+    });
 
     // No advance: no Advance Amount (the API clears it too).
     useEffect(() => {
         if (editable && advanceReceived !== 'Yes' && getValues('advanceAmount')) setValue('advanceAmount', '', { shouldDirty: true, shouldValidate: true });
     }, [editable, advanceReceived, getValues, setValue]);
 
-    const touch = { shouldDirty: true, shouldValidate: true } as const;
     const dirty = { shouldDirty: true } as const;
 
     const handleOrganizationPicked = (org: ExtendedOrganization) => setValue('organizationId', org.id, dirty);
 
-    // Clearing the contact also clears the number and email it filled in (as on the ticket and quotation forms).
-    const handleContactCleared = () => {
-        setValue('contactId', '', dirty);
-        setValue('contactNumber', '', touch);
-        setValue('contactEmail', '', touch);
-    };
-
-    // Clearing the organization also clears its contact and what that contact filled in (CRM-318).
+    // Clearing the organization also clears its contact, and with it what that contact filled in (CRM-318).
     const handleOrganizationCleared = () => {
-        setValue('organizationId', '', dirty);
         setValue('contact', '', dirty);
-        handleContactCleared();
+        setValue('contactId', '', dirty);
     };
 
-    // Picking a contact fills in their number, email and organization.
+    // Picking a contact fills in their number, email and organization; clearing it takes them back.
     const handleContactPicked = (contact: Contact) => {
         setValue('contactId', contact.id, dirty);
-        setValue('contactNumber', contact.mobile || '', touch);
-        setValue('contactEmail', primaryEmail(contact), touch);
-        if (contact.organizationName) {
-            setValue('organizationName', contact.organizationName, touch);
-            setValue('organizationId', contact.organizationId ?? '', dirty);
-        }
+        autofill.pick('contact', {
+            contactNumber: contact.mobile,
+            contactEmail: primaryEmail(contact),
+            organizationName: contact.organizationName,
+            organizationId: contact.organizationName ? contact.organizationId : undefined,
+        });
     };
 
     const submit = createSubmitHandler(async (values) => {
@@ -320,7 +309,6 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                                     lookupType="contact"
                                     lockedLookupFilters={organizationContactLookupFilters(organizationName)}
                                     onSelectRecord={handleContactPicked}
-                                    onClearRecord={handleContactCleared}
                                     hint={fromOpportunity('contact') ? FROM_OPPORTUNITY_HINT : 'Fills the number and email'}
                                     placeholder="Search or select contact..."
                                 />

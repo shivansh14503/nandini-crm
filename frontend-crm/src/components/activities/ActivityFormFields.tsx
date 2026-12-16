@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box } from '@mui/material';
-import { useFormContext, useWatch } from 'react-hook-form';
+import { useFormContext, useWatch, type FieldPath } from 'react-hook-form';
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined';
@@ -18,6 +18,7 @@ import {
     RhfTextField,
     FormSection,
     useRhfForm,
+    usePickerAutofill,
     withDropdownDefaults,
 } from '@/components/forms';
 import { findCrmUser, getFormConfigs } from '@/services/masterData.store';
@@ -102,31 +103,21 @@ export const DEFAULT_ACTIVITY_FORM: ActivityFormValues = {
  */
 const NOTE_COMPACT_FIELDS: ReadonlySet<string> = new Set(['followupType', 'subject', 'remarks', 'relatedTo']);
 
-/** The record id each lookup's name is linked to: typing another name unlinks it. */
-const LINKED_ID_FIELDS: Readonly<Record<string, 'organizationId' | 'contactId'>> = {
+/** The record id each lookup's name is linked to: typing another name unlinks it (usePickerAutofill). */
+const LINKED_ID_FIELDS: Partial<Record<FieldPath<ActivityFormValues>, FieldPath<ActivityFormValues>>> = {
     organizationName: 'organizationId',
     contact: 'contactId',
 };
 
-/** The organization and contact a related record filled in. */
-interface FilledLinks {
-    /** The related record they came from ('' for none). */
-    relatedId: string;
-    organizationName: string;
-    contact: string;
-}
-
 /**
- * What the related record filled in, as far as the form can tell: with a related record set (a prefill built from it,
- * or a saved activity), the organization and contact are taken as coming from it, so picking another related record
- * replaces them, as the API does when an update re-points Related To (`mergeActivityPatch`). Without one they are the
- * user's own.
+ * What a related record fills in. With a related record set (a prefill built from it, or a saved activity), the
+ * organization and contact are taken as coming from it, so picking another related record replaces them (as the API
+ * does when an update re-points Related To, `mergeActivityPatch`) and clearing it takes them back. Without one they
+ * are the user's own.
  */
-function linksFilledByRelated(values: Partial<ActivityFormValues>): FilledLinks {
-    const relatedId = values.relatedId ?? '';
-    if (!relatedId) return { relatedId, organizationName: '', contact: '' };
-    return { relatedId, organizationName: values.organizationName ?? '', contact: values.contact ?? '' };
-}
+const RELATED_FILLS: Partial<Record<FieldPath<ActivityFormValues>, readonly FieldPath<ActivityFormValues>[]>> = {
+    relatedTo: ['organizationName', 'organizationId', 'contact', 'contactId'],
+};
 
 /** Default length (minutes) of each Followup Type: the API's meta, else the option's meta, else the fallback. */
 export function useActivityDurations(clock: BusinessClock) {
@@ -431,10 +422,10 @@ export function ActivityFormFields({
 
     // The Followup Type the End's default length was worked out for (a loaded record's type is taken as is).
     const previousType = useRef(getValues('followupType') ?? '');
-    // What the related record filled in (organization, contact): a later pick may replace those, never what the user
-    // entered. Seeded from the prefill here and from a loaded record on reset below.
-    const filledLinks = useRef<FilledLinks | null>(null);
-    if (filledLinks.current === null) filledLinks.current = linksFilledByRelated(getValues());
+    // What Related To and the contact fill in goes again when the pick does (cleared, another type or record picked),
+    // wherever the user hasn't changed it (CRM-568). Typing another name into a lookup unlinks its record, so the API
+    // resolves the new name instead.
+    const autofill = usePickerAutofill<ActivityFormValues>(null, { linkedIds: LINKED_ID_FIELDS, loadedFills: RELATED_FILLS });
     useEffect(() => {
         const { unsubscribe } = watch((values, { name, type }) => {
             const currentType = values.followupType ?? '';
@@ -451,14 +442,8 @@ export function ActivityFormFields({
                 }
                 return;
             }
-            // A record loaded (reset): its type is the reference from now on, and so are its links when it relates
-            // to another record than the one they were worked out for.
-            if (!name) {
-                previousType.current = currentType;
-                if ((values.relatedId ?? '') !== (filledLinks.current?.relatedId ?? '')) {
-                    filledLinks.current = linksFilledByRelated(values as Partial<ActivityFormValues>);
-                }
-            }
+            // A record loaded (reset): its type is the reference from now on.
+            if (!name) previousType.current = currentType;
             // All Day switched by the user: keep the days (timed → all-day) or start at 09:00 (all-day → timed).
             if (name === 'allDay' && type === 'change') {
                 const next = switchScheduleMode(
@@ -470,55 +455,30 @@ export function ActivityFormFields({
                 );
                 setValue('startAt', next.startAt, touch);
                 setValue('endAt', next.endAt, touch);
-                return;
             }
-            // Typing another name into a lookup unlinks its record, so the API resolves the new name instead.
-            const idField = name ? LINKED_ID_FIELDS[name] : undefined;
-            if (type === 'change' && idField && getValues(idField)) setValue(idField, '', dirty);
         });
         return unsubscribe;
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [watch, getValues, setValue, tz, durationOf, clock]);
 
     // ── Related record → organization / contact ───────────────────────────────
-    // A pick fills the organization and contact that are empty or came from the previous related record (it clears
-    // those when the new record has none); what the user entered stays.
+    // A pick fills the organization and contact that are empty or came from the previous related record (those it
+    // had and this one hasn't are taken back); what the user entered stays.
     const handleRelatedPicked = (target: ActivityLinkTarget) => {
-        const filled = (filledLinks.current ??= { relatedId: '', organizationName: '', contact: '' });
-        filled.relatedId = target.id;
-        const orgName = getValues('organizationName') ?? '';
-        if (!orgName.trim() || orgName === filled.organizationName) {
-            const next = target.organizationName ?? '';
-            if (next || orgName) {
-                setValue('organizationName', next, touch);
-                setValue('organizationId', next ? (target.organizationId ?? '') : '', dirty);
-            }
-            filled.organizationName = next;
-        }
-        const contact = getValues('contact') ?? '';
-        if (!contact.trim() || contact === filled.contact) {
-            const next = target.contact ?? '';
-            if (next || contact) {
-                setValue('contact', next, touch);
-                setValue('contactId', next ? (target.contactId ?? '') : '', dirty);
-            }
-            filled.contact = next;
-        }
+        const { organizationName, organizationId, contact, contactId } = target;
+        autofill.pick('relatedTo', { organizationName, organizationId, contact, contactId }, { onlyIfEmpty: true });
     };
 
     const handleOrganizationPicked = (org: ExtendedOrganization) => setValue('organizationId', org.id, dirty);
     // Clearing the organization also clears its contact, as on the ticket, contract and development project forms.
     const handleOrganizationCleared = () => {
-        setValue('organizationId', '', dirty);
         setValue('contact', '', dirty);
         setValue('contactId', '', dirty);
     };
+    // A contact fills an empty organization with theirs (taken back when the contact goes).
     const handleContactPicked = (contact: Contact) => {
         setValue('contactId', contact.id, dirty);
-        if (contact.organizationName && !getValues('organizationName')?.trim()) {
-            setValue('organizationName', contact.organizationName, touch);
-            setValue('organizationId', contact.organizationId ?? '', dirty);
-        }
+        autofill.pick('contact', { organizationName: contact.organizationName, organizationId: contact.organizationId }, { onlyIfEmpty: true });
     };
 
     const defaultTime = (day: string) => (day === nowWall.slice(0, 10) ? nextQuarterHour(clock.now(), tz).slice(11, 16) : '09:00');
@@ -601,7 +561,6 @@ export function ActivityFormFields({
                             label="Contact"
                             lookupType="contact"
                             onSelectRecord={handleContactPicked}
-                            onClearRecord={() => setValue('contactId', '', dirty)}
                             placeholder="Search or select contact..."
                         />
                     )}

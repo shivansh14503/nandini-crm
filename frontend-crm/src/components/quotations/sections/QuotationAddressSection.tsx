@@ -17,6 +17,7 @@ import {
     RhfAddressSection,
     RhfPhoneField,
     RhfEmailField,
+    usePickerAutofill,
 } from '@/components/forms';
 import type { QuotationFormData } from '@/types/quotation.types';
 import { getSubdivisionsByCountry } from '@/data/addressMaster';
@@ -29,9 +30,14 @@ import { sameName, useFieldRecords } from '@/components/forms/rhf/useFieldRecord
 import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSuggestions';
 import type { Contact } from '@/types/contact.types';
 
-type AddressField =
-    | 'billingAddress' | 'billingCity' | 'billingState' | 'billingPostalCode' | 'billingCountry'
-    | 'shippingAddress' | 'shippingCity' | 'shippingState' | 'shippingPostalCode' | 'shippingCountry';
+/**
+ * The address fields a saved quotation's organization filled in. The countries aren't among them: a country is never
+ * emptied (it has a default), so clearing the organization keeps it.
+ */
+const LOADED_ADDRESS_FIELDS = [
+    'billingState', 'billingCity', 'billingPostalCode', 'billingAddress',
+    'shippingState', 'shippingCity', 'shippingPostalCode', 'shippingAddress',
+] as const satisfies readonly (keyof QuotationFormData)[];
 
 const primaryEmail = (c: Contact) => (c.emailAddress.find((e) => e.isPrimary) ?? c.emailAddress[0])?.email ?? '';
 
@@ -49,6 +55,12 @@ export function QuotationAddressSection() {
 
     const prevOrgRef = useRef(organizationName);
     const prevContactRef = useRef(contactName);
+    // What the organization (address) and the contact (number, email, organization) fill in goes again when they do
+    // (cleared, typed over, or another picked), wherever the user hasn't changed it (CRM-568). On a saved quotation the
+    // address counts as its organization's and the number and email as its contact's.
+    const autofill = usePickerAutofill<QuotationFormData>(null, {
+        loadedFills: { organizationName: LOADED_ADDRESS_FIELDS, contact: ['contactNumber', 'contactEmail'] },
+    });
     // Set once the user changes the organization in this form; from then on every organization refills the address.
     const orgChangedByUserRef = useRef(false);
     // The contact last picked in the Contact field (Search popup or an exact match), so a namesake can't replace it.
@@ -127,29 +139,28 @@ export function QuotationAddressSection() {
         // organization the user picked here refills it.
         if (getFieldState('organizationName').isDirty) orgChangedByUserRef.current = true;
         if (org && orgChangedByUserRef.current) {
-            // The address is read-only and follows the organization (CRM-245): always overwritten, blank where the
-            // organization has nothing, so a previous organization's address never stays behind. Shipping is the
-            // organization's own shipping address, falling back to its billing address.
-            const opts = { shouldDirty: true, shouldValidate: true } as const;
+            // The address is read-only and follows the organization (CRM-245): it replaces what the field holds, and
+            // goes with the organization, back to what the fields held before it (the default country, blanks), so a
+            // previous organization's address never stays behind. Shipping is the organization's own shipping
+            // address, falling back to its billing address. Country is set before state so the state validates
+            // against the right country.
             const addr = resolveQuoteAddress(org);
-            const fill = (name: AddressField, value: string) => {
-                if ((getValues(name) ?? '') !== value) setValue(name, value, opts);
-            };
             setUnlockedFor(null);
             if (getValues('copyAddressFromBilling')) setValue('copyAddressFromBilling', false, { shouldDirty: true });
-            // Country is set before state so the state field validates against the right country.
-            fill('billingCountry', addr.billingCountry);
-            fill('billingState', addr.billingState);
-            fill('billingCity', addr.billingCity);
-            fill('billingPostalCode', addr.billingPostalCode);
-            fill('billingAddress', addr.billingStreet);
-            fill('shippingCountry', addr.shippingCountry);
-            fill('shippingState', addr.shippingState);
-            fill('shippingCity', addr.shippingCity);
-            fill('shippingPostalCode', addr.shippingPostalCode);
-            fill('shippingAddress', addr.shippingStreet);
+            autofill.pick('organizationName', {
+                billingCountry: addr.billingCountry,
+                billingState: addr.billingState,
+                billingCity: addr.billingCity,
+                billingPostalCode: addr.billingPostalCode,
+                billingAddress: addr.billingStreet,
+                shippingCountry: addr.shippingCountry,
+                shippingState: addr.shippingState,
+                shippingCity: addr.shippingCity,
+                shippingPostalCode: addr.shippingPostalCode,
+                shippingAddress: addr.shippingStreet,
+            }, { restore: true });
         }
-    }, [organizationName, orgRecords.settledFor, orgRecords.records, getValues, getFieldState, setValue]);
+    }, [organizationName, orgRecords.settledFor, orgRecords.records, getValues, getFieldState, setValue, autofill]);
 
     // ── When Contact changes, auto-fill mobile & email ──────────────────────────
     useEffect(() => {
@@ -177,28 +188,21 @@ export function QuotationAddressSection() {
         if ((getValues('contactId') ?? '') !== (contact?.id ?? '')) setValue('contactId', contact?.id ?? '', { shouldDirty: true });
 
         if (contact) {
-            const opts = { shouldDirty: true, shouldValidate: true } as const;
-            if (contact.mobile) setValue('contactNumber', contact.mobile, opts);
-            const email = contact.emailAddress?.[0]?.email;
-            if (email) setValue('contactEmail', email, opts);
+            const fills = { contactNumber: contact.mobile, contactEmail: primaryEmail(contact) };
+            if (!autofill.fillPicked('contact', fills)) autofill.pick('contact', fills);
         }
-    }, [contactName, contactRecords.settledFor, contacts, getValues, setValue]);
+    }, [contactName, contactRecords.settledFor, contacts, getValues, setValue, autofill]);
 
     // Picking a contact fills in their number, email and organization (as on the Opportunity and Ticket forms); the
-    // organization's change then fills its GST number and addresses.
-    const touch = { shouldDirty: true, shouldValidate: true } as const;
+    // organization's change then fills its GST number and addresses. Clearing the contact takes them back.
     const handleContactPicked = (picked: Contact) => {
         pickedContactRef.current = picked;
         setValue('contactId', picked.id, { shouldDirty: true });
-        setValue('contactNumber', picked.mobile || '', touch);
-        setValue('contactEmail', primaryEmail(picked), touch);
-        if (picked.organizationName) setValue('organizationName', picked.organizationName, touch);
+        autofill.pick('contact', { contactNumber: picked.mobile, contactEmail: primaryEmail(picked), organizationName: picked.organizationName });
     };
     const handleContactCleared = () => {
         pickedContactRef.current = null;
         setValue('contactId', '', { shouldDirty: true });
-        setValue('contactNumber', '', touch);
-        setValue('contactEmail', '', touch);
     };
 
     return (

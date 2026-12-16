@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
-import { FormGrid, RhfTextField, RhfPhoneField, RhfLookup, RhfCheckbox, RhfSelect } from '@/components/forms';
+import { FormGrid, RhfTextField, RhfPhoneField, RhfLookup, RhfCheckbox, RhfSelect, usePickerAutofill } from '@/components/forms';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import type { ContactFormData } from '@/types/contact.types';
 
@@ -16,6 +16,9 @@ export function ContactBasicInfoSection({ notices = {} }: { notices?: Partial<Re
     // Server suggestions for the typed name, same / similar legal names included (CRM-153: no whole-table download).
     const organizationName = useWatch({ control, name: 'organizationName' }) ?? '';
     const { names: organizationNames } = useLookupSuggestions('organization', organizationName, { similar: true });
+    // Typing another organization name (or clearing it) unlinks the picked organization, so the API doesn't keep the
+    // old one's name in place of the new one (an organization id wins over the typed name).
+    usePickerAutofill<ContactFormData>(null, { linkedIds: { organizationName: 'organizationId' } });
 
     return (
         <FormGrid columns={3}>
@@ -32,7 +35,6 @@ export function ContactBasicInfoSection({ notices = {} }: { notices?: Partial<Re
                 placeholder="Search or select organization..."
                 lookupType="organization"
                 onSelectRecord={(org) => setValue('organizationId', org.id, { shouldDirty: true })}
-                onClearRecord={() => setValue('organizationId', '', { shouldDirty: true })}
             />
             <RhfSelect<ContactFormData> name="leftJob" label="Left Job" options={['No', 'Yes']} placeholder="Select" />
             <RhfCheckbox<ContactFormData> name="isPrimaryContact" label="Is Primary Contact" alignWithInputs />

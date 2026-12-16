@@ -18,6 +18,7 @@ import { ReadOnlyField } from './ReadOnlyField';
 import { useFormMode } from '@/context/FormModeContext';
 import { useConfiguredPlaceholder } from '@/context/FormConfigContext';
 import { useUndoSafeSanitizer } from './undoSafeInput';
+import { PickerAutofill } from '@/utils/pickerAutofill';
 import { COUNTRY_OPTIONS, DEFAULT_COUNTRY_CODE, getCountryByCode, getCountryNameByCode, matchesSearch, resolveCountryIso2, type CountryMasterItem } from '@/data/countryMaster';
 import { findSubdivision, getStateOptionLabelsForCountry, getSubdivisionsByCountry } from '@/data/addressMaster';
 
@@ -274,8 +275,55 @@ export interface CityAutocompleteFieldProps extends BaseFieldProps {
     countryValue?: string;
     /** Selected state (name or ISO 3166-2 code); narrows the list to its cities. */
     stateValue?: string;
-    /** Called with the state's name when the user picks a city while the state is still empty. */
-    onStateSuggested?: (stateName: string) => void;
+    /**
+     * Sets the state field. Called with the city's state when the user picks a city while the state is still empty
+     * (`fill`), and with '' when the user clears that city again while the state still says what it filled (`takeBack`,
+     * CRM-568: .claude/rules/picker-autofill.md).
+     */
+    onStateFilled?: (stateName: string, change: 'fill' | 'takeBack') => void;
+}
+
+type CityAutofillField = 'city' | 'state';
+
+/**
+ * The state a city pick filled in, taken back when the user clears that city (the shared picker autofill tracker, on
+ * the field's own city and state). A city or state changed from outside (copy address, a record loaded or picked
+ * elsewhere) leaves the state as it is: the pick is forgotten.
+ */
+function useCityStateAutofill(city: string, state: string, onStateFilled: CityAutocompleteFieldProps['onStateFilled']) {
+    const latest = React.useRef({ city, state, onStateFilled });
+    React.useLayoutEffect(() => {
+        latest.current = { city, state, onStateFilled };
+    });
+    const trackerRef = React.useRef<PickerAutofill<CityAutofillField> | null>(null);
+    // Made on first use (in an event or effect, never during render).
+    const tracker = React.useCallback(
+        () =>
+            (trackerRef.current ??= new PickerAutofill<CityAutofillField>({
+                get: (field) => latest.current[field],
+                set: (field, value, change) => {
+                    if (field !== 'state') return;
+                    latest.current.state = value;
+                    latest.current.onStateFilled?.(value, change);
+                },
+            })),
+        []
+    );
+    // Changed from outside (the user's own pick and clear go through `picked` / `cleared` first): a city that no longer
+    // says the one picked drops the pick, a state changed since stays the user's. Nothing is taken back here.
+    React.useEffect(() => trackerRef.current?.formReset(), [city, state]);
+    return {
+        /** The user picked `cityName` (already set), whose state is `cityState`. */
+        picked: (cityName: string, cityState: string) => {
+            latest.current.city = cityName;
+            tracker().pick('city', latest.current.onStateFilled ? { state: cityState } : {}, { onlyIfEmpty: true });
+        },
+        /** The user cleared the city (already set). */
+        cleared: () => {
+            latest.current.city = '';
+            trackerRef.current?.release('city');
+        },
+    };
 }
 
 /**
@@ -290,7 +338,7 @@ export function CityAutocompleteField({
     onChange,
     countryValue,
     stateValue,
-    onStateSuggested,
+    onStateFilled,
     required,
     disabled,
     placeholder: codedPlaceholder,
@@ -304,12 +352,17 @@ export function CityAutocompleteField({
     // outside: copy address, country change, reset) the box shows the new value again.
     const [typedText, setTypedText] = React.useState<{ forValue: string; text: string } | null>(null);
     const inputValue = typedText && typedText.forValue === (value ?? '') ? typedText.text : (value ?? '');
+    const stateAutofill = useCityStateAutofill(value ?? '', stateValue ?? '', onStateFilled);
+    const clearCity = () => {
+        onChange('');
+        stateAutofill.cleared();
+    };
     const handleInputChange = (_: React.SyntheticEvent, next: string, reason: AutocompleteInputChangeReason) => {
         // Typing only searches. MUI's 'reset' (a pick, or leaving the field) drops the typed text, so the box
         // shows the stored city again.
         if (reason === 'reset') setTypedText(null);
         else setTypedText({ forValue: value ?? '', text: next });
-        if (reason === 'clear') onChange('');
+        if (reason === 'clear') clearCity();
     };
 
     const countryIso2 = countryIso2OrDefault(countryValue);
@@ -376,14 +429,12 @@ export function CityAutocompleteField({
                 getOptionDisabled={isUnlisted}
                 onChange={(_, next) => {
                     if (!next) {
-                        onChange('');
+                        clearCity();
                         return;
                     }
                     onChange(next.cityName);
-                    if (!stateValue?.trim() && onStateSuggested) {
-                        const state = subdivisionName(countryIso2, next.subdivisionCode);
-                        if (state) onStateSuggested(state);
-                    }
+                    // Fills an empty state with the city's; clearing the city takes it back.
+                    stateAutofill.picked(next.cityName, subdivisionName(countryIso2, next.subdivisionCode));
                 }}
                 // The server already filtered and ranked the list.
                 filterOptions={(opts) => opts}

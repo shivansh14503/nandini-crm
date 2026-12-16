@@ -43,6 +43,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { recordLookupService, type TallySerialLookupItem } from '@/services/recordLookup.service';
 import { filterSerialSuggestions, joinSerials, serialSuggestionDetail, splitSerials } from '@/utils/tallySerial';
 import { useOrganizationTallySerials } from '@/hooks/queries/useOrganizationTallySerials';
+import { autofillText, sameAutofillValue } from '@/utils/pickerAutofill';
 import { useTallySerialChecks } from '@/hooks/useFieldChecks';
 import { fieldCheckIssue, TALLY_SERIAL_FIELD } from '@/lib/field-checks/fieldChecks';
 import { useDropdownOptionLabel, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
@@ -863,9 +864,20 @@ export function CrmLineItemsEditor({
     const taxLocked = (item: LineItem) => Boolean(catalogTaxRate(productOf(item)));
     // The Description still holds the text its product filled in (not typed over): it goes with the product.
     const descriptionFromProduct = (item: LineItem) => {
-        const filled = productOf(item)?.description?.trim();
-        return Boolean(filled) && item.description?.trim() === filled;
+        const filled = productOf(item)?.description;
+        return Boolean(autofillText(filled)) && sameAutofillValue(item.description, filled);
     };
+    /**
+     * The product leaves the line (its ×, or a name typed over it): what it filled in goes with it (CRM-553, CRM-568,
+     * .claude/rules/picker-autofill.md). The Description while it still holds the product's text, and the Rate and GST,
+     * which stay locked to the catalog's while the product is on the line. A Description the user wrote or edited stays.
+     */
+    const withoutProductFills = (item: LineItem): Partial<LineItem> => ({
+        productId: '',
+        ...(descriptionFromProduct(item) ? { description: '' } : {}),
+        ...(rateLocked(item) ? { rate: 0 } : {}),
+        ...(taxLocked(item) && gstApplies ? { taxRate: '' } : {}),
+    });
     // A linked product whose catalog values are still on their way: Rate and GST wait read-only (no flash of an
     // editable field that then locks).
     const lockPending = (item: LineItem) => Boolean(item.productId) && !productById.has(item.productId!) && lineProductsLoading;
@@ -1027,21 +1039,14 @@ export function CrmLineItemsEditor({
         if (match && name === match.productName) selectProduct(id, match);
         else {
             const line = lines.find((item) => item.id === id);
-            updateLine(id, { productName: name, productId: '', ...(line && descriptionFromProduct(line) ? { description: '' } : {}) });
+            updateLine(id, { ...(line?.productId ? withoutProductFills(line) : { productId: '' }), productName: name });
         }
     };
 
     const clearProduct = (id: string) => {
         const line = lines.find((item) => item.id === id);
         if (!line) return;
-        const updates: Partial<LineItem> = {
-            productName: '',
-            productId: '',
-            // The description the product filled in goes with it; one the user wrote or edited stays.
-            ...(descriptionFromProduct(line) ? { description: '' } : {}),
-            ...(rateLocked(line) ? { rate: 0 } : {}),
-            ...(taxLocked(line) && gstApplies ? { taxRate: '' } : {}),
-        };
+        const updates: Partial<LineItem> = { ...withoutProductFills(line), productName: '' };
         updateLine(id, updates);
         // The Product field's × takes the product off the line: its category goes when no other line has it.
         releaseCategories(lines, lines.map((item) => (item.id === id ? { ...item, ...updates } : item)));

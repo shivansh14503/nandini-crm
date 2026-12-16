@@ -110,7 +110,7 @@ export function AddressTab({ form, set, handleCopyAddressToggle }: AddressTabPro
                     onChange={(v) => set(k.city, v)}
                     countryValue={country}
                     stateValue={form[k.state] || ''}
-                    onStateSuggested={(v) => set(k.state, v)}
+                    onStateFilled={(v) => set(k.state, v)}
                     required={isBilling}
                     disabled={locked}
                 />
