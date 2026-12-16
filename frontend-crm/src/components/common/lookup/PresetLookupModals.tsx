@@ -23,6 +23,7 @@ import {
     OPPORTUNITY_LOOKUP_PRESET,
     PRODUCT_LOOKUP_PRESET,
     REFERRAL_LOOKUP_PRESET,
+    withAllOption,
     type LookupPreset,
 } from './lookupConfigs';
 
@@ -75,9 +76,9 @@ export function OpportunityLookupModal({ open, onClose, onSelect, selectedValue,
             .sort((a, b) => a.label.localeCompare(b.label));
         return OPPORTUNITY_LOOKUP_PRESET.filterFields.map((f) =>
             f.key === 'salesStage'
-                ? { ...f, options: stages.map((s) => ({ value: s, label: s })) }
+                ? { ...f, options: withAllOption(stages.map((s) => ({ value: s, label: s }))) }
                 : f.key === 'assignedTo'
-                  ? { ...f, options: owners }
+                  ? { ...f, options: withAllOption(owners) }
                   : f
         );
     }, [stages, users]);
@@ -166,7 +167,7 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue, pro
             : summary?.groupBy === 'productCategory'
               ? [...new Set(summary.groups.map((g) => g.value).filter(Boolean))].sort((a, b) => a.localeCompare(b))
               : [];
-        return PRODUCT_LOOKUP_PRESET.filterFields.map((f) => (f.key === 'productCategory' ? { ...f, options: [{ value: '', label: 'All' }, ...categories.map((c) => ({ value: c, label: c }))] } : f));
+        return PRODUCT_LOOKUP_PRESET.filterFields.map((f) => (f.key === 'productCategory' ? { ...f, options: withAllOption(categories.map((c) => ({ value: c, label: c }))) } : f));
     }, [summary, restricted, allowed]);
 
     // The picked category filter, else every allowed category ("All" never reaches past the record's categories).

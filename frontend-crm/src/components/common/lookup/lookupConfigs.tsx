@@ -21,7 +21,7 @@ import { fmtMoney } from '@/utils/formats';
 import { opportunityLabel } from '@/utils/opportunityLabel';
 import { formatDateTime } from '@/utils/date';
 import { splitMulti } from '@/types/lookup.types';
-import type { LookupColumn, LookupCopy, LookupFilterField, LookupFilterValues, LookupSearchPredicate } from '@/types/lookup.types';
+import type { LookupColumn, LookupCopy, LookupFilterField, LookupFilterOption, LookupFilterValues, LookupSearchPredicate } from '@/types/lookup.types';
 import type { FilterCondition, FilterCriteria } from '@/components/common/TableFilter/types';
 
 /**
@@ -163,11 +163,19 @@ const anyEmailFilter = (width: number): LookupFilterField => ({ key: 'anyEmail',
 /** Full name from the user directory, falling back to the stored username. */
 const userName = (username: string | undefined) => findCrmUser(username)?.name || username || '';
 
-const yesNoOptions = [
-    { value: '', label: 'All' },
+/** The first option of a picker's select filter: no value, every record. */
+const ALL_OPTION: LookupFilterOption = { value: '', label: 'All' };
+
+/**
+ * A picker's select filter options with "All" first. Picker filters are single select (CRM-581): one value at a time,
+ * so the menu closes as soon as an option is picked.
+ */
+export const withAllOption = (options: readonly LookupFilterOption[]): LookupFilterOption[] => [ALL_OPTION, ...options];
+
+const yesNoOptions = withAllOption([
     { value: 'No', label: 'No' },
     { value: 'Yes', label: 'Yes' },
-];
+]);
 
 // ─── Users ────────────────────────────────────────────────────────────────────
 
@@ -206,7 +214,7 @@ export const USER_LOOKUP_PRESET: LookupPreset<CrmUser> = {
             label: 'Department',
             type: 'select',
             defaultValue: '',
-            options: [{ value: '', label: 'All' }, ...CRM_USER_DEPARTMENTS.map((d) => ({ value: d, label: d }))],
+            options: withAllOption(CRM_USER_DEPARTMENTS.map((d) => ({ value: d, label: d }))),
         },
     ],
     searchPredicate: (u, f, q) => {
@@ -240,10 +248,10 @@ export const ORGANIZATION_LOOKUP_PRESET: LookupPreset<ExtendedOrganization> = {
         // One Customer Type at a time ("All" shows every type): a record has a single Customer Type. Options are the
         // admin's Customer Type list, which loads after import; OrganizationLookupModal fills them in.
         { key: 'customerType', label: 'Customer Type', type: 'select', width: 4, defaultValue: '', options: [] },
-        { key: 'natureOfBusiness', label: 'Nature of Business', type: 'multiselect', width: 4, options: toOptions(NATURE_OF_BUSINESS) },
+        { key: 'natureOfBusiness', label: 'Nature of Business', type: 'select', width: 4, defaultValue: '', options: withAllOption(toOptions(NATURE_OF_BUSINESS)) },
         // Options come from the user directory, which loads after import; OrganizationLookupModal fills them in.
-        { key: 'assignedTo', label: 'Assigned to', type: 'multiselect', width: 4, options: [] },
-        { key: 'typeOfEntity', label: 'Type of Entity', type: 'multiselect', width: 4, options: toOptions(ENTITY_TYPES) },
+        { key: 'assignedTo', label: 'Assigned to', type: 'select', width: 4, defaultValue: '', options: [] },
+        { key: 'typeOfEntity', label: 'Type of Entity', type: 'select', width: 4, defaultValue: '', options: withAllOption(toOptions(ENTITY_TYPES)) },
     ],
     searchPredicate: (o, f, q) => {
         if (!containsText(o.organizationName, f.organizationName?.trim())) return false;
@@ -282,7 +290,7 @@ export function partnerOrganizationPreset(
     natureLabel: (value: string) => string = (v) => v
 ): LookupPreset<ExtendedOrganization> {
     const filterFields = preset.filterFields.map((f) =>
-        f.key === 'natureOfBusiness' ? { key: 'natureOfPartner', label: 'Nature of Partner', type: 'multiselect' as const, width: f.width, options: [...natureOptions] } : f
+        f.key === 'natureOfBusiness' ? { key: 'natureOfPartner', label: 'Nature of Partner', type: 'select' as const, width: f.width, defaultValue: '', options: withAllOption(natureOptions) } : f
     );
     const rank = (key: string) => {
         const i = PARTNER_FILTER_ORDER.indexOf(key);
@@ -375,11 +383,11 @@ export const CONTACT_LOOKUP_PRESET: LookupPreset<ContactLookupRow> = {
     filterFields: [
         { key: 'name', label: 'Name', type: 'text', width: 4, placeholder: 'Contact name...' },
         anyNumberFilter(4),
-        { key: 'leftJob', label: 'Left Job', type: 'multiselect', width: 4, options: toOptions(['No', 'Yes']) },
+        { key: 'leftJob', label: 'Left Job', type: 'select', width: 4, defaultValue: '', options: yesNoOptions },
         anyEmailFilter(4),
         { key: 'organizationName', label: 'Organization Name', type: 'text', width: 4, placeholder: 'Organization...' },
         // Options come from the user directory, which loads after import; ContactLookupModal fills them in.
-        { key: 'assignedTo', label: 'Assigned to', type: 'multiselect', width: 4, options: [] },
+        { key: 'assignedTo', label: 'Assigned to', type: 'select', width: 4, defaultValue: '', options: [] },
     ],
     searchPredicate: (c, f) => {
         if (!containsText(c.name, f.name?.trim())) return false;
@@ -453,8 +461,8 @@ export const OPPORTUNITY_LOOKUP_PRESET: LookupPreset<Opportunity> = {
         { key: 'organizationName', label: 'Organization Name', type: 'text', width: 3, placeholder: 'Organization...' },
         { key: 'contact', label: 'Contact Person', type: 'text', width: 3, placeholder: 'Contact...' },
         // Options come from the form configuration and the user directory; OpportunityLookupModal fills them in.
-        { key: 'salesStage', label: 'Sales Stage', type: 'multiselect', width: 3, options: [] },
-        { key: 'assignedTo', label: 'Assigned to', type: 'multiselect', width: 3, options: [] },
+        { key: 'salesStage', label: 'Sales Stage', type: 'select', width: 3, defaultValue: '', options: [] },
+        { key: 'assignedTo', label: 'Assigned to', type: 'select', width: 3, defaultValue: '', options: [] },
     ],
     searchPredicate: (o, f, q) => {
         if (!containsText(o.organizationName, f.organizationName?.trim())) return false;
@@ -514,12 +522,11 @@ export const NATURE_OF_CALL_LOOKUP_PRESET: LookupPreset<NatureOfCallItem> = {
             label: 'Priority',
             type: 'select',
             defaultValue: '',
-            options: [
-                { value: '', label: 'All' },
+            options: withAllOption([
                 { value: 'High', label: 'High' },
                 { value: 'Medium', label: 'Medium' },
                 { value: 'Low', label: 'Low' },
-            ],
+            ]),
         },
     ],
     searchPredicate: (n, f, q) => {

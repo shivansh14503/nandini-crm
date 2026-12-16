@@ -10,7 +10,7 @@ import type { Contact } from '@/types/contact.types';
 import type { ContactListRow } from '@/services/contact.service';
 import type { EntityLookupModalProps } from '@/types/lookup.types';
 import { GenericLookupModal } from './GenericLookupModal';
-import { CONTACT_LOCKED_FILTERS, CONTACT_LOOKUP_PRESET, type ContactLookupRow } from './lookupConfigs';
+import { CONTACT_LOCKED_FILTERS, CONTACT_LOOKUP_PRESET, withAllOption, type ContactLookupRow } from './lookupConfigs';
 
 /** List filter (backend `CONTACT_ORGANIZATION_FILTER`): the contact's organization is exactly the value. */
 const CONTACT_ORGANIZATION_FILTER = 'contactOrganization';
@@ -40,7 +40,7 @@ export function ContactLookupModal({ open, onClose, onSelect, selectedValue, ini
             .filter((u) => u.status === 'Active' && isListedUser(u))
             .map((u) => ({ value: u.username, label: u.name || u.username }))
             .sort((a, b) => a.label.localeCompare(b.label));
-        return CONTACT_LOOKUP_PRESET.filterFields.map((f) => (f.key === 'assignedTo' ? { ...f, options: owners } : f));
+        return CONTACT_LOOKUP_PRESET.filterFields.map((f) => (f.key === 'assignedTo' ? { ...f, options: withAllOption(owners) } : f));
     }, [users]);
 
     // Pages of POST /api/contacts/lookup (filtered and sorted on the server), only while open. Under the contacts list
