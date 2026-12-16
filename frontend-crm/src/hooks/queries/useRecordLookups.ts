@@ -63,6 +63,8 @@ export interface LookupSuggestionOptions {
     organizationName?: string;
     /** opportunity: only these Sales Stages, comma separated (the contract form's Closed Won, CRM-461). */
     salesStage?: string;
+    /** opportunity: of the contact person named exactly so (the contract form's contact, CRM-563). */
+    contactName?: string;
     /** contact: leave out contacts who left their job (default true, as every contact picker does). */
     pickable?: boolean;
     /** product: active products of this category. */
@@ -106,7 +108,7 @@ async function fetchSuggestions<K extends LookupSuggestionKind>(
                 signal
             )) as LookupSuggestionItemMap[K][];
         case 'opportunity':
-            return (await recordLookupService.opportunities({ search: text, limit, match, organizationId: o.organizationId, organizationName: o.organizationName, salesStage: o.salesStage }, signal)) as LookupSuggestionItemMap[K][];
+            return (await recordLookupService.opportunities({ search: text, limit, match, organizationId: o.organizationId, organizationName: o.organizationName, salesStage: o.salesStage, contactName: o.contactName }, signal)) as LookupSuggestionItemMap[K][];
         case 'product':
             return (await recordLookupService.products({ search: text, limit, match, productCategory: o.productCategory, productCategories: o.productCategories }, signal)) as LookupSuggestionItemMap[K][];
         case 'referral': {
@@ -160,6 +162,7 @@ export function useLookupSuggestions<K extends LookupSuggestionKind>(kind: K, te
         organizationId: rest.organizationId || undefined,
         organizationName: rest.organizationName?.trim() || undefined,
         salesStage: rest.salesStage || undefined,
+        contactName: rest.contactName?.trim() || undefined,
         pickable: kind === 'contact' ? (rest.pickable ?? true) : undefined,
         productCategory: rest.productCategory || undefined,
         productCategories: kind === 'product' && rest.productCategories ? [...rest.productCategories].sort() : undefined,

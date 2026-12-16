@@ -119,6 +119,8 @@ export interface OpportunityLookupParams {
     organizationName?: string;
     /** Only these Sales Stages, comma separated (the contract form's Closed Won, CRM-461). */
     salesStage?: string;
+    /** The contact person's exact name (case-insensitive): the contract form's opportunities of its contact (CRM-563). */
+    contactName?: string;
     match?: LookupMatch;
 }
 

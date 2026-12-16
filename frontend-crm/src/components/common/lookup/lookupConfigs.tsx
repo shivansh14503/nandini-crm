@@ -449,13 +449,15 @@ export const OPPORTUNITY_LOOKUP_PRESET: LookupPreset<Opportunity> = {
         { id: 'createdAt', label: 'Date Created', minWidth: 170, sortable: true, getValue: (o) => formatDateTime(o.createdAt) },
     ],
     filterFields: [
-        { key: 'organizationName', label: 'Organization Name', type: 'text', width: 4, placeholder: 'Organization...' },
+        { key: 'organizationName', label: 'Organization Name', type: 'text', width: 3, placeholder: 'Organization...' },
+        { key: 'contact', label: 'Contact Person', type: 'text', width: 3, placeholder: 'Contact...' },
         // Options come from the form configuration and the user directory; OpportunityLookupModal fills them in.
-        { key: 'salesStage', label: 'Sales Stage', type: 'multiselect', width: 4, options: [] },
-        { key: 'assignedTo', label: 'Assigned to', type: 'multiselect', width: 4, options: [] },
+        { key: 'salesStage', label: 'Sales Stage', type: 'multiselect', width: 3, options: [] },
+        { key: 'assignedTo', label: 'Assigned to', type: 'multiselect', width: 3, options: [] },
     ],
     searchPredicate: (o, f, q) => {
         if (!containsText(o.organizationName, f.organizationName?.trim())) return false;
+        if (!containsText(o.contact, f.contact?.trim())) return false;
         const stages = splitMulti(f.salesStage);
         if (stages.length && !stages.includes(o.salesStage)) return false;
         const owners = splitMulti(f.assignedTo);
@@ -467,6 +469,7 @@ export const OPPORTUNITY_LOOKUP_PRESET: LookupPreset<Opportunity> = {
         toCriteria: (f) =>
             criteriaOf(({ contains, anyOf }) => {
                 contains('organizationName', f.organizationName);
+                contains('contact', f.contact);
                 anyOf('salesStage', f.salesStage);
                 anyOf('assignedTo', f.assignedTo);
             }),

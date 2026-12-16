@@ -6427,6 +6427,12 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
   default as a search; a scope that hides in a locked value or the spec passes `autoSearch`. Fixed scopes that are not
   a form value (Left Job = No, Partner Company's Customer Type = Partner, a contract opportunity's Sales Stage = Closed
   Won) don't count: those pickers still open on recently viewed.
+- **Organization > Contact Person > Opportunity chain on the contract form** (CRM-563): once a Contact Person is linked
+  (picked or resolved, so `contactId` is set), the Opportunity picker's Contact Person filter is locked to that name
+  (exact, list filter `opportunityContact`), it opens on that contact's top N Closed Won opportunities (`autoSearch`),
+  and the field's typed suggestions narrow the same way (`GET /lookups/opportunities?contactName`). Picking another
+  contact clears an opportunity of a different contact; changing the organization still clears both. The contract form
+  is the only form with an Opportunity picker today.
 - **Product Catalog of a record's Product Category** (CRM-552): lists every Active product of the categories, with no
   recently viewed and no top N (`showAll`, mode `all`); Search narrows the full list.
 - A select filter with an empty-valued option ("All") shows that option's label when picked (`displayEmpty`), not a

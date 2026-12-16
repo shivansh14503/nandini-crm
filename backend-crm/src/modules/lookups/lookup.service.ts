@@ -251,6 +251,8 @@ export const opportunitiesLookupQuerySchema = lookupQuerySchema.extend({
     organizationName: z.string().trim().max(200).optional().catch(undefined),
     /** Only opportunities at these Sales Stages (comma separated), e.g. `Closed Won` for a contract's picker (CRM-461). */
     salesStage: z.string().trim().max(500).optional().catch(undefined),
+    /** The contact person's exact name (case-insensitive): the contract form's opportunities of its contact (CRM-563). */
+    contactName: z.string().trim().max(200).optional().catch(undefined),
     match: matchSchema,
 });
 
@@ -435,7 +437,7 @@ export const lookupService = {
 
     /** Opportunities the user may view (never cached: always narrowed by the user's scope or a search). */
     async opportunities(query: unknown, user: AuthUser): Promise<OpportunityLookupDto[]> {
-        const { search, limit, organizationId, organizationName, salesStage, match } = opportunitiesLookupQuerySchema.parse(query ?? {});
+        const { search, limit, organizationId, organizationName, salesStage, contactName, match } = opportunitiesLookupQuerySchema.parse(query ?? {});
         const stages = (salesStage ?? '').split(',').map((s) => s.trim()).filter(Boolean);
         const nameless: Prisma.OpportunityWhereInput = { OR: [{ opportunityName: null }, { opportunityName: '' }] };
         const where: Prisma.OpportunityWhereInput = {
@@ -445,6 +447,7 @@ export const lookupService = {
                 organizationId ? { organizationId } : {},
                 organizationName ? { organizationName: { contains: organizationName } } : {},
                 stages.length ? { salesStage: { in: stages } } : {},
+                contactName ? { contact: contactName } : {},
                 search
                     ? match === 'name'
                         ? {

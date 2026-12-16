@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { contactOrganizationWhere, contactsLookupQuerySchema, productsLookupQuerySchema, toCrmUserDto, type CrmUserRow } from './lookup.service.js';
+import { contactOrganizationWhere, contactsLookupQuerySchema, opportunitiesLookupQuerySchema, productsLookupQuerySchema, toCrmUserDto, type CrmUserRow } from './lookup.service.js';
 
 const row: CrmUserRow = {
     id: 7,
@@ -68,5 +68,14 @@ describe('productsLookupQuerySchema anyStatus', () => {
         assert.equal(productsLookupQuerySchema.parse({}).anyStatus, undefined);
         assert.equal(productsLookupQuerySchema.parse({ anyStatus: 'true' }).anyStatus, true);
         assert.equal(productsLookupQuerySchema.parse({ anyStatus: 'false' }).anyStatus, false);
+    });
+});
+
+describe('opportunitiesLookupQuerySchema', () => {
+    it("takes the contract form's contact person (trimmed) next to its Closed Won stage (CRM-563)", () => {
+        const parsed = opportunitiesLookupQuerySchema.parse({ salesStage: 'Closed Won', contactName: ' Vikas Srivastava ' });
+        assert.equal(parsed.contactName, 'Vikas Srivastava');
+        assert.equal(parsed.salesStage, 'Closed Won');
+        assert.equal(opportunitiesLookupQuerySchema.parse({}).contactName, undefined);
     });
 });
