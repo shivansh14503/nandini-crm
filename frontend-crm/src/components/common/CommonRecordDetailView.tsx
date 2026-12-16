@@ -43,6 +43,8 @@ export interface CommonRecordDetailViewProps {
     editDisabledTooltip?: string;
     backHref: string;
     backLabel?: string;
+    /** Back on the left of the action row, the other actions pushed to the right (CRM-561). */
+    backAtStart?: boolean;
     /** Extra hero actions shown before Back (e.g. the PDF menu). */
     actions?: React.ReactNode;
     /** Tabs and content (the same tab panels used by the edit form). */
@@ -86,6 +88,7 @@ export function CommonRecordDetailView({
     editDisabledTooltip,
     backHref,
     backLabel = 'Back to List',
+    backAtStart = false,
     actions,
     tabs,
     activeTab,
@@ -107,6 +110,30 @@ export function CommonRecordDetailView({
     // user's role hides that list (CRM-492).
     const listVisible = useListPathVisible();
     const showBack = !isSearchOrigin(backTo) && listVisible(backTo);
+    const backButton = showBack ? (
+        <Button
+            component={Link}
+            href={backTo}
+            variant="outlined"
+            startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}
+            sx={{
+                ...(backAtStart ? { mr: 'auto' } : {}),
+                textTransform: 'none',
+                fontWeight: 600,
+                borderRadius: '8px',
+                borderColor: 'var(--mui-palette-border-main)',
+                color: 'var(--crm-slate-700)',
+                height: 36,
+                '&:hover': {
+                    borderColor: 'var(--crm-blue-300)',
+                    backgroundColor: 'var(--mui-palette-primary-soft)',
+                    color: 'var(--crm-text-blue-700)',
+                },
+            }}
+        >
+            {backLabel}
+        </Button>
+    ) : null;
 
     return (
         <Box sx={{ width: '100%', pb: 3 }}>
@@ -216,31 +243,19 @@ export function CommonRecordDetailView({
                 </Box>
                 )}
 
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
+                <Box
+                    sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1.25,
+                        flexWrap: 'wrap',
+                        // Back at the start: the row takes the free width so Back sits left and the rest right.
+                        ...(backAtStart ? { flex: '1 1 auto', justifyContent: 'flex-end' } : {}),
+                    }}
+                >
+                    {backAtStart && backButton}
                     {actions}
-                    {showBack && (
-                    <Button
-                        component={Link}
-                        href={backTo}
-                        variant="outlined"
-                        startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}
-                        sx={{
-                            textTransform: 'none',
-                            fontWeight: 600,
-                            borderRadius: '8px',
-                            borderColor: 'var(--mui-palette-border-main)',
-                            color: 'var(--crm-slate-700)',
-                            height: 36,
-                            '&:hover': {
-                                borderColor: 'var(--crm-blue-300)',
-                                backgroundColor: 'var(--mui-palette-primary-soft)',
-                                color: 'var(--crm-text-blue-700)',
-                            },
-                        }}
-                    >
-                        {backLabel}
-                    </Button>
-                    )}
+                    {!backAtStart && backButton}
                     {editHref && (
                         <Tooltip title={editDisabled ? editDisabledTooltip ?? '' : ''}>
                             <span>
