@@ -1734,6 +1734,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       shared field under the key.
 - [x] The Share dialog no longer says "isn't shared yet, nothing to unshare" for a field that is "Also on" other forms
       (CRM-556, 2026-12-16): it says it is the same field there but not linked yet, each form keeping its own copy.
+- [x] Description no longer shows "Also on" other forms (CRM-558, 2026-12-16): each form's Description is its own
+      field (`OWN_FIELD_PER_FORM` in `sameField.ts`).
 
 ### Phase 27 — Bulk action right in Admin › Roles (CRM-490, 2026-12-14)
 
