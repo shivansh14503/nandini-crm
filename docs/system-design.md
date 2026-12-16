@@ -6359,6 +6359,14 @@ another form is not the same field and its row and editor say nothing about othe
 - **Unshare** (CRM-536, Edit of any shared field's copy): this form keeps it as its own field; for the other forms the
   admin picks **Keep it** (a separate field on each, settings as they are now) or **Remove it** (taken off those forms;
   not offered when locked there). Records keep their values. Draft op `unshareField`.
+- **Unshare from one form** (CRM-549): in a shared field's Edit, every form's row has **Unshare** (beside Remove):
+  that form keeps the field as its own, with the settings it has now, and the other forms stay shared; when fewer
+  than two forms would be left, the shared field ends (every form keeps its copy). Draft op `detachSharedField`,
+  `POST /shared-fields/:id/detach`. Unsharing this window's own form closes the editor. A form unshared this way still
+  has a field under the shared key: its Edit shows "Not shared on this form" with **Link to Shared Field**, which
+  stages `makeShared` with the shared field's id; the API's make-shared joins the existing shared field under the key
+  (the copy takes its settings) instead of refusing. Its row shows "Also on" for the shared forms while it is the
+  same field.
 - **Make Shared**: the dialog lists the forms that have the same field (its row's "Also on" forms, all ticked when it
   opens, CRM-548; this form fixed, the others can be unticked. CRM-545's "only this form ticked" predates the strict
   same-field match) and, below,

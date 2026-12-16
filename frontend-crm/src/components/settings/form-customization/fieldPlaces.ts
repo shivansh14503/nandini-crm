@@ -34,7 +34,7 @@ const CONVERT_RECORD_LABELS: Record<ConvertModule, string> = { contacts: 'Contac
 export function fieldPlaces(configs: FormConfigsPayload, field: FormFieldDefinitionDto, { includeConvert = true } = {}): FieldPlace[] {
     const others = field.sharedFieldId
         ? sharedFieldPlacements(configs, field.sharedFieldId).filter((other) => other.module !== field.module && other.isActive && !other.isDeleted)
-        : sameFieldElsewhere(configs, field);
+        : sameFieldElsewhere(configs, field, { includeShared: true });
     const differentLabel = (other: FormFieldDefinitionDto) => (other.label.trim().toLowerCase() !== field.label.trim().toLowerCase() ? other.label : undefined);
 
     const places: FieldPlace[] = CRM_MODULE_KEYS.flatMap((formModule) => {

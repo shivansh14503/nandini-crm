@@ -54,6 +54,9 @@ export const formConfigController = {
     async unshareField(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await formConfigService.unshareField(param(req, 'sharedFieldId'), req.body, requireUser(req)), 'Field unshared');
     },
+    async detachSharedField(req: Request, res: Response): Promise<void> {
+        sendSuccess(res, await formConfigService.detachSharedField(param(req, 'sharedFieldId'), req.body, requireUser(req)), 'Field unshared from those forms');
+    },
     async deleteSharedField(req: Request, res: Response): Promise<void> {
         sendSuccess(res, await formConfigService.deleteSharedField(param(req, 'sharedFieldId'), requireUser(req)), 'Shared field deleted');
     },

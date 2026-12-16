@@ -1728,6 +1728,10 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       other forms" again, and Make Shared lets only the same field join. Same-name fields that differ show nothing.
 - [x] Make Shared opens with the "Also on" forms already ticked (CRM-548, 2026-12-16): they are the same field, so
       leaving them unticked looked like a bug; the admin can still untick them.
+- [x] Unshare a shared field from particular forms (CRM-549, 2026-12-16): each form in a shared field's Edit list has
+      Unshare (that form keeps it as its own; the rest stay shared; under two forms left ends it), and a form unshared
+      this way can Link to Shared Field again. API `POST /shared-fields/:id/detach`; make-shared joins an existing
+      shared field under the key.
 
 ### Phase 27 — Bulk action right in Admin › Roles (CRM-490, 2026-12-14)
 
