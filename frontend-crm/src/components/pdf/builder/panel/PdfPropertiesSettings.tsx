@@ -7,6 +7,9 @@ import { FieldPickerButton } from '../common/FieldPicker';
 import { useBuilder, useBuilderEnv } from '../state/builderState';
 import { Field, PanelSection, TextInput } from './controls';
 
+/** What an empty title prints (the server names the file; the builder has no record file to name). */
+const FILE_NAME_TITLE = 'The PDF’s file name (Document Series › File names)';
+
 const LABELS: Record<PdfInfoKey, { label: string; hint: string }> = {
     title: { label: 'Title', hint: 'Shown by PDF viewers in the tab and title bar, and by search tools' },
     author: { label: 'Author', hint: 'Usually your company' },
@@ -15,7 +18,8 @@ const LABELS: Record<PdfInfoKey, { label: string; hint: string }> = {
 
 /**
  * Document settings › PDF properties (CRM-434): the title, author and subject written into each PDF, with `{field}`
- * placeholders. Empty = the module's default.
+ * placeholders. Empty = the module's default; an empty title is the record's file name (Admin › Document Series › File
+ * names, CRM-578).
  */
 export function PdfPropertiesSettings() {
     const { doc, edit } = useBuilder();
@@ -39,12 +43,13 @@ export function PdfPropertiesSettings() {
             {PDF_INFO_KEYS.map((key) => {
                 const own = doc.theme.pdfInfo?.[key] ?? '';
                 const printed = fillInfoText(own || defaults[key] || '', context);
+                const fileNameTitle = key === 'title' && !printed;
                 return (
                     <Field key={key} label={LABELS[key].label} hint={LABELS[key].hint}>
-                        <TextInput value={own} onChange={(v) => set(key, v)} placeholder={defaults[key] ?? ''} disabled={readOnly} ariaLabel={`PDF ${key}`} maxLength={300} />
+                        <TextInput value={own} onChange={(v) => set(key, v)} placeholder={defaults[key] ?? (key === 'title' ? 'File name' : '')} disabled={readOnly} ariaLabel={`PDF ${key}`} maxLength={300} />
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, justifyContent: 'space-between', flexWrap: 'wrap' }}>
                             <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', minWidth: 0, flex: '1 1 140px', overflowWrap: 'anywhere' }}>
-                                {printed ? `This preview: ${printed}` : 'Left out of this preview’s PDF'}
+                                {printed ? `This preview: ${printed}` : fileNameTitle ? FILE_NAME_TITLE : 'Left out of this preview’s PDF'}
                             </Typography>
                             <FieldPickerButton fields={fields} variant="compact" disabled={readOnly} onPick={(f) => set(key, `${own || defaults[key] || ''}{${f.path}}`)} />
                         </Box>

@@ -9,6 +9,7 @@ import type { DuplicatePayload } from '../modules/duplicates/duplicate.types.js'
 import { HttpError, type ApiFieldError, type MergedPointer } from '../utils/httpError.js';
 import { isTransactionUnavailableError, isWriteConflictError } from '../utils/prismaErrors.js';
 import { redactUrl } from '../utils/redactUrl.js';
+import { errorPageHtml, isPageNavigation } from './errorPage.js';
 
 // Re-exported so existing imports from this module keep working.
 export { HttpError } from '../utils/httpError.js';
@@ -151,6 +152,11 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
         logger.debug({ statusCode, code: body.code, url: redactUrl(req.originalUrl) }, body.message);
     }
 
+    // A record PDF opened in the browser's own viewer (CRM-578) shows its error as a page.
+    if (isPageNavigation(req)) {
+        res.status(statusCode).type('html').send(errorPageHtml(statusCode, body.message));
+        return;
+    }
     res.status(statusCode).json(body);
 }
 

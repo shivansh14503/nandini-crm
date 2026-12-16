@@ -85,14 +85,17 @@ async function prepareInput(module: PdfModule, document: PdfDocument, user: Auth
     return { input, assets };
 }
 
-/** `fallbackTitle`: the page title when the document properties give none (the file name, or "Preview"). */
-async function renderToPdf(module: PdfModule, document: PdfDocument, context: PdfContext, fields: readonly PdfFieldDefinition[], documentAssets: Record<string, string>, fallbackTitle: string, meta: { templateId: string; recordId?: string }): Promise<Buffer> {
+/**
+ * `fileTitle`: the record's file name (without `.pdf`), the PDF's title when the template sets none (CRM-578); a
+ * preview on sample data has none and is titled "Preview".
+ */
+async function renderToPdf(module: PdfModule, document: PdfDocument, context: PdfContext, fields: readonly PdfFieldDefinition[], documentAssets: Record<string, string>, fileTitle: string | null, meta: { templateId: string; recordId?: string }): Promise<Buffer> {
     // Images the record picks (its sales person's signature, CRM-428) load once the context says which.
     const recordKeys = collectRecordAssetKeys(document, context).filter((key) => !(key in documentAssets));
     const assets = recordKeys.length ? { ...documentAssets, ...(await pdfAssetService.loadDataUris(recordKeys)) } : documentAssets;
     const assetSrc = (key: string) => assets[key] ?? null;
-    const info = pdfInfoOf(document, module, context);
-    const pdf = await getPdfRenderer().renderPdf({ ...buildPdfRenderInput(document, context, assetSrc, info.title ?? fallbackTitle, showRuleEvaluator(context, fields)), meta });
+    const info = pdfInfoOf(document, module, context, fileTitle ?? undefined);
+    const pdf = await getPdfRenderer().renderPdf({ ...buildPdfRenderInput(document, context, assetSrc, info.title ?? 'Preview', showRuleEvaluator(context, fields)), meta });
     return finishPdf(pdf, { letterhead: letterheadOf(document, assetSrc), info });
 }
 
@@ -181,6 +184,8 @@ export const pdfRenderService = {
             companyLogo.version,
             meta.branding ?? null,
             meta.signatureAssetKey ?? null,
+            // The PDF's title is its file name (CRM-578): a new File names pattern, date or financial year is a new PDF.
+            baseName,
             // Date tests of show / hide rules ("valid until is within the next 7 days") count from today.
             showRulesOf(document).length ? businessNow().slice(0, 10) : null,
         ]);
@@ -228,7 +233,7 @@ export const pdfRenderService = {
         const printed = withCompanyLogo(withIssuerBranding(document, meta?.branding), companyLogo.dataUri);
         const { input, assets } = await prepareInput(module, printed, user, customFields, formats, companyLogo.dataUri);
         const context = recordId ? await adapter.buildContext(recordId, input) : adapter.buildSampleContext(input, sample);
-        return renderToPdf(module, printed, context, input.registry.fields, assets, 'Preview', { templateId: 'preview', ...(recordId ? { recordId } : {}) });
+        return renderToPdf(module, printed, context, input.registry.fields, assets, null, { templateId: 'preview', ...(recordId ? { recordId } : {}) });
     },
 
     /**

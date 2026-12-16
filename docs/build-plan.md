@@ -1771,6 +1771,12 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       as it was; the search index covers every field an admin can switch on (migration
       `20270324090000_search_grams_more_fields`; system design §8.60; Shivansh 2026-12-16).
 
+### Phase 31 — PDF Preview in the browser's own viewer (CRM-578, 2026-12-16)
+
+- [x] Preview opens the record's PDF straight in the browser's PDF viewer (no CRM viewer page); the viewer's title and
+      its Download name are the admin's File names format, for every record PDF. Template choice stays in the Print /
+      PDF menu (system design §8.61; Shivansh 2026-12-16).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):

@@ -1,26 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ROUTES } from '@/config/constants';
-import { ApiClientError } from '@/services/apiClient';
+import { ApiClientError, assertSessionNotOnHold } from '@/services/apiClient';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
 import type { PdfModule, PdfRecordKind } from '@/types/pdfTemplate.types';
-
-/** Print route per kind of record printed. */
-const PRINT_ROUTES: Record<PdfRecordKind, (id: string, templateId?: string) => string> = {
-    QUOTATION: (id, templateId) => ROUTES.QUOTATION_PRINT(id, templateId),
-    CONTRACT: (id, templateId) => ROUTES.CONTRACT_PRINT(id, templateId),
-    OPPORTUNITY: (id, templateId) => ROUTES.OPPORTUNITY_PRINT(id, templateId),
-    LEAD: (id, templateId) => ROUTES.LEAD_PRINT(id, templateId),
-    ORGANIZATION: (id, templateId) => ROUTES.ORGANIZATION_PRINT(id, templateId),
-    CONTACT: (id, templateId) => ROUTES.CONTACT_PRINT(id, templateId),
-    TICKET: (id, templateId) => ROUTES.TICKET_PRINT(id, templateId),
-    DEVELOPMENT_PROJECT: (id, templateId) => ROUTES.DEVELOPMENT_PROJECT_PRINT(id, templateId),
-    SUB_OPPORTUNITY: (id, templateId) => ROUTES.SUB_OPPORTUNITY_PRINT(id, templateId),
-};
-
-/** A record's print page, on `templateId` when given. */
-export const printRouteOf = (module: PdfRecordKind, id: string, templateId?: string): string => PRINT_ROUTES[module](id, templateId);
 
 const STORAGE_PREFIX = 'pdf-template:';
 
@@ -65,19 +48,12 @@ export interface PdfToastState {
 
 export type PdfBusyAction = 'download' | 'print' | null;
 
-export const pdfErrorMessage = (err: unknown, fallback = 'Could not generate the PDF. Please try again.'): string =>
+const pdfErrorMessage = (err: unknown, fallback = 'Could not generate the PDF. Please try again.'): string =>
     err instanceof ApiClientError || err instanceof Error ? err.message || fallback : fallback;
 
 /** Triggers a browser download of a blob under the server's file name. */
 export function saveBlob(blob: Blob, fileName: string): void {
     const url = URL.createObjectURL(blob);
-    saveUrl(url, fileName);
-    // Give the browser time to start the download before the URL goes away.
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
-/** Triggers a browser download of an object URL the caller keeps (and revokes) under `fileName`. */
-export function saveUrl(url: string, fileName: string): void {
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = fileName;
@@ -86,12 +62,15 @@ export function saveUrl(url: string, fileName: string): void {
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
+    // Give the browser time to start the download before the URL goes away.
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /**
- * Preview / download / print for one record. Preview opens the print page in a new tab synchronously (so
- * pop-up blockers allow it); download and print fetch the PDF as a blob. Errors are reported through the
- * returned `toast` (render it with AppToast).
+ * Preview / download / print for one record. Preview opens the PDF itself in a new tab, in the browser's own PDF viewer
+ * (CRM-578: its title and Download name are the admin's File names), synchronously so pop-up blockers allow it;
+ * download and print fetch the PDF as a blob. Errors are reported through the returned `toast` (render it with
+ * AppToast); a PDF that can't be made shows its reason in the new tab.
  */
 export function usePdfActions({ module, recordId }: { module: PdfRecordKind; recordId: string | undefined }) {
     const [busy, setBusy] = useState<PdfBusyAction>(null);
@@ -114,7 +93,13 @@ export function usePdfActions({ module, recordId }: { module: PdfRecordKind; rec
     const preview = useCallback(
         (templateId?: string) => {
             if (!recordId) return;
-            const url = PRINT_ROUTES[module](recordId, templateId);
+            try {
+                assertSessionNotOnHold();
+            } catch (err) {
+                showError(err);
+                return;
+            }
+            const url = pdfTemplateService.recordPdfUrl(module, recordId, templateId);
             // No 'noopener' feature string: with it window.open always returns null, so a blocked pop-up would
             // look like "nothing happened". Detach the opener manually instead, and fall back to this tab.
             const tab = window.open(url, '_blank');
@@ -128,7 +113,7 @@ export function usePdfActions({ module, recordId }: { module: PdfRecordKind; rec
                 window.location.assign(url);
             }
         },
-        [module, recordId],
+        [module, recordId, showError],
     );
 
     const download = useCallback(
