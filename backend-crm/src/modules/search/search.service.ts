@@ -5,10 +5,10 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import { assertPermission, canDo } from '../shared/accessControl.js';
 import type { AuthUser } from '../../types/user.types.js';
-import type { EntityCodePrefix } from '../../utils/codeGenerator.js';
 import type { SeriesModule } from '../document-series/documentSeries.format.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
-import { detectEntityCode, gstSearchPrefix, panSearch, phoneSearch, phoneWhere, type PhoneSearch } from '../shared/searchTerms.js';
+import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
+import { likeContains } from '../shared/listQuery/criteriaSql.js';
 import { contactListQueries, contactRowsByIds } from '../contacts/contact.listQuery.js';
 import { leadListQueries } from '../leads/lead.listQuery.js';
 import { leadService } from '../leads/lead.service.js';
@@ -23,33 +23,40 @@ import { ticketListQueries } from '../tickets/ticket.listQuery.js';
 import { ticketService } from '../tickets/ticket.service.js';
 import { contractListQueries } from '../contracts/contract.listQuery.js';
 import { contractService } from '../contracts/contract.service.js';
+import {
+    GLOBAL_SEARCH_CATEGORIES,
+    SEARCH_MODULES,
+    findSearchField,
+    type FieldContext,
+    type GlobalSearchCategory,
+    type LabelOf,
+    type SearchEntity,
+    type SearchFieldSpec,
+    type SearchModuleSpec,
+} from './search.catalog.js';
+import {
+    builtInLabelOf,
+    customFieldIdOf,
+    loadGlobalSearchSettings,
+    loadSearchFormConfigs,
+    searchableCustomFields,
+    type GlobalSearchModuleSettings,
+    type GlobalSearchSettings,
+} from './search.settings.js';
+import { analyze, customFieldText, findMatch, joinParts, type Candidate, type GlobalSearchMatch, type Terms } from './search.terms.js';
+
+export { GLOBAL_SEARCH_CATEGORIES, type GlobalSearchCategory } from './search.catalog.js';
+export { searchGrams, type GlobalSearchMatch } from './search.terms.js';
 
 /**
- * Global search: one query across every module, matched on record numbers (Document Series), names, emails,
- * phone numbers, GST Number, PAN and bank account numbers. Shapes mirror frontend-crm/src/services/globalSearch.service.ts.
+ * Global search: one query across the modules, matched on the fields Admin › Global Search switches on (Jira CRM-574,
+ * search.settings.ts): record numbers (Document Series), names, emails, phone numbers, GST Number, PAN, bank account
+ * numbers… (search.catalog.ts) and custom fields of the Form Builder. Shapes mirror
+ * frontend-crm/src/services/globalSearch.service.ts.
  *
  * The matches (titles, counts, ids) are not limited by row-level access: every user finds every (non-deleted) record,
  * whoever owns it. The records themselves (`records`, the results page's rows) are: only those the user may open.
  */
-
-/** Result groups in Sales navbar order (leads → opportunities → quotations → organizations → contacts), then the rest. */
-export const GLOBAL_SEARCH_CATEGORIES = [
-    'leads',
-    'opportunities',
-    'quotations',
-    'organizations',
-    'contacts',
-    'tickets',
-    'contracts',
-    'products',
-] as const;
-export type GlobalSearchCategory = (typeof GLOBAL_SEARCH_CATEGORIES)[number];
-
-/** The field that matched, when it is not already visible in the title / subtitle (e.g. `PAN · AAACR1234A`). */
-export interface GlobalSearchMatch {
-    label: string;
-    value: string;
-}
 
 export interface GlobalSearchResult {
     id: string;
@@ -63,6 +70,11 @@ export interface GlobalSearchResult {
 }
 
 export interface GlobalSearchResponse {
+    /**
+     * The modules searched (switched on in Admin › Global Search, and viewable by the user), in the admin's order: the
+     * UI shows their groups and tabs in it. A module left out has no results.
+     */
+    modules: GlobalSearchCategory[];
     results: Record<GlobalSearchCategory, GlobalSearchResult[]>;
     /**
      * Matches per category, counted up to `MAX_IDS_PER_MODULE` (no exact COUNT: past the cap `more` is true and the
@@ -78,11 +90,23 @@ export interface GlobalSearchResponse {
     ids?: Record<GlobalSearchCategory, string[]>;
 }
 
+/** GET /api/search/settings: what the search box searches for this user (the results page's empty state lists it). */
+export interface GlobalSearchSummary {
+    /** The modules searched, in the admin's order, with the labels of the fields searched in each. */
+    modules: { module: GlobalSearchCategory; fields: string[] }[];
+}
+
 /**
  * Cap on the ids returned, and on the matches counted, per module with `ids=true` / `totals=true`. One query reads
  * at most one id past it (`TOP 1001`), which gives the ids, the capped total and `more` together.
  */
 export const MAX_IDS_PER_MODULE = 1000;
+
+/**
+ * Most records the custom fields of one module add to a search (the most recently updated ones): a custom field match
+ * is read as a list of ids, so it is capped like the index's candidates.
+ */
+export const CUSTOM_MATCH_CAP = 500;
 
 const flag = z.preprocess((v) => v === true || v === 'true' || v === '1', z.boolean()).default(false);
 
@@ -94,7 +118,10 @@ export const DEFAULT_MIN_NUMBER_DIGITS = 3;
 
 export const searchQuerySchema = z.object({
     q: z.string().trim().max(100, { message: 'Search text cannot exceed 100 characters.' }).default(''),
-    limit: z.coerce.number().int().min(1).max(50).catch(5).default(5),
+    /** Results per module; without it each module shows its own number of suggestions (Admin › Global Search). */
+    limit: z
+        .preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number().int().min(1).max(50).optional())
+        .catch(undefined),
     page: z.coerce.number().int().min(1).max(1000).catch(1).default(1),
     /** Search one module only (the results page's module tabs). */
     category: z.enum(GLOBAL_SEARCH_CATEGORIES).optional().catch(undefined),
@@ -115,131 +142,65 @@ const SEARCH_CACHE_TTL_SECONDS = 30;
  */
 const SEARCH_PLACEHOLDER_TTL_SECONDS = 180;
 
-const joinParts = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' • ');
-
 const perCategory = <T>(value: () => T): Record<GlobalSearchCategory, T> =>
     Object.fromEntries(GLOBAL_SEARCH_CATEGORIES.map((c) => [c, value()])) as Record<GlobalSearchCategory, T>;
 
-// ── What the search text is ─────────────────────────────────────────────────
+// ── One module's search, as the settings have it ────────────────────────────
 
-const NUMERIC = /^\+?[\d\s().-]+$/;
-/** Identifier columns (GST Number, PAN, CIN) are only searched with a long enough single token, to keep noise down. */
-const MIN_IDENTIFIER_TOKEN = 5;
-
-interface Terms {
-    q: string;
-    lower: string;
-    /** A legacy entity code (`OPP-0042`): only that entity's number column is searched. */
-    code: { prefix: EntityCodePrefix; code: string } | null;
-    /** A phone number (complete or 7+ digits). */
-    phone: PhoneSearch | null;
-    /** The start of a GST Number (`27AAACR…`). */
-    gst: string | null;
-    /** A complete PAN (`AAACR1234A`). */
-    pan: string | null;
-    /** The bare digits (`minDigits`+) when the text is a number or part of one: phone, bank account, HSN, running number. */
-    digits: string | null;
-    /** Single alphanumeric token, uppercased, for identifier columns. */
-    token: string | null;
-    /** Free text: names, emails, record numbers and the rest. */
-    text: boolean;
-    /** The search index's three-letter pieces of the text, when the index can narrow this search (see `indexCandidates`). */
-    grams: string[] | null;
+interface CustomSearchField {
+    /** The key its values are stored under (customDataJson, CustomFieldValue.fieldKey). */
+    fieldKey: string;
+    label: string;
 }
 
-function analyze(q: string, minDigits: number): Terms {
-    const code = detectEntityCode(q);
-    const phone = code ? null : phoneSearch(q);
-    const gst = code || phone ? null : gstSearchPrefix(q);
-    const pan = code || phone || gst ? null : panSearch(q);
-    const numeric = NUMERIC.test(q) ? q.replace(/\D/g, '') : '';
-    const token = /^[a-z0-9]+$/i.test(q) && q.length >= MIN_IDENTIFIER_TOKEN ? q.toUpperCase() : null;
-    const text = !code && !phone && !gst && !pan;
-    const digits = !code && numeric.length >= minDigits ? numeric : null;
-    return {
-        q,
-        lower: q.toLowerCase(),
-        code,
-        phone,
-        gst,
-        pan,
-        digits,
-        token,
-        text,
-        grams: text && !digits ? searchGrams(q) : null,
-    };
+/** A field searched, in the admin's order: a built-in one, or a custom field of the Form Builder. */
+type PlannedField = { builtIn: SearchFieldSpec; custom?: undefined } | { builtIn?: undefined; custom: CustomSearchField };
+
+interface ModulePlan {
+    spec: SearchModuleSpec;
+    fields: PlannedField[];
+    /** The admin's title / subtitle fields (null: the module's built-in ones). */
+    title: SearchFieldSpec | null;
+    subtitle: SearchFieldSpec[] | null;
+    labelOf: LabelOf;
 }
 
 /**
- * Text the search index serves: printable ASCII without LIKE's wildcard characters (`%`, `_`, `[`), at least 3
- * characters. For such text a LIKE match is plain case-insensitive containment in every collation the CRM runs on, so
- * a record can match only if it has each three-letter piece of it.
+ * The fields a module's settings search, made concrete: built-in fields by key, custom fields by their Form Builder
+ * definition (one deleted or changed to a type search can't match since the save is skipped, as is every custom field
+ * when the form configs can't be read).
  */
-const INDEXED_TEXT = /^[A-Za-z0-9 !"#$&'()*+,./:;<=>?@\\^`{|}~-]{3,}$/;
-
-/** The distinct lowercased three-letter pieces of `q` (as dbo.searchGrams cuts stored text), or null when the index can't serve it. */
-export function searchGrams(q: string): string[] | null {
-    if (!INDEXED_TEXT.test(q)) return null;
-    const lower = q.toLowerCase();
-    const grams = new Set<string>();
-    for (let i = 0; i + 3 <= lower.length; i++) grams.add(lower.slice(i, i + 3));
-    return [...grams];
+function planModule(module: GlobalSearchCategory, entry: GlobalSearchModuleSettings, configs: FormConfigsPayload | null): ModulePlan {
+    const custom = new Map(configs ? searchableCustomFields(configs, module).map((f) => [f.id, f]) : []);
+    const fields = entry.fields.flatMap((field): PlannedField[] => {
+        if (!field.enabled) return [];
+        const id = customFieldIdOf(field.key);
+        if (id === null) {
+            const builtIn = findSearchField(module, field.key);
+            return builtIn ? [{ builtIn }] : [];
+        }
+        const definition = custom.get(id);
+        return definition ? [{ custom: { fieldKey: definition.fieldKey, label: definition.label } }] : [];
+    });
+    const display = (key: string): SearchFieldSpec[] => {
+        const field = findSearchField(module, key);
+        return field?.display ? [field] : [];
+    };
+    return {
+        spec: SEARCH_MODULES[module],
+        fields,
+        title: entry.title ? (display(entry.title)[0] ?? null) : null,
+        subtitle: entry.subtitle ? entry.subtitle.flatMap(display) : null,
+        labelOf: builtInLabelOf(configs, module),
+    };
 }
 
-/** Clauses on phone columns: exact / partial for phone-shaped text, `contains` for shorter numbers. */
-function phoneClauses<F extends string>(t: Terms, fields: readonly F[]) {
-    if (t.phone) return phoneWhere(t.phone, fields);
-    if (t.digits) return fields.map((field) => ({ [field]: { contains: t.digits } }) as Partial<Record<F, { contains: string }>>);
-    return [];
-}
-
-/** True when `value` contains the search text (for numbers: its digits, with or without the country code). */
-function hits(t: Terms, value: string | null | undefined): boolean {
-    if (!value) return false;
-    if (t.code) return value.toUpperCase().startsWith(t.code.code);
-    if (value.toLowerCase().includes(t.lower)) return true;
-    if (t.digits) {
-        const digits = value.replace(/\D/g, '');
-        if (!digits) return false;
-        return digits.includes(t.digits) || (t.digits.length > 10 && digits.endsWith(t.digits.slice(-10)));
-    }
-    return false;
-}
-
-type Candidate = [label: string, value: string | null | undefined, display?: (value: string) => string];
-
-/** The first candidate field that matched, unless the match is already visible in the result's title or subtitle. */
-function findMatch(t: Terms, visible: (string | null | undefined)[], candidates: Candidate[]): GlobalSearchMatch | undefined {
-    if (visible.some((v) => hits(t, v))) return undefined;
-    for (const [label, value, display] of candidates) {
-        if (value && hits(t, value)) return { label, value: display ? display(value) : value };
-    }
-    return undefined;
-}
-
-/** Bank account numbers are shown by their last 4 digits only. */
-const maskAccount = (value: string) => (value.length > 4 ? `•••• ${value.slice(-4)}` : value);
-
-const emailCandidates = (emails: { email: string }[]): Candidate[] => emails.map((e) => ['Email', e.email] as Candidate);
-
-function parseEmails(json: string | null): string[] {
-    if (!json) return [];
-    try {
-        const parsed: unknown = JSON.parse(json);
-        if (!Array.isArray(parsed)) return [];
-        return parsed.map((e) => (e && typeof e === 'object' && 'email' in e ? String(e.email ?? '') : '')).filter(Boolean);
-    } catch {
-        return [];
-    }
-}
-
-// ── Per-module queries ──────────────────────────────────────────────────────
+const hasEnabledCustomField = (entry: GlobalSearchModuleSettings) => entry.fields.some((f) => f.enabled && customFieldIdOf(f.key) !== null);
 
 interface Context {
     t: Terms;
     shown: Set<SeriesModule>;
-    skip: number;
-    take: number;
+    page: number;
     withTotal: boolean;
     withIds: boolean;
 }
@@ -253,18 +214,7 @@ interface Found {
     ids: string[];
 }
 
-const nonEmpty = <T>(clauses: T[]): T[] | null => (clauses.length > 0 ? clauses : null);
-
-/**
- * Number-column clause: only for free text or numbers, and only when the module's numbers are shown (an
- * admin-added Document Series); hidden numbers are not searchable either.
- */
-const numbered = <T>(ctx: Context, module: SeriesModule, clause: T): T[] =>
-    (ctx.t.text || ctx.t.digits) && ctx.shown.has(module) ? [clause] : [];
-
-/** For a legacy-code search: the clause when the code is this module's (and its numbers are shown), else null. */
-const ownCode = <T>(ctx: Context, prefix: EntityCodePrefix, module: SeriesModule, clause: T): T[] | null =>
-    ctx.t.code?.prefix === prefix && ctx.shown.has(module) ? [clause] : null;
+const NOTHING_FOUND: Found = { rows: [], total: 0, more: false, ids: [] };
 
 /** The ids of a TOP MAX_IDS_PER_MODULE + 1 read: at most MAX_IDS_PER_MODULE of them, their count and whether more matched. */
 export function capMatches(matches: { id: string }[]): { ids: string[]; total: number; more: boolean } {
@@ -272,9 +222,6 @@ export function capMatches(matches: { id: string }[]): { ids: string[]; total: n
     const ids = (more ? matches.slice(0, MAX_IDS_PER_MODULE) : matches).map((r) => r.id);
     return { ids, total: ids.length, more };
 }
-
-/** Tables with a search index (SearchGram `entity`, migration 20270319090000). */
-type SearchEntity = 'Lead' | 'Opportunity' | 'Quotation' | 'Organization' | 'Contact' | 'Ticket' | 'Contract' | 'Product';
 
 /** Most records the index may hand to the LIKE test; past it the text is common and the plain read finds it quickly. */
 export const INDEX_CANDIDATE_CAP = 1000;
@@ -324,592 +271,127 @@ export async function indexCandidates(entity: SearchEntity, grams: readonly stri
 }
 
 /**
- * One module's display rows (`take`, for the navbar suggestions) and, for the results page, its matching ids. The
- * ids query (`findIds`: TOP MAX_IDS_PER_MODULE + 1, most recently updated first) also gives the capped total and
- * `more`, so no COUNT over every match is run. Text the search index serves is first narrowed to its candidates
- * (`indexCandidates`); the module's own clauses still decide which of them match, so the results don't change.
+ * Live records of `entity` with `text` in one of the custom fields (`fieldKeys`), most recently updated first, at most
+ * CUSTOM_MATCH_CAP. Read from CustomFieldValue, the trigger-kept copy of every record's custom data (code review P2):
+ * text and number values, each element of a multi-select, by their first 400 characters (valueKey), seeking the
+ * (entity, fieldKey) index instead of parsing every record's JSON.
  */
-async function collect<W extends object, R>(
-    ctx: Context,
-    entity: SearchEntity,
-    found: W | null,
-    find: (where: W) => Promise<R[]>,
-    findIds: (where: W) => Promise<{ id: string }[]>,
-    map: (row: R) => GlobalSearchResult,
-): Promise<Found> {
-    let where = found;
-    if (where && ctx.t.grams) {
-        const candidates = await indexCandidates(entity, ctx.t.grams);
-        if (candidates) where = candidates.length ? ({ ...where, id: { in: candidates } } as W) : null;
-    }
-    if (!where) return { rows: [], total: 0, more: false, ids: [] };
-    const [rows, matches] = await Promise.all([
-        ctx.take > 0 ? find(where) : Promise.resolve([]),
-        ctx.withTotal || ctx.withIds ? findIds(where) : Promise.resolve([]),
-    ]);
-    const { ids, total, more } = capMatches(matches);
-    return { rows: rows.map(map), total, more, ids: ctx.withIds ? ids : [] };
+export async function customFieldMatches(entity: SearchEntity, fieldKeys: readonly string[], text: string): Promise<string[]> {
+    if (!fieldKeys.length || !text) return [];
+    const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+        SELECT TOP (${CUSTOM_MATCH_CAP}) [r].[id] FROM [dbo].${Prisma.raw(`[${entity}]`)} AS [r]
+        WHERE [r].[isDeleted] = 0 AND [r].[id] IN (
+            SELECT [v].[recordId] FROM [dbo].[CustomFieldValue] AS [v]
+            WHERE [v].[entity] = ${entity} AND [v].[fieldKey] IN (${Prisma.join(fieldKeys)}) AND [v].[jsonType] IN (1, 2)
+                AND [v].[valueKey] LIKE ${likeContains(text)}
+        )
+        ORDER BY [r].[updatedAt] DESC`);
+    return rows.map((r) => r.id);
 }
 
-const recent = { updatedAt: 'desc' } as const;
-
-const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = {
-    leads: (ctx) => {
-        const { t } = ctx;
-        const shown = ctx.shown.has('lead');
-        const clauses: Prisma.LeadWhereInput[] | null = t.code
-            ? ownCode(ctx, 'LD', 'lead', { leadCode: { startsWith: t.code.code } })
-            : t.gst
-              ? [{ gstNumber: { startsWith: t.gst } }]
-              : t.pan
-                ? [{ gstNumber: { contains: t.pan } }]
-                : nonEmpty<Prisma.LeadWhereInput>([
-                      ...(t.text
-                          ? [
-                                { name: { contains: t.q } },
-                                { organizationName: { contains: t.q } },
-                                { tradeName: { contains: t.q } },
-                                { mailingName: { contains: t.q } },
-                                { emailAddress: { some: { email: { contains: t.q } } } },
-                            ]
-                          : []),
-                      ...(t.text && t.token ? [{ gstNumber: { contains: t.token } }] : []),
-                      ...numbered(ctx, 'lead', { leadCode: { contains: t.q } }),
-                      ...phoneClauses(t, ['mobile', 'otherPhone'] as const),
-                  ]);
-        const where = clauses && { isDeleted: false, OR: clauses };
-        return collect(
-            ctx,
-            'Lead',
-            where,
-            (w) =>
-                prisma.lead.findMany({
-                    where: w,
-                    select: {
-                        id: true,
-                        name: true,
-                        organizationName: true,
-                        tradeName: true,
-                        mailingName: true,
-                        leadCode: true,
-                        status: true,
-                        mobile: true,
-                        otherPhone: true,
-                        gstNumber: true,
-                        emailAddress: { select: { email: true }, orderBy: { sortOrder: 'asc' } },
-                    },
-                    orderBy: recent,
-                    skip: ctx.skip,
-                    take: ctx.take,
-                }),
-            (w) => prisma.lead.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
-            (l) => {
-                const subtitle = joinParts(l.organizationName, shown ? l.leadCode : '');
-                return {
-                    id: l.id,
-                    category: 'leads',
-                    title: l.name,
-                    subtitle,
-                    meta: l.status,
-                    match: findMatch(t, [l.name, subtitle], [
-                        ['Trade name', l.tradeName],
-                        ['Mailing name', l.mailingName],
-                        ...emailCandidates(l.emailAddress),
-                        ['Mobile', l.mobile],
-                        ['Other phone', l.otherPhone],
-                        ['GST Number', l.gstNumber],
-                    ]),
-                    href: `/leads/${l.id}`,
-                };
-            },
-        );
-    },
-
-    opportunities: (ctx) => {
-        const { t } = ctx;
-        const shown = ctx.shown.has('opportunity');
-        const clauses: Prisma.OpportunityWhereInput[] | null = t.code
-            ? ownCode(ctx, 'OPP', 'opportunity', { opportunityCode: { startsWith: t.code.code } })
-            : t.gst || t.pan
-              ? null
-              : nonEmpty<Prisma.OpportunityWhereInput>([
-                    ...(t.text
-                        ? [
-                              { opportunityName: { contains: t.q } },
-                              { organizationName: { contains: t.q } },
-                              { contact: { contains: t.q } },
-                              { contactEmail: { contains: t.q } },
-                              { invoiceNo: { contains: t.q } },
-                              // Its sub-opportunities' Invoice Nos (CRM-474): the opportunity is found, with the match.
-                              { subOpportunities: { some: { isDeleted: false, invoiceNo: { contains: t.q } } } },
-                          ]
-                        : []),
-                    ...numbered(ctx, 'opportunity', { opportunityCode: { contains: t.q } }),
-                    // A sub-opportunity's number (`OPP-0042-S1`) finds its opportunity.
-                    ...numbered(ctx, 'opportunity', { subOpportunities: { some: { isDeleted: false, subOpportunityCode: { contains: t.q } } } }),
-                    // Invoice numbers are often all digits, which read as a phone number rather than text.
-                    ...(!t.text && t.digits
-                        ? [{ invoiceNo: { contains: t.digits } }, { subOpportunities: { some: { isDeleted: false, invoiceNo: { contains: t.digits } } } }]
-                        : []),
-                    ...phoneClauses(t, ['contactNumber'] as const),
-                ]);
-        const where = clauses && { isDeleted: false, OR: clauses };
-        return collect(
-            ctx,
-            'Opportunity',
-            where,
-            (w) =>
-                prisma.opportunity.findMany({
-                    where: w,
-                    select: {
-                        id: true,
-                        opportunityCode: true,
-                        opportunityName: true,
-                        organizationName: true,
-                        contact: true,
-                        contactNumber: true,
-                        contactEmail: true,
-                        salesStage: true,
-                        invoiceNo: true,
-                        subOpportunities: { where: { isDeleted: false }, select: { subOpportunityCode: true, invoiceNo: true }, orderBy: { sequence: 'asc' } },
-                    },
-                    orderBy: recent,
-                    skip: ctx.skip,
-                    take: ctx.take,
-                }),
-            (w) => prisma.opportunity.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
-            (o) => {
-                const { title, subtitle } = shown
-                    ? { title: o.opportunityCode, subtitle: joinParts(o.opportunityName, o.organizationName) }
-                    : { title: o.opportunityName || o.organizationName, subtitle: o.opportunityName ? o.organizationName : '' };
-                return {
-                    id: o.id,
-                    category: 'opportunities',
-                    title,
-                    subtitle,
-                    meta: o.salesStage,
-                    match: findMatch(t, [title, subtitle], [
-                        ['Contact', o.contact],
-                        ['Phone', o.contactNumber],
-                        ['Email', o.contactEmail],
-                        ['Invoice No', o.invoiceNo],
-                        ...o.subOpportunities.flatMap((sub): Candidate[] => [
-                            ['Sub-opportunity', sub.subOpportunityCode],
-                            ['Invoice No', sub.invoiceNo ?? '', (value) => `${value} (${sub.subOpportunityCode})`],
-                        ]),
-                    ]),
-                    href: `/opportunities/${o.id}`,
-                };
-            },
-        );
-    },
-
-    quotations: (ctx) => {
-        const { t } = ctx;
-        const shown = ctx.shown.has('quotation');
-        const clauses: Prisma.QuotationWhereInput[] | null = t.code
-            ? ownCode(ctx, 'QT', 'quotation', { quotationCode: { startsWith: t.code.code } })
-            : t.gst
-              ? [{ gstNumber: { startsWith: t.gst } }]
-              : t.pan
-                ? [{ gstNumber: { contains: t.pan } }]
-                : nonEmpty<Prisma.QuotationWhereInput>([
-                      ...(t.text
-                          ? [
-                                { organizationName: { contains: t.q } },
-                                { contact: { contains: t.q } },
-                                { preparedFor: { contains: t.q } },
-                                { contactEmail: { contains: t.q } },
-                            ]
-                          : []),
-                      ...(t.text && t.token ? [{ gstNumber: { contains: t.token } }] : []),
-                      ...numbered(ctx, 'quotation', { quotationCode: { contains: t.q } }),
-                      ...phoneClauses(t, ['contactNumber'] as const),
-                  ]);
-        const where = clauses && { isDeleted: false, OR: clauses };
-        return collect(
-            ctx,
-            'Quotation',
-            where,
-            (w) =>
-                prisma.quotation.findMany({
-                    where: w,
-                    select: {
-                        id: true,
-                        quotationCode: true,
-                        organizationName: true,
-                        contact: true,
-                        preparedFor: true,
-                        contactEmail: true,
-                        contactNumber: true,
-                        gstNumber: true,
-                        quoteStage: true,
-                    },
-                    orderBy: recent,
-                    skip: ctx.skip,
-                    take: ctx.take,
-                }),
-            (w) => prisma.quotation.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
-            (q) => {
-                const { title, subtitle } = shown
-                    ? { title: q.quotationCode, subtitle: joinParts(q.organizationName, q.contact) }
-                    : { title: q.organizationName || q.contact, subtitle: q.organizationName ? q.contact : '' };
-                return {
-                    id: q.id,
-                    category: 'quotations',
-                    title,
-                    subtitle,
-                    meta: q.quoteStage,
-                    match: findMatch(t, [title, subtitle], [
-                        ['Contact', q.contact],
-                        ['Prepared for', q.preparedFor],
-                        ['Email', q.contactEmail],
-                        ['Mobile', q.contactNumber],
-                        ['GST Number', q.gstNumber],
-                    ]),
-                    href: `/quotations/${q.id}`,
-                };
-            },
-        );
-    },
-
-    organizations: (ctx) => {
-        const { t } = ctx;
-        const shown = ctx.shown.has('organization');
-        const clauses: Prisma.OrganizationWhereInput[] | null = t.code
-            ? ownCode(ctx, 'ORG', 'organization', { accountCode: { startsWith: t.code.code } })
-            : t.gst
-              ? [{ gstNumber: { startsWith: t.gst } }]
-              : t.pan
-                ? [{ panNumber: t.pan }, { gstNumber: { contains: t.pan } }]
-                : nonEmpty<Prisma.OrganizationWhereInput>([
-                      ...(t.text
-                          ? [
-                                { organizationName: { contains: t.q } },
-                                { tradeName: { contains: t.q } },
-                                { mailingName: { contains: t.q } },
-                                { sapCodeTallyId: { contains: t.q } },
-                                { billingCity: { contains: t.q } },
-                                { corporateEmails: { some: { email: { contains: t.q } } } },
-                            ]
-                          : []),
-                      ...(t.text && t.token
-                          ? [{ gstNumber: { contains: t.token } }, { panNumber: { contains: t.token } }, { cinNo: { contains: t.token } }]
-                          : []),
-                      ...numbered(ctx, 'organization', { accountCode: { contains: t.q } }),
-                      ...(t.digits ? [{ accountNo: { contains: t.digits } }] : []),
-                  ]);
-        const where = clauses && { isDeleted: false, OR: clauses };
-        return collect(
-            ctx,
-            'Organization',
-            where,
-            (w) =>
-                prisma.organization.findMany({
-                    where: w,
-                    select: {
-                        id: true,
-                        accountCode: true,
-                        organizationName: true,
-                        tradeName: true,
-                        mailingName: true,
-                        billingCity: true,
-                        accountStatus: true,
-                        sapCodeTallyId: true,
-                        gstNumber: true,
-                        panNumber: true,
-                        cinNo: true,
-                        accountNo: true,
-                        corporateEmails: { select: { email: true }, orderBy: { sortOrder: 'asc' } },
-                    },
-                    orderBy: recent,
-                    skip: ctx.skip,
-                    take: ctx.take,
-                }),
-            (w) => prisma.organization.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
-            (o) => {
-                const subtitle = joinParts(
-                    o.tradeName && o.tradeName !== o.organizationName ? o.tradeName : '',
-                    o.billingCity,
-                    shown ? o.accountCode : '',
-                );
-                return {
-                    id: o.id,
-                    category: 'organizations',
-                    title: o.organizationName,
-                    subtitle,
-                    meta: o.accountStatus,
-                    match: findMatch(t, [o.organizationName, subtitle], [
-                        ['PAN', o.panNumber],
-                        ['GST Number', o.gstNumber],
-                        ['Bank A/c', o.accountNo, maskAccount],
-                        ['CIN', o.cinNo],
-                        ...emailCandidates(o.corporateEmails),
-                        ['Mailing name', o.mailingName],
-                        ['SAP / Tally ID', o.sapCodeTallyId],
-                    ]),
-                    href: `/organizations/${o.id}`,
-                };
-            },
-        );
-    },
-
-    contacts: (ctx) => {
-        const { t } = ctx;
-        const shown = ctx.shown.has('contact');
-        const phones = ['mobile', 'officePhone', 'phone3', 'phone4', 'phone5'] as const;
-        const clauses: Prisma.ContactWhereInput[] | null = t.code
-            ? ownCode(ctx, 'CON', 'contact', { contactCode: { startsWith: t.code.code } })
-            : t.gst || t.pan
-              ? null
-              : nonEmpty<Prisma.ContactWhereInput>([
-                    ...(t.text
-                        ? [
-                              { name: { contains: t.q } },
-                              { organizationName: { contains: t.q } },
-                              { emailAddress: { some: { email: { contains: t.q } } } },
-                          ]
-                        : []),
-                    ...numbered(ctx, 'contact', { contactCode: { contains: t.q } }),
-                    ...phoneClauses(t, phones),
-                ]);
-        const where = clauses && { isDeleted: false, OR: clauses };
-        return collect(
-            ctx,
-            'Contact',
-            where,
-            (w) =>
-                prisma.contact.findMany({
-                    where: w,
-                    select: {
-                        id: true,
-                        contactCode: true,
-                        name: true,
-                        organizationName: true,
-                        designation: true,
-                        mobile: true,
-                        officePhone: true,
-                        phone3: true,
-                        phone4: true,
-                        phone5: true,
-                        emailAddress: { select: { email: true, isPrimary: true }, orderBy: { sortOrder: 'asc' } },
-                    },
-                    orderBy: recent,
-                    skip: ctx.skip,
-                    take: ctx.take,
-                }),
-            (w) => prisma.contact.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
-            (c) => {
-                const email = c.emailAddress.find((e) => e.isPrimary)?.email ?? c.emailAddress[0]?.email;
-                const subtitle = joinParts(email, c.organizationName, shown ? c.contactCode : '');
-                return {
-                    id: c.id,
-                    category: 'contacts',
-                    title: c.name,
-                    subtitle,
-                    meta: c.designation ?? undefined,
-                    match: findMatch(t, [c.name, subtitle], [
-                        ['Mobile', c.mobile],
-                        ['Office phone', c.officePhone],
-                        ['Phone', c.phone3],
-                        ['Phone', c.phone4],
-                        ['Phone', c.phone5],
-                        ...emailCandidates(c.emailAddress),
-                    ]),
-                    href: `/contacts/${c.id}`,
-                };
-            },
-        );
-    },
-
-    tickets: (ctx) => {
-        const { t } = ctx;
-        const shown = ctx.shown.has('ticket');
-        const clauses: Prisma.TicketWhereInput[] | null = t.code
-            ? ownCode(ctx, 'TKT', 'ticket', { ticketNumber: { startsWith: t.code.code } })
-            : t.gst || t.pan
-              ? null
-              : nonEmpty<Prisma.TicketWhereInput>([
-                    ...(t.text
-                        ? [
-                              { ticketSubject: { contains: t.q } },
-                              { organizationName: { contains: t.q } },
-                              { contact: { contains: t.q } },
-                              { contactEmail: { contains: t.q } },
-                          ]
-                        : []),
-                    ...numbered(ctx, 'ticket', { ticketNumber: { contains: t.q } }),
-                    ...phoneClauses(t, ['contactNumber'] as const),
-                ]);
-        const where = clauses && { isDeleted: false, OR: clauses };
-        return collect(
-            ctx,
-            'Ticket',
-            where,
-            (w) =>
-                prisma.ticket.findMany({
-                    where: w,
-                    select: {
-                        id: true,
-                        ticketNumber: true,
-                        ticketSubject: true,
-                        organizationName: true,
-                        contact: true,
-                        contactNumber: true,
-                        contactEmail: true,
-                        ticketStatus: true,
-                    },
-                    orderBy: recent,
-                    skip: ctx.skip,
-                    take: ctx.take,
-                }),
-            (w) => prisma.ticket.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
-            (k) => {
-                const { title, subtitle } = shown
-                    ? { title: k.ticketNumber, subtitle: joinParts(k.ticketSubject, k.organizationName) }
-                    : { title: k.ticketSubject || k.organizationName, subtitle: k.ticketSubject ? k.organizationName : '' };
-                return {
-                    id: k.id,
-                    category: 'tickets',
-                    title,
-                    subtitle,
-                    meta: k.ticketStatus,
-                    match: findMatch(t, [title, subtitle], [
-                        ['Contact', k.contact],
-                        ['Phone', k.contactNumber],
-                        ['Email', k.contactEmail],
-                    ]),
-                    href: `/tickets/${k.id}`,
-                };
-            },
-        );
-    },
-
-    contracts: (ctx) => {
-        const { t } = ctx;
-        const shown = ctx.shown.has('contract');
-        const clauses: Prisma.ContractWhereInput[] | null = t.code
-            ? ownCode(ctx, 'CTR', 'contract', { contractNumber: { startsWith: t.code.code } })
-            : t.gst || t.pan
-              ? null
-              : nonEmpty<Prisma.ContractWhereInput>([
-                    ...(t.text
-                        ? [
-                              { contractTitle: { contains: t.q } },
-                              { organizationName: { contains: t.q } },
-                              { contact: { contains: t.q } },
-                              { opportunity: { contains: t.q } },
-                              { tallySerialNo: { contains: t.q } },
-                              { invoiceNo: { contains: t.q } },
-                          ]
-                        : []),
-                    ...numbered(ctx, 'contract', { contractNumber: { contains: t.q } }),
-                    // Tally serial and bill numbers are often all digits, which read as a phone number rather than text.
-                    ...(!t.text && t.digits ? [{ tallySerialNo: { contains: t.digits } }, { invoiceNo: { contains: t.digits } }] : []),
-                ]);
-        const where = clauses && { isDeleted: false, OR: clauses };
-        return collect(
-            ctx,
-            'Contract',
-            where,
-            (w) =>
-                prisma.contract.findMany({
-                    where: w,
-                    select: {
-                        id: true,
-                        contractNumber: true,
-                        contractTitle: true,
-                        organizationName: true,
-                        contact: true,
-                        opportunity: true,
-                        tallySerialNo: true,
-                        invoiceNo: true,
-                        status: true,
-                    },
-                    orderBy: recent,
-                    skip: ctx.skip,
-                    take: ctx.take,
-                }),
-            (w) => prisma.contract.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
-            (c) => {
-                const { title, subtitle } = shown
-                    ? { title: c.contractNumber, subtitle: joinParts(c.contractTitle, c.organizationName) }
-                    : { title: c.contractTitle, subtitle: c.organizationName };
-                return {
-                    id: c.id,
-                    category: 'contracts',
-                    title,
-                    subtitle,
-                    meta: c.status,
-                    match: findMatch(t, [title, subtitle], [
-                        ['Contact', c.contact],
-                        ['Opportunity', c.opportunity],
-                        ['Tally Serial No', c.tallySerialNo],
-                        ['Invoice No', c.invoiceNo],
-                    ]),
-                    href: `/contracts/${c.id}`,
-                };
-            },
-        );
-    },
-
-    products: (ctx) => {
-        const { t } = ctx;
-        const shown = ctx.shown.has('product');
-        const clauses: Prisma.ProductWhereInput[] | null = t.code
-            ? ownCode(ctx, 'PRD', 'product', { productCode: { startsWith: t.code.code } })
-            : t.gst || t.pan
-              ? null
-              : nonEmpty<Prisma.ProductWhereInput>([
-                    ...(t.text
-                        ? [{ productName: { contains: t.q } }, { manufacturer: { contains: t.q } }, { productCategory: { contains: t.q } }]
-                        : []),
-                    ...numbered(ctx, 'product', { productCode: { contains: t.q } }),
-                    ...(t.digits ? [{ hsnCode: { contains: t.digits } }] : []),
-                ]);
-        const where = clauses && { isDeleted: false, OR: clauses };
-        return collect(
-            ctx,
-            'Product',
-            where,
-            (w) =>
-                prisma.product.findMany({
-                    where: w,
-                    select: { id: true, productCode: true, productName: true, productCategory: true, manufacturer: true, hsnCode: true, status: true },
-                    orderBy: recent,
-                    skip: ctx.skip,
-                    take: ctx.take,
-                }),
-            (w) => prisma.product.findMany({ where: w, select: { id: true }, orderBy: recent, take: MAX_IDS_PER_MODULE + 1 }),
-            (p) => {
-                const subtitle = joinParts(shown ? p.productCode : '', p.productCategory);
-                return {
-                    id: p.id,
-                    category: 'products',
-                    title: p.productName,
-                    subtitle,
-                    // Products carry a Status (Active / Inactive) instead of an isActive flag.
-                    meta: p.status === 'Active' ? undefined : p.status,
-                    match: findMatch(t, [p.productName, subtitle], [
-                        ['Manufacturer', p.manufacturer],
-                        ['HSN', p.hsnCode],
-                    ]),
-                    href: `/products/${p.id}`,
-                };
-            },
-        );
-    },
-
-};
+type Where = Record<string, unknown>;
 
 /**
- * Empties the categories of modules the user's role can't view (Admin › Roles: View None), after the shared cache. A
- * module at View Own still lists every match, as search always has: opening a record checks access.
+ * A module's `where`: its built-in clauses (narrowed to the index's candidates when the index served the text) or one of
+ * the records a custom field matched. Without custom field matches it is the search's plain shape
+ * `{ isDeleted, OR: clauses[, id: { in: candidates }] }`.
+ */
+export function matchWhere(clauses: Where[], candidates: string[] | null, customIds: string[]): Where | null {
+    if (!customIds.length) {
+        if (!clauses.length || candidates?.length === 0) return null;
+        return candidates ? { isDeleted: false, OR: clauses, id: { in: candidates } } : { isDeleted: false, OR: clauses };
+    }
+    const builtIn = !clauses.length || candidates?.length === 0 ? [] : candidates ? [{ id: { in: candidates }, OR: clauses }] : clauses;
+    return { isDeleted: false, OR: [...builtIn, { id: { in: customIds } }] };
+}
+
+/** A record's custom data (customDataJson), or an empty object. */
+function customData(row: Record<string, unknown>): Record<string, unknown> {
+    if (typeof row.customDataJson !== 'string' || !row.customDataJson) return {};
+    try {
+        const parsed: unknown = JSON.parse(row.customDataJson);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+    } catch {
+        return {};
+    }
+}
+
+/** A custom field's values a result may show as its match: its text or number, or each value of a multi-select. */
+function customCandidates(data: Record<string, unknown>, field: CustomSearchField): Candidate[] {
+    const raw = data[field.fieldKey];
+    const values: unknown[] = Array.isArray(raw) ? raw : [raw];
+    return values.flatMap((value): Candidate[] =>
+        typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) ? [[field.label, String(value)]] : [],
+    );
+}
+
+/** A result's title and subtitle: the admin's fields when set (an empty title falls back to the built-in one). */
+function resultLabels(plan: ModulePlan, row: Record<string, unknown>, ctx: FieldContext): { title: string; subtitle: string } {
+    const builtIn = plan.spec.labels(row, ctx.shown);
+    if (!plan.title && !plan.subtitle) return builtIn;
+    return {
+        title: plan.title?.display?.(row, ctx) || builtIn.title,
+        subtitle: plan.subtitle ? joinParts(...plan.subtitle.map((field) => field.display?.(row, ctx))) : builtIn.subtitle,
+    };
+}
+
+/**
+ * One module's display rows (`take`: its suggestions, for the navbar) and, for the results page, its matching ids. The
+ * ids query (`findIds`: TOP MAX_IDS_PER_MODULE + 1, most recently updated first) also gives the capped total and
+ * `more`, so no COUNT over every match is run. Text the search index serves is first narrowed to its candidates
+ * (`indexCandidates`); the module's own clauses still decide which of them match, so the results don't change. Custom
+ * fields add the records they match (`customFieldMatches`).
+ */
+async function collect(ctx: Context, plan: ModulePlan, take: number): Promise<Found> {
+    const { spec } = plan;
+    const fieldCtx: FieldContext = { t: ctx.t, shown: ctx.shown.has(spec.series) };
+    const clauses = plan.fields.flatMap((field) => (field.builtIn ? field.builtIn.where(fieldCtx) : []));
+    const customFields = plan.fields.flatMap((field) => (field.custom ? [field.custom] : []));
+    const [candidates, customIds] = await Promise.all([
+        clauses.length && ctx.t.grams ? indexCandidates(spec.entity, ctx.t.grams) : Promise.resolve(null),
+        customFields.length ? customFieldMatches(spec.entity, customFields.map((f) => f.fieldKey), customFieldText(ctx.t)) : Promise.resolve([]),
+    ]);
+    const where = matchWhere(clauses, candidates, customIds);
+    if (!where) return NOTHING_FOUND;
+    const [rows, matches] = await Promise.all([
+        take > 0 ? spec.find(where, { skip: (ctx.page - 1) * take, take }, customFields.length > 0) : Promise.resolve([]),
+        ctx.withTotal || ctx.withIds ? spec.findIds(where, MAX_IDS_PER_MODULE + 1) : Promise.resolve([]),
+    ]);
+    const { ids, total, more } = capMatches(matches);
+    return {
+        rows: rows.map((row): GlobalSearchResult => {
+            const id = String(row.id);
+            const { title, subtitle } = resultLabels(plan, row, fieldCtx);
+            const data = customFields.length ? customData(row) : {};
+            const matchable = plan.fields.flatMap((field) =>
+                field.builtIn ? field.builtIn.values(row, plan.labelOf, fieldCtx) : customCandidates(data, field.custom),
+            );
+            return {
+                id,
+                category: spec.category,
+                title,
+                subtitle,
+                meta: spec.meta(row),
+                match: findMatch(ctx.t, [title, subtitle], matchable),
+                href: spec.href(id),
+            };
+        }),
+        total,
+        more,
+        ids: ctx.withIds ? ids : [],
+    };
+}
+
+/**
+ * Empties the categories of modules the user's role can't view (Admin › Roles: View None), after the shared cache, and
+ * leaves them out of `modules`. A module at View Own still lists every match, as search always has: opening a record
+ * checks access.
  */
 export function hideUnviewable(response: GlobalSearchResponse, user: AuthUser): GlobalSearchResponse {
     const hidden = GLOBAL_SEARCH_CATEGORIES.filter((c) => !canDo(user, c, 'view'));
     if (!hidden.length) return response;
     const out: GlobalSearchResponse = {
+        modules: response.modules.filter((c) => !hidden.includes(c)),
         results: { ...response.results },
         ...(response.totals ? { totals: { ...response.totals } } : {}),
         ...(response.more ? { more: { ...response.more } } : {}),
@@ -924,29 +406,35 @@ export function hideUnviewable(response: GlobalSearchResponse, user: AuthUser): 
     return out;
 }
 
+/** The modules switched on, in the admin's order. */
+const searchedModules = (settings: GlobalSearchSettings) => settings.order.filter((c) => settings[c].enabled);
+
+function emptyResponse(modules: GlobalSearchCategory[], options: { totals: boolean; ids: boolean }): GlobalSearchResponse {
+    return {
+        modules,
+        results: perCategory(() => []),
+        ...(options.totals ? { totals: perCategory(() => 0), more: perCategory(() => false) } : {}),
+        ...(options.ids ? { ids: perCategory((): string[] => []) } : {}),
+    };
+}
+
 async function runSearch(
     q: string,
-    options: { limit: number; page: number; category?: GlobalSearchCategory; totals: boolean; ids: boolean; minDigits: number },
+    options: { limit: number | null; page: number; category?: GlobalSearchCategory; totals: boolean; ids: boolean; minDigits: number },
 ): Promise<GlobalSearchResponse> {
-    const ctx: Context = {
-        t: analyze(q, options.minDigits),
-        shown: await shownNumberModules(),
-        skip: (options.page - 1) * options.limit,
-        // Id requests (the results page) need no display rows.
-        take: options.ids ? 0 : options.limit,
-        withTotal: options.totals,
-        withIds: options.ids,
-    };
-    const categories = options.category ? [options.category] : GLOBAL_SEARCH_CATEGORIES;
-    const found = await Promise.all(categories.map((c) => MODULES[c](ctx)));
+    const settings = await loadGlobalSearchSettings();
+    const modules = searchedModules(settings);
+    const searched = options.category ? modules.filter((c) => c === options.category) : modules;
+    // Display rows need the Form Builder's labels (the match shown), custom fields their keys.
+    const needsConfigs = !options.ids || searched.some((c) => hasEnabledCustomField(settings[c]));
+    const [shown, configs] = await Promise.all([shownNumberModules(), needsConfigs ? loadSearchFormConfigs() : Promise.resolve(null)]);
+    const ctx: Context = { t: analyze(q, options.minDigits), shown, page: options.page, withTotal: options.totals, withIds: options.ids };
+    // Id requests (the results page) need no display rows.
+    const takeOf = (c: GlobalSearchCategory) => (options.ids ? 0 : (options.limit ?? settings[c].suggestions));
+    const found = await Promise.all(searched.map((c) => collect(ctx, planModule(c, settings[c], configs), takeOf(c))));
 
-    const response: GlobalSearchResponse = { results: perCategory(() => []) };
-    if (options.totals) {
-        response.totals = perCategory(() => 0);
-        response.more = perCategory(() => false);
-    }
-    if (options.ids) response.ids = perCategory(() => []);
-    categories.forEach((c, i) => {
+    const response = emptyResponse(modules, options);
+    searched.forEach((c, i) => {
         response.results[c] = found[i].rows;
         if (response.totals) response.totals[c] = found[i].total;
         if (response.more) response.more[c] = found[i].more;
@@ -957,8 +445,9 @@ async function runSearch(
 
 export const searchService = {
     /**
-     * Up to `limit` matches per category (one category and a page of it with `category` / `page`), plus match counts
-     * capped at MAX_IDS_PER_MODULE (`more` past it) with `totals=true` and the matching ids with `ids=true`. Cached briefly; a blank query returns nothing.
+     * Each module's suggestions (Admin › Global Search) or up to `limit` matches per module (one module and a page of it
+     * with `category` / `page`), plus match counts capped at MAX_IDS_PER_MODULE (`more` past it) with `totals=true` and
+     * the matching ids with `ids=true`. Cached briefly; a blank query returns nothing.
      */
     async search(query: unknown, user: AuthUser): Promise<GlobalSearchResponse> {
         return hideUnviewable(await this.searchAll(query), user);
@@ -967,21 +456,40 @@ export const searchService = {
     /** The search as every role with View on every module sees it (the cached part). */
     async searchAll(query: unknown): Promise<GlobalSearchResponse> {
         const { q, limit, page, category, totals, ids, minDigits } = searchQuerySchema.parse(query ?? {});
-        if (!q) {
-            return {
-                results: perCategory(() => []),
-                ...(totals ? { totals: perCategory(() => 0), more: perCategory(() => false) } : {}),
-                ...(ids ? { ids: perCategory((): string[] => []) } : {}),
-            };
-        }
+        if (!q) return emptyResponse(searchedModules(await loadGlobalSearchSettings()), { totals, ids });
         // Everyone sees the same results, so one cache entry per query. Hashed so arbitrary user text never becomes
-        // part of a Redis key (or a SCAN pattern).
+        // part of a Redis key (or a SCAN pattern). Saving the settings drops every entry (their `afterChange`).
         const digest = createHash('sha256').update(q.toLowerCase()).digest('hex').slice(0, 32);
-        const key = CACHE_KEYS.search(`${category ?? 'all'}:${page}:${limit}:${totals ? 't' : '-'}:${ids ? 'i' : '-'}:d${minDigits}:${digest}`);
+        const key = CACHE_KEYS.search(`${category ?? 'all'}:${page}:${limit ?? 's'}:${totals ? 't' : '-'}:${ids ? 'i' : '-'}:d${minDigits}:${digest}`);
         // Guarded: every entity write drops `cache:search:*`, so results read while a write commits are not cached.
-        return cacheService.getOrSetGuarded(key, SEARCH_CACHE_TTL_SECONDS, () => runSearch(q, { limit, page, category, totals, ids, minDigits }), {
-            placeholderTtlSeconds: SEARCH_PLACEHOLDER_TTL_SECONDS,
-        });
+        return cacheService.getOrSetGuarded(
+            key,
+            SEARCH_CACHE_TTL_SECONDS,
+            () => runSearch(q, { limit: limit ?? null, page, category, totals, ids, minDigits }),
+            { placeholderTtlSeconds: SEARCH_PLACEHOLDER_TTL_SECONDS },
+        );
+    },
+
+    /**
+     * What the search box searches for this user: the modules switched on that their role can view, in the admin's
+     * order, each with the labels of its fields searched (record numbers only while Document Series shows them).
+     */
+    async summary(user: AuthUser): Promise<GlobalSearchSummary> {
+        const [settings, shown, configs] = await Promise.all([loadGlobalSearchSettings(), shownNumberModules(), loadSearchFormConfigs()]);
+        return {
+            modules: searchedModules(settings)
+                .filter((module) => canDo(user, module, 'view'))
+                .map((module) => {
+                    const plan = planModule(module, settings[module], configs);
+                    const numbersShown = shown.has(plan.spec.series);
+                    const fields = plan.fields.flatMap((field) => {
+                        if (field.custom) return [field.custom.label];
+                        if (field.builtIn.kind === 'recordNumber' && !numbersShown) return [];
+                        return [plan.labelOf(field.builtIn.formKey, field.builtIn.label)];
+                    });
+                    return { module, fields: [...new Set(fields)] };
+                }),
+        };
     },
 
     /**

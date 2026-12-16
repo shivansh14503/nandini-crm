@@ -147,6 +147,8 @@ export const ROUTES = {
     ADMIN_DISCOUNT_POLICY: '/admin/discount-policy',
     /** Admin › Record Pickers (CRM-496): what a form's record picker shows (recently viewed, records shown). */
     ADMIN_RECORD_PICKERS: '/admin/record-pickers',
+    /** Admin › Global Search (CRM-574): which modules and fields the search box at the top searches, and its results. */
+    ADMIN_GLOBAL_SEARCH: '/admin/global-search',
     ADMIN_HELPDESK_TEAMS: '/admin/helpdesk-teams',
     ADMIN_SLA_POLICIES: '/admin/sla-policies',
     /** Admin › Web Forms (SAL-05): web-to-lead forms, their link and embed code, and the submissions log. */

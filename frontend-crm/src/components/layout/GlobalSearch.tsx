@@ -7,12 +7,7 @@ import { Box, CircularProgress, ClickAwayListener, IconButton, InputBase, Paper,
 import SearchIcon from '@mui/icons-material/Search';
 import KeyboardReturnIcon from '@mui/icons-material/KeyboardReturn';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import {
-    GLOBAL_SEARCH_CATEGORIES,
-    searchPageHref,
-    type GlobalSearchCategory,
-    type GlobalSearchResult,
-} from '@/services/globalSearch.service';
+import { searchPageHref, type GlobalSearchCategory, type GlobalSearchResult } from '@/services/globalSearch.service';
 import { useGlobalSearch } from '@/hooks/queries/useGlobalSearch';
 import { guardNavigation } from '@/hooks/useFormDraftGuard';
 import { ModuleIconTile, SEARCH_CATEGORY_META, SearchMatchChip, SearchMetaTag } from '@/components/search/searchCategories';
@@ -27,8 +22,6 @@ const MIN_SUGGEST_CHARS = 2;
  */
 const MIN_SUGGEST_DIGITS = 3;
 const NUMBER_LIKE = /^\+?[\d\s().-]+$/;
-/** Suggestions per module in the dropdown; the results page shows the rest. */
-const SUGGESTIONS_PER_MODULE = 3;
 
 /** True when the keyboard event comes from a place where '/' should be typed, not trigger search. */
 const isTypingTarget = (target: EventTarget | null) =>
@@ -36,7 +29,7 @@ const isTypingTarget = (target: EventTarget | null) =>
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
 /**
- * Navbar search across every module (record numbers, names, emails, phones, GST Number, PAN, bank account).
+ * Navbar search across the modules and fields Admin › Global Search switches on (record numbers, names, emails, phones…).
  * Press '/' (or Ctrl/⌘+K) to focus. Typing shows suggestions; Enter opens the full results page, or the
  * suggestion picked with ↑/↓. Esc closes.
  *
@@ -85,11 +78,10 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
     const tooShort = typed.length < MIN_SUGGEST_CHARS;
     // A number too short for suggestions to match phones / accounts (e.g. "991"): say so instead of "no records".
     const shortNumber = NUMBER_LIKE.test(trimmed) && trimmed.replace(/\D/g, '').length < MIN_SUGGEST_DIGITS;
-    const { results, isFetching } = useGlobalSearch(trimmed.length >= MIN_SUGGEST_CHARS ? trimmed : '', { limit: SUGGESTIONS_PER_MODULE });
-    const flat = useMemo<GlobalSearchResult[]>(
-        () => (tooShort ? [] : GLOBAL_SEARCH_CATEGORIES.flatMap((c) => results[c])),
-        [results, tooShort]
-    );
+    // Each module shows its own number of suggestions, in the admin's module order (Admin › Global Search); the results
+    // page shows the rest.
+    const { modules, results, isFetching } = useGlobalSearch(trimmed.length >= MIN_SUGGEST_CHARS ? trimmed : '');
+    const flat = useMemo<GlobalSearchResult[]>(() => (tooShort ? [] : modules.flatMap((c) => results[c])), [modules, results, tooShort]);
     const showPopper = open && typed.length > 0;
     const optionCount = flat.length + 1;
 
@@ -234,7 +226,7 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
                         }}
                         onFocus={() => setOpen(true)}
                         onKeyDown={handleKeyDown}
-                        placeholder="Search name, number, GST, PAN…"
+                        placeholder="Search names, numbers, emails…"
                         slotProps={{
                             input: {
                                 'aria-label': 'Search CRM',
@@ -354,7 +346,7 @@ export function GlobalSearch({ compact = false }: { compact?: boolean }) {
                                 )}
                             </Typography>
                         ) : (
-                            GLOBAL_SEARCH_CATEGORIES.filter((c) => results[c].length > 0).map((category) => {
+                            modules.filter((c) => results[c].length > 0).map((category) => {
                                 const { label, Icon, color } = SEARCH_CATEGORY_META[category];
                                 const moreHref = searchPageHref(typed, category);
                                 return (

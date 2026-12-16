@@ -17,15 +17,9 @@ import { TicketsMasterView } from '@/components/tickets';
 import { ContractsMasterView } from '@/components/contracts';
 import { ProductsMasterView } from '@/components/products';
 import { useQuery } from '@tanstack/react-query';
-import { useGlobalSearch } from '@/hooks/queries/useGlobalSearch';
+import { useGlobalSearch, useGlobalSearchSummary } from '@/hooks/queries/useGlobalSearch';
 import { queryKeys } from '@/hooks/queries/queryKeys';
-import {
-    GLOBAL_SEARCH_CATEGORIES,
-    fetchSearchRecords,
-    isGlobalSearchCategory,
-    searchPageHref,
-    type GlobalSearchCategory,
-} from '@/services/globalSearch.service';
+import { fetchSearchRecords, isGlobalSearchCategory, searchPageHref, type GlobalSearchCategory } from '@/services/globalSearch.service';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
 import { ModuleIconTile, SEARCH_CATEGORY_META } from './searchCategories';
 import { SearchScopeProvider, useDrawerClaim, type SearchScopeValue } from './SearchScope';
@@ -51,7 +45,6 @@ const countText = (value: number, customized: boolean) => (customized ? fmtCount
 /** A capped match count: "1,000+" when the module has more matches than the server counts (see `more`). */
 const matchCountText = (value: number, more: boolean, customized: boolean) => `${countText(value, customized)}${more ? '+' : ''}`;
 
-const SEARCHABLE_FIELDS = ['Record numbers', 'Names', 'Emails', 'Phone numbers', 'GST Number', 'PAN', 'Bank account numbers'];
 
 /**
  * /search page body: a search box, module tabs with match counts, and every module's matches in that module's own
@@ -68,12 +61,10 @@ export function SearchResultsView() {
     const claimDrawer = useDrawerClaim();
     const { customized } = useDisplayFormats();
 
-    const totals = search.totals;
-    const more = search.more;
-    const ids = search.ids;
-    const grandTotal = totals ? GLOBAL_SEARCH_CATEGORIES.reduce((sum, c) => sum + totals[c], 0) : 0;
-    const anyMore = GLOBAL_SEARCH_CATEGORIES.some((c) => more?.[c]);
-    const shown = GLOBAL_SEARCH_CATEGORIES.filter((c) => (ids?.[c].length ?? 0) > 0 && (!activeModule || activeModule === c));
+    const { modules, totals, more, ids } = search;
+    const grandTotal = totals ? modules.reduce((sum, c) => sum + totals[c], 0) : 0;
+    const anyMore = modules.some((c) => more?.[c]);
+    const shown = modules.filter((c) => (ids?.[c].length ?? 0) > 0 && (!activeModule || activeModule === c));
     const loading = search.isLoading || !totals || !ids;
 
     return (
@@ -103,7 +94,7 @@ export function SearchResultsView() {
                             </Typography>
                         </Box>
 
-                        <ModuleTabs q={q} active={activeModule} totals={totals} more={more} />
+                        <ModuleTabs q={q} modules={modules} active={activeModule} totals={totals} more={more} />
 
                         {search.isError ? (
                             <Message title="Search failed" body="Something went wrong while searching. Please try again." />
@@ -116,7 +107,7 @@ export function SearchResultsView() {
                                         ? `No ${SEARCH_CATEGORY_META[activeModule].label.toLowerCase()} match ‘${q}’`
                                         : `No matches for ‘${q}’`
                                 }
-                                body="Check the spelling, or try a record number, phone number, email, GST Number, PAN or bank account number."
+                                body="Check the spelling, or try another name or number the record holds."
                             />
                         ) : (
                             <Box sx={{ display: 'grid', gap: 3, minWidth: 0 }}>
@@ -236,7 +227,7 @@ function SearchBox({ initial, module }: { initial: string; module?: GlobalSearch
                 autoFocus={!initial}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Search by name, record number, email, phone, GST Number, PAN or bank account…"
+                placeholder="Search by name, record number, email, phone…"
                 inputProps={{ 'aria-label': 'Search all modules', maxLength: 100 }}
                 sx={{
                     flex: 1,
@@ -280,11 +271,14 @@ function SearchBox({ initial, module }: { initial: string; module?: GlobalSearch
 
 function ModuleTabs({
     q,
+    modules,
     active,
     totals,
     more,
 }: {
     q: string;
+    /** The modules searched, in the admin's order (Admin › Global Search). */
+    modules: readonly GlobalSearchCategory[];
     active?: GlobalSearchCategory;
     totals?: Record<GlobalSearchCategory, number>;
     more?: Record<GlobalSearchCategory, boolean>;
@@ -295,11 +289,11 @@ function ModuleTabs({
             key: 'all',
             label: 'All',
             href: searchPageHref(q),
-            count: totals ? GLOBAL_SEARCH_CATEGORIES.reduce((s, c) => s + totals[c], 0) : undefined,
-            more: GLOBAL_SEARCH_CATEGORIES.some((c) => more?.[c]),
+            count: totals ? modules.reduce((s, c) => s + totals[c], 0) : undefined,
+            more: modules.some((c) => more?.[c]),
             selected: !active,
         },
-        ...GLOBAL_SEARCH_CATEGORIES.map((c) => ({
+        ...modules.map((c) => ({
             key: c,
             label: SEARCH_CATEGORY_META[c].label,
             href: searchPageHref(q, c),
@@ -419,34 +413,60 @@ function Message({ title, body }: { title: string; body: string }) {
     );
 }
 
+/** The modules and fields the search looks in, as Admin › Global Search set them (the user's viewable modules only). */
 function EmptyPrompt() {
+    const summary = useGlobalSearchSummary();
+    const modules = summary.data?.modules ?? [];
+    const names = modules.map((m) => SEARCH_CATEGORY_META[m.module].label.toLowerCase());
+    const moduleText = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
     return (
-        <Paper elevation={0} sx={{ ...cardSx, mt: 3, px: 3, py: 5, textAlign: 'center' }}>
+        <Paper elevation={0} sx={{ ...cardSx, mt: 3, px: { xs: 2, sm: 3 }, py: 5, textAlign: 'center' }}>
             <SearchIcon sx={{ fontSize: 40, color: 'var(--mui-palette-text-muted)' }} />
-            <Typography sx={{ mt: 1, fontSize: '1rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Search across every module</Typography>
-            <Typography sx={{ mt: 0.5, mb: 2, fontSize: '0.85rem', color: 'var(--mui-palette-text-secondary)' }}>
-                Leads, opportunities, quotations, organizations, contacts, tickets, contracts and products. You can search by:
-            </Typography>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 0.75 }}>
-                {SEARCHABLE_FIELDS.map((field) => (
-                    <Box
-                        key={field}
-                        component="span"
-                        sx={{
-                            fontSize: '0.75rem',
-                            fontWeight: 600,
-                            color: 'var(--crm-text-blue-700)',
-                            backgroundColor: 'var(--mui-palette-primary-soft)',
-                            border: '1px solid var(--mui-palette-primary-softBorder)',
-                            borderRadius: '999px',
-                            px: 1.25,
-                            py: 0.3,
-                        }}
-                    >
-                        {field}
+            <Typography sx={{ mt: 1, fontSize: '1rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Search your CRM records</Typography>
+            {summary.isPending ? (
+                <Skeleton variant="rounded" height={64} sx={{ mt: 2, mx: 'auto', maxWidth: 520, borderRadius: '10px' }} />
+            ) : modules.length === 0 ? (
+                <Typography sx={{ mt: 0.5, fontSize: '0.85rem', color: 'var(--mui-palette-text-secondary)' }}>
+                    {summary.isError ? 'Type a name, number or email above and press Enter.' : 'Search covers no module you can open. Ask an administrator.'}
+                </Typography>
+            ) : (
+                <>
+                    <Typography sx={{ mt: 0.5, mb: 2, fontSize: '0.85rem', color: 'var(--mui-palette-text-secondary)' }}>
+                        Finds {moduleText} by:
+                    </Typography>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, maxWidth: 760, mx: 'auto', textAlign: 'left' }}>
+                        {modules.map(({ module, fields }) => (
+                            <Box key={module} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>
+                                <ModuleIconTile category={module} size={24} />
+                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, minWidth: 0 }}>
+                                    <Typography component="span" sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-900)', mr: 0.5, lineHeight: '24px' }}>
+                                        {SEARCH_CATEGORY_META[module].label}
+                                    </Typography>
+                                    {fields.map((field) => (
+                                        <Box
+                                            key={field}
+                                            component="span"
+                                            sx={{
+                                                fontSize: '0.72rem',
+                                                fontWeight: 600,
+                                                color: 'var(--crm-text-blue-700)',
+                                                backgroundColor: 'var(--mui-palette-primary-soft)',
+                                                border: '1px solid var(--mui-palette-primary-softBorder)',
+                                                borderRadius: '999px',
+                                                px: 1,
+                                                py: 0.2,
+                                                overflowWrap: 'anywhere',
+                                            }}
+                                        >
+                                            {field}
+                                        </Box>
+                                    ))}
+                                </Box>
+                            </Box>
+                        ))}
                     </Box>
-                ))}
-            </Box>
+                </>
+            )}
         </Paper>
     );
 }

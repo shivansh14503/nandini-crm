@@ -1763,6 +1763,14 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       with a live preview and Reset to default. Used for downloads, prints and email attachments alike; defaults are
       the old names (system design §8.58; Shivansh 2026-12-16).
 
+### Phase 30 — Global Search settings (CRM-574, 2026-12-16)
+
+- [x] Admin › Customization › Global Search: which modules the search box searches and in what order, which fields of
+      each module (built-in, plus up to 10 custom Form Builder fields), the order a result names its match, how many
+      suggestions each module shows and what a result shows as its title and subtitle. Built-in setting = the search
+      as it was; the search index covers every field an admin can switch on (migration
+      `20270324090000_search_grams_more_fields`; system design §8.60; Shivansh 2026-12-16).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):

@@ -1,6 +1,7 @@
 import type React from 'react';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import ManageSearchOutlinedIcon from '@mui/icons-material/ManageSearchOutlined';
+import TravelExploreOutlinedIcon from '@mui/icons-material/TravelExploreOutlined';
 import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import PercentOutlinedIcon from '@mui/icons-material/PercentOutlined';
@@ -252,6 +253,16 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_RECORD_PICKERS,
         highlights: ['Recently viewed', 'Records shown', 'Top matches'],
         keywords: ['lookup', 'picker', 'popup', 'select organization', 'select contact', 'product catalog', 'recently viewed', 'recent records', 'search results', 'top results'],
+    },
+    {
+        key: 'global-search',
+        area: 'customization',
+        title: 'Global Search',
+        description: 'What the search box at the top of every page searches: which modules and in what order, which fields of each module (custom fields too), how many suggestions each module shows and what a result shows as its title and subtitle.',
+        icon: <TravelExploreOutlinedIcon />,
+        href: ROUTES.ADMIN_GLOBAL_SEARCH,
+        highlights: ['Modules searched', 'Searchable fields', 'Custom fields', 'Suggestions per module'],
+        keywords: ['search', 'search box', 'global search', 'top bar search', 'quick search', 'searchable fields', 'search fields', 'search results', 'suggestions', 'find records'],
     },
     // Automation
     {

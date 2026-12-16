@@ -1,7 +1,11 @@
 import type { ApiResponse } from '../types/api.types';
+import type { GlobalSearchCatalog, GlobalSearchSummary } from '../types/globalSearch.types';
 import { apiClient } from './apiClient';
 
-/** Result groups in Sales navbar order (leads → opportunities → quotations → organizations → contacts), then the rest. */
+/**
+ * Every module global search can search, in its built-in order (Sales navbar order, then the rest). Admin › Global
+ * Search may switch modules off and reorder them: show results in the response's `modules` order (`searchedModules`).
+ */
 export const GLOBAL_SEARCH_CATEGORIES = [
     'leads',
     'opportunities',
@@ -40,6 +44,11 @@ export type GlobalSearchTotals = Record<GlobalSearchCategory, number>;
 export type GlobalSearchMore = Record<GlobalSearchCategory, boolean>;
 
 export interface GlobalSearchResponse {
+    /**
+     * The modules searched (switched on in Admin › Global Search and viewable by the user), in the admin's order: show
+     * groups and tabs in it. Missing only from a response cached before the setting existed.
+     */
+    modules?: GlobalSearchCategory[];
     results: GlobalSearchResults;
     /**
      * Matches per module, counted up to the backend's MAX_IDS_PER_MODULE (1,000); only when requested with `totals`.
@@ -59,8 +68,12 @@ export const emptySearchResults = (): GlobalSearchResults => perCategory(() => [
 export const emptySearchTotals = (): GlobalSearchTotals => perCategory(() => 0);
 export const emptySearchMore = (): GlobalSearchMore => perCategory(() => false);
 
+/** The modules a response searched, in the admin's order (every module in built-in order for an older response). */
+export const searchedModules = (response: Pick<GlobalSearchResponse, 'modules'> | undefined): readonly GlobalSearchCategory[] =>
+    response?.modules ?? GLOBAL_SEARCH_CATEGORIES;
+
 export interface SearchCrmOptions {
-    /** Matches per category (max 50). */
+    /** Matches per category (max 50); without it each module shows its own number of suggestions (Admin › Global Search). */
     limit?: number;
     /** Search one module only. */
     category?: GlobalSearchCategory;
@@ -87,14 +100,14 @@ function withTimeout(signal?: AbortSignal): AbortSignal | undefined {
 }
 
 /**
- * GET /api/search: matches every module on record numbers, names, emails, phone numbers, GST Number, PAN and bank
- * account numbers (hrefs included). Pass React Query's `signal` so a search superseded by further typing is
+ * GET /api/search: matches the modules and fields Admin › Global Search switches on (record numbers, names, emails,
+ * phone numbers, GST Number, PAN, bank account numbers, custom fields…), hrefs included. Pass React Query's `signal` so a search superseded by further typing is
  * cancelled instead of finishing in the background.
  */
 export async function searchCrm(rawQuery: string, options: SearchCrmOptions = {}, signal?: AbortSignal): Promise<GlobalSearchResponse> {
     const q = rawQuery.trim();
     if (!q) return { results: emptySearchResults(), ...(options.totals ? { totals: emptySearchTotals(), more: emptySearchMore() } : {}) };
-    const { limit = 5, category, page, totals, ids, minDigits } = options;
+    const { limit, category, page, totals, ids, minDigits } = options;
     const res = await apiClient.get<ApiResponse<GlobalSearchResponse>>('/api/search', {
         params: { q, limit, category, page, totals: totals || undefined, ids: ids || undefined, minDigits },
         signal: withTimeout(signal),
@@ -114,6 +127,16 @@ export async function fetchSearchRecords<T extends { id: string }>(
     if (ids.length === 0) return [];
     const res = await apiClient.post<ApiResponse<T[]>>('/api/search/records', { module: category, ids }, { signal: withTimeout(signal) });
     return res.data;
+}
+
+/** GET /api/search/settings: the modules and fields the search box searches for the signed-in user. */
+export async function fetchSearchSummary(): Promise<GlobalSearchSummary> {
+    return (await apiClient.get<ApiResponse<GlobalSearchSummary>>('/api/search/settings')).data;
+}
+
+/** GET /api/admin/global-search/catalog: what Admin › Global Search picks from (Customization admin area). */
+export async function fetchGlobalSearchCatalog(): Promise<GlobalSearchCatalog> {
+    return (await apiClient.get<ApiResponse<GlobalSearchCatalog>>('/api/admin/global-search/catalog')).data;
 }
 
 /** Link to the full results page. */

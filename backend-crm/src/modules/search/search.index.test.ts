@@ -5,21 +5,29 @@ import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { cacheService } from '../../services/cache.service.js';
 import { SERIES_MODULES } from '../document-series/documentSeries.format.js';
+import { settingsService } from '../settings/settings.service.js';
+import { GLOBAL_SEARCH_CATEGORIES, SEARCH_MODULES } from './search.catalog.js';
 import { INDEX_CANDIDATE_CAP, INDEX_DRIVER_LIMIT, searchGrams, searchService } from './search.service.js';
+import { defaultGlobalSearchSettings, type GlobalSearchSettings } from './search.settings.js';
 
 /**
  * Global search's trigram index (code review P1, CRM-522): search narrows a text query to the records SearchGram says
- * may hold it, so every column a text query reads must be indexed by the triggers of migration 20270319090000, or a
- * record matching on it would silently go missing.
+ * may hold it, so every column a text query reads must be indexed by the `<Table>_searchGrams` triggers, or a record
+ * matching on it would silently go missing. Admin › Global Search (CRM-574) switches fields on and off, so every field
+ * of search.catalog.ts is checked, whatever is switched on.
  */
 
-const MIGRATION = readFileSync(new URL('../../../prisma/migrations/20270319090000_search_grams/migration.sql', import.meta.url), 'utf8');
+/** The migrations that (re)define the triggers, in order: a later one's trigger replaces an earlier one's. */
+const MIGRATIONS = ['20270319090000_search_grams', '20270324090000_search_grams_more_fields'].map((name) => ({
+    name,
+    sql: readFileSync(new URL(`../../../prisma/migrations/${name}/migration.sql`, import.meta.url), 'utf8'),
+}));
 const SCHEMA = readFileSync(new URL('../../../prisma/schema.prisma', import.meta.url), 'utf8');
 
-/** The columns each `<Table>_searchGrams` trigger cuts into pieces. */
-function triggerColumns(): Map<string, string[]> {
+/** The columns each `<Table>_searchGrams` trigger of one migration cuts into pieces. */
+function triggerColumns(migration: string): Map<string, string[]> {
     const tables = new Map<string, string[]>();
-    for (const [, table, body] of MIGRATION.matchAll(/TRIGGER \[dbo\]\.\[(\w+)_searchGrams\]([\s\S]*?)END;'\);/g)) {
+    for (const [, table, body] of migration.matchAll(/TRIGGER \[dbo\]\.\[(\w+)_searchGrams\]([\s\S]*?)END;'\);/g)) {
         const values = /CROSS APPLY \(VALUES ((?:\(\[i\]\.\[\w+\]\)(?:, )?)+)\) AS \[v\]/.exec(body)?.[1] ?? '';
         const direct = /\[dbo\]\.\[searchGrams\]\(\[i\]\.\[(\w+)\]\)/.exec(body)?.[1];
         const columns = [...values.matchAll(/\[i\]\.\[(\w+)\]/g)].map((m) => m[1]);
@@ -28,10 +36,10 @@ function triggerColumns(): Map<string, string[]> {
     return tables;
 }
 
-/** The columns the backfill indexes for each table (`FROM [dbo].[Table] AS [alias] CROSS APPLY …`). */
-function backfillColumns(): Map<string, string[]> {
+/** The columns one migration's backfill indexes for each table (`FROM [dbo].[Table] AS [alias] CROSS APPLY …`). */
+function backfillColumns(migration: string): Map<string, string[]> {
     const tables = new Map<string, string[]>();
-    const backfill = MIGRATION.slice(MIGRATION.indexOf('DELETE FROM [dbo].[SearchGram];'));
+    const backfill = migration.slice(migration.indexOf('-- Index every existing record'));
     for (const [, table, alias, rest] of backfill.matchAll(/FROM \[dbo\]\.\[(\w+)\] AS \[(\w+)\]([\s\S]*?)(?:;|\nWHERE)/g)) {
         const columns = [...rest.matchAll(new RegExp(`\\(\\[${alias}\\]\\.\\[(\\w+)\\]\\)`, 'g'))].map((m) => m[1]);
         tables.set(table, columns);
@@ -39,7 +47,15 @@ function backfillColumns(): Map<string, string[]> {
     return tables;
 }
 
-const TRIGGERS = triggerColumns();
+/** The triggers in force after every migration ran. */
+const TRIGGERS = new Map(MIGRATIONS.flatMap(({ sql }) => [...triggerColumns(sql)]));
+
+/** Every module and every built-in field of the catalog switched on. */
+function everythingOn(): GlobalSearchSettings {
+    const settings = defaultGlobalSearchSettings();
+    for (const module of GLOBAL_SEARCH_CATEGORIES) settings[module].fields = settings[module].fields.map((f) => ({ ...f, enabled: true }));
+    return settings;
+}
 
 /** Relations a search clause reads through, by the table that holds them. */
 const RELATION_TABLES: Record<string, string> = { emailAddress: 'EntityEmail', corporateEmails: 'EntityEmail', subOpportunities: 'SubOpportunity' };
@@ -94,6 +110,7 @@ beforeEach(() => {
     rarestCount = 1;
     candidates = ['cand-1'];
     mock.method(cacheService, 'getOrSetGuarded', async (_key: string, _ttl: number, fetcher: () => Promise<unknown>) => fetcher());
+    mock.method(settingsService, 'read', async () => everythingOn());
     stub('documentSeries', { findMany: async () => SERIES_MODULES.map((module) => ({ module })) });
     stub('$queryRaw', async (sql: Prisma.Sql) => {
         indexReads.push(sql);
@@ -131,12 +148,23 @@ describe('searchGrams', () => {
     });
 });
 
-describe('search index migration', () => {
-    it('indexes the same columns in its triggers as in its backfill, and re-indexes when any of them changes', () => {
-        assert.deepEqual(backfillColumns(), TRIGGERS);
-        for (const [table, columns] of TRIGGERS) {
-            const guard = new RegExp(`TRIGGER \\[dbo\\]\\.\\[${table}_searchGrams\\][\\s\\S]*?NOT \\(([^\\n]*)\\) RETURN;`).exec(MIGRATION)?.[1] ?? '';
-            for (const column of columns) assert.ok(guard.includes(`UPDATE([${column}])`), `${table}.${column} missing from its UPDATE() guard`);
+describe('search index migrations', () => {
+    for (const { name, sql } of MIGRATIONS) {
+        it(`${name} indexes the same columns in its triggers as in its backfill, and re-indexes when any of them changes`, () => {
+            const triggers = triggerColumns(sql);
+            assert.ok(triggers.size > 0);
+            assert.deepEqual(backfillColumns(sql), triggers);
+            for (const [table, columns] of triggers) {
+                const guard = new RegExp(`TRIGGER \\[dbo\\]\\.\\[${table}_searchGrams\\][\\s\\S]*?NOT \\(([^\\n]*)\\) RETURN;`).exec(sql)?.[1] ?? '';
+                for (const column of columns) assert.ok(guard.includes(`UPDATE([${column}])`), `${table}.${column} missing from its UPDATE() guard`);
+            }
+        });
+    }
+
+    it('keeps every column an earlier migration indexed when a later one redefines a trigger', () => {
+        const [first] = MIGRATIONS;
+        for (const [table, columns] of triggerColumns(first.sql)) {
+            for (const column of columns) assert.ok(TRIGGERS.get(table)?.includes(column), `${table}.${column} is no longer indexed`);
         }
     });
 
@@ -152,8 +180,8 @@ describe('search index migration', () => {
 });
 
 describe('global search through the index', () => {
-    it('indexes every column a text search reads, in every module', async () => {
-        // A single token of 5+ characters also searches the identifier columns (GST Number, PAN, CIN).
+    it('indexes every column a text search reads, in every module, with every field switched on', async () => {
+        // A single token of 5+ characters also searches the identifier columns (GST Number, PAN, CIN, TAN, MSME).
         await searchService.searchAll({ q: 'acmeco', ids: 'true', totals: 'true' });
         assert.deepEqual(new Set(wheres.map(([table]) => table)), new Set(Object.values(MODELS)));
         for (const [table, where] of wheres) {
@@ -161,6 +189,17 @@ describe('global search through the index', () => {
             for (const column of textColumns(where, table, ['acmeco', 'ACMECO'])) {
                 const [holder, name] = column.split('.');
                 assert.ok(TRIGGERS.get(holder)?.includes(name), `${column} is searched but not indexed`);
+            }
+        }
+    });
+
+    it('searches a text column for every free-text field of the catalog', async () => {
+        await searchService.searchAll({ q: 'acmeco', ids: 'true' });
+        const searched = new Set(wheres.flatMap(([table, where]) => [...textColumns(where, table, ['acmeco', 'ACMECO'])]));
+        for (const module of GLOBAL_SEARCH_CATEGORIES) {
+            const { entity, fields } = SEARCH_MODULES[module];
+            for (const field of fields.filter((f) => f.kind === 'text')) {
+                assert.ok(searched.has(`${entity}.${field.key}`), `${module}.${field.key} is a text field but no text column was searched`);
             }
         }
     });

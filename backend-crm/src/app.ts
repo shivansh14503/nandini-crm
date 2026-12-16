@@ -27,7 +27,7 @@ import developmentProjectRouter from './modules/development-projects/devProject.
 import activityRouter from './modules/activities/activity.routes.js';
 import documentRouter from './modules/documents/document.routes.js';
 import referralRouter from './modules/referrals/referral.routes.js';
-import searchRouter from './modules/search/search.routes.js';
+import searchRouter, { globalSearchAdminRouter } from './modules/search/search.routes.js';
 import lookupRouter from './modules/lookups/lookup.routes.js';
 import relatedRouter from './modules/related/related.routes.js';
 import cityRouter from './modules/cities/city.routes.js';
@@ -225,6 +225,7 @@ app.use('/api/activities', activityRouter);
 app.use('/api/documents', documentRouter);
 app.use('/api/referrals', referralRouter);
 app.use('/api/search', searchRouter);
+app.use('/api/admin/global-search', globalSearchAdminRouter);
 app.use('/api/lookups', lookupRouter);
 // A record drawer's Related tab: counts and pages of its related records (CRM-153).
 app.use('/api/related', relatedRouter);
