@@ -63,13 +63,23 @@ export const sectionCardIconSx = {
     '& .MuiSvgIcon-root': { fontSize: 17 },
 } as const;
 
+/**
+ * Section names always show in capital letters (CRM-579), through CSS only: the name stays stored as typed (Form
+ * Builder renames, saved layouts), screen readers and copy keep the typed case. Every section title (form and view
+ * section cards, Form Builder section headings, drawer section cards) spreads this, so new sections follow it.
+ */
+export const sectionTitleCaseSx = {
+    textTransform: 'uppercase',
+    letterSpacing: '0.05em',
+} as const;
+
 export const sectionCardTitleSx = {
     flex: 1,
     minWidth: 0,
     fontWeight: 700,
     color: 'var(--mui-palette-text-primary)',
-    fontSize: '0.85rem',
-    letterSpacing: '0.02em',
+    fontSize: '0.8rem',
+    ...sectionTitleCaseSx,
     lineHeight: 1.35,
     overflowWrap: 'anywhere',
 } as const;

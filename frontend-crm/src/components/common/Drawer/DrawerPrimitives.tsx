@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import {
     Box,
     Typography,
@@ -179,7 +180,7 @@ export function DrawerSectionCard({
                         }),
                     }}
                 >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, minWidth: 0 }}>
                         {icon}
                         {typeof title === 'string' ? (
                             <Typography
@@ -187,8 +188,9 @@ export function DrawerSectionCard({
                                     fontSize: '0.72rem',
                                     fontWeight: 700,
                                     color: 'var(--crm-slate-600)',
-                                    textTransform: 'uppercase',
-                                    letterSpacing: '0.05em',
+                                    ...sectionTitleCaseSx,
+                                    minWidth: 0,
+                                    overflowWrap: 'anywhere',
                                     // Subtle left accent when there is no icon
                                     ...(!icon && { borderLeft: '3px solid var(--mui-palette-primary-main)', pl: 1, lineHeight: 1.2 }),
                                     ...titleSx,
