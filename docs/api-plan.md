@@ -1,6 +1,6 @@
 # Nandini CRM — API Plan
 
-> **Status:** living document. Lists every endpoint of `backend-crm` as of 2026-12-08 (CRM-311: `/development-projects/:id/close`, `/reopen` and `/timeline`; CRM-310: development project bell kinds, `developmentProjects.reminders` setting, `dev_project_update` / `dev_project_reminder` email templates; CRM-309: `/development-projects` version loop; CRM-307: `/development-projects`, `/files` module `development-projects`; earlier, as of 2026-12-05: DAT-05 PR A: `/admin/exports`, role `exportRowLimit`; DAT-04 PR E: `/import/mappings`; DAT-04 PR C: `POST /import/:entity/preview`; DAT-04 PR D: "Undo this import",
+> **Status:** living document. Lists every endpoint of `backend-crm` as of 2026-12-16 (CRM-572: company setting `documents.fileNames`, record PDF file names; as of 2026-12-08: CRM-311: `/development-projects/:id/close`, `/reopen` and `/timeline`; CRM-310: development project bell kinds, `developmentProjects.reminders` setting, `dev_project_update` / `dev_project_reminder` email templates; CRM-309: `/development-projects` version loop; CRM-307: `/development-projects`, `/files` module `development-projects`; earlier, as of 2026-12-05: DAT-05 PR A: `/admin/exports`, role `exportRowLimit`; DAT-04 PR E: `/import/mappings`; DAT-04 PR C: `POST /import/:entity/preview`; DAT-04 PR D: "Undo this import",
 > `GET|POST /api/admin/imports/:id/undo`, `POST /:id/undo/cancel` (§2.11), `actions.undoImport` on IMPORT audit entries;
 > DAT-04 PR A: Import history
 > `/api/admin/imports` (§2.11), `POST /import/:entity` takes `headers` / `mapping` / `mappingId`, import job status
@@ -790,6 +790,17 @@ ageing and scorecards keep reading the record's own fields; the activity never c
 | GET | `/` 🔐 | Settings, every module's rule, current FY, each module's next number |
 | PUT | `/` 🔐 | `{ companyPrefix, separator, fyFormat, series: [...] }`. The response's `settings.fyStartMonth` is read from Company Details (ORG-01), set with `PUT /company-settings` |
 
+**Document file names** (CRM-572; Admin › Document Series › File names): company setting `documents.fileNames`, read and
+saved through `/api/admin/settings/documents.fileNames` (Company area; versioned, `409 SETTING_VERSION_CONFLICT`, audited
+as Configuration). Value `{ QUOTATION, OPPORTUNITY, SUB_OPPORTUNITY, LEAD, ORGANIZATION, CONTACT, TICKET, CONTRACT,
+DEVELOPMENT_PROJECT: { pattern, style } }`: `pattern` 1–200 characters of fixed text and `{field}`s of that document
+(`number`, `baseNumber`, `revision`, `opportunityNumber`, `customer`, `organization`, `contact`, `title`, `company`,
+`owner`, `document`, `template`, `date`, `fy`; which ones each document has: `document-series/file-names/fileNames.ts`),
+at least one field, none of `< > : " / \ | ? *`; `style` `slug` | `asTyped`. `400` at `value.<DOCUMENT>.pattern`
+otherwise. Default `{number}_{customer}` (`{number}_{organization}` / `{number}_{contact}` for organizations /
+contacts) with `slug`, the names files had before. Every record PDF's `Content-Disposition` file name (download,
+print, customer email and workflow attachments) and the email draft's `pdf.fileName` are built with it.
+
 **Company formats** — `/company-formats` (Admin › Company formats, Profile Phase 5;
 `backend-crm/src/modules/company-formats/companyFormats.routes.ts`, route header comment = source of truth). How dates,
 times and numbers are **shown** across the CRM, its quotation PDFs, the morning email, new bell notification texts and
@@ -1054,7 +1065,8 @@ activity series: `activities`, `id` = the series id). They can be cancelled here
 | PUT | `/pdf-saved-items/:id/sync` | 🔐 | `{ revision, content, templateId? }` (CRM-431, synced items only): `content` becomes revision + 1 and replaces every copy in the module's other templates (not `templateId`; not system ones): a published document is published again as a new version (note "Synced "<name>" from the library", audited `PUBLISH`), a draft is updated → `{ item, templates: [{ id, name }] }`. `409 SYNC_CONFLICT` when `revision` is stale; `400` not synced, other kind, unknown fields |
 | DELETE | `/pdf-saved-items/:id` | 🔐 | Soft delete |
 
-Record PDFs (CRM-433, CRM-442): `GET /:id/pdf?templateId&disposition=inline|attachment` → `application/pdf` on `/contracts`, `/opportunities`, `/leads`, `/organizations`, `/contacts`, `/tickets` and `/development-projects` (`registerRecordPdfRoute`; Edit access to the record since CRM-489, tickets through the ticket access rule; 30/min/user, Redis-cached), printed with a template of that module: the one asked for, else the module default. Company details, branding and bank accounts are the main company's (Admin › Company Details, kind principal), else the template's.
+Record PDFs (CRM-433, CRM-442): the file name in `Content-Disposition` follows Admin › Document Series › File names
+(`documents.fileNames`, CRM-572). `GET /:id/pdf?templateId&disposition=inline|attachment` → `application/pdf` on `/contracts`, `/opportunities`, `/leads`, `/organizations`, `/contacts`, `/tickets` and `/development-projects` (`registerRecordPdfRoute`; Edit access to the record since CRM-489, tickets through the ticket access rule; 30/min/user, Redis-cached), printed with a template of that module: the one asked for, else the module default. Company details, branding and bank accounts are the main company's (Admin › Company Details, kind principal), else the template's.
 
 **Audit log** — `/admin/audit-logs` 🔐 (Admin › Audit Log; every change, sign-in and refused access in the CRM)
 

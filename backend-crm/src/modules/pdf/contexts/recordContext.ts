@@ -3,9 +3,10 @@ import { formatWallClock, groupingLocale, type DisplayFormats } from '../../comp
 import type { BankAccountDto, IssuerDetails } from '../../company-settings/company.service.js';
 import { BASE_CURRENCY } from '../../currencies/currency.catalog.js';
 import type { RawFieldValue } from '../document/fieldFormat.js';
-import { dayOf, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
+import { dayOf, formatCurrency, formatDate, formatDateTime, formatNumber } from '../format.js';
 import type { PdfAddress, PdfContext, PdfSampleKey } from '../pdf.types.js';
 import type { AuditEntityType } from '../../../services/audit.service.js';
+import type { FileNameDocument } from '../../document-series/file-names/fileNames.js';
 import type { AuthUser } from '../../../types/user.types.js';
 import type { ContextBuildInput, PdfModuleAdapter, PdfRecordAccess, RecordMeta } from './contextTypes.js';
 import { bankContext, buildAddress, formatCustomValue, sampleCustomValues } from './quotationContext.js';
@@ -192,11 +193,6 @@ export function assembleRecordContext(shape: RecordShape, source: RecordSource, 
 
 // ─── Shared by the loaders ──────────────────────────────────────────────────────
 
-/** `<number>_<who>` without an extension; `fallback` when both are blank. */
-export function recordFileBaseName(number: string, who: string, fallback: string): string {
-    const safeNumber = number.replace(/[^A-Za-z0-9_-]+/g, '-');
-    return [safeNumber, slugify(who)].filter(Boolean).join('_') || fallback;
-}
 
 /** The latest of the dates given (what the PDF cache key needs: the record and the records it prints from). */
 export const latestOf = (...dates: (Date | null | undefined)[]): Date => dates.filter((d): d is Date => Boolean(d)).reduce((a, b) => (b > a ? b : a));
@@ -302,6 +298,7 @@ export function sampleRecordSource(base: Omit<RecordSource, 'customValues'>, cus
 export interface RecordPdfModule {
     shape: RecordShape;
     auditEntityType: AuditEntityType;
+    fileNameDocument: FileNameDocument;
     /** 404 when missing / soft-deleted, 403 without access (see PdfModuleAdapter). */
     loadRecordMeta(recordId: string, user: AuthUser, access?: PdfRecordAccess): Promise<RecordMeta>;
     loadSource(recordId: string): Promise<RecordSource>;
@@ -314,6 +311,7 @@ export interface RecordPdfModule {
 export function recordPdfAdapter(config: RecordPdfModule): PdfModuleAdapter {
     return {
         auditEntityType: config.auditEntityType,
+        fileNameDocument: config.fileNameDocument,
         loadRecordMeta: config.loadRecordMeta,
         buildContext: async (recordId, input) => assembleRecordContext(config.shape, await config.loadSource(recordId), input),
         buildSampleContext: (input, sample = 'standard') =>

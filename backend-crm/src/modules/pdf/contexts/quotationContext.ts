@@ -9,12 +9,12 @@ import { shownNumberModules } from '../../document-series/documentSeries.service
 import { groupingLocale, type DisplayFormats } from '../../company-formats/core/displayFormats.js';
 import { companyService, type BankAccountDto, type IssuerDetails } from '../../company-settings/company.service.js';
 import type { CustomFieldMeta } from '../fieldRegistry.js';
-import { amountInWords, dayOf, formatCurrency, formatDate, formatDateTime, formatNumber, slugify } from '../format.js';
+import { amountInWords, dayOf, formatCurrency, formatDate, formatDateTime, formatNumber } from '../format.js';
 import { BASE_CURRENCY, chargesGst, currencyCodeOf, currencyLabel, rateDecimals } from '../../currencies/currency.catalog.js';
 import type { PdfAddress, PdfContext, PdfGstRate, PdfLineItem } from '../pdf.types.js';
 import type { IssuerBranding } from '../document/branding.js';
 import type { RawFieldValue } from '../document/fieldFormat.js';
-import type { ContextBuildInput, PdfModuleAdapter, RecordMeta, PdfRecordAccess } from './contextTypes.js';
+import { ownerName, type ContextBuildInput, type PdfModuleAdapter, type RecordMeta, type PdfRecordAccess } from './contextTypes.js';
 
 /**
  * QUOTATION context. `assembleQuotationContext` is pure (plain source DTO in, plain context out) and is
@@ -361,12 +361,6 @@ const notFound = () => HttpError.notFound('Quotation not found');
 /** What a line item's Product columns print of its catalog product (deleted products included: the line still names them). */
 const LINE_PRODUCT_COLUMNS = { productCode: true, hsnCode: true, productCategory: true, type: true, manufacturer: true, customDataJson: true } as const;
 
-function fileBaseName(code: string, organizationName: string | null, contactName: string): string {
-    const who = slugify(organizationName || contactName || '');
-    const safeCode = code.replace(/[^A-Za-z0-9_-]+/g, '-');
-    return [safeCode, who].filter(Boolean).join('_') || 'quotation';
-}
-
 /** The parts of a company's branding it has set. Pure. */
 export function issuerBranding(issuer: Pick<IssuerDetails, 'logoAssetKey' | 'sealAssetKey' | 'brandColor'> | null): IssuerBranding | undefined {
     if (!issuer) return undefined;
@@ -387,9 +381,11 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
             organizationName: true,
             contact: true,
             company: true,
+            revisionNumber: true,
             updatedAt: true,
             assignedTo: true,
             createdBy: true,
+            opportunityRecord: { select: { opportunityCode: true } },
         },
     });
     if (!row) throw notFound();
@@ -398,15 +394,27 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
         shownNumberModules(),
         // The Product columns print the catalog's current values, so editing a line's product changes the PDF too.
         prisma.product.aggregate({ where: { quotationLineItems: { some: { quotationId: row.id } } }, _max: { updatedAt: true } }),
-        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
+        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true, fullName: true } }) : null,
     ]);
     // Numbers without an admin-added series stay in the backend.
     const code = shown.has('quotation') ? row.quotationCode : '';
+    const revision = row.revisionNumber > 0 ? `R${row.revisionNumber}` : '';
     const productsUpdatedAt = products._max.updatedAt;
     return {
         id: row.id,
         updatedAt: productsUpdatedAt && productsUpdatedAt > row.updatedAt ? productsUpdatedAt : row.updatedAt,
-        fileBaseName: fileBaseName(code, row.organizationName, row.contact),
+        fileName: {
+            number: code,
+            // A revision's number is the original's with `-R<n>` (quotation.revisions.ts).
+            baseNumber: revision && code.endsWith(`-${revision}`) ? code.slice(0, -revision.length - 1) : code,
+            revision,
+            opportunityNumber: shown.has('opportunity') ? (row.opportunityRecord?.opportunityCode ?? '') : '',
+            customer: row.organizationName || row.contact || '',
+            organization: row.organizationName ?? '',
+            contact: row.contact ?? '',
+            company: row.company ?? '',
+            owner: ownerName(row.assignedTo, salesPerson),
+        },
         title: [code, row.organizationName || row.contact].filter(Boolean).join(' · ') || 'Quotation',
         preferredTemplateIds: await companyService.quotationPdfTemplatesFor(row.company),
         branding: issuerBranding(await companyService.issuerFor(row.company)),
@@ -532,6 +540,7 @@ export function sampleCustomValues(customFields: CustomFieldMeta[]): Record<stri
 
 export const quotationPdfAdapter = {
     auditEntityType: 'Quotation',
+    fileNameDocument: 'QUOTATION',
     loadRecordMeta,
     buildContext: buildQuotationPdfContext,
 } satisfies Omit<PdfModuleAdapter, 'buildSampleContext'>;

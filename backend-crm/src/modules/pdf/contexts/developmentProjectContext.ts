@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { assertRecordAccess } from '../../shared/accessControl.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { companyService } from '../../company-settings/company.service.js';
-import type { RecordMeta, PdfRecordAccess } from './contextTypes.js';
+import { ownerName, type RecordMeta, type PdfRecordAccess } from './contextTypes.js';
 import { issuerBranding } from './quotationContext.js';
 import {
     amountValue,
@@ -14,7 +14,6 @@ import {
     NO_ADDRESS,
     personOf,
     PERSON_SELECT,
-    recordFileBaseName,
     recordPdfAdapter,
     SAMPLE_BANK_ACCOUNTS,
     SAMPLE_BILLING,
@@ -54,7 +53,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     assertRecordAccess(user, row, 'development-projects', access);
     const [shown, owner, principal, requirements] = await Promise.all([
         shownNumberModules(),
-        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
+        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true, fullName: true } }) : null,
         companyService.principalIssuer(),
         prisma.developmentProjectRequirement.aggregate({ where: { projectId: row.id }, _max: { updatedAt: true } }),
     ]);
@@ -63,7 +62,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     return {
         id: row.id,
         updatedAt: latestOf(row.updatedAt, row.organization?.updatedAt, requirements._max.updatedAt),
-        fileBaseName: recordFileBaseName(number, who, 'development-project'),
+        fileName: { number, customer: who, organization: row.organizationName ?? '', contact: row.contact ?? '', owner: ownerName(row.assignedTo, owner) },
         title: [number, who].filter(Boolean).join(' · ') || 'Development Project',
         branding: issuerBranding(principal),
         ...(owner?.signatureAssetKey ? { signatureAssetKey: owner.signatureAssetKey } : {}),
@@ -179,6 +178,7 @@ export const SAMPLE_DEVELOPMENT_PROJECT: Omit<RecordSource, 'customValues'> = {
 export const developmentProjectPdfAdapter = recordPdfAdapter({
     shape: { alias: 'developmentProject', ownerAlias: 'developer' },
     auditEntityType: 'DevelopmentProject',
+    fileNameDocument: 'DEVELOPMENT_PROJECT',
     loadRecordMeta,
     loadSource,
     sample: SAMPLE_DEVELOPMENT_PROJECT,

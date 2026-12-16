@@ -8,9 +8,9 @@ import { groupingLocale } from '../../company-formats/core/displayFormats.js';
 import { companyService, type BankAccountDto, type IssuerDetails } from '../../company-settings/company.service.js';
 import { BASE_CURRENCY } from '../../currencies/currency.catalog.js';
 import type { RawFieldValue } from '../document/fieldFormat.js';
-import { dayOf, formatCurrency, formatDate, formatDateTime, slugify } from '../format.js';
+import { dayOf, formatCurrency, formatDate, formatDateTime } from '../format.js';
 import type { PdfAddress, PdfContext, PdfSampleKey } from '../pdf.types.js';
-import type { ContextBuildInput, PdfModuleAdapter, RecordMeta, PdfRecordAccess } from './contextTypes.js';
+import { ownerName, type ContextBuildInput, type PdfModuleAdapter, type RecordMeta, type PdfRecordAccess } from './contextTypes.js';
 import { bankContext, buildAddress, formatCustomValue, issuerBranding, sampleCustomValues } from './quotationContext.js';
 
 /**
@@ -150,12 +150,6 @@ export function assembleContractContext(source: ContractSource, input: ContextBu
 
 const notFound = () => HttpError.notFound('Contract not found');
 
-function fileBaseName(number: string, organizationName: string, contactName: string): string {
-    const who = slugify(organizationName || contactName || '');
-    const safeNumber = number.replace(/[^A-Za-z0-9_-]+/g, '-');
-    return [safeNumber, who].filter(Boolean).join('_') || 'contract';
-}
-
 /** The latest of the dates given (what the PDF cache key needs: the contract, or the organization / contact it prints). */
 const latest = (...dates: (Date | null | undefined)[]): Date => dates.filter((d): d is Date => Boolean(d)).reduce((a, b) => (b > a ? b : a));
 
@@ -179,7 +173,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     assertRecordAccess(user, row, 'contracts', access);
     const [shown, manager, principal] = await Promise.all([
         shownNumberModules(),
-        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
+        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true, fullName: true } }) : null,
         companyService.principalIssuer(),
     ]);
     // Numbers without an admin-added series stay in the backend.
@@ -188,7 +182,14 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
         id: row.id,
         // The organization's address and the contact's details print too, so their edits make a new PDF.
         updatedAt: latest(row.updatedAt, row.organization?.updatedAt, row.contactRecord?.updatedAt),
-        fileBaseName: fileBaseName(number, row.organizationName, row.contact),
+        fileName: {
+            number,
+            customer: row.organizationName || row.contact || '',
+            organization: row.organizationName ?? '',
+            contact: row.contact ?? '',
+            title: row.contractTitle ?? '',
+            owner: ownerName(row.assignedTo, manager),
+        },
         title: [number, row.contractTitle, row.organizationName || row.contact].filter(Boolean).join(' · ') || 'Contract',
         branding: issuerBranding(principal),
         ...(manager?.signatureAssetKey ? { signatureAssetKey: manager.signatureAssetKey } : {}),
@@ -361,6 +362,7 @@ export function buildSampleContractContext(input: ContextBuildInput, sample: Pdf
 
 export const contractPdfAdapter = {
     auditEntityType: 'Contract',
+    fileNameDocument: 'CONTRACT',
     loadRecordMeta,
     buildContext: buildContractPdfContext,
     buildSampleContext: buildSampleContractContext,

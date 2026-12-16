@@ -12,7 +12,7 @@ import { companyService } from '../../company-settings/company.service.js';
 import { BASE_CURRENCY } from '../../currencies/currency.catalog.js';
 import type { PdfContext, PdfSampleKey } from '../pdf.types.js';
 import { SAMPLE_QUOTATION, sampleQuotationSource } from '../sampleContext.js';
-import type { ContextBuildInput, PdfModuleAdapter, RecordMeta, PdfRecordAccess } from './contextTypes.js';
+import { ownerName, type ContextBuildInput, type PdfModuleAdapter, type RecordMeta, type PdfRecordAccess } from './contextTypes.js';
 import { assembleQuotationContext, issuerBranding, sampleCustomValues, type QuotationSource } from './quotationContext.js';
 import {
     amountValue,
@@ -21,7 +21,6 @@ import {
     latestOf,
     listValue,
     NO_ADDRESS,
-    recordFileBaseName,
     SAMPLE_BANK_ACCOUNTS,
     wallClockValue,
     type RecordValue,
@@ -68,7 +67,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
         shownNumberModules(),
         // The Product columns print the catalog's current values, so editing a line's product changes the PDF too.
         prisma.product.aggregate({ where: { opportunityLineItems: { some: { opportunityId: row.id } } }, _max: { updatedAt: true } }),
-        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
+        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true, fullName: true } }) : null,
         companyService.principalIssuer(),
     ]);
     const number = shown.has('opportunity') ? row.opportunityCode : '';
@@ -76,7 +75,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     return {
         id: row.id,
         updatedAt: latestOf(row.updatedAt, row.organization?.updatedAt, products._max.updatedAt),
-        fileBaseName: recordFileBaseName(number, who, 'opportunity'),
+        fileName: { number, customer: who, organization: row.organizationName ?? '', contact: row.contact ?? '', title: row.opportunityName ?? '', owner: ownerName(row.assignedTo, owner) },
         title: [number, row.opportunityName, who].filter(Boolean).join(' · ') || 'Opportunity',
         branding: issuerBranding(principal),
         ...(owner?.signatureAssetKey ? { signatureAssetKey: owner.signatureAssetKey } : {}),
@@ -289,6 +288,7 @@ export function buildSampleOpportunityContext(input: ContextBuildInput, sample: 
 
 export const opportunityPdfAdapter = {
     auditEntityType: 'Opportunity',
+    fileNameDocument: 'OPPORTUNITY',
     loadRecordMeta,
     buildContext: buildOpportunityPdfContext,
     buildSampleContext: buildSampleOpportunityContext,

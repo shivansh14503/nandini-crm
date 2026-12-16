@@ -7,13 +7,16 @@ import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { companyFormatsService } from '../company-formats/companyFormats.service.js';
 import { companySettingsService } from '../company-settings/companySettings.service.js';
-import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
-import type { ContextBuildInput, PdfModuleAdapter } from './contexts/contextTypes.js';
+import { formatDay, type DisplayFormats } from '../company-formats/core/displayFormats.js';
+import { loadFileNameFormat } from '../document-series/documentFileNames.setting.js';
+import { financialYearLabel } from '../document-series/documentSeries.service.js';
+import { buildFileName, FILE_NAME_DOCUMENT_INFO } from '../document-series/file-names/fileNames.js';
+import type { ContextBuildInput, PdfModuleAdapter, RecordMeta } from './contexts/contextTypes.js';
 import { collectDocumentAssetKeys, collectRecordAssetKeys, DOCUMENT_VERSION, pdfInfoOf, showRulesOf, withIssuerBranding, type PdfDocument } from './document/index.js';
 import { showRuleEvaluator } from './showRules.js';
 import { finishPdf } from './finishPdf.js';
 import { letterheadOf } from './letterhead.js';
-import { businessNow } from '../../validators/notInPast.js';
+import { businessNow, businessToday } from '../../validators/notInPast.js';
 import { buildPdfRenderInput } from './document.js';
 import { buildFieldRegistry, loadCustomFieldMeta, type PdfCustomFields } from './fieldRegistry.js';
 import { PDF_MODULE_ADAPTERS } from './moduleAdapters.js';
@@ -93,6 +96,36 @@ async function renderToPdf(module: PdfModule, document: PdfDocument, context: Pd
     return finishPdf(pdf, { letterhead: letterheadOf(document, assetSrc), info });
 }
 
+/**
+ * The name (without `.pdf`) a record's file is saved under: the admin's File names pattern for its kind of document
+ * (Admin › Document Series › File names, CRM-572) with the record's values, the template's name, today's date in the
+ * company date format and its financial year. The same name for a download, a print and an email attachment.
+ */
+export async function recordFileBaseName(adapter: Pick<PdfModuleAdapter, 'fileNameDocument'>, meta: Pick<RecordMeta, 'fileName'>, templateName: string, formats: DisplayFormats): Promise<string> {
+    const document = adapter.fileNameDocument;
+    const [format, fy] = await Promise.all([loadFileNameFormat(document), financialYearLabel(new Date())]);
+    return buildFileName(document, format, {
+        ...meta.fileName,
+        document: FILE_NAME_DOCUMENT_INFO[document].label,
+        template: templateName,
+        date: formatDay(businessToday(), formats),
+        fy,
+    });
+}
+
+/** The template a record prints with (the one asked for, else its preferred / the module's first active) and its meta. */
+async function resolveRecordPrint(params: { module: PdfModule; recordId: string; templateId?: string; user: AuthUser; adapter: PdfModuleAdapter }) {
+    // Printing is an action on the record: only someone who may edit it prints (CRM-489).
+    const metaRead = params.adapter.loadRecordMeta(params.recordId, params.user, 'edit');
+    const [row, meta] = await Promise.all([
+        params.templateId
+            ? pdfTemplateService.resolveTemplate(params.module, params.templateId)
+            : metaRead.then((m) => pdfTemplateService.resolveTemplate(params.module, undefined, m.preferredTemplateIds)),
+        metaRead,
+    ]);
+    return { row, meta };
+}
+
 // ─── Redis cache (optional, fail-open) ──────────────────────────────────────────
 
 async function cacheGet(key: string): Promise<Buffer | null> {
@@ -124,19 +157,15 @@ export const pdfRenderService = {
         // A quotation that needs approval prints only once it has it (AUT-03).
         if (module === 'QUOTATION') await assertApproved('quotations', recordId);
         const adapter = params.adapter ?? PDF_MODULE_ADAPTERS[module];
-        // Printing is an action on the record: only someone who may edit it prints (CRM-489).
-        const metaRead = adapter.loadRecordMeta(recordId, user, 'edit');
-        const [row, meta, customFields, formats, companyLogo] = await Promise.all([
-            params.templateId
-                ? pdfTemplateService.resolveTemplate(module, params.templateId)
-                : metaRead.then((m) => pdfTemplateService.resolveTemplate(module, undefined, m.preferredTemplateIds)),
-            metaRead,
+        const [{ row, meta }, customFields, formats, companyLogo] = await Promise.all([
+            resolveRecordPrint({ ...params, adapter }),
             loadCustomFieldMeta(module),
             companyFormatsService.load(),
             companySettingsService.logoDataUri(),
         ]);
         const document = withCompanyLogo(withIssuerBranding(documentOf(row), meta.branding), companyLogo.dataUri);
-        const fileName = `${meta.fileBaseName}.pdf`;
+        const baseName = await recordFileBaseName(adapter, meta, row.name, formats);
+        const fileName = `${baseName}.pdf`;
 
         // The published version (CRM-366: saving a draft or renaming doesn't change what prints) and the document schema.
         const cacheKey = pdfCacheKey(module, [
@@ -163,7 +192,7 @@ export const pdfRenderService = {
         } else {
             const { input, assets } = await prepareInput(module, document, user, customFields, formats, companyLogo.dataUri);
             const context = await adapter.buildContext(recordId, input);
-            buffer = await renderToPdf(module, document, context, input.registry.fields, assets, meta.fileBaseName, { templateId: row.id, recordId });
+            buffer = await renderToPdf(module, document, context, input.registry.fields, assets, baseName, { templateId: row.id, recordId });
             await cacheSet(cacheKey, buffer);
         }
 
@@ -175,6 +204,16 @@ export const pdfRenderService = {
             changes: { templateId: row.id, templateName: row.name, templateVersion: row.publishedVersionNo, bytes: buffer.length, cached: Boolean(cached) },
         });
         return { buffer, fileName };
+    },
+
+    /**
+     * The file name `renderRecordPdf` would give the record's PDF now (same template choice), without rendering it: what
+     * the email composer shows as the attachment.
+     */
+    async recordPdfFileName(params: { module: PdfModule; recordId: string; templateId?: string; user: AuthUser }): Promise<string> {
+        const adapter = PDF_MODULE_ADAPTERS[params.module];
+        const [{ row, meta }, formats] = await Promise.all([resolveRecordPrint({ ...params, adapter }), companyFormatsService.load()]);
+        return `${await recordFileBaseName(adapter, meta, row.name, formats)}.pdf`;
     },
 
     /** PDF of an unsaved builder document; sample data when no record is picked. */

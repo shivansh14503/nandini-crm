@@ -5,14 +5,13 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { assertRecordAccess } from '../../shared/accessControl.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { companyService } from '../../company-settings/company.service.js';
-import type { RecordMeta, PdfRecordAccess } from './contextTypes.js';
+import { ownerName, type RecordMeta, type PdfRecordAccess } from './contextTypes.js';
 import { issuerBranding } from './quotationContext.js';
 import {
     FIRST_EMAIL,
     listValue,
     personOf,
     PERSON_SELECT,
-    recordFileBaseName,
     recordPdfAdapter,
     SAMPLE_BANK_ACCOUNTS,
     SAMPLE_BILLING,
@@ -40,7 +39,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     assertRecordAccess(user, row, 'leads', access);
     const [shown, owner, principal] = await Promise.all([
         shownNumberModules(),
-        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
+        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true, fullName: true } }) : null,
         companyService.principalIssuer(),
     ]);
     const number = shown.has('lead') ? row.leadCode : '';
@@ -48,7 +47,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     return {
         id: row.id,
         updatedAt: row.updatedAt,
-        fileBaseName: recordFileBaseName(number, who, 'lead'),
+        fileName: { number, customer: who, organization: row.organizationName ?? '', contact: row.name, owner: ownerName(row.assignedTo, owner) },
         title: [number, who].filter(Boolean).join(' · ') || 'Lead',
         branding: issuerBranding(principal),
         ...(owner?.signatureAssetKey ? { signatureAssetKey: owner.signatureAssetKey } : {}),
@@ -154,6 +153,7 @@ export const SAMPLE_LEAD: Omit<RecordSource, 'customValues'> = {
 export const leadPdfAdapter = recordPdfAdapter({
     shape: { alias: 'lead', ownerAlias: 'assignedTo' },
     auditEntityType: 'Lead',
+    fileNameDocument: 'LEAD',
     loadRecordMeta,
     loadSource,
     sample: SAMPLE_LEAD,

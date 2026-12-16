@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { assertTicketAccess } from '../../helpdesk-teams/helpdeskTeam.access.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { companyService } from '../../company-settings/company.service.js';
-import type { RecordMeta, PdfRecordAccess } from './contextTypes.js';
+import { ownerName, type RecordMeta, type PdfRecordAccess } from './contextTypes.js';
 import { issuerBranding } from './quotationContext.js';
 import {
     dateValue,
@@ -13,7 +13,6 @@ import {
     NO_ADDRESS,
     personOf,
     PERSON_SELECT,
-    recordFileBaseName,
     recordPdfAdapter,
     SAMPLE_BANK_ACCOUNTS,
     SAMPLE_BILLING,
@@ -40,7 +39,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     assertTicketAccess(user, row, access);
     const [shown, owner, principal] = await Promise.all([
         shownNumberModules(),
-        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
+        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true, fullName: true } }) : null,
         companyService.principalIssuer(),
     ]);
     const number = shown.has('ticket') ? row.ticketNumber : '';
@@ -48,7 +47,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     return {
         id: row.id,
         updatedAt: latestOf(row.updatedAt, row.organization?.updatedAt),
-        fileBaseName: recordFileBaseName(number, who, 'ticket'),
+        fileName: { number, customer: who, organization: row.organizationName ?? '', contact: row.contact ?? '', title: row.ticketSubject ?? '', owner: ownerName(row.assignedTo, owner) },
         title: [number, row.ticketSubject, who].filter(Boolean).join(' · ') || 'Ticket',
         branding: issuerBranding(principal),
         ...(owner?.signatureAssetKey ? { signatureAssetKey: owner.signatureAssetKey } : {}),
@@ -180,6 +179,7 @@ export const SAMPLE_TICKET: Omit<RecordSource, 'customValues'> = {
 export const ticketPdfAdapter = recordPdfAdapter({
     shape: { alias: 'ticket', ownerAlias: 'assignedTo' },
     auditEntityType: 'Ticket',
+    fileNameDocument: 'TICKET',
     loadRecordMeta,
     loadSource,
     sample: SAMPLE_TICKET,

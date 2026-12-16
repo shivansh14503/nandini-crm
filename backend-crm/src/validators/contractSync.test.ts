@@ -10,6 +10,7 @@ import { CONDITIONS_DEST, expectedConditionsFiles } from '../../scripts/syncCond
 import { expectedMergeFieldsFiles, MERGE_FIELDS_DEST } from '../../scripts/syncMergeFields.js';
 import { AUTH_RULES_DEST, expectedAuthRulesFiles } from '../../scripts/syncAuthRules.js';
 import { DUPLICATES_DEST, expectedDuplicatesFiles } from '../../scripts/syncDuplicates.js';
+import { FILE_NAMES_DEST, expectedFileNamesFiles } from '../../scripts/syncFileNames.js';
 import { FIELD_CHECKS_DEST, expectedFieldChecksFiles } from '../../scripts/syncFieldChecks.js';
 import { FIELD_MAX_LENGTH } from '../config/fieldLimits.js';
 import {
@@ -353,6 +354,14 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual(readdirSync(CONDITIONS_DEST).sort(), Object.keys(expected).sort());
         for (const [name, content] of Object.entries(expected)) {
             assert.equal(readFileSync(path.join(CONDITIONS_DEST, name), 'utf8'), content, `${name} is out of date`);
+        }
+    });
+
+    it('frontend lib/file-names is an exact copy of the document file names core (run npm run sync:file-names)', () => {
+        const expected = expectedFileNamesFiles();
+        assert.deepEqual(readdirSync(FILE_NAMES_DEST).sort(), Object.keys(expected).sort());
+        for (const [name, content] of Object.entries(expected)) {
+            assert.equal(readFileSync(path.join(FILE_NAMES_DEST, name), 'utf8'), content, `${name} is out of date`);
         }
     });
 
