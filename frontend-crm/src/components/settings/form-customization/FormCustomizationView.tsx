@@ -435,7 +435,11 @@ export function FormCustomizationView() {
                             <Box component="span" title="Unsaved changes on this form" sx={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: '#f59e0b', boxShadow: '0 0 0 2px var(--crm-amber-100)', ml: 0.25 }} />
                         )}
                     </Box>
-                    <PillTabs items={viewItems} value={view} onChange={changeView} />
+                    {/* Live Preview sits apart, in its own bar at the far right of the row (CRM-550). */}
+                    <Box sx={{ flex: '1 1 auto', minWidth: 0, maxWidth: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
+                        <PillTabs items={viewItems.filter((v) => v.key !== 'preview')} value={view} onChange={changeView} />
+                        <PillTabs items={viewItems.filter((v) => v.key === 'preview')} value={view} onChange={changeView} sx={{ ml: 'auto' }} />
+                    </Box>
                 </Box>
             )}
 
