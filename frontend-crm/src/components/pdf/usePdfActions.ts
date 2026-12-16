@@ -71,6 +71,13 @@ export const pdfErrorMessage = (err: unknown, fallback = 'Could not generate the
 /** Triggers a browser download of a blob under the server's file name. */
 export function saveBlob(blob: Blob, fileName: string): void {
     const url = URL.createObjectURL(blob);
+    saveUrl(url, fileName);
+    // Give the browser time to start the download before the URL goes away.
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Triggers a browser download of an object URL the caller keeps (and revokes) under `fileName`. */
+export function saveUrl(url: string, fileName: string): void {
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = fileName;
@@ -79,8 +86,6 @@ export function saveBlob(blob: Blob, fileName: string): void {
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    // Give the browser time to start the download before the URL goes away.
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /**

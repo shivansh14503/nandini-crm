@@ -12,7 +12,7 @@ import type { PdfRecordKind } from '@/types/pdfTemplate.types';
 export function useRecordPdfUrl({ module, recordId, templateId, enabled }: { module: PdfRecordKind; recordId: string; templateId: string | undefined; enabled: boolean }) {
     const [attempt, setAttempt] = useState(0);
     /** Result of the latest request, tagged with its key so a stale result reads as "loading". */
-    const [result, setResult] = useState<{ key: string; url?: string; error?: string } | null>(null);
+    const [result, setResult] = useState<{ key: string; url?: string; fileName?: string; error?: string } | null>(null);
     const requestKey = templateId ? `${templateId}:${attempt}` : null;
 
     useEffect(() => {
@@ -20,11 +20,12 @@ export function useRecordPdfUrl({ module, recordId, templateId, enabled }: { mod
         const controller = new AbortController();
         pdfTemplateService
             .fetchRecordPdf(module, recordId, templateId, 'inline', controller.signal)
-            .then(({ blob }) => {
+            .then(({ blob, fileName }) => {
                 const url = URL.createObjectURL(blob);
                 setResult((previous) => {
                     if (previous?.url) URL.revokeObjectURL(previous.url);
-                    return { key: requestKey, url };
+                    // The server's name (Admin › Document Series › File names), for the page's Download button.
+                    return { key: requestKey, url, fileName };
                 });
             })
             .catch((err: unknown) => {

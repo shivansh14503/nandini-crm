@@ -6,7 +6,7 @@ import type { AuthUser } from '../../../types/user.types.js';
 import { assertRecordAccess } from '../../shared/accessControl.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { companyService } from '../../company-settings/company.service.js';
-import type { RecordMeta, PdfRecordAccess } from './contextTypes.js';
+import { ownerName, type RecordMeta, type PdfRecordAccess } from './contextTypes.js';
 import { issuerBranding } from './quotationContext.js';
 import {
     FIRST_EMAIL,
@@ -14,7 +14,6 @@ import {
     listValue,
     personOf,
     PERSON_SELECT,
-    recordFileBaseName,
     recordPdfAdapter,
     SAMPLE_BANK_ACCOUNTS,
     SAMPLE_BILLING,
@@ -43,13 +42,13 @@ const PRIMARY_CONTACT = {
 async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
     const row = await prisma.organization.findFirst({
         where: { id: recordId, isDeleted: false },
-        select: { id: true, accountCode: true, organizationName: true, updatedAt: true, assignedTo: true, createdBy: true, contacts: { ...PRIMARY_CONTACT, select: { updatedAt: true } } },
+        select: { id: true, accountCode: true, organizationName: true, updatedAt: true, assignedTo: true, createdBy: true, contacts: { ...PRIMARY_CONTACT, select: { updatedAt: true, name: true } } },
     });
     if (!row) throw notFound();
     assertRecordAccess(user, row, 'organizations', access);
     const [shown, owner, principal, serials] = await Promise.all([
         shownNumberModules(),
-        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true } }) : null,
+        row.assignedTo ? prisma.user.findUnique({ where: { username: row.assignedTo }, select: { signatureAssetKey: true, fullName: true } }) : null,
         companyService.principalIssuer(),
         prisma.organizationTallySerial.aggregate({ where: { organizationId: row.id }, _max: { updatedAt: true } }),
     ]);
@@ -58,7 +57,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
         id: row.id,
         // The primary contact and the Tally serials print too, so their changes make a new PDF.
         updatedAt: latestOf(row.updatedAt, row.contacts[0]?.updatedAt, serials._max.updatedAt),
-        fileBaseName: recordFileBaseName(number, row.organizationName, 'organization'),
+        fileName: { number, customer: row.organizationName, organization: row.organizationName, contact: row.contacts[0]?.name ?? '', owner: ownerName(row.assignedTo, owner) },
         title: [number, row.organizationName].filter(Boolean).join(' · ') || 'Organization',
         branding: issuerBranding(principal),
         ...(owner?.signatureAssetKey ? { signatureAssetKey: owner.signatureAssetKey } : {}),
@@ -179,6 +178,7 @@ export const SAMPLE_ORGANIZATION: Omit<RecordSource, 'customValues'> = {
 export const organizationPdfAdapter = recordPdfAdapter({
     shape: { alias: 'organization', ownerAlias: 'assignedTo' },
     auditEntityType: 'Organization',
+    fileNameDocument: 'ORGANIZATION',
     loadRecordMeta,
     loadSource,
     sample: SAMPLE_ORGANIZATION,

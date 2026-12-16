@@ -221,7 +221,13 @@ export const customerEmailService = {
         const subject = template ? renderMergeText(template.subject, data, catalog, ctx) : null;
         const text = template ? renderMergeText(template.body, data, catalog, ctx) : null;
         const sign = signature ? renderMergeText(signature, data, catalog, ctx) : null;
-        const code = asObject(data[MERGE_MODULES[module].key]).code;
+        // The name the attached PDF will have (Admin › Document Series › File names, CRM-572).
+        const pdfFileName = canAttachPdf
+            ? await pdfRenderService.recordPdfFileName({ module: 'QUOTATION', recordId, user }).catch((err: unknown) => {
+                  logger.warn({ err: (err as Error).message, recordId }, 'Quotation PDF file name could not be worked out for the email draft');
+                  return 'Quotation.pdf';
+              })
+            : null;
         return {
             to: suggestions[0] ? [suggestions[0].email] : [],
             suggestions,
@@ -229,7 +235,7 @@ export const customerEmailService = {
             body: text?.text ?? '',
             signature: sign?.text ?? '',
             empty: [...new Set([...(subject?.empty ?? []), ...(text?.empty ?? []), ...(sign?.empty ?? [])])],
-            pdf: canAttachPdf ? { fileName: `${typeof code === 'string' && code ? code : 'Quotation'}.pdf` } : null,
+            pdf: pdfFileName ? { fileName: safeFileName(pdfFileName, ATTACHMENT_NAME_MAX) } : null,
             mail: { ready: readinessOf(mailConfig).ready },
         };
     },

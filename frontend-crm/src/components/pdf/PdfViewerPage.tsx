@@ -4,10 +4,12 @@ import React from 'react';
 import { Box, Button, IconButton, MenuItem, Select, Skeleton, Tooltip, Typography } from '@mui/material';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 import type { PdfTemplateListItem } from '@/types/pdfTemplate.types';
+import { saveUrl } from '@/components/pdf/usePdfActions';
 import { pdfViewerUrl } from '@/utils/pdfViewerUrl';
 
 export interface PdfViewerPageProps {
@@ -17,6 +19,8 @@ export interface PdfViewerPageProps {
     templateId: string | undefined;
     onTemplateChange: (templateId: string) => void;
     pdfUrl: string | null;
+    /** The name the server gave the file (Admin › Document Series › File names): the Download button saves under it. */
+    fileName?: string;
     loading: boolean;
     error: string | null;
     onRetry: () => void;
@@ -38,11 +42,12 @@ const primaryButtonSx = {
 } as const;
 
 /**
- * Minimal-chrome PDF viewer: sticky toolbar (back, template, close) over a full-height iframe.
- * Download and print are left to the browser's built-in PDF viewer toolbar.
+ * Minimal-chrome PDF viewer: sticky toolbar (back, template, download, close) over a full-height iframe. Download saves
+ * under the server's file name (the browser viewer's own download can't know it for a blob); print is left to the
+ * browser's built-in PDF viewer toolbar.
  */
 export function PdfViewerPage(props: PdfViewerPageProps) {
-    const { title, subtitle, templates, templateId, onTemplateChange, pdfUrl, loading, error, onRetry, backLabel, onBack, onClose } = props;
+    const { title, subtitle, templates, templateId, onTemplateChange, pdfUrl, fileName, loading, error, onRetry, backLabel, onBack, onClose } = props;
 
     return (
         <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--crm-slate-200)' }}>
@@ -99,6 +104,26 @@ export function PdfViewerPage(props: PdfViewerPageProps) {
                         </MenuItem>
                     ))}
                 </Select>
+                <Tooltip title={fileName ? `Download ${fileName}` : 'Download'}>
+                    <span>
+                        <IconButton
+                            size="small"
+                            aria-label="Download PDF"
+                            disabled={!pdfUrl || loading || !fileName}
+                            onClick={() => pdfUrl && fileName && saveUrl(pdfUrl, fileName)}
+                            sx={{
+                                border: '1px solid var(--mui-palette-border-main)',
+                                borderRadius: '8px',
+                                color: 'var(--mui-palette-text-secondary)',
+                                backgroundColor: 'var(--mui-palette-background-paper)',
+                                transition: 'all 0.15s ease',
+                                '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
+                            }}
+                        >
+                            <DownloadRoundedIcon sx={{ fontSize: 18 }} />
+                        </IconButton>
+                    </span>
+                </Tooltip>
                 <Tooltip title="Close tab">
                     <IconButton
                         size="small"

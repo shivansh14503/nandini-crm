@@ -70,6 +70,7 @@ export function RecordPrintPage({ module, recordId, recordTitle, detailHref, rec
             templateId={selected?.id}
             onTemplateChange={changeTemplate}
             pdfUrl={current?.url ?? null}
+            fileName={current?.fileName}
             loading={!configError && !current}
             error={configError ?? current?.error ?? null}
             onRetry={retry}
