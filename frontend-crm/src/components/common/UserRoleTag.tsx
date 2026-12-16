@@ -7,9 +7,10 @@ import { findCrmUser } from '@/services/masterData.store';
 import type { CrmUser, UserRoleTier } from '@/types/user.types';
 
 /**
- * Who is who in the Admin › Security Groups Members picker (CRM-500, CRM-529): a role tag ("Admin", "Manager") on
- * selected chips and options, and the option list grouped under Admins, Managers and Team. Only that picker shows them:
- * the user wants role tags nowhere else, so other user pickers stay plain. The tier comes from the user directory (`CrmUser.roleTier`, decided by the
+ * Who is who in Admin › Security Groups (CRM-500, CRM-529, CRM-577): a role tag ("Admin", "Manager") on the Members
+ * picker's selected chips and options (its option list grouped under Admins, Managers and Team) and on the member pills
+ * of each group card. Only Security Groups shows them: the user wants role tags nowhere else, so other user pickers and
+ * lists stay plain. The tier comes from the user directory (`CrmUser.roleTier`, decided by the
  * API: full admin role = Admin; a Manager role or someone with reports = Manager). The tag is a word, never colour alone.
  * See `docs/system-design.md` §8.55.
  */

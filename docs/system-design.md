@@ -6467,13 +6467,20 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
 - Unchanged: type-ahead suggestions under a field, Convert Lead's matches, duplicate checks and the client-mode
   pickers (users, Nature of Call).
 
-### 8.55 Security Groups members show who is Admin, Manager or Team (CRM-500, CRM-529)
+### 8.55 Security Groups members show who is Admin, Manager or Team (CRM-500, CRM-529, CRM-577)
 
-The Admin › Security Groups **Members** picker tells at a glance who is an admin, a manager or a regular team member,
-in words (never colour alone). **Only that picker** shows role tags: the owner asked for them nowhere else (CRM-529),
-so every other user picker (form user fields, attendees, Calendars, Bulk update, Reports to, helpdesk teams, approvals,
-workflows, auto-assignment, SLA, web forms, IndiaMART) and the Security Groups / Helpdesk Teams cards stay plain, with
-no tags, no Admins / Managers / Team grouping and no role second line. Don't add them to a new picker.
+Admin › Security Groups tells at a glance who is an admin, a manager or a regular team member, in words (never colour
+alone), in two places: the **Members** picker and the member pills on each **group card** (CRM-577: who manages the
+group shows without opening Edit). **Only Security Groups** shows role tags: the owner asked for them nowhere else
+(CRM-529, restated with CRM-577), so every other user picker (form user fields, attendees, Calendars, Bulk update,
+Reports to, helpdesk teams, approvals, workflows, auto-assignment, SLA, web forms, IndiaMART) and the Helpdesk Teams
+cards stay plain, with no tags, no Admins / Managers / Team grouping and no role second line. Don't add them to a new
+picker or list.
+
+- **Group cards** (`SecurityGroupsView`): each member pill reads the name, then its `UserRoleTag` (nothing for Team).
+  Members are ordered Admins, Managers, then Team (`sortByUserTier`) before the first six are shown, so the admins and
+  managers are never hidden behind "+N more". The view calls `useMasterData()` so the tags appear once the user
+  directory loads.
 
 - **Rule** (`backend-crm/src/modules/roles/roleTier.ts`, `userRoleTier`): **Admin** = a role with full admin panel
   access (Super Admin included; a role holding only some admin areas is not called Admin). **Manager** = anyone else
