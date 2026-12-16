@@ -11,6 +11,7 @@ import type { FieldSize } from '../fieldSizing';
 import { recordFileService } from '@/services/recordFile.service';
 import { RECORD_FILE_RULES, formatFileSize, isRecordFile, recordFileAccept, type RecordFile, type RecordFileModule } from '@/types/recordFile.types';
 import { FileLink } from './RhfFileUpload';
+import { useFileDrop } from './useFileDrop';
 
 export interface RhfFileListProps<T extends FieldValues> {
     name: FieldPath<T>;
@@ -81,7 +82,6 @@ export function RhfFileList<T extends FieldValues>({ name, label, module, requir
     const inputRef = useRef<HTMLInputElement>(null);
     const [uploading, setUploading] = useState(0);
     const [uploadError, setUploadError] = useState<string | null>(null);
-    const [dragging, setDragging] = useState(false);
     const files: RecordFile[] = Array.isArray(field.value) ? (field.value as unknown[]).filter(isRecordFile) : [];
     const { getValues } = useFormContext<T>();
     // The list as the form holds it now, so uploads finishing one after another each add to what the one before left.
@@ -115,6 +115,9 @@ export function RhfFileList<T extends FieldValues>({ name, label, module, requir
         field.onBlur();
     };
 
+    // The whole field takes dropped files (also over the files already added), while there is room for more.
+    const { dragging, dropProps } = useFileDrop((dropped) => void upload(dropped), disabled || full);
+
     const remove = (id: string) => {
         setUploadError(null);
         field.onChange(files.filter((f) => f.id !== id));
@@ -134,7 +137,7 @@ export function RhfFileList<T extends FieldValues>({ name, label, module, requir
                     e.target.value = '';
                 }}
             />
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>
+            <Box {...dropProps} sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>
                 {files.map((file) => (
                     <Box key={file.id} sx={rowSx}>
                         <InsertDriveFileOutlinedIcon sx={{ fontSize: 20, color: 'var(--crm-text-blue-600)', flexShrink: 0 }} />
@@ -163,16 +166,6 @@ export function RhfFileList<T extends FieldValues>({ name, label, module, requir
                                 pick();
                             }
                         }}
-                        onDragOver={(e) => {
-                            e.preventDefault();
-                            setDragging(true);
-                        }}
-                        onDragLeave={() => setDragging(false)}
-                        onDrop={(e) => {
-                            e.preventDefault();
-                            setDragging(false);
-                            void upload(e.dataTransfer.files);
-                        }}
                         sx={{
                             ...rowSx,
                             border: `1px dashed ${error ? 'var(--mui-palette-error-main)' : dragging ? 'var(--crm-blue-300)' : 'var(--mui-palette-border-strong)'}`,
@@ -195,7 +188,7 @@ export function RhfFileList<T extends FieldValues>({ name, label, module, requir
                         )}
                         <Box sx={{ minWidth: 0 }}>
                             <Typography className="file-upload-title" sx={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--crm-slate-700)', lineHeight: 1.3 }}>
-                                {uploading > 0 ? `Uploading ${uploading} file${uploading === 1 ? '' : 's'}…` : files.length ? 'Add more files' : 'Choose files or drop them here'}
+                                {uploading > 0 ? `Uploading ${uploading} file${uploading === 1 ? '' : 's'}…` : dragging ? 'Drop the files to upload them' : files.length ? 'Add more files' : 'Choose files or drop them here'}
                             </Typography>
                             <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)', lineHeight: 1.3 }}>{RECORD_FILE_RULES[module].summary}</Typography>
                         </Box>

@@ -6453,3 +6453,16 @@ no tags, no Admins / Managers / Team grouping and no role second line. Don't add
 - **Admins left out unless members** (CRM-504): the picker offers Admins only while they are in the group (saved
   members or picked now, shown checked); an admin who isn't a member isn't listed. Managers and Team are listed as
   before.
+
+### 8.56 Dropping files on file fields (CRM-551)
+
+- **One drop handler**: `useFileDrop(onFiles, disabled)` (`forms/rhf/useFileDrop.ts`) is spread on the whole input
+  area of `RhfFileUpload` (Upload Doc and other single-file fields) and `RhfFileList` (several files). It reacts only
+  to drags that carry files, counts enter / leave so the highlight doesn't flicker over children, and always cancels
+  the browser's own drop over the field (also while disabled, uploading or full, when the drop does nothing).
+- **Drop on an attached file replaces it** in `RhfFileUpload`, like its Replace button; `RhfFileList` adds dropped
+  files whether they land on the Add box or on the files already listed.
+- **App-wide guard**: `PreventFileDropNavigation` (root layout, beside `TabSelectsDropdownOption`) refuses a file
+  dropped anywhere no drop zone handled it, so the browser never opens or downloads it and the form being filled is
+  kept. Native `<input type="file">` keep their own drop. New drop zones use `useFileDrop` (or cancel `dragover` /
+  `drop` themselves, like the import `FileUploadDropzone`).

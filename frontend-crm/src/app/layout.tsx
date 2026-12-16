@@ -12,6 +12,7 @@ import { EnterTogglesCheckboxes } from "@/components/common/EnterTogglesCheckbox
 import { DateInputGuard } from "@/components/common/DateInputGuard";
 import { NumberInputWheelGuard } from "@/components/common/NumberInputWheelGuard";
 import { TabSelectsDropdownOption } from "@/components/common/TabSelectsDropdownOption";
+import { PreventFileDropNavigation } from "@/components/common/PreventFileDropNavigation";
 import { BackgroundImports } from "@/components/common/import/BackgroundImports";
 import { AdminRecentPagesTracker } from "@/components/settings/admin-home/AdminRecentPagesTracker";
 import { RecordPageSaveFlash } from "@/components/common/RecordPageSaveFlash";
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <DateInputGuard />
               <NumberInputWheelGuard />
               <TabSelectsDropdownOption />
+              <PreventFileDropNavigation />
               {/* Reads usePathname(): with cacheComponents a URL hook outside <Suspense> blocks prerendering of every
                   route ("blocking-prerender-client-hook"). They render nothing until needed, so they stream in with no fallback. */}
               <Suspense fallback={null}>
