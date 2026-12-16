@@ -59,7 +59,6 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
             editHref={editable ? ROUTES.SUB_OPPORTUNITY_EDIT(subOpportunityId) : undefined}
             editLabel="Edit Sub-opportunity"
             backHref={ROUTES.SUB_OPPORTUNITIES}
-            backAtStart
             actions={
                 record ? (
                     <>

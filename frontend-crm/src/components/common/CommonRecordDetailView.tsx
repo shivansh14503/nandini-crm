@@ -43,9 +43,7 @@ export interface CommonRecordDetailViewProps {
     editDisabledTooltip?: string;
     backHref: string;
     backLabel?: string;
-    /** Back on the left of the action row, the other actions pushed to the right (CRM-561). */
-    backAtStart?: boolean;
-    /** Extra hero actions shown before Back (e.g. the PDF menu). */
+    /** Extra hero actions, right-aligned before Edit (e.g. the PDF menu); Back to List sits on the left. */
     actions?: React.ReactNode;
     /** Tabs and content (the same tab panels used by the edit form). */
     tabs?: RecordDetailTab[];
@@ -88,7 +86,6 @@ export function CommonRecordDetailView({
     editDisabledTooltip,
     backHref,
     backLabel = 'Back to List',
-    backAtStart = false,
     actions,
     tabs,
     activeTab,
@@ -117,7 +114,7 @@ export function CommonRecordDetailView({
             variant="outlined"
             startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}
             sx={{
-                ...(backAtStart ? { mr: 'auto' } : {}),
+                mr: 'auto',
                 textTransform: 'none',
                 fontWeight: 600,
                 borderRadius: '8px',
@@ -249,13 +246,13 @@ export function CommonRecordDetailView({
                         alignItems: 'center',
                         gap: 1.25,
                         flexWrap: 'wrap',
-                        // Back at the start: the row takes the free width so Back sits left and the rest right.
-                        ...(backAtStart ? { flex: '1 1 auto', justifyContent: 'flex-end' } : {}),
+                        // Back to List on the left, every other action right-aligned (CRM-561, CRM-566): the row takes the free width.
+                        flex: '1 1 auto',
+                        justifyContent: 'flex-end',
                     }}
                 >
-                    {backAtStart && backButton}
+                    {backButton}
                     {actions}
-                    {!backAtStart && backButton}
                     {editHref && (
                         <Tooltip title={editDisabled ? editDisabledTooltip ?? '' : ''}>
                             <span>
