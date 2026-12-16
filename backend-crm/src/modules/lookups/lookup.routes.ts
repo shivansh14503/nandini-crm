@@ -8,7 +8,7 @@ import { formConfigService } from '../form-configs/formConfig.service.js';
 import { findTaxIdHolders } from '../shared/taxIdentifiers.js';
 import { lookupService, taxIdHoldersQuerySchema } from './lookup.service.js';
 import { recordTargets } from './recordTargets.js';
-import { assertPermission } from '../shared/accessControl.js';
+import { assertPermission, canDo } from '../shared/accessControl.js';
 import { organizationTallySerials } from '../opportunities/opportunity.tallySerials.js';
 import { z } from 'zod';
 import { checkEmailForForm } from '../email-verification/emailVerification.service.js';
@@ -28,9 +28,10 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
  *   GET /products            ?search&limit&productCategory&productCategories (csv)&match (active products) | &ids (csv ≤ 100) | &name (exact)
  *                             | &anyStatus=true: any status | &contractCreate=true: Contract Create = Yes only (CRM-458; each with its contractTitle, CRM-466)
  *                             → compact products with description and status (catalogue: any signed-in user)
- *   GET /tally-serials       ?organizationId → OrganizationTallySerialDto[]: the organization's Tally serials, each once:
- *                             stored from its Closed Won deals, then on its other deals' line items (CRM-392/393/448;
- *                             the opportunity line item's Tally Serial No list). Opportunities › View.
+ *   GET /tally-serials       ?organizationId → OrganizationTallySerialDto[]: every Tally serial linked to the organization,
+ *                             each once: stored from its Closed Won deals, on its deals' line items, its contracts' and
+ *                             development projects' (CRM-392/393/448/569; the Tally Serial No suggestions on line items,
+ *                             contracts and dev projects). Opportunities, Contracts or Development Projects › View.
  *   GET /record-targets      ?module&search&limit → { id, code, label, detail }[]: live records of any module with a
  *                             record page the caller may view, by number prefix or name (Record link fields, CRM-397)
  *   GET /nature-of-calls                              → NatureOfCallItem[]
@@ -57,11 +58,13 @@ router.get('/opportunities', handler((q, user) => lookupService.opportunities(q,
 router.get('/products', handler((q) => lookupService.products(q)));
 router.get('/record-targets', handler((q, user) => recordTargets(q, user)));
 // Not cached: a serial stored by a Closed Won save shows on the next line item at once.
+const TALLY_SERIAL_MODULES = ['opportunities', 'contracts', 'development-projects'] as const;
 const tallySerialsQuerySchema = z.object({ organizationId: z.string().trim().min(1).max(50) });
 router.get(
     '/tally-serials',
     handler((q, user) => {
-        assertPermission(user, 'opportunities', 'view');
+        // Offered on opportunity line items, contracts and development projects (CRM-569): any of them may ask.
+        if (!TALLY_SERIAL_MODULES.some((module) => canDo(user, module, 'view'))) assertPermission(user, 'opportunities', 'view');
         return organizationTallySerials(tallySerialsQuerySchema.parse(q ?? {}).organizationId);
     })
 );

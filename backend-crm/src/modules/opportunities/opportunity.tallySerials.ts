@@ -386,18 +386,53 @@ export interface OrganizationTallySerialDto {
     /** The opportunity it comes from: the Closed Won one it was stored from, else the first one whose line holds it ('' when none). */
     opportunityId: string;
     opportunityCode: string;
+    /** Where the serial was found, for the list's second line: an opportunity, contract or project number ('' when none). */
+    source: string;
 }
 
 /** Most serials the list offers. */
 const MAX_ORGANIZATION_SERIALS = 1000;
 
+/** A serial found on one of the organization's records, before each serial is kept once. */
+export interface FoundSerial {
+    /** One serial, or several comma separated (a multi-serial line). */
+    serialNo: string | null;
+    productId?: string | null;
+    productName?: string | null;
+    opportunityId?: string | null;
+    /** The record's number when it isn't an opportunity (contract, development project). */
+    source?: string;
+}
+
 /**
- * The organization's serials, each once (CRM-393's list, CRM-448): those stored from its Closed Won opportunities,
- * oldest first, then those on the line items of its other live opportunities, so a line can pick any serial already
- * linked to the organization.
+ * Each serial once, in the order found (CRM-448 / CRM-569): the first record holding it gives its product and source.
+ * A later record fills in a product or opportunity the first one lacked (e.g. a contract's serial also on a line).
+ */
+export function mergeFoundSerials(found: readonly FoundSerial[], limit = MAX_ORGANIZATION_SERIALS): FoundSerial[] {
+    const bySerial = new Map<string, FoundSerial>();
+    for (const row of found) {
+        for (const serialNo of splitSerials(row.serialNo)) {
+            const known = bySerial.get(serialNo);
+            if (!known) {
+                if (bySerial.size < limit) bySerial.set(serialNo, { ...row, serialNo });
+                continue;
+            }
+            if (!known.productId && row.productId) Object.assign(known, { productId: row.productId, productName: row.productName });
+            if (!known.opportunityId && !known.source && row.opportunityId) known.opportunityId = row.opportunityId;
+        }
+    }
+    return [...bySerial.values()];
+}
+
+/**
+ * Every serial linked to the organization, each once (CRM-393's list, CRM-448, CRM-569): those stored from its Closed
+ * Won opportunities (oldest first), then those on its live opportunities' line items (and an opportunity's own legacy
+ * serial), then its contracts' and development projects', so a line or a contract can pick any serial the
+ * organization already has, or type a new one.
  */
 export async function organizationTallySerials(organizationId: string): Promise<OrganizationTallySerialDto[]> {
-    const [stored, lines] = await Promise.all([
+    const hasSerial = { AND: [{ tallySerialNo: { not: null } }, { tallySerialNo: { not: '' } }] };
+    const [stored, lines, legacy, contracts, projects] = await Promise.all([
         prisma.organizationTallySerial.findMany({
             where: { organizationId },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -405,29 +440,52 @@ export async function organizationTallySerials(organizationId: string): Promise<
             take: MAX_ORGANIZATION_SERIALS,
         }),
         prisma.opportunityLineItem.findMany({
-            where: { opportunity: { organizationId, isDeleted: false }, AND: [{ tallySerialNo: { not: null } }, { tallySerialNo: { not: '' } }] },
+            where: { opportunity: { organizationId, isDeleted: false }, ...hasSerial },
             orderBy: [{ opportunity: { createdAt: 'asc' } }, { opportunityId: 'asc' }, { sortOrder: 'asc' }],
             select: { tallySerialNo: true, productId: true, productName: true, opportunityId: true },
             take: MAX_ORGANIZATION_SERIALS,
         }),
+        prisma.opportunity.findMany({
+            where: { organizationId, isDeleted: false, ...hasSerial },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true, tallySerialNo: true },
+            take: MAX_ORGANIZATION_SERIALS,
+        }),
+        prisma.contract.findMany({
+            where: { organizationId, isDeleted: false, ...hasSerial },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { tallySerialNo: true, contractNumber: true, contractTitle: true, opportunityId: true },
+            take: MAX_ORGANIZATION_SERIALS,
+        }),
+        prisma.developmentProject.findMany({
+            where: { organizationId, isDeleted: false, ...hasSerial },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { tallySerialNo: true, projectNumber: true },
+            take: MAX_ORGANIZATION_SERIALS,
+        }),
     ]);
-    const rows = [
-        ...stored.map((row) => ({ ...row, serialNo: serialOf(row.serialNo) })),
-        ...lines.flatMap((line) => splitSerials(line.tallySerialNo).map((serialNo) => ({ serialNo, productId: line.productId, productName: line.productName, opportunityId: line.opportunityId }))),
-    ];
-    const seen = new Set<string>();
-    const unique = rows.filter((row) => (!row.serialNo || seen.has(row.serialNo) ? false : (seen.add(row.serialNo), true))).slice(0, MAX_ORGANIZATION_SERIALS);
+    const unique = mergeFoundSerials([
+        ...stored,
+        ...lines.map((line) => ({ serialNo: line.tallySerialNo, productId: line.productId, productName: line.productName, opportunityId: line.opportunityId })),
+        ...legacy.map((opp) => ({ serialNo: opp.tallySerialNo, opportunityId: opp.id })),
+        ...contracts.map((c) => ({ serialNo: c.tallySerialNo, productName: c.contractTitle, opportunityId: c.opportunityId, source: c.contractNumber })),
+        ...projects.map((p) => ({ serialNo: p.tallySerialNo, source: p.projectNumber })),
+    ]);
     const oppIds = [...new Set(unique.map((row) => row.opportunityId).filter((id): id is string => Boolean(id)))];
     const codes = oppIds.length
         ? new Map((await prisma.opportunity.findMany({ where: { id: { in: oppIds } }, select: { id: true, opportunityCode: true } })).map((o) => [o.id, o.opportunityCode]))
         : new Map<string, string>();
-    return unique.map((row) => ({
-        serialNo: row.serialNo,
-        productId: row.productId ?? '',
-        productName: row.productName ?? '',
-        opportunityId: row.opportunityId ?? '',
-        opportunityCode: row.opportunityId ? (codes.get(row.opportunityId) ?? '') : '',
-    }));
+    return unique.map((row) => {
+        const opportunityCode = row.opportunityId ? (codes.get(row.opportunityId) ?? '') : '';
+        return {
+            serialNo: row.serialNo ?? '',
+            productId: row.productId ?? '',
+            productName: row.productName ?? '',
+            opportunityId: row.opportunityId ?? '',
+            opportunityCode,
+            source: row.source || opportunityCode,
+        };
+    });
 }
 
 /**

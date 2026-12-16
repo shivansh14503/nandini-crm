@@ -5859,11 +5859,13 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
 
 - **Line item field** (CRM-390 / CRM-393): under each line, beside Description and Note, a Tally Serial No picker
   (`TallySerialInput` in `CrmLineItemsSection`, on when `OpportunityLineItemsSection` passes `withTallySerial`). It
-  lists every serial linked to the organization (`GET /api/lookups/tally-serials`, CRM-448: stored from its Closed Won
-  deals, then on its other deals' lines; the line's product first, each with its product and source opportunity) and
-  takes a new one typed, checked like the Tally Serial No field (§8.49; by default digits only, 9 digits starting
-  with 7). Tab / Enter pick the highlighted serial as in every
-  dropdown (freeSolo). Quotation lines have no serial. The view page and drawer Line items block show it.
+  lists every serial linked to the organization (`GET /api/lookups/tally-serials`, CRM-448 / CRM-569: stored from its
+  Closed Won deals, on its deals' lines or legacy opportunity serial, on its contracts and development projects; the
+  line's product first, each with its product and source number) and takes a new one typed, checked like the Tally
+  Serial No field (§8.49; by default digits only, 9 digits starting with 7). The list opens as soon as the field is
+  focused or clicked (with a dropdown arrow when there are serials) and filters as you type, those starting with the
+  text first; a value that is already one of them lists them all. Tab / Enter pick the highlighted serial as in every
+  dropdown (freeSolo). The ⓘ tooltip says when no organization is picked yet or it has no serials. Quotation lines have no serial. The view page and drawer Line items block show it.
 - **Row layout** (CRM-444, aligned in CRM-450): one row, Description on the left two units tall; on the right (tablet
   up) the Tally Serial No on top and the Note under it, one unit each (`minRows` 1), so the three fields' top and bottom
   edges line up (grid rows `auto 1fr`, Description spanning both, `LongTextInput fillHeight`). Longer Description text
@@ -5892,6 +5894,8 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
   only "Tally Serial No" card (`TallySerialNosSection`) listing every serial of the products linked to it, as chips
   with their product (and deal) on hover: an organization's from `GET /api/lookups/tally-serials`, an opportunity's
   from its own lines.
+- **Contract and Development Project Tally Serial No** (CRM-569): `RhfTallySerialField` (a `RhfSuggestField` with
+  `showAllOnFocus`) offers the same organization serials the same way, and keeps a new serial as typed.
 - Contracts and Development Projects made from an opportunity take its first line item's (first) serial (opportunity lookup
   `tallySerialNo`, `opportunityTallySerial`). The old opportunity value moved to the first line item (migration
   `20270224090000_line_item_tally_serials`); an opportunity without lines keeps it in the legacy column.

@@ -2,17 +2,17 @@
 
 import { Box, Chip, Tooltip, Typography } from '@mui/material';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
-import { useQuery } from '@tanstack/react-query';
 import { SectionCard } from '@/components/forms';
 import { LINE_ITEM_LABELS } from '@/lib/line-items';
-import { recordLookupService } from '@/services/recordLookup.service';
-import { splitSerials } from '@/utils/tallySerial';
+import { serialSuggestionDetail, splitSerials } from '@/utils/tallySerial';
 
 /** One serial the section lists, with the product (and deal) it came from. */
 export interface TallySerialEntry {
     serialNo: string;
     productName?: string;
     opportunityCode?: string;
+    /** The opportunity, contract or project number it was found on (CRM-569). */
+    source?: string;
 }
 
 /** Each serial once, in order, from an opportunity's line items (several per line are comma separated, CRM-443). */
@@ -23,17 +23,6 @@ export function lineItemSerials(lines: readonly { tallySerialNo?: string; produc
             .filter((serialNo) => (seen.has(serialNo) ? false : (seen.add(serialNo), true)))
             .map((serialNo) => ({ serialNo, productName: line.productName })),
     );
-}
-
-/** The serials of an organization: those linked to it through its opportunities' line items (CRM-448). */
-export function useOrganizationTallySerials(organizationId: string | undefined): TallySerialEntry[] | undefined {
-    const { data } = useQuery({
-        queryKey: ['lookups', 'tally-serials', organizationId] as const,
-        queryFn: ({ signal }) => recordLookupService.tallySerials(organizationId!, signal),
-        enabled: Boolean(organizationId),
-        staleTime: 30 * 1000,
-    });
-    return data;
 }
 
 /**
@@ -50,7 +39,7 @@ export function TallySerialNosSection({ serials }: { serials: readonly TallySeri
             ) : (
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, minWidth: 0 }}>
                     {serials.map((serial) => {
-                        const from = [serial.productName, serial.opportunityCode].filter(Boolean).join(' · ');
+                        const from = serialSuggestionDetail(serial);
                         const chip = (
                             <Chip
                                 size="small"

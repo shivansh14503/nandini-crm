@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { TallySerialNosSection, useOrganizationTallySerials } from '@/components/common/TallySerialNosSection';
+import { TallySerialNosSection } from '@/components/common/TallySerialNosSection';
+import { useOrganizationTallySerials } from '@/hooks/queries/useOrganizationTallySerials';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
@@ -303,7 +304,7 @@ export default function OrganizationForm({
     const isInactive = mode !== 'create' && persistedStatus === 'Inactive';
     const isLocked = isInactive && !isAdmin;
     const effectiveMode = isLocked ? 'view' : mode;
-    const organizationSerials = useOrganizationTallySerials(effectiveMode === 'view' ? organizationId : undefined);
+    const organizationSerials = useOrganizationTallySerials(effectiveMode === 'view' ? organizationId : undefined).data;
 
     // A new organization starts empty every time the form is opened: Next.js keeps a visited page mounted but hidden
     // (`cacheComponents`), so after saving one and opening "New" again it would still hold the last one's values.
