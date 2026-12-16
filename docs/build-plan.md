@@ -1670,6 +1670,9 @@ Vishal's subtasks under Contract (CRM-5).
       a contract already linked to one keeps it (CRM-461, Shivansh 2026-12-14).
 - [x] Picking the Opportunity fills Bill Number and Bill Date from its Invoice No and Invoice Date, while blank or still
       holding what was filled; Bill Date takes past dates (an invoice is usually in the past) (CRM-464).
+- [x] Clearing the Opportunity (its x, typing over it, or clearing the organization), or picking one without the
+      value, empties the Tally Serial No, Invoice No and Invoice Date it filled in; a value the user typed or edited
+      stays (CRM-567, Shivansh 2026-12-16).
 - [x] Invoice No / Invoice Date are one field on Opportunities and Contracts (CRM-470): the contract's Bill Number /
       Bill Date took the opportunity's key and label (`invoiceNo`, `invoiceDate`; migration
       `20270311090000_contract_invoice_fields` rewrites the columns, form fields and saved settings), so the Form
