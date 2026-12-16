@@ -1,6 +1,6 @@
 # Nandini CRM — System Design
 
-> **Status:** living document. Describes the system as built (code as of 2026-12-16: Admin › Global Search settings, CRM-574 (§8.60); document file names, CRM-572 (§8.58); picker fills taken back with the pick, CRM-568 (§8.57); as of 2026-12-08: Development Projects from a won opportunity, CRM-315; Close Project, Reopen and Timeline, CRM-311; emails, bell alerts and reminders, CRM-310; version loop, CRM-309, screens, CRM-308, and backend foundation, CRM-307 (§8.31); company profile, logo, financial year start and time zone, ORG-01 (§8.30); currencies and exchange rates on quotations, ORG-04 (§8.29); as of 2026-12-07: jobs monitor and worker heartbeat, SYS-02 (§3.6c); web-to-lead forms, SAL-05 (§8.28); IndiaMART enquiries into leads, INT-01 (§8.25); one Admin › Integrations page with All integrations, Calendar & email and People tabs, INT-07 + CRM-275 (§8.25, §8.5); as of 2026-12-05: auto-assignment engine and rule run log, AUT-02 + F-05: engine, admin page, "Why was this assigned?" and the blank Assigned To on the lead form (§8.22); business hours and the business time core, ORG-02 (§8.21); recycle bin and purge after N days, DAT-06 (§8.20); server-built CSV / Excel list exports and export field sets, DAT-05 PR B (§8.19); export limit per role and Export history, DAT-05 PR A (§8.19); saved column mappings, DAT-04 PR E (§8.18); import preview, DAT-04 PR C (§5 Import flow); update existing records by import, DAT-04 PR B / CRM-261 (§5 Import flow); "Undo this import", DAT-04 PR D / CRM-261 (§5.11, the `crm-import-undo` queue, resume in the §5.10 sweep); import runs and read-only Import history, DAT-04 PR A / CRM-261 (§5 Import flow, §5.10 interrupted import sweep, §8.18); as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
+> **Status:** living document. Describes the system as built (code as of 2026-12-16: record PDF Preview in the browser's own viewer, titled by the file name, CRM-578 (§8.61); Admin › Global Search settings, CRM-574 (§8.60); document file names, CRM-572 (§8.58); picker fills taken back with the pick, CRM-568 (§8.57); as of 2026-12-08: Development Projects from a won opportunity, CRM-315; Close Project, Reopen and Timeline, CRM-311; emails, bell alerts and reminders, CRM-310; version loop, CRM-309, screens, CRM-308, and backend foundation, CRM-307 (§8.31); company profile, logo, financial year start and time zone, ORG-01 (§8.30); currencies and exchange rates on quotations, ORG-04 (§8.29); as of 2026-12-07: jobs monitor and worker heartbeat, SYS-02 (§3.6c); web-to-lead forms, SAL-05 (§8.28); IndiaMART enquiries into leads, INT-01 (§8.25); one Admin › Integrations page with All integrations, Calendar & email and People tabs, INT-07 + CRM-275 (§8.25, §8.5); as of 2026-12-05: auto-assignment engine and rule run log, AUT-02 + F-05: engine, admin page, "Why was this assigned?" and the blank Assigned To on the lead form (§8.22); business hours and the business time core, ORG-02 (§8.21); recycle bin and purge after N days, DAT-06 (§8.20); server-built CSV / Excel list exports and export field sets, DAT-05 PR B (§8.19); export limit per role and Export history, DAT-05 PR A (§8.19); saved column mappings, DAT-04 PR E (§8.18); import preview, DAT-04 PR C (§5 Import flow); update existing records by import, DAT-04 PR B / CRM-261 (§5 Import flow); "Undo this import", DAT-04 PR D / CRM-261 (§5.11, the `crm-import-undo` queue, resume in the §5.10 sweep); import runs and read-only Import history, DAT-04 PR A / CRM-261 (§5 Import flow, §5.10 interrupted import sweep, §8.18); as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
 > Update it in the same change that alters architecture, infrastructure, Redis usage, queues or security.
 > Related: [Database design](database-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
@@ -3340,7 +3340,7 @@ flowchart LR
   `LEAD`, `ORGANIZATION`, `CONTACT`, `TICKET`, `DEVELOPMENT_PROJECT`). The renderer sits behind the
   `PdfRenderer` interface, so Puppeteer could be swapped for e.g. Gotenberg.
 - **Contract PDFs (CRM-433):** `GET /api/contracts/:id/pdf` (`registerRecordPdfRoute(router, 'CONTRACT')`), Print / PDF
-  on the contract page header and drawer, viewer page `/contracts/:id/print`. `contexts/contractContext.ts` builds the
+  on the contract page header and drawer (Preview opens the PDF in the browser's own viewer, CRM-578). `contexts/contractContext.ts` builds the
   context: `contract.*` (number, title, status, value, type, start / end date, period, renewal reminder, opportunity,
   Tally serial, invoice no / invoice date / bill amount, description), the customer (`customer.*`, same keys as quotations, with
   the organization's GST Number and billing address), `contractManager.*` (also exposed as `salesPerson`, so a Signature
@@ -3355,7 +3355,7 @@ flowchart LR
   default candidate; golden renders `system:contract-standard/*` use four contract samples.
 - **Record PDFs for six more modules (CRM-442):** Opportunity, Lead, Organization, Contact, Ticket and Development
   Project records print the same way: `GET /api/<module>/:id/pdf`, Print / PDF in the record page header and drawer,
-  viewer page `/<module>/:id/print` (shared `RecordPrintPage`). `contexts/recordContext.ts` holds the shared pieces:
+  Preview in the browser's own PDF viewer (CRM-578). `contexts/recordContext.ts` holds the shared pieces:
   `RecordSource` (values typed as text / date / wall clock / amount / number / list / yes-no, formatted by
   `formatRecordValues` into `record.*` and `<alias>.*` plus `raw`), `assembleRecordContext`, the sample builder
   (`sampleRecordSource`: standard, long, no bank, almost empty) and `recordPdfAdapter`. Each module's
@@ -3368,9 +3368,10 @@ flowchart LR
 - **PDF properties and bookmarks (CRM-434):** every PDF goes through `finishPdf` (`pdf/finishPdf.ts`, one pdf-lib pass
   after Chromium, also drawing the letterhead): Title (shown in the viewer's title bar), Author and Subject from
   `pdfInfoOf(document, module, context)` (`document/pdfInfo.ts`): the template's `theme.pdfInfo` texts with `{path}`
-  fields, else the module default (`DEFAULT_PDF_INFO`: "Quotation {quotation.code} · {customer.organizationName}" /
-  "Contract {contract.contractNumber} · …", author `{company.companyName}`); separators an empty field leaves are
-  dropped and an empty result leaves the property out; Creator and Producer are "Nandini CRM". Unknown fields are
+  fields, else the module default (`DEFAULT_PDF_INFO`: author `{company.companyName}`); a title the template leaves
+  out (or that prints empty) is the record's file name without `.pdf` (Admin › Document Series › File names,
+  CRM-578, passed in as `fileTitle`; a builder preview on sample data is titled "Preview"); separators an empty field
+  leaves are dropped and an empty result leaves the property out; Creator and Producer are "Nandini CRM". Unknown fields are
   refused on save. A Title block with `bookmark: true` prints as `role="heading" aria-level=<size>` (same look), and
   `buildPdfRenderInput` then asks Chromium for its outline (`outline: true`, tagged PDF), so the PDF gets nested
   bookmarks; titles in the header / footer can't be (Check warns). Pages swapped in for first / last page footers
@@ -3381,7 +3382,7 @@ flowchart LR
   `fieldRegistry.ts` (`MODULE_FIELDS`: groups, lists, `recordBlocks`, `recordFields`, `ownerLabel`), a context adapter
   (`loadRecordMeta` with the record access check, `loadSource`, `buildContext`, samples) registered in
   `moduleAdapters.ts`, `registerRecordPdfRoute` on its router, its `PDF_REFERENCES` entry in `fieldKeyRename.ts`, at
-  least one system template, its golden contexts, a print page and `PRINT_ROUTES` entry, the record picker source and
+  least one system template, its golden contexts, its `RECORD_ENDPOINTS` entry (frontend `pdfTemplate.service`), the record picker source and
   the layout words in `layouts.ts`.
 - The README's PDF section still mentions Handlebars (`templateEngine.ts`, `sanitize.ts`); those files no longer exist —
   the block document model replaced them (migration `20261112000000_pdf_block_documents`).
@@ -3411,7 +3412,7 @@ flowchart LR
 ```
 frontend-crm/src/
   app/                 App Router pages; every module has list, [id], [id]/edit, new (+ leads/[id]/convert,
-                       opportunities/[id]/quote, quotations/[id]/print, admin/*)
+                       opportunities/[id]/quote, admin/*)
   components/
     common/            CommonMasterView, DataTable, Drawer, TableFilter, import wizard, lookup dialogs …
     forms/, forms/rhf/ react-hook-form field wrappers
@@ -3502,7 +3503,7 @@ longer in it; the address master and libphonenumber remain there through the lea
   - Inside a page, the sections already load on their own: list scorecards (`ModuleScorecardSummary loading`), the
     table (`loading`), the record form (`recordLoading`), the follow-up history panel and the related-modules dock
     each show their own skeleton from their own query, so each appears as its data lands. No `useSuspenseQuery`
-    was introduced. `quotations/[id]/print` (no navbar, spinner), `/set-password` and the `/connected-calendars`
+    was introduced. `/set-password` and the `/connected-calendars`
     redirect keep `LoadingScreen`.
 - **API access:** `services/apiClient.ts` wraps `fetch` with `credentials: 'include'`, JSON headers, a 30 s timeout
   (GETs retried once on timeout, to ride out a cold database) and `ApiClientError` normalisation.
@@ -5620,10 +5621,10 @@ What stays: which templates each issuing company's quotations print with, picked
 Inactive templates take no companies; inactive branches are offered only while already picked.
 
 - On a quotation the Print / PDF menu (`PdfActionsButton linkedTemplateIds`, drawer and view page, from
-  `useQuotationPdfTemplates`) and the print page list only the issuing company's active templates
+  `useQuotationPdfTemplates`) lists only the issuing company's active templates
   (`linkedTemplateChoices`); a company with none linked (or none active) gets every active template. It starts on the
-  first by name; the user's own pick (remembered in the browser) still wins, and a `?templateId=` link prints that
-  template whatever the company.
+  first by name; the user's own pick (remembered in the browser) still wins. Without a template the PDF route prints
+  the company's first.
 - On the server `renderRecordPdf` without a template passes the record's `RecordMeta.preferredTemplateIds` (quotation:
   `companyService.quotationPdfTemplatesFor(company)`, which never throws) to `resolveTemplate`, which takes the first
   active one of them by name, else the module's first active template by name (no default template, CRM-451).
@@ -6288,7 +6289,7 @@ Builder / record links CRM-474.
     `pdf/contexts/subOpportunityContext.ts` builds the parent's PDF values (`opportunitySourceOf`) and swaps in the
     sub-opportunity's lines, totals, Product Category, Actual (Before Tax) and Invoice No / Date, plus
     `subOpportunityCode` (field "Sub-opportunity No.", blank on an opportunity). Routes `/sub-opportunities/:id/pdf`
-    (`registerRecordPdfRoute` with an adapter; access through the parent), page `/sub-opportunities/:id/print`, and
+    (`registerRecordPdfRoute` with an adapter; access through the parent) and
     the record page's PDF button (`PdfActionsButton recordKind="SUB_OPPORTUNITY"`). The render cache key carries the
     adapter's entity type, so an opportunity and its sub-opportunity never share a cached file.
   - *Global search.* The Opportunities searcher also matches the opportunity's own Invoice No, its sub-opportunities'
@@ -6565,7 +6566,7 @@ Admin › Document Series has two tabs (shared `PillTabs`, `?tab=file-names`): *
 - **Where it applies**: `pdfRender.service.recordFileBaseName` builds the name for every record PDF from the record's
   `RecordMeta.fileName` values (number only while its module has a series, customer, owner's full name…), the
   template's name, today's date in the company date format and the Document Series financial year. So the download,
-  the print page's Download button (blob URLs can't carry a name, so the viewer has its own), the customer email
+  the browser viewer's own Download after Preview (CRM-578), the customer email
   attachment, the email composer's attachment chip (`recordPdfFileName`) and workflow email attachments all carry
   the same name. Files already downloaded or sent keep theirs. List exports, report files and uploaded files are not
   record documents and keep their own names.
@@ -6634,3 +6635,19 @@ draft with the built-in value, which is the search exactly as it was before the 
   modules searched and their field labels (the results page's empty state); `GET /api/admin/global-search/catalog`
   gives the admin page the fields, custom fields, built-in title / subtitle and limits.
 
+### 8.61 Record PDF Preview in the browser's own viewer (CRM-578)
+
+Preview (the Print / PDF button and its menu, `PdfActionsButton` → `usePdfActions.preview`) opens the record's PDF
+itself in a new tab, `GET /api/<module>/:id/pdf?disposition=inline&templateId=…` (`pdfTemplateService.recordPdfUrl`;
+the session cookie signs it in), in the browser's own PDF viewer. The CRM's viewer pages (`/<module>/:id/print`,
+`RecordPrintPage`, `PdfViewerPage`) are gone.
+
+- **One name everywhere**: the viewer's title bar and tab show the PDF's Title, which is the record's file name
+  (Admin › Document Series › File names, §8.58) unless the template sets its own Title (PDF properties, CRM-434); the
+  viewer's Download saves under the `Content-Disposition` name, the same file name. The render cache key carries the
+  file name, so a new pattern, day or financial year is a new PDF.
+- **Template**: the Print / PDF menu's Template list (remembered per browser) decides which template Preview, Download
+  and Print use; a quotation's list is its issuing company's (CRM-359). Without one the route prints the record's.
+- **Errors**: an API address the browser opened as a page (`Sec-Fetch-Dest: document`) gets its error as a short
+  HTML page with the message (`middlewares/errorPage.ts`, from `errorHandler`) instead of JSON: a quotation waiting
+  for approval, no access, signed out, too many requests.

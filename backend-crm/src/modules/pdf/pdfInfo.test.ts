@@ -12,10 +12,20 @@ import { QUOTATION_FACTORY } from './systemTemplates/types.js';
 const ctx = { quotation: { code: 'QT-00042' }, contract: { contractNumber: 'CTR-7' }, customer: { organizationName: 'Shree Ganesh Textiles' }, company: { companyName: 'Nandini Infosys' } };
 
 describe('PDF document properties (CRM-434)', () => {
-    it('prints the module defaults when the template sets none', () => {
+    it('prints the module defaults and the file name as the title when the template sets none (CRM-578)', () => {
         const doc = blankDocument(QUOTATION_FACTORY);
-        assert.deepEqual(pdfInfoOf(doc, 'QUOTATION', ctx), { title: 'Quotation QT-00042 · Shree Ganesh Textiles', author: 'Nandini Infosys' });
-        assert.deepEqual(pdfInfoOf(doc, 'CONTRACT', ctx), { title: 'Contract CTR-7 · Shree Ganesh Textiles', author: 'Nandini Infosys' });
+        assert.deepEqual(pdfInfoOf(doc, 'QUOTATION', ctx, 'QT-00042_shree-ganesh-textiles'), { title: 'QT-00042_shree-ganesh-textiles', author: 'Nandini Infosys' });
+        assert.deepEqual(pdfInfoOf(doc, 'CONTRACT', ctx, 'Shree Ganesh {Textiles} - CTR-7'), { title: 'Shree Ganesh {Textiles} - CTR-7', author: 'Nandini Infosys' });
+        // A preview on sample data has no file name.
+        assert.deepEqual(pdfInfoOf(doc, 'QUOTATION', ctx), { author: 'Nandini Infosys' });
+    });
+
+    it("keeps the template's own title over the file name, and falls back to it when that title prints empty", () => {
+        const doc = blankDocument(QUOTATION_FACTORY);
+        doc.theme.pdfInfo = { title: 'Offer {quotation.code}' };
+        assert.equal(pdfInfoOf(doc, 'QUOTATION', ctx, 'QT-00042_shree-ganesh-textiles').title, 'Offer QT-00042');
+        doc.theme.pdfInfo = { title: '{customer.mailingName}' };
+        assert.equal(pdfInfoOf(doc, 'QUOTATION', ctx, 'QT-00042_shree-ganesh-textiles').title, 'QT-00042_shree-ganesh-textiles');
     });
 
     it("fills the template's own texts and drops what an empty field leaves behind", () => {

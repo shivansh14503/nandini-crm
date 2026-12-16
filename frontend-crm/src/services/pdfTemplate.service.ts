@@ -46,6 +46,13 @@ const RECORD_ENDPOINTS: Record<PdfRecordKind, string> = {
     SUB_OPPORTUNITY: '/api/sub-opportunities',
 };
 
+/** `GET <endpoint>/:id/pdf?disposition=…&templateId=…` (no template: the server picks the record's). */
+function recordPdfPath(module: PdfRecordKind, id: string, templateId: string | undefined, disposition: PdfDisposition): string {
+    const qs = new URLSearchParams({ disposition });
+    if (templateId) qs.set('templateId', templateId);
+    return `${RECORD_ENDPOINTS[module]}/${encodeURIComponent(id)}/pdf?${qs.toString()}`;
+}
+
 /** PDFs can take a while for long quotations on a cold Chromium; matches the API's render timeout plus slack. */
 const BINARY_TIMEOUT_MS = 45_000;
 
@@ -175,12 +182,16 @@ export const pdfTemplateService = {
 
     /** A record's PDF as a Blob plus the server's file name. */
     fetchRecordPdf: async (module: PdfRecordKind, id: string, templateId?: string, disposition: PdfDisposition = 'inline', signal?: AbortSignal): Promise<PdfBlobResult> => {
-        const qs = new URLSearchParams({ disposition });
-        if (templateId) qs.set('templateId', templateId);
-        const res = await fetchBinary(`${RECORD_ENDPOINTS[module]}/${encodeURIComponent(id)}/pdf?${qs.toString()}`, { method: 'GET', accept: 'application/pdf' }, signal);
+        const res = await fetchBinary(recordPdfPath(module, id, templateId, disposition), { method: 'GET', accept: 'application/pdf' }, signal);
         const blob = await res.blob();
         return { blob, fileName: parseContentDispositionFileName(res.headers.get('Content-Disposition'), `${id}.pdf`) };
     },
+
+    /**
+     * Address of a record's PDF to open in the browser's own PDF viewer (Preview, CRM-578): the session cookie signs the
+     * request in, the viewer's title is the PDF's title and its Download saves under the server's file name.
+     */
+    recordPdfUrl: (module: PdfRecordKind, id: string, templateId?: string): string => `${ENV.API_URL}${recordPdfPath(module, id, templateId, 'inline')}`,
 
     /** Uploads an image to the PDF image store. `endpoint`: another door to the same store (a company's logo / seal). */
     uploadAsset: async (file: File, endpoint: string = ASSET_ENDPOINT): Promise<PdfAsset> => {
