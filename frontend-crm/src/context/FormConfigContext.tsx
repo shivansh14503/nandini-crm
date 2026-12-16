@@ -6,7 +6,7 @@ import { NO_FIELD_RULE_EFFECTS, fieldRuleEffects, fieldRuleFills, type FieldRule
 import { fieldRuleContext, formFieldRules, isRuleClearedValue, limitOptions, ruleClearValue, ruleFillValue, sameRuleEffects } from '@/utils/fieldRules';
 import { useFormConfigs, resolveConfiguredFieldProps, type ConfiguredFieldDefaults, type ConfiguredFieldProps } from '@/hooks/queries/useFormConfigs';
 import { sectionKeyFromLabel, type CrmModuleKey, type FormConfigsPayload, type FormFieldDefinitionDto } from '@/types/formConfig.types';
-import { allModuleFieldsIncludingDeleted, fieldFormName, moduleFields } from '@/utils/formConfig';
+import { allModuleFieldsIncludingDeleted, fieldFormName, findCategory, moduleFields, parseDefaultValue } from '@/utils/formConfig';
 import { convertOrderedFields, convertSettingsOf } from '@/utils/convertLeadFields';
 import type { ConvertModule } from '@/validations/convertLead.schema';
 import { useCodedDefaultsRecorder } from './CodedFieldDefaultsContext';
@@ -155,7 +155,9 @@ export interface FormConfigProviderProps {
 /**
  * Follows the form's field rules while it is filled in (inside a React Hook Form; none outside one): the effects for the
  * current values, the values rules fill in when they start to hold because a field changed (never when a record
- * loads), and the values clearing rules empty when they hide a field because a field changed. Locked values are put
+ * loads), the values clearing rules empty when they hide a field because a field changed, and the locked values put
+ * back when their rule stops holding because a field changed (CRM-564: back to what the field held before the rule
+ * filled it in, else its default, e.g. Add Document No once Sales Stage leaves PO). Locked values are put
  * in by the field itself (useRuleLockedValue), which knows whether the form is being edited. `fieldNames` maps a
  * module field key to the form's name for it (Convert Lead).
  */
@@ -174,7 +176,13 @@ function useFieldRuleEffects(configs: FormConfigsPayload | null, module: CrmModu
         // The record as the rules read it: the form's values, by module field key when the form names them otherwise.
         const recordOf = (values: FieldValues) => (fieldNames ? Object.fromEntries([...keys].map((key) => [key, get(values, nameOf(key))])) : values);
         const evaluate = (values: FieldValues) => fieldRuleEffects(ruled.rules, recordOf(values), ruled.conditionFields, fieldRuleContext());
-        return { fields, nameOf, evaluate };
+        // A field's starting value (its default, else empty in the shape `held` has).
+        const startOf = (key: string, held: unknown) => {
+            const field = fields.get(key);
+            const category = configs && field?.dropdownCategoryKey ? findCategory(configs, field.dropdownCategoryKey) : undefined;
+            return (field ? parseDefaultValue(field, category) : undefined) ?? ruleClearValue(held);
+        };
+        return { fields, nameOf, evaluate, startOf };
     }, [ruled, configs, module, fieldNames]);
     // The values on the form when the rules (or the form) came: what shows until the user changes something.
     const initial = useMemo(() => (form && reader ? reader.evaluate(form.getValues()) : NO_FIELD_RULE_EFFECTS), [form, reader]);
@@ -182,6 +190,8 @@ function useFieldRuleEffects(configs: FormConfigsPayload | null, module: CrmModu
     useEffect(() => {
         if (!form || !reader || !ruled) return;
         let current = reader.evaluate(form.getValues());
+        // What a field held before a locked fill-in replaced it, by form name: put back when the rule stops holding.
+        const beforeLock = new Map<string, unknown>();
         const subscription = form.watch((values, info) => {
             const next = reader.evaluate(values as FieldValues);
             const previous = current;
@@ -201,12 +211,27 @@ function useFieldRuleEffects(configs: FormConfigsPayload | null, module: CrmModu
                     form.clearErrors(name);
                 }
             }
+            // A locked value whose rule stopped holding goes back, unless another rule still locks the field.
+            const ended = new Set([...previous.matched].filter((id) => !next.matched.has(id)));
+            for (const fill of fieldRuleFills(ruled.rules, ended)) {
+                if (!fill.lock || next.locked.has(fill.field)) continue;
+                const name = reader.nameOf(fill.field);
+                const held: unknown = form.getValues(name);
+                const had = beforeLock.has(name);
+                const before = beforeLock.get(name);
+                beforeLock.delete(name);
+                if (JSON.stringify(held) !== JSON.stringify(ruleFillValue(reader.fields.get(fill.field), fill.value))) continue;
+                const value = had ? before : reader.startOf(fill.field, held);
+                if (JSON.stringify(held) === JSON.stringify(value)) continue;
+                form.setValue(name, value, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+            }
             const started = new Set([...next.matched].filter((id) => !previous.matched.has(id)));
             if (started.size === 0) return;
             for (const fill of fieldRuleFills(ruled.rules, started)) {
                 if (next.hidden.has(fill.field)) continue;
                 const value = ruleFillValue(reader.fields.get(fill.field), fill.value);
                 const name = reader.nameOf(fill.field);
+                if (fill.lock && !beforeLock.has(name)) beforeLock.set(name, form.getValues(name));
                 if (JSON.stringify(form.getValues(name)) === JSON.stringify(value)) continue;
                 form.setValue(name, value, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
             }

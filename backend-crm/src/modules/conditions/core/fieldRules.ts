@@ -18,7 +18,9 @@
  * Hidden fields keep their values unless the show / hide action says "clear" (`clear`): then a value the field held
  * is emptied when the field is hidden, on the form and on save (e.g. Partner Company once Lead Source isn't Partner).
  * A filled-in value can be locked (`lock`): the user can't change it while the rule holds, and the server refuses any
- * other value (e.g. Add Document Yes at Sales Stage PO).
+ * other value (e.g. Add Document Yes at Sales Stage PO). When the rule stops holding because the user changed the form
+ * (Sales Stage PO picked by mistake, then Proposal), a field still holding the locked value goes back to what it held
+ * before the rule filled it in, or to its default (CRM-564).
  */
 
 import {
@@ -273,12 +275,22 @@ export function fieldRuleEffects(rules: readonly FieldRule[], record: unknown, f
     return { matched, hidden, required, allowedOptions: allowed, cleared, locked };
 }
 
-/** The values the rules that hold fill in, in rule order (a later rule wins for the same field). */
-export function fieldRuleFills(rules: readonly FieldRule[], ruleIds: ReadonlySet<string>): { field: string; value: string }[] {
-    const out: { field: string; value: string }[] = [];
+/** A value a rule fills in; `lock` when the user can't change it while the rule holds. */
+export interface FieldRuleFill {
+    field: string;
+    value: string;
+    lock?: true;
+}
+
+/** The values the given rules fill in, in rule order (a later rule wins for the same field). */
+export function fieldRuleFills(rules: readonly FieldRule[], ruleIds: ReadonlySet<string>): FieldRuleFill[] {
+    const out: FieldRuleFill[] = [];
     for (const rule of rules) {
         if (!rule.enabled || !ruleIds.has(rule.id)) continue;
-        for (const action of rule.actions) if (action.type === 'set_value' && action.fields[0] && action.value !== undefined) out.push({ field: action.fields[0], value: action.value });
+        for (const action of rule.actions) {
+            if (action.type !== 'set_value' || !action.fields[0] || action.value === undefined) continue;
+            out.push({ field: action.fields[0], value: action.value, ...(action.lock ? { lock: true as const } : {}) });
+        }
     }
     return out;
 }

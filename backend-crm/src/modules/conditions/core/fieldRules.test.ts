@@ -128,6 +128,16 @@ describe('fieldRuleEffects', () => {
         const e = fieldRuleEffects(rules, { salesStage: 'Closed Won' }, FIELDS, CTX);
         assert.deepEqual(fieldRuleFills(rules, e.matched), [{ field: 'payment_mode', value: 'NEFT' }]);
     });
+    it('marks locked fill-ins, so a form can put them back when the rule stops holding (CRM-564)', () => {
+        const rules: FieldRule[] = [
+            { id: 'po', name: 'po', enabled: true, when: { match: 'all', conditions: [{ field: 'salesStage', op: 'in', values: ['PO'] }] }, actions: [{ type: 'set_value', fields: ['payment_mode'], value: 'NEFT', lock: true }] },
+        ];
+        const atPo = fieldRuleEffects(rules, { salesStage: 'PO' }, FIELDS, CTX);
+        const after = fieldRuleEffects(rules, { salesStage: 'Proposal' }, FIELDS, CTX);
+        const ended = new Set([...atPo.matched].filter((id) => !after.matched.has(id)));
+        assert.deepEqual(fieldRuleFills(rules, ended), [{ field: 'payment_mode', value: 'NEFT', lock: true }]);
+        assert.equal(after.locked.has('payment_mode'), false);
+    });
 });
 
 describe('clearing and locking (CRM-410)', () => {

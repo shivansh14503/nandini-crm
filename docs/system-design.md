@@ -5907,7 +5907,7 @@ refused because a form has no previous value) and one or more **actions**:
 | Show | The fields are hidden unless some show rule holds (a field named by any show rule starts hidden). With **Empty the values** (`clear`) their values are emptied while hidden. |
 | Hide | The fields are hidden (hide wins over show). With `clear`, their values are emptied too. |
 | Require | The fields must be filled in (never while hidden). |
-| Fill in | Sets a value when the rule starts to hold on the form (a user change, not a record load); form only. With **Lock** (`lock`) the value is held while the rule holds: the form shows the field locked and puts the value in (also on a record that opens with another), and the server refuses any other value (the action's `message`, else "<Field> must be <value> here."). |
+| Fill in | Sets a value when the rule starts to hold on the form (a user change, not a record load); form only. With **Lock** (`lock`) the value is held while the rule holds: the form shows the field locked and puts the value in (also on a record that opens with another), and the server refuses any other value (the action's `message`, else "<Field> must be <value> here."). When the rule stops holding because the user changed the form (Sales Stage PO picked by mistake, then Proposal), a field still holding the locked value goes back to what it held before the rule filled it in, else to its default (Add Document → No) (CRM-564). |
 | Limit options | The dropdown offers only these options (several rules: the options all of them allow). |
 | Check | The field compares with another field of the same kind or a fixed value (`≤ < ≥ > = ≠` for numbers and dates, `= ≠` for text); an empty field passes. Optional own message. |
 
