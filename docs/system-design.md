@@ -6381,7 +6381,9 @@ another form is not the same field and its row and editor say nothing about othe
   opens, CRM-548; this form fixed, the others can be unticked. CRM-545's "only this form ticked" predates the strict
   same-field match) and, below,
   every other form, each with a tab / section to add it on (CRM-539; forms with another field under the key can't be
-  picked). Titled "Share '<label>' with Other Forms", it says the field isn't shared yet (nothing to unshare there),
+  picked). Titled "Share '<label>' with Other Forms", it says the field is the same field on its "Also on" forms but
+  not linked yet, each form keeping its own copy (CRM-556; earlier "isn't shared yet, nothing to unshare here" read as
+  wrong next to the "Also on" chips),
   nothing is shared until Make Shared and Save Changes, and Cancel leaves it unshared; until at least one more form
   is ticked or picked, the reason shows beside the disabled button (CRM-542). Unshare lives in the Edit of a shared field. The admin picks whose settings win; the rows join, dropdowns they no longer use are released as
   for a deleted field. Only the same field can join (CRM-546): same-key fields that differ stay separate, listed in

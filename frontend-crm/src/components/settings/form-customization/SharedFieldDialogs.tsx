@@ -302,12 +302,14 @@ export function MakeSharedDialog({
                         : 'The forms you tick share one field: every one takes the name, type, options, texts and validations of the one you keep. Where it sits, its width, Required and visibility stay each form’s own. Saved values stay as they are.'}
                 </Typography>
                 <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-text-blue-700)' }}>
-                    &lsquo;{field.label}&rsquo; isn&apos;t shared yet, so there is nothing to unshare here. This only links forms: the forms you tick
-                    become shared when you press Make Shared and then Save Changes. To leave it unshared, press Cancel.
+                    {candidates.length > 1
+                        ? `'${field.label}' is the same field on ${formsPhrase(candidates)} (its "Also on" forms), but they aren't linked yet: each form keeps its own copy, so a change on one form doesn't reach the others. Make Shared and then Save Changes links the forms you tick.`
+                        : `'${field.label}' is only on this form. Make Shared and then Save Changes puts it on the forms you pick as one linked field.`}{' '}
+                    To leave the forms as they are, press Cancel.
                 </Typography>
                 {candidates.length > 1 && (
                     <Box>
-                        {heading('Forms that have this field')}
+                        {heading('Forms with the same field (ticked forms get linked)')}
                         <Box sx={{ border: '1px solid var(--mui-palette-border-main)', borderRadius: '8px', overflow: 'hidden' }}>
                             {candidates.map((f, i) => (
                                 <FormControlLabel
