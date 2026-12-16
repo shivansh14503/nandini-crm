@@ -1,5 +1,5 @@
 import type { Server } from 'node:http';
-import express, { type Express, type Request, type Response } from 'express';
+import express, { type Express, type Request, type NextFunction, type Response } from 'express';
 import cors from 'cors';
 import { compressionMiddleware } from './middlewares/compression.js';
 import { requireSessionToken } from './middlewares/authMiddleware.js';
@@ -11,6 +11,7 @@ import { logger } from './config/logger.js';
 import { connectDatabase, prisma, startDatabaseKeepAlive, stopDatabaseKeepAlive } from './config/prisma.js';
 import { connectRedis, isRedisReady, redis } from './config/redis.js';
 import { cacheService } from './services/cache.service.js';
+import { bumpConfigVersionOnChange, readConfigVersion } from './services/configVersion.service.js';
 import { auditContextMiddleware, REQUEST_ID_HEADER } from './services/auditContext.js';
 import authRouter from './modules/auth/auth.routes.js';
 import productRouter from './modules/products/product.routes.js';
@@ -122,6 +123,14 @@ app.set('trust proxy', ENV.TRUST_PROXY);
 // First: a request id (X-Request-Id, log req.id) and the audit context every audit entry reads its who / where from.
 app.use(auditContextMiddleware);
 app.use(helmet());
+// API answers are never reused from the browser's cache without asking (CRM-554): `no-cache` makes the browser check
+// with the server each time (an unchanged answer still comes back as a small 304 thanks to the ETag), so a changed
+// configuration or record is never shown from an old copy. Routes that set their own Cache-Control (no-store
+// downloads, immutable user photos) override this.
+app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'private, no-cache');
+    next();
+});
 app.use(
     cors({
         // Only the CRM's own origins (config/origins.ts, code review S3), in every environment. Any other origin gets no
@@ -157,6 +166,8 @@ app.use('/api/webhooks', calendarWebhookRouter);
 app.use(cookieParser());
 // Data-changing requests that carry the sign-in cookie must come from the CRM's own pages (CSRF, code review S2).
 app.use(requireSameOriginForChanges);
+// A successful save of Form Builder / settings configuration starts a new config version (CRM-554), so open tabs refetch it.
+app.use(bumpConfigVersionOnChange());
 // Mounted before the global body parser: imports carry up to 5,000 rows and parse with their own 10 MB limit.
 app.use('/api/import', importRouter);
 // PDF template documents, saved library items and logo uploads (base64) parse with their own 2 MB limit.
@@ -190,6 +201,12 @@ app.get('/api/health', (_req: Request, res: Response) => {
         message: 'CRM API is running',
         redis: isRedisReady() ? 'connected' : 'unavailable',
     });
+});
+
+// The config version open tabs compare every minute (CRM-554). No sign-in needed: it is a random token and says nothing.
+app.get('/api/config-version', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ success: true, data: { version: await readConfigVersion() } });
 });
 
 // ── Routes ─────────────────────────────────────────────────────────────────────
