@@ -9,6 +9,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField } from '../FormField';
 import type { FieldSize } from '../fieldSizing';
+import { useFileDrop } from './useFileDrop';
 import { recordFileService } from '@/services/recordFile.service';
 import { RECORD_FILE_RULES, formatFileSize, isRecordFile, recordFileAccept, type RecordFile, type RecordFileModule } from '@/types/recordFile.types';
 
@@ -74,16 +75,15 @@ export function FileLink({ file }: { file: RecordFile }) {
 }
 
 /**
- * A file field: pick or drop one file (the module's types and size, RECORD_FILE_RULES). It uploads at once and the field
- * holds the uploaded file (`{ id, fileName, … }`), which the record links when it saves. The file can be opened,
- * replaced or removed; view mode shows a link to it.
+ * A file field: pick or drop one file (the module's types and size, RECORD_FILE_RULES); a file dropped on an attached
+ * one replaces it. It uploads at once and the field holds the uploaded file (`{ id, fileName, … }`), which the record
+ * links when it saves. The file can be opened, replaced or removed; view mode shows a link to it.
  */
 export function RhfFileUpload<T extends FieldValues>({ name, label, module, required, hint, disabled, fieldSize = 'lg' }: RhfFileUploadProps<T>) {
     const { field, fieldState } = useController<T>({ name });
     const inputRef = useRef<HTMLInputElement>(null);
     const [uploading, setUploading] = useState(false);
     const [uploadError, setUploadError] = useState<string | null>(null);
-    const [dragging, setDragging] = useState(false);
     const value: unknown = field.value;
     const file = isRecordFile(value) ? value : null;
     const error = uploadError ?? fieldState.error?.message;
@@ -105,6 +105,9 @@ export function RhfFileUpload<T extends FieldValues>({ name, label, module, requ
             field.onBlur();
         }
     };
+
+    // The whole field takes a dropped file: the empty box uploads it, an attached file is replaced by it.
+    const { dragging, dropProps } = useFileDrop((files) => void upload(files[0]), disabled || uploading);
 
     const frameSx = {
         minHeight: 40,
@@ -140,91 +143,82 @@ export function RhfFileUpload<T extends FieldValues>({ name, label, module, requ
                     e.target.value = '';
                 }}
             />
-            {file ? (
-                <Box sx={frameSx}>
-                    <InsertDriveFileOutlinedIcon sx={{ fontSize: 20, color: 'var(--crm-text-blue-600)', flexShrink: 0 }} />
-                    <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                        <FileLink file={file} />
-                        <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)' }}>{formatFileSize(file.sizeBytes)}</Typography>
+            <Box {...dropProps} sx={{ minWidth: 0 }}>
+                {file ? (
+                    <Box sx={frameSx}>
+                        <InsertDriveFileOutlinedIcon sx={{ fontSize: 20, color: 'var(--crm-text-blue-600)', flexShrink: 0 }} />
+                        <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                            <FileLink file={file} />
+                            <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)' }}>{formatFileSize(file.sizeBytes)}</Typography>
+                        </Box>
+                        {uploading && <CircularProgress size={18} sx={{ color: 'var(--mui-palette-primary-main)' }} />}
+                        {!disabled && !uploading && (
+                            <>
+                                <Tooltip title="Replace file">
+                                    <IconButton size="small" aria-label="Replace file" onClick={pick} sx={iconButtonSx}>
+                                        <SwapHorizRoundedIcon sx={{ fontSize: 18 }} />
+                                    </IconButton>
+                                </Tooltip>
+                                <Tooltip title="Remove file">
+                                    <IconButton
+                                        size="small"
+                                        aria-label="Remove file"
+                                        onClick={() => {
+                                            setUploadError(null);
+                                            field.onChange(null);
+                                            field.onBlur();
+                                        }}
+                                        sx={removeButtonSx}
+                                    >
+                                        <CloseRoundedIcon sx={{ fontSize: 18 }} />
+                                    </IconButton>
+                                </Tooltip>
+                            </>
+                        )}
                     </Box>
-                    {uploading && <CircularProgress size={18} sx={{ color: 'var(--mui-palette-primary-main)' }} />}
-                    {!disabled && !uploading && (
-                        <>
-                            <Tooltip title="Replace file">
-                                <IconButton size="small" aria-label="Replace file" onClick={pick} sx={iconButtonSx}>
-                                    <SwapHorizRoundedIcon sx={{ fontSize: 18 }} />
-                                </IconButton>
-                            </Tooltip>
-                            <Tooltip title="Remove file">
-                                <IconButton
-                                    size="small"
-                                    aria-label="Remove file"
-                                    onClick={() => {
-                                        setUploadError(null);
-                                        field.onChange(null);
-                                        field.onBlur();
-                                    }}
-                                    sx={removeButtonSx}
-                                >
-                                    <CloseRoundedIcon sx={{ fontSize: 18 }} />
-                                </IconButton>
-                            </Tooltip>
-                        </>
-                    )}
-                </Box>
-            ) : (
-                <Box
-                    role="button"
-                    tabIndex={disabled ? -1 : 0}
-                    aria-disabled={disabled || undefined}
-                    aria-label={`${label}: choose a file`}
-                    onClick={pick}
-                    onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            pick();
-                        }
-                    }}
-                    onDragOver={(e) => {
-                        if (disabled) return;
-                        e.preventDefault();
-                        setDragging(true);
-                    }}
-                    onDragLeave={() => setDragging(false)}
-                    onDrop={(e) => {
-                        e.preventDefault();
-                        setDragging(false);
-                        void upload(e.dataTransfer.files?.[0]);
-                    }}
-                    sx={{
-                        ...frameSx,
-                        cursor: disabled ? 'default' : 'pointer',
-                        outline: 'none',
-                        ...(!disabled && {
-                            '&:hover, &:focus-visible': {
-                                borderColor: 'var(--crm-blue-300)',
-                                backgroundColor: 'var(--mui-palette-primary-soft)',
-                                '& .file-upload-title': { color: 'var(--crm-text-blue-700)' },
-                            },
-                            '&:focus-visible': { boxShadow: '0 0 0 3px rgb(var(--crm-accent-rgb) / 0.22)' },
-                        }),
-                    }}
-                >
-                    {uploading ? (
-                        <CircularProgress size={18} sx={{ color: 'var(--mui-palette-primary-main)', flexShrink: 0 }} />
-                    ) : (
-                        <CloudUploadOutlinedIcon sx={{ fontSize: 20, color: 'var(--mui-palette-text-muted)', flexShrink: 0 }} />
-                    )}
-                    <Box sx={{ minWidth: 0 }}>
-                        <Typography className="file-upload-title" sx={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--crm-slate-700)', lineHeight: 1.3 }}>
-                            {uploading ? 'Uploading…' : 'Choose a file or drop it here'}
-                        </Typography>
-                        <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)', lineHeight: 1.3 }}>
-                            {RECORD_FILE_RULES[module].summary}
-                        </Typography>
+                ) : (
+                    <Box
+                        role="button"
+                        tabIndex={disabled ? -1 : 0}
+                        aria-disabled={disabled || undefined}
+                        aria-label={`${label}: choose a file`}
+                        onClick={pick}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                pick();
+                            }
+                        }}
+                        sx={{
+                            ...frameSx,
+                            cursor: disabled ? 'default' : 'pointer',
+                            outline: 'none',
+                            ...(!disabled && {
+                                '&:hover, &:focus-visible': {
+                                    borderColor: 'var(--crm-blue-300)',
+                                    backgroundColor: 'var(--mui-palette-primary-soft)',
+                                    '& .file-upload-title': { color: 'var(--crm-text-blue-700)' },
+                                },
+                                '&:focus-visible': { boxShadow: '0 0 0 3px rgb(var(--crm-accent-rgb) / 0.22)' },
+                            }),
+                        }}
+                    >
+                        {uploading ? (
+                            <CircularProgress size={18} sx={{ color: 'var(--mui-palette-primary-main)', flexShrink: 0 }} />
+                        ) : (
+                            <CloudUploadOutlinedIcon sx={{ fontSize: 20, color: 'var(--mui-palette-text-muted)', flexShrink: 0 }} />
+                        )}
+                        <Box sx={{ minWidth: 0 }}>
+                            <Typography className="file-upload-title" sx={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--crm-slate-700)', lineHeight: 1.3 }}>
+                                {uploading ? 'Uploading…' : dragging ? 'Drop the file to upload it' : 'Choose a file or drop it here'}
+                            </Typography>
+                            <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)', lineHeight: 1.3 }}>
+                                {RECORD_FILE_RULES[module].summary}
+                            </Typography>
+                        </Box>
                     </Box>
-                </Box>
-            )}
+                )}
+            </Box>
             {error && (
                 <Typography role="alert" sx={{ mt: 0.5, mx: '14px', fontSize: '0.75rem', color: 'var(--mui-palette-error-main)' }}>
                     {error}

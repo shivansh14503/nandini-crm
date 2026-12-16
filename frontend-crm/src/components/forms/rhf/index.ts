@@ -28,3 +28,4 @@ export * from './useRecordFormSync';
 export * from './PhoneInput';
 export * from './RhfRecordLinkField';
 export * from './RhfFormattedTextField';
+export * from './useFileDrop';
