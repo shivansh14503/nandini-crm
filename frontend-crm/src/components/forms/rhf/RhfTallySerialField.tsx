@@ -4,7 +4,6 @@ import React, { useMemo } from 'react';
 import type { FieldPath, FieldValues } from 'react-hook-form';
 import { useOrganizationTallySerials } from '@/hooks/queries/useOrganizationTallySerials';
 import { FIELD_MAX_LENGTH } from '@/config/fieldLimits';
-import { serialSuggestionDetail } from '@/utils/tallySerial';
 import { RhfSuggestField } from './RhfSuggestField';
 
 /** The Tally Serial No field's checks (Form Builder › Validations, CRM-449), from `useFieldChecks(module, 'tallySerialNo')`. */
@@ -26,12 +25,12 @@ export interface RhfTallySerialFieldProps<T extends FieldValues> {
 
 /**
  * A record's Tally Serial No (contracts, development projects; CRM-569): like a line item's serial, every serial already
- * linked to the form's organization opens as a list when the field is focused and filters as you type; pick one, or
- * type a new serial, which is checked by the field's rules on save.
+ * linked to the form's organization opens as a list (just the serials, CRM-576) when the field is focused and filters
+ * as you type; pick one, or type a new serial, which is checked by the field's rules on save.
  */
 export function RhfTallySerialField<T extends FieldValues>({ name, organizationId, rules, hint, label = 'Tally Serial No' }: RhfTallySerialFieldProps<T>) {
     const { serials, loading } = useOrganizationTallySerials(organizationId);
-    const suggestions = useMemo(() => serials.map((s) => ({ value: s.serialNo, detail: serialSuggestionDetail(s) })), [serials]);
+    const suggestions = useMemo(() => serials.map((s) => ({ value: s.serialNo })), [serials]);
     const listHint = organizationId && serials.length ? 'Pick one of the organization’s serials or type a new one' : '';
     return (
         <RhfSuggestField<T>

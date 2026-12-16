@@ -41,7 +41,7 @@ import { queryKeys } from '@/hooks/queries/queryKeys';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { recordLookupService, type TallySerialLookupItem } from '@/services/recordLookup.service';
-import { filterSerialSuggestions, joinSerials, serialSuggestionDetail, splitSerials } from '@/utils/tallySerial';
+import { filterSerialSuggestions, joinSerials, splitSerials } from '@/utils/tallySerial';
 import { useOrganizationTallySerials } from '@/hooks/queries/useOrganizationTallySerials';
 import { autofillText, sameAutofillValue } from '@/utils/pickerAutofill';
 import { useTallySerialChecks } from '@/hooks/useFieldChecks';
@@ -332,8 +332,8 @@ interface TallySerialInputProps {
 /**
  * A line's Tally Serial No (CRM-390 / CRM-393 / CRM-448 / CRM-569): the list of every serial already linked to the
  * organization (its Closed Won deals, deals' lines, contracts, development projects; the line's product first) opens
- * when the field is focused and filters as you type; pick one, or type a new one, checked
- * like the Tally Serial No field (Form Builder › Validations, CRM-449: by default 9 digits starting with 7). A product with Multiple Tally Serials takes several, as chips (CRM-443). A typed value that isn't
+ * when the field is focused and filters as you type, each serial once with nothing else on its row (CRM-576); pick
+ * one, or type a new one, checked like the Tally Serial No field (Form Builder › Validations, CRM-449: by default 9 digits starting with 7). A product with Multiple Tally Serials takes several, as chips (CRM-443). A typed value that isn't
  * one of the line's saved serials or a listed one is checked as it is typed; the API checks again on save.
  * The field stays one line tall so it lines up beside the Description (CRM-450): how to fill it is in the ⓘ tooltip by
  * its label, not a hint line, and many chips scroll inside the box.
@@ -366,12 +366,7 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
           : `${typeHint}. The organization has no serials yet.`;
     const renderOption = ({ key, ...props }: React.HTMLAttributes<HTMLLIElement> & { key: React.Key }, option: TallySerialLookupItem) => (
         <li key={key} {...props}>
-            <Box sx={{ minWidth: 0 }}>
-                <Typography sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--mui-palette-text-primary)', fontVariantNumeric: 'tabular-nums' }}>{option.serialNo}</Typography>
-                {serialSuggestionDetail(option) && (
-                    <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>{serialSuggestionDetail(option)}</Typography>
-                )}
-            </Box>
+            <Typography sx={{ minWidth: 0, fontSize: '0.84rem', fontWeight: 600, color: 'var(--mui-palette-text-primary)', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{option.serialNo}</Typography>
         </li>
     );
     // The organization's serials open as soon as the field is focused or clicked (CRM-569), with the arrow showing

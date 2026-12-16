@@ -12,8 +12,10 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded';
 import SubdirectoryArrowRightRoundedIcon from '@mui/icons-material/SubdirectoryArrowRightRounded';
 import { AppToast } from '@/components/common/AppToast';
+import { sortByUserTier, UserRoleTag } from '@/components/common/UserRoleTag';
 import { Badge, ConfirmDeleteDialog, EmptyState, errorMessage, primaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
+import { useMasterData } from '@/hooks/queries';
 import { useDeleteSecurityGroup, useSecurityGroups, useUpdateSecurityGroup } from '@/hooks/queries/useSecurityGroups';
 import type { SecurityGroupDto } from '@/types/securityGroup.types';
 import { SecurityGroupDialog } from './SecurityGroupDialog';
@@ -47,6 +49,8 @@ type Toast = { open: boolean; message: string; severity: 'success' | 'error' };
  */
 export function SecurityGroupsView() {
     const { data: groups = [], isLoading, error } = useSecurityGroups();
+    // Member pills read each person's role tag (CRM-577) from the user directory; re-render once it loads.
+    useMasterData();
     const [editing, setEditing] = useState<{ group: SecurityGroupDto | null; parentId: number | null } | null>(null);
     const [deleting, setDeleting] = useState<SecurityGroupDto | null>(null);
     const [toast, setToast] = useState<Toast>({ open: false, message: '', severity: 'success' });
@@ -201,7 +205,8 @@ interface GroupCardProps {
 }
 
 function GroupCard({ group, depth, busy, onEdit, onAddSubGroup, onToggleArchive, onDelete }: GroupCardProps) {
-    const shown = group.members.slice(0, MEMBER_PREVIEW);
+    // Admins and managers first, so who runs the group is among the pills shown (CRM-577).
+    const shown = sortByUserTier(group.members, (m) => m.username).slice(0, MEMBER_PREVIEW);
     const more = group.members.length - shown.length;
     // Indent sub-groups, less on phones so deep trees still fit.
     const indent = Math.min(depth, 6);
@@ -279,22 +284,29 @@ function GroupCard({ group, depth, busy, onEdit, onAddSubGroup, onToggleArchive,
                                     component="span"
                                     title={`${m.username} · ${m.role}${m.isActive ? '' : ' · inactive'}`}
                                     sx={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 0.5,
                                         px: 0.9,
                                         py: 0.15,
                                         borderRadius: '999px',
                                         fontSize: '0.74rem',
                                         fontWeight: 600,
                                         maxWidth: '100%',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                        whiteSpace: 'nowrap',
+                                        minWidth: 0,
                                         color: m.isActive ? 'var(--crm-slate-700)' : 'var(--mui-palette-text-muted)',
                                         backgroundColor: 'var(--mui-palette-background-subtle)',
                                         border: '1px solid var(--mui-palette-border-main)',
-                                        textDecoration: m.isActive ? 'none' : 'line-through',
                                     }}
                                 >
-                                    {m.name}
+                                    <Box
+                                        component="span"
+                                        sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: m.isActive ? 'none' : 'line-through' }}
+                                    >
+                                        {m.name}
+                                    </Box>
+                                    {/* Admin / Manager tag, the Members picker's rule (CRM-577); Team shows none. */}
+                                    <UserRoleTag user={m.username} />
                                 </Box>
                             ))}
                             {more > 0 && (

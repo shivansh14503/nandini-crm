@@ -5865,7 +5865,8 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
   (`TallySerialInput` in `CrmLineItemsSection`, on when `OpportunityLineItemsSection` passes `withTallySerial`). It
   lists every serial linked to the organization (`GET /api/lookups/tally-serials`, CRM-448 / CRM-569: stored from its
   Closed Won deals, on its deals' lines or legacy opportunity serial, on its contracts and development projects; the
-  line's product first, each with its product and source number) and takes a new one typed, checked like the Tally
+  line's product first; each serial once, as the serial number alone with no product or record beside it, CRM-576) and
+  takes a new one typed, checked like the Tally
   Serial No field (§8.49; by default digits only, 9 digits starting with 7). The list opens as soon as the field is
   focused or clicked (with a dropdown arrow when there are serials) and filters as you type, those starting with the
   text first; a value that is already one of them lists them all. Tab / Enter pick the highlighted serial as in every
@@ -5899,7 +5900,8 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
   it, as plain chips (no hover tooltip): an organization's from `GET /api/lookups/tally-serials`, an opportunity's from
   its own lines.
 - **Contract and Development Project Tally Serial No** (CRM-569): `RhfTallySerialField` (a `RhfSuggestField` with
-  `showAllOnFocus`) offers the same organization serials the same way, and keeps a new serial as typed.
+  `showAllOnFocus`) offers the same organization serials the same way (just the serial numbers, CRM-576), and keeps a
+  new serial as typed.
 - Contracts and Development Projects made from an opportunity take its first line item's (first) serial (opportunity lookup
   `tallySerialNo`, `opportunityTallySerial`). The old opportunity value moved to the first line item (migration
   `20270224090000_line_item_tally_serials`); an opportunity without lines keeps it in the legacy column.
@@ -6445,6 +6447,9 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
   recently viewed and no top N (`showAll`, mode `all`); Search narrows the full list.
 - A select filter with an empty-valued option ("All") shows that option's label when picked (`displayEmpty`), not a
   blank box (CRM-552).
+- The Organization picker's **Customer Type** filter is a single select (a record has one Customer Type, CRM-575):
+  "All" first, then the admin's active `org_customer_type` options by label (`OrganizationLookupModal` fills them in).
+  The Partner Company picker shows it locked to Partner. List Advanced filters keep "is any of" like every dropdown.
 - **Search** (the button, or Enter in any filter box) asks for the top N matches (`POST /<module>/lookup`, `limit` =
   Records shown): label is the text, then label starts with it (`searchRankSql` / `labelRankSql`), then records the
   user viewed lately, then the list's order. When more match, "Showing the top N of M matches. Refine your search…".
@@ -6462,13 +6467,20 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
 - Unchanged: type-ahead suggestions under a field, Convert Lead's matches, duplicate checks and the client-mode
   pickers (users, Nature of Call).
 
-### 8.55 Security Groups members show who is Admin, Manager or Team (CRM-500, CRM-529)
+### 8.55 Security Groups members show who is Admin, Manager or Team (CRM-500, CRM-529, CRM-577)
 
-The Admin › Security Groups **Members** picker tells at a glance who is an admin, a manager or a regular team member,
-in words (never colour alone). **Only that picker** shows role tags: the owner asked for them nowhere else (CRM-529),
-so every other user picker (form user fields, attendees, Calendars, Bulk update, Reports to, helpdesk teams, approvals,
-workflows, auto-assignment, SLA, web forms, IndiaMART) and the Security Groups / Helpdesk Teams cards stay plain, with
-no tags, no Admins / Managers / Team grouping and no role second line. Don't add them to a new picker.
+Admin › Security Groups tells at a glance who is an admin, a manager or a regular team member, in words (never colour
+alone), in two places: the **Members** picker and the member pills on each **group card** (CRM-577: who manages the
+group shows without opening Edit). **Only Security Groups** shows role tags: the owner asked for them nowhere else
+(CRM-529, restated with CRM-577), so every other user picker (form user fields, attendees, Calendars, Bulk update,
+Reports to, helpdesk teams, approvals, workflows, auto-assignment, SLA, web forms, IndiaMART) and the Helpdesk Teams
+cards stay plain, with no tags, no Admins / Managers / Team grouping and no role second line. Don't add them to a new
+picker or list.
+
+- **Group cards** (`SecurityGroupsView`): each member pill reads the name, then its `UserRoleTag` (nothing for Team).
+  Members are ordered Admins, Managers, then Team (`sortByUserTier`) before the first six are shown, so the admins and
+  managers are never hidden behind "+N more". The view calls `useMasterData()` so the tags appear once the user
+  directory loads.
 
 - **Rule** (`backend-crm/src/modules/roles/roleTier.ts`, `userRoleTier`): **Admin** = a role with full admin panel
   access (Super Admin included; a role holding only some admin areas is not called Admin). **Manager** = anyone else
