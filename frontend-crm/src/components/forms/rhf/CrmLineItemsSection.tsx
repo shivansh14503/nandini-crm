@@ -41,7 +41,8 @@ import { queryKeys } from '@/hooks/queries/queryKeys';
 import { useLookupSuggestions } from '@/hooks/queries/useRecordLookups';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { recordLookupService, type TallySerialLookupItem } from '@/services/recordLookup.service';
-import { joinSerials, splitSerials } from '@/utils/tallySerial';
+import { filterSerialSuggestions, joinSerials, serialSuggestionDetail, splitSerials } from '@/utils/tallySerial';
+import { useOrganizationTallySerials } from '@/hooks/queries/useOrganizationTallySerials';
 import { useTallySerialChecks } from '@/hooks/useFieldChecks';
 import { fieldCheckIssue, TALLY_SERIAL_FIELD } from '@/lib/field-checks/fieldChecks';
 import { useDropdownOptionLabel, useDropdownOptions } from '@/hooks/queries/useFormConfigs';
@@ -312,8 +313,6 @@ function ProductNameInput({ value, onChange, onExactMatch, productId, onLookupCl
     );
 }
 
-const NO_SERIALS: TallySerialLookupItem[] = [];
-
 interface TallySerialInputProps {
     /** The line's serial; several are comma separated (`multiple`, CRM-443). */
     value: string;
@@ -330,8 +329,9 @@ interface TallySerialInputProps {
 }
 
 /**
- * A line's Tally Serial No (CRM-390 / CRM-393 / CRM-448): pick one of the serials already linked to the organization
- * (stored from its Closed Won deals or on its other deals' lines, the line's product first) or type a new one, checked
+ * A line's Tally Serial No (CRM-390 / CRM-393 / CRM-448 / CRM-569): the list of every serial already linked to the
+ * organization (its Closed Won deals, deals' lines, contracts, development projects; the line's product first) opens
+ * when the field is focused and filters as you type; pick one, or type a new one, checked
  * like the Tally Serial No field (Form Builder › Validations, CRM-449: by default 9 digits starting with 7). A product with Multiple Tally Serials takes several, as chips (CRM-443). A typed value that isn't
  * one of the line's saved serials or a listed one is checked as it is typed; the API checks again on save.
  * The field stays one line tall so it lines up beside the Description (CRM-450): how to fill it is in the ⓘ tooltip by
@@ -346,13 +346,7 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
         const kept = serialRules.digitsOnly ? text.replace(/\D/g, '') : text;
         return kept.slice(0, serialRules.maxLength ?? FIELD_MAX_LENGTH.tallySerialNo);
     };
-    const { data } = useQuery({
-        queryKey: ['lookups', 'tally-serials', organizationId] as const,
-        queryFn: ({ signal }) => recordLookupService.tallySerials(organizationId!, signal),
-        enabled: Boolean(organizationId),
-        staleTime: 30 * 1000,
-    });
-    const serials = data ?? NO_SERIALS;
+    const { serials, loading } = useOrganizationTallySerials(organizationId);
     const options = useMemo(
         () => [...serials].sort((a, b) => Number(Boolean(productId) && b.productId === productId) - Number(Boolean(productId) && a.productId === productId)),
         [serials, productId],
@@ -364,23 +358,28 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
     const message = error ?? formatIssue ?? undefined;
     const rule = serialRules.hint;
     const typeHint = multiple ? `${rule ? `${rule} each; ` : ''}press Enter after each` : (rule ?? 'Type the serial');
-    const hint = organizationId && serials.length ? `Pick the organization’s serial or type a new one${multiple ? ' (several allowed)' : ''}.${rule ? ` ${rule}.` : ''}` : typeHint;
-    const filterOptions = (list: TallySerialLookupItem[], input: string) => list.filter((o) => o.serialNo.includes(input.trim()));
+    const hint = !organizationId
+        ? `${typeHint}. Pick the organization to see the serials it already has.`
+        : serials.length
+          ? `Pick one of the organization’s serials or type a new one${multiple ? ' (several allowed)' : ''}.${rule ? ` ${rule}.` : ''}`
+          : `${typeHint}. The organization has no serials yet.`;
     const renderOption = ({ key, ...props }: React.HTMLAttributes<HTMLLIElement> & { key: React.Key }, option: TallySerialLookupItem) => (
         <li key={key} {...props}>
             <Box sx={{ minWidth: 0 }}>
                 <Typography sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--mui-palette-text-primary)', fontVariantNumeric: 'tabular-nums' }}>{option.serialNo}</Typography>
-                {(option.productName || option.opportunityCode) && (
-                    <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
-                        {[option.productName, option.opportunityCode].filter(Boolean).join(' · ')}
-                    </Typography>
+                {serialSuggestionDetail(option) && (
+                    <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>{serialSuggestionDetail(option)}</Typography>
                 )}
             </Box>
         </li>
     );
+    // The organization's serials open as soon as the field is focused or clicked (CRM-569), with the arrow showing
+    // there is a list; typing filters them, and a serial that isn't listed is kept as typed (a new serial).
+    const hasList = Boolean(organizationId) && serials.length > 0;
+    const suggestProps = { openOnFocus: true, forcePopupIcon: hasList, loading: loading && !hasList } as const;
     const inputProps = (params: AutocompleteRenderInputParams) => ({
         ...params,
-        placeholder: multiple && chosen.length ? '' : organizationId ? 'Pick or type a serial' : 'e.g. 765432109',
+        placeholder: multiple && chosen.length ? '' : serials.length ? 'Pick or type a serial' : 'e.g. 765432109',
         error: Boolean(message),
         slotProps: { ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, ...(serialRules.digitsOnly ? { inputMode: 'numeric' as const } : {}), 'aria-label': LABELS.tallySerialNo } },
         sx: [fieldSx, multiple && { '& .MuiAutocomplete-inputRoot': { maxHeight: 40, overflowY: 'auto' } }],
@@ -405,11 +404,12 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
                     limitTags={2}
                     filterSelectedOptions
                     size="small"
+                    {...suggestProps}
                     options={options}
                     value={chosen}
                     inputValue={draft}
                     isOptionEqualToValue={(option, picked) => (typeof option === 'string' ? option : option.serialNo) === (typeof picked === 'string' ? picked : picked.serialNo)}
-                    filterOptions={(list, state) => filterOptions(list.filter((o): o is TallySerialLookupItem => typeof o !== 'string' && !chosen.includes(o.serialNo)), state.inputValue)}
+                    filterOptions={(list, state) => filterSerialSuggestions(list.filter((o): o is TallySerialLookupItem => typeof o !== 'string' && !chosen.includes(o.serialNo)), state.inputValue)}
                     getOptionLabel={(option) => (typeof option === 'string' ? option : option.serialNo)}
                     onInputChange={(_, next, reason) => {
                         if (reason !== 'reset') setDraft(serialDigits(next));
@@ -433,10 +433,11 @@ function TallySerialInput({ value, onChange, organizationId, productId, required
                 <Autocomplete<TallySerialLookupItem, false, false, true>
                     freeSolo
                     size="small"
+                    {...suggestProps}
                     options={options}
                     value={null}
                     inputValue={value}
-                    filterOptions={(list, state) => filterOptions(list, state.inputValue)}
+                    filterOptions={(list, state) => filterSerialSuggestions(list, state.inputValue)}
                     getOptionLabel={(option) => (typeof option === 'string' ? option : option.serialNo)}
                     onInputChange={(_, next, reason) => {
                         if (reason === 'reset') return;

@@ -24,6 +24,7 @@ export * from './usePickedContactLocks';
 export * from './RhfFileUpload';
 export * from './RhfFileList';
 export * from './RhfSuggestField';
+export * from './RhfTallySerialField';
 export * from './useRecordFormSync';
 export * from './PhoneInput';
 export * from './RhfRecordLinkField';

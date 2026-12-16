@@ -2,9 +2,7 @@
 
 import { Box, Chip, Typography } from '@mui/material';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
-import { useQuery } from '@tanstack/react-query';
 import { SectionCard } from '@/components/forms';
-import { recordLookupService } from '@/services/recordLookup.service';
 import { splitSerials } from '@/utils/tallySerial';
 
 /** One serial the section lists. */
@@ -20,17 +18,6 @@ export function lineItemSerials(lines: readonly { tallySerialNo?: string }[] | u
             .filter((serialNo) => (seen.has(serialNo) ? false : (seen.add(serialNo), true)))
             .map((serialNo) => ({ serialNo })),
     );
-}
-
-/** The serials of an organization: those linked to it through its opportunities' line items (CRM-448). */
-export function useOrganizationTallySerials(organizationId: string | undefined): TallySerialEntry[] | undefined {
-    const { data } = useQuery({
-        queryKey: ['lookups', 'tally-serials', organizationId] as const,
-        queryFn: ({ signal }) => recordLookupService.tallySerials(organizationId!, signal),
-        enabled: Boolean(organizationId),
-        staleTime: 30 * 1000,
-    });
-    return data;
 }
 
 /**

@@ -28,6 +28,13 @@ export interface RhfSuggestFieldProps<T extends FieldValues> {
     fieldSize?: FieldSize;
     /** A note under the input (e.g. a duplicate rule's matches); a `duplicate` error shows it in place of its sentence. */
     notice?: React.ReactNode;
+    /** Digits only (numeric keyboard on phones); anything else typed or pasted is dropped. */
+    numericOnly?: boolean;
+    /**
+     * Lists every suggestion as soon as the field is focused or clicked, with the dropdown arrow, instead of only once
+     * the user types (a short list worth seeing whole, e.g. an organization's Tally serials).
+     */
+    showAllOnFocus?: boolean;
 }
 
 const optionRowSx = { display: 'flex', alignItems: 'center', gap: 1, fontSize: '0.84rem', minHeight: 36 } as const;
@@ -49,6 +56,8 @@ export function RhfSuggestField<T extends FieldValues>({
     maxLength,
     fieldSize,
     notice,
+    numericOnly,
+    showAllOnFocus,
 }: RhfSuggestFieldProps<T>) {
     const { field, fieldState } = useController<T>({ name });
     // A duplicate rule's note on this field (any field may have a rule, CRM-462).
@@ -60,6 +69,10 @@ export function RhfSuggestField<T extends FieldValues>({
 
     const details = React.useMemo(() => new Map(suggestions.map((s) => [s.value.toLowerCase(), s.detail])), [suggestions]);
     const options = React.useMemo(() => suggestions.map((s) => s.value), [suggestions]);
+    const clean = (text: string) => {
+        const kept = numericOnly ? text.replace(/\D/g, '') : text;
+        return limit ? kept.slice(0, limit) : kept;
+    };
 
     return (
         <FormField name={name} label={label} required={required} hint={hint} size={size} viewValue={value} fit={limit ? { chars: limit } : undefined}>
@@ -69,15 +82,19 @@ export function RhfSuggestField<T extends FieldValues>({
                 // Escape keeps the typed text).
                 options={options}
                 loading={loading}
+                openOnFocus={showAllOnFocus}
+                forcePopupIcon={showAllOnFocus && options.length > 0}
                 value={value}
                 inputValue={value}
                 onInputChange={(_, next, reason) => {
-                    if (reason !== 'reset') field.onChange(limit ? next.slice(0, limit) : next);
+                    if (reason !== 'reset') field.onChange(clean(next));
                 }}
-                onChange={(_, next) => field.onChange(typeof next === 'string' ? next : '')}
+                onChange={(_, next) => field.onChange(typeof next === 'string' ? clean(next) : '')}
                 // The typed value itself isn't repeated in the list; everything else containing it is offered.
+                // With showAllOnFocus, a value that is already one of them lists them all, so another can be picked.
                 filterOptions={(opts, state) => {
                     const q = state.inputValue.trim().toLowerCase();
+                    if (showAllOnFocus && opts.some((o) => o.toLowerCase() === q)) return opts;
                     return opts.filter((o) => (q ? o.toLowerCase().includes(q) && o.toLowerCase() !== q : true));
                 }}
                 renderOption={(props, option) => {
@@ -110,7 +127,7 @@ export function RhfSuggestField<T extends FieldValues>({
                         placeholder={override ? override.placeholder : placeholder}
                         error={Boolean(fieldState.error)}
                         helperText={fieldHelperText(fieldState.error, notice ?? contextNotice)}
-                        slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps?.htmlInput, ...(limit ? { maxLength: limit } : {}) } }}
+                        slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps?.htmlInput, ...(limit ? { maxLength: limit } : {}), ...(numericOnly ? { inputMode: 'numeric' as const } : {}) } }}
                         sx={fieldSx}
                     />
                 )}

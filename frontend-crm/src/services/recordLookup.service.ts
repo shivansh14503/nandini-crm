@@ -76,7 +76,10 @@ export interface ProductLookupItem {
     contractTitle?: string;
 }
 
-/** One of an organization's Tally serials (`GET /api/lookups/tally-serials`, CRM-392/393/448). */
+/**
+ * One of an organization's Tally serials (`GET /api/lookups/tally-serials`, CRM-392/393/448/569): from its Closed Won
+ * deals, its deals' line items, its contracts and development projects.
+ */
 export interface TallySerialLookupItem {
     serialNo: string;
     productId: string;
@@ -84,6 +87,8 @@ export interface TallySerialLookupItem {
     /** The opportunity it comes from ('' when none). */
     opportunityId: string;
     opportunityCode: string;
+    /** Where it was found: an opportunity, contract or project number ('' when none). */
+    source?: string;
 }
 
 export interface OrganizationLookupParams {

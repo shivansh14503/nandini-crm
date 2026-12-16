@@ -42,6 +42,7 @@ import {
     FormGrid,
     FormGridItem,
     FormSection,
+    RhfTallySerialField,
     RhfTextField,
     RhfSelect,
     RhfLookup,
@@ -540,15 +541,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 hint="Closed Won only. Fills the organization, contact, serial and bill"
                                 placeholder="Search or select opportunity..."
                             />
-                            <RhfTextField<ContractFormData>
-                                name="tallySerialNo"
-                                label="Tally Serial No"
-                                hint={tallySerialRules.hint}
-                                placeholder="e.g. 765432109"
-                                numericOnly={tallySerialRules.digitsOnly}
-                                maxLength={tallySerialRules.maxLength ?? FIELD_MAX_LENGTH.tallySerialNo}
-                                fieldSize="sm"
-                            />
+                            <RhfTallySerialField<ContractFormData> name="tallySerialNo" organizationId={organizationId} rules={tallySerialRules} />
                         </FormGrid>
                     </FormSection>
 

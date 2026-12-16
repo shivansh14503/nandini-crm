@@ -44,7 +44,6 @@ import { useOrgContactSuggestions } from '@/components/forms/rhf/useOrgContactSu
 import {
     AppToast,
     CommonFormLayout,
-    FIELD_MAX_LENGTH,
     FormGrid,
     FormGridItem,
     FormSection,
@@ -57,6 +56,7 @@ import {
     RhfLookup,
     RhfPhoneField,
     RhfSelect,
+    RhfTallySerialField,
     RhfTextField,
     useRhfForm,
 } from '@/components/forms';
@@ -355,14 +355,11 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                             <RhfTextField<DevelopmentProjectFormData> name="expectedCloseDate" label="Expected Close Date" type="date" />
                             <RhfSelect<DevelopmentProjectFormData> name="tallyRelease" label="Tally Release" options={TALLY_RELEASES} placeholder="Select Tally Release" />
                             <LockedInputs locked={fromOpportunity('tallySerialNo')}>
-                                <RhfTextField<DevelopmentProjectFormData>
+                                <RhfTallySerialField<DevelopmentProjectFormData>
                                     name="tallySerialNo"
-                                    label="Tally Serial No"
-                                    hint={fromOpportunity('tallySerialNo') ? FROM_OPPORTUNITY_HINT : tallySerialRules.hint}
-                                    placeholder="e.g. 765432109"
-                                    numericOnly={tallySerialRules.digitsOnly}
-                                    maxLength={tallySerialRules.maxLength ?? FIELD_MAX_LENGTH.tallySerialNo}
-                                    fieldSize="sm"
+                                    organizationId={organizationId}
+                                    rules={tallySerialRules}
+                                    hint={fromOpportunity('tallySerialNo') ? FROM_OPPORTUNITY_HINT : undefined}
                                 />
                             </LockedInputs>
                         </FormGrid>

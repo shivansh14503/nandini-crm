@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
     isClosedWon,
     lineSerialIssues,
+    mergeFoundSerials,
     opportunityTallySerial,
     planSerialSync,
     serialRequiredMessage,
@@ -182,5 +183,34 @@ describe('planSerialSync', () => {
         const b = opp('b', 'org2', [], 'Closed Won', { tallySerialNo: '700000009' });
         const plan = planSerialSync(['a', 'b'], byId(a, b), [], []);
         assert.deepEqual(plan.create.map((r) => [r.organizationId, r.serialNo]), [['org1', '700000001'], ['org1', '700000002'], ['org2', '700000009']]);
+    });
+});
+
+describe('mergeFoundSerials (CRM-448 / CRM-569)', () => {
+    it('keeps each serial once, in the order found, splitting multi-serial lines', () => {
+        const merged = mergeFoundSerials([
+            { serialNo: '712345678', ...gold, opportunityId: 'o1' },
+            { serialNo: '712345679, 712345678', ...amc, opportunityId: 'o2' },
+            { serialNo: ' ', opportunityId: 'o3' },
+            { serialNo: '712345680', source: 'CON-0001' },
+        ]);
+        assert.deepEqual(
+            merged.map((r) => [r.serialNo, r.productName, r.opportunityId ?? '', r.source ?? '']),
+            [
+                ['712345678', 'TallyPrime Gold', 'o1', ''],
+                ['712345679', 'Tally AMC', 'o2', ''],
+                ['712345680', undefined, '', 'CON-0001'],
+            ]
+        );
+    });
+
+    it('fills a missing product from a later record holding the same serial', () => {
+        const [row] = mergeFoundSerials([{ serialNo: '712345678', opportunityId: 'o1' }, { serialNo: '712345678', ...gold, opportunityId: 'o2' }]);
+        assert.equal(row.productName, 'TallyPrime Gold');
+        assert.equal(row.opportunityId, 'o1');
+    });
+
+    it('stops at the limit', () => {
+        assert.equal(mergeFoundSerials([{ serialNo: '1, 2, 3' }], 2).length, 2);
     });
 });
