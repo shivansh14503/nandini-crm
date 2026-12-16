@@ -58,7 +58,7 @@ function everythingOn(): GlobalSearchSettings {
 }
 
 /** Relations a search clause reads through, by the table that holds them. */
-const RELATION_TABLES: Record<string, string> = { emailAddress: 'EntityEmail', corporateEmails: 'EntityEmail', subOpportunities: 'SubOpportunity' };
+const RELATION_TABLES: Record<string, string> = { emailAddress: 'EntityEmail', subOpportunities: 'SubOpportunity' };
 
 /** `contains` clauses on the search text, as `Table.column`. */
 function textColumns(where: unknown, table: string, text: string[], into = new Set<string>()): Set<string> {

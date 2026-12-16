@@ -258,11 +258,11 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'global-search',
         area: 'customization',
         title: 'Global Search',
-        description: 'What the search box at the top of every page searches: which modules and in what order, which fields of each module (custom fields too), how many suggestions each module shows and what a result shows as its title and subtitle.',
+        description: 'What the search box at the top of every page can find: which modules and in what order, the fields users can search each module by (every searchable field of its form, custom fields too, each on or off), how many suggestions each module shows and what a result shows as its title and subtitle.',
         icon: <TravelExploreOutlinedIcon />,
         href: ROUTES.ADMIN_GLOBAL_SEARCH,
-        highlights: ['Modules searched', 'Searchable fields', 'Custom fields', 'Suggestions per module'],
-        keywords: ['search', 'search box', 'global search', 'top bar search', 'quick search', 'searchable fields', 'search fields', 'search results', 'suggestions', 'find records'],
+        highlights: ['Modules searched', 'Fields users can search by', 'Custom fields', 'Suggestions per module'],
+        keywords: ['search', 'search box', 'global search', 'top bar search', 'quick search', 'searchable fields', 'search fields', 'search by', 'search results', 'suggestions', 'find records'],
     },
     // Automation
     {

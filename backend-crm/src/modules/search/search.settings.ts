@@ -31,7 +31,10 @@ export const GLOBAL_SEARCH_SETTING_KEY = 'customization.globalSearch';
 /** Suggestions per module in the search box's list (the results page shows every match). */
 export const SEARCH_SUGGESTIONS_LIMIT = { min: 1, max: 10 } as const;
 export const DEFAULT_SEARCH_SUGGESTIONS = 3;
-/** Custom fields one module can search (each module's custom fields are matched in one read, capped per field count). */
+/**
+ * Custom fields switched on at once per module (each module's custom fields are matched in one read, capped per field
+ * count). The page lists every searchable custom field; the others stay off.
+ */
 export const MAX_CUSTOM_SEARCH_FIELDS = 10;
 /** Fields a result's subtitle can join. */
 export const MAX_SUBTITLE_FIELDS = 3;
@@ -57,7 +60,10 @@ export interface GlobalSearchModuleSettings {
     enabled: boolean;
     /** Suggestions under the search box. */
     suggestions: number;
-    /** Every built-in field once (on or off) and the custom fields added, in order: the first matching one is shown. */
+    /**
+     * The fields users can search the module by, in order (the first matching one is shown): every built-in field once
+     * and the module's custom fields, each on or off. A custom field not listed is off.
+     */
     fields: GlobalSearchField[];
     /** The built-in field a result's title shows (null: the module's built-in title). */
     title: string | null;
@@ -95,22 +101,24 @@ const clampSuggestions = (n: number) => Math.min(SEARCH_SUGGESTIONS_LIMIT.max, M
 
 /**
  * One module's stored settings made whole for the current catalog: every built-in field once (unknown keys dropped,
- * fields added to the catalog since appended with their built-in on / off), custom keys kept (at most
- * MAX_CUSTOM_SEARCH_FIELDS), a title or subtitle field that can't be one dropped, suggestions kept in range.
+ * fields added to the catalog since appended with their built-in on / off), custom keys kept (only the first
+ * MAX_CUSTOM_SEARCH_FIELDS switched on stay on), a title or subtitle field that can't be one dropped, suggestions kept
+ * in range.
  */
 function normalizeModule(module: GlobalSearchCategory, entry: GlobalSearchModuleSettings | undefined): GlobalSearchModuleSettings {
     if (!entry) return defaultModuleSettings(module);
     const display = new Set(displayFieldKeys(module));
     const keys = new Set<string>();
     const fields: GlobalSearchField[] = [];
-    let custom = 0;
+    let customOn = 0;
     for (const field of entry.fields) {
         if (keys.has(field.key)) continue;
         const isCustom = customFieldIdOf(field.key) !== null;
-        if (isCustom ? custom >= MAX_CUSTOM_SEARCH_FIELDS : !findSearchField(module, field.key)) continue;
-        if (isCustom) custom++;
+        if (!isCustom && !findSearchField(module, field.key)) continue;
+        const enabled = field.enabled && (!isCustom || customOn < MAX_CUSTOM_SEARCH_FIELDS);
+        if (isCustom && enabled) customOn++;
         keys.add(field.key);
-        fields.push({ key: field.key, enabled: field.enabled });
+        fields.push({ key: field.key, enabled });
     }
     for (const field of SEARCH_MODULES[module].fields) {
         if (!keys.has(field.key)) fields.push({ key: field.key, enabled: field.on });
@@ -142,7 +150,7 @@ const fieldShape = z.object({
 const moduleShape = z.object({
     enabled: z.boolean({ error: 'Each module must be on or off.' }),
     suggestions: z.number({ error: 'Suggestions must be a number.' }),
-    fields: z.array(fieldShape).max(100),
+    fields: z.array(fieldShape).max(300),
     title: z.string().max(100).nullable(),
     subtitle: z.array(z.string().max(100)).max(20).nullable(),
 });
@@ -189,8 +197,8 @@ const strictSchema = z
             for (const field of SEARCH_MODULES[module].fields) {
                 if (!keys.includes(field.key)) ctx.addIssue({ code: 'custom', path: [module, 'fields'], message: `${name}'s field '${field.label}' is missing.` });
             }
-            if (keys.filter((key) => customFieldIdOf(key) !== null).length > MAX_CUSTOM_SEARCH_FIELDS) {
-                ctx.addIssue({ code: 'custom', path: [module, 'fields'], message: `${name} can search at most ${MAX_CUSTOM_SEARCH_FIELDS} custom fields.` });
+            if (entry.fields.filter((f) => f.enabled && customFieldIdOf(f.key) !== null).length > MAX_CUSTOM_SEARCH_FIELDS) {
+                ctx.addIssue({ code: 'custom', path: [module, 'fields'], message: `Switch on at most ${MAX_CUSTOM_SEARCH_FIELDS} custom fields of ${name}.` });
             }
             if (entry.enabled && !entry.fields.some((f) => f.enabled)) {
                 ctx.addIssue({ code: 'custom', path: [module, 'fields'], message: `Search at least one field of ${name}, or switch the module off.` });
@@ -217,22 +225,26 @@ export function searchableCustomFields(configs: FormConfigsPayload, module: Glob
     );
 }
 
-/** Custom fields named by a save must be searchable fields of that module's form (as the Form Builder has them now). */
+/**
+ * Custom fields a save switches on must be searchable fields of that module's form (as the Form Builder has them now).
+ * One switched off that the form no longer has does nothing, and the page leaves it out next time.
+ */
 export async function validateCustomFields(value: GlobalSearchSettings): Promise<{ path: (string | number)[]; message: string }[]> {
-    if (!GLOBAL_SEARCH_CATEGORIES.some((module) => value[module].fields.some((f) => customFieldIdOf(f.key) !== null))) return [];
+    const customOn = (field: GlobalSearchField) => field.enabled && customFieldIdOf(field.key) !== null;
+    if (!GLOBAL_SEARCH_CATEGORIES.some((module) => value[module].fields.some(customOn))) return [];
     const configs = await formConfigService.getAllConfigs(true);
     const issues: { path: (string | number)[]; message: string }[] = [];
     for (const module of GLOBAL_SEARCH_CATEGORIES) {
         const searchable = new Set(searchableCustomFields(configs, module).map((f) => f.id));
         value[module].fields.forEach((field, i) => {
             const id = customFieldIdOf(field.key);
-            if (id === null || searchable.has(id)) return;
+            if (id === null || !field.enabled || searchable.has(id)) return;
             const definition = (configs.fieldsByModule[module] ?? []).find((f) => f.id === id);
             issues.push({
                 path: [module, 'fields', i, 'key'],
                 message: definition
-                    ? `The custom field '${definition.label}' can't be searched (${definition.isDeleted ? 'it was deleted' : `a ${definition.fieldType} field`}). Remove it.`
-                    : `A custom field of ${SEARCH_MODULES[module].singular} no longer exists. Remove it.`,
+                    ? `The custom field '${definition.label}' can't be searched (${definition.isDeleted ? 'it was deleted' : `a ${definition.fieldType} field`}). Reload the page.`
+                    : `A custom field of ${SEARCH_MODULES[module].singular} no longer exists. Reload the page.`,
             });
         });
     }
@@ -281,6 +293,8 @@ export interface GlobalSearchCatalogField {
     key: string;
     label: string;
     kind: SearchFieldKind;
+    /** Where the field is when it isn't on the module's own form (e.g. Sub-opportunities), else null. */
+    from: string | null;
     /** Searched in the built-in setting. */
     on: boolean;
     /** Can be a result's title or part of its subtitle. */
@@ -328,6 +342,7 @@ export async function globalSearchCatalog(): Promise<GlobalSearchCatalog> {
                     key: field.key,
                     label: labelOf(field.formKey, field.label),
                     kind: field.kind,
+                    from: field.from ?? null,
                     on: field.on,
                     display: Boolean(field.display),
                 })),

@@ -18,7 +18,10 @@ export interface GlobalSearchModuleSettings {
     enabled: boolean;
     /** Suggestions under the search box. */
     suggestions: number;
-    /** Every built-in field once (on or off) and the custom fields added, in order: the first matching one is shown. */
+    /**
+     * The fields users can search the module by, in order (the first matching one is shown): every built-in field once
+     * and the module's custom fields, each on or off. A custom field not listed is off.
+     */
     fields: GlobalSearchField[];
     /** The built-in field a result's title shows (null: the module's built-in title). */
     title: string | null;
@@ -43,6 +46,8 @@ export interface GlobalSearchCatalogField {
     /** The Form Builder's label of the field. */
     label: string;
     kind: GlobalSearchFieldKind;
+    /** Where the field is when it isn't on the module's own form (e.g. Sub-opportunities), else null. */
+    from: string | null;
     /** Searched in the built-in setting. */
     on: boolean;
     /** Can be a result's title or part of its subtitle. */
