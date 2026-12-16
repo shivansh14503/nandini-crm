@@ -14,6 +14,7 @@ import { activeFieldChecks } from '@/lib/field-checks/fieldChecks';
 export function fieldDifferences(configs: FormConfigsPayload, a: FormFieldDefinitionDto, b: FormFieldDefinitionDto): string[] {
     const reasons: string[] = [];
     if (a.fieldKey.toLowerCase() !== b.fieldKey.toLowerCase()) return ['a different field'];
+    if (OWN_FIELD_PER_FORM.has(a.fieldKey.toLowerCase())) return ["each form's own field"];
     if (a.isSystem !== b.isSystem) reasons.push('one is built-in, the other custom');
     if (a.fieldType !== b.fieldType) reasons.push('a different type of input');
     if ((a.dropdownCategoryKey ?? '') !== (b.dropdownCategoryKey ?? '')) reasons.push('different options');
@@ -23,6 +24,12 @@ export function fieldDifferences(configs: FormConfigsPayload, a: FormFieldDefini
     if (!sameList(rulesOn(configs, a), rulesOn(configs, b))) reasons.push('different field rules');
     return reasons;
 }
+
+/**
+ * Keys that are never the same field on two forms, however alike they are (owner's call, CRM-558): each form's
+ * Description describes its own kind of record (a product, a contract…), so no "Also on" and no Make Shared joining.
+ */
+const OWN_FIELD_PER_FORM: ReadonlySet<string> = new Set(['description']);
 
 /** Whether two fields on two forms are the same field (see `fieldDifferences`). */
 export const isSameField = (configs: FormConfigsPayload, a: FormFieldDefinitionDto, b: FormFieldDefinitionDto): boolean =>

@@ -6326,7 +6326,8 @@ another form is not the same field and its row and editor say nothing about othe
   message; order ignored) AND the same enabled Field Rules acting on them (each rule's conditions plus its show / hide
   / require / fill in / limit options / check actions on the field; rules where the field is only a condition act on
   other fields and don't count). Label, placeholder, hint, tab, section, width, Required, visibility and Convert Lead
-  settings may differ: they are presentation or each form's own. Duplicate Rules are module rules (Admin › Duplicate
+  settings may differ: they are presentation or each form's own. Description is never the same field on two forms
+  (CRM-558, owner's call: each form's Description describes its own record), so it shows no "Also on". Duplicate Rules are module rules (Admin › Duplicate
   Rules), not part of a field. Core: `sameField.ts` (`fieldDifferences`, `isSameField`, `sameFieldElsewhere`);
   `fieldPlaces.ts` turns them into row chips and the Edit list (Convert Lead included when it shows the field).
 
