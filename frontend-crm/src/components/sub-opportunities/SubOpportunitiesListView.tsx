@@ -1,270 +1,238 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, Box, Button, InputAdornment, Skeleton, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Typography } from '@mui/material';
-import SearchIcon from '@mui/icons-material/Search';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
-import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import EditNoteOutlinedIcon from '@mui/icons-material/EditNoteOutlined';
+import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
+import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
 
-import { RecordLink } from '@/components/common/RecordLink';
+import { CommonMasterView } from '@/components/common/CommonMasterView';
+import { MasterHeaderActions, type MasterExportConfig } from '@/components/common/MasterHeaderActions';
+import { buildExtendedSearchConfig } from '@/components/common/buildExtendedSearchConfig';
+import { StatusSummaryCards, type StatusSummaryItem } from '@/components/common/StatusSummaryCards';
 import { AppToast } from '@/components/common/AppToast';
-import { EmptyState, PillTabs, errorMessage, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
 import { useSubOpportunityList } from '@/hooks/queries/useSubOpportunities';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { usePermissions } from '@/hooks/usePermissions';
 import { subOpportunityService } from '@/services/subOpportunity.service';
+import { moduleTableTintVars } from '@/theme/moduleColors';
 import type { PaginationParams } from '@/types/api.types';
-import { downloadCsv, type CsvColumn } from '@/utils/csvExport';
-import { SUB_OPPORTUNITY_STATUSES, type SubOpportunityListRow, type SubOpportunityStatus } from '@/types/subOpportunity.types';
-import { fmtDayOrRaw, fmtInstantDay } from '@/utils/formats';
-import { money, SubOpportunityStatusChip } from './subOpportunityUi';
+import type { SubOpportunityListRow, SubOpportunityStatus } from '@/types/subOpportunity.types';
 import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
+import { SUB_OPPORTUNITY_CSV_COLUMNS, useSubOpportunityColumns } from './subOpportunityColumns';
 
-type StatusTab = 'all' | SubOpportunityStatus;
-type SortField = 'subOpportunityCode' | 'status' | 'invoiceNo' | 'invoiceDate' | 'grandTotal' | 'createdAt';
+type StatusCard = 'all' | SubOpportunityStatus;
 
-const headCellSx = {
-    fontSize: '0.7rem',
-    fontWeight: 700,
-    color: 'var(--mui-palette-text-secondary)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
-    backgroundColor: 'var(--mui-palette-background-subtle)',
-    whiteSpace: 'nowrap',
-} as const;
-const cellSx = { fontSize: '0.84rem', color: 'var(--mui-palette-text-primary)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' } as const;
-const linkSx = { color: 'var(--crm-text-blue-700)', fontWeight: 700 } as const;
-
-/** Columns of the CSV export: what the table shows, amounts as plain numbers. */
-const CSV_COLUMNS: CsvColumn<SubOpportunityListRow>[] = [
-    { header: 'Sub-opportunity No.', value: (r) => r.subOpportunityCode },
-    { header: 'Opportunity No.', value: (r) => r.opportunityCode },
-    { header: 'Opportunity Name', value: (r) => r.opportunityName },
-    { header: 'Organization Name', value: (r) => r.organizationName },
-    { header: 'Status', value: (r) => r.status },
-    { header: 'Invoice No', value: (r) => r.invoiceNo },
-    { header: 'Invoice Date', value: (r) => r.invoiceDate },
-    { header: 'Total Taxable Amount', value: (r) => r.subtotal },
-    { header: 'Lump Sum Discount', value: (r) => r.lumpSumDiscount },
-    { header: 'Actual (Before Tax)', value: (r) => r.actualBeforeTax },
-    { header: 'GST', value: (r) => r.totalTax },
-    { header: 'Grand Total', value: (r) => r.grandTotal },
-    { header: 'Assigned To', value: (r) => r.assignedTo },
-    { header: 'Cancellation Reason', value: (r) => r.cancellationReason },
-    { header: 'Created By', value: (r) => r.createdBy },
-    { header: 'Created At', value: (r) => r.createdAt },
-];
-
-/** The API's largest page; an export reads at most this many pages. */
-const EXPORT_PAGE_SIZE = 100;
-const EXPORT_MAX_PAGES = 100;
+/** Stable empty list while the first page loads. */
+const NO_ROWS: SubOpportunityListRow[] = [];
+/** The API's largest page; reading every matching row (export, Select all matching) asks at most this many pages. */
+const FETCH_PAGE_SIZE = 100;
+const FETCH_MAX_PAGES = 100;
 
 /** Every row matching the list's search and Status, page by page. */
 async function allRows(params: PaginationParams): Promise<SubOpportunityListRow[]> {
     const rows: SubOpportunityListRow[] = [];
-    for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
-        const res = await subOpportunityService.list({ ...params, page, limit: EXPORT_PAGE_SIZE });
+    for (let page = 1; page <= FETCH_MAX_PAGES; page++) {
+        const res = await subOpportunityService.list({ ...params, page, limit: FETCH_PAGE_SIZE });
         rows.push(...res.data);
-        if (res.data.length < EXPORT_PAGE_SIZE || rows.length >= res.total) break;
+        if (res.data.length < FETCH_PAGE_SIZE || rows.length >= res.total) break;
     }
     return rows;
 }
 
+/** One status card's count: the matching total under the current search (one row asked for). */
+function useStatusCount(search: string, status?: SubOpportunityStatus) {
+    const query = useSubOpportunityList({ page: 1, limit: 1, ...(search ? { search } : {}), ...(status ? { status } : {}) });
+    return query.data?.total;
+}
+
 /**
  * The Sub-opportunities list (CRM-473), under Opportunities in the menu: every invoice raised against part of an
- * opportunity the user can see (never in the Opportunities list itself), by Status, searchable by its number, Invoice
- * No, or the opportunity's number, name and organization.
+ * opportunity the user can see (never in the Opportunities list itself). Built on the shared list engine
+ * (`CommonMasterView` + `DataTable`, CRM-560) so its cards, toolbar, table, pagination and drawer look and work like
+ * every other list. Status cards (All / Draft / Invoiced / Cancelled); search by its number, Invoice No, or the
+ * opportunity's number, name and organization. Sub-opportunities are made from an opportunity, so there is no New.
  */
 export function SubOpportunitiesListView() {
     const router = useRouter();
-    const [status, setStatus] = useState<StatusTab>('all');
+    const { canRecord } = usePermissions();
+    const [status, setStatus] = useState<StatusCard>('all');
+    const [searchQuery, setSearchQuery] = useState('');
+    const search = useDebouncedValue(searchQuery.trim(), 300);
+    const [page, setPage] = useState(0);
+    const [rowsPerPage, setRowsPerPage] = useState(10);
+    const [sortField, setSortField] = useState('createdAt');
+    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
     // The row whose drawer is open (kept while it closes, so it slides out with its content).
     const [drawer, setDrawer] = useState<{ row: SubOpportunityListRow; open: boolean } | null>(null);
-    const [search, setSearch] = useState('');
-    const debouncedSearch = useDebouncedValue(search.trim(), 300);
-    const [page, setPage] = useState(0);
-    const [limit, setLimit] = useState(25);
-    const [sort, setSort] = useState<{ field: SortField; order: 'asc' | 'desc' }>({ field: 'createdAt', order: 'desc' });
+    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({
+        open: false,
+        message: '',
+        severity: 'success',
+    });
 
-    const filters: PaginationParams = {
-        sortBy: sort.field,
-        sortOrder: sort.order,
-        ...(debouncedSearch ? { search: debouncedSearch } : {}),
-        ...(status !== 'all' ? { status } : {}),
-    };
-    const list = useSubOpportunityList({ ...filters, page: page + 1, limit });
-    const rows = list.data?.data ?? [];
-    const [exporting, setExporting] = useState(false);
-    const [exportError, setExportError] = useState('');
-    const exportCsv = async () => {
-        setExporting(true);
-        try {
-            downloadCsv(`sub-opportunities-${new Date().toISOString().slice(0, 10)}`, await allRows(filters), CSV_COLUMNS);
-        } catch (err) {
-            setExportError(errorMessage(err, 'The export could not be made.'));
-        } finally {
-            setExporting(false);
-        }
-    };
+    const openDrawer = useCallback((row: SubOpportunityListRow) => setDrawer({ row, open: true }), []);
+    const closeDrawer = useCallback(() => setDrawer((d) => (d ? { ...d, open: false } : null)), []);
+    const columns = useSubOpportunityColumns(openDrawer);
 
-    const sortHead = (field: SortField, label: string, align?: 'right') => (
-        <TableCell align={align} sx={headCellSx} sortDirection={sort.field === field ? sort.order : false}>
-            <TableSortLabel
-                active={sort.field === field}
-                direction={sort.field === field ? sort.order : 'asc'}
-                onClick={() => {
-                    setPage(0);
-                    setSort((prev) => ({ field, order: prev.field === field && prev.order === 'asc' ? 'desc' : 'asc' }));
-                }}
-            >
-                {label}
-            </TableSortLabel>
-        </TableCell>
+    /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
+    const view = useMemo<PaginationParams>(
+        () => ({ sortBy: sortField, sortOrder, ...(search ? { search } : {}), ...(status !== 'all' ? { status } : {}) }),
+        [sortField, sortOrder, search, status]
+    );
+    const list = useSubOpportunityList({ ...view, page: page + 1, limit: rowsPerPage });
+    const rows = list.data?.data ?? NO_ROWS;
+    const totalCount = list.data?.total ?? 0;
+
+    // A page past the end (rows deleted, or a narrower view) moves back to the last page.
+    useEffect(() => {
+        if (list.isPlaceholderData || !list.data) return;
+        const lastPage = Math.max(0, Math.ceil(list.data.total / rowsPerPage) - 1);
+        // Correcting a page that no longer exists after the server answered.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (page > lastPage) setPage(lastPage);
+    }, [list.data, list.isPlaceholderData, page, rowsPerPage]);
+
+    // ── Status cards ──────────────────────────────────────────────────────────
+    const allCount = useStatusCount(search);
+    const draftCount = useStatusCount(search, 'Draft');
+    const invoicedCount = useStatusCount(search, 'Invoiced');
+    const cancelledCount = useStatusCount(search, 'Cancelled');
+    const cards = useMemo<StatusSummaryItem<StatusCard>[]>(
+        () => [
+            { id: 'all', label: 'All Sub-opportunities', count: allCount ?? 0, tone: 'brand', icon: <ReceiptLongOutlinedIcon />, hint: 'Every status' },
+            { id: 'Draft', label: 'Draft', count: draftCount ?? 0, tone: 'warning', icon: <EditNoteOutlinedIcon />, hint: 'Not invoiced yet' },
+            { id: 'Invoiced', label: 'Invoiced', count: invoicedCount ?? 0, tone: 'success', icon: <TaskAltOutlinedIcon />, hint: 'Invoice raised' },
+            { id: 'Cancelled', label: 'Cancelled', count: cancelledCount ?? 0, tone: 'neutral', icon: <BlockOutlinedIcon />, hint: 'Lines free to bill again' },
+        ],
+        [allCount, draftCount, invoicedCount, cancelledCount]
     );
 
-    return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box sx={{ minWidth: 0 }}>
-                <Typography component="h1" sx={{ fontSize: { xs: '1.15rem', md: '1.3rem' }, fontWeight: 800, color: 'var(--crm-slate-900)' }}>
-                    Sub-opportunities
-                </Typography>
-                <Typography sx={{ mt: 0.5, fontSize: '0.85rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 820 }}>
-                    Invoices raised for part of an opportunity. Make one from an opportunity at PO, Advance Received or Closed Won.
-                </Typography>
-            </Box>
+    // ── Export ────────────────────────────────────────────────────────────────
+    // The selected rows, else every row in the current card / search view (all pages), in the table's order.
+    const exportConfig: MasterExportConfig<SubOpportunityListRow> = {
+        fileName: 'sub-opportunities',
+        noun: { singular: 'sub-opportunity', plural: 'sub-opportunities' },
+        rows: async () => {
+            const matching = await allRows(view);
+            if (!selectedIds.length) return matching;
+            const picked = new Set(selectedIds);
+            return matching.filter((r) => picked.has(r.id));
+        },
+        columns: SUB_OPPORTUNITY_CSV_COLUMNS,
+        onNotify: (message, severity) => setToast({ open: true, message, severity }),
+    };
 
-            <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-                <PillTabs<StatusTab>
-                    items={[{ key: 'all', label: 'All' }, ...SUB_OPPORTUNITY_STATUSES.map((key) => ({ key, label: key }))]}
-                    value={status}
+    const handleSort = (field: string) => {
+        const isAsc = sortField === field && sortOrder === 'asc';
+        setSortOrder(isAsc ? 'desc' : 'asc');
+        setSortField(field);
+        setPage(0);
+    };
+
+    return (
+        <CommonMasterView<SubOpportunityListRow>
+            loading={list.isPending}
+            breadcrumbItems={[{ label: 'Sales' }, { label: 'Sub-opportunities' }]}
+            summary={
+                <StatusSummaryCards<StatusCard>
+                    items={cards}
+                    activeId={status}
                     onChange={(next) => {
                         setStatus(next);
                         setPage(0);
                     }}
                 />
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', width: { xs: '100%', sm: 'auto' } }}>
-                    <TextField
-                        size="small"
-                        placeholder="Search number, invoice, opportunity, organization"
-                        value={search}
-                        onChange={(e) => {
-                            setSearch(e.target.value);
-                            setPage(0);
-                        }}
-                        sx={{ width: { xs: '100%', sm: 340 }, backgroundColor: 'var(--mui-palette-background-paper)' }}
-                        slotProps={{
-                            input: {
-                                startAdornment: (
-                                    <InputAdornment position="start">
-                                        <SearchIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-muted)' }} />
-                                    </InputAdornment>
-                                ),
-                            },
-                        }}
-                    />
-                    <Button
-                        variant="outlined"
-                        startIcon={<FileDownloadOutlinedIcon sx={{ fontSize: 18 }} />}
-                        disabled={exporting || rows.length === 0}
-                        onClick={() => void exportCsv()}
-                        sx={{ ...secondaryButtonSx, minHeight: 40 }}
-                    >
-                        {exporting ? 'Exporting…' : 'Export CSV'}
-                    </Button>
-                </Box>
-            </Box>
-            <AppToast open={Boolean(exportError)} message={exportError} severity="error" onClose={() => setExportError('')} />
-            <SubOpportunityDetailDrawer subOpportunity={drawer?.row ?? null} open={Boolean(drawer?.open)} onClose={() => setDrawer((d) => (d ? { ...d, open: false } : null))} />
-
-            <Box sx={{ ...surfaceSx, p: 0, overflow: 'hidden', minWidth: 0 }}>
-                {list.isLoading ? (
-                    <Box sx={{ p: 2 }}>
-                        <Skeleton variant="rounded" height={200} />
-                    </Box>
-                ) : list.isError ? (
-                    <Box sx={{ p: 2 }}>
-                        <Alert severity="error">{errorMessage(list.error, 'Could not load the sub-opportunities.')}</Alert>
-                    </Box>
-                ) : rows.length === 0 ? (
-                    <EmptyState
-                        icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 36 }} />}
-                        title={debouncedSearch || status !== 'all' ? 'No sub-opportunities match' : 'No sub-opportunities yet'}
-                        description="Open an opportunity at PO, Advance Received or Closed Won and use Create Sub-opportunity to bill part of it."
-                    />
-                ) : (
-                    <>
-                        <Box sx={{ overflowX: 'auto' }}>
-                            <Table size="small">
-                                <TableHead>
-                                    <TableRow>
-                                        {sortHead('subOpportunityCode', 'Sub-opportunity')}
-                                        <TableCell sx={headCellSx}>Opportunity</TableCell>
-                                        <TableCell sx={headCellSx}>Organization</TableCell>
-                                        {sortHead('status', 'Status')}
-                                        {sortHead('invoiceNo', 'Invoice No')}
-                                        {sortHead('invoiceDate', 'Invoice Date')}
-                                        {sortHead('grandTotal', 'Grand Total', 'right')}
-                                        <TableCell sx={headCellSx}>Owner</TableCell>
-                                        {sortHead('createdAt', 'Created')}
-                                    </TableRow>
-                                </TableHead>
-                                <TableBody>
-                                    {rows.map((row) => (
-                                        <TableRow key={row.id} hover onClick={() => setDrawer({ row, open: true })} sx={{ cursor: 'pointer' }}>
-                                            <TableCell sx={cellSx}>
-                                                <RecordLink href={ROUTES.SUB_OPPORTUNITY_DETAIL(row.id)} onOpen={() => setDrawer({ row, open: true })} sx={linkSx}>
-                                                    {row.subOpportunityCode}
-                                                </RecordLink>
-                                            </TableCell>
-                                            <TableCell sx={cellSx}>
-                                                <RecordLink href={ROUTES.OPPORTUNITY_DETAIL(row.opportunityId)} onOpen={() => router.push(ROUTES.OPPORTUNITY_DETAIL(row.opportunityId))} sx={linkSx}>
-                                                    {row.opportunityCode}
-                                                </RecordLink>
-                                                {row.opportunityName && (
-                                                    <Typography component="span" sx={{ display: 'block', fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                                        {row.opportunityName}
-                                                    </Typography>
-                                                )}
-                                            </TableCell>
-                                            <TableCell sx={cellSx}>
-                                                {row.organizationId ? (
-                                                    <RecordLink href={ROUTES.ORGANIZATION_DETAIL(row.organizationId)} onOpen={() => router.push(ROUTES.ORGANIZATION_DETAIL(row.organizationId))} sx={linkSx}>
-                                                        {row.organizationName}
-                                                    </RecordLink>
-                                                ) : (
-                                                    row.organizationName || '—'
-                                                )}
-                                            </TableCell>
-                                            <TableCell sx={cellSx}>
-                                                <SubOpportunityStatusChip status={row.status} />
-                                            </TableCell>
-                                            <TableCell sx={cellSx}>{row.invoiceNo || '—'}</TableCell>
-                                            <TableCell sx={cellSx}>{row.invoiceDate ? fmtDayOrRaw(row.invoiceDate) : '—'}</TableCell>
-                                            <TableCell align="right" sx={{ ...cellSx, fontWeight: 700 }}>{money(row.grandTotal)}</TableCell>
-                                            <TableCell sx={cellSx}>{row.assignedTo || '—'}</TableCell>
-                                            <TableCell sx={cellSx}>{fmtInstantDay(row.createdAt)}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </Box>
-                        <TablePagination
-                            component="div"
-                            count={list.data?.total ?? 0}
-                            page={page}
-                            onPageChange={(_, next) => setPage(next)}
-                            rowsPerPage={limit}
-                            onRowsPerPageChange={(e) => {
-                                setLimit(Number(e.target.value));
-                                setPage(0);
-                            }}
-                            rowsPerPageOptions={[25, 50, 100]}
-                            sx={{ borderTop: '1px solid var(--mui-palette-border-main)' }}
-                        />
-                    </>
-                )}
-            </Box>
-        </Box>
+            }
+            tableId="sub-opportunities"
+            // Sub-opportunities follow the parent's permissions (Admin › Roles › Opportunities) and have no form of
+            // their own in the Form Builder; the table wears the Opportunities tint.
+            permissionModule="opportunities"
+            formModule={null}
+            paperSx={moduleTableTintVars('opportunities')}
+            headerActions={() => (
+                <MasterHeaderActions<SubOpportunityListRow>
+                    onRefresh={async () => {
+                        const { isError } = await list.refetch();
+                        setToast(
+                            isError
+                                ? { open: true, message: 'Failed to refresh sub-opportunities.', severity: 'error' }
+                                : { open: true, message: 'Sub-opportunities refreshed.', severity: 'info' }
+                        );
+                    }}
+                    exportConfig={exportConfig}
+                />
+            )}
+            searchConfig={buildExtendedSearchConfig({
+                searchQuery,
+                onSearchChange: (q) => {
+                    setSearchQuery(q);
+                    setPage(0);
+                },
+                searchPlaceholder: 'Search by number, invoice no, opportunity, organization...',
+                pageIds: rows.map((r) => r.id),
+                allIds: [],
+                onSelectAllMatching: () => {
+                    allRows(view)
+                        .then((all) => setSelectedIds(all.map((r) => r.id)))
+                        .catch(() => setToast({ open: true, message: 'Failed to select the matching sub-opportunities.', severity: 'error' }));
+                },
+                selectedIds,
+                onSelectedIdsChange: setSelectedIds,
+                page,
+                rowsPerPage,
+                totalRecords: totalCount,
+                onPageChange: setPage,
+            })}
+            columns={columns}
+            data={rows}
+            keyExtractor={(r) => r.id}
+            selectedIds={selectedIds}
+            onToggleSelectRow={(id) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]))}
+            onToggleSelectAll={(checked) => setSelectedIds(checked ? rows.map((r) => r.id) : [])}
+            sortField={sortField}
+            sortOrder={sortOrder}
+            onSort={handleSort}
+            onView={(r) => router.push(ROUTES.SUB_OPPORTUNITY_DETAIL(r.id))}
+            // Only a Draft can be edited, by a role that may edit its parent opportunity.
+            getEditHref={(r) =>
+                r.status === 'Draft' && canRecord('opportunities', 'edit', { assignedTo: r.assignedTo, createdBy: r.createdBy })
+                    ? ROUTES.SUB_OPPORTUNITY_EDIT(r.id)
+                    : undefined
+            }
+            getRowHref={(r) => ROUTES.SUB_OPPORTUNITY_DETAIL(r.id)}
+            onRowClick={openDrawer}
+            activeRowId={drawer?.open ? drawer.row.id : null}
+            viewTooltip="View Sub-opportunity"
+            editTooltip="Edit Sub-opportunity"
+            emptyTitle={search || status !== 'all' ? 'No sub-opportunities match' : 'No sub-opportunities yet'}
+            emptyDescription="Open an opportunity at PO, Advance Received or Closed Won and use Create Sub-opportunity to bill part of it."
+            emptyIcon={<ReceiptLongOutlinedIcon sx={{ fontSize: 48, color: 'var(--mui-palette-text-muted)' }} />}
+            pagination={{
+                page,
+                rowsPerPage,
+                totalCount,
+                entityLabel: 'Sub-opportunities',
+                pageSizeOptions: [10, 25, 50],
+                onPageChange: setPage,
+                onRowsPerPageChange: (n) => {
+                    setRowsPerPage(n);
+                    setPage(0);
+                },
+            }}
+            drawer={<SubOpportunityDetailDrawer subOpportunity={drawer?.row ?? null} open={Boolean(drawer?.open)} onClose={closeDrawer} />}
+            isDrawerOpen={Boolean(drawer?.open)}
+            toast={
+                <AppToast
+                    open={toast.open}
+                    message={toast.message}
+                    severity={toast.severity}
+                    onClose={() => setToast((prev) => ({ ...prev, open: false }))}
+                />
+            }
+        />
     );
 }
