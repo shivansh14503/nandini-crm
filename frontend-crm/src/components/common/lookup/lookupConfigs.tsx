@@ -14,7 +14,7 @@ import type { Opportunity } from '@/types/opportunity.types';
 import type { NatureOfCallItem } from '@/types/ticket.types';
 import type { Product } from '@/types/product.types';
 import type { Referral } from '@/types/referral.types';
-import { CUSTOMER_TYPES, ENTITY_TYPES, NATURE_OF_BUSINESS } from '@/components/organizations/constants';
+import { ENTITY_TYPES, NATURE_OF_BUSINESS } from '@/components/organizations/constants';
 import { findCrmUser } from '@/services/masterData.store';
 import { UserAwayChip } from '@/components/common/UserAwayChip';
 import { fmtMoney } from '@/utils/formats';
@@ -237,7 +237,9 @@ export const ORGANIZATION_LOOKUP_PRESET: LookupPreset<ExtendedOrganization> = {
     ],
     filterFields: [
         { key: 'organizationName', label: 'Organization Name', type: 'text', width: 4, placeholder: 'Type organization name...' },
-        { key: 'customerType', label: 'Customer Type', type: 'multiselect', width: 4, options: toOptions(CUSTOMER_TYPES) },
+        // One Customer Type at a time ("All" shows every type): a record has a single Customer Type. Options are the
+        // admin's Customer Type list, which loads after import; OrganizationLookupModal fills them in.
+        { key: 'customerType', label: 'Customer Type', type: 'select', width: 4, defaultValue: '', options: [] },
         { key: 'natureOfBusiness', label: 'Nature of Business', type: 'multiselect', width: 4, options: toOptions(NATURE_OF_BUSINESS) },
         // Options come from the user directory, which loads after import; OrganizationLookupModal fills them in.
         { key: 'assignedTo', label: 'Assigned to', type: 'multiselect', width: 4, options: [] },
@@ -245,8 +247,7 @@ export const ORGANIZATION_LOOKUP_PRESET: LookupPreset<ExtendedOrganization> = {
     ],
     searchPredicate: (o, f, q) => {
         if (!containsText(o.organizationName, f.organizationName?.trim())) return false;
-        const customerTypes = splitMulti(f.customerType);
-        if (customerTypes.length && !customerTypes.includes(o.customerType)) return false;
+        if (f.customerType && o.customerType !== f.customerType) return false;
         const natures = splitMulti(f.natureOfBusiness);
         if (natures.length && !natures.includes(o.natureOfBusiness)) return false;
         const entities = splitMulti(f.typeOfEntity);
