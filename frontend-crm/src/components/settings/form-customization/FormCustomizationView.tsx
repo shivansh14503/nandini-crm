@@ -310,7 +310,7 @@ export function FormCustomizationView() {
 
     return (
         // The page's AdminPageShell gives the breadcrumbs and the side gutters.
-        <Box sx={{ pb: canSave ? 8 : 0, width: '100%', maxWidth: 1440, mx: 'auto' }}>
+        <Box sx={{ pb: canSave ? 8 : 0, width: '100%' }}>
 
             {/* ── Header ── */}
             <Box sx={{ ...surfaceSx, mb: 2, overflow: 'hidden' }}>

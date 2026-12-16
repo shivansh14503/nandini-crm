@@ -14,7 +14,6 @@ export default function FormCustomizationPage() {
         <AdminPageShell
             area={['customization', 'automation']}
             loadingMessage="Loading form customization..."
-            maxWidth={false}
             breadcrumbs={[{ label: 'Admin', href: ROUTES.ADMIN }, { label: 'Form Customization' }]}
             deniedMessage="Only administrators can customize forms and dropdowns. Ask an Admin or Super Admin for access."
         >
