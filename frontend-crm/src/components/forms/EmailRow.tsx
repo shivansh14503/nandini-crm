@@ -7,7 +7,6 @@ import {
     IconButton,
     FormControlLabel,
     Radio,
-    FormGroup,
     Checkbox,
     Typography,
 } from '@mui/material';
@@ -74,7 +73,6 @@ export function EmailRow({ email, onChange, onRemove, notice, placeholder = 'e.g
                 <EmailActions email={email.email} />
                 <EmailVerificationBadge email={email} />
                 {email.isOptedOut && <Chip label="Opted Out (DND)" size="small" sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700, color: 'var(--crm-amber-700)', backgroundColor: 'var(--crm-amber-100)' }} />}
-                {email.isInvalidBounce && <Chip label="Invalid Bounce" size="small" sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700, color: 'var(--crm-red-700)', backgroundColor: 'var(--crm-red-100)' }} />}
             </Box>
         );
     }
@@ -145,40 +143,22 @@ export function EmailRow({ email, onChange, onRemove, notice, placeholder = 'e.g
                     }
                     sx={{ m: 0 }}
                 />
-                <FormGroup row sx={{ gap: 1.5 }}>
-                    <FormControlLabel
-                        control={
-                            <Checkbox
-                                size="small"
-                                checked={email.isOptedOut}
-                                onChange={(e) => onChange({ ...email, isOptedOut: e.target.checked })}
-                                sx={{ p: 0.5 }}
-                            />
-                        }
-                        label={
-                            <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-gray-700)' }}>
-                                Opted Out (DND)
-                            </Typography>
-                        }
-                        sx={{ m: 0 }}
-                    />
-                    <FormControlLabel
-                        control={
-                            <Checkbox
-                                size="small"
-                                checked={email.isInvalidBounce}
-                                onChange={(e) => onChange({ ...email, isInvalidBounce: e.target.checked })}
-                                sx={{ p: 0.5 }}
-                            />
-                        }
-                        label={
-                            <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-gray-700)' }}>
-                                Invalid Bounce
-                            </Typography>
-                        }
-                        sx={{ m: 0 }}
-                    />
-                </FormGroup>
+                <FormControlLabel
+                    control={
+                        <Checkbox
+                            size="small"
+                            checked={email.isOptedOut}
+                            onChange={(e) => onChange({ ...email, isOptedOut: e.target.checked })}
+                            sx={{ p: 0.5 }}
+                        />
+                    }
+                    label={
+                        <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-gray-700)' }}>
+                            Opted Out (DND)
+                        </Typography>
+                    }
+                    sx={{ m: 0 }}
+                />
             </Box>
         </Box>
     );

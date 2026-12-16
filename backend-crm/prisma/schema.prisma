@@ -603,7 +603,6 @@ model EntityEmail {
   email           String  @db.NVarChar(120)
   isPrimary       Boolean @default(false)
   isOptedOut      Boolean @default(false)
-  isInvalidBounce Boolean @default(false)
   sortOrder       Int     @default(0)
 
   /// Automatic check result: valid | risky | invalid; null = not checked yet or undecided.

@@ -721,11 +721,14 @@ Products are not row-scoped (everyone sees all). A new or restored product's nam
 ### 4.9 `EntityEmail` (shared child table)
 
 One table holds emails for four parents. Exactly one of `organizationId`, `contactId`, `leadId`, `referralId` is set per row; each
-FK cascades on delete. Columns: `email`, `isPrimary`, `isOptedOut`, `isInvalidBounce`, `sortOrder`, and the
-automatic check result `verificationStatus` (`valid` | `risky` | `invalid`; null = not checked / undecided),
+FK cascades on delete. Columns: `email`, `isPrimary`, `isOptedOut`, `sortOrder`, and the
+automatic check result `verificationStatus` (`valid` | `risky` | `invalid`; null = not checked / undecided; an
+`invalid` address is never emailed),
 `verificationReason`, `verifiedAt`. The database is the record of checked addresses: a decided result is final
 (no periodic re-check), and an address saved on any record counts as checked everywhere — `replaceEmails` copies an
 existing result onto a new row with the same address. Only an admin bulk check (`EmailValidationRun`) changes it.
+The old `isInvalidBounce` flag was dropped in `20270322090000_remove_invalid_bounce` (CRM-571): rows that had it became
+`invalid` with reason `marked_bounced`.
 Returned as `corporateEmails` (organizations) or `emailAddress` (contacts, leads, referrals). Writes replace the full set
 (`replaceEmails`). Indexes on each FK and on `email` (duplicate checks).
 

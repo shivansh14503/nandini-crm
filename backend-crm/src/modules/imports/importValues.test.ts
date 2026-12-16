@@ -103,8 +103,8 @@ describe('buildImportPayload', () => {
             leadSource: 'Website Enquiry',
             productCategory: ['CA', 'Website Enquiry'],
             emailAddress: [
-                { email: 'a@x.com', isPrimary: true, isOptedOut: false, isInvalidBounce: false },
-                { email: 'b@x.com', isPrimary: false, isOptedOut: false, isInvalidBounce: false },
+                { email: 'a@x.com', isPrimary: true, isOptedOut: false },
+                { email: 'b@x.com', isPrimary: false, isOptedOut: false },
             ],
             nextFollowupDate: '2026-12-01T09:15',
             gstNumber: '27ABCDE1234F1Z5',
@@ -117,7 +117,7 @@ describe('buildImportPayload', () => {
         const cfg = config([field({ fieldKey: 'emailAddress', fieldType: 'email' }), field({ fieldKey: 'billingAddress', fieldType: 'textarea' })]);
         const { payload } = buildImportPayload(cfg, { email: 'a@x.com', billingStreet: '12 MG Road' });
         assert.equal(payload.billingAddress, '12 MG Road');
-        assert.deepEqual(payload.emailAddress, [{ email: 'a@x.com', isPrimary: true, isOptedOut: false, isInvalidBounce: false }]);
+        assert.deepEqual(payload.emailAddress, [{ email: 'a@x.com', isPrimary: true, isOptedOut: false }]);
     });
 
     it('refuses options that are not active, Activities-only Followup Types and unreadable cells', () => {

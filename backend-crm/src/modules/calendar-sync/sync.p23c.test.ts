@@ -304,7 +304,7 @@ describe('send invitations (owner only, D41)', () => {
         assert.equal(linkOf(view.id).heldAttendeesJson, JSON.stringify(['contact:k1']));
         await pushLink(linkOf(view.id).id);
         // The contact gets an address on their own record (no activity write).
-        state.entityEmails.push({ id: 'e1', email: 'kiran@cust.com', contactId: 'k1', isPrimary: true, isInvalidBounce: false, sortOrder: 0 });
+        state.entityEmails.push({ id: 'e1', email: 'kiran@cust.com', contactId: 'k1', isPrimary: true, verificationStatus: null, sortOrder: 0 });
         await activityService.update(view.id, { subject: 'Demo (moved room)' }, PALAK);
         assert.equal(linkOf(view.id).heldAttendeesJson, JSON.stringify(['contact:k1']), "the owner's other edit releases nothing");
         await pushLink(linkOf(view.id).id);

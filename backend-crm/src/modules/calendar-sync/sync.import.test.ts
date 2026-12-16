@@ -40,7 +40,7 @@ const USERS = [
 ];
 const CONTACTS = [{ id: 'ct1', name: 'Ravi Kumar', organizationId: 'o1', isDeleted: false }];
 const ORGS = [{ id: 'o1', organizationName: 'ACME Ltd', isDeleted: false }];
-const EMAILS = [{ id: 'e1', email: 'ravi@acme.com', contactId: 'ct1', isPrimary: true, isInvalidBounce: false, sortOrder: 0 }];
+const EMAILS = [{ id: 'e1', email: 'ravi@acme.com', contactId: 'ct1', isPrimary: true, verificationStatus: null, sortOrder: 0 }];
 
 const configs = (calendarSync: Record<string, unknown> = { allowMeetingImport: true }) =>
     ({ ...EMPTY_CONFIGS, moduleSettings: { activities: { calendarSync: { companyDomains: ['nandiniinfosys.com'], ...calendarSync } } } }) as unknown as FormConfigsPayload;

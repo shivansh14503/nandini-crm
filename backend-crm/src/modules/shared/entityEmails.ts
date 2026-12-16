@@ -9,7 +9,6 @@ export interface CorporateEmailDto {
     email: string;
     isPrimary: boolean;
     isOptedOut: boolean;
-    isInvalidBounce: boolean;
     /** Automatic check result (`valid` | `risky` | `invalid`); null = not checked yet or undecided. Read-only. */
     verificationStatus: string | null;
     verificationReason: string | null;
@@ -24,7 +23,6 @@ export const corporateEmailInputSchema = z.object({
     email: optionalEmail,
     isPrimary: z.boolean().default(false),
     isOptedOut: z.boolean().default(false),
-    isInvalidBounce: z.boolean().default(false),
 });
 
 export const corporateEmailListSchema = z
@@ -37,7 +35,6 @@ export interface NormalizedEmail {
     email: string;
     isPrimary: boolean;
     isOptedOut: boolean;
-    isInvalidBounce: boolean;
 }
 
 /**
@@ -51,7 +48,7 @@ export function normalizeEmails(rows: readonly CorporateEmailInput[] | undefined
         const email = row.email?.trim().toLowerCase();
         if (!email || seen.has(email)) continue;
         seen.add(email);
-        result.push({ email, isPrimary: row.isPrimary, isOptedOut: row.isOptedOut, isInvalidBounce: row.isInvalidBounce });
+        result.push({ email, isPrimary: row.isPrimary, isOptedOut: row.isOptedOut });
     }
     const primaryIndex = Math.max(result.findIndex((row) => row.isPrimary), 0);
     return result.map((row, index) => ({ ...row, isPrimary: result.length > 0 && index === primaryIndex }));
@@ -65,7 +62,6 @@ export function toEmailDtos(rows: readonly EntityEmail[] | undefined): Corporate
             email: row.email,
             isPrimary: row.isPrimary,
             isOptedOut: row.isOptedOut,
-            isInvalidBounce: row.isInvalidBounce,
             verificationStatus: row.verificationStatus,
             verificationReason: row.verificationReason,
             verifiedAt: row.verifiedAt?.toISOString() ?? null,

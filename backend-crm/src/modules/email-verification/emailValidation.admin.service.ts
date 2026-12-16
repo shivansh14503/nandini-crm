@@ -28,7 +28,7 @@ import { qevApiKey } from './qevKey.js';
 /**
  * Settings › Email Validation (admin only). Lists every distinct address saved on a live lead / contact /
  * organization with its stored result, lets the admin re-check a chosen set in bulk (one provider credit per
- * address), and decide what happens to risky / invalid ones (accept, mark bounced, or remove from the records).
+ * address), and decide what happens to risky / invalid ones (accept, or remove from the records).
  * Runs of at least EMAIL_VERIFICATION_LIST_API_MIN addresses use the provider's List API; smaller ones the
  * single-address API.
  */
@@ -66,8 +66,6 @@ export interface EmailAddressDto {
     status: AddressStatus;
     reason: string | null;
     lastCheckedAt: string | null;
-    /** Any record has the address flagged "Invalid Bounce". */
-    isBounced: boolean;
     records: { leads: number; contacts: number; organizations: number };
 }
 
@@ -76,7 +74,6 @@ interface AddressRow {
     statusRank: number;
     reason: string | null;
     lastCheckedAt: Date | null;
-    bounced: number;
     leads: number;
     contacts: number;
     organizations: number;
@@ -99,7 +96,7 @@ function addressesCte(filter: AddressFilter): Prisma.Sql {
     const search = filter.search ? Prisma.sql`AND a.email LIKE ${`%${filter.search.toLowerCase().replace(/[[%_]/g, '[$&]')}%`}` : Prisma.empty;
     return Prisma.sql`
         WITH live AS (
-            SELECT e.email, e.verificationReason, e.verifiedAt, e.isInvalidBounce, e.leadId, e.contactId, e.organizationId,
+            SELECT e.email, e.verificationReason, e.verifiedAt, e.leadId, e.contactId, e.organizationId,
                    ${STATUS_RANK_SQL} AS statusRank
             FROM [dbo].[EntityEmail] e
             LEFT JOIN [dbo].[Lead] l ON l.id = e.leadId
@@ -111,7 +108,6 @@ function addressesCte(filter: AddressFilter): Prisma.Sql {
             SELECT email,
                    MAX(statusRank) AS statusRank,
                    MAX(verifiedAt) AS lastCheckedAt,
-                   MAX(CAST(isInvalidBounce AS INT)) AS bounced,
                    SUM(CASE WHEN leadId IS NOT NULL THEN 1 ELSE 0 END) AS leads,
                    SUM(CASE WHEN contactId IS NOT NULL THEN 1 ELSE 0 END) AS contacts,
                    SUM(CASE WHEN organizationId IS NOT NULL THEN 1 ELSE 0 END) AS organizations
@@ -538,7 +534,7 @@ export function resumeEmailValidationRuns(): void {
 
 // ── Actions on risky / invalid addresses ────────────────────────────────────────
 
-export const EMAIL_ACTIONS = ['accept', 'markBounced', 'remove'] as const;
+export const EMAIL_ACTIONS = ['accept', 'remove'] as const;
 
 export const emailActionSchema = z.object({
     action: z.enum(EMAIL_ACTIONS),
@@ -600,7 +596,6 @@ export const emailValidationAdminService = {
                 status: RANK_STATUS[Number(row.statusRank)] ?? 'unchecked',
                 reason: reasons.get(row.email) ?? null,
                 lastCheckedAt: row.lastCheckedAt ? new Date(row.lastCheckedAt).toISOString() : null,
-                isBounced: Number(row.bounced) === 1,
                 records: { leads: Number(row.leads), contacts: Number(row.contacts), organizations: Number(row.organizations) },
             })),
             total: rows.length > 0 ? Number(rows[0].totalCount) : 0,
@@ -677,7 +672,6 @@ export const emailValidationAdminService = {
     /**
      * What the admin decided for risky / invalid addresses:
      * - `accept`: treat as valid from now on (kept on the records, the warning badge goes away);
-     * - `markBounced`: keep, but tick "Invalid Bounce" on every record that has it;
      * - `remove`: delete the address from every record (the next address becomes primary where needed).
      * Record changes are written to each record's audit history.
      */
@@ -710,14 +704,10 @@ export const emailValidationAdminService = {
 
             for (const { kind, owner, id } of owners.values()) {
                 const before = toEmailDtos(await tx.entityEmail.findMany({ where: owner }));
-                if (action === 'markBounced') {
-                    await tx.entityEmail.updateMany({ where: { ...owner, email: { in: unique } }, data: { isInvalidBounce: true } });
-                } else {
-                    await tx.entityEmail.deleteMany({ where: { ...owner, email: { in: unique } } });
-                    const remaining = await tx.entityEmail.findMany({ where: owner, orderBy: { sortOrder: 'asc' }, select: { id: true, isPrimary: true } });
-                    if (remaining.length > 0 && !remaining.some((row) => row.isPrimary)) {
-                        await tx.entityEmail.update({ where: { id: remaining[0].id }, data: { isPrimary: true } });
-                    }
+                await tx.entityEmail.deleteMany({ where: { ...owner, email: { in: unique } } });
+                const remaining = await tx.entityEmail.findMany({ where: owner, orderBy: { sortOrder: 'asc' }, select: { id: true, isPrimary: true } });
+                if (remaining.length > 0 && !remaining.some((row) => row.isPrimary)) {
+                    await tx.entityEmail.update({ where: { id: remaining[0].id }, data: { isPrimary: true } });
                 }
                 const after = toEmailDtos(await tx.entityEmail.findMany({ where: owner }));
                 const { entityType, field } = OWNER_INFO[kind];

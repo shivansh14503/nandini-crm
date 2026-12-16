@@ -8,7 +8,6 @@ export const corporateEmailSchema = z
         email: zodEmailOptional,
         isPrimary: z.boolean().default(false),
         isOptedOut: z.boolean().default(false),
-        isInvalidBounce: z.boolean().default(false),
         /** Client-only: set when the field check found the address can't receive email (see EmailRow). */
         undeliverableMessage: z.string().nullish(),
     })

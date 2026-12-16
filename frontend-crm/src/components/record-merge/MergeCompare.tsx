@@ -510,13 +510,8 @@ export function EmailChoices({
                                                 Opted out
                                             </Box>
                                         )}
-                                        {email.isInvalidBounce && (
-                                            <Box component="span" sx={{ ...warnChipSx, fontSize: '0.62rem', py: 0 }}>
-                                                Bounced
-                                            </Box>
-                                        )}
                                         {collides && kept && (
-                                            <Tooltip title="Both records hold this address: it merges into the kept record’s row, keeping an opt-out or bounce of either.">
+                                            <Tooltip title="Both records hold this address: it merges into the kept record’s row, keeping an opt-out of either.">
                                                 <Box component="span" sx={{ ...chipSx, fontSize: '0.62rem', py: 0 }}>
                                                     Will merge with {collides.email}
                                                 </Box>

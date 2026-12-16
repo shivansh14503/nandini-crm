@@ -80,7 +80,6 @@ const DEFAULT_FORM: LeadFormData = {
             email: '',
             isPrimary: true,
             isOptedOut: false,
-            isInvalidBounce: false,
         },
     ],
     mailingName: '',

@@ -10,7 +10,6 @@ const row = (id: string, email: string, over: Partial<MergeEmailRow> = {}): Merg
     email,
     isPrimary: false,
     isOptedOut: false,
-    isInvalidBounce: false,
     sortOrder: 0,
     ...over,
 });

@@ -6,14 +6,13 @@ import { apiClient } from './apiClient';
 export type AddressStatus = 'unchecked' | 'valid' | 'risky' | 'invalid';
 export type AddressStatusFilter = 'all' | AddressStatus | 'attention';
 export type AddressSort = 'oldest' | 'newest' | 'email';
-export type EmailAction = 'accept' | 'markBounced' | 'remove';
+export type EmailAction = 'accept' | 'remove';
 
 export interface EmailAddressRow {
     email: string;
     status: AddressStatus;
     reason: string | null;
     lastCheckedAt: string | null;
-    isBounced: boolean;
     records: { leads: number; contacts: number; organizations: number };
 }
 

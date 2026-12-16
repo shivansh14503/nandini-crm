@@ -950,12 +950,12 @@ Removed in P2-2b: `POST /:provider/start`, `GET /oauth/:provider/callback` (and 
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/summary` | `{ counts: { total, unchecked, valid, risky, invalid }, enabled, providerConfigured, providerAvailable, maxRunSize, listApiMin, activeRun }` (distinct addresses of live records) |
-| GET | `/addresses?status&search&sort&page&pageSize` | `status` ∈ all, unchecked, valid, risky, invalid, attention (risky + invalid); `sort` ∈ oldest (never / longest unchecked first), newest, email; `pageSize` ≤ 100 → `{ items: [{ email, status, reason, lastCheckedAt, isBounced, records: { leads, contacts, organizations } }], total, page, pageSize }` |
+| GET | `/addresses?status&search&sort&page&pageSize` | `status` ∈ all, unchecked, valid, risky, invalid, attention (risky + invalid); `sort` ∈ oldest (never / longest unchecked first), newest, email; `pageSize` ≤ 100 → `{ items: [{ email, status, reason, lastCheckedAt, records: { leads, contacts, organizations } }], total, page, pageSize }` |
 | GET | `/runs` | Last 10 bulk checks |
 | GET | `/runs/:id` | One bulk check (progress) |
 | POST | `/runs` | `{ emails }` (≤ 10,000) or `{ filter: { status, search, sort }, limit }` (≤ 50,000) → 202 queued run (`mode` = `list` when it has at least `EMAIL_VERIFICATION_LIST_API_MIN` addresses and a provider key is set, else `single`; list runs report `phase`, `providerProgress`, `providerTotal`). 409 while another check is active; 400 when none of the addresses are saved on a record |
 | POST | `/runs/:id/cancel` | Stops before the next address; results so far stay |
-| POST | `/actions` | `{ action: accept | markBounced | remove, emails }` → `{ affectedRecords }`. `accept` = status `valid` (reason `admin_accepted`); `markBounced` ticks "Invalid Bounce"; `remove` deletes the address from every record (next address becomes primary). Each action writes an UPDATE to each affected record's audit log (`accept`: one per record whose result changed) |
+| POST | `/actions` | `{ action: accept | remove, emails }` → `{ affectedRecords }`. `accept` = status `valid` (reason `admin_accepted`); `remove` deletes the address from every record (next address becomes primary). Each action writes an UPDATE to each affected record's audit log (`accept`: one per record whose result changed) |
 
 **Bulk update from a list** — `/mass-actions` 🔐 signed in; the module's Edit right (a list's Bulk action › Bulk update,
 Jira CRM-467; [system design §8.50](system-design.md))
@@ -1370,7 +1370,7 @@ Pair merges only; a converted lead can only be kept (database-design §4.39, sys
 **`MergePreviewDto`** `{ survivor, loser (module DTOs), versions: { survivor, loser } (updatedAt ISO), fields: [{ key,
 label, type, section, group?, survivorValue, loserValue, differs, pickable, reason? }], groups: [{ key, label, keys,
 differs }], phones?: { slots, options: [{ value, display, from }], defaults, labels, required }, emails: [{ id, email,
-from, isPrimary, isOptedOut, isInvalidBounce, verificationStatus, collidesWith? }], defaults: picks, related: [{
+from, isPrimary, isOptedOut, verificationStatus, collidesWith? }], defaults: picks, related: [{
 relation: '<Table>.<column>', label, count }], estimatedRows, mode: inline\|job, blockers: MergeIssue[], warnings:
 MergeIssue[], suggestedSurvivorId }`. `MergeIssue = { code, message, field? }`. Field keys are the module DTO's keys,
 custom fields `customFields.<key>`; groups (`address.primary` / `address.other` for leads, `address.billing` /
@@ -1890,7 +1890,7 @@ record. …" when the role's Edit doesn't reach it, tickets through their helpde
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/` | `RecordEmailDto[]` newest first (≤ 200): `{ id, sentBy, sentByName, fromEmail, fromName, to[], cc[], subject, body, attachments: [{ fileName, size }], templateId, createdAt, status: 'queued' \| 'sending' \| 'sent' \| 'failed' \| 'skipped' \| null, retrying }` |
-| POST | `/draft` | `{ templateId? }` → `{ to[] (the first address that may be emailed), suggestions: [{ email, name, primary }], subject, body, signature, empty[] (merge fields without a value), pdf: { fileName } \| null (quotations), mail: { ready } }`. The record's (leads, contacts) or its contact's addresses, opted-out and bounced ones left out. A template for another module → `400` |
+| POST | `/draft` | `{ templateId? }` → `{ to[] (the first address that may be emailed), suggestions: [{ email, name, primary }], subject, body, signature, empty[] (merge fields without a value), pdf: { fileName } \| null (quotations), mail: { ready } }`. The record's (leads, contacts) or its contact's addresses, opted-out ones and ones whose check result is `invalid` left out. A template for another module → `400` |
 | POST | `/send` | `{ to[] (1+), cc[], subject (≤ 200), body (no limit), templateId?, attachPdf?, files: [{ fileName, contentType?, data (base64) }] }` → `201 RecordEmailDto`, `message` says sent / queued / retrying. At most 20 addresses, 5 attachments, 10 MB of attachments together (the quotation PDF, rendered with its issuing company's template, counts). An opted-out address of the record → `400`; outgoing email off → `503 MAIL_DISABLED`. Attached files are virus scanned before sending (code review S15): `422 VIRUS_FOUND` / `503 VIRUS_SCANNER_UNAVAILABLE` as for uploads. The body may be up to 15 MB (base64 files), read only with a valid session token (`401` first otherwise, code review S5). 30 sends / 10 min per user |
 
 Setting `email.customerEmails` (`GET / PUT /api/admin/settings/email.customerEmails`, Channels area, audited as

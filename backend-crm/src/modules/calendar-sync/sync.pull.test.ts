@@ -225,7 +225,7 @@ describe('pullConnection: merge rules', () => {
     it('a guest who is a colleague becomes a colleague attendee; an address of one contact becomes that contact', async () => {
         install([conn()], {
             contacts: [{ id: 'ct1', name: 'Ravi Kumar', organizationId: null, isDeleted: false }],
-            entityEmails: [{ id: 'ee1', email: 'ravi@acme.com', contactId: 'ct1', isPrimary: true, isInvalidBounce: false, sortOrder: 0 }],
+            entityEmails: [{ id: 'ee1', email: 'ravi@acme.com', contactId: 'ct1', isPrimary: true, verificationStatus: null, sortOrder: 0 }],
         });
         const { id, eventId } = await pushedMeeting();
         fakeEditEvent(eventId, { attendees: [{ email: 'asha@nandiniinfosys.com' }, { email: 'ravi@acme.com' }] }, new Date(Date.now() + 60_000));

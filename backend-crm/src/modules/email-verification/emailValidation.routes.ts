@@ -15,7 +15,7 @@ import { emailValidationAdminService, runIdParamSchema } from './emailValidation
  *   POST /runs               { emails: string[] } | { filter: { status, search, sort }, limit } → 202, the queued run
  *                            409 when a check is already running
  *   POST /runs/:id/cancel    stops a queued / running check before its next address
- *   POST /actions            { action: accept|markBounced|remove, emails: string[] } → { affectedRecords }
+ *   POST /actions            { action: accept|remove, emails: string[] } → { affectedRecords }
  */
 const router = Router();
 

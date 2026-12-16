@@ -242,7 +242,7 @@ export function buildImportPayload(config: ModuleFieldConfig, values: Record<str
                 break;
             case 'email':
                 if (field.isSystem && EMAIL_LIST_KEYS.has(field.fieldKey)) {
-                    value = splitList(cell).map((email, index) => ({ email, isPrimary: index === 0, isOptedOut: false, isInvalidBounce: false }));
+                    value = splitList(cell).map((email, index) => ({ email, isPrimary: index === 0, isOptedOut: false }));
                 }
                 break;
             case 'amount':

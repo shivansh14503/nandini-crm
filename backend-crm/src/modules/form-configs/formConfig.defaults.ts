@@ -970,7 +970,7 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         t('otherPhone', 'Other Phone', { type: 'phone' }),
         sel('designation', 'Designation', 'lead_designation'),
         sel('department', 'Department', 'lead_department'),
-        // Repeatable email list (one row per address, with Primary / Opted out / Bounced flags).
+        // Repeatable email list (one row per address, with Primary / Opted out flags).
         t('emailAddress', 'Email Address', { type: 'email' }),
     ]),
     ...section('leads', 'overview', 'ORGANIZATION', [

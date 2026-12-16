@@ -33,7 +33,7 @@ export interface EntityEmailRow {
     email: string;
     contactId: string | null;
     isPrimary: boolean;
-    isInvalidBounce: boolean;
+    verificationStatus?: string | null;
     sortOrder: number;
 }
 

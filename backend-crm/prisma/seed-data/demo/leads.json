@@ -49,15 +49,13 @@
                 "id": "eml-101",
                 "email": "vikram.m@apexindustries.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             },
             {
                 "id": "eml-102",
                 "email": "purchase@apexindustries.in",
                 "isPrimary": false,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ]
     },
@@ -110,8 +108,7 @@
                 "id": "eml-201",
                 "email": "pooja.agarwal@sterlinglogistics.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ]
     },
@@ -164,8 +161,7 @@
                 "id": "eml-301",
                 "email": "h.chandra@chandraauto.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ]
     },
@@ -218,8 +214,7 @@
                 "id": "eml-401",
                 "email": "kavita.s@velocishealth.io",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ]
     },
@@ -272,8 +267,7 @@
                 "id": "eml-501",
                 "email": "rameshwardayal@dayalagro.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ]
     },
@@ -327,8 +321,7 @@
                 "id": "eml-601",
                 "email": "deepak@singhaniaelectronics.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ]
     },
@@ -381,8 +374,7 @@
                 "id": "eml-701",
                 "email": "sunita.menon@zenithbiotech.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ]
     },
@@ -435,8 +427,7 @@
                 "id": "eml-801",
                 "email": "alok.tiwari@tiwariinfra.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ]
     },
@@ -488,8 +479,7 @@
                 "id": "eml-901",
                 "email": "rohit.verma@freemail.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ]
     }

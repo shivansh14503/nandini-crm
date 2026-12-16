@@ -64,7 +64,6 @@ export const REFERRAL_DEFAULT_FORM: ReferralFormData = {
             email: '',
             isPrimary: true,
             isOptedOut: false,
-            isInvalidBounce: false,
         },
     ],
     assignedTo: '',

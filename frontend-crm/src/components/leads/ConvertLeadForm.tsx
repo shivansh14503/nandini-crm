@@ -106,7 +106,7 @@ const EMPTY_DEFAULTS: ConvertLeadFormValues = {
     contactName: '',
     contactMobile: '',
     contactPhone3: '',
-    contactEmails: [{ id: 'eml-1', email: '', isPrimary: true, isOptedOut: false, isInvalidBounce: false }],
+    contactEmails: [{ id: 'eml-1', email: '', isPrimary: true, isOptedOut: false }],
     isPrimaryContact: true,
     designation: '',
     department: '',

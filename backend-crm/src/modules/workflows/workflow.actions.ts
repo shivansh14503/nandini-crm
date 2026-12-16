@@ -143,7 +143,7 @@ async function sendEmail(run: ActionRun, action: Extract<WorkflowAction, { type:
     if (!template || !template.shared) return failed('sendEmail', 'The email template was deleted or is no longer shared.');
     const { addresses, name } = addressSourceOf(module, kit.data);
     const to = emailableAddresses(addresses, name)[0]?.email;
-    if (!to) return skipped('sendEmail', 'No email address to send to (none, or all opted out or bounced)');
+    if (!to) return skipped('sendEmail', 'No email address to send to (none, or all opted out or invalid)');
     const subject = fill(kit, template.subject).replace(/\s+/g, ' ').trim().slice(0, 200);
     const body = fill(kit, template.body);
     if (run.dryRun) return done('sendEmail', `Would email ${to}: “${subject}”`);

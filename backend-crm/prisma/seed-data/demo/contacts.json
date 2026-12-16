@@ -27,8 +27,7 @@
                 "id": "em-1",
                 "email": "rajesh.sharma@tcs.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "addDescription": "Key decision maker for enterprise cloud migration contracts."
@@ -61,8 +60,7 @@
                 "id": "em-2",
                 "email": "ananya.d@infosys.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "addDescription": "Handles software licensing procurement."
@@ -95,8 +93,7 @@
                 "id": "em-3",
                 "email": "vikram.mehta@ril.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "addDescription": "Digital transformation committee head."

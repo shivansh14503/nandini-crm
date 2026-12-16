@@ -70,7 +70,7 @@ export function RhfEmailList({
     const rows: CorporateEmail[] =
         savedRows.length > 0
             ? savedRows
-            : [{ id: blankRowId, email: '', isPrimary: true, isOptedOut: false, isInvalidBounce: false }];
+            : [{ id: blankRowId, email: '', isPrimary: true, isOptedOut: false }];
     const canRemove = rows.length > 1;
 
     const errorMessage =
@@ -92,8 +92,7 @@ export function RhfEmailList({
                 email: '',
                 isPrimary: rows.length === 0,
                 isOptedOut: false,
-                isInvalidBounce: false,
-            },
+                },
         ]);
 
     const handleChange = (index: number, updated: CorporateEmail) =>

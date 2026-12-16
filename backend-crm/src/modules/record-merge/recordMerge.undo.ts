@@ -388,7 +388,7 @@ type RowStep = keyof typeof ROW_STEPS;
 async function emailsBack(tx: TransactionClient, run: RecordMergeRow, moves: readonly RecordMergeMoveRow[]): Promise<Tally> {
     const owner = EMAIL_OWNER_COLUMN[run.module as MergeModule];
     const snapshot = JSON.parse(run.loserSnapshotJson) as Dto;
-    const snapshotEmails = (snapshot.emailAddress ?? snapshot.corporateEmails ?? []) as { email: string; isPrimary?: boolean; isOptedOut?: boolean; isInvalidBounce?: boolean }[];
+    const snapshotEmails = (snapshot.emailAddress ?? snapshot.corporateEmails ?? []) as { email: string; isPrimary?: boolean; isOptedOut?: boolean }[];
     const tally: Tally = { back: 0, recreated: 0 };
     for (const move of moves) {
         const byId = await tx.entityEmail.updateMany({ where: { id: move.rowId, [owner]: run.survivorId }, data: { [owner]: run.loserId } });
@@ -405,7 +405,7 @@ async function emailsBack(tx: TransactionClient, run: RecordMergeRow, moves: rea
         }
         if (await tx.entityEmail.findFirst({ where: { [owner]: run.loserId, email: address }, select: { id: true } })) continue;
         const from = snapshotEmails.find((e) => e.email.toLowerCase() === address.toLowerCase());
-        await tx.entityEmail.create({ data: { email: address, isPrimary: from?.isPrimary === true, isOptedOut: from?.isOptedOut === true, isInvalidBounce: from?.isInvalidBounce === true, sortOrder: 99, [owner]: run.loserId } });
+        await tx.entityEmail.create({ data: { email: address, isPrimary: from?.isPrimary === true, isOptedOut: from?.isOptedOut === true, sortOrder: 99, [owner]: run.loserId } });
         tally.recreated++;
     }
     return tally;
