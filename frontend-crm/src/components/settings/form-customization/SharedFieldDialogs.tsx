@@ -207,8 +207,12 @@ export function MakeSharedDialog({
     const draft = useConfigDraftActions();
     const builtIn = field.isSystem;
     const { group: candidates, leftOut } = useMemo(() => makeSharedGroup(configs, field), [configs, field]);
-    /** Only this form starts ticked (CRM-545): the admin ticks the other forms that join. */
-    const [picked, setPicked] = useState<Set<string>>(() => new Set([field.id]));
+    /**
+     * The forms listed are only those where the field is the same field (CRM-546, its row's "Also on"), so they start
+     * ticked (CRM-548); the admin can untick any but this one. (CRM-545 started with this form alone while same-name
+     * fields were listed too.)
+     */
+    const [picked, setPicked] = useState<Set<string>>(() => new Set([field.id, ...candidates.map((f) => f.id)]));
     const [sourceId, setSourceId] = useState(field.id);
     const joining = candidates.filter((f) => picked.has(f.id));
     const source = joining.find((f) => f.id === sourceId) ?? field;

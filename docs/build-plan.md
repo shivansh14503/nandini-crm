@@ -1726,6 +1726,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       type, dropdown list, link, default value, validations and Field Rules (system-design §8.52 "Same field"). Rows
       show "Also on" chips, Edit lists the forms with Make Shared, Validations offers "Apply to the same field in
       other forms" again, and Make Shared lets only the same field join. Same-name fields that differ show nothing.
+- [x] Make Shared opens with the "Also on" forms already ticked (CRM-548, 2026-12-16): they are the same field, so
+      leaving them unticked looked like a bug; the admin can still untick them.
 
 ### Phase 27 — Bulk action right in Admin › Roles (CRM-490, 2026-12-14)
 
