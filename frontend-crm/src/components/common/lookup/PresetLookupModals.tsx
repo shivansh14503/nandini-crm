@@ -176,8 +176,8 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue, pro
         spec,
         filterFields,
         prefetch: restricted && canList,
-        // The record's Product Category picks the products: open on its top products (CRM-538).
-        autoSearch: restricted && canList,
+        // The record's Product Category picks the products: list all of them, no recently viewed or top N.
+        showAll: restricted && canList,
     });
 
     // The Active product the line names (exact name, any page), else an exact name among the loaded rows, as the

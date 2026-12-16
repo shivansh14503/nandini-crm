@@ -31,12 +31,20 @@ export interface ServerLookupModalOptions<M extends ListEngineModule, T> {
      */
     prefetch?: boolean;
     /**
-     * The form narrowed the picker with one of its own values (the contact picker locked to the form's organization,
-     * the Product Catalog of the record's Product Category): it opens on its top N matches straight away, as after a
+     * The form narrowed the picker with one of its own values (the contact picker locked to the form's organization):
+     * it opens on its top N matches straight away, as after a
      * Search, instead of recently viewed (CRM-538). Fixed scopes (Left Job = No, Partner, Closed Won) don't count.
      */
     autoSearch?: boolean;
+    /**
+     * List every record the picker's filters keep, with no recently viewed records and no top-N limit (the Product
+     * Catalog of a record's Product Category: all of its products). Search narrows the full list.
+     */
+    showAll?: boolean;
 }
+
+/** The most rows `/lookup` returns per call (the server's page size cap). */
+const LOOKUP_PAGE_SIZE = 100;
 
 /** Whether a picker's query is untouched: nothing typed in Search and every filter at its default or locked value. */
 export function isBlankLookupQuery(state: LookupQueryState, filterFields: readonly LookupFilterField[], locked?: LookupFilterValues): boolean {
@@ -63,7 +71,7 @@ export function isBlankLookupQuery(state: LookupQueryState, filterFields: readon
  */
 export function useServerLookupModal<M extends ListEngineModule, T = ListEngineRow<M>>(
     module: M,
-    { open, spec, filterFields = [], lockedFilterValues, extraCriteria, mapRow, prefetch = false, autoSearch = false }: ServerLookupModalOptions<M, T>
+    { open, spec, filterFields = [], lockedFilterValues, extraCriteria, mapRow, prefetch = false, autoSearch = false, showAll = false }: ServerLookupModalOptions<M, T>
 ): LookupServerSource<T> {
     const api = listEngineApi(module);
     const listsKey = listEngineListsKey(module);
@@ -93,7 +101,7 @@ export function useServerLookupModal<M extends ListEngineModule, T = ListEngineR
     const current = state ?? openingState;
     const active = (open || prefetch) && current !== null && Boolean(spec);
     // A field filled when the popup opens (a value carried over from the form, text typed in the field) is a search too.
-    const blank = !autoSearch && (current ? isBlankLookupQuery(current, filterFields, lockedFilterValues) : true);
+    const blank = !autoSearch && !showAll && (current ? isBlankLookupQuery(current, filterFields, lockedFilterValues) : true);
     const { showRecent, resultLimit } = settings.data;
     const criteria = current && spec ? merge(spec.toCriteria(current.filters)) : null;
     const pill = spec?.pill;
@@ -105,11 +113,28 @@ export function useServerLookupModal<M extends ListEngineModule, T = ListEngineR
         enabled: active && blank && showRecent && settings.isFetched,
     });
 
-    const searchBody: ListQuery = { page: 1, limit: resultLimit, search: current?.search.trim() || undefined, criteria: criteria ?? undefined, pill };
+    const searchBody: ListQuery = {
+        page: 1,
+        limit: showAll ? LOOKUP_PAGE_SIZE : resultLimit,
+        search: current?.search.trim() || undefined,
+        criteria: criteria ?? undefined,
+        pill,
+    };
     const search = useQuery({
-        queryKey: [...listsKey, 'lookup', searchBody] as const,
-        queryFn: () => api.lookup(searchBody),
-        enabled: active && !blank && settings.isFetched,
+        queryKey: [...listsKey, showAll ? 'lookup-all' : 'lookup', searchBody] as const,
+        queryFn: async () => {
+            const first = await api.lookup(searchBody);
+            if (!showAll) return first;
+            // Every page of the matches, so the picker lists them all.
+            const data = [...first.data];
+            for (let page = 2; data.length < first.total; page += 1) {
+                const next = await api.lookup({ ...searchBody, page });
+                if (!next.data.length) break;
+                data.push(...next.data);
+            }
+            return { ...first, data };
+        },
+        enabled: active && !blank && (showAll || settings.isFetched),
     });
 
     // Every record the picker can offer (its locked filters only): the count beside the title (one row read).
@@ -129,11 +154,11 @@ export function useServerLookupModal<M extends ListEngineModule, T = ListEngineR
         rows,
         total: source.data?.total ?? 0,
         recordCount: count.data?.total,
-        mode: blank ? 'recent' : 'search',
+        mode: showAll ? 'all' : blank ? 'recent' : 'search',
         showRecent,
         resultLimit,
         // Until the popup's first query arrives and the settings are in, and while the current query loads.
-        loading: (open && current === null) || settings.isPending || (active && (blank ? showRecent : true) && source.isPending),
+        loading: (open && current === null) || (!showAll && settings.isPending) || (active && (blank ? showRecent : true) && source.isPending),
         onQueryChange: setState,
         onPicked,
     };

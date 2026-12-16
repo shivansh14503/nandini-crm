@@ -59,8 +59,11 @@ export interface LookupServerSource<T> {
     total: number;
     /** Every record the picker can offer, its locked filters applied (the count beside the title); defaults to `total`. */
     recordCount?: number;
-    /** `recent`: nothing searched yet (recently viewed records); `search`: the top matches of a search. */
-    mode: 'recent' | 'search';
+    /**
+     * `recent`: nothing searched yet (recently viewed records); `search`: the top matches of a search; `all`: every
+     * record the filters keep (no recently viewed, no limit), e.g. the Product Catalog of a record's Product Category.
+     */
+    mode: 'recent' | 'search' | 'all';
     /** The admin shows recently viewed records when a picker opens. */
     showRecent: boolean;
     /** Records a search shows at most (the admin's Records shown). */
@@ -284,14 +287,16 @@ function LookupDialog<T extends { id: string }>({
     const loadingRows = server ? server.loading && server.rows.length === 0 : loading;
     /** What the server-mode results area shows above (or instead of) its rows. */
     const searchFirst = server
-        ? server.mode === 'recent'
-            ? server.showRecent && visibleRows.length > 0
-                ? { heading: 'Recently viewed', note: null }
-                : { heading: null, note: null }
-            : {
-                  heading: 'Search results',
-                  note: server.total > server.rows.length ? `Showing the top ${server.rows.length} of ${server.total.toLocaleString()} matches. Refine your search to narrow them down.` : null,
-              }
+        ? server.mode === 'all'
+            ? null
+            : server.mode === 'recent'
+              ? server.showRecent && visibleRows.length > 0
+                  ? { heading: 'Recently viewed', note: null }
+                  : { heading: null, note: null }
+              : {
+                    heading: 'Search results',
+                    note: server.total > server.rows.length ? `Showing the top ${server.rows.length} of ${server.total.toLocaleString()} matches. Refine your search to narrow them down.` : null,
+                }
         : null;
     /** Server mode, nothing searched yet and no recently viewed records to show: the "type to search" hint. */
     const awaitingSearch = Boolean(server && server.mode === 'recent' && !loadingRows && visibleRows.length === 0);
@@ -477,7 +482,14 @@ function LookupDialog<T extends { id: string }>({
                                         onChange={(e) => updateFilter(f.key, e.target.value)}
                                         disabled={isLocked(f.key)}
                                         sx={isLocked(f.key) ? [inputSx, lockedFilterSx] : inputSx}
-                                        slotProps={isLocked(f.key) ? { input: { endAdornment: lockAdornment } } : undefined}
+                                        slotProps={{
+                                            input: isLocked(f.key) ? { endAdornment: lockAdornment } : undefined,
+                                            // An empty-valued option ("All") shows its label when picked, not a blank box.
+                                            ...((f.options ?? []).some((o) => o.value === '') && {
+                                                select: { displayEmpty: true },
+                                                inputLabel: { shrink: true },
+                                            }),
+                                        }}
                                     >
                                         {(f.options ?? []).map((o) => (
                                             <MenuItem key={o.value} value={o.value} sx={{ fontSize: '0.82rem' }}>
@@ -707,7 +719,9 @@ function LookupDialog<T extends { id: string }>({
                 >
                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)' }}>
                         {server
-                            ? server.mode === 'search'
+                            ? server.mode === 'all'
+                                ? `Showing ${visibleRows.length} of ${filteredTotal.toLocaleString()}`
+                                : server.mode === 'search'
                                 ? `Showing ${visibleRows.length} of ${filteredTotal.toLocaleString()} ${filteredTotal === 1 ? 'match' : 'matches'}`
                                 : visibleRows.length
                                   ? `${visibleRows.length} recently viewed`
