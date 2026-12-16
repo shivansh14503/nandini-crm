@@ -1,7 +1,7 @@
 'use client';
 
 import { localNow, NO_PAST_DATES } from '@/utils/pastDates';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { organizationContactLookupFilters } from '@/components/common/lookup';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch } from 'react-hook-form';
@@ -201,16 +201,36 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
         filledTerm.current = autoFilledTerm(keepEdits ? getValues() : values);
     });
 
+    // ── Values taken from the opportunity ───────────────────────────────────
+    // Tally Serial No (CRM-461) and the opportunity's own Invoice No / Invoice Date (CRM-464, one field since CRM-470). Each is filled
+    // while blank or still holding what the form filled in before, so a value the user typed is never overwritten.
+    // Clearing or replacing the opportunity takes back what it filled in, again only where the user hasn't changed it (CRM-567).
+    const filledFromOpportunity = useRef<Partial<Record<OpportunityFilledField, string>>>({});
+    /** The opportunity last picked, in full (its line items), so a new Contract Title can pick its serial again. */
+    const pickedOpportunity = useRef<Opportunity | null>(null);
+
+    /** Empties each field still holding the value the opportunity filled in; a value the user typed or edited stays. */
+    const dropFilledFromOpportunity = useCallback(() => {
+        pickedOpportunity.current = null;
+        for (const [field, filled] of Object.entries(filledFromOpportunity.current) as [OpportunityFilledField, string][]) {
+            if ((getValues(field) ?? '').trim() === filled) setValue(field, '', { shouldDirty: true, shouldValidate: true });
+        }
+        filledFromOpportunity.current = {};
+    }, [getValues, setValue]);
+
     // Typing another name into a lookup unlinks its record, so the API resolves the new name instead of keeping
     // the old link. Only the user's edits ('change' events) count: picking a record (from the list or by an exact
     // match) links it again right after via onSelectRecord, and the form's own setValue calls never unlink.
     useEffect(() => {
         const { unsubscribe } = watch((_values, { name, type }) => {
             const idField = name ? LINKED_ID_FIELDS[name] : undefined;
-            if (type === 'change' && idField && getValues(idField)) setValue(idField, '', { shouldDirty: true });
+            if (type !== 'change' || !idField || !getValues(idField)) return;
+            setValue(idField, '', { shouldDirty: true });
+            // The opportunity is no longer the one picked: what it filled in goes with it (CRM-567).
+            if (idField === 'opportunityId') dropFilledFromOpportunity();
         });
         return unsubscribe;
-    }, [watch, getValues, setValue]);
+    }, [watch, getValues, setValue, dropFilledFromOpportunity]);
 
     const touch = { shouldDirty: true, shouldValidate: true } as const;
     const dirty = { shouldDirty: true } as const;
@@ -269,6 +289,12 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     const clearOpportunity = () => {
         setValue('opportunity', '', dirty);
         setValue('opportunityId', '', dirty);
+        dropFilledFromOpportunity();
+    };
+
+    const handleOpportunityCleared = () => {
+        setValue('opportunityId', '', dirty);
+        dropFilledFromOpportunity();
     };
 
     /**
@@ -350,22 +376,19 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     };
 
     // ── Values taken from the opportunity ───────────────────────────────────
-    // Tally Serial No (CRM-461) and the opportunity's own Invoice No / Invoice Date (CRM-464, one field since CRM-470). Each is filled
-    // while blank or still holding what the form filled in before, so a value the user typed is never overwritten.
-    const filledFromOpportunity = useRef<Partial<Record<OpportunityFilledField, string>>>({});
-    /** The opportunity last picked, in full (its line items), so a new Contract Title can pick its serial again. */
-    const pickedOpportunity = useRef<Opportunity | null>(null);
 
     const fillFromOpportunity = (opportunity: Opportunity, fields: readonly OpportunityFilledField[]) => {
         const fill = contractFillFromOpportunity(opportunity, productsOfContractTitle(titleProducts.data ?? [], getValues('contractTitle') ?? ''));
         for (const field of fields) {
             const current = (getValues(field) ?? '').trim();
             if (current && current !== filledFromOpportunity.current[field]) continue;
-            if (!fill[field] || fill[field] === current) continue;
+            if (fill[field] === current) continue;
             setValue(field, fill[field], touch);
-            filledFromOpportunity.current[field] = fill[field];
+            if (fill[field]) filledFromOpportunity.current[field] = fill[field];
+            else delete filledFromOpportunity.current[field];
         }
     };
+
 
     // The serial is the line item's whose product is the Contract Title, so a new title may pick another line's.
     const handleContractTitleChange = () => {
@@ -513,7 +536,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 lookupFilters={opportunityFilters}
                                 lockedLookupFilters={opportunityLockedFilters}
                                 onSelectRecord={handleOpportunityPicked}
-                                onClearRecord={() => setValue('opportunityId', '', dirty)}
+                                onClearRecord={handleOpportunityCleared}
                                 hint="Closed Won only. Fills the organization, contact, serial and bill"
                                 placeholder="Search or select opportunity..."
                             />
