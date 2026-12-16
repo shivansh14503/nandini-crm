@@ -32,6 +32,7 @@ import { findCrmUser } from '@/services/masterData.store';
 import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { fmtInstant } from '@/utils/formats';
 import { PASSWORD_POLICY_LIMITS as L, publicPasswordPolicy, type PasswordPolicy } from '@/utils/passwordPolicy';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** The company setting this page edits (backend auth/passwordPolicy.ts). */
 const SETTING_KEY = 'security.passwordPolicy';
@@ -148,7 +149,7 @@ function Section({ id, title, subtitle, children }: { id: string; title: string;
     return (
         <Box component="section" aria-labelledby={id} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, scrollMarginTop: 16 }}>
             <Box sx={panelHeaderSx}>
-                <Typography id={id} component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                <Typography id={id} component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                     {title}
                 </Typography>
                 <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>{subtitle}</Typography>
@@ -511,7 +512,7 @@ export function PasswordPolicyView() {
                 {/* Preview */}
                 <Box component="aside" aria-labelledby="password-policy-preview" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, position: { md: 'sticky' }, top: { md: 16 } }}>
                     <Box sx={panelHeaderSx}>
-                        <Typography id="password-policy-preview" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                        <Typography id="password-policy-preview" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                             What people see
                         </Typography>
                         <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>The checklist under a new password, with your changes.</Typography>

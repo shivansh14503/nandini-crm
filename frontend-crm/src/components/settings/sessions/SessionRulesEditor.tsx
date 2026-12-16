@@ -29,6 +29,7 @@ import { ApiClientError } from '@/services/apiClient';
 import { findCrmUser } from '@/services/masterData.store';
 import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { fmtInstant } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
@@ -367,7 +368,7 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
 
             <Box component="section" aria-labelledby="session-rules-everyone" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography id="session-rules-everyone" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                    <Typography id="session-rules-everyone" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                         Everyone
                     </Typography>
                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>Every role that doesn&apos;t have its own rules below.</Typography>
@@ -379,7 +380,7 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
 
             <Box component="section" aria-labelledby="session-rules-roles" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography id="session-rules-roles" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                    <Typography id="session-rules-roles" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                         By role
                     </Typography>
                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>

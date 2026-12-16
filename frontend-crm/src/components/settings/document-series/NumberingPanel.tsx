@@ -61,6 +61,7 @@ import {
     nextNumber,
     validateDraft,
 } from '@/utils/documentSeries';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const SEPARATOR_LABELS: Record<Separator, string> = {
     '/': 'Slash  /',
@@ -363,7 +364,7 @@ export function NumberingPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
             {/* Common settings */}
             <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>Common settings</Typography>
+                    <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>Common settings</Typography>
                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>Shared by every series.</Typography>
                 </Box>
                 <Box sx={{ p: 2, display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' } }}>
@@ -448,7 +449,7 @@ export function NumberingPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
             <Box sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={{ ...panelHeaderSx, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
                     <Box sx={{ flex: 1, minWidth: 200 }}>
-                        <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>Series</Typography>
+                        <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>Series</Typography>
                         <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
                             Order: company prefix · module prefix · financial year · number · suffix
                         </Typography>

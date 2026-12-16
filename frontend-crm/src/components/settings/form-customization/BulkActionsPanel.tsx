@@ -11,6 +11,7 @@ import type { BulkFieldDto } from '@/types/massActions.types';
 import { Badge, DragHandle, errorMessage, LabeledSwitch, panelHeaderSx, secondaryButtonSx, surfaceSx } from './builderUi';
 import { useConfigDraftActions } from './useConfigDraft';
 import { useDragReorder } from './useDragReorder';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 export interface BulkActionsPanelProps {
     module: CrmModuleKey;
@@ -103,7 +104,7 @@ export function BulkActionsPanel({ module, configs, canEdit, notify }: BulkActio
             <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
                 <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
                     <Box sx={{ minWidth: 0 }}>
-                        <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Bulk action menu</Typography>
+                        <Typography sx={{ ...sectionTitleCaseSx, fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Bulk action menu</Typography>
                         <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
                             {actions.filter((a) => a.shown).length} of {actions.length} shown, top to bottom as in the menu.{canEdit && actions.length > 1 && ' Drag a row by its grip to move it.'}
                         </Typography>
@@ -147,7 +148,7 @@ export function BulkActionsPanel({ module, configs, canEdit, notify }: BulkActio
             {offersUpdate && (
                 <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
                     <Box sx={{ ...panelHeaderSx, minWidth: 0 }}>
-                        <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Bulk update fields</Typography>
+                        <Typography sx={{ ...sectionTitleCaseSx, fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Bulk update fields</Typography>
                         <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
                             {fieldsQuery.isSuccess ? `${offeredCount} of ${fields.length} offered, in the form's order. ` : ''}
                             Fields with side effects (such as Status, stages or follow-ups), record numbers and unique values are changed on the

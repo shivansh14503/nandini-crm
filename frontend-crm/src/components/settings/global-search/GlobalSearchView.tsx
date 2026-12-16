@@ -21,6 +21,7 @@ import { GLOBAL_SEARCH_SETTING_KEY, type GlobalSearchModuleSettings, type Global
 import { fmtInstant } from '@/utils/formats';
 import { GlobalSearchModulePanel } from './GlobalSearchModulePanel';
 import { builtInSettings, hasIssues, sameSettings, settingsIssues } from './globalSearchDraft';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const LEAVE_MESSAGE = 'You have unsaved global search changes. Leave this page and lose them?';
 const isConflict = (err: unknown) => err instanceof ApiClientError && (err.status === 409 || err.details?.code === 'SETTING_VERSION_CONFLICT');
@@ -206,7 +207,7 @@ export function GlobalSearchView() {
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(240px, 320px) minmax(0, 1fr)' }, gap: 2, alignItems: 'start' }}>
                 <Box component="section" aria-labelledby="global-search-modules" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                     <Box sx={panelHeaderSx}>
-                        <Typography id="global-search-modules" component="h2" sx={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--crm-slate-900)' }}>
+                        <Typography id="global-search-modules" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.88rem', color: 'var(--crm-slate-900)' }}>
                             Modules
                         </Typography>
                         <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>

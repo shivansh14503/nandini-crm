@@ -5161,6 +5161,9 @@ and a gap between cards. Full width on phones; the body padding shrinks on small
   typed). Applied by `SectionCard` / `FormSection` titles, `SectionLabel` (Form Builder section headings),
   `DrawerSectionCard` (drawers and the Drawer Layout builder) and Convert Lead's sub-section headings. Tab names,
   field labels, page titles and buttons keep their case. Long names wrap (`overflow-wrap: anywhere`).
+  Admin card headers (the title in a `panelHeaderSx` band, System Health cards) and section titles inside dialogs
+  and admin drawers spread the same `sectionTitleCaseSx` (CRM-580); hints, dialog titles and cards headed by a
+  record's own name (person, template, dropdown, provider, run summary) keep their case.
 
 
 **Admin cards** (CRM-276 / CRM-277): admin pages sit on `background-subtle`, so their cards use the shared

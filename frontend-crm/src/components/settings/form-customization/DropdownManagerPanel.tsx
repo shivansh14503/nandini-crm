@@ -63,6 +63,7 @@ import {
     secondaryButtonSx,
     surfaceSx,
 } from './builderUi';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** The quotation's Issuing Company dropdown: its options are the companies of Admin › Company Details (CRM-195). */
 const ISSUING_COMPANY_CATEGORY_KEY = 'quote_company';
@@ -162,7 +163,7 @@ export function DropdownManagerPanel({ module, configs, canEdit, notify, convert
             {/* ── Category list ── */}
             <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
                 <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                    <Typography sx={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--mui-palette-text-primary)' }}>Dropdowns ({categories.length})</Typography>
+                    <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.82rem', color: 'var(--mui-palette-text-primary)' }}>Dropdowns ({categories.length})</Typography>
                     {canEdit && (
                         <Button size="small" startIcon={<AddRoundedIcon />} onClick={() => setCreateOpen(true)} sx={{ ...secondaryButtonSx, py: 0.3 }} variant="outlined">
                             New

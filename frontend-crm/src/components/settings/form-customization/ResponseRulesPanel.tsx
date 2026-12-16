@@ -16,6 +16,7 @@ import {
 } from '@/utils/opportunityResponseRules';
 import { Badge, EmptyState, errorMessage, LabeledSwitch, panelHeaderSx, secondaryButtonSx, surfaceSx } from './builderUi';
 import { useConfigDraftActions, useHasUnsavedChanges } from './useConfigDraft';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const headSx = { fontSize: '0.66rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--mui-palette-text-secondary)' } as const;
 const checkboxSx = { p: 0.75, '& .MuiSvgIcon-root': { fontSize: 20 } } as const;
@@ -75,7 +76,7 @@ export function ResponseRulesPanel({ configs, canEdit, notify, onManageOptions }
             <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
                 <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
                     <Box sx={{ minWidth: 0 }}>
-                        <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Customer Response by Sales Stage</Typography>
+                        <Typography sx={{ ...sectionTitleCaseSx, fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Customer Response by Sales Stage</Typography>
                         <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
                             Tick the stages a response can be picked at. A response ticked at every stage also shows at stages added later.
                         </Typography>

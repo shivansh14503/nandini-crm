@@ -45,6 +45,7 @@ import {
 } from '@/types/companyFormats.types';
 import { fmtInstant } from '@/utils/formats';
 import { FormatsPreview } from './FormatsPreview';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 type FieldKey = keyof SaveCompanyFormatsPayload;
 type FieldErrors = Partial<Record<FieldKey, string>>;
@@ -278,7 +279,7 @@ export function DisplayFormatsPanel({ onOpenCurrencies }: { onOpenCurrencies: ()
                 {/* Settings */}
                 <Box component="section" aria-labelledby="company-formats-settings-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                     <Box sx={panelHeaderSx}>
-                        <Typography id="company-formats-settings-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                        <Typography id="company-formats-settings-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                             Formats
                         </Typography>
                         <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>One setting for the whole company.</Typography>

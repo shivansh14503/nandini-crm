@@ -15,6 +15,7 @@ import {
     type EmailVisibility,
 } from '@/types/emailLog.types';
 import { CopyField, formatDateTime, hintSx, ProviderMark, StatusChip } from './integrationUi';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /**
  * Admin › Integrations › Email logging (Calendar Phase 4; docs/system-design.md › Email logging). The company
@@ -91,7 +92,7 @@ export function EmailLoggingSettingsCard({ onDirtyChange, onToast }: { onDirtyCh
     return (
         <Box component="section" aria-labelledby="email-logging-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <Box sx={panelHeaderSx}>
-                <Typography id="email-logging-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
+                <Typography id="email-logging-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
                     Email logging
                 </Typography>
                 <Typography sx={hintSx}>

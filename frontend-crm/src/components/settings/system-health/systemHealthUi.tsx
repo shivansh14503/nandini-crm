@@ -7,6 +7,7 @@ import { TONES, type Tone } from '@/components/settings/audit-log/auditLogUi';
 import { CopyField } from '@/components/settings/integrations/integrationUi';
 import type { SectionUnavailableReason, StorageLimitSource, StorageStatus, SystemHealthWarningDto } from '@/types/systemHealth.types';
 import { fmtCount, fmtInstant, fmtNumber } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const KB = 1024;
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
@@ -151,7 +152,7 @@ export function SectionCard({
         <Box component="section" sx={{ ...surfaceSx, minWidth: 0, overflow: 'hidden' }}>
             <Box sx={{ px: 2, pt: 1.75, pb: padded ? 0 : 1.25, display: 'flex', alignItems: 'flex-start', gap: 1.5, flexWrap: 'wrap' }}>
                 <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
-                    <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-900)' }}>
+                    <Typography component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-900)' }}>
                         {title}
                     </Typography>
                     {subtitle && <Typography sx={{ ...hintSx, mt: 0.25 }}>{subtitle}</Typography>}

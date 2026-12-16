@@ -14,6 +14,7 @@ import type { Company, CompanyKind } from '@/types/companySettings.types';
 import { fmtInstant } from '@/utils/formats';
 import { CompanyFormDialog } from './CompanyFormDialog';
 import { CompanyProfilePanel } from './CompanyProfilePanel';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const buttonSize = { minHeight: 40 } as const;
 const smallButtonSx = { ...secondaryButtonSx, minHeight: 36, fontSize: '0.78rem' } as const;
@@ -243,7 +244,7 @@ export function CompanyDetailsView() {
             {/* Principal company */}
             <Box component="section" aria-labelledby="company-details-principal-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography id="company-details-principal-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                    <Typography id="company-details-principal-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                         Principal Company
                     </Typography>
                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
@@ -271,7 +272,7 @@ export function CompanyDetailsView() {
             {/* Branch companies */}
             <Box component="section" aria-labelledby="company-details-branches-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography id="company-details-branches-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                    <Typography id="company-details-branches-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                         Branch Companies{branches.length ? ` (${branches.length})` : ''}
                     </Typography>
                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>

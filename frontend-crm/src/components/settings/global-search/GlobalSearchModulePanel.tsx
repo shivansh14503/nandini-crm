@@ -15,6 +15,7 @@ import {
     type GlobalSearchModuleSettings,
 } from '@/types/globalSearch.types';
 import { FIELD_KINDS, type ModuleIssues } from './globalSearchDraft';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const hintSx = { fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.45 } as const;
 const errorSx = { fontSize: '0.75rem', color: 'var(--mui-palette-error-main)' } as const;
@@ -40,7 +41,7 @@ function Card({ id, title, subtitle, action, children }: { id: string; title: st
         <Box component="section" aria-labelledby={id} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography id={id} component="h2" sx={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--crm-slate-900)' }}>
+                    <Typography id={id} component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.88rem', color: 'var(--crm-slate-900)' }}>
                         {title}
                     </Typography>
                     <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>{subtitle}</Typography>

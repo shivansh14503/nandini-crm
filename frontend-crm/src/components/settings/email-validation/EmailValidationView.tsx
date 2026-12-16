@@ -61,6 +61,7 @@ import {
     type StartRunPayload,
 } from '@/services/emailValidationAdmin.service';
 import { businessWallClock, fmtCount, fmtInstant, fmtTime, getDisplayFormats, useDisplayFormats } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const SUMMARY_KEY = ['email-validation', 'summary'] as const;
 const ADDRESSES_KEY = ['email-validation', 'addresses'] as const;
@@ -646,7 +647,7 @@ export function EmailValidationView() {
             {/* History */}
             <Box sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>Recent checks</Typography>
+                    <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>Recent checks</Typography>
                 </Box>
                 {(runs.data ?? []).length === 0 ? (
                     <EmptyState title="No bulk checks yet" description="Checks you start here are listed with their results." />

@@ -8,6 +8,7 @@ import { errorMessage, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/com
 import { formatDateTime, hintSx, ProviderMark, StatusChip, type ChipTone } from '@/components/settings/integrations/integrationUi';
 import { NOT_SYNCED_REASON_MESSAGES, pullRequestMessage, type OwnCalendar, type OwnCalendarStatus } from './calendarConnections.types';
 import { useOwnCalendarSync, useSyncOwnCalendar } from './useCalendarConnections';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /**
  * An employee's own company calendar sync, status only (Calendar Phase 2, P2-2b: admin-managed). Admins connect the
@@ -99,7 +100,7 @@ export function CalendarConnectionsCard(props: CalendarConnectionsCardProps = {}
             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
                 <EventAvailableOutlinedIcon sx={{ fontSize: 20, color: 'var(--crm-text-blue-600)' }} />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography id="calendar-connections-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)', lineHeight: 1.3 }}>
+                    <Typography id="calendar-connections-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)', lineHeight: 1.3 }}>
                         Company calendar
                     </Typography>
                     <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>

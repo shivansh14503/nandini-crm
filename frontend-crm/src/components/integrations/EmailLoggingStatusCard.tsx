@@ -6,6 +6,7 @@ import { panelHeaderSx, surfaceSx } from '@/components/settings/form-customizati
 import { formatDateTime, hintSx, StatusChip } from '@/components/settings/integrations/integrationUi';
 import { useOwnEmailLogging } from '@/hooks/queries/useEmailLogs';
 import { EMAIL_VISIBILITY_LABELS, NOT_LOGGED_LABELS, type OwnEmailLogging } from '@/types/emailLog.types';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /**
  * My Profile › Connected accounts: whether the employee's emails with customers are logged on CRM records (Calendar
@@ -33,7 +34,7 @@ export function EmailLoggingStatusCard() {
     return (
         <Box component="section" aria-labelledby="own-email-logging-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
             <Box sx={panelHeaderSx}>
-                <Typography id="own-email-logging-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
+                <Typography id="own-email-logging-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.92rem', color: 'var(--crm-slate-900)' }}>
                     Email logging
                 </Typography>
                 <Typography sx={hintSx}>Your admins decide whose emails with customers are logged on CRM contacts, leads and opportunities.</Typography>

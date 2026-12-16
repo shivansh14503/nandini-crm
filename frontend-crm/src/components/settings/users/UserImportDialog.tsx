@@ -55,6 +55,7 @@ import {
 import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
 import { isSuperAdminRole } from '@/utils/roleAccess';
 import { needsOtherDomain } from '@/validations/userAdmin.schema';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** Columns of the bulk add template: the user form's fields, Reports To by name / username / email. */
 export const USER_IMPORT_CONFIG: ImportEntityConfig = {
@@ -120,7 +121,7 @@ const actionBtnSx = { ...primaryButtonSx, color: '#ffffff', minHeight: 36, '&.Mu
 const headCellSx = { fontSize: '0.68rem', fontWeight: 700, color: 'var(--mui-palette-text-secondary)', backgroundColor: 'var(--mui-palette-background-subtle)', whiteSpace: 'nowrap' } as const;
 const cellSx = { fontSize: '0.78rem', color: 'var(--crm-slate-700)', overflowWrap: 'anywhere' } as const;
 const noteSx = { fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.6 } as const;
-const sectionTitleSx = { fontSize: '0.82rem', fontWeight: 700, color: 'var(--crm-slate-900)' } as const;
+const sectionTitleSx = { fontSize: '0.82rem', fontWeight: 700, color: 'var(--crm-slate-900)', ...sectionTitleCaseSx } as const;
 
 function StatusPill({ kind, count }: { kind: Pill; count?: number }) {
     const s = PILL_STYLE[kind];

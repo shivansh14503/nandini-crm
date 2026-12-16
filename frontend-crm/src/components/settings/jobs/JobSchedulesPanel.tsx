@@ -19,6 +19,7 @@ import {
     type JobSchedules,
 } from '@/types/jobSchedules.types';
 import { fmtInstant, fmtTime, getBusinessTimeZone } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const smallText = { fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' } as const;
 const labelSx = { fontSize: '0.78rem', fontWeight: 700, color: 'var(--crm-slate-700)', mb: 0.5 } as const;
@@ -43,7 +44,7 @@ function Section({ title, subtitle, action, children }: { title: string; subtitl
         <Box component="section" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography component="h2" sx={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>
+                    <Typography component="h2" sx={{ ...sectionTitleCaseSx, fontSize: '0.92rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>
                         {title}
                     </Typography>
                     <Typography sx={{ ...smallText, mt: 0.25 }}>{subtitle}</Typography>

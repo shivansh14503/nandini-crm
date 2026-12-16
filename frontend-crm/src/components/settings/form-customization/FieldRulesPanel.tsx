@@ -14,6 +14,7 @@ import { Badge, ConfirmDeleteDialog, DragHandle, EmptyState, LabeledSwitch, erro
 import { FieldRuleEditorDialog } from './FieldRuleEditorDialog';
 import { useConfigDraftActions } from './useConfigDraft';
 import { useDragReorder } from './useDragReorder';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const iconButtonSx = {
     width: 36,
@@ -93,7 +94,7 @@ export function FieldRulesPanel({ module, configs, canEdit, notify }: FieldRules
             <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
                 <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
                     <Box sx={{ minWidth: 0 }}>
-                        <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Field rules</Typography>
+                        <Typography sx={{ ...sectionTitleCaseSx, fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Field rules</Typography>
                         <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
                             {rules.length === 1 ? '1 rule' : `${rules.length} rules`}, {rules.filter((r) => r.enabled).length} on.
                             {canEdit && rules.length > 1 && ' Drag a row by its grip to move it.'}

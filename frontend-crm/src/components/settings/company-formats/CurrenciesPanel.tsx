@@ -50,6 +50,7 @@ import {
     type SourceTest,
 } from '@/types/currency.types';
 import { fmtCount, fmtDay, fmtInstant, fmtMoney } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** The screen's copy of the setting: fixed rates as typed, so a half-typed rate isn't lost. */
 interface Draft {
@@ -106,7 +107,7 @@ const headCellSx = {
     whiteSpace: 'nowrap',
 } as const;
 const cellSx = { fontSize: '0.84rem', color: 'var(--mui-palette-text-primary)', verticalAlign: 'top', py: 1.25 } as const;
-const titleSx = { fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-900)' } as const;
+const titleSx = { fontWeight: 700, fontSize: '0.9rem', color: 'var(--crm-slate-900)', ...sectionTitleCaseSx } as const;
 const subtitleSx = { fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)' } as const;
 
 /**

@@ -8,6 +8,7 @@ import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonS
 import { companyLogoSrc, useCompanySettings, useSaveCompanyLogo, useSaveCompanySettings } from '@/hooks/queries/useCompanySettings';
 import { MONTH_NAMES } from '@/types/companySettings.types';
 import { fmtInstant } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const LOGO_MAX_BYTES = 1024 * 1024;
@@ -68,7 +69,7 @@ export function CompanyProfilePanel({ notify }: { notify: Notify }) {
     return (
         <Box component="section" aria-labelledby="company-profile-title" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
             <Box sx={panelHeaderSx}>
-                <Typography id="company-profile-title" component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                <Typography id="company-profile-title" component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                     Company Profile
                 </Typography>
                 <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>

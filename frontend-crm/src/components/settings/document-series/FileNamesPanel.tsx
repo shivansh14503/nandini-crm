@@ -30,6 +30,7 @@ import type { DocumentSeriesConfig, SeriesModule } from '@/types/documentSeries.
 import { businessWallClock, fmtDay, fmtInstant, useDisplayFormats } from '@/utils/formats';
 import { holdUnsavedWork } from '@/utils/unsavedWork';
 import { DocumentSeriesHeader } from './DocumentSeriesHeader';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** The series whose numbers a document's file carries. */
 const SERIES_OF: Record<FileNameDocument, SeriesModule> = {
@@ -389,7 +390,7 @@ export function FileNamesPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
 
                     <Box sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                         <Box sx={panelHeaderSx}>
-                            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>File names</Typography>
+                            <Typography sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>File names</Typography>
                             <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
                                 Open a document to change its name. Fields in {'{ }'} are filled in from the record; the preview uses a sample record.
                             </Typography>

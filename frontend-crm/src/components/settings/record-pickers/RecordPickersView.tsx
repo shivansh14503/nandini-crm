@@ -10,6 +10,7 @@ import { RECORD_PICKER_SETTINGS_KEY } from '@/hooks/queries/useRecordPickerSetti
 import { findCrmUser } from '@/services/masterData.store';
 import { RECORD_PICKER_LIMIT, RECORD_PICKERS_SETTING_KEY, type RecordPickerSettings } from '@/types/recordPickers.types';
 import { fmtInstant } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const rowSx = { display: 'flex', alignItems: 'flex-start', flexWrap: { xs: 'wrap', sm: 'nowrap' }, gap: 2, px: { xs: 1.5, sm: 2 }, py: 1.5 } as const;
 
@@ -79,7 +80,7 @@ export function RecordPickersView() {
 
             <Box sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography component="h2" sx={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>
+                    <Typography component="h2" sx={{ ...sectionTitleCaseSx, fontSize: '0.92rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>
                         When a picker opens
                     </Typography>
                 </Box>

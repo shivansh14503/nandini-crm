@@ -14,8 +14,9 @@ import type { EmailLogModule } from '@/types/emailLog.types';
 import { TicketEmailsSection } from '@/components/tickets/TicketEmailsSection';
 import { fileSizeLabel, hintSx, SEND_STATUS } from './customerEmailUi';
 import { SendEmailButton } from './SendEmailButton';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
-const sectionTitleSx = { fontWeight: 700, fontSize: '0.86rem', color: 'var(--crm-slate-900)' } as const;
+const sectionTitleSx = { fontWeight: 700, fontSize: '0.86rem', color: 'var(--crm-slate-900)', ...sectionTitleCaseSx } as const;
 
 function SentEmailRow({ email }: { email: RecordEmail }) {
     const status = email.status ? SEND_STATUS[email.status] : null;

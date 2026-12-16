@@ -15,6 +15,7 @@ import { moduleNavLabel, type CrmModuleKey, type FormConfigsPayload } from '@/ty
 import { Badge, DragHandle, errorMessage, LabeledSwitch, panelHeaderSx, secondaryButtonSx, surfaceSx } from './builderUi';
 import { useConfigDraftActions } from './useConfigDraft';
 import { useDragReorder } from './useDragReorder';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 export interface SubmodulesPanelProps {
     module: CrmModuleKey;
@@ -81,7 +82,7 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
             <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
                 <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
                     <Box sx={{ minWidth: 0 }}>
-                        <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Detail view submodules</Typography>
+                        <Typography sx={{ ...sectionTitleCaseSx, fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Detail view submodules</Typography>
                         <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
                             {shownCount} of {items.length} shown, top to bottom as in the sidebar.{canEdit && ' Drag a row by its grip to move it.'}
                         </Typography>

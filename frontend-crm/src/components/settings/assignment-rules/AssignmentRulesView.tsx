@@ -14,6 +14,7 @@ import { findCrmUser } from '@/services/masterData.store';
 import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { ASSIGNMENT_RULES_SETTING_KEY, type AssignmentPolicy, type AssignTo } from '@/types/assignmentRules.types';
 import { fmtInstant } from '@/utils/formats';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const LEAVE_MESSAGE = 'You have unsaved assignment rule changes. Leave this page and lose them?';
 
@@ -42,7 +43,7 @@ function Section({ id, title, subtitle, children }: { id: string; title: string;
     return (
         <Box component="section" aria-labelledby={id} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0, scrollMarginTop: 16 }}>
             <Box sx={panelHeaderSx}>
-                <Typography id={id} component="h2" sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
+                <Typography id={id} component="h2" sx={{ ...sectionTitleCaseSx, fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)' }}>
                     {title}
                 </Typography>
                 <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>{subtitle}</Typography>

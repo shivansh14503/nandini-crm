@@ -7,6 +7,7 @@ import type { FormConfigsPayload } from '@/types/formConfig.types';
 import { CONTRACT_RENEWAL_SETTING, DEFAULT_RENEWAL_DAYS_BEFORE, MAX_RENEWAL_DAYS_BEFORE, renewalDaysBeforeOf } from '@/utils/contractRenewal';
 import { errorMessage, inputSx, panelHeaderSx, surfaceSx } from './builderUi';
 import { useConfigDraftActions } from './useConfigDraft';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 /** Day counts offered: every day up to 60, then coarser steps up to a year. */
 const DAY_STEPS = [...Array.from({ length: 60 }, (_, i) => i + 1), 75, 90, 120, 150, 180, 270, MAX_RENEWAL_DAYS_BEFORE];
@@ -51,7 +52,7 @@ export function RenewalRulesPanel({ configs, canEdit, notify }: RenewalRulesPane
 
             <Box sx={{ ...surfaceSx, overflow: 'hidden' }}>
                 <Box sx={panelHeaderSx}>
-                    <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Renewal reminder</Typography>
+                    <Typography sx={{ ...sectionTitleCaseSx, fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>Renewal reminder</Typography>
                     <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
                         Days before the Contract End Date. Default {daysLabel(DEFAULT_RENEWAL_DAYS_BEFORE)}.
                     </Typography>

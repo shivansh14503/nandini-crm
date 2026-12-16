@@ -53,6 +53,7 @@ import {
 } from '@/lib/duplicates/rules';
 import { defaultTargets, targetFieldsFor, type RuleFields } from './duplicateRulesUi';
 import { DuplicateTestPanel } from './DuplicateTestPanel';
+import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 export interface DuplicateRuleDialogProps {
     module: DupModule;
@@ -66,7 +67,7 @@ export interface DuplicateRuleDialogProps {
     onClose: () => void;
 }
 
-const sectionTitleSx = { fontSize: '0.78rem', fontWeight: 700, color: 'var(--crm-slate-900)', mb: 0.75 } as const;
+const sectionTitleSx = { fontSize: '0.78rem', fontWeight: 700, color: 'var(--crm-slate-900)', mb: 0.75, ...sectionTitleCaseSx } as const;
 const hintSx = { fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.45 } as const;
 
 /**
