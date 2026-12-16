@@ -49,6 +49,15 @@ const primarySx = {
     '&:hover': { background: 'linear-gradient(135deg, var(--crm-fill-blue-800) 0%, var(--crm-fill-blue-700) 100%)', boxShadow: 'none' },
 } as const;
 
+/** Mark as Invoiced: a soft green step-forward action (like View Quote), so Edit stays the row's one primary button. */
+const invoiceSx = {
+    ...outlinedSx,
+    color: 'var(--crm-emerald-700)',
+    borderColor: 'var(--mui-palette-success-softBorder)',
+    backgroundColor: 'var(--mui-palette-success-soft)',
+    '&:hover': { color: 'var(--crm-emerald-700)', borderColor: 'var(--crm-emerald-600)', backgroundColor: 'var(--crm-emerald-100)' },
+} as const;
+
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
 /** Mark as Invoiced: Invoice No and Invoice Date are needed by then (filled from the Draft, editable here). */
@@ -176,19 +185,20 @@ export function SubOpportunityActions({ record, notify, onDeleted }: { record: S
 
     return (
         <Box sx={{ display: 'contents' }}>
+            {/* Destructive first, away from the primary Edit at the end of the row (as on the other record pages). */}
+            {record.status === 'Draft' && canDelete && (
+                <Button startIcon={<DeleteOutlineIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('delete')} sx={dangerSx}>
+                    Delete
+                </Button>
+            )}
             {record.status === 'Draft' && canEdit && (
-                <Button startIcon={<TaskAltOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('invoice')} sx={primarySx}>
+                <Button startIcon={<TaskAltOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('invoice')} sx={invoiceSx}>
                     Mark as Invoiced
                 </Button>
             )}
             {record.status === 'Invoiced' && canEdit && (
                 <Button startIcon={<BlockOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('cancel')} sx={dangerSx}>
                     Cancel Invoice
-                </Button>
-            )}
-            {record.status === 'Draft' && canDelete && (
-                <Button startIcon={<DeleteOutlineIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('delete')} sx={dangerSx}>
-                    Delete
                 </Button>
             )}
 
