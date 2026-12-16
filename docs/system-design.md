@@ -4209,8 +4209,9 @@ lines from the version it revises count as already on the record. The opportunit
   (`useServerLookupModal prefetch`: while closed it keeps the popup's opening query loaded under the same key), so it
   opens straight on the new category's products. Picker queries keep the previous rows on screen while the next ones
   load only within one scope: every picker query is keyed on its criteria and pill, so a new scope (other categories,
-  other locked filters) never shows another scope's rows. Since CRM-496 the catalog is search first (§8.54); since CRM-538
-  a record with a Product Category opens it on the top N products of its categories (a search narrows them).
+  other locked filters) never shows another scope's rows. Since CRM-496 the catalog is search first (§8.54); since CRM-552
+  a record with a Product Category lists **every** Active product of its categories (no recently viewed, no top N:
+  `useServerLookupModal showAll`, which reads every `/lookup` page), and a search narrows them.
 - **A category's last line goes, the category goes** (CRM-177): any line change that leaves a category without a
   line removes it from Product Category, the last one too (the field's required check then asks for one again).
   That is the Remove line ×, the Product field's clear ×, and picking a product of another category on a line;
@@ -6406,12 +6407,16 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
   none to show, it shows the "Type to search" hint.
 - **Opened with a field already filled** (CRM-538): a value already typed in the field (Organization Name), a filter
   the form carries over (a contract's organization in the Opportunity picker; the form's organization
-  locked in the Contact picker of a contract, quotation, opportunity, ticket or development project) or the record's
-  Product Category scoping the Product Catalog opens straight on the **top N** of that search (as after Search, with
+  locked in the Contact picker of a contract, quotation, opportunity, ticket or development project) opens straight
+  on the **top N** of that search (as after Search, with
   the "Showing the top N of M" note), not on recently viewed. `useServerLookupModal` treats any filter away from its
   default as a search; a scope that hides in a locked value or the spec passes `autoSearch`. Fixed scopes that are not
   a form value (Left Job = No, Partner Company's Customer Type = Partner, a contract opportunity's Sales Stage = Closed
   Won) don't count: those pickers still open on recently viewed.
+- **Product Catalog of a record's Product Category** (CRM-552): lists every Active product of the categories, with no
+  recently viewed and no top N (`showAll`, mode `all`); Search narrows the full list.
+- A select filter with an empty-valued option ("All") shows that option's label when picked (`displayEmpty`), not a
+  blank box (CRM-552).
 - **Search** (the button, or Enter in any filter box) asks for the top N matches (`POST /<module>/lookup`, `limit` =
   Records shown): label is the text, then label starts with it (`searchRankSql` / `labelRankSql`), then records the
   user viewed lately, then the list's order. When more match, "Showing the top N of M matches. Refine your search…".
