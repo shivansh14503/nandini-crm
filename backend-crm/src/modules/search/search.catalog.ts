@@ -11,8 +11,12 @@ import { joinParts, maskAccount, phoneClauses, type Candidate, type Terms } from
  * admin's choice (`customization.globalSearch`, search.settings.ts) switches fields on and off and orders them; the
  * fields themselves, and how each one matches, are fixed here.
  *
+ * Every field is one users see on the record (CRM-583): a field of the module's form under its Form Builder label, the
+ * record number, or a submodule's field (`from`). A column no form shows (the old Opportunity Name, an organization's
+ * import-only emails) is not offered. search.catalog.test.ts checks.
+ *
  * Every column a free-text search reads must be in the search index (SearchGram, kept by the `<Table>_searchGrams`
- * triggers of migrations 20270319090000 and 20270323090000): search.index.test.ts switches every field on and checks.
+ * triggers of migrations 20270319090000 and 20270324090000): search.index.test.ts switches every field on and checks.
  */
 
 /** Result groups in Sales navbar order (leads → opportunities → quotations → organizations → contacts), then the rest. */
@@ -52,6 +56,8 @@ export interface SearchFieldSpec {
     /** The Form Builder field whose label names it (null: always `label`). */
     formKey: string | null;
     kind: SearchFieldKind;
+    /** Where the field is when it isn't on the module's own form (a submodule's field), for the admin page. */
+    from?: string;
     /** Searched in the built-in setting (the fields searched before the setting existed). */
     on: boolean;
     /** OR clauses of the module's `where` for one search (none when this kind of text doesn't search the field). */
@@ -261,7 +267,6 @@ const lead = fieldKit<Prisma.LeadWhereInput, LeadRow>();
 const OPPORTUNITY_SELECT = {
     id: true,
     opportunityCode: true,
-    opportunityName: true,
     organizationName: true,
     contact: true,
     contactNumber: true,
@@ -314,7 +319,6 @@ const ORGANIZATION_SELECT = {
     tanNumber: true,
     msmeRegnNumber: true,
     accountNo: true,
-    corporateEmails: emailSelect,
 } satisfies Prisma.OrganizationSelect;
 type OrganizationRow = Prisma.OrganizationGetPayload<{ select: typeof ORGANIZATION_SELECT }>;
 const organization = fieldKit<Prisma.OrganizationWhereInput, OrganizationRow>();
@@ -426,8 +430,7 @@ export const SEARCH_MODULES: Record<GlobalSearchCategory, SearchModuleSpec> = {
         singular: 'Opportunity',
         fields: [
             opportunity.recordNumber('opportunityCode', 'Opportunity No.', 'OPP'),
-            opportunity.text('opportunityName', 'Opportunity Name'),
-            opportunity.text('organizationName', 'Organization Name'),
+            opportunity.text('organizationName', 'Organization name'),
             opportunity.text('contact', 'Contact'),
             opportunity.phones(['contactNumber'], 'Contact Number'),
             opportunity.email('contactEmail', 'Contact Email'),
@@ -437,6 +440,7 @@ export const SEARCH_MODULES: Record<GlobalSearchCategory, SearchModuleSpec> = {
                 key: 'subOpportunityCode',
                 label: 'Sub-opportunity No.',
                 formKey: null,
+                from: 'Sub-opportunities',
                 kind: 'recordNumber',
                 on: true,
                 where: ({ t, shown }) =>
@@ -447,6 +451,7 @@ export const SEARCH_MODULES: Record<GlobalSearchCategory, SearchModuleSpec> = {
                 key: 'subInvoiceNo',
                 label: 'Sub-opportunity Invoice No',
                 formKey: null,
+                from: 'Sub-opportunities',
                 kind: 'number',
                 on: true,
                 where: ({ t }) => {
@@ -465,13 +470,13 @@ export const SEARCH_MODULES: Record<GlobalSearchCategory, SearchModuleSpec> = {
             prisma.opportunity.findMany({ where: where as Prisma.OpportunityWhereInput, select: withCustom(OPPORTUNITY_SELECT, custom), orderBy: recent, skip, take }),
         findIds: (where, take) => prisma.opportunity.findMany({ where: where as Prisma.OpportunityWhereInput, select: { id: true }, orderBy: recent, take }),
         labels: (row, shown) => {
-            const name = str(row.opportunityName);
             const org = str(row.organizationName);
+            const person = str(row.contact);
             return shown
-                ? { title: str(row.opportunityCode) ?? '', subtitle: joinParts(name, org) }
-                : { title: name || org || '', subtitle: name ? (org ?? '') : '' };
+                ? { title: str(row.opportunityCode) ?? '', subtitle: joinParts(org, person) }
+                : { title: org || person || '', subtitle: org ? (person ?? '') : '' };
         },
-        builtInLabels: { title: 'Opportunity No. (Opportunity Name while numbers are hidden)', subtitle: 'Opportunity Name • Organization Name' },
+        builtInLabels: { title: 'Opportunity No. (Organization Name while numbers are hidden)', subtitle: 'Organization Name • Contact' },
         meta: (row) => str(row.salesStage) ?? undefined,
         href: (id) => `/opportunities/${id}`,
     },
@@ -521,7 +526,6 @@ export const SEARCH_MODULES: Record<GlobalSearchCategory, SearchModuleSpec> = {
             organization.gstNumber('gstNumber', 'GST Number'),
             organization.digits('accountNo', 'Account No', { mask: true }),
             organization.taxToken('cinNo', 'CIN No'),
-            organization.emails('corporateEmails', 'Email Address', { formKey: null }),
             organization.text('mailingName', 'Mailing Name'),
             organization.text('sapCodeTallyId', 'SAP Code / Tally ID'),
             organization.text('shippingCity', 'Shipping City', { ...off, formKey: null }),

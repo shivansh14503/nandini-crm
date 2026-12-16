@@ -87,10 +87,19 @@ describe('global search settings: reading a stored value', () => {
         assert.deepEqual(value.leads, defaultGlobalSearchSettings().leads, 'a missing module gets its built-in settings');
     });
 
-    it('keeps at most the cap of custom fields per module', () => {
-        const fields = Array.from({ length: MAX_CUSTOM_SEARCH_FIELDS + 2 }, (_, i) => ({ key: customFieldKey(`f${i}`), enabled: true }));
+    it('keeps every custom field, but at most the cap of them on per module', () => {
+        const fields = [
+            { key: customFieldKey('off'), enabled: false },
+            ...Array.from({ length: MAX_CUSTOM_SEARCH_FIELDS + 2 }, (_, i) => ({ key: customFieldKey(`f${i}`), enabled: true })),
+        ];
         const value = normalizeGlobalSearchSettings({ order: [], products: { ...defaultGlobalSearchSettings().products, fields } });
-        assert.equal(value.products.fields.filter((f) => f.key.startsWith('custom:')).length, MAX_CUSTOM_SEARCH_FIELDS);
+        const custom = value.products.fields.filter((f) => f.key.startsWith('custom:'));
+        assert.equal(custom.length, MAX_CUSTOM_SEARCH_FIELDS + 3);
+        assert.equal(custom.filter((f) => f.enabled).length, MAX_CUSTOM_SEARCH_FIELDS);
+        assert.deepEqual(custom.slice(-2), [
+            { key: customFieldKey(`f${MAX_CUSTOM_SEARCH_FIELDS}`), enabled: false },
+            { key: customFieldKey(`f${MAX_CUSTOM_SEARCH_FIELDS + 1}`), enabled: false },
+        ]);
     });
 });
 
@@ -128,10 +137,13 @@ describe('global search settings: saving', () => {
         assert.ok(issues.includes('products.fields: Search at least one field of Product, or switch the module off.'));
     });
 
-    it('refuses more custom fields than the cap', () => {
+    it('refuses more custom fields on than the cap, whatever the number switched off', () => {
         const value = defaultGlobalSearchSettings();
-        for (let i = 0; i <= MAX_CUSTOM_SEARCH_FIELDS; i++) value.leads.fields.push({ key: customFieldKey(`f${i}`), enabled: true });
-        assert.ok(issuesOf(value).includes(`leads.fields: Lead can search at most ${MAX_CUSTOM_SEARCH_FIELDS} custom fields.`));
+        for (let i = 0; i < 30; i++) value.leads.fields.push({ key: customFieldKey(`off${i}`), enabled: false });
+        for (let i = 0; i < MAX_CUSTOM_SEARCH_FIELDS; i++) value.leads.fields.push({ key: customFieldKey(`f${i}`), enabled: true });
+        assert.deepEqual(issuesOf(value), []);
+        value.leads.fields.push({ key: customFieldKey('one-more'), enabled: true });
+        assert.ok(issuesOf(value).includes(`leads.fields: Switch on at most ${MAX_CUSTOM_SEARCH_FIELDS} custom fields of Lead.`));
     });
 
     it('refuses suggestions out of range and a subtitle of more than 3 fields', () => {
@@ -170,6 +182,8 @@ describe('global search settings: saving', () => {
         const value = defaultGlobalSearchSettings();
         const base = value.leads.fields.length;
         value.leads.fields.push(...['text', 'date', 'deleted', 'builtin', 'missing'].map((id) => ({ key: customFieldKey(id), enabled: true })));
+        // Switched off, a field the form no longer has does nothing.
+        value.leads.fields.push({ key: customFieldKey('gone-off'), enabled: false });
         const issues = await validateCustomFields(value);
         assert.deepEqual(
             issues.map((i) => i.path.join('.')),
@@ -177,12 +191,14 @@ describe('global search settings: saving', () => {
         );
         assert.match(issues[0].message, /'Renewal' can't be searched \(a date field\)/);
         assert.match(issues[1].message, /'Old' can't be searched \(it was deleted\)/);
-        assert.match(issues[3].message, /no longer exists/);
+        assert.match(issues[3].message, /no longer exists\. Reload the page\./);
     });
 
-    it('reads no form configs when no custom field is named', async () => {
+    it('reads no form configs when no custom field is on', async () => {
         const read = mock.method(formConfigService, 'getAllConfigs', async () => configsWith({}));
-        assert.deepEqual(await validateCustomFields(defaultGlobalSearchSettings()), []);
+        const value = defaultGlobalSearchSettings();
+        value.leads.fields.push({ key: customFieldKey('f1'), enabled: false });
+        assert.deepEqual(await validateCustomFields(value), []);
         assert.equal(read.mock.callCount(), 0);
     });
 });

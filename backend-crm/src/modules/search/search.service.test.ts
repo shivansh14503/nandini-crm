@@ -220,8 +220,8 @@ describe('global search settings in force', () => {
         settings.organizations.title = 'tradeName';
         settings.organizations.subtitle = ['billingCity', 'gstNumber'];
         tableRows.organizations = [
-            { id: 'o1', organizationName: 'Acme Industries', tradeName: 'Acme', billingCity: 'Pune', gstNumber: '27AAACR1234A1Z5', corporateEmails: [] },
-            { id: 'o2', organizationName: 'Acme Two', tradeName: null, billingCity: null, gstNumber: null, corporateEmails: [] },
+            { id: 'o1', organizationName: 'Acme Industries', tradeName: 'Acme', billingCity: 'Pune', gstNumber: '27AAACR1234A1Z5' },
+            { id: 'o2', organizationName: 'Acme Two', tradeName: null, billingCity: null, gstNumber: null },
         ];
         const response = await searchService.searchAll({ q: 'acme' });
         assert.deepEqual(

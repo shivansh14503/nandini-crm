@@ -20,7 +20,7 @@ import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { GLOBAL_SEARCH_SETTING_KEY, type GlobalSearchModuleSettings, type GlobalSearchSettings } from '@/types/globalSearch.types';
 import { fmtInstant } from '@/utils/formats';
 import { GlobalSearchModulePanel } from './GlobalSearchModulePanel';
-import { builtInSettings, hasIssues, sameSettings, settingsIssues } from './globalSearchDraft';
+import { builtInSettings, fitToCatalog, hasIssues, sameSettings, settingsIssues } from './globalSearchDraft';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const LEAVE_MESSAGE = 'You have unsaved global search changes. Leave this page and lose them?';
@@ -28,10 +28,11 @@ const isConflict = (err: unknown) => err instanceof ApiClientError && (err.statu
 const buttonSize = { minHeight: 40 } as const;
 
 /**
- * Admin › Customization › Global Search (Jira CRM-574): what the search box at the top of every page searches. Which
- * modules (switch, drag to order their results), and per module which fields (built-in and custom, drag to order the
- * match a result names), how many suggestions it shows and what its results' title and subtitle show. One company
- * setting (`customization.globalSearch`), saved with Save changes; the built-in value is the search as it always was.
+ * Admin › Customization › Global Search (Jira CRM-574, CRM-584): what the search box at the top of every page can find.
+ * Which modules (switch, drag to order their results), and per module the fields users can search it by (every
+ * searchable field of its form under its form label, built-in and custom, each on or off; drag to order the match a
+ * result names), how many suggestions it shows and what its results' title and subtitle show. One company setting
+ * (`customization.globalSearch`), saved with Save changes; the built-in value is the search as it always was.
  */
 export function GlobalSearchView() {
     useMasterData();
@@ -46,23 +47,23 @@ export function GlobalSearchView() {
     const stacked = useMediaQuery(useTheme().breakpoints.down('md'));
     const panelRef = useRef<HTMLDivElement>(null);
 
-    // Take the server copy on first load and after every save ("adjust state while rendering"); `round` restarts inputs
-    // that hold typed text.
+    const catalog = catalogQuery.data;
+    // Take the server copy (with every field of the forms as they are now) on first load and after every save ("adjust
+    // state while rendering"); `round` restarts inputs that hold typed text.
     const [syncedFrom, setSyncedFrom] = useState<AdminSettingDto<GlobalSearchSettings> | undefined>(undefined);
     const [round, setRound] = useState(0);
-    if (query.data && query.data !== syncedFrom) {
+    if (query.data && catalog && query.data !== syncedFrom) {
         setSyncedFrom(query.data);
-        setDraft(structuredClone(query.data.value));
+        setDraft(fitToCatalog(query.data.value, catalog));
         setRound(round + 1);
         setConflict(false);
     }
 
-    const saved = query.data?.value ?? null;
+    const saved = query.data && catalog ? fitToCatalog(query.data.value, catalog) : null;
     const dirty = Boolean(draft && saved && !sameSettings(draft, saved));
     const pending = save.isPending;
     useLeaveGuard(dirty, LEAVE_MESSAGE);
 
-    const catalog = catalogQuery.data;
     const modules = draft?.order.map((module) => ({ id: module })) ?? [];
     const { orderedItems, getRowDragProps } = useDragReorder({
         items: modules,
@@ -157,8 +158,8 @@ export function GlobalSearchView() {
                         Global Search
                     </Typography>
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
-                        What the search box at the top of every page searches: the modules, their fields and what each result shows. Everyone still sees only
-                        modules their role can view.
+                        What the search box at the top of every page can find: the modules, the fields users can search each one by, and what each result
+                        shows. Everyone still sees only modules their role can view.
                     </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, width: { xs: '100%', sm: 'auto' } }}>
@@ -211,8 +212,8 @@ export function GlobalSearchView() {
                             Modules
                         </Typography>
                         <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
-                            {draft.order.filter((m) => draft[m].enabled).length} of {draft.order.length} searched. Results show in this order. Pick a module to set
-                            its fields.
+                            {draft.order.filter((m) => draft[m].enabled).length} of {draft.order.length} searched. Results show in this order. Pick a module to
+                            choose the fields users can search it by.
                         </Typography>
                     </Box>
                     <Box component="ul" aria-label="Modules searched" sx={{ listStyle: 'none', m: 0, p: 0 }}>
@@ -274,7 +275,7 @@ export function GlobalSearchView() {
                                                 {label}
                                             </Typography>
                                             <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                                {entry.enabled ? `${fieldCount} ${fieldCount === 1 ? 'field' : 'fields'} · ${entry.suggestions} suggestions` : 'Not searched'}
+                                                {entry.enabled ? `${fieldCount} ${fieldCount === 1 ? 'field' : 'fields'} on · ${entry.suggestions} suggestions` : 'Not searched'}
                                             </Typography>
                                         </Box>
                                         {hasIssues(issues.byModule[module]) && (
@@ -300,14 +301,14 @@ export function GlobalSearchView() {
                 {currentCatalog && (
                     <Box ref={panelRef} sx={{ minWidth: 0, scrollMarginTop: 16 }}>
                         <GlobalSearchModulePanel
-                        key={current}
-                        catalog={currentCatalog}
-                        entry={draft[current]}
-                        issues={issues.byModule[current]}
-                        limits={catalog.limits}
-                        disabled={pending}
-                        resetKey={round}
-                        onChange={(next) => setModule(current, next)}
+                            key={current}
+                            catalog={currentCatalog}
+                            entry={draft[current]}
+                            issues={issues.byModule[current]}
+                            limits={catalog.limits}
+                            disabled={pending}
+                            resetKey={round}
+                            onChange={(next) => setModule(current, next)}
                         />
                     </Box>
                 )}

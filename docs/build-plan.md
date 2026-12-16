@@ -1770,6 +1770,9 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       suggestions each module shows and what a result shows as its title and subtitle. Built-in setting = the search
       as it was; the search index covers every field an admin can switch on (migration
       `20270324090000_search_grams_more_fields`; system design §8.60; Shivansh 2026-12-16).
+- [x] The page lists the **fields users can search by**: per module, every searchable field of its form under its form
+      label (custom fields too, off until switched on, at most 10 on), each on or off. Opportunity Name and the
+      organization's import-only Email Address (no form shows them) are gone (CRM-583, CRM-584; Shivansh 2026-12-16).
 
 ### Phase 31 — PDF Preview in the browser's own viewer (CRM-578, 2026-12-16)
 
