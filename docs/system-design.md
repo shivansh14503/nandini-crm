@@ -5865,7 +5865,8 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
   (`TallySerialInput` in `CrmLineItemsSection`, on when `OpportunityLineItemsSection` passes `withTallySerial`). It
   lists every serial linked to the organization (`GET /api/lookups/tally-serials`, CRM-448 / CRM-569: stored from its
   Closed Won deals, on its deals' lines or legacy opportunity serial, on its contracts and development projects; the
-  line's product first, each with its product and source number) and takes a new one typed, checked like the Tally
+  line's product first; each serial once, as the serial number alone with no product or record beside it, CRM-576) and
+  takes a new one typed, checked like the Tally
   Serial No field (§8.49; by default digits only, 9 digits starting with 7). The list opens as soon as the field is
   focused or clicked (with a dropdown arrow when there are serials) and filters as you type, those starting with the
   text first; a value that is already one of them lists them all. Tab / Enter pick the highlighted serial as in every
@@ -5899,7 +5900,8 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
   it, as plain chips (no hover tooltip): an organization's from `GET /api/lookups/tally-serials`, an opportunity's from
   its own lines.
 - **Contract and Development Project Tally Serial No** (CRM-569): `RhfTallySerialField` (a `RhfSuggestField` with
-  `showAllOnFocus`) offers the same organization serials the same way, and keeps a new serial as typed.
+  `showAllOnFocus`) offers the same organization serials the same way (just the serial numbers, CRM-576), and keeps a
+  new serial as typed.
 - Contracts and Development Projects made from an opportunity take its first line item's (first) serial (opportunity lookup
   `tallySerialNo`, `opportunityTallySerial`). The old opportunity value moved to the first line item (migration
   `20270224090000_line_item_tally_serials`); an opportunity without lines keeps it in the legacy column.

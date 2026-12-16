@@ -23,11 +23,6 @@ export function opportunityTallySerial(opportunity: { lineItems?: readonly { tal
     return (opportunity.lineItems ?? []).map((line) => splitSerials(line.tallySerialNo)[0]).find(Boolean) ?? '';
 }
 
-/** The part of a serial suggestion that says where it comes from: its product and record number (CRM-569). */
-export function serialSuggestionDetail(item: { productName?: string; source?: string; opportunityCode?: string }): string {
-    return [item.productName, item.source || item.opportunityCode].filter(Boolean).join(' · ');
-}
-
 /**
  * The organization's serials to offer for the typed text (CRM-569): all of them while nothing is typed or the text is
  * already one of them (so another can be picked), else those containing it, the ones starting with it first.
