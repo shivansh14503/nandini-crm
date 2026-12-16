@@ -6445,6 +6445,9 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
   recently viewed and no top N (`showAll`, mode `all`); Search narrows the full list.
 - A select filter with an empty-valued option ("All") shows that option's label when picked (`displayEmpty`), not a
   blank box (CRM-552).
+- The Organization picker's **Customer Type** filter is a single select (a record has one Customer Type, CRM-575):
+  "All" first, then the admin's active `org_customer_type` options by label (`OrganizationLookupModal` fills them in).
+  The Partner Company picker shows it locked to Partner. List Advanced filters keep "is any of" like every dropdown.
 - **Search** (the button, or Enter in any filter box) asks for the top N matches (`POST /<module>/lookup`, `limit` =
   Records shown): label is the text, then label starts with it (`searchRankSql` / `labelRankSql`), then records the
   user viewed lately, then the list's order. When more match, "Showing the top N of M matches. Refine your search…".

@@ -11,16 +11,17 @@ import { applyLookupCopy, ORGANIZATION_LOOKUP_PRESET, partnerOrganizationPreset 
 import { useDropdownOptionLabel, useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { isPartnerCustomerType } from '@/config/constants';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/organization.types';
-import { splitMulti, type LookupFilterValues } from '@/types/lookup.types';
+import type { LookupFilterValues } from '@/types/lookup.types';
+import { CUSTOMER_TYPES } from '@/components/organizations/constants';
 
 /** Admin list of a partner organization's Nature of Partner. */
 const PARTNER_NATURE_CATEGORY = 'partner_nature';
 
+/** Admin list of an organization's Customer Type. */
+const CUSTOMER_TYPE_CATEGORY = 'org_customer_type';
+
 /** Whether the picker can only offer partner organizations: its Customer Type is locked to Partner. */
-const isPartnerOnly = (locked?: LookupFilterValues): boolean => {
-    const types = splitMulti(locked?.customerType);
-    return types.length > 0 && types.every((t) => isPartnerCustomerType(t));
-};
+const isPartnerOnly = (locked?: LookupFilterValues): boolean => isPartnerCustomerType(locked?.customerType);
 
 export function OrganizationLookupModal({
     open,
@@ -44,6 +45,7 @@ export function OrganizationLookupModal({
     const partnerOnly = isPartnerOnly(lockedFilterValues);
     const getOptions = useDropdownOptionsGetter();
     const natureOfPartnerLabel = useDropdownOptionLabel(PARTNER_NATURE_CATEGORY);
+    const customerTypeLabel = useDropdownOptionLabel(CUSTOMER_TYPE_CATEGORY);
     // The field's own wording (e.g. "Partner Company Search" for a Partner Company) on top of the preset.
     const preset = useMemo(() => {
         const natureOptions = getOptions(PARTNER_NATURE_CATEGORY, NATURE_OF_PARTNER_OPTIONS).map((v) => ({ value: v, label: natureOfPartnerLabel(v) }));
@@ -55,8 +57,15 @@ export function OrganizationLookupModal({
             .filter(isListedUser)
             .map((u) => ({ value: u.username, label: u.name || u.username }))
             .sort((a, b) => a.label.localeCompare(b.label));
-        return preset.filterFields.map((f) => (f.key === 'assignedTo' ? { ...f, options: userOptions } : f));
-    }, [users, preset]);
+        // Customer Type offers the admin's active options (one at a time, "All" first), as the Organization form does.
+        const customerTypeOptions = [
+            { value: '', label: 'All' },
+            ...getOptions(CUSTOMER_TYPE_CATEGORY, CUSTOMER_TYPES).map((v) => ({ value: v, label: customerTypeLabel(v) })),
+        ];
+        return preset.filterFields.map((f) =>
+            f.key === 'assignedTo' ? { ...f, options: userOptions } : f.key === 'customerType' ? { ...f, options: customerTypeOptions } : f
+        );
+    }, [users, preset, getOptions, customerTypeLabel]);
 
     // Rows come a page at a time from POST /api/organizations/lookup, filtered and sorted on the server, and only
     // while the popup is open (no whole-table download). Under the organizations list key: new ones show up.
