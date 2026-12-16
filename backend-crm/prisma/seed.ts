@@ -29,7 +29,7 @@ import { contactInputSchema } from '../src/modules/contacts/contact.validator.js
 import { createLeadRecord } from '../src/modules/leads/lead.service.js';
 import { loadRatingConfig, newLeadRatingColumns, type RatingColumns } from '../src/modules/leads/lead.followUp.js';
 import { businessToday } from '../src/validators/notInPast.js';
-import { leadImportSchema } from '../src/modules/leads/lead.validator.js';
+import { leadInputSchema } from '../src/modules/leads/lead.validator.js';
 import { createOpportunityRecord } from '../src/modules/opportunities/opportunity.service.js';
 import { opportunityInputSchema } from '../src/modules/opportunities/opportunity.validator.js';
 import { createOrganizationRecord } from '../src/modules/organizations/organization.service.js';
@@ -332,7 +332,7 @@ async function seedDemoRecords(admin: AuthUser): Promise<void> {
     for (const l of await loadMock('leads')) {
         await attempt(leads, l.name, () =>
             runInTransaction((tx) => {
-                const input = leadImportSchema.parse(l);
+                const input = leadInputSchema.parse(l);
                 // Rated by the new-lead rule, unless the demo data presets a Rating.
                 const rating = newLeadRatingColumns(ratingConfig, businessToday(), input.nextFollowupDate);
                 const preset = typeof l.rating === 'string' && l.rating ? { rating: l.rating, ratingReason: 'Demo data' } : {};

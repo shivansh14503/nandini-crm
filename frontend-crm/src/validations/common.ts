@@ -68,8 +68,37 @@ export const INTL_POSTAL_CODE_REGEX = /^[A-Za-z0-9\s-]{2,12}$/;
 /** Characters a postal code may contain in any country (base shape before the country-specific check). */
 const POSTAL_CODE_CHARS_REGEX = /^[A-Za-z0-9\s-]*$/;
 export const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
-export const GST_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+const GST_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 export const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+
+/** GST state codes (the first two digits): 01 to 38 (states and union territories, older ones included), 97 Other Territory, 99 Centre Jurisdiction. */
+const GST_STATE_CODE_REGEX = /^(0[1-9]|[12][0-9]|3[0-8]|97|99)/;
+const GST_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+export const GST_FORMAT_MESSAGE = 'Must be a valid 15-character GST Number (e.g. 27AAPFU0939F1ZV).';
+export const GST_STATE_CODE_MESSAGE = 'Must start with a valid GST state code (01 to 38, 97 or 99).';
+export const GST_CHECK_DIGIT_MESSAGE = "The last character doesn't match the rest of the GST Number. Please check it for typing mistakes.";
+
+/** The check digit (15th character) of a GST Number's first 14 characters: the GST Network's mod-36 checksum. */
+export function gstCheckDigit(first14: string): string {
+    let sum = 0;
+    for (let i = 0; i < 14; i++) {
+        const product = GST_CHARS.indexOf(first14[i]) * (i % 2 === 0 ? 1 : 2);
+        sum += Math.floor(product / 36) + (product % 36);
+    }
+    return GST_CHARS[(36 - (sum % 36)) % 36];
+}
+
+/**
+ * What is wrong with a GST Number (trimmed and uppercased), or null when it is valid (CRM-573), as the server checks it (backend-crm validators/common.ts): its 15-character
+ * format, its state code, then its check digit, which catches most typing mistakes.
+ */
+export function gstNumberProblem(value: string): string | null {
+    if (!GST_REGEX.test(value)) return GST_FORMAT_MESSAGE;
+    if (!GST_STATE_CODE_REGEX.test(value)) return GST_STATE_CODE_MESSAGE;
+    if (gstCheckDigit(value) !== value[14]) return GST_CHECK_DIGIT_MESSAGE;
+    return null;
+}
 
 // ── Reusable String Primitives ────────────────────────────────────────────────
 
@@ -241,21 +270,19 @@ export const zodPanOptional = z
     .optional()
     .or(z.literal(''));
 
-/** 15-character GST format with auto toUpperCase */
-export const zodGst = z
-    .string()
-    .trim()
-    .transform((val) => val.toUpperCase())
-    .refine((val) => GST_REGEX.test(val), {
-        message: 'Must be a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).',
-    });
+/** Adds `gstNumberProblem`'s message, if any, to a GST Number (trimmed, uppercased). */
+const refineGstNumber = (value: string, ctx: z.RefinementCtx) => {
+    const problem = gstNumberProblem(value);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+};
 
+/** Optional GST Number, uppercased: blank, or valid (`gstNumberProblem`). */
 export const zodGstOptional = z
     .string()
     .trim()
     .transform((val) => (val ? val.toUpperCase() : ''))
-    .refine((val) => !val || GST_REGEX.test(val), {
-        message: 'Must be a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).',
+    .superRefine((val, ctx) => {
+        if (val) refineGstNumber(val, ctx);
     })
     .optional()
     .or(z.literal(''));
@@ -371,17 +398,6 @@ export const requiredPanSchema = (fieldName: string = 'PAN Number') =>
         .transform((val) => val.toUpperCase())
         .refine((val) => PAN_REGEX.test(val), {
             message: `${fieldName} must be a valid 10-character Indian PAN (e.g. ABCDE1234F).`,
-        });
-
-export const gstSchema = zodGstOptional;
-export const requiredGstSchema = (fieldName: string = 'GST Number') =>
-    z
-        .string()
-        .trim()
-        .min(1, { message: `${fieldName} is required.` })
-        .transform((val) => val.toUpperCase())
-        .refine((val) => GST_REGEX.test(val), {
-            message: `${fieldName} must be a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).`,
         });
 
 export const urlSchema = z

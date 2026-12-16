@@ -6,7 +6,7 @@ import type { CandidateRow } from './duplicate.candidates.js';
 
 /**
  * Duplicate rules (DAT-01): the message of one match. The built-in rules keep today's wording for a visible record of
- * their own module (contact mobile, referral mobile, organization name / GSTIN, tax IDs, product name);
+ * their own module (contact mobile, referral mobile, organization name / GST Number, tax IDs, product name);
  * every other match reads "<Field> <value> is already on <record>.". A record the user can't open is never named.
  */
 
@@ -38,9 +38,9 @@ export interface MessageHit {
     visible: boolean;
 }
 
-const TAX_LABEL: Record<string, string> = { gstNumber: 'GSTIN', panNumber: 'PAN' };
+const TAX_LABEL: Record<string, string> = { gstNumber: 'GST Number', panNumber: 'PAN' };
 
-/** "organization \"ACME\"", "lead LD-4 (ACME)": the holder of a GSTIN / PAN, as tax ID messages name it. */
+/** "organization \"ACME\"", "lead LD-4 (ACME)": the holder of a GST Number / PAN, as tax ID messages name it. */
 function taxHolder(hit: MessageHit, code: string | null): string {
     const { module, name, organizationName } = hit.target;
     if (module === 'organizations') return `organization "${name}"`;
@@ -54,8 +54,8 @@ export function duplicateMessage(hit: MessageHit, shown: ReadonlySet<string>): s
     if (!hit.visible) return `${fieldLabel} ${hit.value} is already on ${article} ${noun} you can't open.`;
     const code = shownCode(hit.target.module, hit.target.code, shown);
     const own = hit.target.module === hit.subjectModule;
-    // A lead's GSTIN names its holder whether that is a lead or an organization.
-    switch (own || hit.rule.id === 'leads.gstin' ? hit.rule.id : '') {
+    // A lead's GST Number names its holder whether that is a lead or an organization.
+    switch (own || hit.rule.id === 'leads.gstNumber' ? hit.rule.id : '') {
         case 'contacts.mobile':
             if (hit.target.matchedField === 'mobile') return `A contact with mobile ${hit.value} already exists (${code ? `${code} · ${hit.target.name}` : hit.target.name}).`;
             break;
@@ -68,9 +68,9 @@ export function duplicateMessage(hit: MessageHit, shown: ReadonlySet<string>): s
                 return duplicateOrganizationMessage(hit.matchKind, hit.target.name, { field, tradeName: field === 'tradeName' ? hit.target.stored : null });
             }
             break;
-        case 'organizations.gstin':
-            return `GSTIN ${hit.value} is already registered to ${hit.target.name}.`;
-        case 'leads.gstin':
+        case 'organizations.gstNumber':
+            return `GST Number ${hit.value} is already registered to ${hit.target.name}.`;
+        case 'leads.gstNumber':
         case 'organizations.pan':
             return `${TAX_LABEL[hit.field] ?? fieldLabel} ${hit.value} is already registered to ${taxHolder(hit, code)}.`;
         case 'products.name':

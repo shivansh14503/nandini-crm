@@ -10,7 +10,7 @@ export const FIELD_MAX_LENGTH = {
     pan: 10,
     tan: 10,
     ifsc: 11,
-    gstin: 15,
+    gstNumber: 15,
     cin: 21,
     msme: 19,
     hsn: 8,

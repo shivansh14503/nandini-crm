@@ -57,13 +57,13 @@ export const NO_ADDRESS: Omit<PdfAddress, 'full'> = { street: '', city: '', stat
 export interface PdfCustomer {
     organizationName: string;
     mailingName: string;
-    gstNo: string;
+    gstNumber: string;
     contactName: string;
     contactMobile: string;
     contactEmail: string;
 }
 
-export const NO_CUSTOMER: PdfCustomer = { organizationName: '', mailingName: '', gstNo: '', contactName: '', contactMobile: '', contactEmail: '' };
+export const NO_CUSTOMER: PdfCustomer = { organizationName: '', mailingName: '', gstNumber: '', contactName: '', contactMobile: '', contactEmail: '' };
 
 export interface RecordSource {
     id: string;
@@ -163,7 +163,7 @@ export function assembleRecordContext(shape: RecordShape, source: RecordSource, 
             companyAddress: issuer?.address || theme.companyAddress,
             companyPhone: issuer?.phone || theme.companyPhone,
             companyEmail: issuer?.email || theme.companyEmail,
-            companyGstin: issuer?.gstin || theme.companyGstin,
+            companyGstNumber: issuer?.gstNumber || theme.companyGstNumber,
             companyWebsite: issuer?.website || theme.companyWebsite,
             companyPan: issuer?.pan ?? '',
             companyState: issuer?.state ?? '',
@@ -239,7 +239,7 @@ export const SAMPLE_BANK_ACCOUNTS: BankAccountDto[] = [
 export const SAMPLE_CUSTOMER: PdfCustomer = {
     organizationName: 'Shree Ganesh Textiles Pvt. Ltd.',
     mailingName: 'Shree Ganesh Textiles Pvt. Ltd.',
-    gstNo: '24AAKCS1234M1Z5',
+    gstNumber: '24AAKCS1234M1Z9',
     contactName: 'Rakesh Mehta',
     contactMobile: '+91 98250 12345',
     contactEmail: 'rakesh.mehta@sgtextiles.example',

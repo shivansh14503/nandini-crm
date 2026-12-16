@@ -9,6 +9,7 @@ import { useCreateCompany, useUpdateCompany } from '@/hooks/queries/useCompanySe
 import { ApiClientError } from '@/services/apiClient';
 import { PhoneInput } from '@/components/forms/rhf/PhoneInput';
 import { phoneIssue } from '@/utils/phone';
+import { gstNumberProblem } from '@/validations/common';
 import type { Company, CompanyKind, SaveCompanyPayload } from '@/types/companySettings.types';
 import { SectionCard } from '@/components/forms';
 import { ImageUploadField } from '@/components/pdf/builder/panel/ImageUploadField';
@@ -16,11 +17,10 @@ import { companySettingsService } from '@/services/companySettings.service';
 import { CompanyBankAccounts, draftToPayload, type BankAccountDraft } from './CompanyBankAccounts';
 
 /** Column widths of the Company table (backend-crm/prisma/schema.prisma; FIELD_MAX_LENGTH). */
-const MAX = { companyName: 200, gstin: 15, pan: 10, phone: 16, email: 120, website: 255, address: 250, city: 80, postalCode: 6 } as const;
-const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+const MAX = { companyName: 200, gstNumber: 15, pan: 10, phone: 16, email: 120, website: 255, address: 250, city: 80, postalCode: 6 } as const;
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 type Details = Omit<SaveCompanyPayload, 'bankAccounts'>;
-const EMPTY: Details = { companyName: '', gstin: '', pan: '', phone: '', email: '', website: '', address: '', city: '', state: '', postalCode: '', logoAssetKey: '', sealAssetKey: '', brandColor: '' };
+const EMPTY: Details = { companyName: '', gstNumber: '', pan: '', phone: '', email: '', website: '', address: '', city: '', state: '', postalCode: '', logoAssetKey: '', sealAssetKey: '', brandColor: '' };
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 type Field = keyof Details;
@@ -30,7 +30,8 @@ type Errors = Partial<Record<Field, string>>;
 function validate(values: Details, kind: CompanyKind): Errors {
     const errors: Errors = {};
     if (!values.companyName.trim()) errors.companyName = 'Company Name is required.';
-    if (values.gstin.trim() && !GSTIN_REGEX.test(values.gstin.trim().toUpperCase())) errors.gstin = 'Must be a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).';
+    const gstProblem = values.gstNumber.trim() ? gstNumberProblem(values.gstNumber.trim().toUpperCase()) : null;
+    if (gstProblem) errors.gstNumber = gstProblem;
     if (values.pan.trim() && !PAN_REGEX.test(values.pan.trim().toUpperCase())) errors.pan = 'Must be a valid 10-character Indian PAN (e.g. ABCDE1234F).';
     const phoneError = values.phone ? phoneIssue(values.phone) : null;
     if (phoneError) errors.phone = phoneError;
@@ -72,7 +73,7 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
         company
             ? {
                   companyName: company.companyName,
-                  gstin: company.gstin,
+                  gstNumber: company.gstNumber,
                   pan: company.pan,
                   phone: company.phone,
                   email: company.email,
@@ -163,7 +164,7 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
                             helperText: 'Shown as an Issuing Company option on quotations. Renaming it renames it on existing quotations too.',
                         })}
                     </Box>
-                    {text('gstin', 'GSTIN', { placeholder: '07AAAAA0000A1Z5', slotProps: { htmlInput: { maxLength: MAX.gstin, style: { textTransform: 'uppercase' } } } })}
+                    {text('gstNumber', 'GST Number', { placeholder: '27AAPFU0939F1ZV', slotProps: { htmlInput: { maxLength: MAX.gstNumber, style: { textTransform: 'uppercase' } } } })}
                     {text('pan', 'PAN', { placeholder: 'ABCDE1234F', slotProps: { htmlInput: { maxLength: MAX.pan, style: { textTransform: 'uppercase' } } } })}
                     <PhoneInput name="phone" label="Phone" value={values.phone} onChange={(phone) => set('phone', phone)} error={errors.phone} />
                     {text('email', 'Email', { type: 'email' })}

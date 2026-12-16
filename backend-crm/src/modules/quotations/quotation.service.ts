@@ -126,9 +126,9 @@ async function opportunityCategories(
 }
 
 /**
- * The quotation's GST Number (CRM-207): a copy of its organization's GSTIN, taken when the quotation is made or linked
- * to another organization, and blank when the organization is unregistered (no GSTIN) or isn't a CRM record. Read-only
- * on the quotation, so whatever a client sends is ignored: an older quotation keeps the GSTIN it was saved with until
+ * The quotation's GST Number (CRM-207): a copy of its organization's GST Number, taken when the quotation is made or linked
+ * to another organization, and blank when the organization is unregistered (no GST Number) or isn't a CRM record. Read-only
+ * on the quotation, so whatever a client sends is ignored: an older quotation keeps the GST Number it was saved with until
  * its organization changes.
  */
 async function organizationGst(

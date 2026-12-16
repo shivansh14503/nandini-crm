@@ -276,7 +276,7 @@ describe('import duplicate parity: bulk save and row by row give the same outcom
         assert.ok(reads.findAll > 0 && reads.find > 0, 'batch reads, and one-row reads for the crowded number');
     });
 
-    it('organizations: legal name floor, "Pvt Ltd" twins and trade names (stored and in-file), GSTIN, PAN, emails', async () => {
+    it('organizations: legal name floor, "Pvt Ltd" twins and trade names (stored and in-file), GST Number, PAN, emails', async () => {
         const initial: MemoryTables = {
             organization: [
                 { id: 'o1', accountCode: 'ORG-1', organizationName: 'Acme Private Limited', tradeName: 'Acme', gstNumber: '27AAPFU0939F1ZV', panNumber: 'AAPFU0939F', billingCity: null, billingState: null, accountStatus: 'Active', assignedTo: 'asha', createdBy: 'asha', isDeleted: false, createdAt: 1 },
@@ -303,12 +303,12 @@ describe('import duplicate parity: bulk save and row by row give the same outcom
         const { seen, reads } = await assertParity('organizations', initial, rows, {
             default: defaultRulesFor('organizations'),
             admin: adminRules('organizations', (rules) => [
-                ...rules.map((r) => (r.id === 'organizations.name' ? { ...r, action: 'warn' as const } : r.id === 'organizations.gstin' ? { ...r, action: 'block' as const } : r)),
+                ...rules.map((r) => (r.id === 'organizations.name' ? { ...r, action: 'warn' as const } : r.id === 'organizations.gstNumber' ? { ...r, action: 'block' as const } : r)),
                 { id: 'r_tradename1', label: 'Same trade name', enabled: true, field: 'tradeName', method: 'exact', targets: [{ module: 'organizations', fields: ['tradeName', 'organizationName'], scope: 'live' }], action: 'warn', onUpdate: 'whenChanged', builtIn: false },
             ]),
         });
         assert.deepEqual([...seen].sort(), ['created', 'created_with_warning', 'failed', 'skipped_duplicate']);
-        // GSTIN, PAN, email and the legal name floor in batch reads; the company-name rule row by row.
+        // GST Number, PAN, email and the legal name floor in batch reads; the company-name rule row by row.
         assert.ok(reads.findAll > 0 && reads.find > 0);
     });
 

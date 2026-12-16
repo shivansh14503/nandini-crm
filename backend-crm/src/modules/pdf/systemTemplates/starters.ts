@@ -109,7 +109,7 @@ const companyBlock = (): Block[] => [
     text([[{ field: 'company.companyAddress' }]], {}, true),
     field('company.companyPhone', 'Phone'),
     field('company.companyEmail', 'Email'),
-    field('company.companyGstin', 'GSTIN'),
+    field('company.companyGstNumber', 'GST Number'),
 ];
 
 const page = (margins: Partial<PdfDocument['page']['margins']> = {}): PdfDocument['page'] => ({
@@ -125,7 +125,7 @@ const taxInvoiceStarter: StarterTemplate = {
     key: 'quotation-tax-invoice',
     module: 'QUOTATION',
     name: 'Tax invoice style',
-    description: 'Laid out like a GST tax invoice: seller and buyer GSTINs, place of supply, HSN and the GST split per item, a GST summary by rate, bank details and the signatory.',
+    description: 'Laid out like a GST tax invoice: seller and buyer GST Numbers, place of supply, HSN and the GST split per item, a GST summary by rate, bank details and the signatory.',
     build: () => ({
         version: DOCUMENT_VERSION,
         page: page({ top: 10, bottom: 16 }),
@@ -149,7 +149,7 @@ const taxInvoiceStarter: StarterTemplate = {
                         caption('Bill To (Buyer)'),
                         title([{ field: 'customer.organizationName' }], 3, { fontSize: 9.5, margin: box(0) }),
                         address('billing', ''),
-                        field('customer.gstNo', 'GSTIN', {}, { labelBold: true }),
+                        field('customer.gstNumber', 'GST Number', {}, { labelBold: true }),
                         field('billing.state', 'Place of Supply'),
                         field('customer.contactName', 'Contact'),
                     ],
@@ -221,7 +221,7 @@ const proformaStarter: StarterTemplate = {
             section(
                 [50, 50],
                 [
-                    [caption('Bill To'), title([{ field: 'customer.organizationName' }], 3, { fontSize: 10, margin: box(0) }), address('billing', ''), field('customer.gstNo', 'GSTIN'), field('customer.contactName', 'Kind Attn')],
+                    [caption('Bill To'), title([{ field: 'customer.organizationName' }], 3, { fontSize: 10, margin: box(0) }), address('billing', ''), field('customer.gstNumber', 'GST Number'), field('customer.contactName', 'Kind Attn')],
                     [caption('Ship To'), address('shipping', ''), field('salesPerson.fullName', 'Sales Person', { margin: box(1.5, 0, 0, 0) })],
                 ],
                 { margin: box(3, 0, 0, 0) },
@@ -422,7 +422,7 @@ const amcStarter: StarterTemplate = {
             section(
                 [50, 50],
                 [
-                    [caption('Customer'), title([{ field: 'customer.organizationName' }], 3, { fontSize: 10, margin: box(0) }), address('billing', ''), field('customer.gstNo', 'GSTIN'), field('customer.contactName', 'Contact')],
+                    [caption('Customer'), title([{ field: 'customer.organizationName' }], 3, { fontSize: 10, margin: box(0) }), address('billing', ''), field('customer.gstNumber', 'GST Number'), field('customer.contactName', 'Contact')],
                     [caption('Site'), address('shipping', ''), field('salesPerson.fullName', 'Account Manager', { margin: box(1.5, 0, 0, 0) }), field('salesPerson.phone', 'Phone')],
                 ],
                 { margin: box(3, 0, 0, 0) },

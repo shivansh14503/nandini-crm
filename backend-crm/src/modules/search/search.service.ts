@@ -26,7 +26,7 @@ import { contractService } from '../contracts/contract.service.js';
 
 /**
  * Global search: one query across every module, matched on record numbers (Document Series), names, emails,
- * phone numbers, GSTIN, PAN and bank account numbers. Shapes mirror frontend-crm/src/services/globalSearch.service.ts.
+ * phone numbers, GST Number, PAN and bank account numbers. Shapes mirror frontend-crm/src/services/globalSearch.service.ts.
  *
  * The matches (titles, counts, ids) are not limited by row-level access: every user finds every (non-deleted) record,
  * whoever owns it. The records themselves (`records`, the results page's rows) are: only those the user may open.
@@ -123,7 +123,7 @@ const perCategory = <T>(value: () => T): Record<GlobalSearchCategory, T> =>
 // ── What the search text is ─────────────────────────────────────────────────
 
 const NUMERIC = /^\+?[\d\s().-]+$/;
-/** Identifier columns (GSTIN, PAN, CIN) are only searched with a long enough single token, to keep noise down. */
+/** Identifier columns (GST Number, PAN, CIN) are only searched with a long enough single token, to keep noise down. */
 const MIN_IDENTIFIER_TOKEN = 5;
 
 interface Terms {
@@ -133,7 +133,7 @@ interface Terms {
     code: { prefix: EntityCodePrefix; code: string } | null;
     /** A phone number (complete or 7+ digits). */
     phone: PhoneSearch | null;
-    /** The start of a GSTIN (`27AAACR…`). */
+    /** The start of a GST Number (`27AAACR…`). */
     gst: string | null;
     /** A complete PAN (`AAACR1234A`). */
     pan: string | null;
@@ -417,7 +417,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                         ...emailCandidates(l.emailAddress),
                         ['Mobile', l.mobile],
                         ['Other phone', l.otherPhone],
-                        ['GSTIN', l.gstNumber],
+                        ['GST Number', l.gstNumber],
                     ]),
                     href: `/leads/${l.id}`,
                 };
@@ -565,7 +565,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                         ['Prepared for', q.preparedFor],
                         ['Email', q.contactEmail],
                         ['Mobile', q.contactNumber],
-                        ['GSTIN', q.gstNumber],
+                        ['GST Number', q.gstNumber],
                     ]),
                     href: `/quotations/${q.id}`,
                 };
@@ -641,7 +641,7 @@ const MODULES: Record<GlobalSearchCategory, (ctx: Context) => Promise<Found>> = 
                     meta: o.accountStatus,
                     match: findMatch(t, [o.organizationName, subtitle], [
                         ['PAN', o.panNumber],
-                        ['GSTIN', o.gstNumber],
+                        ['GST Number', o.gstNumber],
                         ['Bank A/c', o.accountNo, maskAccount],
                         ['CIN', o.cinNo],
                         ...emailCandidates(o.corporateEmails),

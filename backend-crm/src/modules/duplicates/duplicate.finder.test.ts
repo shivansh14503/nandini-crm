@@ -114,7 +114,7 @@ describe('duplicate finder: finder-rules', () => {
         assert.deepEqual([byId['organizations.legalName'].supported, byId['organizations.legalName'].reason], [false, SCAN_UNSUPPORTED.uniqueName]);
         assert.deepEqual([byId['r_similar001'].supported, byId['r_similar001'].reason], [false, SCAN_UNSUPPORTED.fuzzyName]);
         assert.equal(byId['organizations.name'].supported, true);
-        assert.equal(byId['organizations.gstin'].supported, true);
+        assert.equal(byId['organizations.gstNumber'].supported, true);
         assert.deepEqual([byId['organizations.pan'].supported, byId['organizations.pan'].enabled], [true, false]);
         // Organizations have no phone columns.
         assert.equal(phoneBackfillPending, 0);
@@ -314,8 +314,8 @@ describe('duplicate finder: Not duplicates', () => {
     it('stores what the scan compares (not the match key), so the ignored group really drops out', async () => {
         const tables: MemoryTables = {};
         const { deps } = setup({ tables });
-        // A legacy GSTIN with an inner space: the scan groups on the trimmed stored text, not on the spaceless match key.
-        assert.deepEqual(await duplicateFinderService.dismiss({ module: 'leads', kind: 'value', ruleId: 'leads.gstin', value: '27AAPFU 0939F1ZV' }, dataAdmin, deps), { created: 1 });
+        // A legacy GST Number with an inner space: the scan groups on the trimmed stored text, not on the spaceless match key.
+        assert.deepEqual(await duplicateFinderService.dismiss({ module: 'leads', kind: 'value', ruleId: 'leads.gstNumber', value: '27AAPFU 0939F1ZV' }, dataAdmin, deps), { created: 1 });
         // An unparseable phone is never rewritten by the backfill, so its stored text is a stable key.
         assert.deepEqual(await duplicateFinderService.dismiss({ module: 'leads', kind: 'value', ruleId: 'leads.mobile', value: '0000' }, dataAdmin, deps), { created: 1 });
         assert.deepEqual(tables.duplicateDismissal!.map((d) => d.valueKey).sort(), ['0000', '27aapfu 0939f1zv']);

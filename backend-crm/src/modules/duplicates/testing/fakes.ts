@@ -128,7 +128,7 @@ const sqlSame = (a: unknown, b: unknown) =>
     typeof a === 'string' && typeof b === 'string' ? a.trimEnd().toLowerCase() === b.trimEnd().toLowerCase() : (a ?? null) === (b ?? null);
 
 /**
- * A transaction client over in-memory tables, enough for `prismaCandidateSource` (phone / email / GSTIN / PAN / exact /
+ * A transaction client over in-memory tables, enough for `prismaCandidateSource` (phone / email / GST Number / PAN / exact /
  * company-name reads, `findAll` included), `acquireLocks` (recorded) and the 409's lookups. It evaluates the `where`
  * operators those reads use (`in`, `notIn`, `not`, `contains`, `startsWith`, `OR`, `AND`, `NOT`, relation `is`) with
  * the collation's case-insensitive comparison, `orderBy` (plain and relation columns) and `take`. `select` is ignored

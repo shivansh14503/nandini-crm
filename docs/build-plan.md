@@ -1204,7 +1204,7 @@ stays. Earlier entries below that mention partner companies are history.
 - [ ] INT-03 API keys and public API — L, Later, P14. Record creates go through DAT-01's `intakeRecord`.
 - [ ] INT-04 Outgoing webhooks — M, Later, P14
 - [ ] INT-05 Tally — L, Later, P14
-- [ ] INT-06 GSTIN lookup — M, Later, P14
+- [ ] INT-06 GST Number lookup — M, Later, P14
 - [x] INT-07 Integrations hub — M, Should, P3. Jira CRM-274: **PR A** (2026-12-07) the connector catalog and
       the connector health read (on / off, health, last run, last error, usage), the `Connector` / `ConnectorUsage`
       store and the QuickEmailVerification key as a sealed setting (api-plan §2.16, system-design §8.25); **PR B**
@@ -1215,12 +1215,12 @@ stays. Earlier entries below that mention partner companies are history.
 **Data management (DAT)**
 - [x] DAT-01 Duplicate rules — L, Must, P2 (2026-12-04, Jira CRM-258): Admin › Data ›
       Duplicate Rules (`/admin/duplicate-rules`) sets, per module (leads, contacts, organizations, partner companies,
-      referrals, products), what counts as a duplicate (field, method: exact / phone (E.164) / email / GSTIN / PAN /
+      referrals, products), what counts as a duplicate (field, method: exact / phone (E.164) / email / GST Number / PAN /
       company name / similar name, compared with which modules and columns) and whether a match blocks, warns (save
       anyway, audited) or only shows while typing; one server-side engine enforces it in every create, update,
       restore, lead conversion (plus a preview of what Convert links), undo, mass update and import; 409
       `DUPLICATE_RECORD` / `DUPLICATE_WARNING` with the matches and an acknowledgement token (`X-Duplicate-Ack`);
-      contact / referral mobiles and GSTIN / PAN now warn instead of refusing (system-design §3.11 / §8.17, api-plan
+      contact / referral mobiles and GST Number / PAN now warn instead of refusing (system-design §3.11 / §8.17, api-plan
       §2.9, database-design §5; setting `data.duplicateRules`; migration `20270122090000_duplicate_rule_indexes`).
       **PR B** (2026-12-04): imports skip a row that looks like an existing record (default) or create it anyway,
       audited (`duplicates.onWarn`, skipped rows in the result and a "Skipped" sheet); the organization / contact /
@@ -1232,7 +1232,7 @@ stays. Earlier entries below that mention partner companies are history.
       pages. Three PRs:
       **PR 1, Finder** (2026-12-04, CRM-260): Admin › Data › Duplicates (Groups, Dismissed) for leads, contacts and
       organizations, behind the Data admin area; the scan hardened (take + 1 paging, every same-module phone column,
-      open leads, GSTIN gate, distinct counts, admin view counting what the admin can open) with member hydration;
+      open leads, GST Number gate, distinct counts, admin view counting what the admin can open) with member hydration;
       "Not duplicates" pair and value marks (`DuplicateDismissal`); `Organization.nameKey` / `tradeNameKey` +
       `npm run orgs:namekeys`; merged-row columns (`mergedIntoId`, `mergedAt`, `mergedBy`) and their guards (scope
       `all` candidate lookups skip merged rows; restore answers 409 `RECORD_MERGED_USE_UNDO`); migration

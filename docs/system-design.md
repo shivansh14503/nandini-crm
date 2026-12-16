@@ -224,7 +224,7 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
 | `runSerializable` (SERIALIZABLE) | Lead conversion | Creating Organization + Contact + Opportunity and marking the lead converted sees a stable snapshot |
 | Retry with jittered backoff (4 attempts) | Both of the above | Deadlock victims, write conflicts, "transaction couldn't start" |
 | `sp_getapplock` application locks (`acquireLocks`, `lockRecords`) | Updates, deletes, duplicate checks | Read-modify-write races; "check duplicate, then insert" races. Keys are sorted to avoid lock-order deadlocks |
-| Duplicate rule locks `dup:<space>:<key>` (§3.11) | Creates, updates and restores of leads, contacts, organizations, referrals, products; the import's bulk save | One lock per kind of value and normalised value (`phone`, `email`, `gstin`, `pan`, `org`, `exact`), global across modules, so a lead and a contact saved with one number at once queue behind each other. **Lock order:** the code counter (`generateEntityCode`) first, then the duplicate locks in one sorted call, then the record writes; updates and restores take the record lock first. A lead create generates its code before the duplicate check (it used to check the GSTIN first) |
+| Duplicate rule locks `dup:<space>:<key>` (§3.11) | Creates, updates and restores of leads, contacts, organizations, referrals, products; the import's bulk save | One lock per kind of value and normalised value (`phone`, `email`, `gstNumber`, `pan`, `org`, `exact`), global across modules, so a lead and a contact saved with one number at once queue behind each other. **Lock order:** the code counter (`generateEntityCode`) first, then the duplicate locks in one sorted call, then the record writes; updates and restores take the record lock first. A lead create generates its code before the duplicate check (it used to check the GST Number first) |
 | `MERGE … WITH (HOLDLOCK)` on `SequenceCounter` | `generateDocumentCode` | Gap-free, unique document numbers even on the first call; a rolled-back insert releases its number |
 | Filtered unique index `Organization_organizationName_live_key` | DB | Two live organizations can't share a name; soft-deleted ones don't block reuse |
 | `version` column on `PdfTemplate` | PDF template updates | Optimistic concurrency → `409 VERSION_CONFLICT` |
@@ -1294,21 +1294,23 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   `DuplicateNoticesProvider` (custom fields under `customFields.<key>`, the 409's `errors[].path` too). The import's
   bulk save and the duplicate finder treat "Same value" rules like similar names (row by row) and like exact rules
   (grouped on the SQL key) respectively. The rule's other parts are
-  a method (`exact`, `phone` (E.164), `email`, `gstin`, `pan`, `companyName` (the "Pvt Ltd" canonical name and
+  a method (`exact`, `phone` (E.164), `email`, `gstNumber`, `pan`, `companyName` (the "Pvt Ltd" canonical name and
   the trade name), `fuzzyName` (similar names, warn / allow only, never locked)), targets (modules and their columns,
   `TARGET_FIELDS`; leads and contacts may compare with each other and organizations, other modules with themselves;
   scope `live`, `open` = not Converted (lead targets only), `all` = deleted too (the partner name floor only)), an
   action and `onUpdate` (`whenChanged`: only values the edit adds, compared normalised; `always`; `never`).
-- **Defaults** (`DEFAULT_RULES`, today's checks plus the Q24 warnings): leads mobile / email / GSTIN warn (mobile and
-  email also against contacts and organization emails, GSTIN also against organizations' GSTIN since CRM-357: a lead
-  for a business already in the CRM used to pass unnoticed; version 1's "Same GSTIN" still on its old targets gets the
-  organization target on read, targets an admin changed are kept; lead targets open leads only; a lead's GSTIN counts
+- **Defaults** (`DEFAULT_RULES`, today's checks plus the Q24 warnings): leads mobile / email / GST Number warn (mobile and
+  email also against contacts and organization emails, GST Number also against organizations' GST Number since CRM-357: a lead
+  for a business already in the CRM used to pass unnoticed; version 1's "Same GST Number" still on its old targets gets the
+  organization target on read, targets an admin changed are kept; lead targets open leads only; a lead's GST Number counts
   only under a GST registration type, as an organization's, matching what the lead stores); contacts mobile / email warn (also
   against open leads); organizations `legalName` (exact legal name, block, **locked floor** mirroring the live filtered
-  unique index), `name` (canonical name + trade name, block, may be lowered), GSTIN / PAN / emails warn; partner
-  companies `name` (exact, scope `all`, block, **locked floor** mirroring the `@unique`), GSTIN / PAN warn; referrals
+  unique index), `name` (canonical name + trade name, block, may be lowered), GST Number / PAN / emails warn; partner
+  companies `name` (exact, scope `all`, block, **locked floor** mirroring the `@unique`), GST Number / PAN warn; referrals
   mobile / email warn; products `name` block, `whenChanged` (CRM-453: product names are unique, a rename is checked;
-  version 2's "Same product name" still on `never` gets `whenChanged` on read, doc version 3). Product rules may be on
+  version 2's "Same product name" still on `never` gets `whenChanged` on read, doc version 3). Doc version 4 (CRM-573):
+  the GST Number rules are `leads.gstNumber` / `organizations.gstNumber` with method `gstNumber` (were `*.gstin` /
+  `gstin`, label "Same GSTIN"); older docs are renamed on read and the finder's Not duplicates marks by migration. Product rules may be on
   Product name (exact or similar name), HSN code or Manufacturer (exact text, CRM-456), and since CRM-462 on any other
   product form field ("Same value"); the product form shows their live notes. Opportunities and sub-opportunities
   (CRM-477) have one rule each, `invoiceNo` (exact, block, **locked floor**), comparing the Invoice No with both
@@ -1376,7 +1378,7 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   `findDuplicatesBatch(tx, module, rows, user, { alsoLock })` after their counter: it plans every row as a create,
   takes all the planned lock keys (`lockKeysFor`, the same as a form save's) plus the writer's own in one
   `acquireLocks`, then reads the matches among stored records with one `CandidateSource.findAll` per (method, target):
-  every matching record, column and value of the chunk's values (phone, email, GSTIN, PAN, exact), split per row as
+  every matching record, column and value of the chunk's values (phone, email, GST Number, PAN, exact), split per row as
   that row's own read would return it (`rowsFor`). A read cut at its limit (6 × the rows asking), and the company-name
   rule, are read row by row. `enforce(i, earlier)` then runs the engine's own steps (`enforceWith`, without locking
   again) on a source that answers stored matches first, then the chunk's earlier kept rows compared in memory with the
@@ -1391,7 +1393,7 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   `chunkRecord` and organizations' `ruleValues`, 300+ name candidates, a narrowed company-name rule, and a guard that
   every column a rule can target is in each writer's `ChunkRecord`; the writers' inserts, audit plumbing and
   `processImport` itself are not run there). The writers' hard-coded checks
-  (`readMobiles`, the organization name / GSTIN / PAN read, the product namesake read) and the old lock-key helpers
+  (`readMobiles`, the organization name / GST Number / PAN read, the product namesake read) and the old lock-key helpers
   are gone; `bulkMatchesRules` is replaced by `bulkSaveAllowed`: only an enabled similar-name (`fuzzyName`) rule,
   which isn't batched, sends that entity row by row. `findDuplicatesBatch` checks it again per chunk (the rules can be
   reloaded mid-import after a failed chunk): it throws `BulkFallback` before any lock or read, so that chunk is written
@@ -1410,7 +1412,7 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
     `scanPlan` + `buildScanQuery`, every identifier from fixed maps). One page = `TOP (limit + 1)` keys, so
     `nextCursor` is null on the last page; `limit` must be a whole number 1–200 (400 `VALIDATION_ERROR`, closing the
     old `TOP (NaN)` hole; the route allows 1–50). Live records only (`isDeleted = 0` whatever the target scope, so a
-    merged record never groups); leads under an `open` lead target leave out Converted ones; organization GSTINs
+    merged record never groups); leads under an `open` lead target leave out Converted ones; organization GST Numbers
     only under a GST registration type (`gstinRegistrationSql()`, built from the same lists as
     `isGstRegistrationType`, so the scan and `subjectValues` can't drift). The key columns are the rule's
     **same-module** target columns (`leads.mobile`: Mobile + Other Phone; `contacts.mobile`: Mobile + Office Phone;
@@ -1816,7 +1818,7 @@ organization row's name on its own (2 to 3 small reads per row). Only an enabled
 off for that entity (`bulkSaveAllowed`, and per chunk in `findDuplicatesBatch`). Round trips per chunk of up to 25
 rows: about 12 for organizations and contacts, 10 for products (10 rows through a proxy adding 70 ms per round trip:
 organizations 145 → 33 trips, contacts 146 → 32, products 111 → 39). A comparison import of tricky files (duplicates
-in the file and in the database, trade names, names written differently, GSTIN / PAN, parents in the same file,
+in the file and in the database, trade names, names written differently, GST Number / PAN, parents in the same file,
 primary contacts, manufacturers, invalid rows, two chunks) stores the same rows, numbers, messages and audit entries
 both ways. Quotations, contracts, referrals and activities (as of 2026-11-28) read their rows in
 `imports/builders/<entity>.ts`: each row is resolved to the record the form would send (linked opportunity /
@@ -2901,7 +2903,7 @@ flowchart LR
   fires `notifyCrmUpdate('drawer-layouts')` so open tabs refetch.
 - **Issuing company details (CRM-195):** a quotation's company block (`company.*` fields) prints the details of its
   Issuing Company from Admin › Company Details (`Company` rows, matched by name through `companyService.issuerFor`):
-  name, address (street, "City - PIN", State), phone, email, GSTIN, website, plus `companyPan` / `companyState`. A
+  name, address (street, "City - PIN", State), phone, email, GST Number, website, plus `companyPan` / `companyState`. A
   blank detail, or a quotation whose Issuing Company is none of our companies, falls back to the template theme's
   company details. The builder canvas does the same (`contextWithTheme`, keyed on `company.fromCompanyDetails`).
 - **Company bank accounts (CRM-350):** each company keeps any number of bank accounts (`CompanyBankAccount`), one the
@@ -3269,11 +3271,13 @@ flowchart LR
   "Add: SGST" over every rate: GST Line, Amount; none without GST; CRM-374) and `customList` (Field Name / Value of
   filled-in custom fields). Every
   list has the virtual `rowNo` (1, 2, 3… after sorting and the limit). Number / currency fields can be summed.
-- **Document versions and upgrades (CRM-369):** `DOCUMENT_VERSION` is 2. `document/upgrades.ts` holds every upgrade:
-  block steps (`upgradeBlock`: CRM-111 line-item columns and totals rows, CRM-369 Description under name → part),
+- **Document versions and upgrades (CRM-369):** `DOCUMENT_VERSION` is 3. `document/upgrades.ts` holds every upgrade:
+  block steps (`upgradeBlock`: CRM-111 line-item columns and totals rows, CRM-369 Description under name → part,
+  CRM-573 old GST paths `customer.gstNo` / `company.companyGstin` → `customer.gstNumber` / `company.companyGstNumber`),
   run by `blockSchema` on every block of a document or saved library item, each recognising the old shape so it is
   safe to run twice; and document steps (`DOCUMENT_UPGRADES`, run once each from the stored `version`, 1 when
-  missing; 1 → 2 also fills `page.headerOn` for headers saved before CRM-348), run by `documentSchema`. Stored JSON is
+  missing; 1 → 2 also fills `page.headerOn` for headers saved before CRM-348; 2 → 3 (CRM-573) moves the theme's
+  company GST Number key and the GST paths to their GST Number names and relabels the old default "GSTIN" labels), run by `documentSchema`. Stored JSON is
   upgraded when read and saved in the new shape on the next save; published versions keep their original JSON
   (`schemaVersion`). A document newer than the code is refused. Built-in templates upgrade to exactly their current
   layout, so the seed writes no new version, and all golden renders stayed byte-identical.
@@ -3339,7 +3343,7 @@ flowchart LR
   on the contract page header and drawer, viewer page `/contracts/:id/print`. `contexts/contractContext.ts` builds the
   context: `contract.*` (number, title, status, value, type, start / end date, period, renewal reminder, opportunity,
   Tally serial, invoice no / invoice date / bill amount, description), the customer (`customer.*`, same keys as quotations, with
-  the organization's GSTIN and billing address), `contractManager.*` (also exposed as `salesPerson`, so a Signature
+  the organization's GST Number and billing address), `contractManager.*` (also exposed as `salesPerson`, so a Signature
   block set to the owner prints the manager's own signature), custom fields (`custom.<fieldKey>`, renamed with the
   form field like quotations') and empty line items / totals / terms. Company details, branding and bank accounts are
   the main company's (`companyService.principalIssuer()`, kind principal), else the template's. The registry says
@@ -3356,7 +3360,7 @@ flowchart LR
   `formatRecordValues` into `record.*` and `<alias>.*` plus `raw`), `assembleRecordContext`, the sample builder
   (`sampleRecordSource`: standard, long, no bank, almost empty) and `recordPdfAdapter`. Each module's
   `contexts/<module>Context.ts` loads the row (with its access check), the customer (organization, primary contact,
-  GSTIN, billing / shipping address), the owner (`assignedTo.*`, a development project's `developer.*`; both also as
+  GST Number, billing / shipping address), the owner (`assignedTo.*`, a development project's `developer.*`; both also as
   `salesPerson` for the Signature block) and custom fields (`custom.<fieldKey>`). An opportunity also prints its
   products like a quotation (line items with a Tally serial no. column, totals, amount in words; no terms, always INR).
   Built-in templates live in `systemTemplates/records.ts` (a ticket's is the **Service Report**); long texts print in a
@@ -3391,7 +3395,7 @@ flowchart LR
 | **Soft delete** | Core entities set `isDeleted` / `deletedAt`; lists and lookups always filter `isDeleted = false`. |
 | **Denormalised names** | Contacts, opportunities, quotations, tickets and contracts store the organization/contact *name* next to the id (for sort/search). `shared/nameSync.ts` writes renames through to all live linked rows in the same transaction. City names are written through the same way when an admin renames a city. |
 | **Audit trail / revisions** | Every create/update/delete stores a field-level diff in `AuditLog` (append-only ledger table, kept forever, with who / where / how per entry — [database design §4.16](database-design.md#416-auditlog)); `GET /api/audit-logs/:entityType/:entityId` turns it into a revision timeline. `GET /api/admin/audit-logs` queries the whole log for admins (filters, keyset paging, labelled entry, facets, stats, per-user activity for the Users tab) for Admin › Audit Log. From an entry an admin can **undo** an update (the `from` values go back through the module's own update, inside `runAsRevertOf` so its entry is written as `REVERT`; fields changed since are left alone) or **restore** a deleted record (`<module>Service.restore`, uniqueness checked again), each once; **export** the current filter to CSV / Excel; and **verify integrity** against ledger digests kept outside the database ([build plan Phase 11](build-plan.md)). |
-| **Global search** | One query per category (leads, opportunities, quotations, organizations, contacts, tickets, contracts, products), run in parallel, not row-scoped (modules the role can't view come back empty), with smart detection of entity codes, phone numbers and GSTIN prefixes. Navbar suggestions read only the top 3 rows per module. The results page reads at most 1,001 ids per module in one query, which also gives the match count capped at 1,000 and a `more` flag ("1,000+"); there is no exact COUNT (CRM-161). Matching stays `contains` (`LIKE '%…%'`, no full-text catalog, which not every SQL Server install has); record numbers and GSTINs match by prefix. **Trigram index** (code review P1, CRM-522): free text of 3+ printable ASCII characters without `%`, `_` or `[` (not numbers, phones, codes, GSTIN / PAN) is first looked up in `SearchGram` (database design §4.60), kept by triggers: per module, `indexCandidates` counts how many records hold each trigram (capped at 5,001), takes the rarest, and reads the records holding it that also hold up to 11 other trigrams, plus records whose text the index can't cut (non-ASCII marker). Those ids (at most 1,000) are added to the module's `where` as `id IN (…)`, so the same `contains` test decides the results; no candidate means no read. When the rarest trigram is in more than 5,000 records or more than 1,000 records hold them all (short, common text such as "lead"), the search reads as before. Measured on 100,000 leads (SQL Server Express): "lead 9999" 226 → 40 ms, "nandini infosys" 300 → 24 ms, a word no record has 405 → 11 ms, "lead" 121 → 114 ms (no index); an equivalence check of 78 searches over records with emails, sub-opportunities, edits, deletes and non-ASCII names gave identical results. |
+| **Global search** | One query per category (leads, opportunities, quotations, organizations, contacts, tickets, contracts, products), run in parallel, not row-scoped (modules the role can't view come back empty), with smart detection of entity codes, phone numbers and GST Number prefixes. Navbar suggestions read only the top 3 rows per module. The results page reads at most 1,001 ids per module in one query, which also gives the match count capped at 1,000 and a `more` flag ("1,000+"); there is no exact COUNT (CRM-161). Matching stays `contains` (`LIKE '%…%'`, no full-text catalog, which not every SQL Server install has); record numbers and GST Numbers match by prefix. **Trigram index** (code review P1, CRM-522): free text of 3+ printable ASCII characters without `%`, `_` or `[` (not numbers, phones, codes, GST Number / PAN) is first looked up in `SearchGram` (database design §4.60), kept by triggers: per module, `indexCandidates` counts how many records hold each trigram (capped at 5,001), takes the rarest, and reads the records holding it that also hold up to 11 other trigrams, plus records whose text the index can't cut (non-ASCII marker). Those ids (at most 1,000) are added to the module's `where` as `id IN (…)`, so the same `contains` test decides the results; no candidate means no read. When the rarest trigram is in more than 5,000 records or more than 1,000 records hold them all (short, common text such as "lead"), the search reads as before. Measured on 100,000 leads (SQL Server Express): "lead 9999" 226 → 40 ms, "nandini infosys" 300 → 24 ms, a word no record has 405 → 11 ms, "lead" 121 → 114 ms (no index); an equivalence check of 78 searches over records with emails, sub-opportunities, edits, deletes and non-ASCII names gave identical results. |
 | **Table filters** | Each user's recent (last 10) and saved filters per module are stored in `TableFilter`. The Filter dialog's fields come from the module's form config (every active, visible field, numbers / amounts as at least / at most / exactly, countries as a country list), plus every list column that isn't a form field through the column's `filter` spec (`DataTableColumn.filter`, e.g. the lead Rating, Quote Created / Sent, Grand Total, record numbers), plus the audit fields (Date Created / Modified, Created By, Age, Unmodified Since). A column without a spec is logged in development, so the dialog stays in step with the table (as of 2026-11-27). |
 | **List table scrolling** | List pages scroll as a whole (`TablePageScrollContext` from `CommonMasterView`): the table grows with its rows, its header docks under the navbar (`usePageScrollHeader`) and, with a mouse or trackpad, its horizontal scrollbar is a rail pinned to the bottom of the window (`useStickyScrollbar`, a `position: sticky` box kept in step with the table) instead of sitting under the last row. Touch screens keep swiping the table. The table card uses `overflow: clip` so the rail can stick (as of 2026-11-30, CRM-171). |
 | **Email verification** | Free checks (syntax, typo of a common provider, disposable domain, DNS — the domain lookup is cached in Redis for a day) then QuickEmailVerification for the mailbox. **The database is the record of checked addresses**: an address saved on any lead / contact / organization with a result is never sent to the provider again from a form or a save, and there is no periodic re-check. Invalid addresses are never stored: the form refuses to save once its on-blur check said "invalid" (toast, no second call), and the save check rejects them server-side. No Redis cache of results; a 30-minute in-process memory of recent provider answers makes the on-blur check, the save check and the post-save background check of one new address cost one credit (lost on restart or across API instances, costing at most one extra credit). An address whose result is `invalid` is never emailed (customer email draft, workflow Send email) nor used as a calendar attendee; there is no separate bounce flag (the "Invalid Bounce" checkbox was removed in CRM-571, its rows became `invalid` / `marked_bounced`). Admins re-check addresses in bulk under Settings › Email Validation, and can mark risky / invalid ones valid or remove them; an `EmailValidationRun` is processed in the API process (one run at a time, cancellable, resumed at startup). Small runs call the single-address API per address and stop when the provider runs out of credits. Runs of at least `EMAIL_VERIFICATION_LIST_API_MIN` (default 1,000, the provider's own cut-off) use its **List API**: the free checks run first (8 at a time, failures decided for free), the rest are uploaded as one CSV (`POST /v1/bulk-verify`; credits for the whole list are taken at upload, "unknown" results refunded), the job is polled (`GET /v1/bulk-verify/status/{id}`, every 2 / 5 / 15 min by list size; no callback URL, so the API needn't be reachable from the internet; status `ready` = waiting for credits), then the safe-to-send / valid / invalid reports are downloaded and written onto the records (safe to send = valid, valid only = risky, invalid = invalid, unknown = undecided; reasons from the full report when its columns are recognised) and the job is deleted at the provider. **Every result that changes an address on a record is audited** (`EMAIL_CHECK` on the record, from / to result + reason; bulk runs by the admin who started them with the run id as request id, the post-save check by `system`; re-checks that confirm the stored result write nothing). Env: `EMAIL_VERIFICATION_ENABLED`, `QUICKEMAILVERIFICATION_API_KEY` (a fallback since INT-07: a key saved on Admin › Integrations wins, §8.25), `EMAIL_VERIFICATION_LIST_API_MIN`. |
@@ -4257,7 +4261,7 @@ columns that show an amount, rate or count set `align: 'right'` (Opportunity Act
 Quotation Grand Total, Contract Value, related line items' Quantity / Taxable Amount), and the read-only Line Items
 table right-aligns Quantity through Taxable Amount.
 
-Digit-only identifiers stay left-aligned: phone, PIN code, bank account, GSTIN / PAN, OTP and time segments are text
+Digit-only identifiers stay left-aligned: phone, PIN code, bank account, GST Number / PAN, OTP and time segments are text
 inputs (`numericOnly` / `inputMode`), and the SMTP port opts out with `data-align="start"`. A new number field that
 is really an identifier uses the same opt-out.
 
@@ -4360,11 +4364,11 @@ the rule types, field catalog, defaults, validation and labels the admin page ne
   Convert Lead and the audit log's Undo / Restore show the message as a toast. Used by those forms, the referral quick
   create, Convert Lead (with "Use this one" for a contact or organization match) and the audit log's Undo / Restore.
 - **While typing.** `useDuplicateCheck` (350 ms debounce, at most 20 values per list as the endpoint takes, only
-  complete values: a phone from 7 digits, an email with `@`, a full GSTIN / PAN, a name from 2 characters; on edit the
+  complete values: a phone from 7 digits, an email with `@`, a full GST Number / PAN, a name from 2 characters; on edit the
   server compares with the stored values).
   Every record form uses one hook on it, `useDuplicateFieldCheck(methods, { module, fields, recordId })` (`forms/rhf`,
   CRM-357), with every field of the form a rule can be on, so admin-made rules show as they are typed too: leads
-  Name, Mobile, Other Phone, Email, GST Number; contacts Name, Mobile, Office Phone, Email; organizations GSTIN, PAN;
+  Name, Mobile, Other Phone, Email, GST Number; contacts Name, Mobile, Office Phone, Email; organizations GST Number, PAN;
   referrals Name, Mobile, Email (full form and quick create, through `ReferralFormFields`); products Product Name.
   A **block** match on a scalar field sets a `duplicate` field error (the form can't be saved) and, like warn / allow
   matches, is a `notice` under the input: `fieldHelperText` (`forms/FieldNotice`) shows the red `ExistingRecordMatches`
@@ -5944,7 +5948,7 @@ refused because a form has no previous value) and one or more **actions**:
   opportunities Commission Yes → Commission Amount (above 0) and Commission Type, Commission Type Other → the payee
   bank details, Sales Stage PO → Add Document Yes (locked), Add Document Yes → Document No / Date / Upload Doc (the
   file required). All show + require + clear, as the coded behaviour did. Still coded: Commission Type worked out
-  from the amount (Self up to 1,000, Other above), GSTIN duplicate checks only for GST registration types, Closed
+  from the amount (Self up to 1,000, Other above), GST Number duplicate checks only for GST registration types, Closed
   Won / Lost taking no Customer Response (Response Rules tab). Imports, Convert Lead, merges and quote readiness
   (`fieldRuleProblems`) apply the rules like the forms.
 - Starting rules (migration `20270225090000_field_rules_advance_amount`, CRM-387 / CRM-388): Opportunities "Advance
@@ -6168,7 +6172,7 @@ same field; a field that only shares a name with another form's field gets no su
   Tally Serial No = digits only, exactly 9, starts with 7 (no longer coded in the zod schemas; the column width, 30,
   is the only coded limit). Opportunity product lines use the Contracts Tally Serial No field's checks
   (`TALLY_SERIAL_FIELD`, `tallySerialChecks()` / `useTallySerialChecks()`).
-- **Locked formats** stay coded and show as an "Always checked" row (`lockedFormatOf`): GSTIN, PAN, IFSC, website,
+- **Locked formats** stay coded and show as an "Always checked" row (`lockedFormatOf`): GST Number, PAN, IFSC, website,
   and email, phone (India exactly 10 digits), PIN, number, amount, percentage and date fields. Admins add checks on top.
 - **Enforced** by `checkModulePayload` (every create / update, imports, web forms, IndiaMART, mass update, Convert
   Lead, merge) and on the form by `validateConfiguredFields` (built-in and custom fields). Empty values pass; a value
@@ -6528,3 +6532,24 @@ is picked, wherever the field still holds what the pick filled. A value the user
   Terms templates (clearing takes back only unchanged text), duplicate checks and PIN code lookups.
 - **Guard**: `backend-crm/src/validators/pickerAutofill.test.ts` runs the tracker on a fake form and fails when a
   component under `frontend-crm/src/components` handles `onSelectRecord` / `onPicked` without `usePickerAutofill`.
+
+### 8.58 GST Number checks (CRM-573)
+
+"GSTIN" is not a name in the application: the field is **GST Number** (`gstNumber`) everywhere: leads, organizations,
+quotations (read-only copy), Admin › Company Details (`Company.gstNumber`, was `gstin`), PDF fields
+(`customer.gstNumber`, `company.companyGstNumber`), the `{{company.gstNumber}}` merge field, duplicate rules, search
+and messages. Import column aliases and admin search keywords still accept "gstin" as a synonym.
+
+- **Format** (form and server, `gstNumberProblem` in `validators/common.ts`, mirrored in `frontend-crm/src/validations/common.ts`
+  and checked equal by `validators/common.test.ts`): trimmed and uppercased, the 15-character pattern, a real state
+  code (01 to 38, 97, 99), then the check digit (the GST Network's mod-36 checksum), each with its own message. Locked in
+  the Form Builder (admins can add checks, not remove these). A quotation's GST Number is copied from its organization
+  and not checked there.
+- **Shown and required**: the starting Field Rule "GST Number when registered" (leads, organizations) for Registered,
+  Composition Scheme and SEZ; other types hide and empty it. Composition Scheme was added by CRM-573 (migration
+  `20270323090000_gst_number_everywhere` updates a stored rule whose types an admin hadn't changed).
+- **Imports**: a lead or organization row with a GST Number and a blank Registration Type is Registered, so the rule
+  keeps the value.
+- **Duplicates**: "Same GST Number" warns (leads against open leads and organizations, organizations against
+  organizations), only for GST registration types (`isGstRegistrationType`, Composition Scheme included).
+

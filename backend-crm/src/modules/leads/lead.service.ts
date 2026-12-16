@@ -127,7 +127,7 @@ export async function createLeadRecord(
     followUp?: RecordFollowUpWrite & { closingStatuses: ReadonlySet<string> },
 ): Promise<LeadDto> {
     // Code first: its counter row lock queues concurrent creates before they take the duplicate rules' locks (DAT-01:
-    // mobile, email and GSTIN, `leads.*`), the order every create keeps so two creates can't wait on each other.
+    // mobile, email and GST Number, `leads.*`), the order every create keeps so two creates can't wait on each other.
     const leadCode = await generateEntityCode(tx, 'LD');
     const { acknowledged } = await enforceDuplicateRules(tx, { module: 'leads', trigger: 'create', values: input }, user);
     // Referred By must be an active referral (imports name one; the form picks one).

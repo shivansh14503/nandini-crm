@@ -45,7 +45,7 @@ describe('contract PDF context (CRM-433)', () => {
 
     it('prints the principal company when there is one, else the template company details', () => {
         assert.equal(buildSampleContractContext(input).company.companyName, 'Template Co.');
-        const issuer = { companyName: 'Nandini Infosys Pvt. Ltd.', gstin: '06AABCN1234A1Z5', pan: '', phone: '', email: '', website: '', address: 'Gurugram', state: 'Haryana', logoAssetKey: '', sealAssetKey: '', brandColor: '', bankAccounts: [] };
+        const issuer = { companyName: 'Nandini Infosys Pvt. Ltd.', gstNumber: '06AABCN1234A1Z5', pan: '', phone: '', email: '', website: '', address: 'Gurugram', state: 'Haryana', logoAssetKey: '', sealAssetKey: '', brandColor: '', bankAccounts: [] };
         const ctx = assembleContractContext({ ...sampleContractSource(SAMPLE_CONTRACT, {}, 'standard'), issuer }, input);
         assert.equal(ctx.company.companyName, 'Nandini Infosys Pvt. Ltd.');
         assert.equal(ctx.company.fromCompanyDetails, true);

@@ -22,7 +22,7 @@ export const IMPORT_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {
             { key: 'billingAddress', label: 'Billing Street', required: false, aliases: ['street', 'address', 'billing address', 'billing street'], sample: ['12 MG Road', '45 Park Street'] },
             { key: 'billingCity', label: 'Billing City', required: false, aliases: ['city'], sample: ['Mumbai', 'Bengaluru'] },
             { key: 'billingState', label: 'Billing State', required: false, aliases: ['state'], sample: ['Maharashtra', 'Karnataka'] },
-            { key: 'gstNumber', label: 'GST Number', required: false, aliases: ['gst', 'gstin', 'gst no'], sample: ['27ABCDE1234F1Z5', '29ABCDE1234F1Z5'] },
+            { key: 'gstNumber', label: 'GST Number', required: false, aliases: ['gst', 'gstin', 'gst no'], sample: ['27ABCDE1234F1Z0', '29ABCDE1234F1ZW'] },
         ],
     },
     contacts: {
@@ -66,7 +66,7 @@ export const IMPORT_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {
             { key: 'emailAddress', label: 'Email Address', required: false, aliases: ['email', 'e-mail', 'mail', 'email id'], sample: ['amit@example.com', 'neha@example.com'] },
             { key: 'organizationName', label: 'Organization', required: false, aliases: ['organization', 'company', 'company name'], sample: ['Patel Enterprises', 'Gupta & Co'] },
             { key: 'registrationType', label: 'Registration Type', required: false, aliases: ['gst registration', 'gst type'], sample: ['Unregistered', 'Registered'] },
-            { key: 'gstNumber', label: 'GST Number', required: false, aliases: ['gst', 'gstin', 'gst no'], sample: ['', '27ABCDE1234F1Z5'] },
+            { key: 'gstNumber', label: 'GST Number', required: false, aliases: ['gst', 'gstin', 'gst no'], sample: ['', '27ABCDE1234F1Z0'] },
             { key: 'customerResponse', label: 'Customer Response', required: false, aliases: ['response'], sample: ['', ''] },
             { key: 'leadSource', label: 'Lead Source', required: false, aliases: ['source'], sample: ['Website Enquiry', 'CA'] },
             // Required when Lead Source is CA / Reference (Referred By) or Partner (Partner Company).

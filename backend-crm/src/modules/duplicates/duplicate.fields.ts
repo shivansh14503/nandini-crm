@@ -20,7 +20,7 @@ const asObject = (value: unknown): Record<string, unknown> =>
 /**
  * The rule fields of an input, DTO or row: its own values by key (the fixed catalog's fields and any other form field
  * a "Same value" rule may be on, CRM-462), plus its custom fields (`customFields`, by their `cf_` keys). Emails may be a
- * string, a list of strings or a list of `{ email }`. A lead's or organization's GSTIN counts only for a GST
+ * string, a list of strings or a list of `{ email }`. A lead's or organization's GST Number counts only for a GST
  * registration type (as `gstFor` stores it) when the source says which type it is.
  */
 export function subjectValues(module: DupModule, source: unknown): Record<string, unknown> {

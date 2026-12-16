@@ -76,7 +76,7 @@ const optionalAssetKey = z.preprocess(blankToUndefined, z.string().trim().regex(
 
 export const saveCompanySchema = z.object({
     companyName: requiredText('Company Name', L.organizationName),
-    gstin: optionalGst,
+    gstNumber: optionalGst,
     pan: optionalPan,
     phone: optionalPhone('Phone'),
     email: optionalEmail,

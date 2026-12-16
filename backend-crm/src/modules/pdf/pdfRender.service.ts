@@ -203,7 +203,7 @@ export const pdfRenderService = {
         if (recordId) await adapter.loadRecordMeta(recordId, user);
         const input: ContextBuildInput = {
             registry: buildFieldRegistry(module, customFields),
-            theme: { accentColor: '#1d4ed8', textColor: '#1f2937', fontSize: 10, lineHeight: 1.4, companyName: '', companyAddress: '', companyPhone: '', companyEmail: '', companyGstin: '', companyWebsite: '' },
+            theme: { accentColor: '#1d4ed8', textColor: '#1f2937', fontSize: 10, lineHeight: 1.4, companyName: '', companyAddress: '', companyPhone: '', companyEmail: '', companyGstNumber: '', companyWebsite: '' },
             logoDataUri: '',
             customFields: customFields.record,
             productCustomFields: customFields.product,

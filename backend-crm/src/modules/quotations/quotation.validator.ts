@@ -8,7 +8,6 @@ import {
     csvQuery,
     customFieldsSchema,
     optionalEmail,
-    optionalGst,
     optionalPhone,
     optionalPostalCode,
     optionalText,
@@ -99,7 +98,8 @@ export const quotationInputSchema = z.preprocess(
             contactId: optionalText('Contact', 50),
             contactNumber: optionalPhone('Contact Number'),
             mailingName: optionalText('Mailing Name', L.organizationName),
-            gstNumber: optionalGst,
+            // Read-only (CRM-207): the server copies the organization's GST Number over whatever is sent, so it isn't checked here.
+            gstNumber: optionalText('GST Number', L.gstNumber),
             contactEmail: optionalEmail,
 
             billingAddress: requiredText('Street / Billing Address', L.address),

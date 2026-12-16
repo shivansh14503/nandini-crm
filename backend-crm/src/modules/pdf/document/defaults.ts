@@ -22,7 +22,7 @@ export const DEFAULT_THEME: Theme = {
     companyAddress: '',
     companyPhone: '',
     companyEmail: '',
-    companyGstin: '',
+    companyGstNumber: '',
     companyWebsite: '',
 };
 

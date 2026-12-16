@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { TransactionClient } from '../../config/prisma.js';
 import { HttpError } from '../../utils/httpError.js';
-import { gstinRegistrationSql, isGstRegistrationType } from '../shared/registrationType.js';
+import { gstRegistrationSql, isGstRegistrationType } from '../shared/registrationType.js';
 import { defaultRulesFor, type DuplicateRule, type DupModule } from './core/rules.js';
 import { buildHydrateQuery, buildScanQuery, hydrateRuleMembers, scanPlan, scanRuleGroups, SCAN_UNSUPPORTED, type ScanPlan } from './duplicate.engine.js';
 
@@ -99,20 +99,22 @@ describe('duplicate finder scan: SQL per method', () => {
     it("leads leave out Converted leads (the rules' open scope); contacts don't have one", () => {
         assert.match(scanSql('leads', 'leads.mobile').sql, /o\.\[status\] <> N'Converted'/);
         assert.match(scanSql('leads', 'leads.email').sql, /o\.\[status\] <> N'Converted'/);
-        assert.match(scanSql('leads', 'leads.gstin').sql, /o\.\[status\] <> N'Converted'/);
+        assert.match(scanSql('leads', 'leads.gstNumber').sql, /o\.\[status\] <> N'Converted'/);
         assert.equal(scanSql('contacts', 'contacts.mobile').sql.includes('status'), false);
     });
 
-    it("groups an organization's GSTIN only under a GST registration type, with the predicate subjectValues uses", () => {
-        const { sql } = scanSql('organizations', 'organizations.gstin');
-        assert.ok(sql.includes(gstinRegistrationSql('o.[registrationType]')));
+    it("groups an organization's GST Number only under a GST registration type, with the predicate subjectValues uses", () => {
+        const { sql } = scanSql('organizations', 'organizations.gstNumber');
+        assert.ok(sql.includes(gstRegistrationSql('o.[registrationType]')));
         // The SQL lists every value the JS predicate accepts.
-        for (const type of ['registered', 'sez', 'special economic zone']) {
+        for (const type of ['registered', 'composition scheme', 'sez', 'special economic zone']) {
             assert.equal(isGstRegistrationType(type), true);
             assert.ok(sql.includes(`N'${type}'`));
         }
         assert.ok(sql.includes(`LIKE N'%(sez)%'`));
         assert.equal(isGstRegistrationType('Special Economic Zone (SEZ)'), true);
+        assert.equal(isGstRegistrationType('Composition Scheme'), true);
+        assert.equal(isGstRegistrationType('Unregistered'), false);
         assert.equal(scanSql('organizations', 'organizations.pan').sql.includes('registrationType'), false);
     });
 

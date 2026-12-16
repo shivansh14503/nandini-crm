@@ -69,7 +69,7 @@ export interface CandidateBatch {
 }
 
 /** The methods `findAll` reads in one query. */
-export const BATCH_METHODS: ReadonlySet<MatchMethod> = new Set(['phone', 'email', 'gstin', 'pan', 'exact']);
+export const BATCH_METHODS: ReadonlySet<MatchMethod> = new Set(['phone', 'email', 'gstNumber', 'pan', 'exact']);
 
 /** Rows pulled for an in-memory name comparison (as the organization name check does). */
 const NAME_CANDIDATE_LIMIT = 300;
@@ -184,7 +184,7 @@ async function findPhones(db: Db, req: CandidateRequest, all = false): Promise<C
     return { rows: out, complete: rows.length <= req.limit };
 }
 
-/** GSTIN / PAN / exact text: equality on the target columns (the SQL collation ignores case). */
+/** GST Number / PAN / exact text: equality on the target columns (the SQL collation ignores case). */
 async function findEqual(db: Db, req: CandidateRequest, all = false): Promise<CandidateBatch> {
     const { module, fields } = req.target;
     const wanted = req.values.map((v) => (req.method === 'exact' ? v.value : v.key));
@@ -208,7 +208,7 @@ async function findEqual(db: Db, req: CandidateRequest, all = false): Promise<Ca
     return { rows: out, complete: rows.length <= req.limit };
 }
 
-/** Whether a stored GSTIN / PAN / exact text equals an input value, as the SQL comparison (any case) found it. */
+/** Whether a stored GST Number / PAN / exact text equals an input value, as the SQL comparison (any case) found it. */
 export function equalMatches(method: MatchMethod, stored: string, input: NormalisedValue): boolean {
     return method === 'exact' ? input.value.toLowerCase() === stored.trim().toLowerCase() : input.key === stored.trim().toUpperCase();
 }
@@ -408,7 +408,7 @@ export function prismaCandidateSource(db: Db): CandidateSource {
                     return (await findPhones(db, req)).rows;
                 case 'email':
                     return (await findEmails(db, req)).rows;
-                case 'gstin':
+                case 'gstNumber':
                 case 'pan':
                 case 'exact':
                     return (await findEqual(db, req)).rows;
@@ -427,7 +427,7 @@ export function prismaCandidateSource(db: Db): CandidateSource {
                     return findPhones(db, req, true);
                 case 'email':
                     return findEmails(db, req, true);
-                case 'gstin':
+                case 'gstNumber':
                 case 'pan':
                 case 'exact':
                     return findEqual(db, req, true);

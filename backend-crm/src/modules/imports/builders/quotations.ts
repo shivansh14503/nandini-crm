@@ -281,7 +281,7 @@ export function buildQuotationImportRow(
             organizationName: firstOf(payload.organizationName, organization?.organizationName, opportunity.organizationName) || undefined,
             organizationId: organization?.id,
             mailingName: firstOf(payload.mailingName, organization?.mailingName, organization?.organizationName, opportunity.organizationName) || undefined,
-            // Read-only on a quotation: the server copies the organization's GSTIN (CRM-207).
+            // Read-only on a quotation: the server copies the organization's GST Number (CRM-207).
             gstNumber: organization?.gstNumber || undefined,
             contact: firstOf(contactCell, contact?.name, opportunity.contact),
             contactId: contact?.id,

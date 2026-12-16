@@ -215,7 +215,7 @@ export function contextWithTheme(base: PdfRenderContext, theme: PdfDocument['the
             companyAddress: issuer('companyAddress') || theme.companyAddress,
             companyPhone: issuer('companyPhone') || theme.companyPhone,
             companyEmail: issuer('companyEmail') || theme.companyEmail,
-            companyGstin: issuer('companyGstin') || theme.companyGstin,
+            companyGstNumber: issuer('companyGstNumber') || theme.companyGstNumber,
             companyWebsite: issuer('companyWebsite') || theme.companyWebsite,
         },
     };

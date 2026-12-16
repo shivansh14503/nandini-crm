@@ -77,7 +77,7 @@ export interface QuotationSource {
     remarks: string;
     organizationName: string;
     mailingName: string;
-    gstNo: string;
+    gstNumber: string;
     contactName: string;
     contactMobile: string;
     contactEmail: string;
@@ -318,7 +318,7 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
             companyAddress: issuer?.address || theme.companyAddress,
             companyPhone: issuer?.phone || theme.companyPhone,
             companyEmail: issuer?.email || theme.companyEmail,
-            companyGstin: issuer?.gstin || theme.companyGstin,
+            companyGstNumber: issuer?.gstNumber || theme.companyGstNumber,
             companyWebsite: issuer?.website || theme.companyWebsite,
             companyPan: issuer?.pan ?? '',
             companyState: issuer?.state ?? '',
@@ -334,7 +334,7 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
             organizationName: source.organizationName,
             mailingName: source.mailingName,
             displayName: source.mailingName || source.organizationName || source.contactName,
-            gstNo: source.gstNo,
+            gstNumber: source.gstNumber,
             contactName: source.contactName,
             contactMobile: source.contactMobile,
             contactEmail: source.contactEmail,
@@ -444,7 +444,7 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
         remarks: text(row.remarks),
         organizationName: text(row.organizationName),
         mailingName: text(row.mailingName),
-        gstNo: text(row.gstNumber),
+        gstNumber: text(row.gstNumber),
         contactName: row.contact,
         contactMobile: text(row.contactNumber),
         contactEmail: text(row.contactEmail),

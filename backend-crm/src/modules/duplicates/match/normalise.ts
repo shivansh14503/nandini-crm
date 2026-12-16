@@ -46,7 +46,7 @@ function normaliseOne(method: MatchMethod, raw: string): NormalisedValue | null 
             const email = trimmed.toLowerCase();
             return { value: email, key: email };
         }
-        case 'gstin':
+        case 'gstNumber':
         case 'pan': {
             const id = trimmed.replace(/\s+/g, '').toUpperCase();
             return id ? { value: id, key: id } : null;
@@ -209,7 +209,7 @@ export function phoneMatchVariants(e164: string): string[] {
 }
 
 /** Lock spaces: one per kind of key, shared by every module (a contact and a lead with one mobile queue together). */
-export type DupLockSpace = 'phone' | 'email' | 'gstin' | 'pan' | 'org' | 'exact' | 'name' | 'value';
+export type DupLockSpace = 'phone' | 'email' | 'gstNumber' | 'pan' | 'org' | 'exact' | 'name' | 'value';
 
 /** `dup:<space>:<key>`, the application lock a duplicate check takes for a value (acquireLocks adds `crm:`). */
 export const dupLockKey = (space: DupLockSpace, key: string): string => `dup:${space}:${key}`;
@@ -233,7 +233,7 @@ export function lockKeysFor(rule: Pick<DuplicateRule, 'method' | 'field' | 'fiel
             return [];
         case 'phone':
         case 'email':
-        case 'gstin':
+        case 'gstNumber':
         case 'pan':
             return normaliseFor(rule.method, raw).map((key) => dupLockKey(rule.method as DupLockSpace, key));
         case 'companyName':

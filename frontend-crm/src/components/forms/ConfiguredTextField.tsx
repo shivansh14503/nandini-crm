@@ -8,7 +8,7 @@ import { useConfiguredPlaceholder, useCurrentFieldName } from '@/context/FormCon
  * MUI `TextField` that shows the admin's placeholder (form builder) for the built-in field it sits in.
  *
  * `FormField` applies the admin's label / hint / required / size, but a plain `TextField` placed inside it kept its
- * coded placeholder, so edits to those fields' placeholders (Trade Name, SAP Code, GSTIN, …) never reached the form.
+ * coded placeholder, so edits to those fields' placeholders (Trade Name, SAP Code, GST Number, …) never reached the form.
  * This reads the field from the surrounding `FormField` (or an explicit `name`) and swaps in the configured text.
  * Outside a FormField / FormConfigProvider it behaves exactly like `TextField`.
  *

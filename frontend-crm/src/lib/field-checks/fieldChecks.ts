@@ -12,7 +12,7 @@
  *   unchanged, so a stricter check never blocks editing an older record.
  * - A field that never had checks saved takes its defaults (`DEFAULT_FIELD_CHECKS`, e.g. Tally Serial No: digits only,
  *   exactly 9, starts with 7). Once an admin saves the list, the saved list is what runs (an empty list included).
- * - Formats the system depends on (GSTIN, PAN, IFSC, email, phone, PIN) stay coded; see `LOCKED_FORMATS`.
+ * - Formats the system depends on (GST Number, PAN, IFSC, email, phone, PIN) stay coded; see `LOCKED_FORMATS`.
  */
 
 export const FIELD_CHECK_TYPES = [
@@ -188,7 +188,7 @@ export const TALLY_SERIAL_FIELD = { module: 'contracts', fieldKey: 'tallySerialN
  * tax documents, email, calls). Built-in fields by key, then any field by type. Admins can only add checks on top.
  */
 const LOCKED_FORMATS_BY_KEY: Readonly<Record<string, string>> = {
-    gstNumber: 'must be a valid 15-character GSTIN',
+    gstNumber: 'must be a valid 15-character GST Number, with a real state code and check digit',
     panNumber: 'must be a valid 10-character PAN',
     ifscCode: 'must be a valid 11-character IFSC code',
     website: 'must be a valid web address',

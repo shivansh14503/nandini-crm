@@ -99,7 +99,7 @@ async function loadSource(recordId: string): Promise<RecordSource> {
         customer: {
             organizationName: text(row.organizationName),
             mailingName: text(row.mailingName),
-            gstNo: text(row.gstNumber),
+            gstNumber: text(row.gstNumber),
             contactName: row.name,
             contactMobile: text(row.mobile),
             contactEmail: email,
@@ -127,7 +127,7 @@ export const SAMPLE_LEAD: Omit<RecordSource, 'customValues'> = {
         tradeName: 'SG Textiles',
         mailingName: SAMPLE_CUSTOMER.mailingName,
         registrationType: 'Regular',
-        gstNumber: SAMPLE_CUSTOMER.gstNo,
+        gstNumber: SAMPLE_CUSTOMER.gstNumber,
         turnover: '5 - 10 Cr',
         noOfEmployee: '51 - 100',
         leadSource: 'Website',

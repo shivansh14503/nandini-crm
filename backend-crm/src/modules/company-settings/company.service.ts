@@ -59,7 +59,7 @@ export interface CompanyDto {
     id: string;
     kind: CompanyKind;
     companyName: string;
-    gstin: string;
+    gstNumber: string;
     pan: string;
     phone: string;
     email: string;
@@ -86,7 +86,7 @@ export interface CompanyDto {
 /** What a quotation PDF prints for the company it is issued from. */
 export interface IssuerDetails {
     companyName: string;
-    gstin: string;
+    gstNumber: string;
     pan: string;
     phone: string;
     email: string;
@@ -119,7 +119,7 @@ const toDto = (row: Company): CompanyDto => ({
     id: row.id,
     kind: row.kind === 'principal' ? 'principal' : 'branch',
     companyName: row.companyName,
-    gstin: row.gstin ?? '',
+    gstNumber: row.gstNumber ?? '',
     pan: row.pan ?? '',
     phone: row.phone ?? '',
     email: row.email ?? '',
@@ -164,7 +164,7 @@ export function findIssuer(companies: readonly CompanyDto[], issuingCompany: str
 
 export const toIssuerDetails = (company: CompanyDto): IssuerDetails => ({
     companyName: company.companyName,
-    gstin: company.gstin,
+    gstNumber: company.gstNumber,
     pan: company.pan,
     phone: company.phone,
     email: company.email,
@@ -247,7 +247,7 @@ async function resolveState(state: string | undefined): Promise<string> {
 
 const columns = (input: SaveCompanyInput, state: string) => ({
     companyName: input.companyName,
-    gstin: input.gstin ?? null,
+    gstNumber: input.gstNumber ?? null,
     pan: input.pan ?? null,
     phone: input.phone ?? null,
     email: input.email ?? null,
@@ -571,7 +571,7 @@ export const companyService = {
 function toInput(row: CompanyRecord): SaveCompanyInput {
     return {
         companyName: row.companyName,
-        gstin: row.gstin ?? undefined,
+        gstNumber: row.gstNumber ?? undefined,
         pan: row.pan ?? undefined,
         phone: row.phone ?? undefined,
         email: row.email ?? undefined,

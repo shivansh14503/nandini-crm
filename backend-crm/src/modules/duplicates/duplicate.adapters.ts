@@ -95,15 +95,15 @@ function holderName(hit: DuplicateHit): string {
 }
 
 /**
- * GET /api/lookups/tax-id-holders (deprecated): which of these GSTIN / PAN values another record of `owner` holds,
- * from the rules `<module>.gstin` / `.pan` (enabled block / warn ones). One holder per field, as before, plus its
+ * GET /api/lookups/tax-id-holders (deprecated): which of these GST Number / PAN values another record of `owner` holds,
+ * from the rules `<module>.gstNumber` / `.pan` (enabled block / warn ones). One holder per field, as before, plus its
  * `action` and `visible`.
  */
 export async function taxIdHoldersViaRules(db: Db, owner: TaxIdOwner, ids: TaxIds, excludeId: string | undefined, user: AuthUser): Promise<TaxIdHolderVerdict[]> {
     const module = TAX_MODULE[owner];
     const values = { gstNumber: ids.gstNumber, ...(owner === 'lead' ? {} : { panNumber: ids.panNumber }) };
     if (!values.gstNumber && !values.panNumber) return [];
-    const rules = await rulesById(db, module, [`${module}.gstin`, `${module}.pan`]);
+    const rules = await rulesById(db, module, [`${module}.gstNumber`, `${module}.pan`]);
     const exclude = excludeId ? [{ module, id: excludeId }] : [];
     const hits = await runWithDuplicatePolicy({ exclude }, () => findDuplicates(db, { module, trigger: 'check', values }, user, { rules }));
     const { shown } = await matchContext(db, []);
@@ -151,18 +151,18 @@ const HIDDEN_NAME_MESSAGE = "An organization with this name already exists (you 
 
 /**
  * GET /api/organizations/check-unique (deprecated) verdict, from the rules `organizations.legalName` / `.name` /
- * `.gstin`: `exists` only for a block; a warn match comes back as `warning`. A match the caller can't open names no
+ * `.gstNumber`: `exists` only for a block; a warn match comes back as `warning`. A match the caller can't open names no
  * record.
  */
 export async function organizationUniqueVerdict(query: unknown, user: AuthUser): Promise<OrganizationUniqueVerdict> {
     const { organizationName, gstNumber, excludeId } = checkOrganizationUniqueQuerySchema.parse(query ?? {});
     if (!organizationName && !gstNumber) return { exists: false };
-    const rules = await rulesById(prisma, 'organizations', ['organizations.legalName', 'organizations.name', 'organizations.gstin']);
+    const rules = await rulesById(prisma, 'organizations', ['organizations.legalName', 'organizations.name', 'organizations.gstNumber']);
     const exclude = excludeId ? [{ module: 'organizations' as const, id: excludeId }] : [];
     const hits = await runWithDuplicatePolicy({ exclude }, () =>
         findDuplicates(prisma, { module: 'organizations', trigger: 'check', values: { organizationName, gstNumber } }, user, { rules }),
     );
-    // As before: the name first, then the GSTIN; a block before a warning.
+    // As before: the name first, then the GST Number; a block before a warning.
     const rank = (h: DuplicateHit) => (h.rule.action === 'block' ? 0 : 2) + (h.field === 'organizationName' ? 0 : 1);
     const top = [...hits].filter((h) => h.rule.action !== 'allow').sort((a, b) => rank(a) - rank(b))[0];
     if (!top) return { exists: false };

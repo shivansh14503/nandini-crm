@@ -362,6 +362,9 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
         const raw = {
             ...payload,
             leadSource: orDefault(payload.leadSource, LEAD_IMPORT_DEFAULTS.leadSource),
+            // A GST Number with a blank Registration Type is a registered business: without it the GST Number rule
+            // (shown for Registered / SEZ / Composition Scheme only) would empty the value (CRM-573).
+            registrationType: payload.gstNumber ? orDefault(payload.registrationType, 'Registered') : payload.registrationType,
             status,
             remarks: remarksOr(payload.remarks, LEAD_IMPORT_DEFAULTS.remarks),
             followupType: orDefault(payload.followupType, LEAD_IMPORT_DEFAULTS.followupType),

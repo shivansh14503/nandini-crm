@@ -129,7 +129,7 @@ export interface DuplicateGroupMember {
 
 /** One group of POST /api/duplicates/groups: records sharing one stored value, oldest first. */
 export interface DuplicateGroup {
-    /** The stored value they share (phone, email, GSTIN, PAN, company name key). */
+    /** The stored value they share (phone, email, GST Number, PAN, company name key). */
     key: string;
     size: number;
     /** Admin view only: members the caller can't open. */

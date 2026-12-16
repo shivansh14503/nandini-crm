@@ -394,7 +394,7 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
     ]);
 
     // The lead is still open while its contact / organization are created: the duplicate rules never report it (its own
-    // mobile, email and GSTIN would match). The engine's locks are app locks, safe inside the serializable transaction,
+    // mobile, email and GST Number would match). The engine's locks are app locks, safe inside the serializable transaction,
     // and a duplicate refusal isn't a unique violation, so it isn't retried.
     const notThisLead = { exclude: [{ module: 'leads' as const, id: leadId }] };
     const { result, followUpRows } = await runWithDuplicatePolicy(notThisLead, () => retryOnceOnUniqueViolation(() => runSerializable(async (tx) => {

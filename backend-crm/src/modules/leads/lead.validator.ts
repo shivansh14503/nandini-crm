@@ -6,7 +6,6 @@ import {
     createdWithinDaysQuery,
     csvQuery,
     customFieldsSchema,
-    GST_REGEX,
     isValidE164,
     normalizePhone,
     optionalDate,
@@ -111,24 +110,11 @@ function refineLeadPostalCodes(
 }
 
 /**
- * A GSTIN, when given, must be valid. Whether it is shown and required (Registration Type Registered / SEZ) is a
- * starting Field Rule (CRM-410), which also empties it for other types.
+ * `LeadFormData` rules from frontend-crm/src/validations/lead.schema.ts, for the form and imports. The GST Number's format
+ * is `optionalGst`; whether it is shown and required (Registered, Composition Scheme, SEZ) is a starting Field Rule
+ * (CRM-410), which also empties it for other types.
  */
-function refineLeadGst(lead: { gstNumber?: string }, ctx: z.RefinementCtx): void {
-    const gst = lead.gstNumber?.trim();
-    if (gst && !GST_REGEX.test(gst.toUpperCase())) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Please enter a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).', path: ['gstNumber'] });
-    }
-}
-
-/** `LeadFormData` rules from frontend-crm/src/validations/lead.schema.ts. */
-export const leadInputSchema = leadFields.superRefine((lead, ctx) => {
-    refineLeadPostalCodes(lead, ctx);
-    refineLeadGst(lead, ctx);
-});
-
-/** Bulk import: the template has no GSTIN column, so the GST rule is skipped. */
-export const leadImportSchema = leadFields.superRefine(refineLeadPostalCodes);
+export const leadInputSchema = leadFields.superRefine(refineLeadPostalCodes);
 
 export type LeadInput = z.infer<typeof leadInputSchema>;
 

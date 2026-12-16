@@ -36,7 +36,7 @@ const isTypingTarget = (target: EventTarget | null) =>
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
 /**
- * Navbar search across every module (record numbers, names, emails, phones, GSTIN, PAN, bank account).
+ * Navbar search across every module (record numbers, names, emails, phones, GST Number, PAN, bank account).
  * Press '/' (or Ctrl/⌘+K) to focus. Typing shows suggestions; Enter opens the full results page, or the
  * suggestion picked with ↑/↓. Esc closes.
  *

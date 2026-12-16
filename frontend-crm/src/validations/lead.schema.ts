@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
-import { GST_REGEX, customFieldsSchema, optionalDescription, optionalLongText, optionalString, optionalText, refinePostalCodeForCountry, requiredString, requiredText, zodGstOptional, zodPhoneOptional, zodPostalCodeOptional } from './common';
+import { customFieldsSchema, optionalDescription, optionalLongText, optionalString, optionalText, refinePostalCodeForCountry, requiredString, requiredText, zodGstOptional, zodPhoneOptional, zodPostalCodeOptional } from './common';
 import { corporateEmailSchema } from './contact.schema';
 
 /**
@@ -66,16 +66,8 @@ function refineLead(data: Omit<z.infer<z.ZodObject<typeof leadFormShape>>, 'assi
     refinePostalCodeForCountry(ctx, 'primaryPostalCode', data.primaryPostalCode, data.primaryCountry);
     refinePostalCodeForCountry(ctx, 'otherPostalCode', data.otherPostalCode, data.otherCountry);
 
-    // A GSTIN, when given, must be valid. When it is shown and required (Registered / SEZ), and the Lead Source's
-    // Referred By / Partner Company, come from the form's Field Rules (CRM-410); matches organization.schema.ts.
-    const gst = data.gstNumber?.trim();
-    if (gst && !GST_REGEX.test(gst.toUpperCase())) {
-        ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: 'Please enter a valid 15-character GSTIN (e.g. 07AAAAA0000A1Z5).',
-            path: ['gstNumber'],
-        });
-    }
+    // The GST Number's format is `zodGstOptional`; when it is shown and required (Registered, Composition Scheme, SEZ),
+    // and the Lead Source's Referred By / Partner Company, come from the form's Field Rules (CRM-410).
 }
 
 export const leadFormSchema = z.object(leadFormShape).superRefine(refineLead);

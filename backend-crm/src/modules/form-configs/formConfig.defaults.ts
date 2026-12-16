@@ -340,7 +340,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         key: 'shared_registration_type',
         label: 'Registration Type',
         module: 'shared',
-        description: "GST registration of a lead or organization (Leads, Organizations). 'Registered' requires a GSTIN.",
+        description: "GST registration of a lead or organization (Leads, Organizations). 'Registered' requires a GST Number.",
         options: withSystem(
             ['Registered', 'Unregistered', 'Composition Scheme', 'Consumer', 'Overseas / Export', 'Special Economic Zone (SEZ)'],
             ['Registered', 'Unregistered'],

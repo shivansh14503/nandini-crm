@@ -87,7 +87,7 @@ function withTimeout(signal?: AbortSignal): AbortSignal | undefined {
 }
 
 /**
- * GET /api/search: matches every module on record numbers, names, emails, phone numbers, GSTIN, PAN and bank
+ * GET /api/search: matches every module on record numbers, names, emails, phone numbers, GST Number, PAN and bank
  * account numbers (hrefs included). Pass React Query's `signal` so a search superseded by further typing is
  * cancelled instead of finishing in the background.
  */

@@ -612,7 +612,7 @@ Company option (the default option, else the first, becomes the principal and ta
 | `id` | NVARCHAR(50) PK | uuid |
 | `kind` | NVARCHAR(20) | `principal` \| `branch` |
 | `companyName` | NVARCHAR(200) UNIQUE | The Issuing Company option's value |
-| `gstin` / `pan` | NVARCHAR(15) / NVARCHAR(10) NULL | Uppercased, format-checked |
+| `gstNumber` / `pan` | NVARCHAR(15) / NVARCHAR(10) NULL | Uppercased, format-checked (the GST Number also its state code and check digit). `gstNumber` was `gstin` until migration `20270323090000_gst_number_everywhere` (CRM-573, renamed with its values) |
 | `phone` / `email` / `website` | NVARCHAR(16) / (120) / (255) NULL | Phone in E.164 |
 | `address` | NVARCHAR(250) NULL | Short multi-line street address (not long text) |
 | `logoAssetKey` / `sealAssetKey` / `brandColor` | NVARCHAR(80) / (80) / (7) NULL | Branding its PDFs print with (CRM-417): `PdfAsset.key` of the logo and of the seal, and a hex colour. NULL = the PDF template's own. A `PdfAsset` a company points at can't be deleted |
@@ -2372,7 +2372,7 @@ migration's last block (the `DELETE` and the `INSERT … CROSS APPLY dbo.searchG
 - **`(isDeleted, createdAt)`** serves global-role lists.
 - **FK columns** are indexed (SQL Server doesn't do it automatically), which also speeds up name write-through
   `UPDATE … WHERE organizationId = …` and `contactId = …`.
-- **Search columns** (`name`, `mobile`, `organizationName`, `gstNumber`, `email`) have plain indexes; code/phone/GSTIN
+- **Search columns** (`name`, `mobile`, `organizationName`, `gstNumber`, `email`) have plain indexes; code/phone/GST Number
   searches are rewritten as prefix (`startsWith`) or equality matches that can seek, and free-text `contains` searches
   are narrowed through the `SearchGram` trigram index (§4.60) first.
 - **Activity ranges** are always bounded on both sides: a calendar or list window `[from, to)` reads

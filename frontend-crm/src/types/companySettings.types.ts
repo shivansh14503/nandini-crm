@@ -74,7 +74,7 @@ export interface Company {
     id: string;
     kind: CompanyKind;
     companyName: string;
-    gstin: string;
+    gstNumber: string;
     pan: string;
     phone: string;
     email: string;
@@ -99,7 +99,7 @@ export interface Company {
 }
 
 /** POST / PUT body: '' clears an optional field; `bankAccounts` replaces the whole list in that order. */
-export type SaveCompanyPayload = Pick<Company, 'companyName' | 'gstin' | 'pan' | 'phone' | 'email' | 'website' | 'address' | 'city' | 'state' | 'postalCode' | 'logoAssetKey' | 'sealAssetKey' | 'brandColor'> & {
+export type SaveCompanyPayload = Pick<Company, 'companyName' | 'gstNumber' | 'pan' | 'phone' | 'email' | 'website' | 'address' | 'city' | 'state' | 'postalCode' | 'logoAssetKey' | 'sealAssetKey' | 'brandColor'> & {
     bankAccounts: SaveBankAccountPayload[];
 };
 

@@ -35,7 +35,7 @@ export const FIELD_SIZES: readonly FieldSize[] = ['xs', 'sm', 'md', 'lg', 'full'
 export const FIELD_SIZE_WIDTH: Readonly<Record<FieldSize, string>> = {
     /** PIN code, percentage, Yes/No, counts, units, currency code. */
     xs: '140px',
-    /** Phone, date, time, PAN, IFSC, GSTIN, TAN, status, priority, short codes. */
+    /** Phone, date, time, PAN, IFSC, GST Number, TAN, status, priority, short codes. */
     sm: '220px',
     /** Person name, designation, department, email, selects, amounts, URL, bank account no. */
     md: '340px',
@@ -73,7 +73,7 @@ export interface FieldContentFit {
     chars: number;
     /** Extra pixels the control draws besides the text (dropdown arrow, country picker, icons). */
     chromePx?: number;
-    /** Uppercase / digit-heavy values (GSTIN, PAN, codes) whose glyphs run wider than average text. */
+    /** Uppercase / digit-heavy values (GST Number, PAN, codes) whose glyphs run wider than average text. */
     wide?: boolean;
 }
 
@@ -125,7 +125,7 @@ const FIELD_RULES: readonly FieldRule[] = [
         size: 'full',
     },
     // Formatted identifiers
-    { pattern: /^gst(in)?(no|number)?$/, size: 'sm', maxLength: FIELD_MAX_LENGTH.gstin },
+    { pattern: /^gst(in)?(no|number)?$/, size: 'sm', maxLength: FIELD_MAX_LENGTH.gstNumber },
     { pattern: /^pan(no|number)?$/, size: 'sm', maxLength: FIELD_MAX_LENGTH.pan },
     { pattern: /^tan(no|number)?$/, size: 'sm', maxLength: FIELD_MAX_LENGTH.tan },
     { pattern: /ifsc/, size: 'sm', maxLength: FIELD_MAX_LENGTH.ifsc },
@@ -264,7 +264,7 @@ export function fieldTypeFromInput(inputType?: string, multiline?: boolean): Fie
     }
 }
 
-/** True for GSTIN / PAN / TAN / CIN / IFSC fields (by name or label), which are stored uppercase. */
+/** True for GST Number / PAN / TAN / CIN / IFSC fields (by name or label), which are stored uppercase. */
 export function isTaxIdentifierField(nameOrLabel?: string): boolean {
     return Boolean(nameOrLabel && TAX_IDENTIFIER_PATTERN.test(normalizeFieldKey(nameOrLabel)));
 }

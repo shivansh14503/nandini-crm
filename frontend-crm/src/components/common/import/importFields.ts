@@ -68,6 +68,7 @@ export const IMPORT_DEFAULTS: Record<ImportEntityType, Record<string, string>> =
         followupType: 'Call',
         nextFollowupDate: 'today',
         remarks: 'Imported via bulk import',
+        registrationType: 'Registered when a GST Number is given',
         assignedTo: YOU,
     },
     opportunities: {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
-import { configurableOption, customFieldsSchema, optionalLongText, optionalString, optionalText, refinePostalCodeForCountry, requiredString, requiredText, zodAmount, zodEmailOptional, zodGstOptional, zodPhoneOptional, zodPostalCode, zodPostalCodeOptional } from './common';
+import { configurableOption, customFieldsSchema, optionalLongText, optionalString, optionalText, refinePostalCodeForCountry, requiredString, requiredText, zodAmount, zodEmailOptional, zodPhoneOptional, zodPostalCode, zodPostalCodeOptional } from './common';
 import { lineItemListSchema } from './lineItem.schema';
 import { GST_TYPES } from '@/lib/line-items/lineItemMath';
 import { BASE_CURRENCY, chargesGst, currencyCodeOf, MAX_EXCHANGE_RATE, rateDecimals, roundRate } from '@/lib/currencies';
@@ -54,7 +54,8 @@ export const quotationFormSchema = z.object({
     contactId: optionalString,
     contactNumber: zodPhoneOptional,
     mailingName: optionalText('Mailing Name', L.organizationName),
-    gstNumber: zodGstOptional,
+    // Read-only (CRM-207): the organization's GST Number, checked where the organization is saved.
+    gstNumber: optionalString,
     contactEmail: zodEmailOptional,
 
     billingAddress: requiredText('Street / Billing Address', L.address),

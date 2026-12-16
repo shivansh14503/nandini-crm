@@ -71,7 +71,7 @@ describe('duplicate rules engine: default rules keep messages and mark the field
         assert.deepEqual(product.errors?.[0].path, ['productName']);
     });
 
-    it('organization name (exact, trade name, canonical), GSTIN and PAN', async () => {
+    it('organization name (exact, trade name, canonical), GST Number and PAN', async () => {
         const exact = await refusal(enforce('organizations', { values: { organizationName: 'ABC PVT LTD' } }, [row('organizations', 'o1', { organizationName: 'ABC PVT LTD' }, { name: 'ABC PVT LTD' })]).run);
         assert.equal(exact.code, 'DUPLICATE_RECORD');
         assert.equal(exact.message, 'An organization named "ABC PVT LTD" already exists.');
@@ -94,16 +94,16 @@ describe('duplicate rules engine: default rules keep messages and mark the field
         );
         assert.equal(gstPan.code, 'DUPLICATE_WARNING');
         assert.deepEqual(gstPan.errors, [
-            { message: 'GSTIN 27AAPFU0939F1ZV is already registered to ACME.', path: ['gstNumber'] },
+            { message: 'GST Number 27AAPFU0939F1ZV is already registered to ACME.', path: ['gstNumber'] },
             { message: 'PAN AAPFU0939F is already registered to organization "ACME".', path: ['panNumber'] },
         ]);
         assert.equal(gstPan.message, gstPan.errors?.[0].message);
     });
 
-    it('lead GSTIN among open leads', async () => {
+    it('lead GST Number among open leads', async () => {
         const rows = [row('leads', 'l1', { gstNumber: '27AAPFU0939F1ZV' }, { code: 'LD-4', name: 'Ravi', organizationName: 'ACME' })];
         const lead = await refusal(enforce('leads', { values: { gstNumber: '27aapfu0939f1zv' } }, rows, { shown: ['lead'] }).run);
-        assert.equal(lead.message, 'GSTIN 27AAPFU0939F1ZV is already registered to lead LD-4 (ACME).');
+        assert.equal(lead.message, 'GST Number 27AAPFU0939F1ZV is already registered to lead LD-4 (ACME).');
         // Converted leads aren't open.
         await enforce('leads', { values: { gstNumber: '27AAPFU0939F1ZV' } }, [{ ...rows[0], status: 'Converted' }]).run();
     });
@@ -198,7 +198,7 @@ describe('duplicate rules engine: matches, redaction and acknowledgement', () =>
         assert.equal(err.statusCode, 409);
         assert.equal(err.duplicates?.ackToken, null);
         assert.equal(err.duplicates?.expiresAt, null);
-        assert.deepEqual(err.duplicates?.matches.map((m) => [m.ruleId, m.action]), [['organizations.legalName', 'block'], ['organizations.gstin', 'warn']]);
+        assert.deepEqual(err.duplicates?.matches.map((m) => [m.ruleId, m.action]), [['organizations.legalName', 'block'], ['organizations.gstNumber', 'warn']]);
         assert.deepEqual(err.errors?.map((e) => e.path[0]), ['organizationName', 'gstNumber']);
     });
 

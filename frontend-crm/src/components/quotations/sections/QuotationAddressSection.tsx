@@ -111,11 +111,11 @@ export function QuotationAddressSection() {
         setValue('mailingName', organizationName ?? '', { shouldDirty: getFieldState('organizationName').isDirty });
     }, [organizationName, getValues, getFieldState, setValue]);
 
-    // ── When Organization changes, auto-fill gstNo & addresses ─────
+    // ── When Organization changes, auto-fill gstNumber & addresses ─────
     useEffect(() => {
         if (organizationName === prevOrgRef.current) return;
         if (!organizationName?.trim()) {
-            // Cleared: the quotation is no longer linked to the previous organization, nor carries its GSTIN.
+            // Cleared: the quotation is no longer linked to the previous organization, nor carries its GST Number.
             prevOrgRef.current = organizationName;
             if (getValues('organizationId')) setValue('organizationId', '', { shouldDirty: true });
             if (getValues('gstNumber')) setValue('gstNumber', '', { shouldDirty: true });
@@ -131,7 +131,7 @@ export function QuotationAddressSection() {
         // The link follows the name: an organization of that name, or none (never the previous organization's id).
         if ((getValues('organizationId') ?? '') !== (org?.id ?? '')) setValue('organizationId', org?.id ?? '', { shouldDirty: true });
 
-        // GST Number is read-only (CRM-207): the organization's GSTIN, blank when it is unregistered or not a CRM record.
+        // GST Number is read-only (CRM-207): the organization's GST Number, blank when it is unregistered or not a CRM record.
         const orgGst = org?.gstNumber?.trim() ?? '';
         if ((getValues('gstNumber') ?? '') !== orgGst) setValue('gstNumber', orgGst, { shouldDirty: true, shouldValidate: true });
 
@@ -236,7 +236,7 @@ export function QuotationAddressSection() {
                         value={organizationName ?? ''}
                         hint="As on billing documents • follows Organization"
                     />
-                    {/* Read-only (CRM-207): follows the organization's GSTIN, blank when it is unregistered. */}
+                    {/* Read-only (CRM-207): follows the organization's GST Number, blank when it is unregistered. */}
                     <LockedField
                         name="gstNumber"
                         label="GST Number"

@@ -8,7 +8,7 @@ import { isValidE164, normalizePhone } from '../../validators/common.js';
  *  • Entity codes (`ORG-0042`, `con-12`)  → prefix match on that entity's unique code column only.
  *  • Complete phone numbers                → equality on the stored forms of the number (E.164, digits, national).
  *  • Partial phone numbers (7+ digits)     → `contains` on the phone columns only (numbers are often typed partially).
- *  • GSTIN prefixes (`27AAACR…`)           → prefix match on the GSTIN column.
+ *  • GST Number prefixes (`27AAACR…`)           → prefix match on the GST Number column.
  *
  * Anything else keeps the module's existing `contains` search. SQL Server's default collation makes all of these
  * case-insensitive.
@@ -67,21 +67,21 @@ export function phoneWhere<F extends string>(search: PhoneSearch, fields: readon
     return fields.map((field) => ({ [field]: filter }) as Partial<Record<F, PhoneFilter>>);
 }
 
-/** State code + PAN start (`27AAACR`, up to a full 15-character GSTIN). */
-const GSTIN_PREFIX = /^\d{2}[A-Z]{5}[0-9A-Z]{0,8}$/i;
+/** State code + PAN start (`27AAACR`, up to a full 15-character GST Number). */
+const GST_NUMBER_PREFIX = /^\d{2}[A-Z]{5}[0-9A-Z]{0,8}$/i;
 
-/** The search text, uppercased, when it reads as the start of a GSTIN; else null. */
+/** The search text, uppercased, when it reads as the start of a GST Number; else null. */
 export function gstSearchPrefix(term: string): string | null {
     const trimmed = term.trim();
-    return GSTIN_PREFIX.test(trimmed) ? trimmed.toUpperCase() : null;
+    return GST_NUMBER_PREFIX.test(trimmed) ? trimmed.toUpperCase() : null;
 }
 
 /** A complete PAN: 5 letters, 4 digits, 1 letter (`AAACR1234A`). */
 const PAN = /^[A-Z]{5}\d{4}[A-Z]$/i;
 
 /**
- * The search text, uppercased, when it is a complete PAN; else null. A GSTIN embeds its holder's PAN at
- * positions 3-12, so callers also match GSTIN columns that contain it.
+ * The search text, uppercased, when it is a complete PAN; else null. A GST Number embeds its holder's PAN at
+ * positions 3-12, so callers also match GST Number columns that contain it.
  */
 export function panSearch(term: string): string | null {
     const trimmed = term.trim();

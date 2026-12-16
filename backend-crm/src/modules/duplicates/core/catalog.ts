@@ -10,7 +10,7 @@ import type { DupAction, DupModule, MatchMethod, OnUpdate, TargetScope } from '.
 export type ValueKind =
     | 'phone'
     | 'email'
-    | 'gstin'
+    | 'gstNumber'
     | 'pan'
     | 'companyName'
     | 'personName'
@@ -45,7 +45,7 @@ export type ModuleFieldCatalog = Record<string, CatalogField>;
 export type RuleFieldCatalog = Record<DupModule, ModuleFieldCatalog>;
 
 /**
- * The fields with their own comparison (phone, email, GSTIN, PAN, names), per module. Every other field of a module's
+ * The fields with their own comparison (phone, email, GST Number, PAN, names), per module. Every other field of a module's
  * form can have a "Same value" rule too (CRM-462, `buildRuleFieldCatalog`).
  */
 export const FIELD_CATALOG: Record<DupModule, Record<string, CatalogField>> = {
@@ -53,7 +53,7 @@ export const FIELD_CATALOG: Record<DupModule, Record<string, CatalogField>> = {
         mobile: { label: 'Mobile', kind: 'phone', methods: ['phone'] },
         otherPhone: { label: 'Other phone', kind: 'phone', methods: ['phone'] },
         emailAddress: { label: 'Email', kind: 'email', methods: ['email'] },
-        gstNumber: { label: 'GSTIN', kind: 'gstin', methods: ['gstin'] },
+        gstNumber: { label: 'GST Number', kind: 'gstNumber', methods: ['gstNumber'] },
         organizationName: { label: 'Organization name', kind: 'companyName', methods: ['companyName', 'fuzzyName'] },
         name: { label: 'Name', kind: 'personName', methods: ['exact', 'fuzzyName'] },
     },
@@ -66,7 +66,7 @@ export const FIELD_CATALOG: Record<DupModule, Record<string, CatalogField>> = {
     organizations: {
         organizationName: { label: 'Organization name', kind: 'companyName', methods: ['exact', 'companyName', 'fuzzyName'] },
         tradeName: { label: 'Trade name', kind: 'companyName', methods: ['exact', 'companyName'] },
-        gstNumber: { label: 'GSTIN', kind: 'gstin', methods: ['gstin'] },
+        gstNumber: { label: 'GST Number', kind: 'gstNumber', methods: ['gstNumber'] },
         panNumber: { label: 'PAN', kind: 'pan', methods: ['pan'] },
         corporateEmails: { label: 'Corporate emails', kind: 'email', methods: ['email'] },
     },
@@ -101,7 +101,7 @@ export const FIXED_FIELDS_ONLY: ReadonlySet<DupModule> = new Set(['opportunities
 export const TARGET_FIELDS: Record<ValueKind, Partial<Record<DupModule, string[]>>> = {
     phone: { leads: ['mobile', 'otherPhone'], contacts: ['mobile', 'officePhone'], referrals: ['mobile'] },
     email: { leads: ['emailAddress'], contacts: ['emailAddress'], organizations: ['corporateEmails'], referrals: ['emailAddress'] },
-    gstin: { leads: ['gstNumber'], organizations: ['gstNumber'] },
+    gstNumber: { leads: ['gstNumber'], organizations: ['gstNumber'] },
     pan: { organizations: ['panNumber'] },
     companyName: { organizations: ['organizationName', 'tradeName'] },
     personName: { leads: ['name'], contacts: ['name'], referrals: ['name'] },
@@ -129,7 +129,7 @@ export function valueKindOf(method: MatchMethod, fieldKind: ValueKind): ValueKin
     switch (method) {
         case 'phone':
         case 'email':
-        case 'gstin':
+        case 'gstNumber':
         case 'pan':
         case 'companyName':
             return method;
@@ -247,7 +247,7 @@ export const METHOD_LABELS: Record<MatchMethod, string> = {
     exact: 'Exact text',
     phone: 'Phone number',
     email: 'Email address',
-    gstin: 'GSTIN',
+    gstNumber: 'GST Number',
     pan: 'PAN',
     companyName: 'Company name',
     fuzzyName: 'Similar name',
@@ -259,7 +259,7 @@ export const METHOD_DESCRIPTIONS: Record<MatchMethod, string> = {
     exact: 'same text, ignoring case',
     phone: 'same number in E.164 format',
     email: 'same address, ignoring case',
-    gstin: 'same GSTIN, ignoring spaces and case',
+    gstNumber: 'same GST Number, ignoring spaces and case',
     pan: 'same PAN, ignoring spaces and case',
     companyName: 'same company name, treating "Pvt Ltd" and "Private Limited" alike',
     fuzzyName: 'similar names (a score of 0.75 or more)',

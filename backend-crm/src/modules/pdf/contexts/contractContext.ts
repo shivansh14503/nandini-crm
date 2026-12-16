@@ -43,7 +43,7 @@ export interface ContractSource {
     bankAccounts?: BankAccountDto[];
     organizationName: string;
     mailingName: string;
-    gstNo: string;
+    gstNumber: string;
     contactName: string;
     contactMobile: string;
     contactEmail: string;
@@ -111,7 +111,7 @@ export function assembleContractContext(source: ContractSource, input: ContextBu
             companyAddress: issuer?.address || theme.companyAddress,
             companyPhone: issuer?.phone || theme.companyPhone,
             companyEmail: issuer?.email || theme.companyEmail,
-            companyGstin: issuer?.gstin || theme.companyGstin,
+            companyGstNumber: issuer?.gstNumber || theme.companyGstNumber,
             companyWebsite: issuer?.website || theme.companyWebsite,
             companyPan: issuer?.pan ?? '',
             companyState: issuer?.state ?? '',
@@ -126,7 +126,7 @@ export function assembleContractContext(source: ContractSource, input: ContextBu
             organizationName: source.organizationName,
             mailingName: source.mailingName,
             displayName: source.mailingName || source.organizationName || source.contactName,
-            gstNo: source.gstNo,
+            gstNumber: source.gstNumber,
             contactName: source.contactName,
             contactMobile: source.contactMobile,
             contactEmail: source.contactEmail,
@@ -242,7 +242,7 @@ async function loadSource(recordId: string): Promise<ContractSource> {
         issuer,
         organizationName: row.organizationName,
         mailingName: text(org?.mailingName),
-        gstNo: text(org?.gstNumber),
+        gstNumber: text(org?.gstNumber),
         contactName: row.contact,
         contactMobile: text(row.contactRecord?.mobile),
         contactEmail: text(row.contactRecord?.emailAddress[0]?.email),
@@ -308,7 +308,7 @@ export const SAMPLE_CONTRACT: Omit<ContractSource, 'customValues'> = {
     bankAccounts: SAMPLE_BANK_ACCOUNTS,
     organizationName: 'Shree Ganesh Textiles Pvt. Ltd.',
     mailingName: 'Shree Ganesh Textiles Pvt. Ltd.',
-    gstNo: '24AAKCS1234M1Z5',
+    gstNumber: '24AAKCS1234M1Z9',
     contactName: 'Rakesh Mehta',
     contactMobile: '+91 98250 12345',
     contactEmail: 'rakesh.mehta@sgtextiles.example',
@@ -344,7 +344,7 @@ export function sampleContractSource(base: Omit<ContractSource, 'customValues'>,
                 description: '',
                 bankAccounts: [],
                 mailingName: '',
-                gstNo: '',
+                gstNumber: '',
                 contactName: '',
                 contactMobile: '',
                 contactEmail: '',

@@ -13,9 +13,9 @@ import { duplicateMatchMessage } from '../duplicateMatchDisplay';
 import { useDuplicateCheck } from '../useDuplicateCheck';
 
 const CHECK_DEBOUNCE_MS = 300;
-/** The note's header per catalog field label, e.g. "Mobile already in CRM" (GSTIN / PAN keep their own words). */
-const TITLE_OVERRIDES: Record<string, string> = { gstNumber: 'GSTIN already in CRM', panNumber: 'PAN already in CRM' };
-const UPPERCASE_KINDS = new Set(['gstin', 'pan']);
+/** The note's header per catalog field label, e.g. "Mobile already in CRM" (GST Number / PAN keep their own words). */
+const TITLE_OVERRIDES: Record<string, string> = { gstNumber: 'GST Number already in CRM', panNumber: 'PAN already in CRM' };
+const UPPERCASE_KINDS = new Set(['gstNumber', 'pan']);
 /** How long a form keeps the module's rule fields before asking again. */
 const RULE_FIELDS_STALE_MS = 60_000;
 

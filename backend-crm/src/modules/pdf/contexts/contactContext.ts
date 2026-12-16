@@ -25,7 +25,7 @@ import {
     type RecordSource,
 } from './recordContext.js';
 
-/** CONTACT context (CRM-442): the contact, its organization (name, GSTIN and addresses) as the Customer, and its owner. */
+/** CONTACT context (CRM-442): the contact, its organization (name, GST Number and addresses) as the Customer, and its owner. */
 
 const notFound = () => HttpError.notFound('Contact not found');
 
@@ -108,7 +108,7 @@ async function loadSource(recordId: string): Promise<RecordSource> {
         customer: {
             organizationName: row.organizationName,
             mailingName: text(org?.mailingName),
-            gstNo: text(org?.gstNumber),
+            gstNumber: text(org?.gstNumber),
             contactName: row.name,
             contactMobile: row.mobile,
             contactEmail: email,
