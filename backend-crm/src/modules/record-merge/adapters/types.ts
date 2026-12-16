@@ -77,7 +77,6 @@ export function emailRowsOf(rows: unknown): MergeEmailRow[] {
         email: row.email,
         isPrimary: row.isPrimary,
         isOptedOut: row.isOptedOut,
-        isInvalidBounce: row.isInvalidBounce,
         sortOrder: row.sortOrder,
         verificationStatus: row.verificationStatus ?? null,
     }));

@@ -74,7 +74,6 @@ export interface MergePreviewEmail {
     from: MergeSide;
     isPrimary: boolean;
     isOptedOut: boolean;
-    isInvalidBounce: boolean;
     verificationStatus?: string | null;
     /** A loser address the survivor already holds: the id of the survivor's row it merges into. */
     collidesWith?: string;

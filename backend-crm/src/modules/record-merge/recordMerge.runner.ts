@@ -457,7 +457,7 @@ async function phaseA(tx: TransactionClient, args: PhaseAArgs): Promise<MergeOut
         for (const k of group ? group.keys : [key]) submitted.add(k);
     }
     const write = await adapter.survivorData(tx, { merged: built.merged, groupSides: built.groupSides, survivor, loser, user, fieldConfig, submitted });
-    const finalEmails = emailPlan.final.map((e) => ({ email: e.email, isPrimary: e.isPrimary, isOptedOut: e.isOptedOut, isInvalidBounce: e.isInvalidBounce }));
+    const finalEmails = emailPlan.final.map((e) => ({ email: e.email, isPrimary: e.isPrimary, isOptedOut: e.isOptedOut }));
     const { acknowledged } = await enforceDuplicateRules(
         tx,
         { module, trigger: 'update', recordId: survivorId, values: { ...write.ruleValues, [EMAIL_KEY[module]]: finalEmails }, previous: { ...sDto } },

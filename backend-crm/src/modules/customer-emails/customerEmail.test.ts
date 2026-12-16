@@ -23,10 +23,10 @@ describe('textToEmailHtml', () => {
 
 describe('recipients', () => {
     const addresses = [
-        { email: 'Old@Acme.in', isPrimary: false, isOptedOut: false, isInvalidBounce: false },
-        { email: 'ravi@acme.in', isPrimary: true, isOptedOut: false, isInvalidBounce: false },
-        { email: 'no@acme.in', isPrimary: false, isOptedOut: true, isInvalidBounce: false },
-        { email: 'bounced@acme.in', isPrimary: false, isOptedOut: false, isInvalidBounce: true },
+        { email: 'Old@Acme.in', isPrimary: false, isOptedOut: false },
+        { email: 'ravi@acme.in', isPrimary: true, isOptedOut: false },
+        { email: 'no@acme.in', isPrimary: false, isOptedOut: true },
+        { email: 'bounced@acme.in', isPrimary: false, isOptedOut: false, verificationStatus: 'invalid' },
     ];
 
     it('suggests addresses that may be emailed, the primary first', () => {

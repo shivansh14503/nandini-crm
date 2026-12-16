@@ -6,7 +6,7 @@ import type { CrmAttendee, CrmShape, ProviderAttendee } from './sync.shapes.js';
  * Attendees between the CRM and calendars (Calendar Phase 2 spec §8.10).
  *
  * CRM → provider (`resolveAttendeeEmails`, read at push time, nothing stored): a colleague → `User.email`; a contact →
- * the address on the attendee row, else the contact's primary email (`EntityEmail`, bounced addresses skipped); an
+ * the address on the attendee row, else the contact's primary email (`EntityEmail`, addresses checked invalid skipped); an
  * outside email as is; the owner is never listed (the organizer). Attendees without an address are skipped and
  * counted (`link.lastWarning`). Replies are never pushed: the provider owns them.
  *
@@ -48,7 +48,7 @@ export async function resolveAttendeeEmails(db: AttendeeDb, rows: readonly PushA
     const contactIds = [...new Set(rows.filter((r) => r.kind === 'contact' && r.contactId && !lc(r.email)).map((r) => r.contactId as string))];
     const contactEmails = contactIds.length
         ? await db.entityEmail.findMany({
-              where: { contactId: { in: contactIds }, isInvalidBounce: false },
+              where: { contactId: { in: contactIds }, OR: [{ verificationStatus: null }, { verificationStatus: { not: 'invalid' } }] },
               select: { contactId: true, email: true, isPrimary: true, sortOrder: true },
           })
         : [];

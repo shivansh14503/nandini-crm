@@ -155,7 +155,7 @@ export function buildConvertLeadDefaults(lead: Lead): ConvertLeadFormValues {
         contactPhone3: lead.otherPhone ?? '',
         contactEmails: lead.emailAddress?.length
             ? lead.emailAddress
-            : [{ id: 'eml-1', email: '', isPrimary: true, isOptedOut: false, isInvalidBounce: false }],
+            : [{ id: 'eml-1', email: '', isPrimary: true, isOptedOut: false }],
         isPrimaryContact: true,
         designation: lead.designation ?? '',
         department: lead.department ?? '',

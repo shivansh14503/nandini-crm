@@ -12,7 +12,6 @@ export interface MergeEmailRow {
     email: string;
     isPrimary: boolean;
     isOptedOut: boolean;
-    isInvalidBounce: boolean;
     sortOrder: number;
     verificationStatus?: string | null;
 }
@@ -20,7 +19,7 @@ export interface MergeEmailRow {
 /** A column change on one EntityEmail row (a `field` manifest row: the old value is kept for undo). */
 export interface EmailFieldChange {
     id: string;
-    column: 'isPrimary' | 'sortOrder' | 'isOptedOut' | 'isInvalidBounce';
+    column: 'isPrimary' | 'sortOrder' | 'isOptedOut';
     oldValue: boolean | number;
     newValue: boolean | number;
 }
@@ -73,7 +72,7 @@ export function planEmailMerge(
 
     const remove: EmailMergePlan['remove'] = [];
     const moved: MergeEmailRow[] = [];
-    const flags = new Map(survivor.map((row) => [row.id, { isOptedOut: row.isOptedOut, isInvalidBounce: row.isInvalidBounce }]));
+    const flags = new Map(survivor.map((row) => [row.id, { isOptedOut: row.isOptedOut }]));
     for (const row of loser) {
         if (leave.has(row.id)) continue;
         const into = byAddress.get(addressKey(row.email));
@@ -81,7 +80,6 @@ export function planEmailMerge(
             remove.push({ row, into: into.id });
             const f = flags.get(into.id)!;
             f.isOptedOut ||= row.isOptedOut;
-            f.isInvalidBounce ||= row.isInvalidBounce;
             continue;
         }
         moved.push(row);
@@ -89,7 +87,6 @@ export function planEmailMerge(
     for (const row of survivor) {
         const f = flags.get(row.id)!;
         change(row, 'isOptedOut', f.isOptedOut);
-        change(row, 'isInvalidBounce', f.isInvalidBounce);
     }
 
     const final = [...survivor, ...moved];

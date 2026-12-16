@@ -40,7 +40,7 @@ import { failedRowOutcome, type ImportRowOutcome } from './import.processor.js';
 
 const admin: AuthUser = { id: 1, username: 'asha', role: 'Super Admin' };
 const CHUNK = 4;
-const emails = (...list: string[]) => list.map((email, i) => ({ email, isPrimary: i === 0, isOptedOut: false, isInvalidBounce: false }));
+const emails = (...list: string[]) => list.map((email, i) => ({ email, isPrimary: i === 0, isOptedOut: false }));
 
 interface Outcome {
     outcome: ImportRowOutcome;

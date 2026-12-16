@@ -100,7 +100,6 @@ const RUN_STATUS_LABEL: Record<string, string> = {
 
 const ACTION_TEXT: Record<EmailAction, { label: string; done: string }> = {
     accept: { label: 'Mark as valid', done: 'Marked as valid' },
-    markBounced: { label: 'Mark as bounced', done: 'Marked as bounced' },
     remove: { label: 'Remove from records', done: 'Removed from records' },
 };
 
@@ -403,7 +402,7 @@ export function EmailValidationView() {
                     </Typography>
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, lineHeight: 1.55 }}>
                         An address is checked once, when it is first saved, and keeps that result while it stays in the CRM. Re-check addresses here in bulk; each address
-                        uses one verification credit. Risky and invalid results are yours to decide: mark them valid, mark them bounced, or remove them from the records.
+                        uses one verification credit. Risky and invalid results are yours to decide: mark them valid or remove them from the records.
                     </Typography>
                 </Box>
             </Box>
@@ -556,9 +555,6 @@ export function EmailValidationView() {
                         <Button size="small" variant="outlined" sx={secondaryButtonSx} disabled={applyAction.isPending} onClick={() => setConfirmAction('accept')}>
                             {ACTION_TEXT.accept.label}
                         </Button>
-                        <Button size="small" variant="outlined" sx={secondaryButtonSx} disabled={applyAction.isPending} onClick={() => setConfirmAction('markBounced')}>
-                            {ACTION_TEXT.markBounced.label}
-                        </Button>
                         <Button
                             size="small"
                             variant="outlined"
@@ -620,24 +616,6 @@ export function EmailValidationView() {
                                             </TableCell>
                                             <TableCell sx={{ ...cellSx, fontWeight: 600, color: 'var(--crm-slate-900)', wordBreak: 'break-all' }}>
                                                 {row.email}
-                                                {row.isBounced && (
-                                                    <Box
-                                                        component="span"
-                                                        sx={{
-                                                            ml: 1,
-                                                            px: 0.75,
-                                                            py: 0.1,
-                                                            borderRadius: '4px',
-                                                            fontSize: '0.65rem',
-                                                            fontWeight: 700,
-                                                            color: 'var(--crm-red-700)',
-                                                            backgroundColor: 'var(--crm-red-100)',
-                                                            whiteSpace: 'nowrap',
-                                                        }}
-                                                    >
-                                                        Bounced
-                                                    </Box>
-                                                )}
                                             </TableCell>
                                             <TableCell sx={cellSx}>
                                                 <StatusPill status={row.status} reason={row.reason} />
@@ -748,21 +726,19 @@ export function EmailValidationView() {
                 </DialogActions>
             </Dialog>
 
-            {/* Confirm accept / mark bounced */}
+            {/* Confirm accept */}
             <Dialog
-                open={confirmAction === 'accept' || confirmAction === 'markBounced'}
+                open={confirmAction === 'accept'}
                 onClose={() => setConfirmAction(null)}
                 maxWidth="xs"
                 fullWidth
                 slotProps={{ paper: { sx: { borderRadius: '12px' } } }}
             >
                 <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>
-                    {confirmAction ? ACTION_TEXT[confirmAction].label : ''}: {selected.size} address{selected.size === 1 ? '' : 'es'}?
+                    {ACTION_TEXT.accept.label}: {selected.size} address{selected.size === 1 ? '' : 'es'}?
                 </DialogTitle>
                 <DialogContent sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-600)' }}>
-                    {confirmAction === 'accept'
-                        ? 'They count as valid from now on and the risky / invalid badge goes away on every record that has them.'
-                        : 'They stay on their records with “Invalid Bounce” ticked, so nobody emails them by mistake. The change is recorded in each record’s history.'}
+                    They count as valid from now on and the risky / invalid badge goes away on every record that has them.
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
                     <Button variant="outlined" sx={secondaryButtonSx} onClick={() => setConfirmAction(null)}>
@@ -772,11 +748,11 @@ export function EmailValidationView() {
                         variant="contained"
                         sx={primaryButtonSx}
                         onClick={() => {
-                            if (confirmAction) applyAction.mutate({ action: confirmAction, emails: selectedEmails });
+                            applyAction.mutate({ action: 'accept', emails: selectedEmails });
                             setConfirmAction(null);
                         }}
                     >
-                        {confirmAction ? ACTION_TEXT[confirmAction].label : ''}
+                        {ACTION_TEXT.accept.label}
                     </Button>
                 </DialogActions>
             </Dialog>

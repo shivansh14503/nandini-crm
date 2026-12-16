@@ -400,8 +400,8 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         description: 'See every saved email address with its check result, re-check the ones you pick in bulk, and decide what happens to risky or invalid addresses.',
         icon: <MarkEmailReadOutlinedIcon />,
         href: ROUTES.EMAIL_VALIDATION,
-        highlights: ['Bulk check', 'Risky / invalid', 'Mark bounced', 'History'],
-        keywords: ['email verification', 'bounced', 'invalid email', 'data quality'],
+        highlights: ['Bulk check', 'Risky / invalid', 'Mark valid', 'History'],
+        keywords: ['email verification', 'invalid email', 'data quality'],
     },
     {
         key: 'mass-update',

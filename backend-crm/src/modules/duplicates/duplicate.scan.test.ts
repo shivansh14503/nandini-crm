@@ -93,7 +93,7 @@ describe('duplicate finder scan: SQL per method', () => {
         assert.equal(sql.includes('LOWER('), false);
         assert.match(sql, /e\.\[email\] AS \[k\] FROM \[dbo\]\.\[EntityEmail\] e JOIN \[dbo\]\.\[Contact\] o ON o\.\[id\] = e\.\[contactId\]/);
         assert.match(sql, /o\.\[isDeleted\] = 0/);
-        assert.equal(/isOptedOut|isInvalidBounce/.test(sql), false);
+        assert.equal(/isOptedOut/.test(sql), false);
     });
 
     it("leads leave out Converted leads (the rules' open scope); contacts don't have one", () => {

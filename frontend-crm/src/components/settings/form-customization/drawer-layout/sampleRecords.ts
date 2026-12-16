@@ -13,8 +13,8 @@ const SAMPLE_LEAD: Record<string, unknown> = {
     mobile: '+919876543210',
     otherPhone: '+912240001234',
     emailAddress: [
-        { id: 'e1', email: 'rohan.sharma@sunrisedairy.in', isPrimary: true, isOptedOut: false, isInvalidBounce: false },
-        { id: 'e2', email: 'accounts@sunrisedairy.in', isPrimary: false, isOptedOut: false, isInvalidBounce: false },
+        { id: 'e1', email: 'rohan.sharma@sunrisedairy.in', isPrimary: true, isOptedOut: false },
+        { id: 'e2', email: 'accounts@sunrisedairy.in', isPrimary: false, isOptedOut: false },
     ],
     organizationName: 'Sunrise Dairy Products Pvt Ltd',
     mailingName: 'Sunrise Dairy',
@@ -53,7 +53,7 @@ const SAMPLE_LEAD: Record<string, unknown> = {
     customFields: {},
 };
 
-const email = (address: string, isPrimary = true) => ({ id: address, email: address, isPrimary, isOptedOut: false, isInvalidBounce: false });
+const email = (address: string, isPrimary = true) => ({ id: address, email: address, isPrimary, isOptedOut: false });
 
 const SAMPLE_CONTACT: Record<string, unknown> = {
     id: '__sample',

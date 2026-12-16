@@ -42,11 +42,11 @@ export interface SuggestedAddress {
     primary: boolean;
 }
 
-/** The addresses of a lead / contact that may be emailed: not opted out, not bounced; the primary one first. */
+/** The addresses of a lead / contact that may be emailed: not opted out, not checked invalid; the primary one first. */
 export function emailableAddresses(addresses: unknown, name: string): SuggestedAddress[] {
     if (!Array.isArray(addresses)) return [];
     return (addresses as Partial<CorporateEmailDto>[])
-        .filter((a) => typeof a.email === 'string' && a.email.trim() !== '' && !a.isOptedOut && !a.isInvalidBounce)
+        .filter((a) => typeof a.email === 'string' && a.email.trim() !== '' && !a.isOptedOut && a.verificationStatus !== 'invalid')
         .map((a) => ({ email: String(a.email).trim().toLowerCase(), name, primary: Boolean(a.isPrimary) }))
         .sort((a, b) => Number(b.primary) - Number(a.primary));
 }

@@ -75,7 +75,6 @@ const DEFAULT_FORM: ContactFormData = {
             email: '',
             isPrimary: true,
             isOptedOut: false,
-            isInvalidBounce: false,
         },
     ],
     assignedTo: '',

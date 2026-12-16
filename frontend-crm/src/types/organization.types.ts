@@ -99,7 +99,6 @@ export interface CorporateEmail {
     email: string;
     isPrimary: boolean;
     isOptedOut: boolean;
-    isInvalidBounce: boolean;
     /** Set by the server's automatic check after save (read-only): `valid` | `risky` | `invalid`; null = not checked. */
     verificationStatus?: 'valid' | 'risky' | 'invalid' | null;
     verificationReason?: string | null;

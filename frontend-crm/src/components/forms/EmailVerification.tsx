@@ -26,6 +26,7 @@ export const REASON_TEXT: Record<string, string> = {
     unavailable_smtp: 'The mail server was unavailable.',
     unexpected_error: 'The check could not be completed.',
     admin_accepted: 'An administrator accepted this address.',
+    marked_bounced: 'Email to this address bounced (marked by a user).',
     not_safe_to_send: 'The mailbox exists, but the provider does not consider it safe to send to (e.g. catch-all or disposable).',
     temporarily_blocked: 'The mail server temporarily refused the check (greylisting).',
     exceeded_storage: 'The mailbox is full.',

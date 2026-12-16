@@ -19,8 +19,7 @@
                 "id": "1",
                 "email": "contact@idtrdelhi.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Wazirabad,",
@@ -61,8 +60,7 @@
                 "id": "2",
                 "email": "info@girdharbuild.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "4th Floor, Shop No 2, TRITON THE MEGA MALL, ...",
@@ -103,8 +101,7 @@
                 "id": "3",
                 "email": "ops@dirhymshipping.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "40A/5, Sector 15 Part 2, Chander Nagar,",
@@ -145,8 +142,7 @@
                 "id": "4",
                 "email": "orders@mohittraders.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "MAIN ADRASH NAGAR ROAD, NR. BAWA CINEMA...",
@@ -187,8 +183,7 @@
                 "id": "5",
                 "email": "sales@fishaquariumhub.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Ground Floor, 393/1, Mehrauli Gurugram Road, G...",
@@ -229,8 +224,7 @@
                 "id": "6",
                 "email": "desk@gossipmedia.tv",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Floor No.: 2ND FLOOR Building No./Flat No.: X-10 ...",
@@ -271,8 +265,7 @@
                 "id": "7",
                 "email": "dispatch@satyendravijay.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Alwar",
@@ -313,8 +306,7 @@
                 "id": "8",
                 "email": "princeyadav.traders@gmail.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Gurgaon",
@@ -355,8 +347,7 @@
                 "id": "9",
                 "email": "partners@aarcoconsulting.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "BASEMENT, HNO-B63, DAYANAND COLONY, LA...",
@@ -397,8 +388,7 @@
                 "id": "10",
                 "email": "sales@nandiniinfosys.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Plot No. 42, Sector 18, Electronic City Phase 1",
@@ -439,8 +429,7 @@
                 "id": "11",
                 "email": "hello@apextechnosoft.io",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "3rd Floor, Outer Ring Road, Bellandur",
@@ -481,8 +470,7 @@
                 "id": "12",
                 "email": "procurement@bharatengg.co.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Industrial Area Phase II, Peenya",
@@ -523,8 +511,7 @@
                 "id": "13",
                 "email": "accounts@kalyanretail.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "M.G. Road, Near Shenoys Metro Station",
@@ -565,8 +552,7 @@
                 "id": "14",
                 "email": "billing@apollodiag.org",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Jubilee Hills, Road No. 36",
@@ -607,8 +593,7 @@
                 "id": "15",
                 "email": "export@laxmicotspin.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "GIDC Industrial Estate, Naroda",
@@ -649,8 +634,7 @@
                 "id": "16",
                 "email": "booking@kailashcargo.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Transport Nagar, Ring Road Bypass",
@@ -691,8 +675,7 @@
                 "id": "17",
                 "email": "cloud@zenithinfotech.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "B-Wing, Express Trade Towers, Sector 132",
@@ -733,8 +716,7 @@
                 "id": "18",
                 "email": "agro@mahalaxmiseeds.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Grain Market Yard, New Mandi Complex",
@@ -775,8 +757,7 @@
                 "id": "19",
                 "email": "sales@rkmarblestones.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Makrana Road, Industrial Zone Phase III",
@@ -817,8 +798,7 @@
                 "id": "20",
                 "email": "support@vanguardsec.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "SCO 45-46, Sector 17-C",
@@ -859,8 +839,7 @@
                 "id": "21",
                 "email": "laboperations@metropolis.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Dr. Annie Besant Road, Worli",
@@ -901,8 +880,7 @@
                 "id": "22",
                 "email": "sales@sunrisepack.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Phase-IV, Focal Point Industrial Complex",
@@ -943,8 +921,7 @@
                 "id": "23",
                 "email": "solutions@dynamicsys.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "S.V. Road, Andheri West",
@@ -985,8 +962,7 @@
                 "id": "24",
                 "email": "orders@ganeshsteels.com",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Steel Market, Loha Mandi, Naraina Phase I",
@@ -1027,8 +1003,7 @@
                 "id": "25",
                 "email": "supply@technoserve.co.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Electronic City Phase 1, Hosur Main Road",
@@ -1069,8 +1044,7 @@
                 "id": "26",
                 "email": "express@omlogistics.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "NH-8, Kapashera Border, Bijwasan Road",
@@ -1111,8 +1085,7 @@
                 "id": "27",
                 "email": "info@matrixtelecom.co.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "12th Main, 100 Feet Road, Indiranagar",
@@ -1153,8 +1126,7 @@
                 "id": "28",
                 "email": "carewellpharma@rediffmail.com",
                 "isPrimary": true,
-                "isOptedOut": true,
-                "isInvalidBounce": false
+                "isOptedOut": true
             }
         ],
         "billingStreet": "MIDC Industrial Area, Turbhe",
@@ -1195,8 +1167,7 @@
                 "id": "29",
                 "email": "studio@superbinteriors.in",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Baner Road, Near Balewadi High Street",
@@ -1237,8 +1208,7 @@
                 "id": "30",
                 "email": "admissions@vidyapeethacademy.org",
                 "isPrimary": true,
-                "isOptedOut": false,
-                "isInvalidBounce": false
+                "isOptedOut": false
             }
         ],
         "billingStreet": "Park Street, Near Chowringhee Intersection",
