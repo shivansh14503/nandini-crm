@@ -15,6 +15,8 @@ import { fmtInstant } from '@/utils/formats';
 import { CompanyFormDialog } from './CompanyFormDialog';
 import { CompanyProfilePanel } from './CompanyProfilePanel';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { saveActionButtonSx } from '@/components/common/SaveActions';
 
 const buttonSize = { minHeight: 40 } as const;
 const smallButtonSx = { ...secondaryButtonSx, minHeight: 36, fontSize: '0.78rem' } as const;
@@ -192,40 +194,25 @@ export function CompanyDetailsView() {
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             {/* Header */}
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-                <Box
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: '10px',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                        color: 'var(--crm-text-blue-600)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                    }}
-                >
-                    <ApartmentOutlinedIcon />
-                </Box>
-                <Box sx={{ flex: 1, minWidth: { xs: 0, sm: 220 }, flexBasis: { xs: 'calc(100% - 56px)', sm: 'auto' } }}>
-                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                        Company Details
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
+            <AdminPageHeader
+                icon={<ApartmentOutlinedIcon />}
+                title="Company Details"
+                description={
+                    <>
                         Your logo, financial year, principal company and branch companies. Quotations are issued from one of them and print its details.
-                    </Typography>
-                </Box>
-                <Button
-                    variant="contained"
-                    sx={{ ...primaryButtonSx, ...buttonSize, width: { xs: '100%', sm: 'auto' } }}
-                    startIcon={<AddIcon />}
-                    onClick={() => setDialog({ open: true, company: null })}
-                >
-                    {principal ? 'Add Branch' : 'Add Principal Company'}
-                </Button>
-            </Box>
+                    </>
+                }
+                actions={
+                    <Button
+                        variant="contained"
+                        sx={{ ...primaryButtonSx, ...saveActionButtonSx }}
+                        startIcon={<AddIcon />}
+                        onClick={() => setDialog({ open: true, company: null })}
+                    >
+                        {principal ? 'Add Branch' : 'Add Principal Company'}
+                    </Button>
+                }
+            />
 
             {principal?.state ? (
                 <Alert severity="success" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>

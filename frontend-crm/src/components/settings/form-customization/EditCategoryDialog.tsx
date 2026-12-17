@@ -46,7 +46,7 @@ const smallLabel = (text: string) => <Typography sx={{ fontSize: '0.72rem', font
 /**
  * Edits an existing dropdown in one go: name, scope (one module / shared), the control type and
  * Required flag of the fields using it, and which forms use it (check to add a field, uncheck to delete
- * that form's field). Everything is staged in the draft and saved with "Save Changes".
+ * that form's field). Everything is staged in the draft and saved with "Save changes".
  */
 export function EditCategoryDialog({
     category,
@@ -126,7 +126,7 @@ export function EditCategoryDialog({
             const changes = [added > 0 && `added to ${added} form${added === 1 ? '' : 's'}`, removedModules.length > 0 && `removed from ${removedModules.length}`]
                 .filter(Boolean)
                 .join(', ');
-            notify(`Dropdown '${name}' updated${changes ? ` (${changes})` : ''} — click Save Changes to apply it`, 'info');
+            notify(`Dropdown '${name}' updated${changes ? ` (${changes})` : ''} — click Save changes to apply it`, 'info');
             onClose();
         } catch (err) {
             notify(errorMessage(err), 'error');

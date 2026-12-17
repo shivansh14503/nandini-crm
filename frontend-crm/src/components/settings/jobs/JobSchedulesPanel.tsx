@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Alert, Box, Button, Chip, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
+import { Alert, Box, Chip, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
 import { TimePicker } from '@/components/forms/TimePicker';
-import { errorMessage, inputSx, LabeledSwitch, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, LabeledSwitch, panelHeaderSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { findCrmUser } from '@/services/masterData.store';
@@ -20,6 +20,7 @@ import {
 } from '@/types/jobSchedules.types';
 import { fmtInstant, fmtTime, getBusinessTimeZone } from '@/utils/formats';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { SaveActions } from '@/components/common/SaveActions';
 
 const smallText = { fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' } as const;
 const labelSx = { fontSize: '0.78rem', fontWeight: 700, color: 'var(--crm-slate-700)', mb: 0.5 } as const;
@@ -139,10 +140,20 @@ export function JobSchedulesPanel() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Typography sx={{ ...smallText, maxWidth: 820 }}>
-                When the scheduled background jobs run. Times are in the company time zone, <strong>{getBusinessTimeZone()}</strong>. Keeping database work inside
-                working hours and one short night run lets the database rest overnight.
-            </Typography>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+                <Typography sx={{ ...smallText, flex: '1 1 320px', minWidth: 0, maxWidth: 820 }}>
+                    When the scheduled background jobs run. Times are in the company time zone, <strong>{getBusinessTimeZone()}</strong>. Keeping database work
+                    inside working hours and one short night run lets the database rest overnight.
+                </Typography>
+                <SaveActions
+                    reset={{ onClick: () => void onReset(), disabled: setting.isDefault || busy }}
+                    onCancel={() => setDraft(structuredClone(setting.value))}
+                    cancelDisabled={!unsaved || busy}
+                    onSave={() => void onSave()}
+                    saving={save.isPending}
+                    saveDisabled={!unsaved || hasProblems || busy}
+                />
+            </Box>
 
             {banner && (
                 <Alert severity={banner.severity} onClose={() => setBanner(null)}>
@@ -231,18 +242,6 @@ export function JobSchedulesPanel() {
                     ))}
                 </Box>
             </Section>
-
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Button variant="contained" disabled={!unsaved || hasProblems || busy} onClick={() => void onSave()} sx={primaryButtonSx}>
-                    {save.isPending ? 'Saving…' : 'Save schedules'}
-                </Button>
-                <Button variant="outlined" disabled={!unsaved || busy} onClick={() => setDraft(structuredClone(setting.value))} sx={secondaryButtonSx}>
-                    Discard changes
-                </Button>
-                <Button variant="outlined" disabled={setting.isDefault || busy} onClick={() => void onReset()} sx={secondaryButtonSx}>
-                    Back to built-in times
-                </Button>
-            </Box>
             {changedBy && setting.updatedAt && (
                 <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-muted)' }}>
                     Last changed by {changedBy} on {fmtInstant(setting.updatedAt)}.

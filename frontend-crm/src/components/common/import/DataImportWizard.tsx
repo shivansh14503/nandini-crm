@@ -54,7 +54,6 @@ const primaryBtnSx = {
     px: 2.5,
     boxShadow: 'none',
     '&:hover': { background: 'linear-gradient(135deg, var(--crm-fill-blue-800) 0%, var(--crm-fill-blue-700) 100%)', boxShadow: 'none' },
-    '&.Mui-disabled': { background: 'var(--crm-slate-300)', color: '#fff' },
 } as const;
 
 const textBtnSx = { textTransform: 'none', fontWeight: 600, color: 'var(--crm-slate-600)' } as const;

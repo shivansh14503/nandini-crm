@@ -19,7 +19,7 @@ import { fieldDifferences } from './sameField';
 /**
  * Unsaved admin changes to the form configuration. Every edit in the builder becomes a `DraftOp`; the draft
  * shown in the builder and Live Preview is the saved configuration with the ops applied in order (mirroring
- * what the API will do), and "Save Changes" replays the ops against the API. Rows created in the draft get
+ * what the API will do), and "Save changes" replays the ops against the API. Rows created in the draft get
  * temporary ids / keys that the replay maps to the ones the API returns.
  */
 

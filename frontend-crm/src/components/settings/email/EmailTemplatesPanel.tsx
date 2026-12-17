@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Skeleton, TextField, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { AppToast } from '@/components/common/AppToast';
 import { LongTextInput } from '@/components/forms/LongTextInput';
-import { ConfirmDeleteDialog, errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { ConfirmDeleteDialog, errorMessage, inputSx, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { useAuth } from '@/context/AuthContext';
 import { useEmailTemplates, useResetEmailTemplate, useSaveEmailTemplate } from '@/hooks/queries/useEmailAdmin';
@@ -14,6 +14,7 @@ import type { EmailTemplateContent, EmailTemplateDto, EmailTemplateKey, Rendered
 import { isFullAdmin } from '@/utils/adminRoles';
 import { fmtInstant } from '@/utils/formats';
 import { buttonSize, fieldLabelSx, hintSx, StatusChip } from './emailUi';
+import { SaveActions, saveActionButtonSx } from '@/components/common/SaveActions';
 
 type FieldKey = keyof EmailTemplateContent;
 
@@ -285,29 +286,25 @@ function TemplateEditor({ template }: { template: EmailTemplateDto }) {
                         : 'Using the default wording.'}
                 </Typography>
 
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                    <Button variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: '1 1 45%', sm: 'none' } }} onClick={onPreview} disabled={previewing}>
-                        {previewing ? 'Loading…' : 'Preview'}
-                    </Button>
-                    <Button variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: '1 1 45%', sm: 'none' } }} onClick={onTest} disabled={testing || dirty}>
-                        {testing ? 'Sending…' : 'Send test to me'}
-                    </Button>
-                    <Button
-                        variant="outlined"
-                        sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: '1 1 45%', sm: 'none' } }}
-                        onClick={() => setConfirmReset(true)}
-                        disabled={locked || busy || !template.customised}
-                    >
-                        Reset to default
-                    </Button>
-                    <Box sx={{ flex: 1, display: { xs: 'none', sm: 'block' } }} />
-                    <Button variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: '1 1 45%', sm: 'none' } }} disabled={!dirty || busy} onClick={() => setDraft(saved)}>
-                        Cancel
-                    </Button>
-                    <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: '1 1 100%', sm: 'none' } }} disabled={locked || !dirty || busy} onClick={onSave}>
-                        {save.isPending ? 'Saving…' : 'Save template'}
-                    </Button>
-                </Box>
+                <SaveActions
+                    reset={{ label: 'Reset to default', onClick: () => setConfirmReset(true), disabled: locked || busy || !template.customised }}
+                    extra={
+                        <>
+                            <Button variant="outlined" sx={{ ...secondaryButtonSx, ...saveActionButtonSx }} onClick={onPreview} disabled={previewing}>
+                                {previewing ? 'Loading…' : 'Preview'}
+                            </Button>
+                            <Button variant="outlined" sx={{ ...secondaryButtonSx, ...saveActionButtonSx }} onClick={onTest} disabled={testing || dirty}>
+                                {testing ? 'Sending…' : 'Send test to me'}
+                            </Button>
+                        </>
+                    }
+                    onCancel={() => setDraft(saved)}
+                    cancelDisabled={!dirty || busy}
+                    onSave={onSave}
+                    saveLabel="Save template"
+                    saving={save.isPending}
+                    saveDisabled={locked || !dirty || busy}
+                />
             </Box>
 
             <Dialog open={Boolean(preview)} onClose={() => setPreview(null)} fullWidth maxWidth="md" sx={{ '& .MuiDialog-paper': { m: { xs: 1, sm: 4 }, width: { xs: 'calc(100% - 16px)', sm: undefined } } }}>

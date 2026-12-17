@@ -344,7 +344,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     sharedFieldId: created.id,
                 });
                 const others = stageSharedFieldPlacements(staged, configs, { id: created.id, label, fieldType: draft.fieldType }, draft.isRequired, draft.shareTargets);
-                notify(`Shared field '${label}' added to ${others + 1} form${others ? 's' : ''} — click Save Changes to apply it`, 'info');
+                notify(`Shared field '${label}' added to ${others + 1} form${others ? 's' : ''} — click Save changes to apply it`, 'info');
             } else if (isCreate) {
                 const created = staged.createField({
                     module,
@@ -369,7 +369,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                         ? { validationRules: { ...(recordLink ? { linkModule: draft.linkModule } : {}), ...(offeredChecks.length ? { checks: offeredChecks } : {}) } }
                         : {}),
                 });
-                notify(`Field '${created.label}' added — click Save Changes to apply it`, 'info');
+                notify(`Field '${created.label}' added — click Save changes to apply it`, 'info');
             } else {
                 staged.updateField(field!.id, {
                     label: draft.label.trim(),
@@ -399,7 +399,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     const sharedId = field!.sharedFieldId ?? staged.makeShared(field!.id).id;
                     added = stageSharedFieldPlacements(staged, configs, { id: sharedId, label: draft.label.trim(), fieldType: draft.fieldType }, draft.isRequired, draft.shareTargets);
                 }
-                notify(`'${draft.label.trim()}' updated${added ? ` and added to ${added} more form${added === 1 ? '' : 's'}` : ''} — click Save Changes to apply it`, 'info');
+                notify(`'${draft.label.trim()}' updated${added ? ` and added to ${added} more form${added === 1 ? '' : 's'}` : ''} — click Save changes to apply it`, 'info');
             }
             onClose();
         } catch (err) {
@@ -501,8 +501,8 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                                     const { ended } = staged.detachSharedField(field.sharedFieldId!, [f.id]);
                                     notify(
                                         ended
-                                            ? `'${field.label}' is no longer shared: only one form was left, so every form keeps it as its own — click Save Changes to apply it`
-                                            : `'${field.label}' unshared from the ${CRM_MODULE_LABELS[f.module]} form, which keeps it as its own — click Save Changes to apply it`,
+                                            ? `'${field.label}' is no longer shared: only one form was left, so every form keeps it as its own — click Save changes to apply it`
+                                            : `'${field.label}' unshared from the ${CRM_MODULE_LABELS[f.module]} form, which keeps it as its own — click Save changes to apply it`,
                                         'info',
                                     );
                                     // This form's copy is no longer the shared field this window edits.
@@ -536,7 +536,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                             onClick={() => {
                                 try {
                                     staged.makeShared(field.id);
-                                    notify(`'${field.label}' linked back to the shared field '${rejoin.shared.label}' — click Save Changes to apply it`, 'info');
+                                    notify(`'${field.label}' linked back to the shared field '${rejoin.shared.label}' — click Save changes to apply it`, 'info');
                                     onClose();
                                 } catch (err) {
                                     setError(errorMessage(err));
@@ -621,7 +621,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                                 ? builtIn
                                     ? 'Share it to keep its label, placeholder, hint and default value the same on the forms you pick.'
                                     : 'Share it to use this one field on other forms, with the same label, type, options, texts and validations.'
-                                : 'Save the new field first (Save Changes) to share it with other forms.'}
+                                : 'Save the new field first (Save changes) to share it with other forms.'}
                         </Typography>
                         {(offerMakeShared || (canShareOut && !addFormsOpen)) && (
                             <Button
@@ -984,7 +984,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     if (!target) return;
                     try {
                         staged.deleteField(target.id);
-                        notify(`'${target.label}' removed from the ${CRM_MODULE_LABELS[target.module]} form — click Save Changes to apply it`, 'info');
+                        notify(`'${target.label}' removed from the ${CRM_MODULE_LABELS[target.module]} form — click Save changes to apply it`, 'info');
                     } catch (err) {
                         setError(errorMessage(err));
                     }
@@ -1005,7 +1005,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     if (!sharedDef) return;
                     try {
                         staged.deleteSharedField(sharedDef.id);
-                        notify(`Shared field '${sharedDef.label}' deleted — click Save Changes to apply it`, 'info');
+                        notify(`Shared field '${sharedDef.label}' deleted — click Save changes to apply it`, 'info');
                         onClose();
                     } catch (err) {
                         setError(errorMessage(err));
@@ -1016,7 +1016,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                     It is taken off every form it is on: {formsPhrase(sharedPlacements)}. Values already saved on records stay as they are but are no
                     longer shown.
                 </Typography>
-                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The deletion is applied when you click Save Changes.</Typography>
+                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The deletion is applied when you click Save changes.</Typography>
             </ConfirmDeleteDialog>
         </Dialog>
     );

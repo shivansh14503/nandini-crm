@@ -33,7 +33,7 @@ export interface ResponseRulesPanelProps {
  * Form Builder › Opportunities › Response Rules: which Customer Responses each open Sales Stage offers, and which
  * responses take no further follow-up. Stored on the response options' meta (`opportunityStages`, `noFollowUp`); a
  * response ticked at every stage stores none, so stages added later offer it too. Edits go into the page's draft
- * and are saved with "Save Changes". The server applies the same rules (opportunity.followUp.ts).
+ * and are saved with "Save changes". The server applies the same rules (opportunity.followUp.ts).
  */
 export function ResponseRulesPanel({ configs, canEdit, notify, onManageOptions }: ResponseRulesPanelProps) {
     const draft = useConfigDraftActions();

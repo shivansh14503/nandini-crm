@@ -2,12 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Box, Button, Chip, FormControlLabel, MenuItem, Switch, TextField, Typography } from '@mui/material';
-import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useSaveCalendarSettings } from '@/hooks/queries/useIntegrationsAdmin';
 import { ACTIVITY_REMINDERS, type ActivityReminder } from '@/types/activity.types';
 import { BACKFILL_DAY_CHOICES, MAX_COMPANY_DOMAINS, type BackfillDays, type CalendarSyncSettings, type SyncType } from '@/types/integration.types';
 import { fieldErrorsOf, fieldLabelSx, hintSx } from './integrationUi';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { SaveActions } from '@/components/common/SaveActions';
 
 /** The fields this card edits (meeting import: P2-8). */
 type EditedSettings = Pick<
@@ -326,16 +327,13 @@ export function CalendarSyncSettingsCard({
 
                 {errors[''] && <Alert severity="error">{errors['']}</Alert>}
 
-                <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                    {dirty && (
-                        <Button variant="outlined" sx={{ ...secondaryButtonSx, minHeight: 36 }} onClick={cancel} disabled={save.isPending}>
-                            Cancel
-                        </Button>
-                    )}
-                    <Button variant="contained" sx={{ ...primaryButtonSx, minHeight: 36 }} disabled={!dirty || save.isPending || importTypeMissing} onClick={() => void submit()}>
-                        {save.isPending ? 'Saving…' : 'Save settings'}
-                    </Button>
-                </Box>
+                <SaveActions
+                    onCancel={cancel}
+                    cancelDisabled={!dirty}
+                    onSave={() => void submit()}
+                    saving={save.isPending}
+                    saveDisabled={!dirty || importTypeMissing}
+                />
             </Box>
         </Box>
     );

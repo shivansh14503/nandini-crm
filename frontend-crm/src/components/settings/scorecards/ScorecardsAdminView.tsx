@@ -7,7 +7,6 @@ import {
     Alert,
     Box,
     Button,
-    CircularProgress,
     Dialog,
     DialogActions,
     DialogContent,
@@ -22,7 +21,6 @@ import {
 import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomizeOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
-import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { SCORECARD_MODULES, useDefaultScorecard } from '@/components/common/scorecard/scorecardModules';
@@ -42,6 +40,8 @@ import { ScorecardEditor } from './ScorecardEditor';
 import { ScorecardPreview } from './ScorecardPreview';
 import { draftMode, draftPayload, useScorecardDraft, type DraftMode } from './scorecardDraft';
 import { fmtInstant, useDisplayFormats } from '@/utils/formats';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { SaveActions, saveActionButtonSx } from '@/components/common/SaveActions';
 
 /**
  * Admin › List Scorecards: the summary cards above each module's list. Pick a module, switch its cards on or off,
@@ -180,43 +180,26 @@ export function ScorecardsAdminView({ module }: { module: CrmModuleKey }) {
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             {/* Header */}
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-                <Box
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: '10px',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                        color: 'var(--crm-text-blue-600)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                    }}
-                >
-                    <DashboardCustomizeOutlinedIcon />
-                </Box>
-                {/* Phones: the text keeps the row beside the icon and the button wraps below it. */}
-                <Box sx={{ flex: 1, minWidth: { xs: 'calc(100% - 56px)', sm: 220 } }}>
-                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                        List Scorecards
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
+            <AdminPageHeader
+                icon={<DashboardCustomizeOutlinedIcon />}
+                title="List Scorecards"
+                description={
+                    <>
                         Choose which lists show summary cards above their records, what the cards count, their order and colors. Changes reach
                         every user&apos;s list when you save.
-                    </Typography>
-                </Box>
-                <Button
-                    variant="outlined"
-                    size="small"
-                    startIcon={<HistoryOutlinedIcon sx={{ fontSize: 16 }} />}
-                    onClick={() => setActivityOpen(true)}
-                    sx={{ ...secondaryButtonSx, flexShrink: 0, whiteSpace: 'nowrap', minHeight: 34, ml: { xs: '56px', sm: 0 } }}
-                >
-                    Activity / Changes
-                </Button>
-            </Box>
+                    </>
+                }
+                actions={
+                    <Button
+                        variant="outlined"
+                        startIcon={<HistoryOutlinedIcon sx={{ fontSize: 16 }} />}
+                        onClick={() => setActivityOpen(true)}
+                        sx={{ ...secondaryButtonSx, ...saveActionButtonSx }}
+                    >
+                        Activity / Changes
+                    </Button>
+                }
+            />
 
             {loadError && (
                 <Alert
@@ -375,40 +358,14 @@ export function ScorecardsAdminView({ module }: { module: CrmModuleKey }) {
                                     {dirty ? `Unsaved changes to the ${label} cards` : 'No unsaved changes'}
                                 </Typography>
                             </Box>
-                            <Box sx={{ display: 'flex', gap: 1, ml: 'auto' }}>
-                                <Button variant="outlined" size="small" onClick={discard} disabled={!dirty || busy} sx={{ ...secondaryButtonSx, minHeight: 36 }}>
-                                    Discard
-                                </Button>
-                                <Tooltip
-                                    title={
-                                        outdated
-                                            ? 'Load the latest version first'
-                                            : dirty && !draft.fieldKey
-                                              ? 'Pick a dropdown field first'
-                                              : ''
-                                    }
-                                    arrow
-                                >
-                                    <span>
-                                        <Button
-                                            variant="contained"
-                                            size="small"
-                                            onClick={() => void handleSave()}
-                                            disabled={!dirty || busy || outdated || !draft.fieldKey}
-                                            startIcon={saveMutation.isPending ? <CircularProgress size={14} color="inherit" /> : <SaveOutlinedIcon sx={{ fontSize: 17 }} />}
-                                            sx={{
-                                                ...primaryButtonSx,
-                                                color: '#ffffff',
-                                                minHeight: 36,
-                                                px: 2.25,
-                                                '&.Mui-disabled': { background: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-muted)' },
-                                            }}
-                                        >
-                                            {saveMutation.isPending ? 'Saving…' : 'Save'}
-                                        </Button>
-                                    </span>
-                                </Tooltip>
-                            </Box>
+                            <SaveActions
+                                onCancel={discard}
+                                cancelDisabled={!dirty || busy}
+                                onSave={() => void handleSave()}
+                                saving={saveMutation.isPending}
+                                saveDisabled={!dirty || busy}
+                                saveDisabledReason={outdated ? 'Load the latest version first' : dirty && !draft.fieldKey ? 'Pick a dropdown field first' : null}
+                            />
                         </Box>
                     </Box>
                 </Box>

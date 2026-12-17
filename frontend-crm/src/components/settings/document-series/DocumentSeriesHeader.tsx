@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Box, Button, Tooltip, Typography } from '@mui/material';
-import { primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { SaveActions } from '@/components/common/SaveActions';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
 
 /**
  * The Document Series page header (title, what the open tab does, and its Cancel / Save changes). Each tab saves on its
@@ -27,43 +27,20 @@ export function DocumentSeriesHeader({
     onSave: () => void;
 }) {
     return (
-        <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-            <Box
-                sx={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: '10px',
-                    backgroundColor: 'var(--mui-palette-primary-soft)',
-                    border: '1px solid var(--mui-palette-primary-softBorder)',
-                    color: 'var(--crm-text-blue-600)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                }}
-            >
-                {icon}
-            </Box>
-            <Box sx={{ flex: 1, minWidth: { xs: 0, sm: 220 }, flexBasis: { xs: 'calc(100% - 56px)', sm: 'auto' } }}>
-                <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                    Document Series
-                </Typography>
-                <Typography component="div" sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, overflowWrap: 'anywhere' }}>
-                    {description}
-                </Typography>
-            </Box>
-            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                <Button variant="outlined" sx={secondaryButtonSx} disabled={!dirty || saving} onClick={onCancel}>
-                    Cancel
-                </Button>
-                <Tooltip title={dirty && blockedReason ? blockedReason : ''}>
-                    <span>
-                        <Button variant="contained" sx={primaryButtonSx} disabled={!dirty || Boolean(blockedReason) || saving} onClick={onSave}>
-                            {saving ? 'Saving…' : 'Save changes'}
-                        </Button>
-                    </span>
-                </Tooltip>
-            </Box>
-        </Box>
+        <AdminPageHeader
+            icon={icon}
+            title="Document Series"
+            description={description}
+            actions={
+                <SaveActions
+                    onCancel={onCancel}
+                    cancelDisabled={!dirty}
+                    onSave={onSave}
+                    saving={saving}
+                    saveDisabled={!dirty}
+                    saveDisabledReason={dirty ? blockedReason : null}
+                />
+            }
+        />
     );
 }

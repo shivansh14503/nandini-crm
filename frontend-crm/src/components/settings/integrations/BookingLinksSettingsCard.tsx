@@ -2,13 +2,14 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Alert, Box, Button, MenuItem, Skeleton, Switch, TextField, Typography } from '@mui/material';
-import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { Alert, Box, MenuItem, Skeleton, Switch, TextField, Typography } from '@mui/material';
+import { errorMessage, inputSx, panelHeaderSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useBookingSettings, useSaveBookingSettings } from '@/hooks/queries/useBookingLinks';
 import { ROUTES } from '@/config/constants';
 import { BOOKING_CREATOR_SCOPES, BOOKING_CREATOR_SCOPE_LABELS, type BookingSettings } from '@/types/bookingLink.types';
 import { hintSx } from './integrationUi';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { SaveActions } from '@/components/common/SaveActions';
 
 /**
  * Admin › Integrations › Booking links (Calendar Phase 4): the company switch (default off) and who may create
@@ -88,16 +89,13 @@ export function BookingLinksSettingsCard({ onDirtyChange, onToast }: { onDirtyCh
                             <Link href={ROUTES.BOOKING_LINKS} style={{ fontSize: '0.8rem', color: 'var(--crm-text-blue-700)' }}>
                                 Manage booking links
                             </Link>
-                            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                                {dirty && (
-                                    <Button variant="outlined" sx={{ ...secondaryButtonSx, minHeight: 36 }} onClick={() => setDraft({})} disabled={save.isPending}>
-                                        Cancel
-                                    </Button>
-                                )}
-                                <Button variant="contained" sx={{ ...primaryButtonSx, minHeight: 36 }} disabled={!dirty || save.isPending} onClick={() => void submit()}>
-                                    {save.isPending ? 'Saving…' : 'Save'}
-                                </Button>
-                            </Box>
+                            <SaveActions
+                                onCancel={() => setDraft({})}
+                                cancelDisabled={!dirty}
+                                onSave={() => void submit()}
+                                saving={save.isPending}
+                                saveDisabled={!dirty}
+                            />
                         </Box>
                     </>
                 )}

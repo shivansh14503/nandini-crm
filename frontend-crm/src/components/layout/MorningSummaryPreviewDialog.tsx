@@ -272,6 +272,9 @@ function PreviewContent({ titleId, onClose }: { titleId: string; onClose: () => 
             <DialogActions
                 sx={{ px: { xs: 2, sm: 3 }, py: 1.5, gap: 1, borderTop: '1px solid var(--mui-palette-border-light)', flexWrap: 'wrap', '& > :not(style) ~ :not(style)': { ml: 0 } }}
             >
+                <Button onClick={onClose} sx={outlinedButtonSx}>
+                    Close
+                </Button>
                 {canSendTest && (
                     <Tooltip title={data?.email ? `Sends this email to ${data.email} now` : ''}>
                         <span>
@@ -287,9 +290,6 @@ function PreviewContent({ titleId, onClose }: { titleId: string; onClose: () => 
                         </span>
                     </Tooltip>
                 )}
-                <Button onClick={onClose} sx={outlinedButtonSx}>
-                    Close
-                </Button>
             </DialogActions>
 
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} autoHideDuration={6000} onClose={() => setToast((t) => ({ ...t, open: false }))} />

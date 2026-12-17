@@ -280,7 +280,7 @@ export function MakeSharedDialog({
             if (placement) throw new Error(placement);
             const shared = draft.makeShared(source.id, joining.map((f) => f.id));
             if (adding) stageSharedFieldPlacements(draft, configs, { id: shared.id, label: source.label, fieldType: source.fieldType }, false, targets);
-            notify(`'${source.label}' will be shared on ${forms} form${forms === 1 ? '' : 's'} — click Save Changes to apply it`, 'info');
+            notify(`'${source.label}' will be shared on ${forms} form${forms === 1 ? '' : 's'} — click Save changes to apply it`, 'info');
             onDone?.();
             onClose();
         } catch (err) {
@@ -303,8 +303,8 @@ export function MakeSharedDialog({
                 </Typography>
                 <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-text-blue-700)' }}>
                     {candidates.length > 1
-                        ? `'${field.label}' is the same field on ${formsPhrase(candidates)} (its "Also on" forms), but they aren't linked yet: each form keeps its own copy, so a change on one form doesn't reach the others. Make Shared and then Save Changes links the forms you tick.`
-                        : `'${field.label}' is only on this form. Make Shared and then Save Changes puts it on the forms you pick as one linked field.`}{' '}
+                        ? `'${field.label}' is the same field on ${formsPhrase(candidates)} (its "Also on" forms), but they aren't linked yet: each form keeps its own copy, so a change on one form doesn't reach the others. Make Shared and then Save changes links the forms you tick.`
+                        : `'${field.label}' is only on this form. Make Shared and then Save changes puts it on the forms you pick as one linked field.`}{' '}
                     To leave the forms as they are, press Cancel.
                 </Typography>
                 {candidates.length > 1 && (
@@ -428,7 +428,7 @@ export function UnshareFieldDialog({
         try {
             draft.unshareField(field.sharedFieldId, field.id, choice === 'remove');
             notify(
-                `'${field.label}' is no longer shared${others.length ? (choice === 'remove' ? `; removed from ${where}` : `; kept on ${where}`) : ''} — click Save Changes to apply it`,
+                `'${field.label}' is no longer shared${others.length ? (choice === 'remove' ? `; removed from ${where}` : `; kept on ${where}`) : ''} — click Save changes to apply it`,
                 'info',
             );
             onDone?.();
@@ -481,7 +481,7 @@ export function UnshareFieldDialog({
                         />
                     </RadioGroup>
                 )}
-                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The change is applied when you click Save Changes.</Typography>
+                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The change is applied when you click Save changes.</Typography>
             </DialogContent>
             <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--mui-palette-border-main)' }}>
                 <Button onClick={onClose} variant="outlined" sx={secondaryButtonSx}>

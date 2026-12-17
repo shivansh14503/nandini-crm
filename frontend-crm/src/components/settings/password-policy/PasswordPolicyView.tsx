@@ -33,6 +33,8 @@ import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { fmtInstant } from '@/utils/formats';
 import { PASSWORD_POLICY_LIMITS as L, publicPasswordPolicy, type PasswordPolicy } from '@/utils/passwordPolicy';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { SaveActions } from '@/components/common/SaveActions';
 
 /** The company setting this page edits (backend auth/passwordPolicy.ts). */
 const SETTING_KEY = 'security.passwordPolicy';
@@ -142,7 +144,6 @@ const dangerButtonSx = {
     color: '#ffffff',
     background: 'var(--crm-fill-red-700)',
     '&:hover': { background: 'var(--crm-fill-red-800)', boxShadow: 'none' },
-    '&.Mui-disabled': { background: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-muted)' },
 } as const;
 
 function Section({ id, title, subtitle, children }: { id: string; title: string; subtitle: string; children: React.ReactNode }) {
@@ -356,48 +357,27 @@ export function PasswordPolicyView() {
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             {/* Header */}
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-                <Box
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: '10px',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                        color: 'var(--crm-text-blue-600)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                    }}
-                >
-                    <PasswordOutlinedIcon />
-                </Box>
-                <Box sx={{ flex: 1, minWidth: { xs: 0, sm: 220 }, flexBasis: { xs: 'calc(100% - 56px)', sm: 'auto' } }}>
-                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                        Password &amp; Sign-in
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
+            <AdminPageHeader
+                icon={<PasswordOutlinedIcon />}
+                title="Password & Sign-in"
+                description={
+                    <>
                         What a new password must contain, how often it changes, and when wrong passwords lock an account.
-                    </Typography>
-                </Box>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, width: { xs: '100%', sm: 'auto' } }}>
-                    <Button
-                        variant="outlined"
-                        sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}
-                        disabled={!dirty || pending}
-                        onClick={() => {
+                    </>
+                }
+                actions={
+                    <SaveActions
+                        onCancel={() => {
                             if (saved) setDraft(saved);
                             setFieldErrors({});
                         }}
-                    >
-                        Cancel
-                    </Button>
-                    <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }} disabled={!canSave} onClick={onSave}>
-                        {save.isPending ? 'Saving…' : 'Save changes'}
-                    </Button>
-                </Box>
-            </Box>
+                        cancelDisabled={!dirty || pending}
+                        onSave={onSave}
+                        saving={save.isPending}
+                        saveDisabled={!canSave}
+                    />
+                }
+            />
 
             {conflict && (
                 <Alert

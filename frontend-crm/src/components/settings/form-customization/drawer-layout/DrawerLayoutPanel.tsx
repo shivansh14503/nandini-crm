@@ -9,7 +9,6 @@ import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import RedoRoundedIcon from '@mui/icons-material/RedoRounded';
-import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import ViewSidebarOutlinedIcon from '@mui/icons-material/ViewSidebarOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
@@ -43,7 +42,7 @@ import {
     useLayoutHeader,
     type DrawerFieldDef,
 } from '@/components/common/Drawer/layout';
-import { ConfirmDeleteDialog, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '../builderUi';
+import { ConfirmDeleteDialog, errorMessage, inputSx, secondaryButtonSx, surfaceSx } from '../builderUi';
 import { BuilderCanvas, type CanvasTab } from './BuilderCanvas';
 import { BuilderPalette } from './BuilderPalette';
 import { BuilderSettings } from './BuilderSettings';
@@ -52,6 +51,7 @@ import { keepFocus } from '../useDragReorder';
 import { findBadge, findBlock, findSection, insertBlock, insertSection, moveBadge, moveBlock, moveSection, placeBadge, placeBlock, placeSection, removeBlock, removeSection, useLayoutEditor, type Selection } from './layoutEditor';
 import { SAMPLE_RECORDS, SAMPLE_RECORD_ID } from './sampleRecords';
 import { previewRecordLabel, usePreviewRecords } from './previewRecords';
+import { SaveActions } from '@/components/common/SaveActions';
 
 /**
  * Form Customization → Drawer Layout: the admin designs what a record's side drawer shows (header, badges and each
@@ -943,35 +943,16 @@ function Toolbar({
             </Box>
 
             {!readOnly && (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ml: { md: 'auto' }, flexWrap: 'wrap' }}>
-                    {dirty && (
-                        <Button size="small" variant="outlined" disabled={saving} onClick={onDiscard} sx={secondaryButtonSx}>
-                            Discard
-                        </Button>
-                    )}
-                    {saved && (
-                        <Tooltip title={`Remove the saved layout: every ${noun} drawer goes back to the built-in one`} arrow>
-                            <span>
-                                <Button size="small" variant="outlined" disabled={saving} startIcon={<RestartAltRoundedIcon sx={{ fontSize: 17 }} />} onClick={onReset} sx={secondaryButtonSx}>
-                                    Reset to built-in
-                                </Button>
-                            </span>
-                        </Tooltip>
-                    )}
-                    <Tooltip title={dirty ? 'Goes live for every user straight away' : 'No unsaved changes'} arrow>
-                        <span>
-                            <Button
-                                size="small"
-                                variant="contained"
-                                disabled={!dirty || saving}
-                                onClick={onSave}
-                                sx={{ ...primaryButtonSx, px: 2, '&.Mui-disabled': { background: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-muted)' } }}
-                            >
-                                {saving ? 'Saving…' : 'Save layout'}
-                            </Button>
-                        </span>
-                    </Tooltip>
-                </Box>
+                <SaveActions
+                    sx={{ width: { xs: '100%', md: 'auto' } }}
+                    reset={saved ? { onClick: onReset, tooltip: `Remove the saved layout: every ${noun} drawer goes back to the built-in one` } : undefined}
+                    onCancel={onDiscard}
+                    cancelDisabled={!dirty}
+                    onSave={onSave}
+                    saveLabel="Save layout"
+                    saving={saving}
+                    saveDisabled={!dirty}
+                />
             )}
         </Box>
     );

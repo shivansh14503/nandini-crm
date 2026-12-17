@@ -4,10 +4,9 @@ import { useEffect } from 'react';
 import { FormProvider, useForm, type Path } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { Box, Button, CircularProgress } from '@mui/material';
+import { Box } from '@mui/material';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import { FormGrid, RhfPhoneField, RhfTextField } from '@/components/forms';
-import { secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { FIELD_MAX_LENGTH as L } from '@/config/fieldLimits';
 import { useUpdateProfile } from '@/hooks/queries/useProfile';
 import { ApiClientError } from '@/services/apiClient';
@@ -15,7 +14,7 @@ import type { ProfileDto } from '@/types/profile.types';
 import { getFirstErrorMessage } from '@/validations/common';
 import { profileSchema, type ProfileFormData } from '@/validations/profile.schema';
 import type { Notify } from './ProfileView';
-import { ProfileCard, cardButtonLayoutSx, solidButtonSx } from './profileUi';
+import { CardSaveFooter, ProfileCard } from './profileUi';
 
 type ProfileOutput = z.output<typeof profileSchema>;
 
@@ -107,20 +106,7 @@ export function PersonalDetailsCard({ profile, notify }: { profile: ProfileDto; 
                         <RhfPhoneField<ProfileFormData> name="mobile" label="Mobile" required placeholder="e.g. 9876543210" fieldSize="full" />
                         <RhfPhoneField<ProfileFormData> name="officePhone" label="Office Phone" placeholder="e.g. 0112345678" fieldSize="full" />
                     </FormGrid>
-                    <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', flexWrap: 'wrap', mt: 2.5 }}>
-                        <Button variant="outlined" onClick={() => reset()} disabled={!isDirty || saving} sx={{ ...secondaryButtonSx, ...cardButtonLayoutSx }}>
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="contained"
-                            disabled={!isDirty || saving}
-                            startIcon={saving ? <CircularProgress size={14} sx={{ color: 'inherit' }} /> : undefined}
-                            sx={solidButtonSx}
-                        >
-                            {saving ? 'Saving…' : 'Save changes'}
-                        </Button>
-                    </Box>
+                    <CardSaveFooter dirty={isDirty} saving={saving} onCancel={() => reset()} />
                 </Box>
             </FormProvider>
         </ProfileCard>

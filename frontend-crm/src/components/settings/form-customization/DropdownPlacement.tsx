@@ -390,7 +390,7 @@ export function PlaceDropdownInFormsDialog({
                 draft.updateCategory(category.key, { module: 'shared' });
             }
             const added = stageDropdownFields(draft, configs, { label: label.trim(), ...control, categoryKey: category.key }, targets);
-            notify(`'${label.trim()}' added to ${added} form${added === 1 ? '' : 's'} — click Save Changes to apply it`, 'info');
+            notify(`'${label.trim()}' added to ${added} form${added === 1 ? '' : 's'} — click Save changes to apply it`, 'info');
             onClose();
         } catch (err) {
             notify(errorMessage(err), 'error');

@@ -40,7 +40,7 @@ export interface FieldRulesPanelProps {
  * fields, fills one in, limits a dropdown's options or checks a value (e.g. Advance Amount can't be more than Actual
  * (Before Tax)). Rules run top to bottom (drag a row by its grip to move it); a switched-off rule is kept but does
  * nothing. The same rules run on the server on every save, import and mass update. Edits go into the page's draft
- * (ModuleSetting `<form>/fieldRules`) and are saved with "Save Changes".
+ * (ModuleSetting `<form>/fieldRules`) and are saved with "Save changes".
  */
 export function FieldRulesPanel({ module, configs, canEdit, notify }: FieldRulesPanelProps) {
     const draft = useConfigDraftActions();

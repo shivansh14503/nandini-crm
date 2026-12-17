@@ -1,10 +1,11 @@
 'use client';
 
 import React from 'react';
-import { Box, Button, CircularProgress, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import { primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { primaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { relativeTime } from '@/components/settings/audit-log/auditLogUi';
+import { SaveActions } from '@/components/common/SaveActions';
 import { fmtInstantDay } from '@/utils/formats';
 
 /** Dialog paper that fits a phone: full width minus a small margin. */
@@ -18,12 +19,11 @@ export const phoneDialogPaperSx = {
 /** Buttons on the profile cards: full width on phones, 40 px tall (touch target). */
 export const cardButtonLayoutSx = { flex: { xs: 1, sm: 'none' }, minHeight: 40, whiteSpace: 'nowrap' } as const;
 
-/** Gradient primary button with white text, a hover gradient, and a muted look when disabled. */
+/** Gradient primary button with white text and a hover gradient (`primaryButtonSx` mutes it when disabled). */
 export const solidButtonSx = {
     ...primaryButtonSx,
     ...cardButtonLayoutSx,
     color: '#ffffff',
-    '&.Mui-disabled': { background: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-muted)' },
 } as const;
 
 /** 40 px tinted icon tile used in card headers (brand accent, switches blue / green with the theme). */
@@ -134,8 +134,8 @@ export function ProfileNote({ tone = 'info', children }: { tone?: keyof typeof N
 }
 
 /**
- * A card's explicit Cancel / Save footer (right-aligned, full-width buttons on phones). `extra` sits before Cancel,
- * e.g. a Clear button.
+ * A card's explicit Cancel / Save footer: the shared `SaveActions` group (right-aligned, full-width buttons on phones)
+ * submitting the card's form. `extra` sits before Cancel, e.g. a Clear button.
  */
 export function CardSaveFooter({
     dirty,
@@ -154,21 +154,16 @@ export function CardSaveFooter({
     mt?: number;
 }) {
     return (
-        <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', flexWrap: 'wrap', mt }}>
-            {extra}
-            <Button variant="outlined" onClick={onCancel} disabled={!dirty || saving} sx={{ ...secondaryButtonSx, ...cardButtonLayoutSx }}>
-                Cancel
-            </Button>
-            <Button
-                type="submit"
-                variant="contained"
-                disabled={!dirty || saving}
-                startIcon={saving ? <CircularProgress size={14} sx={{ color: 'inherit' }} /> : undefined}
-                sx={solidButtonSx}
-            >
-                {saving ? 'Saving…' : saveLabel}
-            </Button>
-        </Box>
+        <SaveActions
+            sx={{ mt }}
+            saveType="submit"
+            onCancel={onCancel}
+            cancelDisabled={!dirty}
+            saving={saving}
+            saveDisabled={!dirty}
+            saveLabel={saveLabel}
+            extra={extra}
+        />
     );
 }
 

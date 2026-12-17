@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Box, Button, Checkbox, FormControlLabel, Tooltip, Typography } from '@mui/material';
-import { errorMessage, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { Box, Checkbox, FormControlLabel, Tooltip, Typography } from '@mui/material';
+import { errorMessage, panelHeaderSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useSaveSyncTypes, useSaveVideoTypes } from '@/hooks/queries/useIntegrationsAdmin';
 import type { SyncType } from '@/types/integration.types';
 import { hintSx } from './integrationUi';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { SaveActions } from '@/components/common/SaveActions';
 
 /**
  * "What goes to calendars": one checkbox per Followup Type (option meta `calendarSync`; Task / Note locked off), and
@@ -157,24 +158,17 @@ export function SyncTypesCard({
                         </Typography>
                     </Box>
                 )}
-                <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', flexWrap: 'wrap', mt: 'auto' }}>
-                    {dirty && (
-                        <Button
-                            variant="outlined"
-                            sx={{ ...secondaryButtonSx, minHeight: 36 }}
-                            onClick={() => {
-                                setChanges({});
-                                setVideoChanges({});
-                            }}
-                            disabled={saving}
-                        >
-                            Cancel
-                        </Button>
-                    )}
-                    <Button variant="contained" sx={{ ...primaryButtonSx, minHeight: 36 }} disabled={!dirty || saving} onClick={() => void submit()}>
-                        {saving ? 'Saving…' : 'Save'}
-                    </Button>
-                </Box>
+                <SaveActions
+                    sx={{ mt: 'auto' }}
+                    onCancel={() => {
+                        setChanges({});
+                        setVideoChanges({});
+                    }}
+                    cancelDisabled={!dirty}
+                    onSave={() => void submit()}
+                    saving={saving}
+                    saveDisabled={!dirty}
+                />
             </Box>
         </Box>
     );

@@ -2,13 +2,14 @@
 
 import React, { useRef, useState } from 'react';
 import { Alert, Box, Button, ButtonBase, Skeleton, Typography, useMediaQuery, useTheme } from '@mui/material';
-import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import TravelExploreOutlinedIcon from '@mui/icons-material/TravelExploreOutlined';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppToast } from '@/components/common/AppToast';
+import { SaveActions } from '@/components/common/SaveActions';
 import { ModuleIconTile, SEARCH_CATEGORY_META } from '@/components/search/searchCategories';
-import { Badge, DragHandle, errorMessage, LabeledSwitch, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { Badge, DragHandle, errorMessage, LabeledSwitch, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
 import { GLOBAL_SEARCH_QUERY_KEY, GLOBAL_SEARCH_SUMMARY_KEY, useGlobalSearchCatalog } from '@/hooks/queries/useGlobalSearch';
@@ -136,55 +137,21 @@ export function GlobalSearchView() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-                <Box
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: '10px',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                        color: 'var(--crm-text-blue-600)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                    }}
-                >
-                    <TravelExploreOutlinedIcon />
-                </Box>
-                <Box sx={{ flex: 1, minWidth: { xs: 0, sm: 220 }, flexBasis: { xs: 'calc(100% - 56px)', sm: 'auto' } }}>
-                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                        Global Search
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
-                        What the search box at the top of every page can find: the modules, the fields users can search each one by, and what each result
-                        shows. Everyone still sees only modules their role can view.
-                    </Typography>
-                </Box>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, width: { xs: '100%', sm: 'auto' } }}>
-                    <Button
-                        variant="outlined"
-                        startIcon={<RestartAltRoundedIcon sx={{ fontSize: 16 }} />}
-                        sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: '1 1 100%', sm: 'none' } }}
-                        disabled={isBuiltIn || pending}
-                        onClick={() => replaceDraft(builtIn)}
-                    >
-                        Reset to built-in
-                    </Button>
-                    <Button variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }} disabled={!dirty || pending} onClick={() => setSyncedFrom(undefined)}>
-                        Cancel
-                    </Button>
-                    <Button
-                        variant="contained"
-                        sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}
-                        disabled={!dirty || pending || issues.any}
-                        onClick={() => void onSave()}
-                    >
-                        {pending ? 'Saving…' : 'Save changes'}
-                    </Button>
-                </Box>
-            </Box>
+            <AdminPageHeader
+                icon={<TravelExploreOutlinedIcon />}
+                title="Global Search"
+                description="What the search box at the top of every page can find: the modules, the fields users can search each one by, and what each result shows. Everyone still sees only modules their role can view."
+                actions={
+                    <SaveActions
+                        reset={{ onClick: () => replaceDraft(builtIn), disabled: isBuiltIn }}
+                        onCancel={() => setSyncedFrom(undefined)}
+                        cancelDisabled={!dirty}
+                        onSave={() => void onSave()}
+                        saving={pending}
+                        saveDisabled={!dirty || issues.any}
+                    />
+                }
+            />
 
             {conflict && (
                 <Alert

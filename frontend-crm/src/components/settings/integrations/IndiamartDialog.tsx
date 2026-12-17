@@ -49,6 +49,7 @@ import {
 import { fmtInstant } from '@/utils/formats';
 import { IndiamartRunLog } from './IndiamartRunLog';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { SaveActions } from '@/components/common/SaveActions';
 
 const smallText = { fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' } as const;
 const sectionTitle = { fontSize: '0.88rem', fontWeight: 700, color: 'var(--crm-slate-900)', ...sectionTitleCaseSx } as const;
@@ -317,14 +318,13 @@ function SettingsSection({ connector, onSaved }: { connector: Connector; onSaved
                     {error}
                 </Alert>
             )}
-            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                <Button variant="outlined" sx={{ ...secondaryButtonSx, minHeight: 40 }} disabled={!dirty || save.isPending} onClick={() => setDraft(saved)}>
-                    Discard changes
-                </Button>
-                <Button variant="contained" sx={{ ...primaryButtonSx, minHeight: 40 }} disabled={!dirty || save.isPending || rulesIncomplete} onClick={submit}>
-                    {save.isPending ? 'Saving…' : 'Save settings'}
-                </Button>
-            </Box>
+            <SaveActions
+                onCancel={() => setDraft(saved)}
+                cancelDisabled={!dirty}
+                onSave={submit}
+                saving={save.isPending}
+                saveDisabled={!dirty || rulesIncomplete}
+            />
         </Box>
     );
 }

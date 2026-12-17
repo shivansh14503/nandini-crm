@@ -30,7 +30,7 @@ export interface SubmodulesPanelProps {
  * Form Builder › Submodules: which related submodules the form's detail view sidebar lists, and in what order
  * (drag a row by its grip to move it; mouse and touch, see useDragReorder).
  * A submodule switched on is always listed, with a 0 count and an empty table when the record has none; one switched
- * off is hidden. Edits go into the page's draft (ModuleSetting `<form>/submodules`) and are saved with "Save Changes".
+ * off is hidden. Edits go into the page's draft (ModuleSetting `<form>/submodules`) and are saved with "Save changes".
  */
 export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }: SubmodulesPanelProps) {
     const draft = useConfigDraftActions();
