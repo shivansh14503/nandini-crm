@@ -187,7 +187,6 @@ describe('follow-up activities in the feed (P2-4)', () => {
         const opportunityRow = (id: string) => ({
             id,
             opportunityCode: id.toUpperCase(),
-            opportunityName: null,
             organizationName: 'ACME',
             followupType: 'Call',
             salesStage: 'Proposal',
@@ -322,7 +321,6 @@ describe('items', () => {
             {
                 id: 'o1',
                 opportunityCode: 'OPP-0001',
-                opportunityName: null,
                 organizationName: 'ACME',
                 followupType: 'Meeting',
                 salesStage: 'Proposal',

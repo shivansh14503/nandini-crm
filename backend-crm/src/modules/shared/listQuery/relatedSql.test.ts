@@ -71,7 +71,7 @@ const links: RelatedLink[] = [
 const opportunity = { alias: 'o', columns: new Set(['id', 'organizationId', 'customDataJson']), customDataColumn: 'customDataJson' };
 
 const fieldsOf = (plan: ReturnType<typeof linkPlan>) => {
-    const fields = new Map<string, SqlFilterField>([textField('opportunityName', { scalar: col('o', 'opportunityName') })].map((f) => [f.key, f]));
+    const fields = new Map<string, SqlFilterField>([textField('remarks', { scalar: col('o', 'remarks') })].map((f) => [f.key, f]));
     for (const link of plan.links.values()) for (const [key, field] of link.source.fields) fields.set(relatedKey(link.key, key), relatedFilterField(relatedKey(link.key, key), plan, link.key, field));
     return fields;
 };
@@ -244,11 +244,11 @@ describe('relatedFilterField', () => {
         const sql = text({
             match: 'any',
             conditions: [
-                { field: 'opportunityName', op: 'contains', value: 'AMC' },
+                { field: 'remarks', op: 'contains', value: 'AMC' },
                 all({ field: 'rel.organizationName.billingCity', op: 'equals', value: 'Pune' }, { field: 'rel.organizationName.activeAmc', op: 'is', value: 'yes' }),
             ],
         });
-        assert.match(sql, /^\(\[o\]\.\[opportunityName\] LIKE \?\) OR \(\(EXISTS \(SELECT .*\) AND \(EXISTS \(SELECT .*\)\)$/);
+        assert.match(sql, /^\(\[o\]\.\[remarks\] LIKE \?\) OR \(\(EXISTS \(SELECT .*\) AND \(EXISTS \(SELECT .*\)\)$/);
     });
 
     it('a field of a path the query does not follow matches nothing', () => {

@@ -91,7 +91,6 @@ const firstOf = (...values: unknown[]): string => values.map(text).find(Boolean)
 
 const OPPORTUNITY_SELECT = {
     id: true,
-    opportunityName: true,
     organizationName: true,
     organizationId: true,
     contact: true,
@@ -129,15 +128,13 @@ const CONTACT_SELECT = {
 } satisfies Prisma.ContactSelect;
 
 /**
- * The live opportunity a row names: by number first, else by its exact name (case-insensitive). Only opportunities
- * the importer may view count (as the quote form requires), so one they can't see fails as not found.
+ * The live opportunity a row names by its number. Only opportunities the importer may view count (as the quote form
+ * requires), so one they can't see fails as not found.
  */
 async function findOpportunity(tx: TransactionClient, user: AuthUser, cell: string) {
     const scope = buildAccessScopeWhere(user, 'assignedTo', 'opportunities', 'view');
     const byCode = await tx.opportunity.findFirst({ where: { opportunityCode: cell, isDeleted: false, AND: [scope] }, select: OPPORTUNITY_SELECT });
-    if (byCode) return byCode;
-    const byName = await tx.opportunity.findMany({ where: { opportunityName: cell, isDeleted: false, AND: [scope] }, select: OPPORTUNITY_SELECT, take: 2 });
-    return onlyMatch(byName, { label: 'Opportunity', plural: 'opportunities', hint: 'give its Opportunity number instead.', path: 'opportunity' }, cell);
+    return onlyMatch(byCode ? [byCode] : [], { label: 'Opportunity', plural: 'opportunities', hint: '', path: 'opportunity' }, cell);
 }
 
 type ImportedOpportunity = Awaited<ReturnType<typeof findOpportunity>>;

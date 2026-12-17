@@ -18,7 +18,7 @@ import { defaultGlobalSearchSettings, type GlobalSearchSettings } from './search
  */
 
 /** The migrations that (re)define the triggers, in order: a later one's trigger replaces an earlier one's. */
-const MIGRATIONS = ['20270319090000_search_grams', '20270324090000_search_grams_more_fields'].map((name) => ({
+const MIGRATIONS = ['20270319090000_search_grams', '20270324090000_search_grams_more_fields', '20270325090000_remove_leftover_columns'].map((name) => ({
     name,
     sql: readFileSync(new URL(`../../../prisma/migrations/${name}/migration.sql`, import.meta.url), 'utf8'),
 }));
@@ -161,10 +161,21 @@ describe('search index migrations', () => {
         });
     }
 
-    it('keeps every column an earlier migration indexed when a later one redefines a trigger', () => {
+    it('keeps every column an earlier migration indexed when a later one redefines a trigger (unless the column is gone)', () => {
         const [first] = MIGRATIONS;
         for (const [table, columns] of triggerColumns(first.sql)) {
-            for (const column of columns) assert.ok(TRIGGERS.get(table)?.includes(column), `${table}.${column} is no longer indexed`);
+            const model = new RegExp(`\\nmodel ${table} \\{([\\s\\S]*?)\\n\\}`).exec(SCHEMA)?.[1] ?? '';
+            for (const column of columns) {
+                if (!new RegExp(`\\n\\s+${column}\\s`).test(model)) continue;
+                assert.ok(TRIGGERS.get(table)?.includes(column), `${table}.${column} is no longer indexed`);
+            }
+        }
+    });
+
+    it('indexes only columns that still exist', () => {
+        for (const [table, columns] of TRIGGERS) {
+            const model = new RegExp(`\\nmodel ${table} \\{([\\s\\S]*?)\\n\\}`).exec(SCHEMA)?.[1] ?? '';
+            for (const column of columns) assert.match(model, new RegExp(`\\n\\s+${column}\\s`), `${table}.${column} is indexed but no longer exists`);
         }
     });
 

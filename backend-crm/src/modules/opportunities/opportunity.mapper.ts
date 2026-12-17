@@ -20,7 +20,6 @@ export interface OpportunityDto {
      */
     removedProductCategories?: string[];
     opportunityCode: string;
-    opportunityName: string;
     productCategory: string[];
     contact: string;
     contactId?: string;
@@ -105,7 +104,6 @@ export function toOpportunityDto(row: OpportunityRow): OpportunityDto {
     return {
         id: row.id,
         opportunityCode: row.opportunityCode,
-        opportunityName: text(row.opportunityName),
         productCategory: parseStringArray(row.productCategoryJson),
         contact: row.contact,
         contactId: row.contactId ?? undefined,
@@ -185,7 +183,6 @@ export function toOpportunityData(
 ): Omit<Prisma.OpportunityUncheckedCreateInput, 'opportunityCode' | 'createdBy'> {
     return {
         customDataJson: serializeCustomFields(input.customFields),
-        opportunityName: nullable(input.opportunityName),
         productCategoryJson: stringifyStringArray(input.productCategory),
         contact: links.contact.name,
         contactId: links.contact.id,

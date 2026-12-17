@@ -97,7 +97,6 @@ const organizationFields = z.object({
     billingState: optionalText('Billing State', L.shortText),
     billingPostalCode: optionalPostalCode,
     billingCountry: optionalText('Billing Country', L.shortText),
-    billingLatitude: optionalText('Billing Latitude', 30),
 
     // Shipping address
     shippingAddress: optionalText('Shipping Address', L.address),
@@ -106,7 +105,6 @@ const organizationFields = z.object({
     shippingState: optionalText('Shipping State', L.shortText),
     shippingPostalCode: optionalPostalCode,
     shippingCountry: optionalText('Shipping Country', L.shortText),
-    shippingLongitude: optionalText('Shipping Longitude', 30),
     copyAddressFromBilling: z.boolean().default(false),
 
     // Tax & bank

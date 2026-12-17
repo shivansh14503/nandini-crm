@@ -105,11 +105,11 @@ export const VALUE_GROUPS: Record<MergeModule, readonly FieldGroup[]> = {
 /** Address groups: an address is never half from one record. DTO keys only (city ids and `*Street` follow). */
 export const ADDRESS_GROUPS: Record<MergeModule, readonly FieldGroup[]> = {
     leads: [
-        { key: 'address.primary', label: 'Billing address', keys: ['primaryAddress', 'primaryCity', 'primaryState', 'primaryPostalCode', 'primaryCountry', 'primaryLatitude'] },
+        { key: 'address.primary', label: 'Billing address', keys: ['primaryAddress', 'primaryCity', 'primaryState', 'primaryPostalCode', 'primaryCountry'] },
         {
             key: 'address.other',
             label: 'Shipping address',
-            keys: ['otherAddress', 'otherCity', 'otherState', 'otherPostalCode', 'otherCountry', 'otherLongitude', 'copyAddressFromLeft'],
+            keys: ['otherAddress', 'otherCity', 'otherState', 'otherPostalCode', 'otherCountry', 'copyAddressFromLeft'],
         },
     ],
     contacts: [],
@@ -117,12 +117,12 @@ export const ADDRESS_GROUPS: Record<MergeModule, readonly FieldGroup[]> = {
         {
             key: 'address.billing',
             label: 'Billing address',
-            keys: ['billingAddress', 'billingCity', 'billingState', 'billingPostalCode', 'billingCountry', 'billingLatitude'],
+            keys: ['billingAddress', 'billingCity', 'billingState', 'billingPostalCode', 'billingCountry'],
         },
         {
             key: 'address.shipping',
             label: 'Shipping address',
-            keys: ['shippingAddress', 'shippingCity', 'shippingState', 'shippingPostalCode', 'shippingCountry', 'shippingLongitude', 'copyAddressFromBilling'],
+            keys: ['shippingAddress', 'shippingCity', 'shippingState', 'shippingPostalCode', 'shippingCountry', 'copyAddressFromBilling'],
         },
     ],
 };

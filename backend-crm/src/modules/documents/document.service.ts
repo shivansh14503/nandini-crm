@@ -42,7 +42,6 @@ export const documentService = {
                         { documentNo: { contains: page.search } },
                         { documentFile: { fileName: { contains: page.search } } },
                         { opportunity: { opportunityCode: { contains: page.search } } },
-                        { opportunity: { opportunityName: { contains: page.search } } },
                         { opportunity: { organizationName: { contains: page.search } } },
                         { opportunity: { contact: { contains: page.search } } },
                     ],

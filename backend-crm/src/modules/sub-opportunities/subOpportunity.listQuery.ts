@@ -26,7 +26,7 @@ export const SUB_OPPORTUNITY_LIST_TABLE = `(SELECT
     s.subtotal, s.actualBeforeTax, s.gstType, s.totalTax, s.roundOff, s.roundOffAmount, s.grandTotal,
     s.createdBy, s.updatedBy, s.createdAt, s.updatedAt,
     CAST(CASE WHEN s.isDeleted = 1 OR o.isDeleted = 1 THEN 1 ELSE 0 END AS BIT) AS isDeleted,
-    o.assignedTo, o.createdBy AS oppCreatedBy, o.opportunityCode, o.opportunityName, o.organizationName,
+    o.assignedTo, o.createdBy AS oppCreatedBy, o.opportunityCode, o.organizationName,
     CAST(NULL AS NVARCHAR(MAX)) AS customDataJson
 FROM [dbo].[SubOpportunity] AS s
 JOIN [dbo].[Opportunity] AS o ON o.id = s.opportunityId)`;
@@ -65,7 +65,6 @@ export const SUB_OPPORTUNITY_SHAPE: ModuleTableShape = {
         'assignedTo',
         'oppCreatedBy',
         'opportunityCode',
-        'opportunityName',
         'organizationName',
         'customDataJson',
     ]),
@@ -90,9 +89,9 @@ export function subOpportunityAccessSql(user: AuthUser, action: AccessAction = '
     return Prisma.sql`(${inJsonList(owner, owners)} OR ${inJsonList(creator, owners)})`;
 }
 
-const SEARCH_COLUMNS = ['subOpportunityCode', 'invoiceNo', 'opportunityCode', 'opportunityName', 'organizationName'];
+const SEARCH_COLUMNS = ['subOpportunityCode', 'invoiceNo', 'opportunityCode', 'organizationName'];
 
-/** The search box: a number prefix (`OPP-0042-S1`), else contains on the number, Invoice No and the parent's number, name and organization. */
+/** The search box: a number prefix (`OPP-0042-S1`), else contains on the number, Invoice No and the parent's number and organization. */
 function searchSql(search: string): Prisma.Sql {
     if (/^OPP-\d+-S\d*$/i.test(search.trim())) return Prisma.sql`${col(S, 'subOpportunityCode')} LIKE ${`${escapeLike(search.trim())}%`}`;
     const like = likeContains(search);

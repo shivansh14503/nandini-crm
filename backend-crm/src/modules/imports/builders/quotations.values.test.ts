@@ -16,12 +16,12 @@ import {
 
 describe('quotation import line cells', () => {
     it('reads the line item columns by their import keys', () => {
-        const cells = quotationLineCells({ lineProduct: ' TallyPrime Silver ', lineQuantity: '2', quotationTitle: 'x' });
+        const cells = quotationLineCells({ lineProduct: ' TallyPrime Silver ', lineQuantity: '2', remarks: 'x' });
         assert.equal(cells.product, 'TallyPrime Silver');
         assert.equal(cells.quantity, '2');
         assert.equal(cells.rate, '');
         assert.equal(hasLineCells(cells), true);
-        assert.equal(hasLineCells(quotationLineCells({ quotationTitle: 'x' })), false);
+        assert.equal(hasLineCells(quotationLineCells({ remarks: 'x' })), false);
     });
 
     it('cleans number cells and keeps unreadable text for the schema to reject', () => {

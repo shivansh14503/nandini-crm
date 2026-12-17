@@ -80,7 +80,6 @@ export interface SubOpportunity extends SubOpportunityTotals {
 
 /** A row of the Sub-opportunities list and of the parent's Billing card. */
 export interface SubOpportunityListRow extends Omit<SubOpportunity, 'lineItems' | 'details'> {
-    opportunityName: string;
     organizationName: string;
     organizationId: string;
 }

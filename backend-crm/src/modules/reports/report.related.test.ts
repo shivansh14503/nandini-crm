@@ -41,7 +41,7 @@ const configs = {
     categories: [{ key: 'customer_type', options: [{ value: 'P', label: 'Partner', sortOrder: 10 }] }],
     fieldsByModule: {
         opportunities: [
-            field('opportunities', 'opportunityName', 'Opportunity Name'),
+            field('opportunities', 'remarks', 'Remarks'),
             field('opportunities', 'organizationName', 'Organization Name', { fieldType: 'lookup', recordLink: ORGANIZATION }),
             field('opportunities', 'contact', 'Contact', { fieldType: 'lookup', recordLink: { idKey: 'contactId', module: 'contacts' } }),
             field('opportunities', 'reseller', 'Reseller', { fieldType: 'recordlink', isSystem: false, recordLink: { idKey: 'id', module: 'organizations', inValue: true } }),
@@ -247,7 +247,7 @@ describe('reportCatalog with paths', () => {
     });
 
     it('a definition naming a link the reader can’t follow names unknown fields', () => {
-        const definition = reportDefinitionSchema.parse({ kind: 'table', columns: ['opportunityName', 'rel.organizationName.billingCity'], sortBy: 'rel.contact.mobile' });
+        const definition = reportDefinitionSchema.parse({ kind: 'table', columns: ['remarks', 'rel.organizationName.billingCity'], sortBy: 'rel.contact.mobile' });
         assert.deepEqual(unknownDefinitionKeys(definition, catalog), []);
         assert.deepEqual(unknownDefinitionKeys(definition, reportCatalog(configs, 'opportunities', paths.slice(1))), ['rel.organizationName.billingCity']);
     });
@@ -298,7 +298,7 @@ describe('pathsUsed and pathsShown', () => {
     it('find the paths in columns, the sort, groupings, totals and conditions at any depth, each with its parents', () => {
         const table = reportDefinitionSchema.parse({
             kind: 'table',
-            columns: ['opportunityName', `rel.${ORG_CONTACTS}.mobile`],
+            columns: ['remarks', `rel.${ORG_CONTACTS}.mobile`],
             sortBy: 'rel.contact.firstName',
             conditions: { match: 'any', conditions: [{ field: 'salesStage', op: 'in', values: ['Won'] }, { match: 'all', conditions: [{ field: 'rel.reseller.billingCity', op: 'contains', value: 'Pune' }] }] },
         });
@@ -311,11 +311,11 @@ describe('pathsUsed and pathsShown', () => {
             measures: [{ fn: 'sum', fieldKey: `rel.${QUOTATIONS}.builtin.grandTotal` }],
         });
         assert.deepEqual([...pathsShown(summary)].sort(), ['organizationName', QUOTATIONS]);
-        assert.equal(pathsUsed(reportDefinitionSchema.parse({ kind: 'table', columns: ['opportunityName'] })).size, 0);
+        assert.equal(pathsUsed(reportDefinitionSchema.parse({ kind: 'table', columns: ['remarks'] })).size, 0);
     });
 
     it('a table report’s chart counts the rows its table lists', () => {
-        const table = reportDefinitionSchema.parse({ kind: 'table', columns: ['opportunityName', `rel.${QUOTATIONS}.subject`], chartBy: { fieldKey: 'salesStage' }, view: 'both' });
+        const table = reportDefinitionSchema.parse({ kind: 'table', columns: ['remarks', `rel.${QUOTATIONS}.subject`], chartBy: { fieldKey: 'salesStage' }, view: 'both' });
         assert.deepEqual(chartSummary(table)?.rowPaths, [QUOTATIONS]);
         assert.deepEqual([...pathsShown(chartSummary(table)!)], [QUOTATIONS]);
     });
@@ -343,7 +343,7 @@ describe('attachLinkedRecords', () => {
             calls.push([module, ids]);
             return store[module].filter((r) => ids.some((id) => id.toLowerCase() === r.id));
         };
-        const out = await attachLinkedRecords(rows, pick('opportunityName', 'rel.organizationName.billingCity', 'rel.reseller.billingCity'), load);
+        const out = await attachLinkedRecords(rows, pick('remarks', 'rel.organizationName.billingCity', 'rel.reseller.billingCity'), load);
         assert.deepEqual(calls, [
             ['organizations', ['org1', 'hidden']],
             ['organizations', ['ORG2']],
@@ -362,7 +362,7 @@ describe('attachLinkedRecords', () => {
     });
 
     it('does nothing without related columns', async () => {
-        const out = await attachLinkedRecords(rows, pick('opportunityName'), async () => assert.fail('no load expected'));
+        const out = await attachLinkedRecords(rows, pick('remarks'), async () => assert.fail('no load expected'));
         assert.equal(out, rows);
     });
 });

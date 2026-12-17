@@ -60,7 +60,6 @@ const lead = (over: Partial<LeadFollowUpRow> = {}, extra: Partial<FollowUpTarget
 const OPP_ROW: OpportunityFollowUpRow = {
     id: 'o1',
     opportunityCode: 'OPP-0007',
-    opportunityName: null,
     organizationName: 'Sunrise Hotels',
     organizationId: 'org1',
     contact: 'Asha Rao',
@@ -117,7 +116,7 @@ describe('follow-up targets', () => {
         assert.equal(lead({ nextFollowupDate: null }).slot, null);
     });
 
-    it('closes an opportunity at Closed Won / Lost and names it by its organization when unnamed', () => {
+    it('closes an opportunity at Closed Won / Lost and names it by its organization', () => {
         const target = opportunityFollowUpTarget(OPP_ROW);
         assert.equal(target.open, true);
         assert.equal(target.name, 'Sunrise Hotels');
@@ -486,22 +485,21 @@ describe('renameOrganizationFollowUps', () => {
             allDay: true,
         });
 
-    it("rewrites the subject of an unnamed opportunity's follow-up activity; an edited subject or a named opportunity is kept", async () => {
+    it("rewrites the subject of an opportunity's follow-up activity; an edited subject is kept", async () => {
         const state = installActivityDouble({
             users: USERS,
             organizations: [{ id: 'org1', organizationName: 'ACME INDUSTRIES', isDeleted: false }],
-            opportunities: [opp({ id: 'o1', opportunityCode: 'OPP-0009' }), opp({ id: 'o2', opportunityCode: 'OPP-0010' }), opp({ id: 'o3', opportunityCode: 'OPP-0011', opportunityName: 'Kitchen ERP' })],
+            opportunities: [opp({ id: 'o1', opportunityCode: 'OPP-0009' }), opp({ id: 'o2', opportunityCode: 'OPP-0010' })],
             activities: [
                 fa('fa1', 'o1', 'Call follow-up: OPP-0009 ACME TRADERS'),
                 fa('fa2', 'o2', 'Bring the samples'),
-                fa('fa3', 'o3', 'Call follow-up: OPP-0011 Kitchen ERP'),
             ],
         });
         const { rows } = await runInTransaction((tx) => renameOrganizationFollowUps(tx, 'org1', 'ACME TRADERS', 'palak', NOW, { context: context(), notify: false }));
         assert.equal(rows.length, 1);
         assert.deepEqual(
             state.activities.map((row) => row.subject),
-            ['Call follow-up: OPP-0009 ACME INDUSTRIES', 'Bring the samples', 'Call follow-up: OPP-0011 Kitchen ERP'],
+            ['Call follow-up: OPP-0009 ACME INDUSTRIES', 'Bring the samples'],
         );
         assert.equal(state.audits.at(-1)?.action, 'UPDATE');
         assert.ok(state.locks.some((key) => key.includes('o1')), "the opportunity's lock is taken");

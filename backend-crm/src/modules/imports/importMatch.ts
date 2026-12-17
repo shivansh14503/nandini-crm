@@ -47,7 +47,7 @@ const TABLES: Partial<Record<ImportEntity, MatchTable>> = {
     contacts: { model: 'contact', code: 'contactCode', name: 'name', owner: 'assignedTo', email: 'contact', mobile: 'mobile', mergeable: true, permission: 'contacts', singular: 'contact', numberLabel: 'Contact Number' },
     organizations: { model: 'organization', code: 'accountCode', name: 'organizationName', owner: 'assignedTo', email: 'organization', mergeable: true, permission: 'organizations', singular: 'organization', numberLabel: 'Account Number' },
     products: { model: 'product', code: 'productCode', name: 'productName', owner: null, permission: 'products', singular: 'product', numberLabel: 'Product Code' },
-    opportunities: { model: 'opportunity', code: 'opportunityCode', name: 'opportunityName', owner: 'assignedTo', permission: 'opportunities', singular: 'opportunity', numberLabel: 'Opportunity Number' },
+    opportunities: { model: 'opportunity', code: 'opportunityCode', name: 'organizationName', owner: 'assignedTo', permission: 'opportunities', singular: 'opportunity', numberLabel: 'Opportunity Number' },
     tickets: { model: 'ticket', code: 'ticketNumber', name: 'ticketSubject', owner: 'assignedTo', permission: 'tickets', singular: 'ticket', numberLabel: 'Ticket Number' },
     contracts: { model: 'contract', code: 'contractNumber', name: 'contractTitle', owner: 'assignedTo', permission: 'contracts', singular: 'contract', numberLabel: 'Contract Number' },
     referrals: { model: 'referral', name: 'name', owner: 'assignedTo', email: 'referral', mobile: 'mobile', permission: 'referrals', singular: 'referral' },

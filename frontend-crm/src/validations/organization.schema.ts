@@ -42,7 +42,6 @@ export const organizationFieldsSchema = z.object({
         billingState: optionalText('Billing State', L.shortText),
         billingPostalCode: zodPostalCodeOptional,
         billingCountry: optionalString.default('India'),
-        billingLatitude: optionalString,
 
         // Shipping Address
         shippingAddress: optionalText('Shipping Address', L.address),
@@ -51,7 +50,6 @@ export const organizationFieldsSchema = z.object({
         shippingState: optionalText('Shipping State', L.shortText),
         shippingPostalCode: zodPostalCodeOptional,
         shippingCountry: optionalString.default('India'),
-        shippingLongitude: optionalString,
         copyAddressFromBilling: z.boolean().default(false),
 
         // Tax & Bank Details

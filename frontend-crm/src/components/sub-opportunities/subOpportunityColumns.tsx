@@ -42,11 +42,6 @@ export function useSubOpportunityColumns(openRecord: (row: SubOpportunityListRow
                         <RecordLink href={ROUTES.OPPORTUNITY_DETAIL(r.opportunityId)} sx={{ ...linkCellSx, whiteSpace: 'nowrap' }}>
                             {r.opportunityCode}
                         </RecordLink>
-                        {r.opportunityName && (
-                            <Typography noWrap sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 240 }}>
-                                {r.opportunityName}
-                            </Typography>
-                        )}
                     </Box>
                 ),
             },
@@ -120,7 +115,6 @@ export function useSubOpportunityColumns(openRecord: (row: SubOpportunityListRow
 export const SUB_OPPORTUNITY_CSV_COLUMNS: CsvColumn<SubOpportunityListRow>[] = [
     { header: 'Sub-opportunity No.', value: (r) => r.subOpportunityCode },
     { header: 'Opportunity No.', value: (r) => r.opportunityCode },
-    { header: 'Opportunity Name', value: (r) => r.opportunityName },
     { header: 'Organization Name', value: (r) => r.organizationName },
     { header: 'Status', value: (r) => r.status },
     { header: 'Invoice No', value: (r) => r.invoiceNo },

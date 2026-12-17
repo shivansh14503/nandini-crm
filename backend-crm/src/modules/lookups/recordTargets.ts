@@ -73,7 +73,7 @@ const SEARCHES: Record<RecordLinkTargetModule, Search> = {
                   OR: [
                       { subOpportunityCode: { contains: term } },
                       { invoiceNo: { contains: term } },
-                      { opportunity: textWhere(term, ['opportunityName', 'organizationName']) },
+                      { opportunity: textWhere(term, ['organizationName']) },
                   ],
               }
             : {};
@@ -84,7 +84,7 @@ const SEARCHES: Record<RecordLinkTargetModule, Search> = {
                 subOpportunityCode: true,
                 invoiceNo: true,
                 status: true,
-                opportunity: { select: { opportunityName: true, productCategoryJson: true, organizationName: true } },
+                opportunity: { select: { productCategoryJson: true, organizationName: true } },
             },
             ...recent,
             take,
@@ -152,7 +152,7 @@ const SEARCHES: Record<RecordLinkTargetModule, Search> = {
             ? {
                   OR: [
                       { documentNo: { contains: term } },
-                      { opportunity: textWhere(term, ['opportunityName', 'organizationName'], { prefix: 'OPP', column: 'opportunityCode' }) },
+                      { opportunity: textWhere(term, ['organizationName'], { prefix: 'OPP', column: 'opportunityCode' }) },
                   ],
               }
             : {};
@@ -161,7 +161,7 @@ const SEARCHES: Record<RecordLinkTargetModule, Search> = {
             select: {
                 id: true,
                 documentNo: true,
-                opportunity: { select: { opportunityCode: true, opportunityName: true, productCategoryJson: true, organizationName: true } },
+                opportunity: { select: { opportunityCode: true, productCategoryJson: true, organizationName: true } },
             },
             ...recent,
             take,

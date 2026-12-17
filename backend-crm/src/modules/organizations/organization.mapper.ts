@@ -46,7 +46,6 @@ export interface OrganizationDto extends OrganizationViewerFlags {
     billingState: string;
     billingPostalCode: string;
     billingCountry: string;
-    billingLatitude: string;
 
     shippingAddress: string;
     shippingStreet: string;
@@ -54,7 +53,6 @@ export interface OrganizationDto extends OrganizationViewerFlags {
     shippingState: string;
     shippingPostalCode: string;
     shippingCountry: string;
-    shippingLongitude: string;
     copyAddressFromBilling: boolean;
 
     registrationType: string;
@@ -118,7 +116,6 @@ export function toOrganizationDto(
         billingState: text(row.billingState),
         billingPostalCode: text(row.billingPostalCode),
         billingCountry: text(row.billingCountry),
-        billingLatitude: text(row.billingLatitude),
 
         shippingAddress: text(row.shippingAddress),
         shippingStreet: text(row.shippingStreet),
@@ -126,7 +123,6 @@ export function toOrganizationDto(
         shippingState: text(row.shippingState),
         shippingPostalCode: text(row.shippingPostalCode),
         shippingCountry: text(row.shippingCountry),
-        shippingLongitude: text(row.shippingLongitude),
         copyAddressFromBilling: row.copyAddressFromBilling,
 
         registrationType: text(row.registrationType),

@@ -61,7 +61,6 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 const OPPORTUNITY_SELECT = {
     id: true,
     opportunityCode: true,
-    opportunityName: true,
     productCategoryJson: true,
     organizationName: true,
     organizationId: true,
@@ -76,12 +75,10 @@ const OPPORTUNITY_SELECT = {
 
 const CONTACT_SELECT = { id: true, name: true } as const;
 
-/** The live opportunity a row names: by number first, else by its exact name. */
+/** The live opportunity a row names by its number. */
 async function findOpportunity(tx: TransactionClient, cell: string) {
     const byCode = await tx.opportunity.findFirst({ where: { opportunityCode: cell, isDeleted: false }, select: OPPORTUNITY_SELECT });
-    if (byCode) return byCode;
-    const byName = await tx.opportunity.findMany({ where: { opportunityName: cell, isDeleted: false }, select: OPPORTUNITY_SELECT, take: 2 });
-    return onlyMatch(byName, { label: 'Opportunity', plural: 'opportunities', hint: 'give its Opportunity number instead.', path: 'opportunity' }, cell);
+    return onlyMatch(byCode ? [byCode] : [], { label: 'Opportunity', plural: 'opportunities', hint: '', path: 'opportunity' }, cell);
 }
 
 type ImportedOpportunity = Awaited<ReturnType<typeof findOpportunity>>;

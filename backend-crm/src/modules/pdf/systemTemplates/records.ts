@@ -156,7 +156,6 @@ export const opportunityTemplate = recordTemplate({
         ['opportunity.createdAt', 'Date'],
         ['opportunity.salesStage', 'Sales Stage'],
     ],
-    subtitle: 'opportunity.opportunityName',
     owner: { caption: 'Assigned to', alias: 'salesPerson' },
     left: [
         'Opportunity',

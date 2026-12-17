@@ -87,14 +87,12 @@ const leadFields = z.object({
     primaryState: optionalText('Billing State', L.shortText),
     primaryPostalCode: optionalPostalCode,
     primaryCountry: optionalText('Billing Country', L.shortText),
-    primaryLatitude: optionalText('Billing Latitude', 30),
 
     otherAddress: optionalText('Shipping Street', L.address),
     otherCity: optionalText('Shipping City', L.shortText),
     otherState: optionalText('Shipping State', L.shortText),
     otherPostalCode: optionalPostalCode,
     otherCountry: optionalText('Shipping Country', L.shortText),
-    otherLongitude: optionalText('Shipping Longitude', 30),
     copyAddressFromLeft: z.boolean().default(false),
     customFields: customFieldsSchema,
 });

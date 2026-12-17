@@ -48,13 +48,11 @@ export interface LeadDto {
     primaryState: string;
     primaryPostalCode: string;
     primaryCountry: string;
-    primaryLatitude: string;
     otherAddress: string;
     otherCity: string;
     otherState: string;
     otherPostalCode: string;
     otherCountry: string;
-    otherLongitude: string;
     copyAddressFromLeft: boolean;
     convertedAt?: string;
     convertedBy?: string;
@@ -109,13 +107,11 @@ export function toLeadDto(row: LeadRow): LeadDto {
         primaryState: text(row.primaryState),
         primaryPostalCode: text(row.primaryPostalCode),
         primaryCountry: text(row.primaryCountry),
-        primaryLatitude: text(row.primaryLatitude),
         otherAddress: text(row.otherAddress),
         otherCity: text(row.otherCity),
         otherState: text(row.otherState),
         otherPostalCode: text(row.otherPostalCode),
         otherCountry: text(row.otherCountry),
-        otherLongitude: text(row.otherLongitude),
         copyAddressFromLeft: row.copyAddressFromLeft,
         convertedAt: toIsoOrUndefined(row.convertedAt),
         convertedBy: row.convertedBy ?? undefined,
@@ -186,13 +182,11 @@ export function toLeadData(input: LeadInput): Omit<Prisma.LeadUncheckedCreateInp
         primaryState: primary.state,
         primaryPostalCode: primary.postalCode,
         primaryCountry: primary.country,
-        primaryLatitude: nullable(input.primaryLatitude),
         otherAddress: other.address,
         otherCity: other.city,
         otherState: other.state,
         otherPostalCode: other.postalCode,
         otherCountry: other.country,
-        otherLongitude: nullable(input.otherLongitude),
         copyAddressFromLeft: input.copyAddressFromLeft,
     };
 }

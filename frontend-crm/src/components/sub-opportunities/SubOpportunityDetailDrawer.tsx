@@ -65,7 +65,7 @@ function layoutRecordOf(sub: SubOpportunity | SubOpportunityListRow): Record<str
     };
     if ('lineItems' in sub && sub.details) return { ...sub.details, ...own, lineItems: sub.lineItems };
     const row = sub as SubOpportunityListRow;
-    return { opportunityCode: row.opportunityCode, opportunityName: row.opportunityName, organizationName: row.organizationName, organizationId: row.organizationId, ...own };
+    return { opportunityCode: row.opportunityCode, organizationName: row.organizationName, organizationId: row.organizationId, ...own };
 }
 
 export interface SubOpportunityDetailDrawerProps {

@@ -47,7 +47,6 @@ const leadFormShape = {
     primaryState: optionalText('Billing State', L.shortText),
     primaryPostalCode: zodPostalCodeOptional,
     primaryCountry: optionalString.default('India'),
-    primaryLatitude: optionalString,
 
     // Shipping Address
     otherAddress: optionalText('Shipping Street', L.address),
@@ -56,7 +55,6 @@ const leadFormShape = {
     otherPostalCode: zodPostalCodeOptional,
     otherCountry: optionalString.default('India'),
     copyAddressFromLeft: z.boolean().default(false),
-    otherLongitude: optionalString,
 
     /** Admin-defined custom field values (validated against the form configuration by useRhfForm). */
     customFields: customFieldsSchema,

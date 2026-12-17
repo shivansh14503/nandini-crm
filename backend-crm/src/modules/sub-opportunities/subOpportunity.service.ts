@@ -61,7 +61,7 @@ import {
 const notFound = () => HttpError.notFound('Sub-opportunity not found');
 const parentNotFound = () => HttpError.notFound('Opportunity not found');
 
-export const PARENT_SUMMARY_SELECT = { id: true, opportunityCode: true, opportunityName: true, organizationName: true, organizationId: true, assignedTo: true, createdBy: true, isDeleted: true } as const;
+export const PARENT_SUMMARY_SELECT = { id: true, opportunityCode: true, organizationName: true, organizationId: true, assignedTo: true, createdBy: true, isDeleted: true } as const;
 const SUB_INCLUDE = { lineItems: { orderBy: { sortOrder: 'asc' as const } } } as const;
 
 export const NOT_BILLABLE = 'NOT_BILLABLE';
@@ -238,7 +238,6 @@ export const subOpportunityService = {
                 { subOpportunityCode: { contains: page.search } },
                 { invoiceNo: { contains: page.search } },
                 { opportunity: { opportunityCode: { contains: page.search } } },
-                { opportunity: { opportunityName: { contains: page.search } } },
                 { opportunity: { organizationName: { contains: page.search } } },
             ];
         }

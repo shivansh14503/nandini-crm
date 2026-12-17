@@ -23,10 +23,10 @@ const D = 'd';
 const nonEmpty = (expr: string) => `CASE WHEN DATALENGTH(${expr}) > 0 THEN ${expr} END`;
 
 /**
- * The opportunity's label, as `opportunityLabel` (document.mapper.ts) builds it: its name, else its product
- * categories (the JSON array's strings) joined with ', ', else its organization.
+ * The opportunity's label, as `opportunityLabel` (document.mapper.ts) builds it: its product categories (the JSON
+ * array's strings) joined with ', ', else its organization.
  */
-const OPPORTUNITY_LABEL_SQL = `COALESCE(${nonEmpty('o.opportunityName')}, ${nonEmpty('pc.products')}, o.organizationName)`;
+const OPPORTUNITY_LABEL_SQL = `COALESCE(${nonEmpty('pc.products')}, o.organizationName)`;
 
 /** The opportunity's product categories (the JSON array's strings, in order) joined with ', '; NULL when none. */
 const PRODUCTS_APPLY_SQL = `OUTER APPLY (

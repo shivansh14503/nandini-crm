@@ -578,7 +578,7 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
         case 'Referral':
             return pick('name');
         case 'Opportunity':
-            return pick('opportunityName', 'organizationName');
+            return pick('organizationName');
         case 'SubOpportunity':
             return pick('subOpportunityCode', 'invoiceNo');
         case 'Quotation':

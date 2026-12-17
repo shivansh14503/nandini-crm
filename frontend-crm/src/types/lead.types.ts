@@ -51,7 +51,6 @@ export interface LeadFormData {
     primaryState?: string;
     primaryPostalCode?: string;
     primaryCountry?: string;
-    primaryLatitude?: string;
 
     // Shipping Address - Right Column
     otherAddress?: string;
@@ -60,7 +59,6 @@ export interface LeadFormData {
     otherPostalCode?: string;
     otherCountry?: string;
     copyAddressFromLeft?: boolean;
-    otherLongitude?: string;
 }
 
 export interface Lead extends LeadFormData {

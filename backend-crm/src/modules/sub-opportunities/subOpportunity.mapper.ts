@@ -81,9 +81,8 @@ export interface SubOpportunityDto {
     updatedAt: string;
 }
 
-/** A list row: no lines or details, the parent's number, name, organization and owner. */
+/** A list row: no lines or details, the parent's number, organization and owner. */
 export interface SubOpportunityListDto extends Omit<SubOpportunityDto, 'lineItems' | 'details'> {
-    opportunityName: string;
     organizationName: string;
     organizationId: string;
 }
@@ -91,7 +90,6 @@ export interface SubOpportunityListDto extends Omit<SubOpportunityDto, 'lineItem
 export interface ParentSummaryRow {
     id: string;
     opportunityCode: string;
-    opportunityName: string | null;
     organizationName: string;
     organizationId: string | null;
     assignedTo: string;
@@ -161,7 +159,6 @@ export function toSubOpportunityDto(row: SubOpportunityRow, parent: ParentSummar
 export function toSubOpportunityListDto(row: SubOpportunityRow, parent: ParentSummaryRow): SubOpportunityListDto {
     return {
         ...baseDto(row, parent),
-        opportunityName: text(parent.opportunityName),
         organizationName: parent.organizationName,
         organizationId: text(parent.organizationId),
     };

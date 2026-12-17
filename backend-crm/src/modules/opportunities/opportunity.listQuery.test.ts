@@ -32,9 +32,9 @@ test('an opportunity number searches by prefix only while numbers are shown', ()
     assert.match(hidden.sql, /\[o\]\.\[organizationName\] LIKE/);
 });
 
-test('free text matches every field the browser searched, plus the deal name; the number only when shown', () => {
+test('free text matches every field the browser searched; the number only when shown', () => {
     const hidden = searchSql('acme', parts(false))!;
-    for (const c of ['opportunityName', 'organizationName', 'contact', 'contactNumber', 'contactEmail', 'salesStage', 'type', 'assignedTo', 'leadSource']) {
+    for (const c of ['organizationName', 'contact', 'contactNumber', 'contactEmail', 'salesStage', 'type', 'assignedTo', 'leadSource']) {
         assert.match(hidden.sql, new RegExp(`\\[o\\]\\.\\[${c}\\] LIKE`), c);
     }
     assert.match(hidden.sql, /OPENJSON\(CASE WHEN ISJSON\(\[o\]\.\[productCategoryJson\]\)/);
@@ -60,18 +60,17 @@ test('LIKE wildcards in the search are escaped', () => {
     assert.ok(sql.values.every((v) => v === '%50[%][_]off%'));
 });
 
-test('the picker label is the name, else the product categories, else the organization (clipped to 200)', async () => {
+test('the picker label is the product categories, else the organization (clipped to 200)', async () => {
     const { opportunityDtoLabel, opportunityLabelCandidateSql } = await import('./opportunity.listQuery.js');
-    assert.equal(opportunityDtoLabel({ opportunityName: 'Renewal', productCategory: ['Tally'], organizationName: 'ACME' }), 'Renewal');
-    assert.equal(opportunityDtoLabel({ opportunityName: '', productCategory: ['Tally', 'AMC'], organizationName: 'ACME' }), 'Tally, AMC');
-    assert.equal(opportunityDtoLabel({ opportunityName: '', productCategory: [], organizationName: 'ACME' }), 'ACME');
-    assert.equal(opportunityDtoLabel({ opportunityName: 'x'.repeat(250), productCategory: [], organizationName: '' }).length, 200);
+    assert.equal(opportunityDtoLabel({ productCategory: ['Tally', 'AMC'], organizationName: 'ACME' }), 'Tally, AMC');
+    assert.equal(opportunityDtoLabel({ productCategory: [], organizationName: 'ACME' }), 'ACME');
+    assert.equal(opportunityDtoLabel({ productCategory: [], organizationName: 'x'.repeat(250) }).length, 200);
 
-    // Candidates: the name, or a nameless deal's organization / first product category (confirmed in code).
+    // Candidates: the organization, or the first product category (confirmed in code).
     const sql = opportunityLabelCandidateSql('Tally, AMC');
-    assert.match(sql.sql, /\[o\]\.\[opportunityName\] = \?/);
+    assert.match(sql.sql, /\[o\]\.\[organizationName\] = \?/);
     assert.match(sql.sql, /\[o\]\.\[productCategoryJson\] LIKE \?/);
-    assert.deepEqual(sql.values, ['Tally, AMC', 'Tally, AMC', '%Tally%']);
+    assert.deepEqual(sql.values, ['Tally, AMC', '%Tally%']);
 });
 
 test('Quote Sent flags never put the Draft-option subquery inside an aggregate (SQL Server error 130, CRM-251)', () => {

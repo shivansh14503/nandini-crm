@@ -35,7 +35,7 @@ const notFound = () => HttpError.notFound('Contract not found');
  */
 export interface VerifiedContractLinks {
     contact?: { id: string; name: string };
-    opportunity?: { id: string; opportunityName: string | null; productCategoryJson: string | null; organizationName: string; salesStage: string };
+    opportunity?: { id: string; productCategoryJson: string | null; organizationName: string; salesStage: string };
 }
 
 /**
@@ -90,7 +90,7 @@ async function resolveLinks(
                 ? { ...verified.opportunity, isDeleted: false }
                 : await tx.opportunity.findUnique({
                       where: { id: input.opportunityId },
-                      select: { id: true, isDeleted: true, opportunityName: true, productCategoryJson: true, organizationName: true, salesStage: true },
+                      select: { id: true, isDeleted: true, productCategoryJson: true, organizationName: true, salesStage: true },
                   });
         assertReference(found, input.opportunityId, previous?.opportunityId, 'opportunity', 'opportunity');
         // Only a Closed Won opportunity becomes a contract (CRM-461); a link saved before stays as it is.

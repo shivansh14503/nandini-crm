@@ -4,7 +4,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import { anyValue, booleanField, col, escapeLike, inJsonList, likeContains, numberField, optionsField, textField } from '../shared/listQuery/criteriaSql.js';
 import type { AccessAction } from '../shared/accessControl.js';
-import { createListQueries, labelRankSql, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
+import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { accessScopeSql, optionValuesByLabel, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
 import { clipLabel } from '../shared/opportunityLabel.js';
@@ -94,7 +94,7 @@ export function searchSql(search: string, parts: Pick<OpportunityParts, 'configs
     if (phone?.kind === 'exact') contains.push(Prisma.sql`${col(O, 'contactNumber')} IN (${Prisma.join(phone.variants)})`);
     else if (phone) contains.push(Prisma.sql`${col(O, 'contactNumber')} LIKE ${likeContains(phone.digits)}`);
 
-    const columns = ['opportunityName', 'organizationName', 'contact', 'contactNumber', 'contactEmail', 'salesStage', 'type', 'assignedTo', 'leadSource'];
+    const columns = ['organizationName', 'contact', 'contactNumber', 'contactEmail', 'salesStage', 'type', 'assignedTo', 'leadSource'];
     if (showNumber) columns.push('opportunityCode');
     contains.push(...columns.map((c) => Prisma.sql`${col(O, c)} LIKE ${like}`));
     // Product categories element by element (a LIKE on the JSON text would also match its quotes and commas).
@@ -167,19 +167,18 @@ async function withQuoteFlags<Dto extends { id: string }>(ids: string[], user: A
 
 // ── Label (the pickers' text, frontend `opportunityLabel`) ──────────────────
 
-/** How pickers show an opportunity: its name, else its product categories, else its organization (clipped to 200). */
-export const opportunityDtoLabel = (o: Pick<OpportunityDto, 'opportunityName' | 'productCategory' | 'organizationName'>): string =>
-    clipLabel(o.opportunityName || (o.productCategory ?? []).join(', ') || o.organizationName, FIELD_MAX_LENGTH.title);
+/** How pickers show an opportunity: its product categories, else its organization (clipped to 200). */
+export const opportunityDtoLabel = (o: Pick<OpportunityDto, 'productCategory' | 'organizationName'>): string =>
+    clipLabel((o.productCategory ?? []).join(', ') || o.organizationName, FIELD_MAX_LENGTH.title);
 
 /**
- * Opportunities that may carry the label `value` (a superset; `opportunityDtoLabel` confirms): the name, or for a
- * nameless one the organization or a product category list that holds the label's first category.
+ * Opportunities that may carry the label `value` (a superset; `opportunityDtoLabel` confirms): the organization, or a
+ * product category list that holds the label's first category.
  */
 export function opportunityLabelCandidateSql(value: string): Prisma.Sql {
     const firstCategory = value.split(', ')[0].replace(/…$/, '').trim();
-    const nameless = Prisma.sql`NULLIF(LTRIM(RTRIM(ISNULL(${col(O, 'opportunityName')}, ''))), '') IS NULL`;
     const categories = firstCategory ? Prisma.sql` OR ${col(O, 'productCategoryJson')} LIKE ${likeContains(firstCategory)}` : Prisma.empty;
-    return Prisma.sql`(${col(O, 'opportunityName')} = ${value} OR (${nameless} AND (${col(O, 'organizationName')} = ${value}${categories})))`;
+    return Prisma.sql`(${col(O, 'organizationName')} = ${value}${categories})`;
 }
 
 /**
@@ -218,8 +217,6 @@ const engine = createListQueries<OpportunityListRow, OpportunityExtra, Opportuni
     defaultGroupBy: 'salesStage',
     defaultSort: 'createdAt',
     searchSql: (search, parts) => searchSql(search, parts),
-    // A record picker's search: the label that is or starts with the text first (CRM-496).
-    searchRankSql: (search) => labelRankSql(col(O, 'opportunityName'), search),
     loadExtra: async () => ({ showNumber: (await shownNumberModules()).has('opportunity') }),
     amountExprFor,
     extendFields: (fields, parts) => {

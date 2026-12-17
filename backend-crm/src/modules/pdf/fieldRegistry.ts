@@ -166,7 +166,6 @@ const OPPORTUNITY_FIELDS: PdfFieldDefinition[] = [
         ['opportunityCode', 'Opportunity No.'],
         // Printed from a sub-opportunity only (CRM-474): its own number, e.g. OP-00117-S1.
         ['subOpportunityCode', 'Sub-opportunity No.', 'text', false],
-        ['opportunityName', 'Opportunity Name'],
         ['createdAt', 'Created On', 'date'],
         ['salesStage', 'Sales Stage'],
         ['type', 'Type'],

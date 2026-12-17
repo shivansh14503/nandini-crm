@@ -331,7 +331,6 @@ export const opportunityService = {
             else if (phone) where.OR = phoneWhere(phone, ['contactNumber'] as const);
             else where.OR = [
                 { opportunityCode: { contains: page.search } },
-                { opportunityName: { contains: page.search } },
                 { organizationName: { contains: page.search } },
                 { contact: { contains: page.search } },
                 { contactNumber: { contains: page.search } },
