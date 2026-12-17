@@ -1,6 +1,6 @@
 /** Mirrors backend-crm/src/modules/document-series (GET / PUT /api/document-series). */
 
-export const SERIES_MODULES = ['lead', 'opportunity', 'quotation', 'organization', 'contact', 'ticket', 'contract', 'developmentProject', 'product'] as const;
+export const SERIES_MODULES = ['lead', 'opportunity', 'subOpportunity', 'quotation', 'organization', 'contact', 'ticket', 'contract', 'developmentProject', 'product'] as const;
 export type SeriesModule = (typeof SERIES_MODULES)[number];
 
 export const SEPARATORS = ['/', '-', '_', '.', ''] as const;
@@ -8,6 +8,17 @@ export type Separator = (typeof SEPARATORS)[number];
 
 export const FY_FORMATS = ['YY-YY', 'YYYY-YY', 'YYYY-YYYY', 'YYYY', 'YY'] as const;
 export type FyFormat = (typeof FY_FORMATS)[number];
+
+/**
+ * Modules whose numbers may be shown, given those an admin added a series for. A sub-opportunity without its own
+ * series carries its opportunity's number (`OPP-0042-S1`), so its number shows while opportunity numbers do.
+ * Mirrors the API's `shownModulesOf`.
+ */
+export function shownModulesOf(seriesModules: readonly SeriesModule[]): SeriesModule[] {
+    const shown = new Set(seriesModules);
+    if (shown.has('opportunity')) shown.add('subOpportunity');
+    return SERIES_MODULES.filter((module) => shown.has(module));
+}
 
 export interface SeriesSettings {
     companyPrefix: string;

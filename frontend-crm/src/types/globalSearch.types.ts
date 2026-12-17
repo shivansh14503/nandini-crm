@@ -52,6 +52,8 @@ export interface GlobalSearchCatalogField {
     on: boolean;
     /** Can be a result's title or part of its subtitle. */
     display: boolean;
+    /** A record number field: its numbers are shown (Document Series), so it is searched. Null for other fields. */
+    numbersShown: boolean | null;
 }
 
 export interface GlobalSearchCatalogCustomField {

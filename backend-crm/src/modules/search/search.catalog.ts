@@ -58,6 +58,8 @@ export interface SearchFieldSpec {
     kind: SearchFieldKind;
     /** Where the field is when it isn't on the module's own form (a submodule's field), for the admin page. */
     from?: string;
+    /** A record number of another module's Document Series (a sub-opportunity's), shown per that series, not the module's. */
+    series?: SeriesModule;
     /** Searched in the built-in setting (the fields searched before the setting existed). */
     on: boolean;
     /** OR clauses of the module's `where` for one search (none when this kind of text doesn't search the field). */
@@ -442,6 +444,7 @@ export const SEARCH_MODULES: Record<GlobalSearchCategory, SearchModuleSpec> = {
                 formKey: null,
                 from: 'Sub-opportunities',
                 kind: 'recordNumber',
+                series: 'subOpportunity',
                 on: true,
                 where: ({ t, shown }) =>
                     shown && (t.text || t.digits) ? [{ subOpportunities: { some: { isDeleted: false, subOpportunityCode: { contains: t.q } } } }] : [],

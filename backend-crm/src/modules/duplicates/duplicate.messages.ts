@@ -17,8 +17,8 @@ export const SERIES_MODULE_OF: Partial<Record<DupModule, SeriesModule>> = {
     organizations: 'organization',
     products: 'product',
     opportunities: 'opportunity',
-    // A sub-opportunity's number is its parent's plus `-S<n>` (CRM-477).
-    'sub-opportunities': 'opportunity',
+    // Its own series, or its parent's number plus `-S<n>` while opportunity numbers are shown (CRM-592).
+    'sub-opportunities': 'subOpportunity',
 };
 
 /** The code a match may show: only for modules whose numbers are shown. */

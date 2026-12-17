@@ -79,6 +79,9 @@ const SERIES_BY_MODULE: Readonly<Record<string, SeriesModule>> = {
     products: 'product',
 };
 
+/** Record types numbered by a series other than their module's: a sub-opportunity's entries are under Opportunities. */
+const SERIES_BY_ENTITY: Readonly<Record<string, SeriesModule>> = { SubOpportunity: 'subOpportunity' };
+
 type StatusLoader = (ids: string[]) => Promise<{ id: string; isDeleted: boolean }[]>;
 const STATUS_SELECT = { id: true, isDeleted: true } as const;
 const inIds = (ids: string[]) => ({ where: { id: { in: ids } }, select: STATUS_SELECT });
@@ -169,8 +172,8 @@ export async function presentContext(rows: AuditRowLike[], pinned?: DisplayForma
     return {
         labeler,
         formats,
-        showsRecordNumber: (module) => {
-            const series = SERIES_BY_MODULE[module];
+        showsRecordNumber: (module, entityType) => {
+            const series = SERIES_BY_ENTITY[entityType] ?? SERIES_BY_MODULE[module];
             return Boolean(series && shown.has(series));
         },
         recordStatus: (entityType, entityId) => (STATUS_LOADERS[entityType] ? (statuses.get(statusKey(entityType, entityId)) ?? 'missing') : null),

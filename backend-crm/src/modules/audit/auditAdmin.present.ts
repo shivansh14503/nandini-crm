@@ -65,7 +65,7 @@ export type RecordStatus = 'live' | 'deleted' | 'missing' | null;
 export interface PresentContext {
     labeler: FieldLabeler;
     /** Record numbers are shown only for modules with a document series (Settings › Document Series). */
-    showsRecordNumber(module: string): boolean;
+    showsRecordNumber(module: string, entityType: string): boolean;
     recordStatus(entityType: string, entityId: string): RecordStatus;
     /** Company display formats for `time`; missing = the defaults (exports always pass them, so their column never changes). */
     formats?: DisplayFormats;
@@ -679,7 +679,7 @@ export function toListItem(row: AuditRowLike, ctx: PresentContext, changes: unkn
         moduleLabel: moduleLabel(row.module),
         entityType: row.entityType,
         entityId: row.entityId,
-        entityCode: row.entityCode && ctx.showsRecordNumber(row.module) ? row.entityCode : null,
+        entityCode: row.entityCode && ctx.showsRecordNumber(row.module, row.entityType) ? row.entityCode : null,
         entityLabel: row.entityLabel,
         recordStatus: ctx.recordStatus(row.entityType, row.entityId),
         summary: summarize(row.action, row.module, changes, ctx.labeler),

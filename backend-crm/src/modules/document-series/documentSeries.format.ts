@@ -9,12 +9,13 @@
  */
 
 /** Modules whose records get a generated number, in the order the admin page lists them. */
-export const SERIES_MODULES = ['lead', 'opportunity', 'quotation', 'organization', 'contact', 'ticket', 'contract', 'developmentProject', 'product'] as const;
+export const SERIES_MODULES = ['lead', 'opportunity', 'subOpportunity', 'quotation', 'organization', 'contact', 'ticket', 'contract', 'developmentProject', 'product'] as const;
 export type SeriesModule = (typeof SERIES_MODULES)[number];
 
 export const SERIES_MODULE_LABELS: Record<SeriesModule, string> = {
     lead: 'Leads',
     opportunity: 'Opportunities',
+    subOpportunity: 'Sub-opportunities',
     quotation: 'Quotations',
     organization: 'Organizations',
     contact: 'Contacts',
@@ -27,10 +28,13 @@ export const SERIES_MODULE_LABELS: Record<SeriesModule, string> = {
 /**
  * Each module's original prefix. It is also the module's counter key in `SequenceCounter`, so a module keeps
  * counting from where it was when an admin changes its prefix or format.
+ * Sub-opportunities have no original running number (without a series they take their parent's number + `-S<n>`,
+ * `parentBasedSubOpportunityCode`); `SOPP` only names their series' counters.
  */
 export const LEGACY_PREFIX: Record<SeriesModule, string> = {
     lead: 'LD',
     opportunity: 'OPP',
+    subOpportunity: 'SOPP',
     quotation: 'QT',
     organization: 'ORG',
     contact: 'CON',
@@ -92,6 +96,7 @@ export function legacyRule(module: SeriesModule): SeriesRule {
 export const SUGGESTED_PREFIX: Record<SeriesModule, string> = {
     lead: 'L',
     opportunity: 'OP',
+    subOpportunity: 'SO',
     quotation: 'Q',
     organization: 'ORG',
     contact: 'CON',
@@ -164,4 +169,23 @@ export function formatDocumentNumber(settings: SeriesSettings, rule: SeriesRule,
 /** The number the counter hands out next, given the last one issued (0 = none yet). */
 export function nextNumber(lastIssued: number, startingNumber: number): number {
     return Math.max(lastIssued + 1, startingNumber);
+}
+
+/**
+ * A sub-opportunity without a series of its own is numbered after its parent: `OPP-0042` → `OPP-0042-S1`, `-S2`…
+ * (CRM-389). With a series (CRM-592) it takes the series' next number instead.
+ */
+export function parentBasedSubOpportunityCode(parentCode: string, sequence: number): string {
+    return `${parentCode}-S${sequence}`;
+}
+
+/**
+ * Modules whose numbers may be shown, given those an admin added a series for. A sub-opportunity without its own
+ * series carries its opportunity's number (`OPP-0042-S1`), so its number shows while opportunity numbers do.
+ */
+export function shownModulesOf(seriesModules: Iterable<string>): Set<SeriesModule> {
+    const shown = new Set<SeriesModule>();
+    for (const module of seriesModules) if ((SERIES_MODULES as readonly string[]).includes(module)) shown.add(module as SeriesModule);
+    if (shown.has('opportunity')) shown.add('subOpportunity');
+    return shown;
 }

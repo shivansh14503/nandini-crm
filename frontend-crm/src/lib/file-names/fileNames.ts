@@ -122,7 +122,7 @@ export const FILE_NAME_DOCUMENT_INFO: Readonly<Record<FileNameDocument, FileName
         fallback: 'sub-opportunity',
         defaultPattern: '{number}_{customer}',
         fields: [
-            field('number', 'Sub-opportunity No', 'Sub-opportunity number (…-S1)'),
+            field('number', 'Sub-opportunity No', 'Sub-opportunity number: its own series, or the opportunity’s number + -S1'),
             field('opportunityNumber', 'Opportunity No', 'Number of its opportunity'),
             CUSTOMER,
             ORGANIZATION,

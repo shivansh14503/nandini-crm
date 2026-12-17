@@ -6269,8 +6269,12 @@ Builder / record links CRM-474.
   no part may go over what is left (`409 OVER_BILLED`).
 - **Status:** Draft (lines, Invoice No, Invoice Date editable; the parent's details shown live) → Invoiced (Invoice No
   and Date needed; lines and totals worked out once more, the parent's details frozen in `frozenDetailsJson`) →
-  Cancelled (with a reason; frees its lines). A Draft is deleted, not cancelled. Numbers `<parent>-S<n>` are never
-  reused.
+  Cancelled (with a reason; frees its lines). A Draft is deleted, not cancelled. Numbers are never reused.
+- **Numbers** (CRM-592): Admin › Document Series lists Sub-opportunities like any module. Without a series a part is
+  numbered `<parent>-S<n>` (`OPP-0042-S1`, `generateSubOpportunityCode`) and that number shows while opportunity
+  numbers do (`shownModulesOf`); with one it takes the series' next number (`NIPL/SO/26-27/0001`, counter `SOPP@<FY>`)
+  and shows. Existing parts keep their numbers. PDFs, file names (`{number}`), duplicate notes, audit entries and the
+  global search's Sub-opportunity No. field follow the `subOpportunity` series, not the opportunity's.
 - **Guards on the parent** (`subOpportunity.core.ts`, called by `opportunityService.update` / `remove` /
   `bulkRemove`, so the form, mass update, bulk update and workflows all meet them): while it has a Draft or Invoiced
   part, no Closed Lost, no own Invoice No / Date, billed lines keep product, Rate, Discount, GST, the serials parts

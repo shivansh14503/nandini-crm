@@ -518,7 +518,8 @@ An invoice raised against part of an opportunity's line items (e.g. the finished
 `20270312090000_sub_opportunities`. The parent opportunity is never reduced: it stays the whole deal, and sub-opportunities
 never count in opportunity totals, scorecards, dashboards or the pipeline.
 
-`SubOpportunity`: `subOpportunityCode` (UNIQUE, NVARCHAR(60): the parent's number + `-S<sequence>`, e.g. `OPP-0042-S1`; a
+`SubOpportunity`: `subOpportunityCode` (UNIQUE, NVARCHAR(60): the next number of the Sub-opportunities document series
+(CRM-592), or without one the parent's number + `-S<sequence>`, e.g. `OPP-0042-S1`; a
 cancelled or deleted one keeps it, numbers aren't reused), `opportunityId` → `Opportunity` (NO ACTION), `sequence` (INT,
 UNIQUE with `opportunityId`), `status` (NVARCHAR(20): `Draft` / `Invoiced` / `Cancelled`), `invoiceNo` (NVARCHAR(30)),
 `invoiceDate` (DATE), `invoicedAt` / `invoicedBy`, `cancellationReason` (NVARCHAR(MAX), long text) / `cancelledAt` /
@@ -778,11 +779,13 @@ Ticket categories: `name` (UNIQUE), `priority` (`High`/`Medium`/`Low`, suggests 
 | Table | Rows | Columns |
 | --- | --- | --- |
 | `DocumentSeriesSettings` | 0 or 1 (`id = 1`) | `companyPrefix`, `separator` (`/ - _ .` or none), `fyFormat` (`YY-YY`, `YYYY-YY`, …). The financial year's start month is `CompanySettings.fyStartMonth` (ORG-01) |
-| `DocumentSeries` | one per module that has a series | `module` PK (`lead`, `opportunity`, `quotation`, `organization`, `contact`, `ticket`, `contract`, `product`), `modulePrefix`, `includeCompanyPrefix`, `includeFinancialYear`, `suffix`, `padLength`, `startingNumber`, `resetEachFinancialYear` |
+| `DocumentSeries` | one per module that has a series | `module` PK (`lead`, `opportunity`, `subOpportunity`, `quotation`, `organization`, `contact`, `ticket`, `contract`, `developmentProject`, `product`), `modulePrefix`, `includeCompanyPrefix`, `includeFinancialYear`, `suffix`, `padLength`, `startingNumber`, `resetEachFinancialYear` |
 | `SequenceCounter` | one per counter | `prefix` PK = legacy prefix (`LD`, `QT`, …) or `LD@2026` for a counter that restarts each FY; `currentValue` |
 
 Example output: `NIPL/L/26-27/1004`. A module with no `DocumentSeries` row keeps `LD-0001` style codes, and the UI
-hides those numbers. Numbers are taken with a single `MERGE … WITH (HOLDLOCK)` inside the inserting transaction, and
+hides those numbers. Sub-opportunities have no original running number: without a `subOpportunity` row they take
+their parent's number + `-S<n>` (shown while opportunity numbers are), with one their series' counter (`SOPP@2026`,
+CRM-592). Numbers are taken with a single `MERGE … WITH (HOLDLOCK)` inside the inserting transaction, and
 codes already in use (e.g. imported) are skipped.
 
 ### 4.14 Form & dropdown customisation
