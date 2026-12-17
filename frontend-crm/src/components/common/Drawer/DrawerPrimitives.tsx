@@ -75,6 +75,8 @@ export const MIN_TAP_TARGET_PX = 32;
 
 export function DrawerCopyButton({ text, title = 'Copy', iconColor, minTarget = MIN_TAP_TARGET_PX, boxSize }: DrawerCopyButtonProps) {
     const [status, setStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle');
+    // Always controlled: hover / focus opens it, and it stays open while "Copied!" / "Copy failed" shows.
+    const [hovered, setHovered] = React.useState(false);
     React.useEffect(() => {
         if (status === 'idle') return;
         const timer = window.setTimeout(() => setStatus('idle'), 1500);
@@ -89,7 +91,13 @@ export function DrawerCopyButton({ text, title = 'Copy', iconColor, minTarget = 
 
     const tooltip = status === 'copied' ? 'Copied!' : status === 'failed' ? 'Copy failed' : title;
     return (
-        <Tooltip title={tooltip} open={status !== 'idle' ? true : undefined} placement="top">
+        <Tooltip
+            title={tooltip}
+            open={hovered || status !== 'idle'}
+            onOpen={() => setHovered(true)}
+            onClose={() => setHovered(false)}
+            placement="top"
+        >
             <IconButton
                 size="small"
                 onClick={handleClick}
