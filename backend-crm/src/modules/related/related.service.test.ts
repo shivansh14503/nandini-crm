@@ -123,10 +123,19 @@ describe('relatedWhere', () => {
         assert.equal(byName.sql, '([l].[convertedOrganizationId] = ?)');
     });
 
-    it('a quotation without an organization link finds its opportunity by id or number, else by organization name', () => {
-        const ctx = relatedContextOf('quotation', { id: 'q1', opportunityId: 'p1', opportunityCode: 'OPP-1', organizationName: 'ACME' });
-        const where = relatedWhere('opportunities', ctx, admin)!;
-        assert.deepEqual(where.values, ['p1', 'opp-1', 'acme']);
+    it('a quotation or contract lists only its own opportunity, never the organization\'s others (CRM-590)', () => {
+        for (const e of ['quotation', 'contract'] as const) {
+            const ctx = relatedContextOf(e, { id: 'r1', organizationId: 'o1', opportunityId: 'p1', opportunityCode: 'OPP-1', organizationName: 'ACME' });
+            const where = relatedWhere('opportunities', ctx, admin)!;
+            assert.equal(where.sql, '[o].[id] = ?');
+            assert.deepEqual(where.values, ['p1']);
+            // No opportunity linked: none (a contract's opportunity is optional), not the organization's.
+            const unlinked = relatedWhere('opportunities', relatedContextOf(e, { id: 'r1', organizationId: 'o1', organizationName: 'ACME' }), admin)!;
+            assert.equal(unlinked.sql, '1 = 0');
+        }
+        // A quotation saved without the link still finds its opportunity by number.
+        const byCode = relatedWhere('opportunities', relatedContextOf('quotation', { id: 'q1', opportunityCode: 'OPP-1' }), admin)!;
+        assert.deepEqual(byCode.values, ['opp-1']);
     });
 
     it('an organization lists its member organizations by their parent link (CRM-303)', () => {
