@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { cacheService } from '../../services/cache.service.js';
-import { SERIES_MODULES } from '../document-series/documentSeries.format.js';
+import { SERIES_MODULES } from '../document-series/numbering/numbering.js';
 import { settingsService } from '../settings/settings.service.js';
 import { GLOBAL_SEARCH_CATEGORIES, SEARCH_MODULES } from './search.catalog.js';
 import { INDEX_CANDIDATE_CAP, INDEX_DRIVER_LIMIT, searchGrams, searchService } from './search.service.js';

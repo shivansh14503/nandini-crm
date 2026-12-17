@@ -4,7 +4,7 @@ import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { SERIES_MODULES, type SeriesModule } from '../document-series/documentSeries.format.js';
+import { SERIES_MODULES, type SeriesModule } from '../document-series/numbering/numbering.js';
 import { formConfigService, type FormConfigsPayload, type FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { settingsService } from '../settings/settings.service.js';

@@ -4,7 +4,7 @@ import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { HttpError } from '../../utils/httpError.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
-import type { SeriesModule } from '../document-series/documentSeries.format.js';
+import type { SeriesModule } from '../document-series/numbering/numbering.js';
 import { companyFormatsService } from '../company-formats/companyFormats.service.js';
 import { DEFAULT_DISPLAY_FORMATS, type DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { formConfigService } from '../form-configs/formConfig.service.js';

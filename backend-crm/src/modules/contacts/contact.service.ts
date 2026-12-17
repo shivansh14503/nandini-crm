@@ -172,7 +172,8 @@ export const contactService = {
             const code = codeSearchPrefix(page.search, 'CON');
             const phone = code ? null : phoneSearch(page.search);
             if (code) where.OR = [{ contactCode: { startsWith: code } }];
-            else if (phone) where.OR = phoneWhere(phone, ['mobile', 'officePhone'] as const);
+            // An all-digit contact number (20261217-0001) reads like a phone number too.
+            else if (phone) where.OR = [...phoneWhere(phone, ['mobile', 'officePhone'] as const), { contactCode: { contains: page.search } }];
             else where.OR = [
                 { name: { contains: page.search } },
                 { contactCode: { contains: page.search } },

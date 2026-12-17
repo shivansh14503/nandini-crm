@@ -328,7 +328,8 @@ export const opportunityService = {
             const code = codeSearchPrefix(page.search, 'OPP');
             const phone = code ? null : phoneSearch(page.search);
             if (code) where.OR = [{ opportunityCode: { startsWith: code } }];
-            else if (phone) where.OR = phoneWhere(phone, ['contactNumber'] as const);
+            // An all-digit opportunity number (20261217-0001) reads like a phone number too.
+            else if (phone) where.OR = [...phoneWhere(phone, ['contactNumber'] as const), { opportunityCode: { contains: page.search } }];
             else where.OR = [
                 { opportunityCode: { contains: page.search } },
                 { organizationName: { contains: page.search } },

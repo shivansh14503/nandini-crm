@@ -183,7 +183,8 @@ export const ticketService = {
             const code = codeSearchPrefix(page.search, 'TKT');
             const phone = code ? null : phoneSearch(page.search);
             if (code) and.push({ ticketNumber: { startsWith: code } });
-            else if (phone) and.push({ OR: phoneWhere(phone, ['contactNumber'] as const) });
+            // An all-digit ticket number (20261217-0001) reads like a phone number too.
+            else if (phone) and.push({ OR: [...phoneWhere(phone, ['contactNumber'] as const), { ticketNumber: { contains: page.search } }] });
             else {
                 and.push({
                     OR: [

@@ -98,7 +98,7 @@ function statusBucketSql(bucket: string): Prisma.Sql | null {
 }
 
 /**
- * The search box: a lead code prefix, a phone number, else contains on the name, code, organization, phones,
+ * The search box: a lead code prefix, a phone number (or an all-digit lead number), else contains on the name, code, organization, phones,
  * emails, product categories, status, assignee and Lead Source (its label too).
  */
 function searchSql(search: string, parts: LeadParts): Prisma.Sql | null {
@@ -107,11 +107,13 @@ function searchSql(search: string, parts: LeadParts): Prisma.Sql | null {
     const phone = phoneSearch(search);
     if (phone) {
         const phones = [col(L, 'mobile'), col(L, 'otherPhone')];
-        if (phone.kind === 'exact') {
-            const list = Prisma.join(phone.variants);
-            return Prisma.sql`(${Prisma.join(phones.map((p) => Prisma.sql`${p} IN (${list})`), ' OR ')})`;
-        }
-        return Prisma.sql`(${Prisma.join(phones.map((p) => Prisma.sql`${p} LIKE ${likeContains(phone.digits)}`), ' OR ')})`;
+        const matches =
+            phone.kind === 'exact'
+                ? phones.map((p) => Prisma.sql`${p} IN (${Prisma.join(phone.variants)})`)
+                : phones.map((p) => Prisma.sql`${p} LIKE ${likeContains(phone.digits)}`);
+        // An all-digit lead number (20261217-0001) reads like a phone number too.
+        matches.push(Prisma.sql`${col(L, 'leadCode')} LIKE ${likeContains(search)}`);
+        return Prisma.sql`(${Prisma.join(matches, ' OR ')})`;
     }
     const like = likeContains(search);
     const contains = ['leadCode', 'name', 'organizationName', 'mobile', 'otherPhone', 'status', 'assignedTo', 'productCategoryJson', 'leadSource'].map(

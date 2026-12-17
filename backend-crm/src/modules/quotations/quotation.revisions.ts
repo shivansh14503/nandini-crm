@@ -12,7 +12,7 @@ import { applyQuotationCurrency } from './quotation.currency.js';
 import { currencyCodeOf } from '../currencies/currency.catalog.js';
 import { lockRecords, runInTransaction } from '../shared/transactions.js';
 import { assertNotInPast } from '../../validators/notInPast.js';
-import { MAX_CODE_LENGTH } from '../document-series/documentSeries.format.js';
+import { MAX_CODE_LENGTH } from '../document-series/numbering/numbering.js';
 import type { QuotationDto } from './quotation.mapper.js';
 import { createQuotationRecord, QUOTATION_FORM_SERVER_SET_FIELDS, type QuotationRevisionPlan } from './quotation.service.js';
 import { loadQuoteStageConfig, NOT_REVISABLE_QUOTE_STAGE_RULES, quotationSuperseded, type QuoteStageConfig } from './quotation.stageRules.js';

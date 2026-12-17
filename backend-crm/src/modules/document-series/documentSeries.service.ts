@@ -7,31 +7,37 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { runInTransaction } from '../shared/transactions.js';
 import {
+    buildNumber,
+    calendarDayOf,
     counterKey,
     DEFAULT_SETTINGS,
     financialYearOf,
-    formatDocumentNumber,
-    LEGACY_SETTINGS,
-    legacyRule,
-    nextNumber,
+    legacyCounterKey,
+    legacyFormat,
     MAX_CODE_LENGTH,
+    nextNumber,
     parentBasedSubOpportunityCode,
+    parsePattern,
+    RESET_PERIODS,
     SERIES_MODULE_LABELS,
     SERIES_MODULES,
     shownModulesOf,
-    SUGGESTED_PREFIX,
+    suggestedPattern,
+    type CalendarDay,
     type FinancialYear,
     type FyFormat,
+    type NumberingSettings,
+    type NumberValues,
+    type PatternPart,
+    type ResetPeriod,
+    type SeriesFormat,
     type SeriesModule,
-    type SeriesRule,
-    type SeriesSettings,
-    type Separator,
-} from './documentSeries.format.js';
+} from './numbering/numbering.js';
 import { financialYearStartMonth } from '../company-settings/companySettings.service.js';
 import { saveDocumentSeriesSchema } from './documentSeries.validator.js';
 
 const SETTINGS_ID = 1;
-/** Numbers already taken (imported or created under an older format) are skipped; this bounds the search. */
+/** Numbers already taken (imported or created under an older pattern) are skipped; this bounds the search. */
 const MAX_COLLISION_SKIPS = 1000;
 /** Inside an import chunk, existing codes of this many upcoming numbers are looked up in one query. */
 const TAKEN_PREFETCH = 50;
@@ -39,12 +45,12 @@ const TAKEN_PREFETCH = 50;
 type Db = TransactionClient | typeof prisma;
 
 /** An admin-added series. */
-export interface DocumentSeriesDto extends SeriesRule {
+export interface DocumentSeriesDto extends SeriesFormat {
     module: SeriesModule;
     label: string;
-    /** Last number issued in the current financial year (0 = none yet). */
+    /** Last number issued in the current period (0 = none yet). */
     lastNumber: number;
-    /** What the next record will get, e.g. `NIPL/L/26-27/1004`. */
+    /** What the next record gets, e.g. `NIPL/L/26-27/1004`. */
     nextCode: string;
     updatedBy: string | null;
     updatedAt: string | null;
@@ -56,26 +62,34 @@ export interface DefaultNumberingDto {
     label: string;
     /** Next number under the original numbering, e.g. `LD-0013`. */
     nextCode: string;
-    /** Prefix offered when the admin adds a series for it. */
-    suggestedPrefix: string;
-    /** Last number issued in the current financial year if a series is added now (0 = none yet). */
-    seriesLastNumber: number;
+    /** Pattern offered when the admin adds a series for it. */
+    suggestedPattern: string;
 }
 
 export interface DocumentSeriesConfigDto {
-    settings: SeriesSettings & { updatedBy: string | null; updatedAt: string | null };
+    settings: NumberingSettings & { updatedBy: string | null; updatedAt: string | null };
+    /** Today on the business calendar: the day previews number for. */
+    today: CalendarDay;
     currentFinancialYear: FinancialYear;
     timeZone: string;
     series: DocumentSeriesDto[];
     defaultNumbering: DefaultNumberingDto[];
+    /**
+     * Last number issued on each of today's counters (`LD`, `LD@2026`, `LD@2026-12`…; missing = none yet), so the page
+     * previews the next number of any reset period it tries.
+     */
+    counters: Record<string, number>;
 }
 
-type Rules = Partial<Record<SeriesModule, SeriesRule>>;
+/** A saved series with its pattern read. */
+interface LoadedSeries extends SeriesFormat {
+    parts: PatternPart[];
+}
 
 interface LoadedConfig {
-    settings: SeriesSettings;
+    settings: NumberingSettings;
     /** Admin-added series only. */
-    rules: Rules;
+    series: Partial<Record<SeriesModule, LoadedSeries>>;
     meta: {
         settings: { updatedBy: string | null; updatedAt: Date | null };
         series: Partial<Record<SeriesModule, { updatedBy: string | null; updatedAt: Date }>>;
@@ -83,25 +97,19 @@ interface LoadedConfig {
 }
 
 /** The stored settings with the financial year start month of Admin › Company Details (ORG-01). */
-function toSettings(row: { companyPrefix: string; separator: string; fyFormat: string } | null, fyStartMonth: number): SeriesSettings {
+function toSettings(row: { companyPrefix: string; fyFormat: string } | null, fyStartMonth: number): NumberingSettings {
     if (!row) return { ...DEFAULT_SETTINGS, fyStartMonth };
-    return { companyPrefix: row.companyPrefix, separator: row.separator as Separator, fyStartMonth, fyFormat: row.fyFormat as FyFormat };
-}
-
-/** Admin-added series always carry the financial year and restart every year. */
-function seriesRule(row: Pick<SeriesRule, 'modulePrefix' | 'includeCompanyPrefix' | 'suffix' | 'padLength' | 'startingNumber'>): SeriesRule {
-    return {
-        modulePrefix: row.modulePrefix,
-        includeCompanyPrefix: row.includeCompanyPrefix,
-        includeFinancialYear: true,
-        suffix: row.suffix,
-        padLength: row.padLength,
-        startingNumber: row.startingNumber,
-        resetEachFinancialYear: true,
-    };
+    return { companyCode: row.companyPrefix, fyStartMonth, fyFormat: row.fyFormat as FyFormat };
 }
 
 const isSeriesModule = (value: string): value is SeriesModule => (SERIES_MODULES as readonly string[]).includes(value);
+
+function loadSeries(format: SeriesFormat, module: string): LoadedSeries {
+    const { parts, issues } = parsePattern(format.pattern);
+    // Saved patterns were checked on save; one that no longer reads would give broken numbers.
+    if (issues.length > 0) throw new Error(`Document series of ${module} has an invalid pattern "${format.pattern}": ${issues.join(' ')}`);
+    return { ...format, parts };
+}
 
 async function loadConfig(db: Db): Promise<LoadedConfig> {
     const [settingsRow, seriesRows, fyStartMonth] = await Promise.all([
@@ -109,24 +117,28 @@ async function loadConfig(db: Db): Promise<LoadedConfig> {
         db.documentSeries.findMany(),
         financialYearStartMonth(db),
     ]);
-    const rules: Rules = {};
+    const series: LoadedConfig['series'] = {};
     const seriesMeta: LoadedConfig['meta']['series'] = {};
     for (const row of seriesRows) {
         if (!isSeriesModule(row.module)) continue;
-        rules[row.module] = seriesRule(row);
+        series[row.module] = loadSeries(
+            { pattern: row.pattern, resetPeriod: row.resetPeriod as ResetPeriod, startingNumber: row.startingNumber, allCaps: row.allCaps },
+            row.module,
+        );
         seriesMeta[row.module] = { updatedBy: row.updatedBy, updatedAt: row.updatedAt };
     }
     return {
         settings: toSettings(settingsRow, fyStartMonth),
-        rules,
+        series,
         meta: { settings: { updatedBy: settingsRow?.updatedBy ?? null, updatedAt: settingsRow?.updatedAt ?? null }, series: seriesMeta },
     };
 }
 
-/** Settings + rule a module's numbers are built with: its series, or the original numbering when it has none. */
-function effectiveFormat(config: Pick<LoadedConfig, 'settings' | 'rules'>, module: SeriesModule): { settings: SeriesSettings; rule: SeriesRule } {
-    const rule = config.rules[module];
-    return rule ? { settings: config.settings, rule } : { settings: LEGACY_SETTINGS, rule: legacyRule(module) };
+/** How a module's numbers are built on `day`: its series, or the original numbering (`LD-0013`) when it has none. */
+function numberingOf(config: Pick<LoadedConfig, 'settings' | 'series'>, module: SeriesModule, day: CalendarDay): { format: LoadedSeries; key: string } {
+    const series = config.series[module];
+    if (series) return { format: series, key: counterKey(module, series.resetPeriod, day, config.settings.fyStartMonth) };
+    return { format: loadSeries(legacyFormat(module), module), key: legacyCounterKey(module) };
 }
 
 /** Whether a record already holds `code` (deleted records included: the unique keys cover them too). */
@@ -206,46 +218,66 @@ async function takeNextNumber(tx: TransactionClient, key: string, startingNumber
 }
 
 /**
- * The next document number of `module`: from its series (e.g. `NIPL/L/26-27/1004`, restarting every financial
- * year on its own counter) or, for a module without one, its original numbering (`LD-0013`).
- * Call it first inside the transaction that inserts the record.
+ * Moves a counter forward so the next number it hands out is `lastIssued + 1`; never backwards (numbers stay in
+ * order and are never reused). Returns the value it had, or null when it was already there or further on.
  */
-export async function generateDocumentCode(tx: TransactionClient, module: SeriesModule, now = new Date()): Promise<string> {
+async function moveCounterForward(tx: TransactionClient, key: string, lastIssued: number): Promise<{ from: number } | null> {
+    const rows = await tx.$queryRaw<{ previous: number | null }[]>`
+        MERGE [dbo].[SequenceCounter] WITH (HOLDLOCK) AS target
+        USING (SELECT ${key} AS prefix) AS source
+            ON target.[prefix] = source.[prefix]
+        WHEN MATCHED AND target.[currentValue] < ${lastIssued} THEN
+            UPDATE SET [currentValue] = ${lastIssued}
+        WHEN NOT MATCHED AND ${lastIssued} > 0 THEN
+            INSERT ([prefix], [currentValue]) VALUES (source.[prefix], ${lastIssued})
+        OUTPUT deleted.[currentValue] AS previous;
+    `;
+    return rows.length > 0 ? { from: rows[0].previous ?? 0 } : null;
+}
+
+/**
+ * The next document number of `module`: from its series (e.g. `NIPL/L/26-27/1004`, on the counter of the current
+ * reset period) or, for a module without one, its original numbering (`LD-0013`). `values` fills record blocks
+ * (`{parent}`). Call it first inside the transaction that inserts the record.
+ */
+export async function generateDocumentCode(tx: TransactionClient, module: SeriesModule, now = new Date(), values: NumberValues = {}): Promise<string> {
     // An import reads the configuration once, not once per row (CRM-170).
     const config = await importMemo('documentSeries:config', () => loadConfig(tx));
-    const { settings, rule } = effectiveFormat(config, module);
-    const fy = financialYearOf(now, config.settings, ENV.BUSINESS_TIMEZONE);
-    const key = counterKey(module, rule, fy);
+    const day = calendarDayOf(now, ENV.BUSINESS_TIMEZONE);
+    const { format, key } = numberingOf(config, module, day);
+    const build = (value: number) => buildNumber(format.parts, format, config.settings, day, value, values);
 
     const counters = chunkCounters(tx, storeChunkCounters);
-    if (counters) return takeFromChunk(tx, counters, module, key, (value) => formatDocumentNumber(settings, rule, fy, value), rule.startingNumber);
+    if (counters) return takeFromChunk(tx, counters, module, key, build, format.startingNumber);
 
-    if (module === 'subOpportunity' && !config.rules.subOpportunity) {
+    if (module === 'subOpportunity' && !config.series.subOpportunity) {
         throw new Error('Sub-opportunities without a series are numbered after their parent: use generateSubOpportunityCode');
     }
 
     for (let attempt = 0; attempt <= MAX_COLLISION_SKIPS; attempt++) {
-        const value = await takeNextNumber(tx, key, rule.startingNumber);
-        const code = formatDocumentNumber(settings, rule, fy, value);
+        const value = await takeNextNumber(tx, key, format.startingNumber);
+        const code = build(value);
         if (code.length > MAX_CODE_LENGTH) {
             throw new Error(`Generated ${module} number "${code}" exceeds ${MAX_CODE_LENGTH} characters`);
         }
-        // A number can already exist (imported, or issued under an older format); skip it instead of failing.
+        // A number can already exist (imported, or issued under an older pattern); skip it instead of failing.
         if (!(await codeTaken(tx, module, code))) return code;
     }
     throw HttpError.conflict(
-        `Could not find a free ${SERIES_MODULE_LABELS[module].toLowerCase()} number. Ask an administrator to raise the starting number in Document Series.`,
+        `Could not find a free ${SERIES_MODULE_LABELS[module].toLowerCase()} number. Ask an administrator to move the next number forward in Document Series.`,
     );
 }
 
 /**
  * The number of a new sub-opportunity (`sequence`: its place among its parent's): the next number of the
- * Sub-opportunities series when an admin added one (`NIPL/SO/26-27/0001`, CRM-592), else the parent's number + `-S<n>`
- * (`OPP-0042-S1`). Call it inside the transaction that inserts the sub-opportunity.
+ * Sub-opportunities series when an admin added one (`NIPL/SO/26-27/0001`, CRM-592; `{parent}` writes `parentCode`),
+ * else the parent's number + `-S<n>` (`OPP-0042-S1`). Call it inside the transaction that inserts the sub-opportunity.
  */
 export async function generateSubOpportunityCode(tx: TransactionClient, parentCode: string, sequence: number, now = new Date()): Promise<string> {
     const config = await importMemo('documentSeries:config', () => loadConfig(tx));
-    return config.rules.subOpportunity ? generateDocumentCode(tx, 'subOpportunity', now) : parentBasedSubOpportunityCode(parentCode, sequence);
+    return config.series.subOpportunity
+        ? generateDocumentCode(tx, 'subOpportunity', now, { parent: parentCode })
+        : parentBasedSubOpportunityCode(parentCode, sequence);
 }
 
 /**
@@ -285,7 +317,7 @@ async function takeFromChunk(
         if (!counter.takenCodes.has(code)) return code;
     }
     throw HttpError.conflict(
-        `Could not find a free ${SERIES_MODULE_LABELS[module].toLowerCase()} number. Ask an administrator to raise the starting number in Document Series.`,
+        `Could not find a free ${SERIES_MODULE_LABELS[module].toLowerCase()} number. Ask an administrator to move the next number forward in Document Series.`,
     );
 }
 
@@ -304,35 +336,41 @@ async function storeChunkCounters(tx: TransactionClient, counters: Map<string, C
     }
 }
 
+/** Today's counters of every module (original numbering and each reset period). */
+function todaysCounterKeys(fyStartMonth: number, day: CalendarDay): string[] {
+    return SERIES_MODULES.flatMap((module) => [legacyCounterKey(module), ...RESET_PERIODS.map((reset) => counterKey(module, reset, day, fyStartMonth))]);
+}
+
 async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesConfigDto> {
     const config = await loadConfig(db);
-    const { settings, rules, meta } = config;
-    const fy = financialYearOf(now, settings, ENV.BUSINESS_TIMEZONE);
-    const seriesKey = (module: SeriesModule) => counterKey(module, { resetEachFinancialYear: true }, fy);
-    const legacyKey = (module: SeriesModule) => counterKey(module, { resetEachFinancialYear: false }, fy);
-    const counters = await db.sequenceCounter.findMany({ where: { prefix: { in: SERIES_MODULES.flatMap((m) => [seriesKey(m), legacyKey(m)]) } } });
-    const last = new Map(counters.map((counter) => [counter.prefix, counter.currentValue]));
+    const { settings, series: saved, meta } = config;
+    const day = calendarDayOf(now, ENV.BUSINESS_TIMEZONE);
+    const rows = await db.sequenceCounter.findMany({ where: { prefix: { in: todaysCounterKeys(settings.fyStartMonth, day) } } });
+    const counters = Object.fromEntries(rows.map((row) => [row.prefix, row.currentValue]));
 
-    /** What the module's next record gets now: from its series, or its original numbering. */
-    const nextCodeOf = (module: SeriesModule): string => {
-        const rule = rules[module];
-        if (rule) return formatDocumentNumber(settings, rule, fy, nextNumber(last.get(seriesKey(module)) ?? 0, rule.startingNumber));
-        const legacy = legacyRule(module);
-        return formatDocumentNumber(LEGACY_SETTINGS, legacy, fy, nextNumber(last.get(legacyKey(module)) ?? 0, legacy.startingNumber));
+    /** What the module's next record gets now (the original numbering's next for a module without a series). */
+    const nextOf = (module: SeriesModule, values: NumberValues = {}) => {
+        const { format, key } = numberingOf(config, module, day);
+        const last = counters[key] ?? 0;
+        return { last, code: buildNumber(format.parts, format, settings, day, nextNumber(last, format.startingNumber), values) };
     };
 
     const series: DocumentSeriesDto[] = [];
     const defaultNumbering: DefaultNumberingDto[] = [];
     for (const module of SERIES_MODULES) {
-        const rule = rules[module];
-        const seriesLast = last.get(seriesKey(module)) ?? 0;
-        if (rule) {
+        const format = saved[module];
+        if (format) {
+            // `{parent}` of the sub-opportunity series: the next opportunity number stands in for its opportunity.
+            const next = nextOf(module, module === 'subOpportunity' ? { parent: nextOf('opportunity').code } : {});
             series.push({
                 module,
                 label: SERIES_MODULE_LABELS[module],
-                ...rule,
-                lastNumber: seriesLast,
-                nextCode: nextCodeOf(module),
+                pattern: format.pattern,
+                resetPeriod: format.resetPeriod,
+                startingNumber: format.startingNumber,
+                allCaps: format.allCaps,
+                lastNumber: next.last,
+                nextCode: next.code,
                 updatedBy: meta.series[module]?.updatedBy ?? null,
                 updatedAt: meta.series[module]?.updatedAt.toISOString() ?? null,
             });
@@ -341,26 +379,27 @@ async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesC
                 module,
                 label: SERIES_MODULE_LABELS[module],
                 // Without a series a sub-opportunity takes its opportunity's number + -S1, -S2…
-                nextCode: module === 'subOpportunity' ? parentBasedSubOpportunityCode(nextCodeOf('opportunity'), 1) : nextCodeOf(module),
-                suggestedPrefix: SUGGESTED_PREFIX[module],
-                seriesLastNumber: seriesLast,
+                nextCode: module === 'subOpportunity' ? parentBasedSubOpportunityCode(nextOf('opportunity').code, 1) : nextOf(module).code,
+                suggestedPattern: suggestedPattern(module, Boolean(settings.companyCode)),
             });
         }
     }
 
     return {
         settings: { ...settings, updatedBy: meta.settings.updatedBy, updatedAt: meta.settings.updatedAt?.toISOString() ?? null },
-        currentFinancialYear: fy,
+        today: day,
+        currentFinancialYear: financialYearOf(day, settings),
         timeZone: ENV.BUSINESS_TIMEZONE,
         series,
         defaultNumbering,
+        counters,
     };
 }
 
 /** The financial year `date` falls in, written as Document Series writes it (`26-27`): the file names' `{fy}`. */
 export async function financialYearLabel(date: Date, db: Db = prisma): Promise<string> {
     const [row, fyStartMonth] = await Promise.all([db.documentSeriesSettings.findUnique({ where: { id: SETTINGS_ID } }), financialYearStartMonth(db)]);
-    return financialYearOf(date, toSettings(row, fyStartMonth), ENV.BUSINESS_TIMEZONE).label;
+    return financialYearOf(calendarDayOf(date, ENV.BUSINESS_TIMEZONE), toSettings(row, fyStartMonth)).label;
 }
 
 /**
@@ -387,16 +426,18 @@ export const documentSeriesService = {
         return buildConfigDto(prisma);
     },
 
-    /** Saves the common settings and the full list of series; modules left out go back to their original numbering. */
+    /**
+     * Saves the common settings and the full list of series; modules left out go back to their original numbering.
+     * A series' `nextNumber` moves its current period's count forward (never back).
+     */
     async saveConfig(body: unknown, user: AuthUser): Promise<DocumentSeriesConfigDto> {
-        const input = saveDocumentSeriesSchema.parse(body);
+        // The start month is Admin › Company Details' (ORG-01): shown here, not saved here; some checks depend on it.
+        const input = saveDocumentSeriesSchema(await financialYearStartMonth(prisma)).parse(body);
 
         const saved = await runInTransaction(async (tx) => {
             const before = await loadConfig(tx);
-            const stored = { companyPrefix: input.companyPrefix, separator: input.separator, fyFormat: input.fyFormat };
-            // The start month is Admin › Company Details' (ORG-01): shown here, not saved here.
-            const settings: SeriesSettings = { ...stored, fyStartMonth: before.settings.fyStartMonth };
-            const rules: Rules = Object.fromEntries(input.series.map(({ module, ...rule }) => [module, seriesRule(rule)]));
+            const stored = { companyPrefix: input.companyCode, fyFormat: input.fyFormat };
+            const day = calendarDayOf(new Date(), ENV.BUSINESS_TIMEZONE);
 
             await tx.documentSeriesSettings.upsert({
                 where: { id: SETTINGS_ID },
@@ -404,16 +445,32 @@ export const documentSeriesService = {
                 update: { ...stored, updatedBy: user.username },
             });
             await tx.documentSeries.deleteMany({ where: { module: { notIn: input.series.map((s) => s.module) } } });
-            for (const { module, ...rest } of input.series) {
-                const rule = seriesRule(rest);
+            const moves: Record<string, { from: number; to: number }> = {};
+            for (const { module, nextNumber: wanted, ...format } of input.series) {
                 await tx.documentSeries.upsert({
                     where: { module },
-                    create: { module, ...rule, updatedBy: user.username },
-                    update: { ...rule, updatedBy: user.username },
+                    create: { module, ...format, updatedBy: user.username },
+                    update: { ...format, updatedBy: user.username },
                 });
+                if (wanted !== undefined) {
+                    const key = counterKey(module, format.resetPeriod, day, before.settings.fyStartMonth);
+                    const moved = await moveCounterForward(tx, key, wanted - 1);
+                    if (moved) moves[`${module}.nextNumber`] = { from: moved.from + 1, to: wanted };
+                }
             }
 
-            const changes = diffRecords({ ...before.settings, ...before.rules }, { ...settings, ...rules });
+            const formatsOf = (series: LoadedConfig['series']) =>
+                Object.fromEntries(
+                    Object.entries(series).map(([module, s]) => [module, { pattern: s.pattern, resetPeriod: s.resetPeriod, startingNumber: s.startingNumber, allCaps: s.allCaps }]),
+                );
+            const after = Object.fromEntries(input.series.map(({ module, nextNumber: _next, ...format }) => [module, format]));
+            const changes = {
+                ...diffRecords(
+                    { companyCode: before.settings.companyCode, fyFormat: before.settings.fyFormat, ...formatsOf(before.series) },
+                    { companyCode: input.companyCode, fyFormat: input.fyFormat, ...after },
+                ),
+                ...moves,
+            };
             if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'DocumentSeries', entityId: 'document-series', action: 'UPDATE', changedBy: user.username, changes });
             }

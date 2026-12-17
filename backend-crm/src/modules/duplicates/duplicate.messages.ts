@@ -1,5 +1,5 @@
 import { duplicateOrganizationMessage } from '../../utils/organizationName.js';
-import type { SeriesModule } from '../document-series/documentSeries.format.js';
+import type { SeriesModule } from '../document-series/numbering/numbering.js';
 import { FIELD_CATALOG, MODULE_NOUNS } from './core/catalog.js';
 import type { DupModule } from './core/rules.js';
 import type { CandidateRow } from './duplicate.candidates.js';
