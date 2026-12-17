@@ -1,6 +1,6 @@
 import type { TransactionClient } from '../config/prisma.js';
 import { generateDocumentCode } from '../modules/document-series/documentSeries.service.js';
-import type { SeriesModule } from '../modules/document-series/documentSeries.format.js';
+import type { SeriesModule } from '../modules/document-series/numbering/numbering.js';
 
 /** Original code prefixes per entity (ORG-0001, CON-0001, LD-0001, …): still recognized by search for older records. */
 export const ENTITY_CODE_PREFIX = {

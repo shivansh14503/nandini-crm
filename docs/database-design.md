@@ -781,15 +781,16 @@ Ticket categories: `name` (UNIQUE), `priority` (`High`/`Medium`/`Low`, suggests 
 
 | Table | Rows | Columns |
 | --- | --- | --- |
-| `DocumentSeriesSettings` | 0 or 1 (`id = 1`) | `companyPrefix`, `separator` (`/ - _ .` or none), `fyFormat` (`YY-YY`, `YYYY-YY`, …). The financial year's start month is `CompanySettings.fyStartMonth` (ORG-01) |
-| `DocumentSeries` | one per module that has a series | `module` PK (`lead`, `opportunity`, `subOpportunity`, `quotation`, `organization`, `contact`, `ticket`, `contract`, `developmentProject`, `product`), `modulePrefix`, `includeCompanyPrefix`, `includeFinancialYear`, `suffix`, `padLength`, `startingNumber`, `resetEachFinancialYear` |
-| `SequenceCounter` | one per counter | `prefix` PK = legacy prefix (`LD`, `QT`, …) or `LD@2026` for a counter that restarts each FY; `currentValue` |
+| `DocumentSeriesSettings` | 0 or 1 (`id = 1`) | `companyPrefix` (the company code `{company}` writes), `fyFormat` (how `{fy}` writes the year: `YY-YY`, `YYYY-YY`, …). The financial year's start month is `CompanySettings.fyStartMonth` (ORG-01) |
+| `DocumentSeries` | one per module that has a series | `module` PK (`lead`, `opportunity`, `subOpportunity`, `quotation`, `organization`, `contact`, `ticket`, `contract`, `developmentProject`, `product`), `pattern` NVARCHAR(100) (fixed text and blocks, e.g. `{company}/L/{fy}/{seq:4}`), `resetPeriod` (`never`, `financialYear`, `year`, `quarter`, `month`, `day`), `allCaps`, `startingNumber` (CRM-601, migration `20270330090000_document_number_patterns`, which turned each older series into the pattern giving the same numbers) |
+| `SequenceCounter` | one per counter | `prefix` PK NVARCHAR(60) = legacy prefix (`LD`, `QT`, …) for the original numbering, or `<prefix>@<period>` for a series: `LD@2026` (financial year starting 2026), `LD@Y2026`, `LD@2026Q4`, `LD@2026-12`, `LD@2026-12-17`, `LD@ALL` (never resets); `currentValue` |
 
-Example output: `NIPL/L/26-27/1004`. A module with no `DocumentSeries` row keeps `LD-0001` style codes, and the UI
-hides those numbers. Sub-opportunities have no original running number: without a `subOpportunity` row they take
-their parent's number + `-S<n>` (shown while opportunity numbers are), with one their series' counter (`SOPP@2026`,
-CRM-592). Numbers are taken with a single `MERGE … WITH (HOLDLOCK)` inside the inserting transaction, and
-codes already in use (e.g. imported) are skipped.
+Example output: `NIPL/L/26-27/1004`, `Q-261217-008`. A module with no `DocumentSeries` row keeps `LD-0001` style codes,
+and the UI hides those numbers. Sub-opportunities have no original running number: without a `subOpportunity` row they
+take their parent's number + `-S<n>` (shown while opportunity numbers are), with one their series' counter (`SOPP@2026`,
+CRM-592; `{parent}` writes the opportunity's number). Each reset period has a counter of its own, so a period is never
+numbered twice. Numbers are taken with a single `MERGE … WITH (HOLDLOCK)` inside the inserting transaction, and
+codes already in use (e.g. imported, or from an older pattern) are skipped.
 
 ### 4.14 Form & dropdown customisation
 

@@ -5,7 +5,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import { assertPermission, canDo } from '../shared/accessControl.js';
 import type { AuthUser } from '../../types/user.types.js';
-import type { SeriesModule } from '../document-series/documentSeries.format.js';
+import type { SeriesModule } from '../document-series/numbering/numbering.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { likeContains } from '../shared/listQuery/criteriaSql.js';

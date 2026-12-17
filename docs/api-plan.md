@@ -789,8 +789,8 @@ ageing and scorecards keep reading the record's own fields; the activity never c
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/shown-modules` | Any user: `{ modules }` whose numbers the UI shows (`subOpportunity` also while `opportunity` has a series, since its numbers then carry the parent's) |
-| GET | `/` 🔐 | Settings, every module's rule, current FY, each module's next number |
-| PUT | `/` 🔐 | `{ companyPrefix, separator, fyFormat, series: [...] }`. The response's `settings.fyStartMonth` is read from Company Details (ORG-01), set with `PUT /company-settings` |
+| GET | `/` 🔐 | `{ settings: { companyCode, fyStartMonth, fyFormat, updatedBy, updatedAt }, today: { year, month, day }, currentFinancialYear, timeZone, series: [{ module, label, pattern, resetPeriod, startingNumber, allCaps, lastNumber, nextCode, updatedBy, updatedAt }], defaultNumbering: [{ module, label, nextCode, suggestedPattern }], counters: { [counterKey]: lastIssued } }`: `counters` holds today's counter of every module for the original numbering and each reset period, so the page previews any reset it tries |
+| PUT | `/` 🔐 | `{ companyCode, fyFormat, series: [{ module, pattern, resetPeriod, startingNumber, allCaps, nextNumber? }] }` (CRM-601). A module left out goes back to its original numbering. `400` on `series.<n>.pattern` for every problem `seriesIssues` finds (unknown block or format, not exactly one `{seq}`, characters other than letters, digits and `/ - _ .`, the reset period not shown in the number, `{company}` without a company code, `{parent}` outside sub-opportunities, longest number over 50 characters). `nextNumber` moves the current period's count forward (never back; audited as `<module>.nextNumber`). The response's `settings.fyStartMonth` is read from Company Details (ORG-01), set with `PUT /company-settings` |
 
 **Document file names** (CRM-572; Admin › Document Series › File names): company setting `documents.fileNames`, read and
 saved through `/api/admin/settings/documents.fileNames` (Company area; versioned, `409 SETTING_VERSION_CONFLICT`, audited

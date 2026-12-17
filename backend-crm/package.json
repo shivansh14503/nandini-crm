@@ -31,6 +31,7 @@
     "sync:field-checks": "tsx scripts/syncFieldChecks.ts",
     "sync:duplicates": "tsx scripts/syncDuplicates.ts",
     "sync:file-names": "tsx scripts/syncFileNames.ts",
+    "sync:numbering": "tsx scripts/syncNumbering.ts",
     "sync:merge-fields": "tsx scripts/syncMergeFields.ts",
     "sync:auth-rules": "tsx scripts/syncAuthRules.ts",
     "build:city-master": "tsx scripts/buildCityMaster.ts",

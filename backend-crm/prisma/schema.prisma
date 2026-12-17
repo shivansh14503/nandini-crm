@@ -293,18 +293,17 @@ model UserPreference {
 /// Key = the entity's legacy prefix (`LD`, `QT`, ...), or `LD@2026` for a series that restarts every financial
 /// year (2026 = the year that FY starts), so existing counters keep counting when the format changes.
 model SequenceCounter {
-  prefix       String @id @db.NVarChar(10)
+  /// `LD` (original numbering) or `LD@<period>` for a series: `LD@2026` (financial year), `LD@2026-12`, `LD@ALL`…
+  prefix       String @id @db.NVarChar(60)
   currentValue Int    @default(0)
 }
 
 /// Company-wide document numbering settings (single row, id = 1). Missing row = defaults.
 model DocumentSeriesSettings {
   id            Int      @id
-  /// Common prefix shared by every series that includes it (e.g. NIPL).
+  /// The company code `{company}` writes in number patterns (e.g. NIPL); blank = not set.
   companyPrefix String   @default("") @db.NVarChar(15)
-  /// Joins the parts of a number: "/", "-", "_", "." or "" (none).
-  separator     String   @default("/") @db.NVarChar(1)
-  /// YY-YY (26-27), YYYY-YY (2026-27), YYYY-YYYY (2026-2027), YYYY (2026) or YY (26).
+  /// How `{fy}` writes the financial year: YY-YY (26-27), YYYY-YY (2026-27), YYYY-YYYY (2026-2027), YYYY (2026) or YY (26).
   fyFormat      String   @default("YY-YY") @db.NVarChar(10)
   updatedBy     String?  @db.NVarChar(50)
   updatedAt     DateTime @default(now()) @updatedAt
@@ -426,19 +425,17 @@ model CompanyBankAccount {
 /// restart every year. No row = the module keeps its original numbering (LD-0001, ...).
 model DocumentSeries {
   /// lead | opportunity | subOpportunity | quotation | organization | contact | ticket | contract | developmentProject | product
-  module                 String   @id @db.NVarChar(30)
-  modulePrefix           String   @db.NVarChar(10)
-  includeCompanyPrefix   Boolean  @default(false)
-  includeFinancialYear   Boolean  @default(false)
-  suffix                 String   @default("") @db.NVarChar(10)
-  /// Minimum digits of the running number (zero-padded).
-  padLength              Int      @default(4)
-  /// First number issued; raising it later jumps the series forward (it never goes backwards).
-  startingNumber         Int      @default(1)
-  /// Restart numbering at `startingNumber` every financial year (requires the FY in the number).
-  resetEachFinancialYear Boolean  @default(false)
-  updatedBy              String?  @db.NVarChar(50)
-  updatedAt              DateTime @default(now()) @updatedAt
+  module         String   @id @db.NVarChar(30)
+  /// Fixed text and blocks the number is built from, e.g. `{company}/L/{fy}/{seq:4}` (document-series/numbering, CRM-601).
+  pattern        String   @db.NVarChar(100)
+  /// never | financialYear | year | quarter | month | day: how often the running number starts again.
+  resetPeriod    String   @default("financialYear") @db.NVarChar(15)
+  /// Write the whole number in capital letters.
+  allCaps        Boolean  @default(true)
+  /// First number of every period.
+  startingNumber Int      @default(1)
+  updatedBy      String?  @db.NVarChar(50)
+  updatedAt      DateTime @default(now()) @updatedAt
 }
 
 // â”€â”€ Organizations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

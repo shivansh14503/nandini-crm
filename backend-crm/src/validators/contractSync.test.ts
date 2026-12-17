@@ -11,6 +11,7 @@ import { expectedMergeFieldsFiles, MERGE_FIELDS_DEST } from '../../scripts/syncM
 import { AUTH_RULES_DEST, expectedAuthRulesFiles } from '../../scripts/syncAuthRules.js';
 import { DUPLICATES_DEST, expectedDuplicatesFiles } from '../../scripts/syncDuplicates.js';
 import { FILE_NAMES_DEST, expectedFileNamesFiles } from '../../scripts/syncFileNames.js';
+import { NUMBERING_DEST, expectedNumberingFiles } from '../../scripts/syncNumbering.js';
 import { FIELD_CHECKS_DEST, expectedFieldChecksFiles } from '../../scripts/syncFieldChecks.js';
 import { FIELD_MAX_LENGTH } from '../config/fieldLimits.js';
 import {
@@ -362,6 +363,14 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual(readdirSync(FILE_NAMES_DEST).sort(), Object.keys(expected).sort());
         for (const [name, content] of Object.entries(expected)) {
             assert.equal(readFileSync(path.join(FILE_NAMES_DEST, name), 'utf8'), content, `${name} is out of date`);
+        }
+    });
+
+    it('frontend lib/numbering is an exact copy of the document numbering core (run npm run sync:numbering)', () => {
+        const expected = expectedNumberingFiles();
+        assert.deepEqual(readdirSync(NUMBERING_DEST).sort(), Object.keys(expected).sort());
+        for (const [name, content] of Object.entries(expected)) {
+            assert.equal(readFileSync(path.join(NUMBERING_DEST, name), 'utf8'), content, `${name} is out of date`);
         }
     });
 

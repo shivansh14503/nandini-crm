@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { EntityCodePrefix } from '../../utils/codeGenerator.js';
-import type { SeriesModule } from '../document-series/documentSeries.format.js';
+import type { SeriesModule } from '../document-series/numbering/numbering.js';
 import { joinParts, maskAccount, phoneClauses, type Candidate, type Terms } from './search.terms.js';
 
 /**
