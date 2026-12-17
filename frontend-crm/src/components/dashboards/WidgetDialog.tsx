@@ -4,33 +4,58 @@ import React, { useState } from 'react';
 import { Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material';
 import { inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { fieldLabelSx, hintSx } from '@/components/reports/reportUi';
+import { usePeriodFields } from '@/hooks/queries/useDashboards';
 import { sourceKey, WIDGET_SIZES, WIDGET_VIEWS, type WidgetDto, type WidgetSize, type WidgetView } from '@/types/dashboard.types';
 import { reportModuleLabel } from '@/types/report.types';
 import { defaultView, reportOf, useReportOptions, type ReportOption } from './reportOptions';
 
 /**
  * Changes a report widget (RPT-01): the report it shows (a standard report or a saved report the user can open), how
- * (number, chart, list), its width and an optional title. Widgets are added from the widget library and moved on the
- * dashboard itself.
+ * (number, chart, list), its width, an optional title, and the date the dashboard's period goes by for it (CRM-595).
+ * Widgets are added from the widget library and moved on the dashboard itself.
  */
+
+/** The period picker's fixed choices; a date field is `field:<key>`. */
+const AUTO = 'auto';
+const OFF = 'off';
+const FIELD = 'field:';
 export function WidgetDialog({ widget, onSave, onClose }: { widget: WidgetDto; onSave: (widget: WidgetDto) => void; onClose: () => void }) {
     const { options, loading } = useReportOptions();
     const [key, setKey] = useState(sourceKey(widget.source));
     const [view, setView] = useState<WidgetView>(widget.view);
     const [size, setSize] = useState<WidgetSize>(widget.size);
     const [title, setTitle] = useState(widget.title ?? '');
+    const [period, setPeriod] = useState(!widget.followsPeriod ? OFF : widget.periodField ? `${FIELD}${widget.periodField}` : AUTO);
     const picked = options.find((o) => o.key === key) ?? null;
+    const reportModule = picked?.module ?? widget.report?.module ?? null;
+    const dateFields = usePeriodFields(reportModule);
+    // A date field its module no longer has reads as Automatic (while the fields load, it stays as it was).
+    const periodKey = period.startsWith(FIELD) ? period.slice(FIELD.length) : null;
+    const lostField = Boolean(periodKey && dateFields.data && !dateFields.data.some((f) => f.key === periodKey));
+    const shownPeriod = lostField ? AUTO : period;
     // A report no longer listed (deleted or unshared) can stay while the widget is only being renamed or resized.
     const keepsMissing = !picked && key === sourceKey(widget.source);
 
     const pick = (option: ReportOption | null) => {
         setKey(option?.key ?? '');
-        if (option) setView(defaultView(option));
+        if (!option) return;
+        setView(defaultView(option));
+        // Another module has other dates.
+        if (option.module !== reportModule && period.startsWith(FIELD)) setPeriod(AUTO);
     };
 
     const save = () => {
         if (!picked && !keepsMissing) return;
-        onSave({ ...widget, source: picked?.source ?? widget.source, view, size, title: title.trim() || null, report: picked ? reportOf(picked) : widget.report });
+        onSave({
+            ...widget,
+            source: picked?.source ?? widget.source,
+            view,
+            size,
+            title: title.trim() || null,
+            followsPeriod: shownPeriod !== OFF,
+            periodField: shownPeriod.startsWith(FIELD) ? shownPeriod.slice(FIELD.length) : null,
+            report: picked ? reportOf(picked) : widget.report,
+        });
     };
 
     return (
@@ -107,6 +132,25 @@ export function WidgetDialog({ widget, onSave, onClose }: { widget: WidgetDto; o
                             slotProps={{ htmlInput: { maxLength: 120 } }}
                             sx={inputSx}
                         />
+                    </Box>
+                    <Box sx={{ gridColumn: '1 / -1' }}>
+                        <Typography component="label" htmlFor="widget-period" sx={fieldLabelSx}>
+                            Dashboard Period
+                        </Typography>
+                        <TextField id="widget-period" select fullWidth size="small" value={shownPeriod} onChange={(e) => setPeriod(e.target.value)} sx={inputSx}>
+                            <MenuItem value={AUTO}>Automatic</MenuItem>
+                            {(dateFields.data ?? []).map((f) => (
+                                <MenuItem key={f.key} value={`${FIELD}${f.key}`}>
+                                    By {f.label}
+                                </MenuItem>
+                            ))}
+                            {periodKey && !dateFields.data && <MenuItem value={period}>Loading…</MenuItem>}
+                            <MenuItem value={OFF}>Don&apos;t follow the period</MenuItem>
+                        </TextField>
+                        <Typography sx={{ ...hintSx, mt: 0.5 }}>
+                            The date the period picked on the dashboard goes by. Automatic uses the date the report groups by, else the day the record was created, and leaves a report that
+                            already has a date condition of its own as it is.
+                        </Typography>
                     </Box>
                 </Box>
                 {picked?.kind === 'table' && view === 'number' && <Typography sx={hintSx}>The number is how many records the report finds.</Typography>}

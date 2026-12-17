@@ -19,7 +19,7 @@ import { exportFieldSetsService } from '../../exports/exportFieldSets.service.js
 import { exportFileOptionsSchema, MAX_FILE_EXPORT_ROWS, sendListExportFile, type PreparedListExport } from '../../exports/listExportFile.js';
 import type { AccessAction, PermissionModule } from '../accessControl.js';
 import { exportRowLimitOf } from '../accessControl.js';
-import { distinctFieldLabels, type ConditionGroup, type ConditionProblem } from '../../conditions/core/conditions.js';
+import { distinctFieldLabels, type ConditionGroup, type ConditionProblem, type ConditionRule } from '../../conditions/core/conditions.js';
 import { childKey, childTotalSql, splitChildKey, type ChildTotal } from './childSql.js';
 import { compileConditionTree, conditionTreeProblems } from './conditionSql.js';
 import { andAll, col, compileCriteria, criteriaProblems, escapeLike, inJsonList, numberField, numberOf, type CriteriaProblem, type SqlFilterField } from './criteriaSql.js';
@@ -255,9 +255,12 @@ export type ListConditions = ConditionGroup | null | undefined;
  * (`rel.<token>.<key>`, RPT-06; parents first) and its totals of child records (`child.<id>`, RPT-08). `shown` are the
  * paths its rows list: one row per record of each (relatedSql.ts). `drill` narrows the rows to one mark of the
  * report's chart (RPT-07): those whose grouping has that value, as `aggregate` keys it ('' = the empty group).
+ * `narrow` are tests the reader adds on top of the report's own conditions, every one of which must hold (a
+ * dashboard's people and period, CRM-595); like a condition, one that can't be tested holds for no record.
  */
 export interface ReportScope {
     conditions: ListConditions;
+    narrow?: readonly ConditionRule[];
     links?: readonly RelatedLink[];
     shown?: readonly string[];
     totals?: readonly ChildTotal[];
@@ -394,15 +397,16 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         andAll([live, access(user, action), ...compileCriteria(criteria, parts.fields, parts.ctx)]);
 
     /** Live, visible to the user, and kept by a report's condition groups (and its chart mark, when drilled into). */
-    const conditionsWhere = (user: AuthUser, parts: ListParts<X>, { conditions, drill = [] }: Pick<ReportScope, 'conditions' | 'drill'>) => {
+    const conditionsWhere = (user: AuthUser, parts: ListParts<X>, { conditions, narrow = [], drill = [] }: Pick<ReportScope, 'conditions' | 'narrow' | 'drill'>) => {
         const tree = compileConditionTree(conditions, parts.fields, parts.ctx);
+        const narrowed = narrow.length ? compileConditionTree({ match: 'all', conditions: [...narrow] }, parts.fields, parts.ctx) : null;
         const offset = utcOffsetMinutes(parts.ctx.timeZone);
         const marks = drill.map(({ group, value }) => {
             const expr = reportGroupExpr(parts, group, offset);
             // An unknown grouping matches nothing rather than everything.
             return expr ? Prisma.sql`${expr} = ${value}` : Prisma.sql`1 = 0`;
         });
-        return andAll([live, access(user), ...(tree ? [Prisma.sql`(${tree})`] : []), ...marks]);
+        return andAll([live, access(user), ...[tree, narrowed].flatMap((sql) => (sql ? [Prisma.sql`(${sql})`] : [])), ...marks]);
     };
 
     const pillWhere = (pill: string, user: AuthUser, parts: ListParts<X>) =>

@@ -1,6 +1,6 @@
 import type { ReportChart, ReportKind, ReportModule, ReportResult } from './report.types';
 
-/** Dashboards (RPT-01, Jira CRM-322; widget library and My Day, CRM-594): backend /api/dashboards (modules/dashboards). */
+/** Dashboards (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595): backend /api/dashboards (modules/dashboards). */
 
 export type WidgetView = 'number' | 'chart' | 'list';
 export type WidgetSize = 'small' | 'medium' | 'wide' | 'large';
@@ -55,6 +55,10 @@ export interface Widget {
     /** Shown instead of the report's or the widget's name; null = that name. */
     title: string | null;
     size: WidgetSize;
+    /** A report widget follows the period picked on the page. */
+    followsPeriod: boolean;
+    /** The date field of its report's module the period goes by; null = worked out from the report. */
+    periodField: string | null;
 }
 
 /** A built-in widget as the library lists it. */
@@ -124,9 +128,74 @@ export interface DashboardUpdateInput {
     updatedAt: string;
 }
 
+// ── People and period (backend dashboard.filters.ts) ─────────────────────────
+
+/** Whose records the page shows: everyone the viewer can see, the viewer, the viewer and their team, or one person. */
+export type PeopleChoice = { kind: 'everyone' | 'me' | 'team' } | { kind: 'user'; username: string };
+
+export type PeriodPreset =
+    | 'all'
+    | 'today'
+    | 'this_week'
+    | 'this_month'
+    | 'last_month'
+    | 'this_quarter'
+    | 'last_quarter'
+    | 'this_year'
+    | 'last_7_days'
+    | 'last_30_days'
+    | 'last_90_days'
+    | 'custom';
+
+/** The period the page shows; `from` and `to` (`YYYY-MM-DD`) are a custom period's. */
+export interface Period {
+    preset: PeriodPreset;
+    from?: string | null;
+    to?: string | null;
+}
+
+export interface DashboardFilters {
+    people: PeopleChoice;
+    period: Period;
+}
+
+/** The people the viewer can narrow the page to. */
+export interface DashboardPeople {
+    /** The viewer's role shows them other people's records, so "Everyone" and "Me" differ. */
+    seesOthers: boolean;
+    /** How many people are below the viewer in Reports to (0 = no "My team"). */
+    team: number;
+    /** Who they can pick one by one. */
+    users: { username: string; name: string }[];
+}
+
+/** Calendar days, both included. */
+export interface PeriodRange {
+    from: string;
+    to: string;
+}
+
+/** How the page's filters reached one widget. */
+export interface WidgetFilters {
+    /** It shows only the picked people's records. */
+    people: boolean;
+    /** The days it shows and the date field it goes by; null when it shows every date. */
+    period: (PeriodRange & { field: string; label: string }) | null;
+}
+
+export interface WidgetRunInput extends DashboardFilters {
+    source: ReportWidgetSource;
+    view: WidgetView;
+    followsPeriod: boolean;
+    periodField: string | null;
+}
+
 export interface WidgetRunDto {
     view: WidgetView;
     result: ReportResult;
+    filters: WidgetFilters;
+    /** A number widget under a period: the same report over the days it is compared with. */
+    previous: (PeriodRange & { result: ReportResult }) | null;
 }
 
 // ── My Day (backend dashboard.myDay.ts) ──────────────────────────────────────
@@ -172,4 +241,4 @@ export interface MyDayDto {
 }
 
 /** The saved part of a widget (drops the resolved report and library entry). */
-export const toWidget = ({ id, source, view, title, size }: Widget): Widget => ({ id, source, view, title, size });
+export const toWidget = ({ id, source, view, title, size, followsPeriod, periodField }: Widget): Widget => ({ id, source, view, title, size, followsPeriod, periodField });

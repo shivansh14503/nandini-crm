@@ -1818,13 +1818,15 @@ tested).
 | PUT | `/api/reports/:id` | `{ name?, description? ('' / null clears), definition?, sharedRoleIds?, updatedAt }` → `ReportDto`. Owner only (404 for anyone else) · 409 `STALE_WRITE` · 409 `DUPLICATE_RECORD` |
 | DELETE | `/api/reports/:id` | → `{ id }`. Owner only (404) |
 
-### 2.21 Dashboards (RPT-01, Jira CRM-322; widget library and My Day, CRM-594) 🔐
+### 2.21 Dashboards (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595) 🔐
 
 The Dashboard page (`modules/dashboards`, as of 2026-12-17). Any signed-in user. Personal dashboards are their owner's;
 role dashboards are shown to the roles they name and made and changed by admins with the **Users & roles** admin area
 (who see every role dashboard). The starter dashboard (`id: 'starter'`, standard reports only) is in code, read only.
-Widget: `{ id, source, view: 'number' | 'chart' | 'list', title?, size: 'small' | 'medium' | 'wide' | 'large' }` (a
-third, half, two thirds, the whole row; at most 24, unique ids). `source` is a report, `{ kind: 'saved' | 'standard',
+Widget: `{ id, source, view: 'number' | 'chart' | 'list', title?, size: 'small' | 'medium' | 'wide' | 'large',
+followsPeriod (default true), periodField? }` (a third, half, two thirds, the whole row; at most 24, unique ids;
+`followsPeriod` / `periodField`: whether a report widget follows the page's period, and the date field of its module it
+goes by, null = worked out from the report). `source` is a report, `{ kind: 'saved' | 'standard',
 reportId }`, or a built-in widget of the library, `{ kind: 'builtin', widgetKey }` (`today-schedule`, `overdue-work`,
 `approvals-waiting`, `my-tickets`, `my-renewals`; its `view` is not used).
 
@@ -1840,7 +1842,8 @@ widget, or one the viewer may not use)], updatedAt }` (owner, ownerName and upda
 | PUT | `/api/dashboards/home` | `{ dashboardId: id \| 'starter' \| null (the default) }` → `{ homeId }`. 404 for a dashboard the user can't open |
 | GET | `/api/dashboards/library` | → `{ widgets: [{ key, name, description, category, module \| null, defaultSize }] }`: the built-in widgets the user may add (their role lists the widget's module; approvals only while Approvals are on) |
 | GET | `/api/dashboards/my-day` | → `{ day: 'YYYY-MM-DD', timeZone, sections: [{ key, count, alert, nextAt \| null, rows: [{ key, module: activities \| leads \| opportunities \| contracts \| tickets \| approvals, recordId, title, subtitle, at \| null, day \| null, tone: default \| done \| warning \| danger, tag \| null }] }] }`: what waits for the user on the business day, only the sections they may see, at most 25 rows each (`count` counts them all). Cached 60 s per user (§system-design 8.33) |
-| POST | `/api/dashboards/widget-run` | `{ source (a report), view }` → `{ view, result }`: the report run as the user (`POST /api/reports/run`'s result; a table report's first row for a number, first 10 for a list; for a chart, the summary its chart plots, RPT-07). Cached 120 s per user (§system-design 8.33). 404 when the report was deleted or isn't open to the user, 403 without View on its module |
+| GET | `/api/dashboards/people` | → `{ seesOthers, team, users: [{ username, name }] }`: who the page can be narrowed to. `seesOthers`: the role lists other people's records in some module; `team`: how many people are below the user in Reports to (every level); `users`: those people, or every other active user for a Users & roles admin |
+| POST | `/api/dashboards/widget-run` | `{ source (a report), view, people?: { kind: 'everyone' (default) \| 'me' \| 'team' } \| { kind: 'user', username }, period?: { preset: 'all' (default) \| 'today' \| 'this_week' \| 'this_month' \| 'last_month' \| 'this_quarter' \| 'last_quarter' \| 'this_year' \| 'last_7_days' \| 'last_30_days' \| 'last_90_days' \| 'custom', from?, to? (`YYYY-MM-DD`, both for `custom`) }, followsPeriod? (default true), periodField? }` → `{ view, result, filters: { people: boolean, period: { field, label, from, to } \| null }, previous: { from, to, result } \| null }`: the report run as the user (`POST /api/reports/run`'s result; a table report's first row for a number, first 10 for a list; for a chart, the summary its chart plots), narrowed to the people's records (by Assigned To) and to the period (by `periodField`, else the report's own date grouping, else Created On; not applied to a report with a date condition of its own unless `periodField` names a field). `filters` says what was applied; `previous` is a number widget's result over the days it is compared with. Cached 120 s per user (§system-design 8.33). 400 (a custom period without both dates) · 403 (a person who is neither below the user in Reports to nor picked by a Users & roles admin) · 404 when the report was deleted or isn't open to the user, 403 without View on its module |
 | GET | `/api/dashboards/:id` | → `DashboardDto` (`starter` too). 404 when the user can't open it |
 | POST | `/api/dashboards` | `{ name (≤ 120), description? (no limit), scope?: 'personal' (default) \| 'role', roleIds?, widgets? }` → 201 `DashboardDto`. 403 for a role dashboard without Users & roles · 400 when a widget's report isn't open to the saver, a built-in widget isn't one they may use (or its key is unknown), or a role doesn't exist |
 | PUT | `/api/dashboards/:id` | `{ name?, description? ('' / null clears), roleIds? (role dashboards), widgets?, updatedAt }` → `DashboardDto`. Scope can't change. 404 (can't open) · 403 (can open, can't change) · 400 (an added widget's report or built-in widget isn't open to the saver) · 409 `STALE_WRITE` |

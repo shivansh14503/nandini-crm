@@ -17,12 +17,14 @@ import { hintSx } from '@/components/reports/reportUi';
 import { ScheduleButton } from '@/components/reports/schedules/ScheduleButton';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
-import { DASHBOARD_REFRESH_MS, useDashboard, useDashboardMutations, useDashboardRefresh, useDashboards } from '@/hooks/queries/useDashboards';
-import { MAX_WIDGETS, toWidget, type DashboardSummaryDto, type WidgetDto } from '@/types/dashboard.types';
+import { DASHBOARD_REFRESH_MS, useDashboard, useDashboardMutations, useDashboardPeople, useDashboardRefresh, useDashboards } from '@/hooks/queries/useDashboards';
+import { MAX_WIDGETS, toWidget, type DashboardPeople, type DashboardSummaryDto, type WidgetDto } from '@/types/dashboard.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { businessWallClock, fmtLongDay, useDisplayFormats } from '@/utils/formats';
 import { DashboardDetailsDialog, type DashboardDetailsValues } from './DashboardDetailsDialog';
 import { DashboardGrid, DashboardGridEditor } from './DashboardGrid';
+import { DashboardFilterBar } from './filters/DashboardFilterBar';
+import { DashboardFiltersContext, setStoredFilters, usableFilters, useStoredFilters } from './filters/dashboardFilters';
 import { beatSx, MotionContext, spinSx } from './motion/motion';
 import { setReducedMotion, useReducedMotion } from './motion/motionPreference';
 import { MyDayStrip } from './myday/MyDayStrip';
@@ -35,7 +37,12 @@ import { WidgetLibraryDrawer } from './WidgetLibraryDrawer';
  * editor (drag, resize, the widget library); the page also makes dashboards: new, copy, details, delete and "Open on
  * this dashboard". Admins who manage users and roles also make role dashboards. Everything on the page is read again
  * every two minutes, and it moves (cards rise, numbers count up, charts draw in) unless motion is reduced.
+ *
+ * The dashboard's filters (CRM-595) narrow its report widgets to the user, their team or one person, and to a period.
  */
+
+/** Nobody to pick: what the people picker falls back to when the people can't be read. */
+const NO_PEOPLE: DashboardPeople = { seesOthers: false, team: 0, users: [] };
 
 type DialogState = { kind: 'new' | 'details' | 'delete' } | { kind: 'copy'; customize: boolean } | null;
 
@@ -123,6 +130,10 @@ export function DashboardView({ id }: { id: string | null }) {
     const mutations = useDashboardMutations();
     const { refresh, refreshing } = useDashboardRefresh();
     const reducedMotion = useReducedMotion();
+    const storedFilters = useStoredFilters();
+    const peopleQuery = useDashboardPeople();
+    const people = peopleQuery.data ?? (peopleQuery.isError ? NO_PEOPLE : undefined);
+    const filters = usableFilters(storedFilters, people);
     const managesRoles = hasAdminArea(user, 'users');
     const [editing, setEditing] = useState<{ id: string; widgets: WidgetDto[] } | null>(null);
     const [libraryOpen, setLibraryOpen] = useState(false);
@@ -314,8 +325,8 @@ export function DashboardView({ id }: { id: string | null }) {
 
                 {current && (
                     <Box component="section" aria-label={current.name} sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, minWidth: 0 }}>
-                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, flexWrap: 'wrap', minWidth: 0 }}>
+                            <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', minWidth: 0 }}>
                                     <Typography component="h2" sx={{ fontWeight: 700, fontSize: '1.02rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
                                         {current.name}
@@ -335,25 +346,30 @@ export function DashboardView({ id }: { id: string | null }) {
                                     )
                                 )}
                             </Box>
-                            {!draft && (
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
-                                    <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: 'var(--mui-palette-success-main)', ...beatSx(!reducedMotion) }} />
-                                    <Typography sx={{ ...hintSx, fontWeight: 600, display: { xs: 'none', sm: 'block' } }}>Live</Typography>
-                                    <Tooltip title={`Refreshes every ${DASHBOARD_REFRESH_MS / 60_000} minutes. Refresh now`}>
-                                        <IconButton aria-label="Refresh the dashboard" onClick={refresh} sx={iconButtonSx}>
-                                            <RefreshRoundedIcon sx={{ fontSize: 19, ...spinSx(!reducedMotion, refreshing) }} />
-                                        </IconButton>
-                                    </Tooltip>
-                                </Box>
-                            )}
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap', minWidth: 0, flex: { xs: '1 1 100%', md: '0 1 auto' }, justifyContent: { md: 'flex-end' } }}>
+                                <DashboardFilterBar filters={filters ?? storedFilters} people={people} onChange={setStoredFilters} />
+                                {!draft && (
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0, ml: 'auto' }}>
+                                        <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: 'var(--mui-palette-success-main)', ...beatSx(!reducedMotion) }} />
+                                        <Typography sx={{ ...hintSx, fontWeight: 600, display: { xs: 'none', sm: 'block' } }}>Live</Typography>
+                                        <Tooltip title={`Refreshes every ${DASHBOARD_REFRESH_MS / 60_000} minutes. Refresh now`}>
+                                            <IconButton aria-label="Refresh the dashboard" onClick={refresh} sx={iconButtonSx}>
+                                                <RefreshRoundedIcon sx={{ fontSize: 19, ...spinSx(!reducedMotion, refreshing) }} />
+                                            </IconButton>
+                                        </Tooltip>
+                                    </Box>
+                                )}
+                            </Box>
                         </Box>
-                        {draft ? (
-                            <DashboardGridEditor widgets={draft} onChange={setDraft} onEdit={setChanging} onAdd={() => setLibraryOpen(true)} />
-                        ) : current.widgets.length === 0 ? (
-                            <NoWidgets canEdit={current.canEdit} onCustomize={customize} />
-                        ) : (
-                            <DashboardGrid widgets={current.widgets} />
-                        )}
+                        <DashboardFiltersContext.Provider value={filters}>
+                            {draft ? (
+                                <DashboardGridEditor widgets={draft} onChange={setDraft} onEdit={setChanging} onAdd={() => setLibraryOpen(true)} />
+                            ) : current.widgets.length === 0 ? (
+                                <NoWidgets canEdit={current.canEdit} onCustomize={customize} />
+                            ) : (
+                                <DashboardGrid widgets={current.widgets} />
+                            )}
+                        </DashboardFiltersContext.Provider>
                     </Box>
                 )}
 
