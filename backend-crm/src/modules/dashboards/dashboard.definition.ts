@@ -1,27 +1,39 @@
 import { z } from 'zod';
+import { BUILT_IN_WIDGET_KEYS } from './dashboard.builtins.js';
 
 /**
- * A dashboard's widgets (admin plan RPT-01, Jira CRM-322), saved as `Dashboard.widgetsJson`:
+ * A dashboard's widgets (admin plan RPT-01, Jira CRM-322; widget library CRM-594), saved as `Dashboard.widgetsJson`:
  *
- *   { id, source: { kind: 'saved' | 'standard', reportId }, view: 'number' | 'chart' | 'list', title?, size }
+ *   { id, source, view: 'number' | 'chart' | 'list', title?, size }
  *
- * A widget shows one report (a saved report or a standard one, RPT-02 / RPT-03): a number tile (the record count, or a
- * summary's first total), a chart (the report's chart, in its chart type: a summary's, or a table report's "Chart by")
- * or a list (a table report's first rows, or a summary's rows).
- * `size` is its width on a wide screen: a third, half or the whole row.
+ * `source` says what the widget shows:
+ * - `{ kind: 'saved' | 'standard', reportId }`: one report (RPT-02 / RPT-03) as a number tile (the record count, or a
+ *   summary's first total), a chart (the report's chart, in its chart type: a summary's, or a table report's
+ *   "Chart by") or a list (a table report's first rows, or a summary's rows).
+ * - `{ kind: 'builtin', widgetKey }`: a widget of the library (dashboard.builtins.ts) that draws itself; its `view`
+ *   is not used.
+ * `size` is its width on a wide screen: a third, half, two thirds or the whole row.
  */
 
 export const WIDGET_VIEWS = ['number', 'chart', 'list'] as const;
 export type WidgetView = (typeof WIDGET_VIEWS)[number];
-export const WIDGET_SIZES = ['small', 'medium', 'large'] as const;
+/** A third, half, two thirds and the whole of the row. */
+export const WIDGET_SIZES = ['small', 'medium', 'wide', 'large'] as const;
+export type WidgetSize = (typeof WIDGET_SIZES)[number];
 export const MAX_WIDGETS = 24;
 /** Rows a list widget shows. */
 export const LIST_WIDGET_ROWS = 10;
 
-const sourceSchema = z.object({
+/** A saved or standard report. */
+export const reportSourceSchema = z.object({
     kind: z.enum(['saved', 'standard']),
     reportId: z.string().trim().min(1).max(50),
 });
+const builtInSourceSchema = z.object({
+    kind: z.literal('builtin'),
+    widgetKey: z.enum(BUILT_IN_WIDGET_KEYS, { error: 'This widget is not in the library.' }),
+});
+const sourceSchema = z.union([reportSourceSchema, builtInSourceSchema]);
 
 export const widgetSchema = z.object({
     id: z.string().trim().min(1).max(50),
@@ -44,6 +56,9 @@ export const widgetsSchema = z
 
 export type Widget = z.infer<typeof widgetSchema>;
 export type WidgetSource = Widget['source'];
+export type ReportWidgetSource = z.infer<typeof reportSourceSchema>;
+
+export const isReportSource = (source: WidgetSource): source is ReportWidgetSource => source.kind !== 'builtin';
 
 /** The saved widgets, or [] when the JSON no longer reads. */
 export function parseWidgets(json: string): Widget[] {

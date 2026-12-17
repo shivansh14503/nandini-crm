@@ -1818,27 +1818,32 @@ tested).
 | PUT | `/api/reports/:id` | `{ name?, description? ('' / null clears), definition?, sharedRoleIds?, updatedAt }` → `ReportDto`. Owner only (404 for anyone else) · 409 `STALE_WRITE` · 409 `DUPLICATE_RECORD` |
 | DELETE | `/api/reports/:id` | → `{ id }`. Owner only (404) |
 
-### 2.21 Dashboards (RPT-01, Jira CRM-322) 🔐
+### 2.21 Dashboards (RPT-01, Jira CRM-322; widget library and My Day, CRM-594) 🔐
 
-The Dashboard page (`modules/dashboards`, as of 2026-12-08). Any signed-in user. Personal dashboards are their owner's;
+The Dashboard page (`modules/dashboards`, as of 2026-12-17). Any signed-in user. Personal dashboards are their owner's;
 role dashboards are shown to the roles they name and made and changed by admins with the **Users & roles** admin area
 (who see every role dashboard). The starter dashboard (`id: 'starter'`, standard reports only) is in code, read only.
-Widget: `{ id, source: { kind: 'saved' | 'standard', reportId }, view: 'number' | 'chart' | 'list', title?, size:
-'small' | 'medium' | 'large' }` (at most 24, unique ids).
+Widget: `{ id, source, view: 'number' | 'chart' | 'list', title?, size: 'small' | 'medium' | 'wide' | 'large' }` (a
+third, half, two thirds, the whole row; at most 24, unique ids). `source` is a report, `{ kind: 'saved' | 'standard',
+reportId }`, or a built-in widget of the library, `{ kind: 'builtin', widgetKey }` (`today-schedule`, `overdue-work`,
+`approvals-waiting`, `my-tickets`, `my-renewals`; its `view` is not used).
 
 `DashboardDto = { id, name, scope: 'personal' | 'role' | 'starter', canEdit, isHome, description, roleIds, owner,
 ownerName, widgets: [widget + report: { name, module, kind: 'table' | 'summary', chart (the report's chart type; null when it has nothing to plot: a table report without `chartBy`) } | null (deleted or not open to the
-viewer)], updatedAt }` (owner, ownerName and updatedAt null for the starter).
+viewer; always null for a built-in widget) + builtin: { key, name, description, category, module \| null, defaultSize } | null (not a built-in
+widget, or one the viewer may not use)], updatedAt }` (owner, ownerName and updatedAt null for the starter).
 
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/dashboards` | → `{ dashboards: [{ id, name, scope, canEdit, isHome }], homeId }`: the user's own and their role's (every role dashboard for Users & roles admins) by name, the starter last |
 | GET | `/api/dashboards/home` | → `DashboardDto`: the chosen home while still visible, else the first dashboard of the user's role, else the starter |
 | PUT | `/api/dashboards/home` | `{ dashboardId: id \| 'starter' \| null (the default) }` → `{ homeId }`. 404 for a dashboard the user can't open |
-| POST | `/api/dashboards/widget-run` | `{ source, view }` → `{ view, result }`: the report run as the user (`POST /api/reports/run`'s result; a table report's first row for a number, first 10 for a list; for a chart, the summary its chart plots, RPT-07). Cached 120 s per user (§system-design 8.33). 404 when the report was deleted or isn't open to the user, 403 without View on its module |
+| GET | `/api/dashboards/library` | → `{ widgets: [{ key, name, description, category, module \| null, defaultSize }] }`: the built-in widgets the user may add (their role lists the widget's module; approvals only while Approvals are on) |
+| GET | `/api/dashboards/my-day` | → `{ day: 'YYYY-MM-DD', timeZone, sections: [{ key, count, alert, nextAt \| null, rows: [{ key, module: activities \| leads \| opportunities \| contracts \| tickets \| approvals, recordId, title, subtitle, at \| null, day \| null, tone: default \| done \| warning \| danger, tag \| null }] }] }`: what waits for the user on the business day, only the sections they may see, at most 25 rows each (`count` counts them all). Cached 60 s per user (§system-design 8.33) |
+| POST | `/api/dashboards/widget-run` | `{ source (a report), view }` → `{ view, result }`: the report run as the user (`POST /api/reports/run`'s result; a table report's first row for a number, first 10 for a list; for a chart, the summary its chart plots, RPT-07). Cached 120 s per user (§system-design 8.33). 404 when the report was deleted or isn't open to the user, 403 without View on its module |
 | GET | `/api/dashboards/:id` | → `DashboardDto` (`starter` too). 404 when the user can't open it |
-| POST | `/api/dashboards` | `{ name (≤ 120), description? (no limit), scope?: 'personal' (default) \| 'role', roleIds?, widgets? }` → 201 `DashboardDto`. 403 for a role dashboard without Users & roles · 400 when a widget's report isn't open to the saver, or a role doesn't exist |
-| PUT | `/api/dashboards/:id` | `{ name?, description? ('' / null clears), roleIds? (role dashboards), widgets?, updatedAt }` → `DashboardDto`. Scope can't change. 404 (can't open) · 403 (can open, can't change) · 400 (an added widget's report isn't open to the saver) · 409 `STALE_WRITE` |
+| POST | `/api/dashboards` | `{ name (≤ 120), description? (no limit), scope?: 'personal' (default) \| 'role', roleIds?, widgets? }` → 201 `DashboardDto`. 403 for a role dashboard without Users & roles · 400 when a widget's report isn't open to the saver, a built-in widget isn't one they may use (or its key is unknown), or a role doesn't exist |
+| PUT | `/api/dashboards/:id` | `{ name?, description? ('' / null clears), roleIds? (role dashboards), widgets?, updatedAt }` → `DashboardDto`. Scope can't change. 404 (can't open) · 403 (can open, can't change) · 400 (an added widget's report or built-in widget isn't open to the saver) · 409 `STALE_WRITE` |
 | DELETE | `/api/dashboards/:id` | → `{ id }`; homes pointing at it go back to the default. 404 · 403 |
 
 ### 2.22 Issuing company's quotation PDF template (Jira CRM-355)

@@ -8,7 +8,7 @@ import { errorMessage, secondaryButtonSx } from '@/components/settings/form-cust
 import { usePermissions } from '@/hooks/usePermissions';
 import { exportCutNote } from '@/services/listQuery.service';
 import { reportService, type ReportExportFormat } from '@/services/report.service';
-import type { WidgetSource } from '@/types/dashboard.types';
+import type { ReportWidgetSource } from '@/types/dashboard.types';
 import { reportPermissionModule, type ReportDefinition, type ReportModule } from '@/types/report.types';
 import { saveBlob } from '@/utils/csvExport';
 import { fmtCount } from '@/utils/formats';
@@ -30,7 +30,7 @@ export const REPORT_EXPORT_FORMATS: { format: ReportExportFormat; label: string 
 export type ReportDefinitionSource = ReportDefinition | (() => Promise<ReportDefinition | null>);
 
 /** Loads a dashboard widget's report definition (saved or standard) as the viewer can open it. */
-export const widgetDefinition = (source: WidgetSource) => async (): Promise<ReportDefinition | null> =>
+export const widgetDefinition = (source: ReportWidgetSource) => async (): Promise<ReportDefinition | null> =>
     source.kind === 'standard' ? (await reportService.standardOne(source.reportId)).definition : (await reportService.get(source.reportId)).definition;
 
 interface Toast {

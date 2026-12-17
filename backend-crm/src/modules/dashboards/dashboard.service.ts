@@ -9,22 +9,29 @@ import { optionalLongText } from '../../validators/common.js';
 import { chartSummary } from '../reports/report.chart.js';
 import type { ReportChart, ReportDefinition, ReportModule } from '../reports/report.definition.js';
 import { reportService, roleIdOf, type ReportResult } from '../reports/report.service.js';
+import type { PermissionModule } from '../roles/permissions.js';
 import { hasAdminArea } from '../shared/accessControl.js';
+import { builtInWidget, builtInWidgetsFor, type BuiltInWidget, type BuiltInWidgetKey, type LibraryContext } from './dashboard.builtins.js';
 import {
+    isReportSource,
     LIST_WIDGET_ROWS,
     parseWidgets,
+    reportSourceSchema,
     STARTER_DASHBOARD_ID,
     STARTER_DASHBOARD_NAME,
     STARTER_WIDGETS,
     WIDGET_VIEWS,
     widgetsSchema,
     type Widget,
+    type WidgetSize,
     type WidgetSource,
 } from './dashboard.definition.js';
+import { libraryContext, loadMyDay, type MyDayDto } from './dashboard.myDay.js';
 
 /**
- * Dashboards (admin plan RPT-01, Jira CRM-322): pages of widgets, each showing one saved or standard report as a
- * number, a chart or a list. Every widget runs with the viewer's own access (the report's module View and the role's
+ * Dashboards (admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594): pages of widgets. A widget shows
+ * one saved or standard report as a number, a chart or a list, or is a built-in widget of the library that draws
+ * itself (dashboard.builtins.ts). Every widget runs with the viewer's own access (the module's View and the role's
  * record rules), so one role dashboard shows each person their own numbers.
  *
  * - A personal dashboard belongs to the user who made it: only they see and change it.
@@ -44,7 +51,6 @@ const ROLE_DASHBOARD_AREA = 'users';
 
 const nameSchema = z.string().trim().min(1, { message: 'Give the dashboard a name.' }).max(120, { message: 'A dashboard name cannot exceed 120 characters.' });
 const roleIdsSchema = z.array(z.number().int().positive()).max(100).transform((ids) => [...new Set(ids)]);
-const sourceSchema = z.object({ kind: z.enum(['saved', 'standard']), reportId: z.string().trim().min(1).max(50) });
 
 export const dashboardCreateSchema = z.object({
     name: nameSchema,
@@ -74,7 +80,7 @@ export const dashboardHomeSchema = z.object({
     dashboardId: z.string().trim().min(1).max(50).nullable(),
 });
 
-export const widgetRunSchema = z.object({ source: sourceSchema, view: z.enum(WIDGET_VIEWS) });
+export const widgetRunSchema = z.object({ source: reportSourceSchema, view: z.enum(WIDGET_VIEWS) });
 export const dashboardIdParamSchema = z.object({ id: z.string().trim().min(1).max(50) });
 
 /** What a widget shows, as the viewer can open it; null when the report was deleted or isn't open to them. */
@@ -86,8 +92,22 @@ export interface WidgetReport {
     chart: ReportChart | null;
 }
 
+/** A built-in widget as the library lists it. */
+export interface LibraryWidgetDto {
+    key: BuiltInWidgetKey;
+    name: string;
+    description: string;
+    category: string;
+    /** The module whose identity colour it wears; null = the brand accent. */
+    module: PermissionModule | null;
+    defaultSize: WidgetSize;
+}
+
 export interface WidgetDto extends Widget {
+    /** A report widget's report; null for a built-in widget. */
     report: WidgetReport | null;
+    /** A built-in widget as the viewer may use it; null for a report widget and for one the viewer may not use. */
+    builtin: LibraryWidgetDto | null;
 }
 
 export interface DashboardSummaryDto {
@@ -181,9 +201,9 @@ export interface ResolvedSource {
     definition: ReportDefinition;
 }
 
-/** The reports the widgets show, as the user can open them, by `kind:reportId`. */
+/** The reports the widgets show, as the user can open them, by `kind:reportId` (built-in widgets show none). */
 async function resolveSources(sources: WidgetSource[], user: AuthUser): Promise<Map<string, ResolvedSource>> {
-    const savedIds = sources.filter((s) => s.kind === 'saved').map((s) => s.reportId);
+    const savedIds = sources.flatMap((s) => (s.kind === 'saved' ? [s.reportId] : []));
     const saved = await reportService.openable(savedIds, user);
     const standard = reportService.standard(user);
     const map = new Map<string, ResolvedSource>();
@@ -192,18 +212,34 @@ async function resolveSources(sources: WidgetSource[], user: AuthUser): Promise<
     return map;
 }
 
-const sourceKey = (source: WidgetSource) => `${source.kind}:${source.reportId}`;
+const sourceKey = (source: WidgetSource) => (isReportSource(source) ? `${source.kind}:${source.reportId}` : `builtin:${source.widgetKey}`);
 
-/** Every widget must show a report the saver can open (a role dashboard's other viewers may not, and see it as such). */
+const toLibraryDto = ({ key, name, description, category, module, defaultSize }: BuiltInWidget): LibraryWidgetDto => ({ key, name, description, category, module, defaultSize });
+
+/** The built-in widget a source names, as the user may use it; null for a report source and for one they may not use (pure). */
+export function builtInOf(source: WidgetSource, user: Pick<AuthUser, 'role'>, context: LibraryContext): LibraryWidgetDto | null {
+    if (isReportSource(source)) return null;
+    const widget = builtInWidget(source.widgetKey);
+    return widget?.available(user, context) ? toLibraryDto(widget) : null;
+}
+
+/**
+ * Every widget must show a report the saver can open, or a built-in widget they may use (a role dashboard's other
+ * viewers may not, and see it as such).
+ */
 async function assertSources(widgets: Widget[], user: AuthUser): Promise<void> {
-    const resolved = await resolveSources(
-        widgets.map((w) => w.source),
-        user,
-    );
-    const missing = widgets.filter((w) => !resolved.has(sourceKey(w.source)));
+    if (widgets.length === 0) return;
+    const [resolved, context] = await Promise.all([
+        resolveSources(
+            widgets.map((w) => w.source),
+            user,
+        ),
+        libraryContext(),
+    ]);
+    const missing = widgets.filter((w) => (isReportSource(w.source) ? !resolved.has(sourceKey(w.source)) : !builtInOf(w.source, user, context)));
     if (missing.length) {
-        throw HttpError.badRequest(`${missing.length === 1 ? 'A widget shows a report' : `${missing.length} widgets show reports`} you can’t open. Remove ${missing.length === 1 ? 'it' : 'them'} and try again.`, [
-            { path: ['widgets'], message: 'Some reports are no longer open to you.' },
+        throw HttpError.badRequest(`${missing.length === 1 ? 'A widget shows something' : `${missing.length} widgets show things`} you can’t open. Remove ${missing.length === 1 ? 'it' : 'them'} and try again.`, [
+            { path: ['widgets'], message: 'Some widgets are no longer open to you.' },
         ]);
     }
 }
@@ -236,10 +272,13 @@ function starterSummary(homeId: string): DashboardSummaryDto {
 }
 
 async function withWidgets(summary: DashboardSummaryDto, rest: Omit<DashboardDto, keyof DashboardSummaryDto | 'widgets'>, widgets: Widget[], user: AuthUser): Promise<DashboardDto> {
-    const resolved = await resolveSources(
-        widgets.map((w) => w.source),
-        user,
-    );
+    const [resolved, context] = await Promise.all([
+        resolveSources(
+            widgets.map((w) => w.source),
+            user,
+        ),
+        libraryContext(),
+    ]);
     return {
         ...summary,
         ...rest,
@@ -247,6 +286,7 @@ async function withWidgets(summary: DashboardSummaryDto, rest: Omit<DashboardDto
             const report = resolved.get(sourceKey(widget.source));
             return {
                 ...widget,
+                builtin: builtInOf(widget.source, user, context),
                 report: report
                     ? {
                           name: report.name,
@@ -278,7 +318,7 @@ async function toDto(row: DashboardRow, user: AuthUser, homeId: string): Promise
 
 function starterDto(user: AuthUser, homeId: string): Promise<DashboardDto> {
     const open = new Set(reportService.standard(user).map((r) => r.id));
-    const viewable = STARTER_WIDGETS.filter((w) => open.has(w.source.reportId));
+    const viewable = STARTER_WIDGETS.filter((w) => isReportSource(w.source) && open.has(w.source.reportId));
     return withWidgets(
         starterSummary(homeId),
         { description: 'The standard reports, until you or your admin make a dashboard.', roleIds: [], owner: null, ownerName: null, updatedAt: null },
@@ -385,21 +425,33 @@ export const dashboardService = {
     /**
      * A dashboard's widgets with the reports they show as `owner` opens them (scheduled reports, RPT-04: the dashboard
      * and its reports are the schedule owner's; each recipient's data is their own). `report` is null for a widget whose
-     * report was deleted or isn't open to the owner. 404 when the dashboard isn't open to the owner.
+     * report was deleted or isn't open to the owner. Built-in widgets are left out: they show the viewer's own day, which
+     * a file sent to others can't. 404 when the dashboard isn't open to the owner.
      */
     async scheduleWidgets(id: string, owner: AuthUser): Promise<{ name: string; widgets: { title: string; view: Widget['view']; report: ResolvedSource | null }[] }> {
         const dto = await this.get(id, owner);
+        const widgets = dto.widgets.filter((w) => isReportSource(w.source));
         const resolved = await resolveSources(
-            dto.widgets.map((w) => w.source),
+            widgets.map((w) => w.source),
             owner,
         );
         return {
             name: dto.name,
-            widgets: dto.widgets.map((w) => {
+            widgets: widgets.map((w) => {
                 const report = resolved.get(sourceKey(w.source)) ?? null;
                 return { title: w.title || report?.name || 'Report', view: w.view, report };
             }),
         };
+    },
+
+    /** The built-in widgets the user may add to a dashboard, in the library's order. */
+    async library(user: AuthUser): Promise<{ widgets: LibraryWidgetDto[] }> {
+        return { widgets: builtInWidgetsFor(user, await libraryContext()).map(toLibraryDto) };
+    },
+
+    /** What waits for the user today: the My Day strip and the "My work" widgets read it. */
+    myDay(user: AuthUser): Promise<MyDayDto> {
+        return loadMyDay(user);
     },
 
     /**

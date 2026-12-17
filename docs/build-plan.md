@@ -1385,6 +1385,11 @@ stays. Earlier entries below that mention partner companies are history.
       `?id=`; `components/dashboards`) replaces the static welcome card: widget grid (number / chart / list, a third,
       half or whole row), dashboard picker, New / Save a copy / Details / Delete / "Open on this dashboard", and the
       widget editor (drag to reorder, or Position in the widget dialog). Role dashboards for Users & roles admins.
+      **Redesign** (epic CRM-593, from 2026-12-17; system-design §8.33). Phase 1 done (CRM-594): the widget library
+      (built-in widgets beside report widgets), the My Day strip and its five "My work" widgets, customizing on the grid
+      itself (drag, resize, two-thirds width), motion with a Reduce motion switch, and a refresh every two minutes.
+      Next: Me / My team / person switch and period compare; role defaults, personal copies and locked widgets; the 3D
+      pipeline; small monthly goals; office TV mode.
 - [x] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
       `/api/reports` (catalog, run, export, save / share with roles), table and summary reports on the list engine
       (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page

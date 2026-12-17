@@ -1656,7 +1656,8 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `ratelimit:email-log-run:user:{id}` | counter | 60 s | `POST /api/admin/email-logging/people/:username/run` (Calendar Phase 4) | 6 "Log now" runs / min / admin (in-memory per process whenever Redis can't count; never fails open) |
 
 ¹ Read with `cacheService.getOrSetGuarded`, so the key briefly holds a `pending:<uuid>` placeholder while it is read
-(§4.2). `cache:dashboard:widget:<username>:<role>:<sha1>` holds one user's dashboard widget result (RPT-01, §8.33) for 120 s;
+(§4.2). `cache:dashboard:widget:<username>:<role>:<sha1>` holds one user's dashboard widget result (RPT-01, §8.33) for 120 s
+and `cache:dashboard:my-day:<username>:<role>:<day>` their My Day for 60 s (CRM-594, §8.33);
 every `invalidateEntityCaches` drops them all. Keys of a versioned area (search, dashboards, entity lookups, form
 configs) are stored as `cache:{area}@{generation}…` (§4.2); the table shows their logical names.
 
@@ -5589,12 +5590,13 @@ win rate and value, lost reasons (Closed Lost opportunities by Customer Response
 renewals (ending in the next 90 days). "Sign-ins by user" reads the sign-in history instead of a module, so the page
 builds it for Monitoring admins from the Audit Log's users summary.
 
-### 8.33 Dashboards (RPT-01, CRM-322)
+### 8.33 Dashboards (RPT-01, CRM-322; redesign epic CRM-593)
 
 The Dashboard page opens on a **dashboard** (`Dashboard` table, `modules/dashboards`, api-plan §2.21): widgets, each
 showing one saved report (§8.32) or standard report as a **number** (the record count, or a summary's first total), a
-**chart** (the report's chart in its chart type, §8.32: a summary's, or a table report's "Chart By") or a **list** (a table report's first 10 records, or the summary rows), a third, half
-or the whole row wide on a large screen (one column on phones).
+**chart** (the report's chart in its chart type, §8.32: a summary's, or a table report's "Chart By") or a **list** (a table report's first 10 records, or the summary rows), or a **built-in widget** of the
+widget library that draws itself (below). A widget is a third, half, two thirds or the whole row wide on a large
+screen (one column on phones).
 
 - **Who sees what.** A personal dashboard is its owner's. A role dashboard is shown to the roles it names and is made
   and changed by admins with the Users & roles area. Someone with neither sees the **starter dashboard** (in code:
@@ -5604,21 +5606,59 @@ or the whole row wide on a large screen (one column on phones).
 - **Access per viewer.** A widget runs its report through `reportService.run` as the viewer, so one role dashboard
   shows each person the records their role lets them view; a widget on a report that was deleted, isn't shared with
   them, or is on a module they can't view shows as unavailable. Saving needs every added widget's report to be open to
-  the saver (widgets already there are kept as they are).
+  the saver, and every added built-in widget to be one they may use (widgets already there are kept as they are).
 - **Cache.** `POST /api/dashboards/widget-run` caches each result for 120 s under
   `cache:dashboard:widget:<username>:<role>:<sha1 of module, definition and view>` (guarded read); every record write's
   `invalidateEntityCaches` drops all of them, and a standard report's date window is part of the key, so it moves on at
   midnight.
 
-**The page** (`/dashboard`, `/dashboard?id=<id>`; `components/dashboards`): the dashboard's name, a picker (My
-dashboards, Role dashboards, Starter), Edit (who may change it), New dashboard, and a menu with "Open on this
-dashboard" (home), Save a copy, Details and Delete. Widgets sit on a 12-column grid (a third, half or the whole row on a
-laptop; small ones in pairs on a tablet; one column on a phone) and reuse the Reports page's pieces: `SummaryChart`
-(the report's own chart type, a bar chart for a summary saved without one), `SummaryTableView`, and
-`TableResultView` without its pager. A chart of a report with nothing to chart falls back to its number or list. Edit
-turns the grid into a list of widgets: drag a row by its grip (touch too) or pick its Position in the widget dialog,
-change the report, view, width or title, remove, add (at most 24), then Save (409 `STALE_WRITE` when someone else
-saved first). New dashboards are personal; admins with Users & roles may make them for roles instead.
+**The page** (`/dashboard`, `/dashboard?id=<id>`; `components/dashboards`): a greeting by the business clock, the
+**My Day** strip, then the dashboard: its name, a picker (My dashboards, Role dashboards, Starter), Customize, New
+dashboard, and a menu with "Open on this dashboard" (home), Save a copy, Details, Delete and Reduce motion. Widgets sit
+on a 12-column grid (a third, half, two thirds or the whole row on a laptop; small ones in pairs on a tablet; one column
+on a phone) and reuse the Reports page's pieces: `SummaryChart` (the report's own chart type, a bar chart for a
+summary saved without one), `SummaryTableView`, and `TableResultView` without its pager. A chart of a report with
+nothing to chart falls back to its number or list. New dashboards are personal; admins with Users & roles may make
+them for roles instead.
+
+**Widget library (CRM-594).** A widget's `source` is a report (`{ kind: 'saved' | 'standard', reportId }`) or a
+built-in widget (`{ kind: 'builtin', widgetKey }`). Built-in widgets are listed once on the server
+(`dashboard.builtins.ts`: key, name, description, category, the module whose colour it wears, default width, and
+`available(user, context)`: the role lists the module, or Approvals are on) and drawn by the frontend registry
+(`components/dashboards/builtins/registry.tsx`, key → `{ Body, Action }`), so a new widget is added in those two
+places. `GET /api/dashboards/library` returns the ones the viewer may use; a saved built-in widget the viewer may not
+use comes back with `builtin: null` and shows as not open to their role. Scheduled dashboard files (RPT-04) leave
+built-in widgets out: they show the viewer's own day.
+
+**My Day (CRM-594).** `GET /api/dashboards/my-day` (`dashboard.myDay.ts`) returns, for the business day, one section
+per thing that waits for the signed-in user: today's schedule, overdue work, approvals waiting on them, their open
+tickets and their contract renewals. Each section has `count` (what is open), `alert` (late, past due, ending within 7
+days), `nextAt` and its first 25 rows. The sections reuse the rules of the screens they summarize, so a number matches
+the page it opens: the calendar feed of the day (§8.3), the morning summary's overdue activities, follow-ups and
+contracts ending (§5.2), the Approvals page's "Waiting for me" (§8.43), and the ticket list's SLA timer (§8.46; a
+ticket's moment is its running SLA deadline, else its Due Date; breached and late first). Every query runs with the viewer's
+own access, and only the sections whose built-in widget is `available` are returned. Cached 60 s per user and day
+under `cache:dashboard:my-day:<username>:<role>:<day>` (guarded read; every record write drops it with the widget
+results). The strip on top of the page shows a tile per section (tap: a drawer with the rows, a bottom sheet on a
+phone, each row opening its record) and the five "My work" widgets of the library read the same request, so the two
+always agree.
+
+**Customize.** Customize turns the grid into its own editor (`DashboardGrid.tsx` `DashboardGridEditor`, dnd-kit
+sortable): a widget is dragged by its grip to another place (touch too; **Alt + arrow keys** from the keyboard,
+§8.39), resized by dragging its right edge (it snaps to 4, 6, 8 or 12 columns) or from its width menu, changed (report
+widgets: report, view, width, title) and removed; Add widget opens the library (a searchable panel, a bottom sheet on
+a phone: built-in widgets by category, then standard and saved reports; at most 24 widgets). Save / Cancel are the
+shared `SaveActions` in the page header (§8.62); 409 `STALE_WRITE` when someone else saved first. A dashboard the
+user can't change (the starter, their role's) is customized as a personal copy ("Make this dashboard yours").
+
+**Motion and refresh.** Everything on the page is read again every two minutes while the tab is in front
+(`DASHBOARD_REFRESH_MS`, react-query `refetchInterval`; the Refresh button reads it now). The page moves through
+`components/dashboards/motion`: cards rise in one after another, numbers count up (`CountUp`), a tile whose number
+changed on a refresh glows once, and chart marks draw in and glide to new sizes (`chartMotionSx` over the `data-mark`
+attributes `ReportChart` puts on its bars, columns, lines and slices; the Reports page itself does not animate). It is
+CSS on `transform`, `opacity` and `clip-path` only, no animation library. Motion is off under the device's "reduce
+motion" setting and with the menu's **Reduce motion** switch (kept on the device in `localStorage`
+`crm:dashboard:motion`), and while the dashboard is being customized.
 
 ### 8.34 Issuing company's quotation PDF template (CRM-355)
 
