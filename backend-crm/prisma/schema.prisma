@@ -3958,21 +3958,41 @@ model Report {
 /// are built by admins with the Users and security area and shown to the roles in `roleIdsJson`. Every widget runs
 /// with the viewer's own record access.
 model Dashboard {
-  id          String   @id @default(uuid()) @db.NVarChar(50)
-  name        String   @db.NVarChar(120)
-  description String?  @db.NVarChar(Max)
+  id            String   @id @default(uuid()) @db.NVarChar(50)
+  name          String   @db.NVarChar(120)
+  description   String?  @db.NVarChar(Max)
   /// personal | role
-  scope       String   @db.NVarChar(10)
+  scope         String   @db.NVarChar(10)
   /// personal: the user it belongs to; role: the admin who created it.
-  owner       String   @db.NVarChar(50)
+  owner         String   @db.NVarChar(50)
   /// Role dashboards: JSON array of `Role.id`s.
-  roleIdsJson String?  @db.NVarChar(Max)
+  roleIdsJson   String?  @db.NVarChar(Max)
+  widgetsJson   String   @db.NVarChar(Max)
+  /// The period the page opens it on until the viewer picks another (a preset of dashboard.filters.ts); NULL = all time.
+  defaultPeriod String?  @db.NVarChar(20)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now())
+
+  personalLayouts DashboardPersonalLayout[]
+
+  @@index([owner])
+  @@index([scope])
+}
+
+/// One user's own arrangement of a role dashboard (Jira CRM-596): the widgets they kept, added, moved and resized
+/// (`widgetsJson`, like `Dashboard.widgetsJson`). While it exists the user sees it in place of the role's default, with
+/// the default's locked widgets always in it; deleting it is "Reset to my role's default". Goes with its dashboard.
+model DashboardPersonalLayout {
+  dashboardId String   @db.NVarChar(50)
+  /// The user (`Users.username`) it belongs to.
+  owner       String   @db.NVarChar(50)
   widgetsJson String   @db.NVarChar(Max)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now())
 
-  @@index([owner])
-  @@index([scope])
+  dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([dashboardId, owner])
 }
 
 /// A customer email template (COM-01): subject and plain-text body with {{merge fields}}, for one module's records or

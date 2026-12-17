@@ -1,16 +1,17 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import type { DashboardFilters, DashboardPeople, PeopleChoice, Period, PeriodPreset } from '@/types/dashboard.types';
+import type { DashboardFilterPick, DashboardFilters, DashboardPeople, DefaultPeriodPreset, PeopleChoice, Period, PeriodPreset } from '@/types/dashboard.types';
 
 /**
  * Whose records and which period the Dashboard page shows (CRM-595). The pick stays on this device between visits,
- * like the light / dark mode, and is the same for every dashboard the user opens.
+ * like the light / dark mode, and is the same for every dashboard the user opens. Until the user picks a period, each
+ * dashboard shows its own default period (CRM-596), or all time when it has none.
  */
 
 const STORAGE_KEY = 'crm:dashboard:filters';
 
 export const EVERYONE: PeopleChoice = { kind: 'everyone' };
 export const ALL_TIME: Period = { preset: 'all' };
-const DEFAULT_FILTERS: DashboardFilters = { people: EVERYONE, period: ALL_TIME };
+const NO_PICK: DashboardFilterPick = { people: EVERYONE, period: null };
 
 /** The periods the page offers, in the order its picker lists them. */
 export const PERIOD_OPTIONS: { value: PeriodPreset; label: string }[] = [
@@ -32,26 +33,26 @@ const PRESETS = new Set<string>(PERIOD_OPTIONS.map((o) => o.value));
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 
 /** What was stored, as far as it still reads; anything else is the default. */
-function parse(raw: string | null): DashboardFilters {
-    if (!raw) return DEFAULT_FILTERS;
+function parse(raw: string | null): DashboardFilterPick {
+    if (!raw) return NO_PICK;
     try {
-        const stored = JSON.parse(raw) as { people?: { kind?: unknown; username?: unknown }; period?: { preset?: unknown; from?: unknown; to?: unknown } };
+        const stored = JSON.parse(raw) as { people?: { kind?: unknown; username?: unknown }; period?: { preset?: unknown; from?: unknown; to?: unknown } | null };
         const kind = stored.people?.kind;
         const username = stored.people?.username;
         const people: PeopleChoice = kind === 'me' || kind === 'team' ? { kind } : kind === 'user' && typeof username === 'string' && username ? { kind, username } : EVERYONE;
         const preset = stored.period?.preset;
         const { from, to } = stored.period ?? {};
-        const period: Period =
-            preset === 'custom' ? (isDay(from) && isDay(to) ? { preset, from, to } : ALL_TIME) : typeof preset === 'string' && PRESETS.has(preset) ? { preset: preset as PeriodPreset } : ALL_TIME;
+        const period: Period | null =
+            preset === 'custom' ? (isDay(from) && isDay(to) ? { preset, from, to } : null) : typeof preset === 'string' && PRESETS.has(preset) ? { preset: preset as PeriodPreset } : null;
         return { people, period };
     } catch {
-        return DEFAULT_FILTERS;
+        return NO_PICK;
     }
 }
 
 const listeners = new Set<() => void>();
 // One object per stored text, so a render that reads it twice gets the same one.
-let cached: { raw: string | null; value: DashboardFilters } = { raw: null, value: DEFAULT_FILTERS };
+let cached: { raw: string | null; value: DashboardFilterPick } = { raw: null, value: NO_PICK };
 /** A pick storage refused to keep: it lasts for this visit. */
 let unsaved: string | null = null;
 
@@ -64,7 +65,7 @@ function readStored(): string | null {
     }
 }
 
-function current(): DashboardFilters {
+function current(): DashboardFilterPick {
     const raw = readStored();
     if (raw !== cached.raw) cached = { raw, value: parse(raw) };
     return cached.value;
@@ -80,13 +81,13 @@ function subscribe(listener: () => void): () => void {
     };
 }
 
-/** The user's pick; the server render, and the first paint, show everyone and all time. */
-export function useStoredFilters(): DashboardFilters {
-    return useSyncExternalStore(subscribe, current, () => DEFAULT_FILTERS);
+/** The user's pick; the server render, and the first paint, have none. */
+export function useStoredFilters(): DashboardFilterPick {
+    return useSyncExternalStore(subscribe, current, () => NO_PICK);
 }
 
 /** Changes the pick. */
-export function setStoredFilters(next: Partial<DashboardFilters>): void {
+export function setStoredFilters(next: Partial<DashboardFilterPick>): void {
     const raw = JSON.stringify({ ...current(), ...next });
     try {
         window.localStorage.setItem(STORAGE_KEY, raw);
@@ -98,20 +99,25 @@ export function setStoredFilters(next: Partial<DashboardFilters>): void {
 }
 
 /**
- * The pick as the page can use it: a team or a person the user may no longer pick (someone else signed in on this
- * device, a report moved to another manager) falls back to everyone. Null until the people are known, when the pick
- * needs them.
+ * What the open dashboard's widgets run with: the user's pick, with the dashboard's default period while they picked
+ * none. A team or a person the user may no longer pick (someone else signed in on this device, a report moved to
+ * another manager) falls back to everyone. Null until the people are known, when the pick needs them.
  */
-export function usableFilters(stored: DashboardFilters, people: DashboardPeople | undefined): DashboardFilters | null {
-    const { people: choice } = stored;
-    if (choice.kind === 'everyone' || choice.kind === 'me') return stored;
+export function usableFilters(pick: DashboardFilterPick, people: DashboardPeople | undefined, defaultPeriod: DefaultPeriodPreset | null): DashboardFilters | null {
+    const period = pick.period ?? (defaultPeriod ? { preset: defaultPeriod } : ALL_TIME);
+    const { people: choice } = pick;
+    if (choice.kind === 'everyone' || choice.kind === 'me') return { people: choice, period };
     if (!people) return null;
     const allowed = choice.kind === 'user' ? people.users.some((u) => u.username.toLowerCase() === choice.username.toLowerCase()) : people.team > 0;
-    return allowed ? stored : { ...stored, people: EVERYONE };
+    return { people: allowed ? choice : EVERYONE, period };
 }
 
 /** The filters the widgets of the page run with; null while they are not known yet. */
-export const DashboardFiltersContext = createContext<DashboardFilters | null>(DEFAULT_FILTERS);
+export const DashboardFiltersContext = createContext<DashboardFilters | null>({ people: EVERYONE, period: ALL_TIME });
 export const useDashboardFilters = () => useContext(DashboardFiltersContext);
 
-export const periodLabel = (period: Period): string => PERIOD_OPTIONS.find((o) => o.value === period.preset)?.label ?? 'All time';
+export const presetLabel = (preset: PeriodPreset): string => PERIOD_OPTIONS.find((o) => o.value === preset)?.label ?? 'All time';
+export const periodLabel = (period: Period): string => presetLabel(period.preset);
+
+/** The periods a dashboard can open on: the ones counted from today. */
+export const DEFAULT_PERIOD_OPTIONS = PERIOD_OPTIONS.filter((o): o is { value: DefaultPeriodPreset; label: string } => o.value !== 'all' && o.value !== 'custom');

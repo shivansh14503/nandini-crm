@@ -33,6 +33,8 @@ import {
     type WidgetSource,
 } from './dashboard.definition.js';
 import {
+    DEFAULT_PERIOD_PRESETS,
+    defaultPeriodOf,
     ownerRule,
     ownersOf,
     peopleSchema,
@@ -42,9 +44,11 @@ import {
     periodSchema,
     resolvePeriod,
     usesFinancialYear,
+    type DefaultPeriodPreset,
     type PeriodRange,
 } from './dashboard.filters.js';
 import { libraryContext, loadMyDay, type MyDayDto } from './dashboard.myDay.js';
+import { personalLayout, personalWidgets, withoutLocks } from './dashboard.personal.js';
 
 /**
  * Dashboards (admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594): pages of widgets. A widget shows
@@ -53,14 +57,17 @@ import { libraryContext, loadMyDay, type MyDayDto } from './dashboard.myDay.js';
  * record rules), so one role dashboard shows each person their own numbers.
  *
  * - A personal dashboard belongs to the user who made it: only they see and change it.
- * - A role dashboard is shown to the roles it names; admins with the Users & roles area make and change it.
+ * - A role dashboard is shown to the roles it names; admins with the Users & roles area make and change it, and lock
+ *   the widgets everyone must keep. Each person of its roles can arrange it for themselves (add, remove, move and
+ *   resize widgets on a layout of their own, dashboard.personal.ts) and reset to the role's default (CRM-596).
  * - The starter dashboard (standard reports only) is what someone with neither sees. It can't be changed, only copied.
  *
  * The Dashboard page opens on the user's chosen home dashboard, else the first dashboard of their role, else the
  * starter. Widget results are cached for a short while per user; every CRM record write drops them.
  *
  * The page's filters (CRM-595, dashboard.filters.ts) narrow what the report widgets show: to the viewer, their team or
- * one person, and to a period, with a number widget's figure of the period before to compare it with.
+ * one person, and to a period, with a number widget's figure of the period before to compare it with. A dashboard can
+ * name the period the page opens it on (`defaultPeriod`, CRM-596).
  */
 
 export const DASHBOARD_SCOPES = ['personal', 'role'] as const;
@@ -72,6 +79,8 @@ const ROLE_DASHBOARD_AREA = 'users';
 
 const nameSchema = z.string().trim().min(1, { message: 'Give the dashboard a name.' }).max(120, { message: 'A dashboard name cannot exceed 120 characters.' });
 const roleIdsSchema = z.array(z.number().int().positive()).max(100).transform((ids) => [...new Set(ids)]);
+/** The period the page opens the dashboard on; null = all time. */
+const defaultPeriodSchema = z.enum(DEFAULT_PERIOD_PRESETS, { error: 'Pick one of the listed periods.' }).nullable();
 
 export const dashboardCreateSchema = z.object({
     name: nameSchema,
@@ -80,6 +89,7 @@ export const dashboardCreateSchema = z.object({
     /** Role dashboards: the roles that see it. */
     roleIds: roleIdsSchema.default([]),
     widgets: widgetsSchema.default([]),
+    defaultPeriod: defaultPeriodSchema.default(null),
 });
 
 export const dashboardUpdateSchema = z.object({
@@ -92,9 +102,13 @@ export const dashboardUpdateSchema = z.object({
         .transform((v) => (v === undefined ? undefined : v || null)),
     roleIds: roleIdsSchema.optional(),
     widgets: widgetsSchema.optional(),
+    defaultPeriod: defaultPeriodSchema.optional(),
     /** The `updatedAt` the client read: a dashboard changed since then answers 409 STALE_WRITE. */
     updatedAt: z.iso.datetime({ offset: true, error: 'updatedAt must be the dashboard’s last update time.' }),
 });
+
+/** One person's own arrangement of a role dashboard. */
+export const personalLayoutSchema = z.object({ widgets: widgetsSchema });
 
 export const dashboardHomeSchema = z.object({
     /** A dashboard the user can open, 'starter', or null for the default (their role's dashboard, else the starter). */
@@ -158,6 +172,12 @@ export interface DashboardDto extends DashboardSummaryDto {
     owner: string | null;
     ownerName: string | null;
     widgets: WidgetDto[];
+    /** The period the page opens it on until the viewer picks another; null = all time. */
+    defaultPeriod: DefaultPeriodPreset | null;
+    /** A role dashboard the viewer can't change: they can arrange it for themselves instead. */
+    canPersonalize: boolean;
+    /** The widgets are the viewer's own arrangement of it, not the role's default. */
+    personalized: boolean;
     /** Null for the starter. */
     updatedAt: string | null;
 }
@@ -196,6 +216,7 @@ interface DashboardRow {
     owner: string;
     roleIdsJson: string | null;
     widgetsJson: string;
+    defaultPeriod: string | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -396,18 +417,29 @@ async function withWidgets(summary: DashboardSummaryDto, rest: Omit<DashboardDto
     };
 }
 
+const layoutKey = (dashboardId: string, user: AuthUser) => ({ dashboardId_owner: { dashboardId, owner: user.username } });
+
 async function toDto(row: DashboardRow, user: AuthUser, homeId: string): Promise<DashboardDto> {
-    const owner = await prisma.user.findFirst({ where: { username: row.owner }, select: { fullName: true } });
+    const summary = summaryOf(row, user, homeId);
+    const canPersonalize = row.scope === 'role' && !summary.canEdit;
+    const [owner, layout] = await Promise.all([
+        prisma.user.findFirst({ where: { username: row.owner }, select: { fullName: true } }),
+        canPersonalize ? prisma.dashboardPersonalLayout.findUnique({ where: layoutKey(row.id, user), select: { widgetsJson: true } }) : null,
+    ]);
+    const base = parseWidgets(row.widgetsJson);
     return withWidgets(
-        summaryOf(row, user, homeId),
+        summary,
         {
             description: row.description,
             roleIds: parseRoleIds(row.roleIdsJson),
             owner: row.owner,
             ownerName: owner?.fullName.trim() || row.owner,
+            defaultPeriod: defaultPeriodOf(row.defaultPeriod),
+            canPersonalize,
+            personalized: layout !== null,
             updatedAt: row.updatedAt.toISOString(),
         },
-        parseWidgets(row.widgetsJson),
+        layout ? personalWidgets(base, parseWidgets(layout.widgetsJson)) : base,
         user,
     );
 }
@@ -417,7 +449,16 @@ function starterDto(user: AuthUser, homeId: string): Promise<DashboardDto> {
     const viewable = STARTER_WIDGETS.filter((w) => isReportSource(w.source) && open.has(w.source.reportId));
     return withWidgets(
         starterSummary(homeId),
-        { description: 'The standard reports, until you or your admin make a dashboard.', roleIds: [], owner: null, ownerName: null, updatedAt: null },
+        {
+            description: 'The standard reports, until you or your admin make a dashboard.',
+            roleIds: [],
+            owner: null,
+            ownerName: null,
+            defaultPeriod: null,
+            canPersonalize: false,
+            personalized: false,
+            updatedAt: null,
+        },
         viewable,
         user,
     );
@@ -429,6 +470,15 @@ async function editableRow(id: string, user: AuthUser): Promise<DashboardRow> {
     const managesRoles = managesRoleDashboards(user);
     if (!row || !mayOpenDashboard(row, user, await roleIdOf(user), managesRoles)) throw notFound();
     if (!mayEditDashboard(row, user, managesRoles)) throw HttpError.forbidden('Only an admin who manages users and roles can change a role dashboard.');
+    return row;
+}
+
+/** A role dashboard the user arranges for themselves: one they see and can't change (404 for one they can't see). */
+async function personalizableRow(id: string, user: AuthUser): Promise<DashboardRow> {
+    const row = await prisma.dashboard.findUnique({ where: { id } });
+    const managesRoles = managesRoleDashboards(user);
+    if (!row || !mayOpenDashboard(row, user, await roleIdOf(user), managesRoles)) throw notFound();
+    if (mayEditDashboard(row, user, managesRoles)) throw HttpError.badRequest('This dashboard is yours to change: save your changes to the dashboard itself.');
     return row;
 }
 
@@ -465,7 +515,8 @@ export const dashboardService = {
                 scope: input.scope,
                 owner: user.username,
                 roleIdsJson: input.scope === 'role' && input.roleIds.length ? JSON.stringify(input.roleIds) : null,
-                widgetsJson: JSON.stringify(input.widgets),
+                widgetsJson: JSON.stringify(input.scope === 'role' ? input.widgets : withoutLocks(input.widgets)),
+                defaultPeriod: input.defaultPeriod,
             },
         });
         return this.get(row.id, user);
@@ -485,7 +536,8 @@ export const dashboardService = {
                 ...(input.name !== undefined ? { name: input.name } : {}),
                 ...(input.description !== undefined ? { description: input.description } : {}),
                 ...(input.roleIds && before.scope === 'role' ? { roleIdsJson: input.roleIds.length ? JSON.stringify(input.roleIds) : null } : {}),
-                ...(input.widgets ? { widgetsJson: JSON.stringify(input.widgets) } : {}),
+                ...(input.widgets ? { widgetsJson: JSON.stringify(before.scope === 'role' ? input.widgets : withoutLocks(input.widgets)) } : {}),
+                ...(input.defaultPeriod !== undefined ? { defaultPeriod: input.defaultPeriod } : {}),
                 updatedAt: new Date(),
             },
         });
@@ -493,7 +545,34 @@ export const dashboardService = {
         return this.get(id, user);
     },
 
-    /** Deletes it; anyone who opened on it goes back to their default. */
+    /**
+     * Saves the user's own arrangement of a role dashboard they can't change (CRM-596). The default's locked widgets
+     * stay the admin's: only the place and width the user gave them are kept. Widgets the user adds must be open to them.
+     */
+    async savePersonal(id: string, body: unknown, user: AuthUser): Promise<DashboardDto> {
+        const input = personalLayoutSchema.parse(body);
+        const row = await personalizableRow(id, user);
+        const base = parseWidgets(row.widgetsJson);
+        const before = await prisma.dashboardPersonalLayout.findUnique({ where: layoutKey(id, user), select: { widgetsJson: true } });
+        const widgets = personalLayout(base, input.widgets);
+        await assertSources(newWidgets(widgets, [...base, ...(before ? parseWidgets(before.widgetsJson) : [])]), user);
+        const widgetsJson = JSON.stringify(widgets);
+        await prisma.dashboardPersonalLayout.upsert({
+            where: layoutKey(id, user),
+            create: { dashboardId: id, owner: user.username, widgetsJson },
+            update: { widgetsJson, updatedAt: new Date() },
+        });
+        return this.get(id, user);
+    },
+
+    /** "Reset to my role's default": drops the user's own arrangement of a role dashboard, if they have one. */
+    async resetPersonal(id: string, user: AuthUser): Promise<DashboardDto> {
+        await personalizableRow(id, user);
+        await prisma.dashboardPersonalLayout.deleteMany({ where: { dashboardId: id, owner: user.username } });
+        return this.get(id, user);
+    },
+
+    /** Deletes it, with everyone's own arrangement of it; anyone who opened on it goes back to their default. */
     async remove(id: string, user: AuthUser): Promise<{ id: string }> {
         await editableRow(id, user);
         await prisma.$transaction([
@@ -519,8 +598,8 @@ export const dashboardService = {
     },
 
     /**
-     * A dashboard's widgets with the reports they show as `owner` opens them (scheduled reports, RPT-04: the dashboard
-     * and its reports are the schedule owner's; each recipient's data is their own). `report` is null for a widget whose
+     * A dashboard's widgets with the reports they show as `owner` opens them (scheduled reports, RPT-04: the dashboard,
+     * as its owner arranged it, and its reports are the schedule owner's; each recipient's data is their own). `report` is null for a widget whose
      * report was deleted or isn't open to the owner. Built-in widgets are left out: they show the viewer's own day, which
      * a file sent to others can't. 404 when the dashboard isn't open to the owner.
      */

@@ -1,6 +1,6 @@
 import type { ReportChart, ReportKind, ReportModule, ReportResult } from './report.types';
 
-/** Dashboards (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595): backend /api/dashboards (modules/dashboards). */
+/** Dashboards (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; personal layouts, CRM-596): backend /api/dashboards (modules/dashboards). */
 
 export type WidgetView = 'number' | 'chart' | 'list';
 export type WidgetSize = 'small' | 'medium' | 'wide' | 'large';
@@ -59,6 +59,8 @@ export interface Widget {
     followsPeriod: boolean;
     /** The date field of its report's module the period goes by; null = worked out from the report. */
     periodField: string | null;
+    /** A role dashboard's widget everyone keeps: on their own arrangement they can move and resize it only. */
+    locked: boolean;
 }
 
 /** A built-in widget as the library lists it. */
@@ -104,6 +106,12 @@ export interface DashboardDto extends DashboardSummaryDto {
     owner: string | null;
     ownerName: string | null;
     widgets: WidgetDto[];
+    /** The period the page opens it on until the viewer picks another; null = all time. */
+    defaultPeriod: DefaultPeriodPreset | null;
+    /** A role dashboard the viewer can't change: they arrange it for themselves instead. */
+    canPersonalize: boolean;
+    /** The widgets are the viewer's own arrangement of it, not the role's default. */
+    personalized: boolean;
     updatedAt: string | null;
 }
 
@@ -118,6 +126,7 @@ export interface DashboardCreateInput {
     scope: 'personal' | 'role';
     roleIds: number[];
     widgets: Widget[];
+    defaultPeriod: DefaultPeriodPreset | null;
 }
 
 export interface DashboardUpdateInput {
@@ -125,6 +134,7 @@ export interface DashboardUpdateInput {
     description?: string | null;
     roleIds?: number[];
     widgets?: Widget[];
+    defaultPeriod?: DefaultPeriodPreset | null;
     updatedAt: string;
 }
 
@@ -147,6 +157,9 @@ export type PeriodPreset =
     | 'last_90_days'
     | 'custom';
 
+/** The periods a dashboard can open on: the ones counted from today. */
+export type DefaultPeriodPreset = Exclude<PeriodPreset, 'all' | 'custom'>;
+
 /** The period the page shows; `from` and `to` (`YYYY-MM-DD`) are a custom period's. */
 export interface Period {
     preset: PeriodPreset;
@@ -154,9 +167,16 @@ export interface Period {
     to?: string | null;
 }
 
+/** What the page's widgets run with. */
 export interface DashboardFilters {
     people: PeopleChoice;
     period: Period;
+}
+
+/** The user's own pick; no period = the open dashboard's default period (all time when it has none). */
+export interface DashboardFilterPick {
+    people: PeopleChoice;
+    period: Period | null;
 }
 
 /** The people the viewer can narrow the page to. */
@@ -241,4 +261,4 @@ export interface MyDayDto {
 }
 
 /** The saved part of a widget (drops the resolved report and library entry). */
-export const toWidget = ({ id, source, view, title, size, followsPeriod, periodField }: Widget): Widget => ({ id, source, view, title, size, followsPeriod, periodField });
+export const toWidget = ({ id, source, view, title, size, followsPeriod, periodField, locked }: Widget): Widget => ({ id, source, view, title, size, followsPeriod, periodField, locked });

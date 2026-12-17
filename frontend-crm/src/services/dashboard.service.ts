@@ -7,12 +7,13 @@ import type {
     DashboardUpdateInput,
     LibraryWidget,
     MyDayDto,
+    Widget,
     WidgetRunDto,
     WidgetRunInput,
 } from '../types/dashboard.types';
 import { apiClient } from './apiClient';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
+/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595, CRM-596): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
 
 const BASE = '/api/dashboards';
 const path = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
@@ -36,4 +37,8 @@ export const dashboardService = {
     remove: async (id: string): Promise<void> => {
         await apiClient.delete<ApiResponse<unknown>>(path(id));
     },
+    /** Saves the user's own arrangement of a role dashboard they can't change. */
+    saveLayout: async (id: string, widgets: Widget[]): Promise<DashboardDto> => (await apiClient.put<ApiResponse<DashboardDto>>(`${path(id)}/layout`, { widgets })).data,
+    /** "Reset to my role's default": drops that arrangement. */
+    resetLayout: async (id: string): Promise<DashboardDto> => (await apiClient.delete<ApiResponse<DashboardDto>>(`${path(id)}/layout`)).data,
 };

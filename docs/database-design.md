@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270327090000_dashboard_personal_layouts` (Jira CRM-596: `Dashboard.defaultPeriod` and the new
+> `DashboardPersonalLayout`, each user's own arrangement of a role dashboard, §4.50), as of 2026-12-17. Before it
 > `20270326090000_remove_street_and_quotation_leftovers` (Jira CRM-588: drops `Organization.billingStreet` /
 > `shippingStreet` (copies of the address) and `Quotation.status` / `quotationSubject` / `notes` / `termsAndConditions`;
 > a street held only in the old column is copied into `billingAddress` / `shippingAddress`, old Terms text into an empty
@@ -194,6 +196,7 @@ erDiagram
     Users ||--o| UserPhoto : "profile photo"
     Users ||--o| UserPreference : "notification preferences"
     Users ||--o{ Users : "reports to (reportsToId)"
+    Dashboard ||--o{ DashboardPersonalLayout : "arranged by a user as"
 ```
 
 Not drawn (no foreign keys, linked by convention):
@@ -2018,12 +2021,12 @@ work like a saved list filter, so not audited (exporting one is, as a list expor
 
 Indexes: unique `(owner, name)`.
 
-### 4.50 `Dashboard` (the Dashboard page, RPT-01)
+### 4.50 `Dashboard`, `DashboardPersonalLayout` (the Dashboard page, RPT-01)
 
 Dashboards (migration `20270210100000_dashboards`, Jira CRM-322; `modules/dashboards`; api-plan §2.21): a page of
-widgets, each showing one saved report (§4.49) or standard report as a number, a chart or a list. Widgets run with the
-viewer's own access, so one role dashboard shows each person their own records. Not audited (like saved reports). No
-foreign keys.
+widgets, each showing one saved report (§4.49) or standard report as a number, a chart or a list, or a built-in widget
+of the library. Widgets run with the viewer's own access, so one role dashboard shows each person their own records.
+Not audited (like saved reports). `Dashboard` has no foreign keys.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -2033,10 +2036,24 @@ foreign keys.
 | `scope` | NVARCHAR(10) | `personal` (only the owner sees and changes it) or `role` (shown to `roleIdsJson`; admins with the Users & roles area see and change every one). Fixed once saved |
 | `owner` | NVARCHAR(50) | Username of who made it |
 | `roleIdsJson` | NVARCHAR(MAX) NULL | Role dashboards: `Roles.id` values (JSON array) whose users see it; NULL = none yet (only the admins) |
-| `widgetsJson` | NVARCHAR(MAX) | `dashboards/dashboard.definition.ts`: `[{ id, source: { kind: 'saved' \| 'standard', reportId }, view: 'number' \| 'chart' \| 'list', title (NULL = the report's name), size: 'small' \| 'medium' \| 'large' }]`, at most 24, in page order. A widget whose report was deleted or isn't open to the viewer shows as unavailable |
+| `widgetsJson` | NVARCHAR(MAX) | `dashboards/dashboard.definition.ts`: `[{ id, source: { kind: 'saved' \| 'standard', reportId } \| { kind: 'builtin', widgetKey }, view: 'number' \| 'chart' \| 'list', title (NULL = the report's name), size: 'small' \| 'medium' \| 'wide' \| 'large', followsPeriod, periodField (NULL = worked out from the report), locked }]`, at most 24, in page order. `locked` (role dashboards only, CRM-596): the widget stays on everyone's own arrangement. A widget whose report was deleted or isn't open to the viewer shows as unavailable |
+| `defaultPeriod` | NVARCHAR(20) NULL | The period the page opens it on until the viewer picks another (CRM-596): `today`, `this_week`, `this_month`, `last_month`, `this_quarter`, `last_quarter`, `this_year`, `last_7_days`, `last_30_days` or `last_90_days`; NULL = all time |
 | `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` is the optimistic-lock token of PUT (409 `STALE_WRITE`) |
 
 Indexes: `(owner)`, `(scope)`. The starter dashboard (standard reports only) is in code, not a row.
+
+**`DashboardPersonalLayout`** (migration `20270327090000_dashboard_personal_layouts`, Jira CRM-596): one user's own
+arrangement of a role dashboard they can't change (`dashboard.personal.ts`). While the row exists its owner sees it in
+place of the role's default, with the default's locked widgets always in it; "Reset to my role's default" deletes it.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `dashboardId` | NVARCHAR(50) PK, FK → `Dashboard.id` | ON DELETE CASCADE: goes with its dashboard |
+| `owner` | NVARCHAR(50) PK | Username of whose arrangement it is |
+| `widgetsJson` | NVARCHAR(MAX) | Like `Dashboard.widgetsJson`: the widgets the user kept, added, moved and resized. A `locked` entry keeps only its place and width; what it shows is read from the dashboard |
+| `createdAt`, `updatedAt` | DATETIME2 | |
+
+Primary key `(dashboardId, owner)`: one arrangement per user and dashboard.
 
 ### 4.51 `PushSubscription` (browser notifications, COM-02)
 

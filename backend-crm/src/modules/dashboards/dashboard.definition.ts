@@ -4,7 +4,7 @@ import { BUILT_IN_WIDGET_KEYS } from './dashboard.builtins.js';
 /**
  * A dashboard's widgets (admin plan RPT-01, Jira CRM-322; widget library CRM-594), saved as `Dashboard.widgetsJson`:
  *
- *   { id, source, view: 'number' | 'chart' | 'list', title?, size, followsPeriod, periodField? }
+ *   { id, source, view: 'number' | 'chart' | 'list', title?, size, followsPeriod, periodField?, locked }
  *
  * `source` says what the widget shows:
  * - `{ kind: 'saved' | 'standard', reportId }`: one report (RPT-02 / RPT-03) as a number tile (the record count, or a
@@ -16,6 +16,8 @@ import { BUILT_IN_WIDGET_KEYS } from './dashboard.builtins.js';
  * `followsPeriod` says whether a report widget follows the period picked on the Dashboard page (CRM-595), and
  * `periodField` the date field of its report's module it goes by; none = worked out from the report
  * (dashboard.filters.ts).
+ * `locked` is set by an admin on a role dashboard's widget (CRM-596): people who arrange that dashboard for themselves
+ * can move and resize it, not remove or change it (dashboard.personal.ts).
  */
 
 export const WIDGET_VIEWS = ['number', 'chart', 'list'] as const;
@@ -57,6 +59,7 @@ export const widgetSchema = z.object({
         .max(200)
         .nullish()
         .transform((v) => v || null),
+    locked: z.boolean().default(false),
 });
 
 export const widgetsSchema = z
@@ -92,6 +95,7 @@ const starter = (id: string, reportId: string, view: WidgetView): Widget => ({
     size: 'medium',
     followsPeriod: true,
     periodField: null,
+    locked: false,
 });
 export const STARTER_WIDGETS: readonly Widget[] = [
     starter('follow-ups', 'follow-ups-due', 'chart'),

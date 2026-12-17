@@ -39,12 +39,15 @@ import { WidgetLibraryDrawer } from './WidgetLibraryDrawer';
  * every two minutes, and it moves (cards rise, numbers count up, charts draw in) unless motion is reduced.
  *
  * The dashboard's filters (CRM-595) narrow its report widgets to the user, their team or one person, and to a period.
+ *
+ * A role dashboard (CRM-596) is the role's default: the admin locks the widgets everyone keeps, and everyone else
+ * customizes an arrangement of their own, which "Reset to my role's default" drops again.
  */
 
 /** Nobody to pick: what the people picker falls back to when the people can't be read. */
 const NO_PEOPLE: DashboardPeople = { seesOthers: false, team: 0, users: [] };
 
-type DialogState = { kind: 'new' | 'details' | 'delete' } | { kind: 'copy'; customize: boolean } | null;
+type DialogState = { kind: 'new' | 'details' | 'delete' | 'reset' } | { kind: 'copy'; customize: boolean } | null;
 
 const iconButtonSx = {
     width: 36,
@@ -70,6 +73,8 @@ const SCOPE_GROUPS: { scope: DashboardSummaryDto['scope']; label: string }[] = [
     { scope: 'role', label: 'ROLE DASHBOARDS' },
     { scope: 'starter', label: 'STARTER' },
 ];
+
+const RESET_LABEL = 'Reset to my role’s default';
 
 const hrefOf = (id: string) => `${ROUTES.DASHBOARD}?id=${encodeURIComponent(id)}`;
 
@@ -102,7 +107,7 @@ function DashboardPicker({ value, dashboards, onPick }: { value: string; dashboa
     );
 }
 
-function NoWidgets({ canEdit, onCustomize }: { canEdit: boolean; onCustomize: () => void }) {
+function NoWidgets({ canEdit, onCustomize }: { /** The user can add widgets to it: their own dashboard, or their own arrangement of a role's. */ canEdit: boolean; onCustomize: () => void }) {
     return (
         <Box sx={surfaceSx}>
             <EmptyState
@@ -133,7 +138,6 @@ export function DashboardView({ id }: { id: string | null }) {
     const storedFilters = useStoredFilters();
     const peopleQuery = useDashboardPeople();
     const people = peopleQuery.data ?? (peopleQuery.isError ? NO_PEOPLE : undefined);
-    const filters = usableFilters(storedFilters, people);
     const managesRoles = hasAdminArea(user, 'users');
     const [editing, setEditing] = useState<{ id: string; widgets: WidgetDto[] } | null>(null);
     const [libraryOpen, setLibraryOpen] = useState(false);
@@ -144,14 +148,15 @@ export function DashboardView({ id }: { id: string | null }) {
     const [openedAt] = useState(() => businessWallClock(new Date()));
 
     const current = dashboard.data;
+    const filters = usableFilters(storedFilters, people, current?.defaultPeriod ?? null);
     const draft = editing && current && editing.id === current.id ? editing.widgets : null;
     const greetingName = user?.firstName?.trim() || user?.fullName?.trim() || user?.username || '';
     const setDraft = (widgets: WidgetDto[]) => current && setEditing({ id: current.id, widgets });
 
-    // A dashboard the user can't change (the starter, their role's) is customized as a copy of their own.
+    // Their role's dashboard is customized as an arrangement of their own; the starter, as a copy of their own.
     const customize = () => {
         if (!current) return;
-        if (current.canEdit) setEditing({ id: current.id, widgets: current.widgets });
+        if (current.canEdit || current.canPersonalize) setEditing({ id: current.id, widgets: current.widgets });
         else setDialog({ kind: 'copy', customize: true });
     };
     const stopEditing = () => {
@@ -160,12 +165,15 @@ export function DashboardView({ id }: { id: string | null }) {
         setChanging(null);
     };
 
+    const saving = mutations.update.isPending || mutations.saveLayout.isPending;
     const saveWidgets = async () => {
         if (!current?.updatedAt || !draft) return;
+        const widgets = draft.map(toWidget);
         try {
-            await mutations.update.mutateAsync({ id: current.id, widgets: draft.map(toWidget), updatedAt: current.updatedAt });
+            if (current.canEdit) await mutations.update.mutateAsync({ id: current.id, widgets, updatedAt: current.updatedAt });
+            else await mutations.saveLayout.mutateAsync({ id: current.id, widgets });
             stopEditing();
-            setToast({ message: 'Dashboard saved.', severity: 'success' });
+            setToast({ message: current.canEdit ? 'Dashboard saved.' : 'Your arrangement of the dashboard is saved.', severity: 'success' });
         } catch (err) {
             setToast({ message: errorMessage(err, 'Could not save the dashboard. Try again.'), severity: 'error' });
         }
@@ -187,10 +195,23 @@ export function DashboardView({ id }: { id: string | null }) {
             name: values.name,
             description: values.description,
             ...(current.scope === 'role' ? { roleIds: values.roleIds } : {}),
+            defaultPeriod: values.defaultPeriod,
             updatedAt: current.updatedAt,
         });
         setDialog(null);
         setToast({ message: 'Dashboard saved.', severity: 'success' });
+    };
+
+    const resetLayout = async () => {
+        if (!current) return;
+        try {
+            await mutations.resetLayout.mutateAsync(current.id);
+            stopEditing();
+            setToast({ message: 'The dashboard is back to your role’s default.', severity: 'success' });
+        } catch (err) {
+            setToast({ message: errorMessage(err, 'Could not reset the dashboard. Try again.'), severity: 'error' });
+        }
+        setDialog(null);
     };
 
     const remove = async () => {
@@ -256,14 +277,15 @@ export function DashboardView({ id }: { id: string | null }) {
                         <SaveActions
                             onSave={() => void saveWidgets()}
                             onCancel={stopEditing}
-                            saving={mutations.update.isPending}
+                            saving={saving}
+                            reset={current?.personalized ? { label: RESET_LABEL, onClick: () => setDialog({ kind: 'reset' }) } : undefined}
                             extra={
                                 <Tooltip title={draft.length >= MAX_WIDGETS ? `A dashboard can hold at most ${MAX_WIDGETS} widgets.` : ''}>
                                     <span>
                                         <Button
                                             variant="outlined"
                                             startIcon={<AddRoundedIcon />}
-                                            disabled={mutations.update.isPending || draft.length >= MAX_WIDGETS}
+                                            disabled={saving || draft.length >= MAX_WIDGETS}
                                             onClick={() => setLibraryOpen(true)}
                                             sx={{ ...secondaryButtonSx, ...saveActionButtonSx }}
                                         >
@@ -295,6 +317,7 @@ export function DashboardView({ id }: { id: string | null }) {
                                 {current && menuItem('Save a copy', () => setDialog({ kind: 'copy', customize: false }))}
                                 {current?.canEdit && menuItem('Details', () => setDialog({ kind: 'details' }))}
                                 {current?.canEdit && menuItem('Delete', () => setDialog({ kind: 'delete' }))}
+                                {current?.personalized && menuItem(RESET_LABEL, () => setDialog({ kind: 'reset' }))}
                                 {menuItem('Reduce motion', () => setReducedMotion(!reducedMotion), reducedMotion)}
                             </Menu>
                         </Box>
@@ -332,11 +355,16 @@ export function DashboardView({ id }: { id: string | null }) {
                                         {current.name}
                                     </Typography>
                                     {scopeBadge}
+                                    {current.personalized && <Badge tone="neutral">Arranged by you</Badge>}
                                     {current.isHome && <Badge tone="active">Home</Badge>}
                                 </Box>
                                 {draft ? (
                                     <Typography sx={{ ...hintSx, mt: 0.25 }}>
-                                        Drag a widget by its grip to move it, drag its right edge or use its width menu to resize it. Nothing is saved until you save.
+                                        Drag a widget by its grip to move it, drag its right edge or use its width menu to resize it.{' '}
+                                        {current.canEdit
+                                            ? current.scope === 'role' && 'Lock the widgets everyone in the roles must keep. '
+                                            : 'This is your own arrangement: nobody else’s dashboard changes, and locked widgets stay. '}
+                                        Nothing is saved until you save.
                                     </Typography>
                                 ) : (
                                     current.description && (
@@ -347,7 +375,12 @@ export function DashboardView({ id }: { id: string | null }) {
                                 )}
                             </Box>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap', minWidth: 0, flex: { xs: '1 1 100%', md: '0 1 auto' }, justifyContent: { md: 'flex-end' } }}>
-                                <DashboardFilterBar filters={filters ?? storedFilters} people={people} onChange={setStoredFilters} />
+                                <DashboardFilterBar
+                                    pick={{ people: filters?.people ?? storedFilters.people, period: storedFilters.period }}
+                                    people={people}
+                                    defaultPeriod={current.defaultPeriod}
+                                    onChange={setStoredFilters}
+                                />
                                 {!draft && (
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0, ml: 'auto' }}>
                                         <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: 'var(--mui-palette-success-main)', ...beatSx(!reducedMotion) }} />
@@ -363,9 +396,15 @@ export function DashboardView({ id }: { id: string | null }) {
                         </Box>
                         <DashboardFiltersContext.Provider value={filters}>
                             {draft ? (
-                                <DashboardGridEditor widgets={draft} onChange={setDraft} onEdit={setChanging} onAdd={() => setLibraryOpen(true)} />
+                                <DashboardGridEditor
+                                    widgets={draft}
+                                    locks={!current.canEdit ? 'obey' : current.scope === 'role' ? 'set' : 'none'}
+                                    onChange={setDraft}
+                                    onEdit={setChanging}
+                                    onAdd={() => setLibraryOpen(true)}
+                                />
                             ) : current.widgets.length === 0 ? (
-                                <NoWidgets canEdit={current.canEdit} onCustomize={customize} />
+                                <NoWidgets canEdit={current.canEdit || current.canPersonalize} onCustomize={customize} />
                             ) : (
                                 <DashboardGrid widgets={current.widgets} />
                             )}
@@ -388,7 +427,7 @@ export function DashboardView({ id }: { id: string | null }) {
                     <DashboardDetailsDialog
                         title="New dashboard"
                         confirmLabel="Create"
-                        initial={{ name: '', description: null, scope: 'personal', roleIds: [] }}
+                        initial={{ name: '', description: null, scope: 'personal', roleIds: [], defaultPeriod: null }}
                         canPickScope={managesRoles}
                         onSave={(values) => create(values, [], true)}
                         onClose={() => setDialog(null)}
@@ -398,7 +437,7 @@ export function DashboardView({ id }: { id: string | null }) {
                     <DashboardDetailsDialog
                         title={dialog.customize ? 'Make this dashboard yours' : 'Save a copy'}
                         confirmLabel={dialog.customize ? 'Copy and customize' : 'Save copy'}
-                        initial={{ name: (dialog.customize ? `My ${current.name}` : `${current.name} (copy)`).slice(0, 120), description: current.description, scope: 'personal', roleIds: [] }}
+                        initial={{ name: (dialog.customize ? `My ${current.name}` : `${current.name} (copy)`).slice(0, 120), description: current.description, scope: 'personal', roleIds: [], defaultPeriod: current.defaultPeriod }}
                         canPickScope={managesRoles && !dialog.customize}
                         onSave={(values) => create(values, current.widgets, dialog.customize)}
                         onClose={() => setDialog(null)}
@@ -408,7 +447,7 @@ export function DashboardView({ id }: { id: string | null }) {
                     <DashboardDetailsDialog
                         title="Dashboard details"
                         confirmLabel="Save"
-                        initial={{ name: current.name, description: current.description, scope: current.scope, roleIds: current.roleIds }}
+                        initial={{ name: current.name, description: current.description, scope: current.scope, roleIds: current.roleIds, defaultPeriod: current.defaultPeriod }}
                         canPickScope={false}
                         onSave={saveDetails}
                         onClose={() => setDialog(null)}
@@ -418,6 +457,14 @@ export function DashboardView({ id }: { id: string | null }) {
                     <ConfirmDeleteDialog open title="Delete dashboard?" confirmDisabled={mutations.remove.isPending} onConfirm={() => void remove()} onClose={() => setDialog(null)}>
                         <Typography sx={{ fontSize: '0.85rem' }}>
                             &quot;{current.name}&quot; will be deleted{current.scope === 'role' ? ' for everyone in its roles' : ''}. Its reports are not touched.
+                        </Typography>
+                    </ConfirmDeleteDialog>
+                )}
+                {dialog?.kind === 'reset' && current && (
+                    <ConfirmDeleteDialog open title="Reset to your role’s default?" confirmLabel="Reset" confirmDisabled={mutations.resetLayout.isPending} onConfirm={() => void resetLayout()} onClose={() => setDialog(null)}>
+                        <Typography sx={{ fontSize: '0.85rem' }}>
+                            Your own arrangement of &quot;{current.name}&quot; (the widgets you added, removed, moved and resized) will be dropped, and you will see the dashboard as your admin
+                            set it up. Reports are not touched.
                         </Typography>
                     </ConfirmDeleteDialog>
                 )}

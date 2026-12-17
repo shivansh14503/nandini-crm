@@ -6,17 +6,25 @@ import { LongTextInput } from '@/components/forms/LongTextInput';
 import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { fieldLabelSx, hintSx } from '@/components/reports/reportUi';
 import { useReportShareRoles } from '@/hooks/queries/useReports';
+import type { DefaultPeriodPreset } from '@/types/dashboard.types';
+import { DEFAULT_PERIOD_OPTIONS } from './filters/dashboardFilters';
 
 export interface DashboardDetailsValues {
     name: string;
     description: string | null;
     scope: 'personal' | 'role';
     roleIds: number[];
+    /** The period the page opens it on until the viewer picks another; null = all time. */
+    defaultPeriod: DefaultPeriodPreset | null;
 }
 
+/** The Default Period select's entry for no default. */
+const ALL_TIME = 'all';
+
 /**
- * A dashboard's name, description and who sees it (RPT-01). Used for a new dashboard, a copy, and to change a saved
- * one's details. Only admins who manage users and roles pick "Roles"; a saved dashboard's audience type is fixed.
+ * A dashboard's name, description, default period (CRM-596) and who sees it (RPT-01). Used for a new dashboard, a copy,
+ * and to change a saved one's details. Only admins who manage users and roles pick "Roles"; a saved dashboard's
+ * audience type is fixed.
  */
 export function DashboardDetailsDialog({
     title,
@@ -38,6 +46,7 @@ export function DashboardDetailsDialog({
     const [description, setDescription] = useState(initial.description ?? '');
     const [scope, setScope] = useState(initial.scope);
     const [roleIds, setRoleIds] = useState<number[]>(initial.roleIds);
+    const [defaultPeriod, setDefaultPeriod] = useState(initial.defaultPeriod);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const roles = useReportShareRoles(scope === 'role');
@@ -50,7 +59,7 @@ export function DashboardDetailsDialog({
         setBusy(true);
         setError(null);
         try {
-            await onSave({ name: name.trim(), description: description.trim() || null, scope, roleIds: scope === 'role' ? roleIds : [] });
+            await onSave({ name: name.trim(), description: description.trim() || null, scope, roleIds: scope === 'role' ? roleIds : [], defaultPeriod });
         } catch (err) {
             setError(errorMessage(err, 'Could not save the dashboard. Try again.'));
             setBusy(false);
@@ -92,6 +101,28 @@ export function DashboardDetailsDialog({
                     <Typography sx={fieldLabelSx}>Description</Typography>
                     <LongTextInput label="Description" value={description} onChange={setDescription} name="description" placeholder="What the dashboard is for" />
                 </Box>
+                <Box>
+                    <Typography component="label" htmlFor="dashboard-default-period" sx={fieldLabelSx}>
+                        Default Period
+                    </Typography>
+                    <TextField
+                        id="dashboard-default-period"
+                        select
+                        fullWidth
+                        size="small"
+                        value={defaultPeriod ?? ALL_TIME}
+                        onChange={(e) => setDefaultPeriod(e.target.value === ALL_TIME ? null : (e.target.value as DefaultPeriodPreset))}
+                        sx={inputSx}
+                    >
+                        <MenuItem value={ALL_TIME}>All time</MenuItem>
+                        {DEFAULT_PERIOD_OPTIONS.map((option) => (
+                            <MenuItem key={option.value} value={option.value}>
+                                {option.label}
+                            </MenuItem>
+                        ))}
+                    </TextField>
+                    <Typography sx={{ ...hintSx, mt: 0.5 }}>The period the dashboard opens on. Anyone looking at it can pick another from the page.</Typography>
+                </Box>
                 {canPickScope && (
                     <Box>
                         <Typography component="label" htmlFor="dashboard-scope" sx={fieldLabelSx}>
@@ -131,8 +162,8 @@ export function DashboardDetailsDialog({
                             renderInput={(params) => <TextField {...params} placeholder={picked.length ? '' : 'Pick roles'} sx={inputSx} />}
                         />
                         <Typography sx={{ ...hintSx, mt: 0.5 }}>
-                            People in these roles open on this dashboard unless they choose another. Each widget shows them only the records their own role lets them view. Admins who
-                            manage users and roles can change it.
+                            People in these roles open on this dashboard unless they choose another, and can arrange it for themselves; the widgets you lock stay on everyone&apos;s.
+                            Each widget shows them only the records their own role lets them view. Admins who manage users and roles can change it.
                         </Typography>
                     </Box>
                 )}

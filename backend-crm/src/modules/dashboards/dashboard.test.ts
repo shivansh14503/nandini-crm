@@ -4,7 +4,8 @@ import type { AuthUser } from '../../types/user.types.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { BUILT_IN_WIDGET_KEYS, BUILT_IN_WIDGETS, builtInWidgetsFor, MY_DAY_KEYS } from './dashboard.builtins.js';
 import { parseWidgets, STARTER_DASHBOARD_ID, STARTER_WIDGETS, WIDGET_SIZES, widgetSchema, widgetsSchema, type Widget } from './dashboard.definition.js';
-import { builtInOf, dashboardCreateSchema, mayEditDashboard, mayOpenDashboard, newWidgets, resolveHomeId, widgetCacheKey, widgetRunSchema } from './dashboard.service.js';
+import { builtInOf, dashboardCreateSchema, dashboardUpdateSchema, mayEditDashboard, mayOpenDashboard, newWidgets, resolveHomeId, widgetCacheKey, widgetRunSchema } from './dashboard.service.js';
+import { defaultPeriodOf } from './dashboard.filters.js';
 import { standardReports } from '../reports/report.standard.js';
 
 /** RPT-01 (Jira CRM-322): who sees and changes a dashboard, which one the page opens on, and how widgets read. */
@@ -18,6 +19,7 @@ const widget = (id: string, reportId = 'r1', extra: Partial<Widget> = {}): Widge
     size: 'medium',
     followsPeriod: true,
     periodField: null,
+    locked: false,
     ...extra,
 });
 
@@ -120,6 +122,20 @@ describe('widgets', () => {
         const saved = parseWidgets(JSON.stringify([{ id: 'a', source: { kind: 'saved', reportId: 'r1' }, view: 'number', title: null, size: 'small' }]));
         assert.deepEqual([saved[0].followsPeriod, saved[0].periodField], [true, null]);
         assert.equal(widgetSchema.parse({ ...widget('a'), followsPeriod: false, periodField: ' closeDate ' }).periodField, 'closeDate');
+        assert.equal(saved[0].locked, false);
+    });
+
+    it('opens a dashboard on a period counted from today only', () => {
+        assert.equal(dashboardCreateSchema.parse({ name: 'Sales' }).defaultPeriod, null);
+        assert.equal(dashboardCreateSchema.parse({ name: 'Sales', defaultPeriod: 'this_quarter' }).defaultPeriod, 'this_quarter');
+        // All time is "no default"; two fixed dates would go stale.
+        for (const preset of ['all', 'custom', 'next_year']) assert.equal(dashboardCreateSchema.safeParse({ name: 'Sales', defaultPeriod: preset }).success, false);
+        const change = { updatedAt: '2026-12-17T05:00:00.000Z' };
+        assert.equal(dashboardUpdateSchema.parse(change).defaultPeriod, undefined);
+        assert.equal(dashboardUpdateSchema.parse({ ...change, defaultPeriod: null }).defaultPeriod, null);
+        assert.equal(defaultPeriodOf('last_30_days'), 'last_30_days');
+        assert.equal(defaultPeriodOf('custom'), null);
+        assert.equal(defaultPeriodOf(null), null);
     });
 });
 
