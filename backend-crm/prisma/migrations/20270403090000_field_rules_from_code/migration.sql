@@ -8,7 +8,7 @@
 --      quotations             Valid Until not before the Quotation Date
 --  • A rule is appended unless one with its id is there already. No record changes: stored values already follow them.
 --
--- Must sort after every earlier migration (latest on main: 20270401090000_custom_fields_built_in).
+-- Must sort after every earlier migration (latest on main: 20270402090000_user_goals).
 BEGIN TRY
 
 BEGIN TRAN;

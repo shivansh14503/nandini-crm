@@ -9,7 +9,8 @@ import type { WidgetSize } from './dashboard.definition.js';
  * and drawn by the frontend registry (`components/dashboards/builtins`), so a new module adds its widgets in those two
  * places and every dashboard can use them.
  *
- * Four groups: **My work** (the user's own day and the records they opened last), **Sales** (the pipeline, CRM-599),
+ * Four groups: **My work** (the user's own day and the records they opened last), **Sales** (the pipeline, CRM-599,
+ * and monthly goals, CRM-606),
  * **Team** (people side by side, for whoever sees other people's records, CRM-598) and **Admin** (the system's state,
  * for the admins of that area).
  */
@@ -18,7 +19,7 @@ import type { WidgetSize } from './dashboard.definition.js';
 export const MY_DAY_KEYS = ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-tickets', 'my-renewals'] as const;
 export type MyDayKey = (typeof MY_DAY_KEYS)[number];
 
-export const BUILT_IN_WIDGET_KEYS = [...MY_DAY_KEYS, 'recently-opened', 'sales-pipeline', 'team-leaderboard', 'team-workload', 'system-health', 'signed-in-now'] as const;
+export const BUILT_IN_WIDGET_KEYS = [...MY_DAY_KEYS, 'recently-opened', 'sales-pipeline', 'monthly-goals', 'team-leaderboard', 'team-workload', 'system-health', 'signed-in-now'] as const;
 export type BuiltInWidgetKey = (typeof BUILT_IN_WIDGET_KEYS)[number];
 
 /** What the library needs to know about the company to say who may use a widget. */
@@ -45,7 +46,6 @@ export interface BuiltInWidget {
 const lists = (user: Pick<AuthUser, 'role'>, ...modules: PermissionModule[]) => modules.some((module) => canDo(user, module, 'list'));
 /** The modules the calendar's agenda reads: activities and the follow-ups of leads and opportunities. */
 const seesAgenda = (user: Pick<AuthUser, 'role'>) => lists(user, 'activities', 'leads', 'opportunities');
-
 
 /** The modules "Recently opened" lists (dashboard.recent.ts): the ones whose records show as a search card. */
 export const RECENTLY_OPENED_MODULES = ['leads', 'opportunities', 'quotations', 'organizations', 'contacts', 'tickets', 'contracts', 'products'] as const satisfies readonly PermissionModule[];
@@ -128,6 +128,16 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         module: 'opportunities',
         defaultSize: 'wide',
         available: (user) => lists(user, 'opportunities'),
+    },
+    {
+        key: 'monthly-goals',
+        name: 'Monthly goals',
+        description: 'This month’s goals for deals won, new leads and activities done, and how far along they are.',
+        category: SALES,
+        module: null,
+        defaultSize: 'medium',
+        // The figures a goal is set for (dashboard.goals.ts) are counted in these modules.
+        available: (user) => lists(user, 'opportunities', 'leads', 'activities'),
     },
     {
         key: 'team-leaderboard',

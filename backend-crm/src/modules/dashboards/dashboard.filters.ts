@@ -137,7 +137,7 @@ export function resolvePeriod(period: Period, today: string, fyStartMonth: numbe
 
 // ── People ───────────────────────────────────────────────────────────────────
 
-const usernameSchema = z.string().trim().min(1).max(50);
+export const usernameSchema = z.string().trim().min(1).max(50);
 
 /** Whose records the page shows. */
 export const peopleSchema = z.discriminatedUnion('kind', [

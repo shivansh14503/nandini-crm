@@ -254,7 +254,7 @@ const ALL = 'all' as const;
 
 /**
  * The conditional behaviour that was still coded in forms and validators until CRM-607, as editable rules. Seeded by
- * migration `20270402090000_field_rules_from_code`. Commission Type follows the Commission Amount (Self up to 1,000,
+ * migration `20270403090000_field_rules_from_code`. Commission Type follows the Commission Amount (Self up to 1,000,
  * Other above) through locked fill-ins, which the API also writes into saves that leave the field out (Convert Lead,
  * imports).
  */

@@ -7,7 +7,7 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
 
 /**
  * /api/dashboards (the Dashboard page, admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and
- * period, CRM-595; team, admin and Recently opened widgets, CRM-598; Pipeline, CRM-599). Every signed-in user. Personal dashboards are their owner's; role dashboards are shown to the roles
+ * period, CRM-595; team, admin and Recently opened widgets, CRM-598; Pipeline, CRM-599; monthly goals, CRM-606). Every signed-in user. Personal dashboards are their owner's; role dashboards are shown to the roles
  * they name and changed by admins with the Users & roles area. Widgets run with the viewer's own access to the module
  * and its records.
  * A widget's `source` is { kind: saved | standard, reportId } or { kind: builtin, widgetKey }. A role dashboard's
@@ -31,6 +31,14 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
  *                                   wins: [{ id, title, subtitle, href, amount, ownerName, wonAt }], narrowed }
  *                               (open deals by Sales Stage, the won ones of the period, the wins of the last 7 days)
  *                               403 (no View on opportunities, a person they may not pick)
+ *   POST   /goals/progress      { people?, month?: this | last }
+ *                               → { month: { key, from, to, days, day }, metrics: [{ key, label, money, module, goal, actual }],
+ *                                   people: [{ username, name, photoUrl, cells: [{ goal, actual } | null] }], more, canSet }
+ *                               (a month's goals against what was brought in)  403 (a person they may not pick)
+ *   GET    /goals               → { month, metrics: [{ key, label, money }], people: [{ username, name, photoUrl, targets }] }
+ *                               (the people whose goals the user may set: their team, or anyone for an admin)  403
+ *   PUT    /goals               { goals: [{ username, metric: won | leads | activities, target: number | null }] }
+ *                               → as GET /goals  (from this month on; null or 0 ends a goal)  400 · 403
  *   GET    /people              → { seesOthers, team, users: [{ username, name }] }
  *                               (who the page can be narrowed to: the user's team, or anyone for an admin)
  *   POST   /widget-run          { source: { kind: saved | standard, reportId }, view: number | chart | list,
@@ -84,6 +92,18 @@ router.post('/team-board', async (req: Request, res: Response) => {
 
 router.post('/pipeline', async (req: Request, res: Response) => {
     sendSuccess(res, await dashboardService.pipeline(req.body, requireUser(req)));
+});
+
+router.post('/goals/progress', async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.goalProgress(req.body, requireUser(req)));
+});
+
+router.get('/goals', async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.goalTargets(requireUser(req)));
+});
+
+router.put('/goals', async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.saveGoalTargets(req.body, requireUser(req)), 'Goals saved');
 });
 
 router.get('/people', async (req: Request, res: Response) => {

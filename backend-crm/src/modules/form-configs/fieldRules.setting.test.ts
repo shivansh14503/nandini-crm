@@ -15,7 +15,7 @@ const MIGRATION = path.resolve(here, '../../../prisma/migrations/20270225090000_
 const SHOW_TALLY_SERIAL_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270321090000_show_tally_serial/migration.sql');
 const BUILT_IN_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270226090000_field_rules_built_in/migration.sql');
 const CUSTOM_FIELDS_BUILT_IN_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270401090000_custom_fields_built_in/migration.sql');
-const FROM_CODE_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270402090000_field_rules_from_code/migration.sql');
+const FROM_CODE_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270403090000_field_rules_from_code/migration.sql');
 const GST_NUMBER_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270323090000_gst_number_everywhere/migration.sql');
 
 const dropdowns = DEFAULT_CATEGORIES.map((c) => ({ key: c.key, options: c.options.map((o) => ({ value: typeof o === 'string' ? o : o.value })) }));
