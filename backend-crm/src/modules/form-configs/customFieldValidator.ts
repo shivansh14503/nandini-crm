@@ -377,23 +377,6 @@ export function checkModulePayload(
     return sanitized;
 }
 
-/**
- * Whether the form asks for the built-in field `fieldKey` on this record: active, shown and required, by the
- * configuration (`isRequired`) or a field rule, as `checkModulePayload` decides. A deleted (or unknown) field isn't on
- * the form, so it isn't asked for. Used where a service checks the field itself (a lead's next follow-up, CRM-604).
- */
-export function isFieldRequired(
-    config: ModuleFieldConfig,
-    fieldKey: string,
-    record: Record<string, unknown>,
-    customFields?: Record<string, unknown>,
-): boolean {
-    const field = config.fields.find((f) => f.isSystem && f.fieldKey === fieldKey);
-    if (!field || !field.isActive || !field.isVisibleInForm) return false;
-    const effects = ruleEffectsFor(config, { ...record, customFields: customFields ?? {} });
-    return (field.isRequired && !effects.hidden.has(fieldKey)) || effects.required.has(fieldKey);
-}
-
 /** The empty value a "clear" rule leaves in a built-in field (shaped like the value it replaces). */
 function clearedValue(field: FormFieldDefinitionDto, current: unknown): unknown {
     if (Array.isArray(current) || field.fieldType === 'multiselect') return [];

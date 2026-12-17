@@ -50,7 +50,6 @@ import { CUSTOMER_RESPONSES, FieldGlow, useFollowUpDecision, type FollowUpDecisi
 import { FOLLOW_UP_ACTIVITY_HINT, FOLLOW_UP_ACTIVITY_SHORT_HINT, useFollowUpActivitiesOn } from '@/utils/followUpActivities';
 import { useLeadRatingConfig } from '@/utils/leadRating';
 import { activeOptionValues } from '@/utils/formConfig';
-import { useFieldOverride } from '@/context/FormConfigContext';
 import { Typography } from '@mui/material';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined';
@@ -119,8 +118,6 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
     const wasClosed = closingStatuses.has(savedStatus);
     const responseRequired = isEdit && (closing ? !wasClosed : wasClosed);
 
-    // Next Followup Date hidden in Form Builder or by a field rule (CRM-604): a response asks nothing about it.
-    const followUpHidden = useFieldOverride('nextFollowupDate', { label: 'Next Followup Date' })?.hidden ?? false;
     // Customer Response → keep or reschedule the next follow-up (see FollowUpDecision).
     const { setAnchor: setResponseAnchor, onResponseChange, onSuspendChange, glow: followUpGlow, popper: followUpPopper } = useFollowUpDecision({
         enabled: isEdit,
@@ -129,7 +126,6 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
         onDecisionChange,
         responseOptional: true,
         suspended: closing,
-        fieldHidden: followUpHidden,
     });
     // The list the leads field is linked to (its options carry the Rating rules), not a hard-coded key.
     const customerResponseOptions = activeOptionValues(responseCategory, CUSTOMER_RESPONSES);
@@ -280,6 +276,7 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
                                     dateName="nextFollowupDate"
                                     timeName="nextFollowupTime"
                                     label="Next Followup Date"
+                                    required
                                     disabled={followUpLocked}
                                     hint={
                                         followUpLocked ? (

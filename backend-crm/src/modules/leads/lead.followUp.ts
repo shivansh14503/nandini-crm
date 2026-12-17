@@ -99,9 +99,6 @@ function slotWallClock({ date, time }: Slot): string | null {
 
 const sameSlot = (a: Slot, b: Slot) => a.date === b.date && a.time.trim() === b.time.trim();
 
-/** No date and no time: no follow-up is being set. */
-export const isEmptySlot = (slot: Slot): boolean => !slot.date.trim() && !slot.time.trim();
-
 const fieldError = (path: string, message: string) => HttpError.badRequest(message, [{ message, path: [path] }]);
 
 /**
@@ -193,13 +190,8 @@ export function frozenRatingColumns(state: LeadRatingState, today: string): Part
 
 export interface PlanLeadEditInput {
     state: LeadRatingState;
-    /** The Customer Response the save records ('' = none). */
+    /** The Customer Response the save records ('' = details only). */
     response: string;
-    /**
-     * The edit came from the lead form, which sends Customer Response on every save (CRM-540): it must record a
-     * follow-up, except on a closed lead that stays closed. Bulk updates and imports send none and change details only.
-     */
-    responseRequired?: boolean;
     remarks: string;
     /** `followUpDecision` from the request body. */
     decision: unknown;
@@ -209,29 +201,22 @@ export interface PlanLeadEditInput {
     config: RatingConfig;
     /** Business-timezone wall clock `YYYY-MM-DDTHH:mm`. */
     now: string;
-    /**
-     * The form asks for Next Followup Date (Form Builder: active, shown and required; default). When an admin made it
-     * optional or hid it (CRM-604), "schedule a new one" may leave it empty: the lead then has no next follow-up.
-     */
-    followUpRequired?: boolean;
 }
 
 /**
  * The follow-up rules of a lead edit: what it may change and the Rating it gives. Throws a 400 naming the field to
  * fix; otherwise returns the columns to write and the history block.
  */
-export function planLeadEdit({ state, response, responseRequired = false, remarks, decision, nextStatus, next, config, now, followUpRequired = true }: PlanLeadEditInput): FollowUpPlan {
+export function planLeadEdit({ state, response, remarks, decision, nextStatus, next, config, now }: PlanLeadEditInput): FollowUpPlan {
     const today = now.slice(0, 10);
     const previous: Slot = { date: toDateOnly(state.nextFollowupDate), time: state.nextFollowupTime ?? '' };
     const wasClosed = config.closingStatuses.has(state.status);
     const closing = config.closingStatuses.has(nextStatus);
 
-    // No response (a closed lead staying closed, a bulk update, an import): the follow-up, the Rating and the counter
-    // stay as they are.
+    // Details only: the follow-up, the Rating and the counter stay as they are.
     if (!response) {
         if (closing && !wasClosed) throw fieldError('customerResponse', 'Pick a Customer Response to close the lead.');
         if (wasClosed && !closing) throw fieldError('customerResponse', 'Pick a Customer Response and schedule a follow-up to reopen the lead.');
-        if (responseRequired && !(wasClosed && closing)) throw fieldError('customerResponse', 'Customer Response is required.');
         if (!closing && !sameSlot(previous, next)) throw fieldError('customerResponse', 'Pick a Customer Response to change the next follow-up.');
         return { data: {}, followUp: null };
     }
@@ -262,7 +247,7 @@ export function planLeadEdit({ state, response, responseRequired = false, remark
         const at = slotWallClock(previous);
         if (!at || at <= now) throw fieldError('nextFollowupDate', 'The current follow-up has passed. Schedule a new one.');
         if (!sameSlot(previous, next)) throw fieldError('nextFollowupDate', 'Keeping the current follow-up can’t change its date or time.');
-    } else if (followUpRequired || !isEmptySlot(next)) {
+    } else {
         assertFutureSlot(next, now);
     }
 
