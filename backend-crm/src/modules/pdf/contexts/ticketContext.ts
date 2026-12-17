@@ -65,13 +65,11 @@ async function loadSource(recordId: string): Promise<RecordSource> {
                     gstNumber: true,
                     copyAddressFromBilling: true,
                     billingAddress: true,
-                    billingStreet: true,
                     billingCity: true,
                     billingState: true,
                     billingPostalCode: true,
                     billingCountry: true,
                     shippingAddress: true,
-                    shippingStreet: true,
                     shippingCity: true,
                     shippingState: true,
                     shippingPostalCode: true,
@@ -88,7 +86,7 @@ async function loadSource(recordId: string): Promise<RecordSource> {
     ]);
     const org = row.organization;
     const billing = org
-        ? { street: text(org.billingStreet || org.billingAddress), city: text(org.billingCity), state: text(org.billingState), postalCode: text(org.billingPostalCode), country: text(org.billingCountry) }
+        ? { street: text(org.billingAddress), city: text(org.billingCity), state: text(org.billingState), postalCode: text(org.billingPostalCode), country: text(org.billingCountry) }
         : NO_ADDRESS;
     return {
         id: row.id,
@@ -133,7 +131,7 @@ async function loadSource(recordId: string): Promise<RecordSource> {
             ? NO_ADDRESS
             : org.copyAddressFromBilling
               ? billing
-              : { street: text(org.shippingStreet || org.shippingAddress), city: text(org.shippingCity), state: text(org.shippingState), postalCode: text(org.shippingPostalCode), country: text(org.shippingCountry) },
+              : { street: text(org.shippingAddress), city: text(org.shippingCity), state: text(org.shippingState), postalCode: text(org.shippingPostalCode), country: text(org.shippingCountry) },
         owner: personOf(row.assignedTo, owner),
         customValues: parseCustomFields(row.customDataJson),
     };

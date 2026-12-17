@@ -82,7 +82,7 @@ export function quotationSearchSql(search: string, parts: Pick<QuotationParts, '
     const code = parts.extra.shownNumbers.has('quotation') ? codeSearchPrefix(search, 'QT') : null;
     if (code) return Prisma.sql`${col(Q, 'quotationCode')} LIKE ${`${escapeLike(code)}%`}`;
     const like = likeContains(search);
-    const columns = ['quotationSubject', 'organizationName', 'contact'];
+    const columns = ['organizationName', 'contact'];
     if (parts.extra.shownNumbers.has('quotation')) columns.push('quotationCode');
     const contains = columns.map((c) => Prisma.sql`${col(Q, c)} LIKE ${like}`);
     // Product categories element by element (a LIKE on the JSON text would also match its quotes and commas).

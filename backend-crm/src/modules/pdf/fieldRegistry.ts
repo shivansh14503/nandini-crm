@@ -61,7 +61,6 @@ const QUOTATION_FIELDS: PdfFieldDefinition[] = [
     ...COMPANY_FIELDS,
     ...COMPANY_BANK_FIELDS,
     f('quotationCode', 'quotation.code', 'Quotation No.', 'Quotation'),
-    f('quotationSubject', 'quotation.subject', 'Subject', 'Quotation'),
     f('quotationDate', 'quotation.date', 'Quotation Date', 'Quotation', 'date'),
     f('validUntil', 'quotation.validUntil', 'Valid Until', 'Quotation', 'date'),
     f('quoteStage', 'quotation.stage', 'Stage', 'Quotation', 'text', false),

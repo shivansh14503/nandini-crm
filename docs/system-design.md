@@ -3271,13 +3271,18 @@ flowchart LR
   "Add: SGST" over every rate: GST Line, Amount; none without GST; CRM-374) and `customList` (Field Name / Value of
   filled-in custom fields). Every
   list has the virtual `rowNo` (1, 2, 3… after sorting and the limit). Number / currency fields can be summed.
-- **Document versions and upgrades (CRM-369):** `DOCUMENT_VERSION` is 3. `document/upgrades.ts` holds every upgrade:
+- **Document versions and upgrades (CRM-369):** `DOCUMENT_VERSION` is 4. `document/upgrades.ts` holds every upgrade:
   block steps (`upgradeBlock`: CRM-111 line-item columns and totals rows, CRM-369 Description under name → part,
-  CRM-573 old GST paths `customer.gstNo` / `company.companyGstin` → `customer.gstNumber` / `company.companyGstNumber`),
+  CRM-573 old GST paths `customer.gstNo` / `company.companyGstin` → `customer.gstNumber` / `company.companyGstNumber`,
+  CRM-588 `dropRetiredFields`: references to fields whose column is gone, `RETIRED_FIELD_PATHS` =
+  `opportunity.opportunityName` (CRM-586) and `quotation.subject` (CRM-588), are taken out: list entries naming one
+  (rich-text fields, table cell parts, details rows, show / hide tests) are dropped, `{path}` placeholders lose it, and
+  a Field block printing one becomes an empty Text block that keeps its place, look and rule),
   run by `blockSchema` on every block of a document or saved library item, each recognising the old shape so it is
   safe to run twice; and document steps (`DOCUMENT_UPGRADES`, run once each from the stored `version`, 1 when
   missing; 1 → 2 also fills `page.headerOn` for headers saved before CRM-348; 2 → 3 (CRM-573) moves the theme's
-  company GST Number key and the GST paths to their GST Number names and relabels the old default "GSTIN" labels), run by `documentSchema`. Stored JSON is
+  company GST Number key and the GST paths to their GST Number names and relabels the old default "GSTIN" labels; 3 → 4 (CRM-588) runs `dropRetiredFields` on the whole document, theme PDF
+  properties included), run by `documentSchema`. Stored JSON is
   upgraded when read and saved in the new shape on the next save; published versions keep their original JSON
   (`schemaVersion`). A document newer than the code is refused. Built-in templates upgrade to exactly their current
   layout, so the seed writes no new version, and all golden renders stayed byte-identical.

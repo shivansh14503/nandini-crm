@@ -32,8 +32,6 @@ export interface QuoteReadiness {
 }
 
 export interface OrganizationBillingAddress {
-    billingStreet?: string | null;
-    /** Older records hold the street here (billingStreet mirrors it). */
     billingAddress?: string | null;
     billingCity?: string | null;
     billingState?: string | null;
@@ -42,7 +40,7 @@ export interface OrganizationBillingAddress {
 
 export function hasCompleteBillingAddress(org: OrganizationBillingAddress | null | undefined): boolean {
     if (!org) return false;
-    const street = (org.billingStreet || org.billingAddress || '').trim();
+    const street = (org.billingAddress || '').trim();
     return Boolean(street && org.billingCity?.trim() && org.billingState?.trim() && org.billingPostalCode?.trim());
 }
 
@@ -61,7 +59,7 @@ export function quoteReadiness(opportunity: OpportunityDto, organization: Organi
     return { ready: missing.length === 0, missing };
 }
 
-const ADDRESS_SELECT = { billingStreet: true, billingAddress: true, billingCity: true, billingState: true, billingPostalCode: true } as const;
+const ADDRESS_SELECT = { billingAddress: true, billingCity: true, billingState: true, billingPostalCode: true } as const;
 
 /** The opportunity's organization: by id when linked, otherwise the live one of that exact name (as the quote form). */
 async function organizationAddress(opportunity: OpportunityDto): Promise<OrganizationBillingAddress | null> {

@@ -151,7 +151,6 @@ export interface OrganizationFormData {
 
     // Billing Address
     billingAddress?: string;
-    billingStreet?: string;
     billingCity?: string;
     billingState?: string;
     billingPostalCode?: string;
@@ -159,7 +158,6 @@ export interface OrganizationFormData {
 
     // Shipping Address
     shippingAddress?: string;
-    shippingStreet?: string;
     shippingCity?: string;
     shippingState?: string;
     shippingPostalCode?: string;

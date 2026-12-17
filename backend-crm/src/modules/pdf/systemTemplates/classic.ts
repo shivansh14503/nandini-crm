@@ -60,7 +60,6 @@ export const classicTemplate: SystemTemplate = {
                 {},
                 [cellBorder, cellBorder],
             ),
-            section([100], [[field('quotation.subject', 'Subject', { margin: box(3, 0, 0, 0) }, { labelBold: true })]]),
             section([100], [[make('lineItems')]]),
             section([55, 45], [[make('amountInWords')], [make('totals')]], { margin: box(2, 0, 0, 0), avoidPageBreak: true }, [{ padding: box(0, 4, 0, 0) }, {}]),
             section([100], [[make('customFields'), make('terms')]]),

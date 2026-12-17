@@ -334,14 +334,12 @@ export function toOrganizationData(
         assignedTo: extras.assignedTo,
 
         billingAddress: billing.address,
-        billingStreet: billing.address,
         billingCity: billing.city,
         billingState: billing.state,
         billingPostalCode: billing.postalCode,
         billingCountry: billing.country,
 
         shippingAddress: shipping.address,
-        shippingStreet: shipping.address,
         shippingCity: shipping.city,
         shippingState: shipping.state,
         shippingPostalCode: shipping.postalCode,
@@ -460,22 +458,9 @@ export async function findLiveOrganizationById(tx: TransactionClient, id: string
     return tx.organization.findFirst({ where: { id, isDeleted: false }, include });
 }
 
-/**
- * Merges a partial update onto the stored record. Paired legacy aliases follow whichever side the patch
- * changed, so a stale twin from the stored record can't override the new value.
- */
+/** Merges a partial update onto the stored record. */
 function mergePatch(before: OrganizationDto, patch: Record<string, unknown>): Record<string, unknown> {
-    const merged: Record<string, unknown> = { ...before, ...patch };
-    const aliasPairs: [canonical: string, alias: string][] = [
-        ['gstNumber', 'gstNumber'],
-        ['billingAddress', 'billingStreet'],
-        ['shippingAddress', 'shippingStreet'],
-    ];
-    for (const [canonical, alias] of aliasPairs) {
-        if (alias in patch && !(canonical in patch)) merged[canonical] = patch[alias];
-        if (canonical in patch && !(alias in patch)) merged[alias] = patch[canonical];
-    }
-    return merged;
+    return { ...before, ...patch };
 }
 
 // ── Service ──────────────────────────────────────────────────────────────────

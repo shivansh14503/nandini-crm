@@ -52,7 +52,7 @@ export interface UndoFieldPlan {
     current: unknown;
     status: UndoFieldStatus;
     reason?: string;
-    /** Columns put back with this one (name keys, city ids, street lines). */
+    /** Columns put back with this one (name keys, city ids). */
     columns: string[];
 }
 
@@ -69,8 +69,6 @@ export function companionSource(column: string): string | null {
     if (column === 'tradeNameKey') return 'tradeName';
     const city = /^(\w+)CityId$/.exec(column);
     if (city) return `${city[1]}City`;
-    const street = /^(\w+)Street$/.exec(column);
-    if (street) return `${street[1]}Address`;
     return null;
 }
 
@@ -87,7 +85,7 @@ const display = (column: string, value: unknown): unknown => {
 /**
  * The survivor's fields the merge changed, each with its undo status (pure): `ready` (still what the merge wrote),
  * `conflict` (changed since), `already` (back to the original) or `blocked` (no longer a column of the record).
- * Companion columns (name keys, city ids, street lines) are not listed; they go back with their source column.
+ * Companion columns (name keys, city ids) are not listed; they go back with their source column.
  */
 export function planUndoFields(moves: readonly SurvivorFieldMove[], current: Record<string, unknown>, labels: Record<string, string>): UndoFieldPlan[] {
     const byColumn = new Map(moves.map((m) => [m.columnName, m]));

@@ -11,7 +11,6 @@ import { lineItemAmounts, lineItemTotals, type LineItemTotalsOptions } from '../
 export const SAMPLE_QUOTATION: Omit<QuotationSource, 'customValues' | 'totals'> = {
     id: 'sample',
     code: 'QT-00042',
-    subject: 'Supply and installation of managed switches and Wi-Fi access points',
     date: '2026-11-05',
     validUntil: '2026-12-05',
     stage: 'Confirmed',
@@ -171,7 +170,6 @@ export function sampleQuotationSource(base: SourceWithoutTotals, sample: PdfSamp
             return withTotals(
                 {
                     ...base,
-                    subject: '',
                     validUntil: null,
                     opportunityCode: '',
                     preparedFor: '',

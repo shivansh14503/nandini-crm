@@ -74,7 +74,6 @@ export function useQuotationsSearchResults({
                 (showNumber('quotation') && item.quotationCode && item.quotationCode.toLowerCase().includes(q)) ||
                 (item.organizationName && item.organizationName.toLowerCase().includes(q)) ||
                 (item.contact && item.contact.toLowerCase().includes(q)) ||
-                (item.quotationSubject && item.quotationSubject.toLowerCase().includes(q)) ||
                 (showNumber('opportunity') && item.opportunityCode && item.opportunityCode.toLowerCase().includes(q))
         );
         // Any column's field key: numbers compare as numbers, everything else as text.

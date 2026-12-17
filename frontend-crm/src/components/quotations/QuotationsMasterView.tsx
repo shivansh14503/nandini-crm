@@ -53,8 +53,8 @@ const exportAssignees = (value: string | null | undefined): string =>
 const exportCountry = (value: string | null | undefined): string => (value ? getCountryNameByCode(value) || value : '');
 
 /**
- * The quotations CSV: the table's columns first (same headers, same text: Quote Stage falls back to the legacy
- * status), then the other useful scalar fields of the quote.
+ * The quotations CSV: the table's columns first (same headers, same text), then the other useful scalar fields of
+ * the quote.
  * The number columns follow the document series' "show number" setting, as the table does.
  */
 function buildQuotationCsvColumns(showQuoteNumber: boolean, showOpportunityNumber: boolean): CsvColumn<Quotation>[] {
@@ -63,7 +63,7 @@ function buildQuotationCsvColumns(showQuoteNumber: boolean, showOpportunityNumbe
         ...(showOpportunityNumber ? [{ header: 'Opportunity Number', value: (q: Quotation) => q.opportunityCode }] : []),
         { header: 'Product Category', value: (q) => exportList(q.productCategory, ', ') },
         { header: 'Revised', value: (q) => exportYesNo(wasModified(q)) },
-        { header: 'Quote Stage', value: (q) => String(q.quoteStage || q.status || 'Draft') },
+        { header: 'Quote Stage', value: (q) => String(q.quoteStage || 'Draft') },
         { header: 'Contact', value: (q) => q.contact },
         { header: 'Organization', value: (q) => q.organizationName },
         { header: 'Grand Total', value: (q) => exportMoney(q.grandTotal) },
@@ -76,7 +76,7 @@ function buildQuotationCsvColumns(showQuoteNumber: boolean, showOpportunityNumbe
         { header: 'Validation Period', value: (q) => q.validationPeriod },
         { header: 'Prepared For', value: (q) => q.preparedFor },
         { header: 'Payment Terms', value: (q) => q.paymentTerms },
-        { header: 'Terms and Conditions', value: (q) => q.termsAndCondition || q.termsAndConditions },
+        { header: 'Terms and Conditions', value: (q) => q.termsAndCondition },
         { header: 'Other Reference', value: (q) => q.otherRef },
         { header: 'Currency', value: (q) => q.currency },
         // Rupees per unit of the quotation's currency (1 for INR, CRM-291).

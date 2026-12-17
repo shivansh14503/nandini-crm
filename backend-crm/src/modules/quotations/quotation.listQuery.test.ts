@@ -7,17 +7,17 @@ const parts = (shown: string[]) => ({ extra: { shownNumbers: new Set(shown) } })
 test('a quotation number searches by prefix only while numbers are shown', () => {
     const sql = quotationSearchSql('qt-0042', parts(['quotation']))!;
     assert.match(sql.sql, /\[q\]\.\[quotationCode\] LIKE/);
-    assert.doesNotMatch(sql.sql, /quotationSubject/);
+    assert.doesNotMatch(sql.sql, /organizationName/);
     assert.deepEqual(sql.values, ['QT-0042%']);
     // Hidden numbers: plain text search, never on the number.
     const hidden = quotationSearchSql('qt-0042', parts([]))!;
-    assert.match(hidden.sql, /quotationSubject/);
+    assert.match(hidden.sql, /organizationName/);
     assert.doesNotMatch(hidden.sql, /quotationCode/);
 });
 
-test('free text matches subject, organization and contact; numbers only when shown', () => {
+test('free text matches organization and contact; numbers only when shown', () => {
     const hidden = quotationSearchSql('acme', parts([]))!;
-    for (const c of ['quotationSubject', 'organizationName', 'contact']) assert.match(hidden.sql, new RegExp(`\\[q\\]\\.\\[${c}\\] LIKE`));
+    for (const c of ['organizationName', 'contact']) assert.match(hidden.sql, new RegExp(`\\[q\\]\\.\\[${c}\\] LIKE`));
     assert.doesNotMatch(hidden.sql, /quotationCode/);
     assert.doesNotMatch(hidden.sql, /Opportunity\]/);
     // Product Category (copied from the opportunity, CRM-190) element by element.

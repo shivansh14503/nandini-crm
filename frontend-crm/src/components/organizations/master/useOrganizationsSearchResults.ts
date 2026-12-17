@@ -57,7 +57,6 @@ export function useOrganizationsSearchResults({
                 Boolean(org.customerType?.toLowerCase().includes(q)) ||
                 Boolean(org.billingCity?.toLowerCase().includes(q)) ||
                 Boolean(org.billingState?.toLowerCase().includes(q)) ||
-                Boolean(org.billingStreet?.toLowerCase().includes(q)) ||
                 Boolean(org.gstNumber?.toLowerCase().includes(q))
             );
         });

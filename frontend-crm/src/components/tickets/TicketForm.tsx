@@ -108,7 +108,6 @@ export const DEFAULT_TICKET_FORM: TicketFormData = {
 const organizationAddress = (o: ExtendedOrganization) =>
     o.billingAddress ||
     formatAddressLine({
-        street: o.billingStreet,
         city: o.billingCity,
         state: o.billingState,
         postalCode: o.billingPostalCode,

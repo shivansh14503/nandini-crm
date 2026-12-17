@@ -57,7 +57,6 @@ export const modernTemplate: SystemTemplate = {
                 { margin: box(4, 0, 0, 0) },
                 [card, {}, card],
             ),
-            section([100], [[title([{ field: 'quotation.subject' }], 3, { fontSize: 10.5, margin: box(4, 0, 0, 0) })]]),
             section(
                 [100],
                 [[make('lineItems', (b) => ({ ...b, props: { ...b.props, headerBackground: 'transparent', headerColor: 'accent', borders: 'rows', borderColor: '#e2e8f0', zebra: true } }))]],

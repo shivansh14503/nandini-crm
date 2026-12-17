@@ -394,7 +394,6 @@ export const quotationService = {
         const filters = quotationListQuerySchema.parse(query ?? {});
 
         const where: Prisma.QuotationWhereInput = { isDeleted: false, AND: [buildAccessScopeWhere(user, 'assignedTo', 'quotations', 'view')] };
-        if (filters.status?.length) where.status = { in: filters.status };
         if (filters.quoteStage?.length) where.quoteStage = { in: filters.quoteStage };
         if (filters.opportunityId) where.opportunityId = filters.opportunityId;
         if (filters.organizationId) where.organizationId = filters.organizationId;

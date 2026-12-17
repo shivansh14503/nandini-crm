@@ -76,7 +76,7 @@ async function loadSource(recordId: string): Promise<RecordSource> {
         companyService.principalIssuer(),
     ]);
     const contact = row.contacts[0];
-    const billing = { street: text(row.billingStreet || row.billingAddress), city: text(row.billingCity), state: text(row.billingState), postalCode: text(row.billingPostalCode), country: text(row.billingCountry) };
+    const billing = { street: text(row.billingAddress), city: text(row.billingCity), state: text(row.billingState), postalCode: text(row.billingPostalCode), country: text(row.billingCountry) };
     return {
         id: row.id,
         values: {
@@ -125,7 +125,7 @@ async function loadSource(recordId: string): Promise<RecordSource> {
         billing,
         shipping: row.copyAddressFromBilling
             ? billing
-            : { street: text(row.shippingStreet || row.shippingAddress), city: text(row.shippingCity), state: text(row.shippingState), postalCode: text(row.shippingPostalCode), country: text(row.shippingCountry) },
+            : { street: text(row.shippingAddress), city: text(row.shippingCity), state: text(row.shippingState), postalCode: text(row.shippingPostalCode), country: text(row.shippingCountry) },
         owner: personOf(text(row.assignedTo), owner),
         customValues: parseCustomFields(row.customDataJson),
     };

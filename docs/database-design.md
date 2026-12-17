@@ -1,7 +1,12 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270325090000_remove_leftover_columns` (Jira CRM-586: drops the leftover columns no form shows,
+> `20270326090000_remove_street_and_quotation_leftovers` (Jira CRM-588: drops `Organization.billingStreet` /
+> `shippingStreet` (copies of the address) and `Quotation.status` / `quotationSubject` / `notes` / `termsAndConditions`;
+> a street held only in the old column is copied into `billingAddress` / `shippingAddress`, old Terms text into an empty
+> `termsAndConditionDescription`, and every record whose old values aren't kept elsewhere gets an audit UPDATE entry
+> (by `system`, request id `migration:20270326090000`; the default `Draft` status is not logged)), as of 2026-12-17.
+> Before it `20270325090000_remove_leftover_columns` (Jira CRM-586: drops the leftover columns no form shows,
 > `Opportunity.opportunityName`, `Quotation.quotationTitle` / `opportunity`, `Lead.primaryLatitude` / `otherLongitude`,
 > `Organization.billingLatitude` / `shippingLongitude`; a record still holding a value first gets an audit UPDATE entry
 > (value → empty, by `system`, source JOB, request id `migration:20270325090000`); `Opportunity_searchGrams` redefined
@@ -402,7 +407,7 @@ old row and inserts a new one with a **new id** (one transaction, serialized per
 | --- | --- |
 | Identity | `id`, `accountCode` (UNIQUE), `organizationName` (stored UPPERCASE), `mailingName`, `tradeName` |
 | Overview | `natureOfBusiness`, `accountStatus` (`Active`/`Inactive`), `inactivityReason`, `typeOfEntity`, `customerType`, `natureOfPartner` (partner organizations only: shown, required and emptied otherwise for `customerType` Partner by a starting Field Rule, CRM-410; list `partner_nature`; migration `20261125170000_org_nature_of_partner`), `sapCodeTallyId`, `showroomBranchCode`, `leadSource`, `memberOf`, `parentOrganizationId` → `Organization`, `numberOfEmployees`, `annualTurnover`, `addDescriptionAndScope`, `accountVerified`/`verifiedAt`/`verifiedBy`, `activeAmc`, `activeCloud`, `provideSupport`, `assignedTo` (owner) |
-| Billing address | `billingAddress`, `billingStreet`, `billingCityId` → `City`, `billingCity`, `billingState`, `billingPostalCode`, `billingCountry` |
+| Billing address | `billingAddress` (the street; the `billingStreet` copy was dropped by CRM-588), `billingCityId` → `City`, `billingCity`, `billingState`, `billingPostalCode`, `billingCountry` |
 | Shipping address | same set with `shipping*`, `copyAddressFromBilling` |
 | Tax & bank | `registrationType`, `panNumber`, `msmeRegnNumber`, `gstNumber`, `cinNo`, `tanNumber`, `accountName`, `bankName`, `ifscCode`, `accountNo`, `typeOfAccount`, `bankAddress` |
 | JSON | `customDataJson` |
@@ -556,7 +561,8 @@ Builder field required by default, like the opportunity's),
 `currency` (ISO code, e.g. `INR`, `USD`; migration `20270204090000_quotation_exchange_rate` turned the old labels such as `US Dollar: $` into codes, CRM-291), `exchangeRate` (DECIMAL(18,6) NULL: rupees for one unit, 1 for INR; kept to 2 decimals, 6 below ₹1, since CRM-382 (migration `20270223100000_exchange_rate_two_decimals` rounded older ones); NULL on an older non-INR quotation; a quotation outside INR has no GST: lines at `0%`, `gstType` NULL), totals
 (same set as Opportunity), customer snapshot (`organizationName`/`Id`, `contact`/`Id`,
 `contactNumber`, `contactEmail`, `mailingName`, `gstNumber`), billing address (required) and shipping address (with city
-FKs), legacy alias columns (`status`, `quotationSubject`, `notes`, `termsAndConditions`), `customDataJson`,
+FKs) (the legacy alias columns `status`, `quotationSubject`, `notes` and `termsAndConditions` were dropped by migration
+`20270326090000_remove_street_and_quotation_leftovers`, CRM-588), `customDataJson`,
 audit/soft-delete. Migration `20270102090000_quotation_overview_cleanup` (Payment Terms Custom percentages, three
 stages) was undone by `20270103090000_revert_quotation_overview_cleanup` when PR #152 was reverted; quotations it had moved
 to On Hold stay there.
@@ -2544,5 +2550,3 @@ migration's last block (the `DELETE` and the `INSERT … CROSS APPLY dbo.searchG
 - Owner/creator columns are usernames without FKs; renaming a username would orphan ownership. Treat usernames as
   immutable until an id-based migration is done.
 - `contains` searches on large tables will need full-text indexes eventually.
-- Legacy alias columns on `Quotation` (`status`, `quotationSubject`, `notes`, `termsAndConditions`) can be dropped once
-  no client reads them.

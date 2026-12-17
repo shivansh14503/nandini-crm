@@ -47,7 +47,7 @@ describe('planUndoFields', () => {
             ],
         );
         assert.deepEqual(plan[2].after, { a: 2 });
-        assert.equal(companionSource('shippingStreet'), 'shippingAddress');
+        assert.equal(companionSource('shippingCityId'), 'shippingCity');
     });
 
     it('reverts ticked ready fields, and ticked conflicts only when accepted', () => {

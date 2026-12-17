@@ -21,7 +21,7 @@ function QuotationDetailContent() {
     // The record itself feeds the related modules sidebar.
     const { data: record } = useQuotation(id);
     const showNumber = useShowRecordNumber();
-    const recordTitle = (showNumber('quotation') ? record?.quotationCode : '') || record?.quotationSubject || '';
+    const recordTitle = (showNumber('quotation') ? record?.quotationCode : '') || record?.organizationName || '';
 
     useRequireAuth();
 

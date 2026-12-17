@@ -16,7 +16,7 @@
  */
 
 /** The document shape this code writes (see DOCUMENT_UPGRADES). */
-export const DOCUMENT_VERSION = 3;
+export const DOCUMENT_VERSION = 4;
 
 // ─── CRM-111 line items and totals (before document versions) ──────────────────
 
@@ -196,11 +196,55 @@ export function upgradeGstPaths(value: unknown): unknown {
     return renamed === value ? value : renameGst(renamed, true);
 }
 
+// ─── Fields removed from the CRM (CRM-586, CRM-588) ──────────────────────────────
+
+/**
+ * Field paths whose database column is gone: Opportunity Name (CRM-586) and the quotation's old Subject (CRM-588).
+ * A template saved before still names them, and the schema refuses unknown fields, so they are taken out as it is read.
+ */
+export const RETIRED_FIELD_PATHS: ReadonlySet<string> = new Set(['opportunity.opportunityName', 'quotation.subject']);
+const RETIRED_PLACEHOLDERS = [...RETIRED_FIELD_PATHS].map((path) => `{${path}}`);
+
+/** Whether a list entry is a reference to a retired field: a rich-text field, a table cell part, a details row or a show / hide test. */
+const namesRetiredField = (item: unknown): boolean =>
+    isObject(item) &&
+    ((typeof item.path === 'string' && RETIRED_FIELD_PATHS.has(item.path)) ||
+        (typeof item.field === 'string' && RETIRED_FIELD_PATHS.has(item.field)) ||
+        (item.type === 'field' && isObject(item.attrs) && typeof item.attrs.path === 'string' && RETIRED_FIELD_PATHS.has(item.attrs.path)));
+
+/**
+ * `value` without its references to retired fields: list entries naming one are dropped, `{path}` placeholders (codes,
+ * PDF properties) lose them, and a Field block printing one becomes an empty Text block (it printed nothing: the
+ * value had been empty for a long time), so its place, look and show / hide rule stay. Returns the input itself
+ * when nothing changes.
+ */
+export function dropRetiredFields(value: unknown): unknown {
+    if (typeof value === 'string') {
+        return RETIRED_PLACEHOLDERS.reduce((text, placeholder) => (text.includes(placeholder) ? text.split(placeholder).join('') : text), value);
+    }
+    if (Array.isArray(value)) {
+        const kept = value.filter((item) => !namesRetiredField(item));
+        const items = kept.map(dropRetiredFields);
+        return kept.length === value.length && items.every((item, i) => item === value[i]) ? value : items;
+    }
+    if (!isObject(value)) return value;
+    if (value.type === 'field' && isObject(value.props) && typeof value.props.path === 'string' && RETIRED_FIELD_PATHS.has(value.props.path)) {
+        return dropRetiredFields({ ...value, type: 'text', props: { content: { type: 'doc', content: [] } } });
+    }
+    let changed = false;
+    const entries = Object.entries(value).map(([key, item]) => {
+        const next = dropRetiredFields(item);
+        if (next !== item) changed = true;
+        return [key, next] as const;
+    });
+    return changed ? Object.fromEntries(entries) : value;
+}
+
 // ─── Chains ─────────────────────────────────────────────────────────────────────
 
 /** Every block step, in the order they were added: run on a block before the schema checks it. */
 export function upgradeBlock(raw: unknown): unknown {
-    const value = upgradeGstPaths(raw);
+    const value = dropRetiredFields(upgradeGstPaths(raw));
     if (!isObject(value) || !isObject(value.props)) return value;
     if (value.type === 'lineItems') {
         const props = { ...value.props, columns: upgradeLineItemColumns(value.props.columns) };
@@ -225,6 +269,11 @@ export const DOCUMENT_UPGRADES: readonly { from: number; change: string; up: (do
             const withTheme = isObject(doc.theme) ? { ...doc, theme: legacy === undefined ? theme : { ...theme, companyGstNumber: theme.companyGstNumber ?? legacy } } : doc;
             return renameGst(withTheme, true) as Record<string, unknown>;
         },
+    },
+    {
+        from: 3,
+        change: 'Opportunity Name (CRM-586) and the quotation Subject (CRM-588) left the CRM: references to them go',
+        up: (doc) => dropRetiredFields(doc) as Record<string, unknown>,
     },
 ];
 

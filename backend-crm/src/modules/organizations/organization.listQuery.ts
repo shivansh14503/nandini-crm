@@ -69,7 +69,6 @@ export const ORGANIZATION_SEARCH_COLUMNS = [
     'customerType',
     'billingCity',
     'billingState',
-    'billingStreet',
     'billingAddress',
     'gstNumber',
 ] as const;
