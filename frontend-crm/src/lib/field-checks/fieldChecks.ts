@@ -175,6 +175,11 @@ export const DEFAULT_FIELD_CHECKS: Readonly<Record<string, readonly FieldCheck[]
         { id: 'tally-length', type: 'exact_length', value: '9', enabled: true },
         { id: 'tally-starts', type: 'starts_with', values: ['7'], enabled: true },
     ],
+    // Contracts: at least one visit.
+    allocatedVisits: [
+        { id: 'visits-whole', type: 'whole_number', enabled: true },
+        { id: 'visits-min', type: 'min_value', value: '1', enabled: true },
+    ],
 };
 
 /**

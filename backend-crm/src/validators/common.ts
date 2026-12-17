@@ -282,6 +282,21 @@ export const optionalAmountString = (field: string) =>
         z.string().regex(AMOUNT_PATTERN, { message: `${field} must be a non-negative amount with up to 2 decimals.` }).optional(),
     );
 
+/** Largest whole number an INT column holds. */
+const MAX_WHOLE_NUMBER = 2_147_483_647;
+
+/** Non-negative whole number (an INT column), accepted as string or number; blank → undefined. */
+export const optionalWholeNumber = (field: string) =>
+    z.preprocess(
+        (value) => (value === null || value === undefined || String(value).trim() === '' ? undefined : String(value).trim()),
+        z
+            .string()
+            .regex(/^\d{1,10}$/, { message: `${field} must be a whole number, not negative.` })
+            .transform(Number)
+            .refine((n) => n <= MAX_WHOLE_NUMBER, { message: `${field} is too large.` })
+            .optional(),
+    );
+
 /** Percentage 0–100 with up to 2 decimals, accepted as string or number; blank → undefined. */
 export const optionalPercentString = (field: string) =>
     optionalAmountString(field).refine((value) => value === undefined || Number(value) <= 100, {

@@ -233,12 +233,28 @@ export const PRODUCT_TALLY_SERIAL_RULES: FieldRule[] = [
     },
 ];
 
+/**
+ * Contracts (CRM-603): Allocated Visits only means something for Contract Type "No of Visit", so it shows (and is
+ * emptied while hidden) only then. A database whose admin made this rule before the field was built in keeps its own
+ * (migration `20270401090000_custom_fields_built_in` renames the field in it).
+ */
+export const CONTRACT_VISITS_RULES: FieldRule[] = [
+    {
+        id: 'allocated-visits-for-no-of-visit',
+        name: 'Allocated Visits for No of Visit',
+        enabled: true,
+        when: when('contractType', ['No of Visit']),
+        actions: [{ type: 'show', fields: ['allocatedVisits'], clear: true }],
+    },
+];
+
 /** Every rule a new database starts with, per form (an admin may change or delete them). */
 export const DEFAULT_FIELD_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
     leads: BUILT_IN_FORM_RULES.leads,
     organizations: BUILT_IN_FORM_RULES.organizations,
     opportunities: [...ADVANCE_AMOUNT_RULES, ...(BUILT_IN_FORM_RULES.opportunities ?? [])],
     products: PRODUCT_TALLY_SERIAL_RULES,
+    contracts: CONTRACT_VISITS_RULES,
 };
 
 /**

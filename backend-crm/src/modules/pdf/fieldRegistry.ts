@@ -112,6 +112,7 @@ const CONTRACT_FIELDS: PdfFieldDefinition[] = [
     f('contractStatus', 'contract.status', 'Status', 'Contract'),
     f('contractValue', 'contract.contractValue', 'Contract Value', 'Contract', 'currency'),
     f('contractType', 'contract.contractType', 'Contract Type', 'Contract'),
+    f('allocatedVisits', 'contract.allocatedVisits', 'Allocated Visits', 'Contract', 'number', false),
     f('startDate', 'contract.startDate', 'Contract Start Date', 'Contract', 'date'),
     f('endDate', 'contract.endDate', 'Contract End Date', 'Contract', 'date'),
     f('contractPeriod', 'contract.contractPeriod', 'Contract Period', 'Contract'),

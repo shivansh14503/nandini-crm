@@ -274,6 +274,7 @@ const SAMPLE_CONTRACT: Record<string, unknown> = {
     contractPeriod: '13 Months',
     renewalReminderDate: '2027-12-16T11:00',
     contractType: ['No of Visit', 'Remote Support'],
+    allocatedVisits: '4',
     invoiceNo: 'INV-2026-0518',
     invoiceDate: '2026-12-01',
     billAmount: '13500',

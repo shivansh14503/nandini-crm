@@ -1241,6 +1241,9 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('contractPeriod', 'Contract Period', 'contract_period', { soft: true }),
         t('renewalReminderDate', 'Renewal Reminder Date', { type: 'datetime' }),
         { key: 'contractType', label: 'Contract Type', type: 'multiselect', cat: 'contract_type', soft: true },
+        // Shown for Contract Type "No of Visit" (a starting Field Rule, fieldRules.setting.ts); a field hidden by a rule
+        // is never required. Whole number from 1 (DEFAULT_FIELD_CHECKS).
+        t('allocatedVisits', 'Allocated Visits', { type: 'number', soft: true }),
     ]),
     ...section('contracts', 'overview', 'Billing', [
         t('invoiceNo', 'Invoice No', { soft: true }),

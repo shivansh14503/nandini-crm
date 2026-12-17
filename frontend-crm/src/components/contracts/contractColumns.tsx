@@ -210,6 +210,7 @@ export function contractCsvColumns(showContractNumber: boolean): CsvColumn<Contr
         // Not in the table, but part of the record: labels as on the contract form.
         { header: 'Contact Person', value: (c) => c.contact },
         { header: 'Contract Type', value: (c) => exportList(c.contractType, ', ') },
+        { header: 'Allocated Visits', value: (c) => c.allocatedVisits },
         { header: 'Tally Serial No', value: (c) => c.tallySerialNo },
         { header: 'Invoice No', value: (c) => c.invoiceNo },
         { header: 'Invoice Date', value: (c) => exportDate(c.invoiceDate) },

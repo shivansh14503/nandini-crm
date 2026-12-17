@@ -169,6 +169,7 @@ export const IMPORT_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {
             { key: 'contractPeriod', label: 'Contract Period', required: false, aliases: ['period', 'term', 'duration'], sample: ['1 Year', '6 Months'] },
             { key: 'renewalReminderDate', label: 'Renewal Reminder Date', required: false, aliases: ['renewal reminder', 'reminder date', 'renewal date'], sample: ['', ''] },
             { key: 'contractType', label: 'Contract Type', required: false, aliases: ['type', 'contract types'], sample: ['', ''] },
+            { key: 'allocatedVisits', label: 'Allocated Visits', required: false, aliases: ['visits', 'no of visits', 'number of visits'], sample: ['', ''] },
             { key: 'invoiceNo', label: 'Invoice No', required: false, aliases: ['bill no', 'bill number', 'invoice number'], sample: ['INV-2026-041', ''] },
             { key: 'invoiceDate', label: 'Invoice Date', required: false, aliases: ['bill date'], sample: ['01-04-2026', ''] },
             { key: 'billAmount', label: 'Bill Amount', required: false, aliases: ['invoice amount'], sample: ['53100', ''] },

@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
 import { fieldRuleConditionFields, fieldRuleTargets, validateFieldRules } from '../conditions/core/fieldRules.js';
 import { DEFAULT_CATEGORIES, DEFAULT_FIELDS } from './formConfig.defaults.js';
-import { ADVANCE_AMOUNT_RULES, assertValidFieldRules, BUILT_IN_FORM_RULES, DEFAULT_FIELD_RULES, fieldRulesSchema, GST_REGISTRATION_TYPES, PRODUCT_TALLY_SERIAL_RULES } from './fieldRules.setting.js';
+import { ADVANCE_AMOUNT_RULES, assertValidFieldRules, BUILT_IN_FORM_RULES, CONTRACT_VISITS_RULES, DEFAULT_FIELD_RULES, fieldRulesSchema, GST_REGISTRATION_TYPES, PRODUCT_TALLY_SERIAL_RULES } from './fieldRules.setting.js';
 import type { FieldRule } from '../conditions/core/fieldRules.js';
 import type { FormConfigsPayload } from './formConfig.service.js';
 
@@ -14,6 +14,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATION = path.resolve(here, '../../../prisma/migrations/20270225090000_field_rules_advance_amount/migration.sql');
 const SHOW_TALLY_SERIAL_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270321090000_show_tally_serial/migration.sql');
 const BUILT_IN_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270226090000_field_rules_built_in/migration.sql');
+const CUSTOM_FIELDS_BUILT_IN_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270401090000_custom_fields_built_in/migration.sql');
 const GST_NUMBER_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270323090000_gst_number_everywhere/migration.sql');
 
 const dropdowns = DEFAULT_CATEGORIES.map((c) => ({ key: c.key, options: c.options.map((o) => ({ value: typeof o === 'string' ? o : o.value })) }));
@@ -63,6 +64,12 @@ describe('field rules setting', () => {
         const sql = readFileSync(SHOW_TALLY_SERIAL_MIGRATION, 'utf8');
         const appended = [...sql.matchAll(/JSON_QUERY\(N'(.*?)'\)\), \[version\][^\n]*\n\s*WHERE \[module\] = N'products'/g)].map(([, json]) => JSON.parse(json.replace(/''/g, "'")));
         assert.deepEqual(appended, PRODUCT_TALLY_SERIAL_RULES);
+    });
+
+    it('the custom-fields-built-in migration seeds exactly the Allocated Visits rule (CRM-603)', () => {
+        const sql = readFileSync(CUSTOM_FIELDS_BUILT_IN_MIGRATION, 'utf8');
+        const appended = [...sql.matchAll(/JSON_QUERY\(N'(.*?)'\)\), \[version\][^\n]*\n\s*WHERE \[module\] = N'contracts'/g)].map(([, json]) => JSON.parse(json.replace(/''/g, "'")));
+        assert.deepEqual(appended, CONTRACT_VISITS_RULES);
     });
 
     it('a save naming a field the form lacks is refused with the rule and its place', () => {

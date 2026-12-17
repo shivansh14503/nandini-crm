@@ -32,6 +32,8 @@ export interface ContractFormData {
     /** Local date-time, `YYYY-MM-DDTHH:mm`, or `''`. */
     renewalReminderDate: string;
     contractType: string[];
+    /** Visits the contract includes: a whole number as text (`''` when empty); shown for Contract Type "No of Visit". */
+    allocatedVisits: string;
 
     // Billing
     invoiceNo: string;

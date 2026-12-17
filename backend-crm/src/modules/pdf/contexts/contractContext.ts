@@ -27,6 +27,7 @@ export interface ContractSource {
     status: string;
     contractValue: number | null;
     contractType: string[];
+    allocatedVisits: number | null;
     startDate: Date | string | null;
     endDate: Date | string | null;
     contractPeriod: string;
@@ -70,6 +71,7 @@ export function assembleContractContext(source: ContractSource, input: ContextBu
             const value = source[key];
             if (value !== null) raw[`${prefix}.${key}`] = { kind: 'amount', value };
         }
+        if (source.allocatedVisits !== null) raw[`${prefix}.allocatedVisits`] = { kind: 'number', value: source.allocatedVisits };
     }
 
     const custom: Record<string, string> = {};
@@ -92,6 +94,7 @@ export function assembleContractContext(source: ContractSource, input: ContextBu
         status: source.status,
         contractValue: money(source.contractValue),
         contractType: source.contractType.join(', '),
+        allocatedVisits: source.allocatedVisits === null ? '' : String(source.allocatedVisits),
         startDate: formatDate(source.startDate, formats),
         endDate: formatDate(source.endDate, formats),
         contractPeriod: source.contractPeriod,
@@ -229,6 +232,7 @@ async function loadSource(recordId: string): Promise<ContractSource> {
         status: row.status,
         contractValue: row.contractValue === null ? null : decimalToNumber(row.contractValue),
         contractType: parseStringArray(row.contractTypeJson),
+        allocatedVisits: row.allocatedVisits,
         startDate: row.startDate,
         endDate: row.endDate,
         contractPeriod: text(row.contractPeriod),
@@ -294,6 +298,7 @@ export const SAMPLE_CONTRACT: Omit<ContractSource, 'customValues'> = {
     status: 'Active',
     contractValue: 54000,
     contractType: ['AMC', 'Renewal'],
+    allocatedVisits: 4,
     startDate: '2026-04-01',
     endDate: '2027-03-31',
     contractPeriod: '12 Months',
@@ -333,6 +338,7 @@ export function sampleContractSource(base: Omit<ContractSource, 'customValues'>,
                 ...base,
                 contractValue: null,
                 contractType: [],
+                allocatedVisits: null,
                 endDate: null,
                 contractPeriod: '',
                 renewalReminderDate: null,

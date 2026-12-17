@@ -1419,6 +1419,8 @@ model Contract {
   renewalReminderDate DateTime?
   /// string[] as JSON.
   contractTypeJson    String?   @db.NVarChar(Max)
+  /// Visits the contract includes (whole number). The form shows it for Contract Type "No of Visit" (a field rule).
+  allocatedVisits     Int?
 
   // Billing
   invoiceNo   String?   @db.NVarChar(30)

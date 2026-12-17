@@ -65,6 +65,15 @@ describe('contract input', () => {
         assert.match(issues({ ...minimal, billAmount: '10.555' }).billAmount, /up to 2 decimals/);
     });
 
+    it('takes Allocated Visits as a whole number, as text or a number (CRM-603)', () => {
+        assert.equal(contractInputSchema.parse({ ...minimal, allocatedVisits: '4' }).allocatedVisits, 4);
+        assert.equal(contractInputSchema.parse({ ...minimal, allocatedVisits: 12 }).allocatedVisits, 12);
+        assert.equal(contractInputSchema.parse({ ...minimal, allocatedVisits: '' }).allocatedVisits, undefined);
+        assert.match(issues({ ...minimal, allocatedVisits: '2.5' }).allocatedVisits, /whole number/);
+        assert.match(issues({ ...minimal, allocatedVisits: '-1' }).allocatedVisits, /whole number/);
+        assert.match(issues({ ...minimal, allocatedVisits: '9999999999' }).allocatedVisits, /too large/);
+    });
+
     it('keeps the renewal reminder as a wall-clock date-time', () => {
         assert.equal(contractInputSchema.parse({ ...minimal, renewalReminderDate: '2027-11-10T11:00' }).renewalReminderDate, '2027-11-10T11:00');
         // Seconds and a trailing Z (an ISO timestamp) are dropped, not converted.

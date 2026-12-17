@@ -85,6 +85,7 @@ export const DEFAULT_CONTRACT_FORM: ContractFormData = {
     contractPeriod: '',
     renewalReminderDate: '',
     contractType: [],
+    allocatedVisits: '',
     invoiceNo: '',
     invoiceDate: '',
     billAmount: '',
@@ -567,6 +568,8 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 placeholder="Select contract types..."
                                 size="lg"
                             />
+                            {/* Shown for Contract Type "No of Visit" (the form's field rule). */}
+                            <RhfTextField<ContractFormData> name="allocatedVisits" label="Allocated Visits" type="number" fieldSize="xs" />
                         </FormGrid>
                     </FormSection>
 

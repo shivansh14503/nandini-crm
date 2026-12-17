@@ -6,11 +6,18 @@ import { configurableOption, customFieldsSchema, optionalLongText, optionalStrin
 const AMOUNT_PATTERN = /^\d{1,16}(\.\d{1,2})?$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const WALL_CLOCK_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const WHOLE_NUMBER_PATTERN = /^\d{1,10}$/;
 
 /** Non-negative amount with up to 2 decimals, kept as text (amount inputs hold strings); blank allowed. */
 const optionalAmount = (fieldName: string) =>
     optionalString.refine((v) => !v || AMOUNT_PATTERN.test(v), {
         message: `${fieldName} must be a non-negative amount with up to 2 decimals.`,
+    });
+
+/** Whole number from 0 (an INT column, backend optionalWholeNumber), kept as text; blank allowed. */
+const optionalWholeNumber = (fieldName: string) =>
+    optionalString.refine((v) => !v || (WHOLE_NUMBER_PATTERN.test(v) && Number(v) <= 2_147_483_647), {
+        message: `${fieldName} must be a whole number, not negative.`,
     });
 
 /** `YYYY-MM-DD` that exists on the calendar; blank allowed. */
@@ -50,6 +57,7 @@ export const contractFormSchema = z
         contractPeriod: optionalText('Contract Period', L.option),
         renewalReminderDate: optionalWallClock('Renewal Reminder Date'),
         contractType: z.array(z.string()).default([]),
+        allocatedVisits: optionalWholeNumber('Allocated Visits'),
 
         // Billing
         invoiceNo: optionalText('Invoice No', L.shortCode),

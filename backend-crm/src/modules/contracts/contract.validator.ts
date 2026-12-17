@@ -11,6 +11,7 @@ import {
     optionalTallySerialNo,
     optionalText,
     optionalWallClock,
+    optionalWholeNumber,
     requiredPersonName,
     requiredText,
     requiredUpperText,
@@ -46,6 +47,7 @@ export const contractInputSchema = z
         contractPeriod: optionalText('Contract Period', L.option),
         renewalReminderDate: optionalWallClock('Renewal Reminder Date'),
         contractType: stringList('Contract Type', 30, L.option).default([]),
+        allocatedVisits: optionalWholeNumber('Allocated Visits'),
 
         invoiceNo: optionalText('Invoice No', L.shortCode),
         invoiceDate: optionalDate('Invoice Date'),
