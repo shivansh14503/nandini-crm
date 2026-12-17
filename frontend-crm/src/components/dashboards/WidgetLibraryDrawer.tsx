@@ -43,7 +43,7 @@ const builtInEntry = (widget: LibraryWidget): Entry => {
         description: widget.description,
         dot: moduleKey ? getModuleColor(moduleKey).main : ACCENT_DOT,
         once: true,
-        make: () => ({ id: newWidgetId(), source, view: 'list', title: null, size: widget.defaultSize, report: null, builtin: widget }),
+        make: () => ({ id: newWidgetId(), source, view: 'list', title: null, size: widget.defaultSize, followsPeriod: true, periodField: null, report: null, builtin: widget }),
     };
 };
 
@@ -53,7 +53,7 @@ const reportEntry = (option: ReportOption): Entry => ({
     description: `${reportModuleLabel(option.module)} · ${option.kind === 'summary' ? 'Summary' : 'Table'} report`,
     dot: getModuleColor(reportModuleColorKey(option.module)).main,
     once: false,
-    make: () => ({ id: newWidgetId(), source: option.source, view: defaultView(option), title: null, size: 'medium', report: reportOf(option), builtin: null }),
+    make: () => ({ id: newWidgetId(), source: option.source, view: defaultView(option), title: null, size: 'medium', followsPeriod: true, periodField: null, report: reportOf(option), builtin: null }),
 });
 
 function EntryRow({ entry, onDashboard, full, onAdd }: { entry: Entry; onDashboard: boolean; full: boolean; onAdd: () => void }) {

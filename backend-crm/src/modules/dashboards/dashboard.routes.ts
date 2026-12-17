@@ -6,9 +6,10 @@ import { requireUser } from '../../utils/requestContext.js';
 import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js';
 
 /**
- * /api/dashboards (the Dashboard page, admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594). Every
- * signed-in user. Personal dashboards are their owner's; role dashboards are shown to the roles they name and changed
- * by admins with the Users & roles area. Widgets run with the viewer's own access to the module and its records.
+ * /api/dashboards (the Dashboard page, admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and
+ * period, CRM-595). Every signed-in user. Personal dashboards are their owner's; role dashboards are shown to the roles
+ * they name and changed by admins with the Users & roles area. Widgets run with the viewer's own access to the module
+ * and its records.
  * A widget's `source` is { kind: saved | standard, reportId } or { kind: builtin, widgetKey }.
  *   GET    /                    → { dashboards: [{ id, name, scope, canEdit, isHome }], homeId }  (starter last)
  *   GET    /home                → DashboardDto  (the one the page opens on)
@@ -17,8 +18,15 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
  *                               (the built-in widgets the user may add)
  *   GET    /my-day              → { day, timeZone, sections: [{ key, count, alert, nextAt, rows }] }
  *                               (what waits for the user today; only the sections they may see)
- *   POST   /widget-run          { source: { kind: saved | standard, reportId }, view: number | chart | list }
- *                               → { view, result: TableReportResult | SummaryReportResult }        404 (report gone)
+ *   GET    /people              → { seesOthers, team, users: [{ username, name }] }
+ *                               (who the page can be narrowed to: the user's team, or anyone for an admin)
+ *   POST   /widget-run          { source: { kind: saved | standard, reportId }, view: number | chart | list,
+ *                                 people?: { kind: everyone | me | team } | { kind: user, username },
+ *                                 period?: { preset, from?, to? }, followsPeriod?, periodField? }
+ *                               → { view, result: TableReportResult | SummaryReportResult,
+ *                                   filters: { people, period: { field, label, from, to } | null },
+ *                                   previous: { from, to, result } | null }
+ *                               403 (a person the user may not pick) · 404 (report gone)
  *   GET    /:id                 → DashboardDto  ('starter' too)                                    404
  *   POST   /                    { name, description?, scope: personal | role, roleIds?, widgets } → 201 DashboardDto
  *                               400 (widgets the saver can't open, unknown roles) · 403 (role, not an admin)
@@ -47,6 +55,10 @@ router.get('/library', async (req: Request, res: Response) => {
 
 router.get('/my-day', async (req: Request, res: Response) => {
     sendSuccess(res, await dashboardService.myDay(requireUser(req)));
+});
+
+router.get('/people', async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.people(requireUser(req)));
 });
 
 router.post('/widget-run', async (req: Request, res: Response) => {

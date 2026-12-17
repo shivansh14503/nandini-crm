@@ -1,8 +1,10 @@
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { dashboardService } from '@/services/dashboard.service';
-import type { DashboardDto, DashboardUpdateInput, ReportWidgetSource, WidgetView } from '@/types/dashboard.types';
+import { reportService } from '@/services/report.service';
+import { sourceKey, type DashboardDto, type DashboardUpdateInput, type WidgetRunInput } from '@/types/dashboard.types';
+import type { ReportCatalog, ReportModule } from '@/types/report.types';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594). */
+/** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595). */
 
 const DASHBOARDS_KEY = ['dashboards'] as const;
 const WIDGET_RUN_KEY = ['dashboard-widget'] as const;
@@ -30,13 +32,41 @@ export function useWidgetLibrary(enabled = true) {
     return useQuery({ queryKey: [...DASHBOARDS_KEY, 'library'], queryFn: () => dashboardService.library(), enabled, staleTime: 5 * 60_000 });
 }
 
-/** One widget's report, run as the user (the server reuses a result for up to two minutes). Null source: nothing to run. */
-export function useWidgetRun(source: ReportWidgetSource | null, view: WidgetView) {
+/** Who the user can narrow the page to: their team, or anyone for an admin. */
+export function useDashboardPeople() {
+    return useQuery({ queryKey: [...DASHBOARDS_KEY, 'people'], queryFn: () => dashboardService.people(), staleTime: 5 * 60_000 });
+}
+
+const DATE_TYPES = new Set(['date', 'datetime']);
+const dateFieldsOf = (catalog: ReportCatalog) => catalog.groupBy.filter((option) => !option.link && DATE_TYPES.has(option.type)).map(({ key, label }) => ({ key, label }));
+
+/** The date fields of a module's own records a widget's period can go by (the dates its reports can group by). Null: none to read. */
+export function usePeriodFields(module: ReportModule | null) {
     return useQuery({
-        queryKey: [...WIDGET_RUN_KEY, source?.kind, source?.reportId, view],
-        queryFn: ({ signal }) => dashboardService.runWidget({ source: source!, view }, signal),
-        enabled: source !== null,
+        // The report builder's catalog of the module, read once for both.
+        queryKey: ['report-catalog', module, []],
+        queryFn: () => reportService.catalog(module!),
+        enabled: module !== null,
+        staleTime: 60_000,
+        select: dateFieldsOf,
+    });
+}
+
+/**
+ * One widget's report, run as the user for the page's people and period (the server reuses a result for up to two
+ * minutes). Null: nothing to run (yet). The result on screen stays while another period or person is being read.
+ */
+export function useWidgetRun(input: WidgetRunInput | null) {
+    return useQuery({
+        queryKey: [...WIDGET_RUN_KEY, input],
+        queryFn: ({ signal }) => dashboardService.runWidget(input!, signal),
+        enabled: input !== null,
         retry: false,
+        // Only the same widget's own earlier result: a widget pointed at another report starts empty.
+        placeholderData: (previous, query) => {
+            const before = query?.queryKey[WIDGET_RUN_KEY.length] as WidgetRunInput | null | undefined;
+            return before && input && before.view === input.view && sourceKey(before.source) === sourceKey(input.source) ? previous : undefined;
+        },
         ...live,
     });
 }

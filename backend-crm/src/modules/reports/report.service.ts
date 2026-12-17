@@ -29,6 +29,7 @@ import { ENV } from '../../config/env.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { noteListExport } from '../security-alerts/securityAlert.signals.js';
 import { canDo, permissionDeniedMessage, type AccessAction } from '../shared/accessControl.js';
+import type { ConditionRule } from '../conditions/core/conditions.js';
 import { conditionTreeProblems } from '../shared/listQuery/conditionSql.js';
 import type { ReportScope } from '../shared/listQuery/listEngine.js';
 import { DATE_BUCKETS } from '../shared/listQuery/reportSql.js';
@@ -277,7 +278,14 @@ const runColumns = (configs: FormConfigsPayload, module: ReportModule, run: Pick
 
 const noDrill = () => HttpError.badRequest('The records of this part of the chart can’t be listed: its grouping is no longer on the form.');
 
-async function reportRun(module: ReportModule, definition: ReportDefinition, configs: FormConfigsPayload, user: AuthUser, drill: readonly DrillInput[] = []): Promise<ReportRun> {
+async function reportRun(
+    module: ReportModule,
+    definition: ReportDefinition,
+    configs: FormConfigsPayload,
+    user: AuthUser,
+    drill: readonly DrillInput[] = [],
+    narrow: readonly ConditionRule[] = [],
+): Promise<ReportRun> {
     const used = pathsUsed(definition);
     const shown = pathsShown(definition);
     // The rows behind a chart's mark are the rows the chart counted: one per record of the mark's own path too.
@@ -297,7 +305,13 @@ async function reportRun(module: ReportModule, definition: ReportDefinition, con
         Promise.all(links.map(async (path) => asRelatedLink(path, await sourceOf(path.module)))),
         Promise.all(totals.map(async (total) => asChildTotal(total, module, await sourceOf(total.child.module)))),
     ]);
-    const scope: ReportScope = { conditions: definition.conditions, links: related, shown: links.filter((path) => shown.has(path.key)).map((path) => path.key), totals: childTotals };
+    const scope: ReportScope = {
+        conditions: definition.conditions,
+        ...(narrow.length ? { narrow } : {}),
+        links: related,
+        shown: links.filter((path) => shown.has(path.key)).map((path) => path.key),
+        totals: childTotals,
+    };
     if (drill.length === 0) return { links, totals, scope };
     const marks = drillMarks(drill, runCatalog(configs, module, { links, totals }));
     if (!marks) throw noDrill();
@@ -332,8 +346,8 @@ function sortOf(definition: TableDefinition, catalog: ExportColumn[], module: Re
     return { ...(sortBy ? { sortBy } : {}), sortOrder: definition.sortOrder };
 }
 
-async function runSummary(module: ReportModule, definition: SummaryDefinition, configs: FormConfigsPayload, user: AuthUser): Promise<SummaryReportResult> {
-    const run = await reportRun(module, definition, configs, user);
+async function runSummary(module: ReportModule, definition: SummaryDefinition, configs: FormConfigsPayload, user: AuthUser, narrow: readonly ConditionRule[] = []): Promise<SummaryReportResult> {
+    const run = await reportRun(module, definition, configs, user, [], narrow);
     const { links, scope } = run;
     const { groups, measures } = summaryColumns(definition, runCatalog(configs, module, run));
     const queries = REPORT_QUERIES[module];
@@ -606,18 +620,21 @@ export const reportService = {
         return reportLinkGraph(await formConfigService.getAllConfigs(true), viewer(user));
     },
 
-    /** Runs a definition: a page of a table report, or a whole summary report. */
-    async run(body: unknown, user: AuthUser): Promise<ReportResult> {
+    /**
+     * Runs a definition: a page of a table report, or a whole summary report. `narrow` are tests the reader adds on top
+     * of the report's own conditions (a dashboard's people and period): only records that pass them all are read.
+     */
+    async run(body: unknown, user: AuthUser, narrow: readonly ConditionRule[] = []): Promise<ReportResult> {
         const input = reportRunSchema.parse(body);
         assertCan(user, input.module, 'list');
         const configs = await formConfigService.getAllConfigs(true);
         const { definition, module } = input;
         if (definition.kind === 'summary') {
             if (input.drill.length) throw HttpError.badRequest('Only a table report can list the records of a chart’s part.');
-            return runSummary(module, definition, configs, user);
+            return runSummary(module, definition, configs, user, narrow);
         }
 
-        const run = await reportRun(module, definition, configs, user, input.drill);
+        const run = await reportRun(module, definition, configs, user, input.drill, narrow);
         const catalog = runColumns(configs, module, run);
         const columns = tableColumns(definition, catalog);
         if (columns.length === 0) throw noColumns();

@@ -6,11 +6,17 @@ import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { optionalLongText } from '../../validators/common.js';
+import { businessToday } from '../../validators/notInPast.js';
+import { financialYearStartMonth } from '../company-settings/companySettings.service.js';
+import type { ConditionRule } from '../conditions/core/conditions.js';
+import { formConfigService } from '../form-configs/formConfig.service.js';
 import { chartSummary } from '../reports/report.chart.js';
 import type { ReportChart, ReportDefinition, ReportModule } from '../reports/report.definition.js';
+import { REPORT_QUERIES } from '../reports/report.queries.js';
 import { reportService, roleIdOf, type ReportResult } from '../reports/report.service.js';
 import type { PermissionModule } from '../roles/permissions.js';
-import { hasAdminArea } from '../shared/accessControl.js';
+import { reportsOf } from '../roles/roleRegistry.js';
+import { accessLevel, hasAdminArea } from '../shared/accessControl.js';
 import { builtInWidget, builtInWidgetsFor, type BuiltInWidget, type BuiltInWidgetKey, type LibraryContext } from './dashboard.builtins.js';
 import {
     isReportSource,
@@ -26,6 +32,18 @@ import {
     type WidgetSize,
     type WidgetSource,
 } from './dashboard.definition.js';
+import {
+    ownerRule,
+    ownersOf,
+    peopleSchema,
+    periodFieldOf,
+    periodFieldsOf,
+    periodRule,
+    periodSchema,
+    resolvePeriod,
+    usesFinancialYear,
+    type PeriodRange,
+} from './dashboard.filters.js';
 import { libraryContext, loadMyDay, type MyDayDto } from './dashboard.myDay.js';
 
 /**
@@ -40,6 +58,9 @@ import { libraryContext, loadMyDay, type MyDayDto } from './dashboard.myDay.js';
  *
  * The Dashboard page opens on the user's chosen home dashboard, else the first dashboard of their role, else the
  * starter. Widget results are cached for a short while per user; every CRM record write drops them.
+ *
+ * The page's filters (CRM-595, dashboard.filters.ts) narrow what the report widgets show: to the viewer, their team or
+ * one person, and to a period, with a number widget's figure of the period before to compare it with.
  */
 
 export const DASHBOARD_SCOPES = ['personal', 'role'] as const;
@@ -80,7 +101,17 @@ export const dashboardHomeSchema = z.object({
     dashboardId: z.string().trim().min(1).max(50).nullable(),
 });
 
-export const widgetRunSchema = z.object({ source: reportSourceSchema, view: z.enum(WIDGET_VIEWS) });
+export const widgetRunSchema = z.object({
+    source: reportSourceSchema,
+    view: z.enum(WIDGET_VIEWS),
+    /** Whose records, and which period, the page shows; default everyone's, of all time. */
+    people: peopleSchema.default({ kind: 'everyone' }),
+    period: periodSchema.default({ preset: 'all' }),
+    /** The widget's own period settings (`Widget.followsPeriod`, `Widget.periodField`). */
+    followsPeriod: z.boolean().default(true),
+    periodField: z.string().trim().max(200).nullish(),
+});
+type WidgetRunInput = z.infer<typeof widgetRunSchema>;
 export const dashboardIdParamSchema = z.object({ id: z.string().trim().min(1).max(50) });
 
 /** What a widget shows, as the viewer can open it; null when the report was deleted or isn't open to them. */
@@ -131,9 +162,30 @@ export interface DashboardDto extends DashboardSummaryDto {
     updatedAt: string | null;
 }
 
+/** How the page's filters reached one widget. */
+export interface WidgetFiltersDto {
+    /** It shows only the picked people's records; false when it shows everyone's (nobody picked, or its module's records have no owner). */
+    people: boolean;
+    /** The days it shows and the date field it goes by; null when it shows every date. */
+    period: (PeriodRange & { field: string; label: string }) | null;
+}
+
 export interface WidgetRunDto {
     view: Widget['view'];
     result: ReportResult;
+    filters: WidgetFiltersDto;
+    /** A number widget under a period: the same report over the days it is compared with. */
+    previous: (PeriodRange & { result: ReportResult }) | null;
+}
+
+/** The people the viewer can pick on the Dashboard page. */
+export interface DashboardPeopleDto {
+    /** The viewer's role shows them other people's records, so "Everyone" and "Me" differ. */
+    seesOthers: boolean;
+    /** How many people are below the viewer in Reports to, at every level (0 = no "My team"). */
+    team: number;
+    /** Who they can pick one by one: those people, or every active user for an admin who manages users. */
+    users: { username: string; name: string }[];
 }
 
 interface DashboardRow {
@@ -185,9 +237,9 @@ export function resolveHomeId(chosen: string | null, visible: Pick<DashboardRow,
     return ofRole?.id ?? STARTER_DASHBOARD_ID;
 }
 
-/** The key of one user's cached widget result: their role and the report as it stands now (pure). */
-export function widgetCacheKey(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view']): string {
-    const hash = createHash('sha1').update(JSON.stringify([module, definition, view])).digest('hex');
+/** The key of one user's cached widget result: their role, the report as it stands now and what the page narrows it to (pure). */
+export function widgetCacheKey(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view'], narrow: readonly ConditionRule[] = []): string {
+    const hash = createHash('sha1').update(JSON.stringify([module, definition, view, narrow])).digest('hex');
     return CACHE_KEYS.dashboard(`widget:${user.username.trim().toLowerCase()}:${user.role}:${hash}`);
 }
 
@@ -242,6 +294,50 @@ async function assertSources(widgets: Widget[], user: AuthUser): Promise<void> {
             { path: ['widgets'], message: 'Some widgets are no longer open to you.' },
         ]);
     }
+}
+
+/** Modules whose records have an owner the viewer's role can limit them by (products have none). */
+const OWNED_MODULES = (Object.keys(REPORT_QUERIES) as ReportModule[]).filter((module) => module !== 'products');
+
+/** Whether the viewer's role shows them records of other people in any module. */
+const seesOthers = (user: AuthUser) =>
+    OWNED_MODULES.some((module) => {
+        const level = accessLevel(user, REPORT_QUERIES[module].permissionModule, 'list');
+        return level === 'all' || level === 'group';
+    });
+
+/** What the page's filters add to one widget's run: the tests (`narrow`), the same with the period before, and what they are. */
+interface WidgetNarrowing {
+    narrow: ConditionRule[];
+    previous: (PeriodRange & { narrow: ConditionRule[] }) | null;
+    filters: WidgetFiltersDto;
+}
+
+/**
+ * The people and period of the page as tests on one widget's report. A test the report's module can't run (no owner
+ * field on its form, a date field since removed) is left out and the widget says so, rather than showing nothing.
+ */
+async function widgetNarrowing(report: ResolvedSource, input: Pick<WidgetRunInput, 'people' | 'period' | 'followsPeriod' | 'periodField'>, user: AuthUser): Promise<WidgetNarrowing> {
+    const owners = ownersOf(input.people, user.username, reportsOf(user.username), managesRoleDashboards(user));
+    // Only quarters and the year need the financial year's first month.
+    const fyStartMonth = input.followsPeriod && usesFinancialYear(input.period.preset) ? await financialYearStartMonth() : 1;
+    const period = input.followsPeriod ? resolvePeriod(input.period, businessToday(), fyStartMonth) : null;
+    const none: WidgetNarrowing = { narrow: [], previous: null, filters: { people: false, period: null } };
+    if (!owners && !period) return none;
+
+    const field = period ? periodFieldOf(report.definition, periodFieldsOf(await formConfigService.getAllConfigs(true), report.module), input.periodField) : null;
+    const wanted = [owners ? ownerRule(owners) : null, period && field ? periodRule(field.key, period.range) : null];
+    const rules = wanted.filter((rule): rule is ConditionRule => rule !== null);
+    if (rules.length === 0) return none;
+    const problems = await REPORT_QUERIES[report.module].conditionProblems({ conditions: { match: 'all', conditions: rules } }, user);
+    const refused = new Set(problems.map((problem) => rules[problem.path[0]]));
+    const [people, dates] = wanted.map((rule) => (rule && !refused.has(rule) ? rule : null));
+    const narrow = [people, dates].filter((rule): rule is ConditionRule => rule !== null);
+    return {
+        narrow,
+        previous: dates && period && field ? { ...period.previous, narrow: [...(people ? [people] : []), periodRule(field.key, period.previous)] } : null,
+        filters: { people: people !== null, period: dates && period && field ? { ...period.range, field: field.key, label: field.label } : null },
+    };
 }
 
 async function assertRoles(ids: number[]): Promise<void> {
@@ -454,21 +550,39 @@ export const dashboardService = {
         return loadMyDay(user);
     },
 
+    /** Who the user can narrow the Dashboard page to: their team (Reports to, every level), or anyone for an admin who manages users. */
+    async people(user: AuthUser): Promise<DashboardPeopleDto> {
+        const reports = reportsOf(user.username);
+        const users =
+            managesRoleDashboards(user) || reports.length
+                ? await prisma.user.findMany({
+                      where: { isActive: true, username: managesRoleDashboards(user) ? { not: user.username } : { in: reports } },
+                      select: { username: true, fullName: true },
+                      orderBy: [{ fullName: 'asc' }, { username: 'asc' }],
+                  })
+                : [];
+        return { seesOthers: seesOthers(user), team: reports.length, users: users.map((u) => ({ username: u.username, name: u.fullName.trim() || u.username })) };
+    },
+
     /**
      * Runs one widget's report as the user: a table report's first rows (one for a number), or a whole summary; a
-     * chart widget of a table report runs what its chart plots (its "Chart by", RPT-07). 404 when the report was
-     * deleted or isn't open to the user.
+     * chart widget of a table report runs what its chart plots (its "Chart by", RPT-07). The page's people and period
+     * narrow it (CRM-595); a number widget under a period also answers the period before. 403 for a person the user
+     * may not pick; 404 when the report was deleted or isn't open to the user.
      */
     async runWidget(body: unknown, user: AuthUser): Promise<WidgetRunDto> {
-        const { source, view } = widgetRunSchema.parse(body);
+        const { source, view, ...page } = widgetRunSchema.parse(body);
         const report = (await resolveSources([source], user)).get(sourceKey(source));
         if (!report) throw HttpError.notFound('This report was deleted or is not shared with you.');
         const { module } = report;
         const definition = (view === 'chart' ? chartSummary(report.definition) : null) ?? report.definition;
-        const result = await cacheService.getOrSetGuarded(widgetCacheKey(user, module, definition, view), WIDGET_CACHE_SECONDS, () =>
-            reportService.run({ module, definition, page: 1, limit: view === 'number' ? 1 : LIST_WIDGET_ROWS }, user),
-        );
-        return { view, result };
+        const { narrow, previous, filters } = await widgetNarrowing(report, page, user);
+        const run = (rules: readonly ConditionRule[]) =>
+            cacheService.getOrSetGuarded(widgetCacheKey(user, module, definition, view, rules), WIDGET_CACHE_SECONDS, () =>
+                reportService.run({ module, definition, page: 1, limit: view === 'number' ? 1 : LIST_WIDGET_ROWS }, user, rules),
+            );
+        const [result, before] = await Promise.all([run(narrow), view === 'number' && previous ? run(previous.narrow) : null]);
+        return { view, result, filters, previous: previous && before ? { from: previous.from, to: previous.to, result: before } : null };
     },
 };
 

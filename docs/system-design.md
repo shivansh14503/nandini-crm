@@ -5616,7 +5616,7 @@ screen (one column on phones).
   them, or is on a module they can't view shows as unavailable. Saving needs every added widget's report to be open to
   the saver, and every added built-in widget to be one they may use (widgets already there are kept as they are).
 - **Cache.** `POST /api/dashboards/widget-run` caches each result for 120 s under
-  `cache:dashboard:widget:<username>:<role>:<sha1 of module, definition and view>` (guarded read); every record write's
+  `cache:dashboard:widget:<username>:<role>:<sha1 of module, definition, view and the page's filters>` (guarded read); every record write's
   `invalidateEntityCaches` drops all of them, and a standard report's date window is part of the key, so it moves on at
   midnight.
 
@@ -5654,7 +5654,7 @@ always agree.
 **Customize.** Customize turns the grid into its own editor (`DashboardGrid.tsx` `DashboardGridEditor`, dnd-kit
 sortable): a widget is dragged by its grip to another place (touch too; **Alt + arrow keys** from the keyboard,
 §8.39), resized by dragging its right edge (it snaps to 4, 6, 8 or 12 columns) or from its width menu, changed (report
-widgets: report, view, width, title) and removed; Add widget opens the library (a searchable panel, a bottom sheet on
+widgets: report, view, width, title, Dashboard Period) and removed; Add widget opens the library (a searchable panel, a bottom sheet on
 a phone: built-in widgets by category, then standard and saved reports; at most 24 widgets). Save / Cancel are the
 shared `SaveActions` in the page header (§8.62); 409 `STALE_WRITE` when someone else saved first. A dashboard the
 user can't change (the starter, their role's) is customized as a personal copy ("Make this dashboard yours").
@@ -5667,6 +5667,34 @@ attributes `ReportChart` puts on its bars, columns, lines and slices; the Report
 CSS on `transform`, `opacity` and `clip-path` only, no animation library. Motion is off under the device's "reduce
 motion" setting and with the menu's **Reduce motion** switch (kept on the device in `localStorage`
 `crm:dashboard:motion`), and while the dashboard is being customized.
+
+**People and period (CRM-595).** Two pickers beside the dashboard's name narrow its report widgets
+(`dashboard.filters.ts`; the built-in "My work" widgets and My Day are always the viewer's own). The pick is kept on the
+device (`localStorage` `crm:dashboard:filters`) and is the same for every dashboard the user opens.
+
+- **People**: Everyone (what the viewer's role shows them, the default), Me, My team (the viewer and everyone below
+  them in Reports to, every level, from the role registry's `reportsOf`) or one person: a manager picks among their
+  reports, an admin with Users & roles among every active user (`GET /api/dashboards/people`; 403 for anyone else).
+  The picker is shown only to someone it changes anything for (a role that lists other people's records in some
+  module, a manager, or that admin). A record is a person's by its **Assigned To** field (`assignedTo`, whatever the
+  module's form calls it); a module without one (products) keeps showing everyone's, and the widget says so.
+- **Period**: All time (default), today, this week, this / last month, this / last quarter, this financial year (the
+  quarters and the year follow Company Settings' financial year start), the last 7 / 30 / 90 days, or two dates. Each
+  widget goes by one date field of its report's module: the one its **Dashboard Period** setting names
+  (`Widget.periodField`), else, on Automatic, the date the report groups by, else the day the record was created. On
+  Automatic a report that keeps dates of its own (a condition on a date, or an Overdue / Today grouping) is left
+  alone, and a widget can be told not to follow the period at all (`Widget.followsPeriod`). Its caption says what
+  reached it ("This month by Created On", "Period not applied").
+- **Compare**: a number widget under a period also shows how it moved against the period before (up / down in
+  percent, "New" from nothing, with the earlier figure in its tooltip). A calendar period is whole (dates still ahead
+  count) and, while it runs, is compared with as many days of the one before ("1 to 17 December" against "1 to 17
+  November"); a finished one with the whole one before; a run of days with as many days just before it.
+- **How it runs**: both become condition rules the widget's run adds on top of the report's own conditions
+  (`ReportScope.narrow` in the list engine, every one must hold: `assignedTo` is any of the owners, the date field
+  between the two days), so they only ever narrow what the viewer's own access already shows. A rule the module
+  can't test (the field is not on its form) is left out rather than emptying the widget, and the run's `filters` says
+  what was applied. The rules are part of the result's cache key. The widget's Export and "Open the report" still give
+  the whole report.
 
 ### 8.34 Issuing company's quotation PDF template (CRM-355)
 

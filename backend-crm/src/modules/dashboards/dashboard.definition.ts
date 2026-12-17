@@ -4,7 +4,7 @@ import { BUILT_IN_WIDGET_KEYS } from './dashboard.builtins.js';
 /**
  * A dashboard's widgets (admin plan RPT-01, Jira CRM-322; widget library CRM-594), saved as `Dashboard.widgetsJson`:
  *
- *   { id, source, view: 'number' | 'chart' | 'list', title?, size }
+ *   { id, source, view: 'number' | 'chart' | 'list', title?, size, followsPeriod, periodField? }
  *
  * `source` says what the widget shows:
  * - `{ kind: 'saved' | 'standard', reportId }`: one report (RPT-02 / RPT-03) as a number tile (the record count, or a
@@ -13,6 +13,9 @@ import { BUILT_IN_WIDGET_KEYS } from './dashboard.builtins.js';
  * - `{ kind: 'builtin', widgetKey }`: a widget of the library (dashboard.builtins.ts) that draws itself; its `view`
  *   is not used.
  * `size` is its width on a wide screen: a third, half, two thirds or the whole row.
+ * `followsPeriod` says whether a report widget follows the period picked on the Dashboard page (CRM-595), and
+ * `periodField` the date field of its report's module it goes by; none = worked out from the report
+ * (dashboard.filters.ts).
  */
 
 export const WIDGET_VIEWS = ['number', 'chart', 'list'] as const;
@@ -47,6 +50,13 @@ export const widgetSchema = z.object({
         .nullish()
         .transform((v) => v || null),
     size: z.enum(WIDGET_SIZES).default('medium'),
+    followsPeriod: z.boolean().default(true),
+    periodField: z
+        .string()
+        .trim()
+        .max(200)
+        .nullish()
+        .transform((v) => v || null),
 });
 
 export const widgetsSchema = z
@@ -74,13 +84,22 @@ export function parseWidgets(json: string): Widget[] {
  * The starter dashboard: what the Dashboard page shows someone with no dashboard of their own or of their role. Standard
  * reports only (RPT-03); widgets on modules the user can't view are left out.
  */
+const starter = (id: string, reportId: string, view: WidgetView): Widget => ({
+    id: `starter-${id}`,
+    source: { kind: 'standard', reportId },
+    view,
+    title: null,
+    size: 'medium',
+    followsPeriod: true,
+    periodField: null,
+});
 export const STARTER_WIDGETS: readonly Widget[] = [
-    { id: 'starter-follow-ups', source: { kind: 'standard', reportId: 'follow-ups-due' }, view: 'chart', title: null, size: 'medium' },
-    { id: 'starter-pipeline', source: { kind: 'standard', reportId: 'pipeline-by-stage' }, view: 'chart', title: null, size: 'medium' },
-    { id: 'starter-lead-sources', source: { kind: 'standard', reportId: 'lead-source-performance' }, view: 'chart', title: null, size: 'medium' },
-    { id: 'starter-quotations', source: { kind: 'standard', reportId: 'quotation-win-rate' }, view: 'chart', title: null, size: 'medium' },
-    { id: 'starter-tickets', source: { kind: 'standard', reportId: 'tickets-by-status' }, view: 'chart', title: null, size: 'medium' },
-    { id: 'starter-renewals', source: { kind: 'standard', reportId: 'contract-renewals' }, view: 'list', title: null, size: 'medium' },
+    starter('follow-ups', 'follow-ups-due', 'chart'),
+    starter('pipeline', 'pipeline-by-stage', 'chart'),
+    starter('lead-sources', 'lead-source-performance', 'chart'),
+    starter('quotations', 'quotation-win-rate', 'chart'),
+    starter('tickets', 'tickets-by-status', 'chart'),
+    starter('renewals', 'contract-renewals', 'list'),
 ];
 export const STARTER_DASHBOARD_ID = 'starter';
 export const STARTER_DASHBOARD_NAME = 'Starter dashboard';

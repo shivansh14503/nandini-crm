@@ -3,16 +3,16 @@ import type {
     DashboardCreateInput,
     DashboardDto,
     DashboardListDto,
+    DashboardPeople,
     DashboardUpdateInput,
     LibraryWidget,
     MyDayDto,
-    ReportWidgetSource,
     WidgetRunDto,
-    WidgetView,
+    WidgetRunInput,
 } from '../types/dashboard.types';
 import { apiClient } from './apiClient';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
+/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
 
 const BASE = '/api/dashboards';
 const path = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
@@ -27,7 +27,9 @@ export const dashboardService = {
     library: async (): Promise<LibraryWidget[]> => (await apiClient.get<ApiResponse<{ widgets: LibraryWidget[] }>>(`${BASE}/library`)).data.widgets,
     /** What waits for the user today. */
     myDay: async (signal?: AbortSignal): Promise<MyDayDto> => (await apiClient.get<ApiResponse<MyDayDto>>(`${BASE}/my-day`, { signal })).data,
-    runWidget: async (body: { source: ReportWidgetSource; view: WidgetView }, signal?: AbortSignal): Promise<WidgetRunDto> =>
+    /** Who the page can be narrowed to. */
+    people: async (): Promise<DashboardPeople> => (await apiClient.get<ApiResponse<DashboardPeople>>(`${BASE}/people`)).data,
+    runWidget: async (body: WidgetRunInput, signal?: AbortSignal): Promise<WidgetRunDto> =>
         (await apiClient.post<ApiResponse<WidgetRunDto>>(`${BASE}/widget-run`, body, { signal })).data,
     create: async (input: DashboardCreateInput): Promise<DashboardDto> => (await apiClient.post<ApiResponse<DashboardDto>>(BASE, input)).data,
     update: async (id: string, input: DashboardUpdateInput): Promise<DashboardDto> => (await apiClient.put<ApiResponse<DashboardDto>>(path(id), input)).data,

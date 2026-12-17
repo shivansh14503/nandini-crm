@@ -1,0 +1,227 @@
+import { z } from 'zod';
+import { addDays, daysBetween } from '../../utils/zonedTime.js';
+import { HttpError } from '../../utils/httpError.js';
+import { isConditionGroup, type ConditionGroup, type ConditionOperator, type ConditionRule } from '../conditions/core/conditions.js';
+import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
+import { reportCatalog } from '../reports/report.catalog.js';
+import type { ReportDefinition, ReportModule } from '../reports/report.definition.js';
+
+/**
+ * The Dashboard page's filters (Jira CRM-595): whose records its widgets show (everyone the viewer can see, the viewer,
+ * their team, or one person) and for which period, with the period before it to compare a number with.
+ *
+ * Both only ever narrow a widget's report: its run adds them as tests on top of the report's own conditions and the
+ * viewer's own access, so picking a person never shows a record the viewer couldn't already open.
+ *
+ * - People: records are a person's by their owner field (Assigned To, whatever the module's form calls it). A module
+ *   without one (products) shows everyone's.
+ * - Period: each widget goes by one date field of its report's module: the one its dashboard names, else the date the
+ *   report groups by, else the day the record was created. A report that already keeps dates of its own (a "next 90
+ *   days" condition, an Overdue / Today grouping) is left alone unless its widget names a field.
+ *
+ * Pure (the service resolves "today", the financial year and the viewer's reports); unit tested in
+ * dashboard.filters.test.ts.
+ */
+
+// ── Period ───────────────────────────────────────────────────────────────────
+
+export const PERIOD_PRESETS = [
+    'all',
+    'today',
+    'this_week',
+    'this_month',
+    'last_month',
+    'this_quarter',
+    'last_quarter',
+    'this_year',
+    'last_7_days',
+    'last_30_days',
+    'last_90_days',
+    'custom',
+] as const;
+export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
+
+const daySchema = z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'A date must be YYYY-MM-DD.' })
+    .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), { message: 'That date does not exist.' });
+
+/** The period the page shows: a preset counted from today, or the viewer's own two dates (either order). */
+export const periodSchema = z
+    .object({ preset: z.enum(PERIOD_PRESETS), from: daySchema.nullish(), to: daySchema.nullish() })
+    .refine((p) => p.preset !== 'custom' || Boolean(p.from && p.to), { message: 'Pick both dates of the period.', path: ['from'] });
+export type Period = z.infer<typeof periodSchema>;
+
+/** Calendar days, both included. */
+export interface PeriodRange {
+    from: string;
+    to: string;
+}
+
+export interface ResolvedPeriod {
+    range: PeriodRange;
+    /** What a number is compared with: the period before, only as far as today is into this one while it still runs. */
+    previous: PeriodRange;
+}
+
+/** Quarters and years follow the company's financial year (Admin › Company Settings). */
+export const usesFinancialYear = (preset: PeriodPreset) => preset === 'this_quarter' || preset === 'last_quarter' || preset === 'this_year';
+
+/** The first day of the month `months` after (before, when negative) the month of `day`. */
+function monthStart(day: string, months = 0): string {
+    return new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 + months, 1)).toISOString().slice(0, 10);
+}
+
+/** The first day of the `span`-month block of the financial year that holds `day` (3 = its quarter, 12 = the year). */
+function blockStart(day: string, fyStartMonth: number, span: number): string {
+    const intoYear = (Number(day.slice(5, 7)) - fyStartMonth + 12) % 12;
+    return monthStart(day, -(intoYear % span));
+}
+
+const earlier = (a: string, b: string) => (a < b ? a : b);
+
+/**
+ * The days a period covers and the days it is compared with; null for "all time". A calendar period (week, month,
+ * quarter, year) is whole, so dates still ahead count; while it runs, the one before is cut as many days in ("1 to 17
+ * December" against "1 to 17 November"), a finished one is compared with the whole one before. A run of days
+ * (the last 30, the viewer's own dates) is compared with as many days just before it.
+ */
+export function resolvePeriod(period: Period, today: string, fyStartMonth: number): ResolvedPeriod | null {
+    const block = (range: PeriodRange, before: PeriodRange): ResolvedPeriod => {
+        const running = today >= range.from && today < range.to;
+        return { range, previous: running ? { from: before.from, to: earlier(addDays(before.from, daysBetween(range.from, today)), before.to) } : before };
+    };
+    const months = (start: string, span: number): PeriodRange => ({ from: start, to: addDays(monthStart(start, span), -1) });
+    const monthBlock = (start: string, span: number) => block(months(start, span), months(monthStart(start, -span), span));
+    const run = (from: string, to: string): ResolvedPeriod => {
+        const days = daysBetween(from, to) + 1;
+        return { range: { from, to }, previous: { from: addDays(from, -days), to: addDays(from, -1) } };
+    };
+    switch (period.preset) {
+        case 'all':
+            return null;
+        case 'today':
+            return run(today, today);
+        case 'this_week': {
+            // Monday to Sunday, as the Filter dialog's "this week".
+            const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+            return block({ from: monday, to: addDays(monday, 6) }, { from: addDays(monday, -7), to: addDays(monday, -1) });
+        }
+        case 'this_month':
+            return monthBlock(monthStart(today), 1);
+        case 'last_month':
+            return monthBlock(monthStart(today, -1), 1);
+        case 'this_quarter':
+            return monthBlock(blockStart(today, fyStartMonth, 3), 3);
+        case 'last_quarter':
+            return monthBlock(monthStart(blockStart(today, fyStartMonth, 3), -3), 3);
+        case 'this_year':
+            return monthBlock(blockStart(today, fyStartMonth, 12), 12);
+        case 'last_7_days':
+            return run(addDays(today, -6), today);
+        case 'last_30_days':
+            return run(addDays(today, -29), today);
+        case 'last_90_days':
+            return run(addDays(today, -89), today);
+        case 'custom': {
+            const [from, to] = [period.from!, period.to!].sort();
+            return run(from, to);
+        }
+    }
+}
+
+// ── People ───────────────────────────────────────────────────────────────────
+
+const usernameSchema = z.string().trim().min(1).max(50);
+
+/** Whose records the page shows. */
+export const peopleSchema = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('everyone') }),
+    z.object({ kind: z.literal('me') }),
+    z.object({ kind: z.literal('team') }),
+    z.object({ kind: z.literal('user'), username: usernameSchema }),
+]);
+export type PeopleChoice = z.infer<typeof peopleSchema>;
+
+const sameUser = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The owners a choice narrows the widgets to; null = everyone the viewer can see. "My team" is the viewer and everyone
+ * below them in Reports to (`reports`). One person must be one of those, unless the viewer may pick anyone (an admin
+ * who manages users): 403 otherwise.
+ */
+export function ownersOf(choice: PeopleChoice, viewer: string, reports: readonly string[], pickAnyone: boolean): string[] | null {
+    if (choice.kind === 'everyone') return null;
+    if (choice.kind === 'me') return [viewer];
+    if (choice.kind === 'team') return [viewer, ...reports];
+    if (sameUser(choice.username, viewer)) return [viewer];
+    if (!pickAnyone && !reports.some((r) => sameUser(r, choice.username))) throw HttpError.forbidden('You can look at the numbers of the people who report to you only.');
+    return [choice.username];
+}
+
+// ── What a widget goes by ────────────────────────────────────────────────────
+
+/** The field a record is a person's by: the form's Assigned To (Contract Manager, Developer…). */
+export const OWNER_FIELD = 'assignedTo';
+/** The date a widget goes by when its report names none: the day the record was created. */
+export const DEFAULT_PERIOD_FIELD = 'createdAt';
+
+export interface PeriodField {
+    key: string;
+    label: string;
+}
+
+const DATE_TYPES = new Set(['date', 'datetime']);
+
+/** The date fields of a module's own records a period can go by (the dates a report can group by). */
+export function periodFieldsOf(configs: FormConfigsPayload, module: ReportModule): PeriodField[] {
+    return reportCatalog(configs, module)
+        .groupBy.filter((option) => DATE_TYPES.has(option.type))
+        .map(({ key, label }) => ({ key, label }));
+}
+
+/** Tests only a date takes: a report with one keeps dates of its own. */
+const DATE_OPERATORS: ReadonlySet<ConditionOperator> = new Set([
+    'before',
+    'after',
+    'today',
+    'yesterday',
+    'tomorrow',
+    'this_week',
+    'this_month',
+    'last_7_days',
+    'last_30_days',
+    'next_7_days',
+    'within_next_days',
+    'within_last_days',
+    'older_than_days',
+]);
+/** Fields counted in days from a record's dates (Age, Unmodified Since). */
+const AGE_FIELDS = new Set(['ageDays', 'unmodifiedDays']);
+
+function testsDates(group: ConditionGroup, dateKeys: ReadonlySet<string>): boolean {
+    return group.conditions.some((node) =>
+        isConditionGroup(node) ? testsDates(node, dateKeys) : DATE_OPERATORS.has(node.op) || dateKeys.has(node.field) || AGE_FIELDS.has(node.field),
+    );
+}
+
+/**
+ * The date field a widget goes by when its dashboard names none (`dateKeys`: its module's date fields): the first date
+ * the report groups by (a trend keeps its own axis), else the created date. Null when the report keeps dates of its
+ * own (a condition on a date, or a grouping against today), so a period would fight it.
+ */
+export function autoPeriodField(definition: ReportDefinition, dateKeys: ReadonlySet<string>): string | null {
+    const groups = definition.kind === 'summary' ? definition.groups : definition.chartBy ? [definition.chartBy] : [];
+    if (groups.some((g) => g.bucket === 'due')) return null;
+    if (definition.conditions && testsDates(definition.conditions, dateKeys)) return null;
+    return groups.find((g) => dateKeys.has(g.fieldKey))?.fieldKey ?? (dateKeys.has(DEFAULT_PERIOD_FIELD) ? DEFAULT_PERIOD_FIELD : null);
+}
+
+/** The date field of a widget: the one its dashboard names while the module still has it, else the automatic one. */
+export function periodFieldOf(definition: ReportDefinition, fields: readonly PeriodField[], named: string | null | undefined): PeriodField | null {
+    const key = named && fields.some((f) => f.key === named) ? named : autoPeriodField(definition, new Set(fields.map((f) => f.key)));
+    return fields.find((f) => f.key === key) ?? null;
+}
+
+export const ownerRule = (owners: readonly string[]): ConditionRule => ({ field: OWNER_FIELD, op: 'in', values: [...owners] });
+export const periodRule = (field: string, range: PeriodRange): ConditionRule => ({ field, op: 'between', value: range.from, value2: range.to });

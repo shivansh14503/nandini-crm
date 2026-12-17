@@ -16,6 +16,8 @@ const widget = (id: string, reportId = 'r1', extra: Partial<Widget> = {}): Widge
     view: 'chart',
     title: null,
     size: 'medium',
+    followsPeriod: true,
+    periodField: null,
     ...extra,
 });
 
@@ -99,6 +101,25 @@ describe('widgets', () => {
         assert.ok(key.startsWith('cache:dashboard:widget:asha:Sales:'));
         assert.notEqual(key, widgetCacheKey({ ...asha, role: 'Admin' }, 'opportunities', definition, 'chart'));
         assert.notEqual(key, widgetCacheKey(asha, 'opportunities', definition, 'number'));
+        // What the page narrows the widget to is part of the key: this month's figure is never last month's.
+        const december = widgetCacheKey(asha, 'opportunities', definition, 'chart', [{ field: 'createdAt', op: 'between', value: '2026-12-01', value2: '2026-12-31' }]);
+        assert.notEqual(key, december);
+        assert.notEqual(december, widgetCacheKey(asha, 'opportunities', definition, 'chart', [{ field: 'createdAt', op: 'between', value: '2026-11-01', value2: '2026-11-30' }]));
+    });
+
+    it('runs a widget for everyone and all time unless the page says otherwise', () => {
+        const run = widgetRunSchema.parse({ source: { kind: 'standard', reportId: 'pipeline-by-stage' }, view: 'number' });
+        assert.deepEqual(run.people, { kind: 'everyone' });
+        assert.deepEqual(run.period, { preset: 'all' });
+        assert.equal(run.followsPeriod, true);
+        assert.equal(widgetRunSchema.safeParse({ ...run, people: { kind: 'user' } }).success, false);
+        assert.equal(widgetRunSchema.safeParse({ ...run, period: { preset: 'custom', from: '2026-12-01' } }).success, false);
+    });
+
+    it('keeps a widget saved before periods following the period, by the automatic date', () => {
+        const saved = parseWidgets(JSON.stringify([{ id: 'a', source: { kind: 'saved', reportId: 'r1' }, view: 'number', title: null, size: 'small' }]));
+        assert.deepEqual([saved[0].followsPeriod, saved[0].periodField], [true, null]);
+        assert.equal(widgetSchema.parse({ ...widget('a'), followsPeriod: false, periodField: ' closeDate ' }).periodField, 'closeDate');
     });
 });
 
