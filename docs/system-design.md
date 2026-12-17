@@ -3874,6 +3874,14 @@ Some refused / Off / Not available, with counts) under the webhook URLs; the Peo
 synced person (Instant / Starting / Polling only, with a tooltip). Labels live in `integrationUi.tsx`; the fields are
 optional in `integration.types.ts`, so an older server still renders.
 
+**Provider logos (CRM-90, as of 2026-12-17).** Google, Microsoft, Zoom and WhatsApp show their own logo in their own
+colours (`ProviderMark` in `integrationUi.tsx`, `hasBrandMark(key)`) wherever the app shows a provider: the
+`ProviderCard` header, the All integrations connector cards, the email logging provider rows and My Integrations'
+calendar card. The logo sits on a neutral tile (`brandMarkTileSx`: paper with the standard border), never a
+brand-tinted one, and keeps its colours in dark mode; these third-party hex colours are the one exception to the
+"no hardcoded colours" rule. Connectors without a drawn logo (QuickEmailVerification, IndiaMART, SMS, telephony) keep
+a theme-coloured Material icon on the brand-tinted tile.
+
 ### 8.6 Company calendar status (My Profile › Connected accounts, P2-2b)
 
 As of 2026-11-26. The self-contained `components/integrations/CalendarConnectionsCard` (own service, hook

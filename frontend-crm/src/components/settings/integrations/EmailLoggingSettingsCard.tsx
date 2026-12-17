@@ -14,7 +14,7 @@ import {
     type RetentionMonths,
     type EmailVisibility,
 } from '@/types/emailLog.types';
-import { CopyField, formatDateTime, hintSx, ProviderMark, StatusChip } from './integrationUi';
+import { CopyField, formatDateTime, hasBrandMark, hintSx, ProviderMark, StatusChip } from './integrationUi';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import { SaveActions } from '@/components/common/SaveActions';
 
@@ -45,7 +45,7 @@ function ProviderHealth({ p }: { p: EmailLoggingProvider }) {
             }}
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', color: 'var(--crm-slate-900)' }}>
-                {(p.provider === 'google' || p.provider === 'microsoft') && <ProviderMark provider={p.provider} size={16} />}
+                {hasBrandMark(p.provider) && <ProviderMark provider={p.provider} size={16} />}
                 <Typography sx={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--crm-slate-900)' }}>{p.label}</Typography>
                 <StatusChip tone={p.problem ? 'error' : p.mailboxes.ok > 0 ? 'success' : 'neutral'}>{p.problem ? 'Needs attention' : p.mailboxes.ok > 0 ? 'Working' : 'No mailboxes yet'}</StatusChip>
             </Box>

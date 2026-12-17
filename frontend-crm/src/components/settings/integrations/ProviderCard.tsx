@@ -10,7 +10,7 @@ import { ConfirmDeleteDialog, errorMessage, inputSx, panelHeaderSx, primaryButto
 import { useClearProviderSecret, usePeople, useSaveProvider, useTestProvider } from '@/hooks/queries/useIntegrationsAdmin';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { SERVICE_ACCOUNT_KEY_MAX_BYTES, type Person, type ProviderAdmin, type ProviderWebhook, type SaveProviderPayload, type TestConnectionResult } from '@/types/integration.types';
-import { type ChipTone, CopyField, fieldErrorsOf, fieldLabelSx, formatDateTime, formatDay, hintSx, PROVIDER_WEBHOOK_LABELS, ProviderMark, StatusChip, webhooksOffSentence } from './integrationUi';
+import { brandMarkTileSx, type ChipTone, CopyField, fieldErrorsOf, fieldLabelSx, formatDateTime, formatDay, hintSx, PROVIDER_WEBHOOK_LABELS, ProviderMark, StatusChip, webhooksOffSentence } from './integrationUi';
 import { SaveActions, saveActionButtonSx } from '@/components/common/SaveActions';
 
 /**
@@ -452,9 +452,7 @@ export function ProviderCard({ provider, keyReady, companyDomains, takenBy, onDi
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        color: 'var(--crm-slate-700)',
-                        backgroundColor: 'var(--mui-palette-background-paper)',
-                        border: '1px solid var(--mui-palette-border-main)',
+                        ...brandMarkTileSx,
                     }}
                 >
                     <ProviderMark provider={p.provider} size={18} />
