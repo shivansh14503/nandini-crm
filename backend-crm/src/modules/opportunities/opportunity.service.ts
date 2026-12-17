@@ -51,8 +51,6 @@ import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { assertNoLiveSubOpportunities, assertParentSaveAllowed, refreshDraftSubOpportunities } from '../sub-opportunities/subOpportunity.core.js';
 import { recentViewsService } from '../../services/recentViews.service.js';
 import {
-    defaultCommissionType,
-    hasCommission,
     OPPORTUNITY_SORT_FIELDS,
     opportunityInputSchema,
     opportunityListQuerySchema,
@@ -204,16 +202,11 @@ const opportunityPastChecks = (input: OpportunityInput, before?: OpportunityDto)
 
 /**
  * Values the field rules read that the server works out rather than takes from the request: Actual (Before Tax) from
- * the lines being saved, so a rule such as "Advance Amount at most Actual (Before Tax)" (CRM-388) checks the new total,
- * and the Commission Type the amount gives (the payee bank details rule reads it, CRM-410).
+ * the lines being saved, so a rule such as "Advance Amount at most Actual (Before Tax)" (CRM-388) checks the new total.
+ * (Commission Type is filled in by the rules themselves, CRM-607.)
  */
-export function ruleDerivedValues(
-    input: Pick<OpportunityInput, 'lineItems' | 'lumpSumDiscount' | 'commission' | 'commissionAmount'>,
-): { actualBeforeTax: number; commissionType: string } {
-    return {
-        actualBeforeTax: lineItemTotals(input.lineItems ?? [], { lumpSumDiscount: input.lumpSumDiscount }).actualBeforeTax,
-        commissionType: hasCommission(input) ? defaultCommissionType(input.commissionAmount) : '',
-    };
+export function ruleDerivedValues(input: Pick<OpportunityInput, 'lineItems' | 'lumpSumDiscount'>): { actualBeforeTax: number } {
+    return { actualBeforeTax: lineItemTotals(input.lineItems ?? [], { lumpSumDiscount: input.lumpSumDiscount }).actualBeforeTax };
 }
 
 /**

@@ -1113,6 +1113,11 @@ navigation switches, search settings, drawer footer builder or custom modules. C
       bank details, Sales Stage PO → Add Document Yes (locked), Add Document → document fields. Seeded as ordinary
       rules (migration `20270226090000_field_rules_built_in`); the coded checks on forms, API, imports and Convert Lead
       are gone. Rules gained "empty the values while hidden" (show / hide) and "lock the value" (fill in).
+- [x] Last coded field rules moved into Field Rules (2026-12-17, Jira CRM-607; the owner: "don't make anything
+      hardcoded"): Commission Type from the amount (Self up to 1,000, Other above, two locked fill-ins the API also
+      writes), development project Advance Amount, product Contract Title and MSP ≤ MRP, contract End ≥ Start Date,
+      quotation Valid Until ≥ Quotation Date (migration `20270403090000_field_rules_from_code`). Activity Note / Task
+      stay coded (owner's choice). system-design §8.42.
 
 **Partner Companies module removed** (2026-12-08, Jira CRM-304): its pages, API (`/partner-companies`,
 `/lookups/partner-companies`, `/lookups/partner-contacts`), Form Builder form, drawer layout, roles, import / export,
@@ -1394,7 +1399,9 @@ stays. Earlier entries below that mention partner companies are history.
       own copy of it (`DashboardPersonalLayout`) and can "Reset to my role's default"; a default period per dashboard.
       CRM-598: the Team leaderboard and Team workload widgets, the admins' System health and Signed in now widgets,
       and Recently opened. Phase 4 (CRM-599): the Pipeline widget (open deals stage by stage as CSS 3D blocks, what
-      was won, the latest wins) and the celebration of a newly won deal. Next: small monthly goals; office TV mode.
+      was won, the latest wins) and the celebration of a newly won deal. Phase 5 (CRM-606): monthly goals (won value,
+      new leads, activities done; table `UserGoal`), set by managers and admins, shown as rings by the Monthly goals
+      widget. Next: office TV mode.
 - [x] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
       `/api/reports` (catalog, run, export, save / share with roles), table and summary reports on the list engine
       (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page

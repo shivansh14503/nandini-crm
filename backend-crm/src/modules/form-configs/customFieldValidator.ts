@@ -12,6 +12,8 @@ import {
     fieldRuleEffects,
     fieldRuleIssues,
     fieldRuleTargets,
+    fieldRuleValue,
+    isRuleValueEmpty,
     storedFieldRules,
     type FieldRule,
     type FieldRuleIssue,
@@ -279,11 +281,13 @@ export function checkModulePayload(
     const issues: ApiFieldError[] = [];
     const customDefs = new Map<string, FormFieldDefinitionDto>();
 
-    // Field rules see the record as the form does: built-in values at the top, custom ones under `customFields`.
+    // Field rules see the record as the form does: built-in values at the top, custom ones under `customFields`. The
+    // record is a copy, so the values locked fill-ins write (below) are read by the checks without touching the caller's.
     const ruled = config.fieldRules;
-    const ruleRecord = { ...payload, customFields: input };
+    payload = { ...payload };
+    const ruleRecord: Record<string, unknown> = { ...payload, customFields: input };
     const ruleContext = { today, timeZone: ENV.BUSINESS_TIMEZONE };
-    const effects = ruleEffectsFor(config, ruleRecord, today);
+    let effects = ruleEffectsFor(config, ruleRecord, today);
     const isCustomKey = (key: string) => config.fields.some((f) => !f.isSystem && f.fieldKey === key);
     // What this write sets: everything on create; on updates the submitted built-in keys and the changed custom values.
     const touches = (key: string) =>
@@ -298,6 +302,31 @@ export function checkModulePayload(
                 rule.actions.some((a) => a.fields.includes(key)) &&
                 ([...conditionKeysOf(rule.when)].some(touches) || rule.actions.some((a) => a.fields.includes(key) && a.compareField !== undefined && touches(a.compareField))),
         );
+
+    // A locked fill-in (Field Rules "Fill in" with "can't be changed", e.g. Commission Type from the amount, CRM-607) is
+    // the rule's value: a write that leaves the field out or empty (Convert Lead, imports, API patches, mass updates) gets
+    // it, when it touches the field or what the rule reads. A different value the write sends itself is refused below.
+    // Fills can make other rules hold (Commission Type Other shows the payee bank details), so the rules run again.
+    for (let pass = 0; ruled && pass < MAX_FILL_PASSES; pass++) {
+        let filled = false;
+        for (const [key, value] of effects.locked) {
+            const field = config.fields.find((f) => f.fieldKey === key);
+            if (!field || !field.isActive) continue;
+            const held = fieldRuleValue(ruleRecord, key);
+            if (sameFill(field, held, value) || (touches(key) && !isRuleValueEmpty(held)) || !touchedByRules(key)) continue;
+            const fill = lockedFillValue(field, value);
+            if (field.isSystem) {
+                payload[key] = fill;
+                ruleRecord[key] = fill;
+                if (options.clearInto) options.clearInto[key] = fill;
+            } else {
+                input[key] = fill;
+            }
+            filled = true;
+        }
+        if (!filled) break;
+        effects = ruleEffectsFor(config, ruleRecord, today);
+    }
 
     for (const field of config.fields) {
         const isCustom = !field.isSystem;
@@ -375,6 +404,23 @@ export function checkModulePayload(
         sanitized[key] = field.isActive ? normalizeValue(field, value) : value;
     }
     return sanitized;
+}
+
+/** How many times locked fill-ins may set off one another in one write (a guard against rules filling in a loop). */
+const MAX_FILL_PASSES = 3;
+
+/** Whether a field already holds a locked fill-in's value (a checkbox true / false for yes / no). */
+function sameFill(field: FormFieldDefinitionDto, held: unknown, value: string): boolean {
+    if (field.fieldType === 'checkbox') return (held === true || held === 'true' || String(held ?? '').toLowerCase() === 'yes') === (value === 'yes');
+    const list = Array.isArray(held) ? held : [held];
+    return list.length === 1 && String(list[0] ?? '').trim().toLowerCase() === value.trim().toLowerCase();
+}
+
+/** A locked fill-in's value shaped for the field (yes / no → a checkbox's true / false, a one-option list). */
+function lockedFillValue(field: FormFieldDefinitionDto, value: string): unknown {
+    if (field.fieldType === 'checkbox') return value === 'yes';
+    if (field.fieldType === 'multiselect') return [value];
+    return value;
 }
 
 /** The empty value a "clear" rule leaves in a built-in field (shaped like the value it replaces). */

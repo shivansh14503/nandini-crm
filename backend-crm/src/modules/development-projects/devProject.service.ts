@@ -235,7 +235,7 @@ export const devProjectService = {
 
     async create(body: unknown, user: AuthUser): Promise<DevProjectDto> {
         const input = devProjectInputSchema.parse(body);
-        input.customFields = await validateModulePayload('development-projects', asPayload(body), input.customFields);
+        input.customFields = await validateModulePayload('development-projects', asPayload(body), input.customFields, { clearInto: input });
         assertNotInPast(devProjectPastChecks(input));
         const created = await runInTransaction((tx) => createDevProjectRecord(tx, input, user));
         await cacheService.invalidateEntityCaches('development-projects');
@@ -270,6 +270,7 @@ export const devProjectService = {
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
+                clearInto: input,
             });
             assertNotInPast(devProjectPastChecks(input, before));
 

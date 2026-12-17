@@ -48,7 +48,6 @@ import {
     OPPORTUNITY_COMMISSION_TYPES,
     OPPORTUNITY_DOCUMENT_OPTIONS,
 } from '@/types/opportunity.types';
-import { defaultCommissionType, hasCommission } from '@/validations/opportunity.schema';
 import {
     PRODUCT_CATEGORIES,
     LEAD_SOURCES,
@@ -176,17 +175,9 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
         : null;
     const contactRecords = useFieldRecords('contact', contactName, { enabled: editable, limit: 5, prefer: preferOrganization });
     const contacts = contactRecords.records;
-    const commission = useWatch({ control, name: 'commission' });
-    const commissionAmount = useWatch({ control, name: 'commissionAmount' });
-    const commissionType = useWatch({ control, name: 'commissionType' });
-    // Which commission, payee bank and document fields show, are required and are emptied when hidden, and Add Document
-    // locked to Yes at Sales Stage PO, come from the form's Field Rules (Form Builder › Field Rules, CRM-410).
-    // Commission Type follows the amount and can't be edited: Self up to ₹1,000, Other above (the API sets it the same way).
-    const typeForAmount = hasCommission({ commission, commissionAmount }) ? defaultCommissionType(commissionAmount) : '';
-    useEffect(() => {
-        if (!editable || !typeForAmount || commissionType === typeForAmount) return;
-        setValue('commissionType', typeForAmount, { shouldDirty: true, shouldValidate: Boolean(commissionType) });
-    }, [editable, typeForAmount, commissionType, setValue]);
+    // Which commission, payee bank and document fields show, are required and are emptied when hidden, Add Document
+    // locked to Yes at Sales Stage PO, and Commission Type filled in (and locked) from the Commission Amount, come from
+    // the form's Field Rules (Form Builder › Field Rules, CRM-410, CRM-607).
     // Contacts who left their job aren't offered (the Contact Search popup's Left Job filter is locked to No).
     const { names: contactNames } = useOrgContactSuggestions(contactName, { organizationName, enabled: editable });
 
@@ -495,19 +486,17 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
 
                     <RhfAmountField<F> name="commissionAmount" label="Commission Amount" hint="Commission payable on this deal (₹)" fieldSize="sm" />
 
-                    {/* Set from the amount, never by hand. */}
-                    <LockedInputs locked>
-                        <RhfSelect<F>
-                            name="commissionType"
-                            label="Commission Type"
-                            hint="Set by the amount: Self up to ₹1,000, Other above"
-                            options={getOptions('opportunity_commission_type', OPPORTUNITY_COMMISSION_TYPES)}
-                            placeholder="Set by Commission Amount"
-                            fieldSize="sm"
-                        />
-                    </LockedInputs>
+                    {/* Filled in and locked from the Commission Amount by the Field Rules (Self up to ₹1,000, Other above by default). */}
+                    <RhfSelect<F>
+                        name="commissionType"
+                        label="Commission Type"
+                        hint="Filled in from the Commission Amount"
+                        options={getOptions('opportunity_commission_type', OPPORTUNITY_COMMISSION_TYPES)}
+                        placeholder="Select Commission Type"
+                        fieldSize="sm"
+                    />
 
-                    {/* The commission payee's bank details (Commission Type Other, an amount above ₹1,000). Same fields as on the Organization form. */}
+                    {/* The commission payee's bank details (shown for Commission Type Other by the Field Rules). Same fields as on the Organization form. */}
                     <RhfTextField<F>
                         name="accountName"
                         label="Account Name"

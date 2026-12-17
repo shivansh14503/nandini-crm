@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
 import { buildModuleFieldConfig, checkModulePayload, configuredRequiredIssues, runWithChangedCustomFieldsRequired, type ModuleFieldConfig } from './customFieldValidator.js';
 import { NOT_REQUIRED_ON_CREATE } from './formConfig.defaults.js';
+import { MOVED_FORM_RULES } from './fieldRules.setting.js';
 import type { DropdownCategoryDto, FormConfigsPayload, FormFieldDefinitionDto } from './formConfig.service.js';
 
 function field(overrides: Partial<FormFieldDefinitionDto> & Pick<FormFieldDefinitionDto, 'fieldKey'>): FormFieldDefinitionDto {
@@ -387,6 +388,164 @@ describe('built-in rules seeded as Field Rules (CRM-410)', () => {
             { path: ['addDocument'], message: 'Add Document must be Yes when Sales Stage is PO.' },
         ]);
         assert.doesNotThrow(() => checkModulePayload(config, { salesStage: 'PO', addDocument: 'Yes', documentNo: 'D-1' }, {}));
+    });
+});
+
+describe('coded rules moved into Field Rules (CRM-607)', () => {
+    const option = (categoryId: string, value: string, sortOrder: number) => ({ id: `${categoryId}-${value}`, categoryId, value, label: value, meta: null, sortOrder, isActive: true, isSystem: false, isDefault: false });
+    const yesNo: DropdownCategoryDto = { ...regionCategory, id: 'cat-yes-no', key: 'yes_no', label: 'Yes / No', options: [option('cat-yes-no', 'Yes', 1), option('cat-yes-no', 'No', 2)] };
+    const types: DropdownCategoryDto = { ...regionCategory, id: 'cat-type', key: 'commission_type', label: 'Commission Type', options: [option('cat-type', 'Self', 1), option('cat-type', 'Other', 2)] };
+    const select = (fieldKey: string, label: string, category: DropdownCategoryDto) =>
+        field({ fieldKey, label, module: 'opportunities', fieldType: 'select', isSystem: true, dropdownCategoryId: category.id, dropdownCategoryKey: category.key });
+    const fields = [
+        select('commission', 'Commission', yesNo),
+        field({ fieldKey: 'commissionAmount', label: 'Commission Amount', module: 'opportunities', fieldType: 'amount', isSystem: true }),
+        select('commissionType', 'Commission Type', types),
+        field({ fieldKey: 'bankName', label: 'Bank Name', module: 'opportunities', isSystem: true }),
+    ];
+    const opportunityRules = [
+        ...(MOVED_FORM_RULES.opportunities ?? []),
+        {
+            id: 'payee-bank-for-other',
+            name: 'Payee bank details for Commission Type Other',
+            enabled: true,
+            when: { match: 'all' as const, conditions: [{ field: 'commissionType', op: 'in' as const, values: ['Other'] }] },
+            actions: [
+                { type: 'show' as const, fields: ['bankName'], clear: true },
+                { type: 'require' as const, fields: ['bankName'] },
+            ],
+        },
+    ];
+    const config = buildModuleFieldConfig(
+        {
+            categories: [yesNo, types],
+            fieldsByModule: { opportunities: fields },
+            moduleTabs: {},
+            moduleSettings: { opportunities: { fieldRules: opportunityRules } },
+        } as unknown as FormConfigsPayload,
+        'opportunities',
+    );
+
+    it('fills in Commission Type from the amount when the save leaves it out (Self up to 1,000, Other above)', () => {
+        const small: Record<string, unknown> = { commission: 'Yes', commissionAmount: 1000 };
+        checkModulePayload(config, small, {}, { clearInto: small });
+        assert.equal(small.commissionType, 'Self');
+        const large: Record<string, unknown> = { commission: 'Yes', commissionAmount: 1000.01, bankName: 'HDFC Bank' };
+        checkModulePayload(config, large, {}, { clearInto: large });
+        assert.equal(large.commissionType, 'Other');
+        const none: Record<string, unknown> = { commission: 'No', commissionAmount: 5000 };
+        checkModulePayload(config, none, {}, { clearInto: none });
+        assert.equal(none.commissionType, undefined);
+    });
+
+    it('runs the rules again on a filled-in value: Other asks for the payee bank details', () => {
+        assert.deepEqual(issuesOf(() => checkModulePayload(config, { commission: 'Yes', commissionAmount: 5000 }, {}, { clearInto: {} })), [
+            { path: ['bankName'], message: 'Bank Name is required.' },
+        ]);
+    });
+
+    it('moves a stored type with the amount on an edit that sends only the amount', () => {
+        const merged: Record<string, unknown> = { commission: 'Yes', commissionAmount: 500, commissionType: 'Other', bankName: 'HDFC Bank' };
+        checkModulePayload(config, merged, {}, { clearInto: merged, submittedKeys: new Set(['commissionAmount']), previousCustomFields: {} });
+        assert.equal(merged.commissionType, 'Self');
+        assert.equal(merged.bankName, null);
+    });
+
+    it('leaves a record alone on an edit that touches neither the amount nor the type', () => {
+        const merged: Record<string, unknown> = { commission: 'Yes', commissionAmount: 500, commissionType: 'Other', bankName: 'HDFC Bank' };
+        checkModulePayload(config, merged, {}, { clearInto: merged, submittedKeys: new Set(['remarks']), previousCustomFields: {} });
+        assert.equal(merged.commissionType, 'Other');
+    });
+
+    it('refuses another type sent with the save', () => {
+        assert.deepEqual(issuesOf(() => checkModulePayload(config, { commission: 'Yes', commissionAmount: 500, commissionType: 'Other', bankName: 'X' }, {})), [
+            { path: ['commissionType'], message: 'Commission Type must be Self here.' },
+        ]);
+    });
+
+    const ruledConfig = (module: 'products' | 'contracts' | 'quotations' | 'development-projects', moduleFields: FormFieldDefinitionDto[], categories: DropdownCategoryDto[] = []) =>
+        buildModuleFieldConfig(
+            {
+                categories,
+                fieldsByModule: { [module]: moduleFields },
+                moduleTabs: {},
+                moduleSettings: { [module]: { fieldRules: MOVED_FORM_RULES[module] } },
+            } as unknown as FormConfigsPayload,
+            module,
+        );
+
+    it('products: Contract Title shown, required and emptied by Contract Create; MSP within MRP', () => {
+        const config = ruledConfig(
+            'products',
+            [
+                select('contractCreate', 'Contract Create', yesNo),
+                field({ fieldKey: 'contractTitle', label: 'Contract Title', isSystem: true }),
+                field({ fieldKey: 'mrp', label: 'MRP', fieldType: 'amount', isSystem: true }),
+                field({ fieldKey: 'msp', label: 'MSP', fieldType: 'amount', isSystem: true }),
+            ],
+            [yesNo],
+        );
+        assert.deepEqual(issuesOf(() => checkModulePayload(config, { contractCreate: 'Yes', mrp: '100', msp: '150' }, {})), [
+            { path: ['contractTitle'], message: 'Contract Title is required.' },
+            { path: ['msp'], message: 'MSP (minimum selling price) cannot exceed MRP.' },
+        ]);
+        const input: Record<string, unknown> = { contractCreate: 'No', contractTitle: 'Tally AMC', mrp: '100', msp: '100' };
+        checkModulePayload(config, input, {}, { clearInto: input });
+        assert.equal(input.contractTitle, null);
+    });
+
+    it('development projects: Advance Amount by Advance Received, within the Project Amount', () => {
+        const config = ruledConfig(
+            'development-projects',
+            [
+                field({ fieldKey: 'projectAmount', label: 'Project Amount', fieldType: 'amount', isSystem: true }),
+                select('advanceReceived', 'Advance Received', yesNo),
+                field({ fieldKey: 'advanceAmount', label: 'Advance Amount', fieldType: 'amount', isSystem: true }),
+            ],
+            [yesNo],
+        );
+        assert.deepEqual(issuesOf(() => checkModulePayload(config, { advanceReceived: 'Yes', projectAmount: '1000' }, {})), [
+            { path: ['advanceAmount'], message: 'Advance Amount is required.' },
+        ]);
+        assert.deepEqual(issuesOf(() => checkModulePayload(config, { advanceReceived: 'Yes', projectAmount: '1000', advanceAmount: '1500' }, {})), [
+            { path: ['advanceAmount'], message: 'Advance Amount cannot be more than the Project Amount.' },
+        ]);
+        const input: Record<string, unknown> = { advanceReceived: 'No', projectAmount: '1000', advanceAmount: '500' };
+        checkModulePayload(config, input, {}, { clearInto: input });
+        assert.equal(input.advanceAmount, null);
+    });
+
+    it('contracts and quotations: an end date before its start date is refused', () => {
+        const contracts = ruledConfig('contracts', [
+            field({ fieldKey: 'startDate', label: 'Contract Start Date', fieldType: 'date', isSystem: true }),
+            field({ fieldKey: 'endDate', label: 'Contract End Date', fieldType: 'date', isSystem: true }),
+        ]);
+        assert.deepEqual(issuesOf(() => checkModulePayload(contracts, { startDate: '2027-04-01', endDate: '2027-03-31' }, {}, { allowPastDates: true })), [
+            { path: ['endDate'], message: 'Contract End Date cannot be before the Contract Start Date.' },
+        ]);
+        assert.doesNotThrow(() => checkModulePayload(contracts, { startDate: '2027-04-01', endDate: '2027-04-01' }, {}));
+        const quotations = ruledConfig('quotations', [
+            field({ fieldKey: 'quotationDate', label: 'Quotation Date', fieldType: 'date', isSystem: true }),
+            field({ fieldKey: 'validUntil', label: 'Valid Until', fieldType: 'date', isSystem: true }),
+        ]);
+        assert.deepEqual(issuesOf(() => checkModulePayload(quotations, { quotationDate: '2027-04-01', validUntil: '2027-03-31' }, {})), [
+            { path: ['validUntil'], message: 'Valid Until cannot be before the Quotation Date.' },
+        ]);
+    });
+
+    it("does nothing once an admin turns the rules off", () => {
+        const off = buildModuleFieldConfig(
+            {
+                categories: [yesNo, types],
+                fieldsByModule: { opportunities: fields },
+                moduleTabs: {},
+                moduleSettings: { opportunities: { fieldRules: opportunityRules.map((r) => ({ ...r, enabled: false })) } },
+            } as unknown as FormConfigsPayload,
+            'opportunities',
+        );
+        const input: Record<string, unknown> = { commission: 'Yes', commissionAmount: 5000, commissionType: 'Self' };
+        checkModulePayload(off, input, {}, { clearInto: input });
+        assert.equal(input.commissionType, 'Self');
     });
 });
 

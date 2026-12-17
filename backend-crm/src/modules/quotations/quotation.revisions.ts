@@ -65,7 +65,7 @@ export const quotationRevisionService = {
     async revise(id: string, body: unknown, user: AuthUser): Promise<QuotationDto> {
         const input = quotationInputSchema.parse(body);
         const fieldConfig = await loadModuleFieldConfig('quotations');
-        input.customFields = checkModulePayload(fieldConfig, asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS });
+        input.customFields = checkModulePayload(fieldConfig, asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS, clearInto: input });
         // The revise form's Product Category (CRM-206), which the lines follow like on any quotation form (CRM-253).
         input.productCategory ??= [];
         const followProductCategory = followsProductCategory(fieldConfig);

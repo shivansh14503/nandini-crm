@@ -615,7 +615,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         key: 'opportunity_commission_type',
         label: 'Commission Type',
         module: 'opportunities',
-        description: 'Who the commission is paid to. Self up to a Commission Amount of 1,000, Other above it (asks for bank details). Fixed options: Self / Other.',
+        description: 'Who the commission is paid to, filled in from the Commission Amount by the Field Rules (Self up to 1,000, Other above it, which asks for bank details). Fixed options: Self / Other.',
         options: withSystem(['Self', 'Other'], ['Self', 'Other']),
     },
     { key: 'opportunity_add_document', label: 'Add Document', module: 'opportunities', description: 'Fixed options: No / Yes.', options: yesNo('No') },
@@ -1104,7 +1104,7 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('commission', 'Commission', 'opportunity_commission', { soft: true }),
         // Shown and required while Commission is Yes, above 0: starting Field Rules (fieldRules.setting.ts, CRM-410).
         t('commissionAmount', 'Commission Amount', { type: 'amount', lock: true }),
-        // Shown while Commission is Yes (Field Rule); always worked out from the amount: Self up to 1,000, Other above.
+        // Shown while Commission is Yes, and filled in and locked from the amount (Self up to 1,000, Other above): Field Rules (CRM-607).
         sel('commissionType', 'Commission Type', 'opportunity_commission_type', { lock: true }),
         // The payee's bank details, shown and required while Commission Type is Other (a starting Field Rule).
         t('accountName', 'Account Name', { lock: true }),
@@ -1173,8 +1173,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('taxRate', 'Tax Rate', 'product_tax_rate'),
         t('discount', 'Discount (%)', { type: 'percentage' }),
         sel('contractCreate', 'Contract Create', 'product_contract_create'),
-        // CRM-466: the title contracts for this product take (the contract form's Contract Title list); the form shows
-        // and requires it while Contract Create is Yes.
+        // CRM-466: the title contracts for this product take (the contract form's Contract Title list); the form's Field
+        // Rules show, require and empty it by Contract Create (CRM-607).
         t('contractTitle', 'Contract Title'),
         // CRM-537: Yes shows the opportunity line item's Tally Serial No. The form's field rule (PRODUCT_TALLY_SERIAL_RULES)
         // shows Tally Serial Required and Multiple Tally Serials only then.
@@ -1266,7 +1266,7 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
     ...section('development-projects', 'overview', 'Amount', [
         t('projectAmount', 'Project Amount', { type: 'amount', soft: true }),
         sel('advanceReceived', 'Advance Received', 'dev_project_advance_received'),
-        // Required while Advance Received is Yes (the API checks it), so its required flag is locked.
+        // Shown, required and emptied by Advance Received Yes, and within the Project Amount: Field Rules (CRM-607).
         t('advanceAmount', 'Advance Amount', { type: 'amount', lock: true }),
     ]),
     ...section('development-projects', 'overview', 'Requirement & Customization', [

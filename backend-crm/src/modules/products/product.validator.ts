@@ -27,7 +27,10 @@ export const CONTRACT_CREATE_YES = 'Yes';
 export const isActiveProductStatus = (status: string | null | undefined): boolean =>
     (status ?? '').trim().toLowerCase() === ACTIVE_PRODUCT_STATUS.toLowerCase();
 
-/** `ProductFormData` (frontend-crm/src/validations/product.schema.ts) plus numeric checks on the price strings. */
+/**
+ * `ProductFormData` (frontend-crm/src/validations/product.schema.ts) plus numeric checks on the price strings. Contract
+ * Title (shown, required and emptied by Contract Create Yes) and MSP within MRP are the form's Field Rules (CRM-607).
+ */
 export const productInputSchema = z
     .object({
         productName: requiredText('Product Name', L.organizationName).min(2, {
@@ -60,14 +63,6 @@ export const productInputSchema = z
         /** Asked when a product is made Inactive; stored with the date and the admin (product.service.ts). */
         inactivityReason: optionalLongText(),
         customFields: customFieldsSchema,
-    })
-    .superRefine((product, ctx) => {
-        if (product.contractCreate === CONTRACT_CREATE_YES && !product.contractTitle?.trim()) {
-            ctx.addIssue({ code: 'custom', path: ['contractTitle'], message: 'Contract Title is required when Contract Create is Yes.' });
-        }
-        if (product.msp !== undefined && product.mrp !== undefined && Number(product.msp) > Number(product.mrp)) {
-            ctx.addIssue({ code: 'custom', path: ['msp'], message: 'MSP (minimum selling price) cannot exceed MRP.' });
-        }
     });
 
 export type ProductInput = z.infer<typeof productInputSchema>;

@@ -344,14 +344,14 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
         const { payload, customFields } = buildImportPayload(ctx.fieldConfig, v);
         const raw = { ...payload, assignedTo: orDefault(payload.assignedTo, user.username), customFields };
         const input = contactInputSchema.parse(raw);
-        input.customFields = checkRow(ctx, raw, customFields);
+        input.customFields = checkRow(ctx, raw, customFields, undefined, undefined, input);
         return withBulkInput((tx) => createContactRecord(tx, input, user, ctx.lookups), input);
     },
     products: (v, user, ctx) => {
         const { payload, customFields } = buildImportPayload(ctx.fieldConfig, { ...v, taxRate: normalizeTaxRate(v.taxRate) ?? '' });
         const raw = { ...payload, customFields };
         const input = productInputSchema.parse(raw);
-        input.customFields = checkRow(ctx, raw, customFields);
+        input.customFields = checkRow(ctx, raw, customFields, undefined, undefined, input);
         return withBulkInput((tx) => createProductRecord(tx, input, user), input);
     },
     leads: (v, user, ctx) => {
@@ -442,7 +442,7 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
         };
         const fields = ticketInputSchema.omit({ natureOfCall: true }).parse(raw);
         // Nature Of Call is resolved against the master inside the write (blank / unknown → first active entry).
-        fields.customFields = checkRow(ctx, raw, customFields, new Set(['natureOfCall']));
+        fields.customFields = checkRow(ctx, raw, customFields, new Set(['natureOfCall']), undefined, fields);
         const natureOfCallCell = text(payload.natureOfCall);
         return async (tx) => {
             const natureOfCall = await resolveImportNatureOfCall(tx, natureOfCallCell);
@@ -452,20 +452,20 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
     // One row = one quotation for an opportunity, with one line item (or the opportunity's lines): builders/quotations.ts.
     quotations: (v, user, ctx) => {
         if (!ctx.quotationDefaults) throw new Error('Quotation import context has no dropdown defaults.');
-        return buildQuotationImportRow(v, user, { fieldConfig: ctx.fieldConfig, lookups: ctx.lookups, dropdownDefaults: ctx.quotationDefaults }, (raw, customFields) =>
-            checkRow(ctx, raw, customFields, undefined, QUOTATION_SERVER_SET_FIELDS),
+        return buildQuotationImportRow(v, user, { fieldConfig: ctx.fieldConfig, lookups: ctx.lookups, dropdownDefaults: ctx.quotationDefaults }, (raw, customFields, clearInto) =>
+            checkRow(ctx, raw, customFields, undefined, QUOTATION_SERVER_SET_FIELDS, clearInto),
         );
     },
     // One row = one contract, linked to its organization / contact / opportunity by name or number: builders/contracts.ts.
     contracts: (v, user, ctx) => {
         if (!ctx.contractDefaults) throw new Error('Contract import context has no dropdown defaults.');
-        return buildContractImportRow(v, user, { fieldConfig: ctx.fieldConfig, lookups: ctx.lookups, dropdownDefaults: ctx.contractDefaults }, (raw, customFields) =>
-            checkRow(ctx, raw, customFields),
+        return buildContractImportRow(v, user, { fieldConfig: ctx.fieldConfig, lookups: ctx.lookups, dropdownDefaults: ctx.contractDefaults }, (raw, customFields, clearInto) =>
+            checkRow(ctx, raw, customFields, undefined, undefined, clearInto),
         );
     },
     // One row = one referral (no linked records; Status / Assigned to default as on the form): builders/referrals.ts.
     referrals: (v, user, ctx) =>
-        buildReferralImportRow(v, user, { fieldConfig: ctx.fieldConfig, lookups: ctx.lookups }, (raw, customFields) => checkRow(ctx, raw, customFields)),
+        buildReferralImportRow(v, user, { fieldConfig: ctx.fieldConfig, lookups: ctx.lookups }, (raw, customFields, clearInto) => checkRow(ctx, raw, customFields, undefined, undefined, clearInto)),
     // One row = one activity, linked to its related record / organization / contact by number or name: builders/activities.ts.
     // Its write returns the activity as `followUpRows` (notify: false): reminders and calendar push run after the rows.
     activities: (v, user, ctx) => {

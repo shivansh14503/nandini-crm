@@ -67,20 +67,14 @@ export const devProjectInputSchema = z
 
         customFields: customFieldsSchema,
     })
+    // Advance Amount is shown, required and emptied by Advance Received, and kept within the Project Amount, by the form's
+    // Field Rules (CRM-607).
     .superRefine((project, ctx) => {
-        if (project.advanceReceived === 'Yes' && !project.advanceAmount) {
-            ctx.addIssue({ code: 'custom', path: ['advanceAmount'], message: 'Advance Amount is required when Advance Received is Yes.' });
-        }
-        if (project.advanceAmount && project.projectAmount && Number(project.advanceAmount) > Number(project.projectAmount)) {
-            ctx.addIssue({ code: 'custom', path: ['advanceAmount'], message: 'Advance Amount cannot be more than the Project Amount.' });
-        }
         const ids = project.requirements.map((r) => r.id).filter(Boolean);
         if (new Set(ids).size !== ids.length) {
             ctx.addIssue({ code: 'custom', path: ['requirements'], message: 'A requirement line was sent twice.' });
         }
-    })
-    // Advance No keeps no amount.
-    .transform((project) => (project.advanceReceived === 'No' ? { ...project, advanceAmount: undefined } : project));
+    });
 
 export type DevProjectInput = z.infer<typeof devProjectInputSchema>;
 

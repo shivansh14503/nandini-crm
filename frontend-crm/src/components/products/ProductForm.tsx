@@ -133,7 +133,6 @@ export default function ProductForm({
     const { notices: duplicateNotices } = useDuplicateFieldCheck(methods, { module: 'products', fields: PRODUCT_DUPLICATE_FIELDS, recordId: productId, enabled: mode !== 'view' });
     const { isDirty, isSubmitting } = formState;
     const productName = useWatch({ control, name: 'productName' });
-    const contractCreate = useWatch({ control, name: 'contractCreate' });
     const [recordCode, setRecordCode] = useState('');
     // The saved Status (with Inactive Since and who set it), shown by the Status section.
     const [savedStatus, setSavedStatus] = useState<SavedProductStatus | null>(null);
@@ -338,17 +337,15 @@ export default function ProductForm({
                                     label="Contract Create"
                                     options={YES_NO_OPTIONS}
                                 />
-                                {/* CRM-466: the title contracts for this product take, offered in the contract form. */}
-                                {contractCreate === 'Yes' && (
-                                    <RhfTextField<ProductFormData>
-                                        name="contractTitle"
-                                        label="Contract Title"
-                                        required
-                                        maxLength={FIELD_MAX_LENGTH.option}
-                                        hint="Offered as the Contract Title in the contract form"
-                                        placeholder="e.g. Tally AMC"
-                                    />
-                                )}
+                                {/* CRM-466: the title contracts for this product take, offered in the contract form. Shown, required
+                                    and emptied by Contract Create Yes through the Field Rules (CRM-607). */}
+                                <RhfTextField<ProductFormData>
+                                    name="contractTitle"
+                                    label="Contract Title"
+                                    maxLength={FIELD_MAX_LENGTH.option}
+                                    hint="Offered as the Contract Title in the contract form"
+                                    placeholder="e.g. Tally AMC"
+                                />
 
                                 {/* CRM-537: the form's field rule shows the two below only while this is Yes. */}
                                 <RhfSelect<ProductFormData>

@@ -220,7 +220,7 @@ export const ticketService = {
         // A team picked by hand keeps the ticket in that team's queue.
         const body = asPayload(rawBody).teamId ? rawBody : await withAutoAssignMarker('tickets', rawBody);
         const input = ticketInputSchema.parse(body);
-        input.customFields = await validateModulePayload('tickets', asPayload(body), input.customFields, { notRequired: notRequiredFor(input) });
+        input.customFields = await validateModulePayload('tickets', asPayload(body), input.customFields, { notRequired: notRequiredFor(input), clearInto: input });
         assertNotInPast([dueDateCheck(input)]);
         const created = await runInTransaction(async (tx) => {
             const dto = await createTicketRecord(tx, input, user);
@@ -247,6 +247,7 @@ export const ticketService = {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
                 notRequired: notRequiredFor(input),
+                clearInto: input,
             });
             assertNotInPast([dueDateCheck(input, before)]);
             const natureOfCall = await resolveNatureOfCall(tx, input.natureOfCall, existing.natureOfCall);

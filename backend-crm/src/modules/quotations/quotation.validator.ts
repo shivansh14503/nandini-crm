@@ -124,9 +124,7 @@ export const quotationInputSchema = z.preprocess(
                 // An empty shipping country falls back to the billing country (as in the frontend schema).
                 refinePostalCodeForCountry(ctx, 'shippingPostalCode', quote.shippingPostalCode, quote.shippingCountry || quote.billingCountry);
             }
-            if (quote.validUntil < quote.quotationDate) {
-                ctx.addIssue({ code: 'custom', path: ['validUntil'], message: 'Valid Until cannot be before the Quotation Date.' });
-            }
+            // Valid Until not before the Quotation Date is the quotations form's Field Rule (CRM-607).
         }),
 );
 

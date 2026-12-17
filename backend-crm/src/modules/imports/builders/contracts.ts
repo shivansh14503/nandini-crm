@@ -52,7 +52,8 @@ export async function loadContractDropdownDefaults(): Promise<ContractDropdownDe
     return contractDropdownDefaults(await formConfigService.getAllConfigs(true));
 }
 
-type CheckRow = (raw: Record<string, unknown>, customFields: Record<string, unknown>) => Record<string, unknown>;
+/** Checks the row against the form (`clearInto`: the input whose built-in values the Field Rules empty or fill in). */
+type CheckRow = (raw: Record<string, unknown>, customFields: Record<string, unknown>, clearInto: Record<string, unknown>) => Record<string, unknown>;
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const firstOf = (...values: unknown[]): string => values.map(text).find(Boolean) ?? '';
@@ -184,7 +185,7 @@ export function buildContractImportRow(
             customFields,
         };
         const input = contractInputSchema.parse(raw);
-        input.customFields = checkRow(raw, customFields);
+        input.customFields = checkRow(raw, customFields, input);
         // Historical Start / End / Invoice Dates are fine. The Renewal Reminder Date is worked out from the End Date and
         // the admin's days-before setting when the contract is created (CRM-463); a cell for it is not used.
         // The contact and opportunity were just read live in this transaction: the create doesn't read them again

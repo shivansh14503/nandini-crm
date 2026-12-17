@@ -442,7 +442,7 @@ export const quotationService = {
             await assertOpportunityQuoteReady(input.opportunityId);
         }
         const fieldConfig = await loadModuleFieldConfig('quotations');
-        input.customFields = checkModulePayload(fieldConfig, asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS });
+        input.customFields = checkModulePayload(fieldConfig, asPayload(body), input.customFields, { notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS, clearInto: input });
         assertNotInPast(quotationPastChecks(input));
         await applyQuotationCurrency(input, { linesWritten: true });
         assertTotalsMatch(asRecord(body), calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType: await quotationGstType(input) }).totals);
@@ -477,6 +477,7 @@ export const quotationService = {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
                 notApplicableKeys: QUOTATION_FORM_SERVER_SET_FIELDS,
+                clearInto: input,
             });
             assertNotInPast(quotationPastChecks(input, before));
             // A new currency converts and re-prices the lines on the form: they are written again with it (CRM-291).

@@ -108,7 +108,7 @@ export const referralService = {
 
     async create(body: unknown, user: AuthUser): Promise<ReferralDto> {
         const input = referralInputSchema.parse(body);
-        input.customFields = await validateModulePayload('referrals', asPayload(body), input.customFields);
+        input.customFields = await validateModulePayload('referrals', asPayload(body), input.customFields, { clearInto: input });
         await assertEmailsDeliverable(input.emailAddress, 'emailAddress');
 
         const created = await runInTransaction((tx) => createReferralRecord(tx, input, user));
@@ -135,6 +135,7 @@ export const referralService = {
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
+                clearInto: input,
             });
 
             const { acknowledged } = await enforceDuplicateRules(tx, { module: 'referrals', trigger: 'update', recordId: id, values: input, previous: { ...before } }, user);

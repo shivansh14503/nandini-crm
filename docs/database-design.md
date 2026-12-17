@@ -1,6 +1,10 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270403090000_field_rules_from_code` (Jira CRM-607: the opportunities, development-projects, products, contracts and
+> quotations `fieldRules` settings get the rules that replace the last coded conditional fields; no schema change), as of
+> 2026-12-17. Before it `20270402090000_user_goals` (Jira CRM-606: the new `UserGoal`, a person's monthly goals on the
+> dashboard, §4.50), as of 2026-12-17. Before it `20270401090000_custom_fields_built_in` (Jira CRM-603) and
 > `20270331090000_document_number_companies` (Jira CRM-602: `Company.numberCode` (the principal's taken from
 > `DocumentSeriesSettings.companyPrefix`, which goes), `DocumentSeries.perCompany`, new `DocumentSeriesSchedule`, §4.13),
 > as of 2026-12-17. Before it `20270330090000_document_number_patterns` (Jira CRM-601: `SequenceCounter.prefix` 10 → 60,
@@ -201,6 +205,7 @@ erDiagram
     Users ||--o| UserPreference : "notification preferences"
     Users ||--o{ Users : "reports to (reportsToId)"
     Dashboard ||--o{ DashboardPersonalLayout : "arranged by a user as"
+    Users ||--o{ UserGoal : "monthly goals"
 ```
 
 Not drawn (no foreign keys, linked by convention):
@@ -2029,7 +2034,7 @@ work like a saved list filter, so not audited (exporting one is, as a list expor
 
 Indexes: unique `(owner, name)`.
 
-### 4.50 `Dashboard`, `DashboardPersonalLayout` (the Dashboard page, RPT-01)
+### 4.50 `Dashboard`, `DashboardPersonalLayout`, `UserGoal` (the Dashboard page, RPT-01)
 
 Dashboards (migration `20270210100000_dashboards`, Jira CRM-322; `modules/dashboards`; api-plan §2.21): a page of
 widgets, each showing one saved report (§4.49) or standard report as a number, a chart or a list, or a built-in widget
@@ -2062,6 +2067,23 @@ place of the role's default, with the default's locked widgets always in it; "Re
 | `createdAt`, `updatedAt` | DATETIME2 | |
 
 Primary key `(dashboardId, owner)`: one arrangement per user and dashboard.
+
+**`UserGoal`** (migration `20270402090000_user_goals`, Jira CRM-606; `dashboard.goals.ts`): a person's monthly goal for
+one figure of the Monthly goals widget. A goal stands until it is changed: a row says from which month it applies, and a
+month's goal is the newest row at or before it, so earlier months keep the goal they had. Not audited (`setBy` and
+`updatedAt` say who set it and when).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `userId` | INT PK, FK → `Users.Id` | ON DELETE CASCADE: goes with the user |
+| `metric` | NVARCHAR(30) PK | `won` (value of the deals won), `leads` (new leads) or `activities` (activities done): the team leaderboard's columns |
+| `month` | NVARCHAR(7) PK | `YYYY-MM`, the first month it applies to |
+| `target` | DECIMAL(18,2) NULL | The goal of a month (rupees for `won`, a whole number for the others); NULL = no goal from that month on |
+| `setBy` | NVARCHAR(50) | Username of the manager or admin who set it |
+| `updatedAt` | DATETIME2 | |
+
+Primary key `(userId, metric, month)`: one row per person, figure and starting month (a second save in the same month
+updates it).
 
 ### 4.51 `PushSubscription` (browser notifications, COM-02)
 

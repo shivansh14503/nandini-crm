@@ -1,6 +1,6 @@
 import type { Prisma, Product } from '../../generated/prisma/client.js';
 import { decimalToString, nullable, parseCustomFields, serializeCustomFields, text, toIso } from '../../utils/mappers.js';
-import { CONTRACT_CREATE_YES, type ProductInput } from './product.validator.js';
+import type { ProductInput } from './product.validator.js';
 import type { ProductUsage } from './product.usage.js';
 
 /** `Product` from frontend-crm/src/types/product.types.ts (prices are strings there). */
@@ -95,8 +95,8 @@ export function toProductData(input: ProductInput): Omit<Prisma.ProductUnchecked
         mrp: input.mrp ?? null,
         msp: input.msp ?? null,
         contractCreate: input.contractCreate,
-        // Only a product with Contract Create = Yes carries a Contract Title.
-        contractTitle: input.contractCreate === CONTRACT_CREATE_YES ? nullable(input.contractTitle) : null,
+        // Emptied with Contract Create No by the products form's Field Rules (CRM-607).
+        contractTitle: nullable(input.contractTitle),
         showTallySerial: input.showTallySerial,
         tallySerialRequired: input.tallySerialRequired,
         multipleTallySerials: input.multipleTallySerials,
