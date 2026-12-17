@@ -1,7 +1,8 @@
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { companySettingsService } from '../company-settings/companySettings.service.js';
-import { dashboardService, type ResolvedSource } from '../dashboards/dashboard.service.js';
+import type { ResolvedSource } from '../dashboards/dashboard.run.js';
+import { dashboardService } from '../dashboards/dashboard.service.js';
 import type { WidgetView } from '../dashboards/dashboard.definition.js';
 import { exportFileName } from '../exports/listExportFile.js';
 import { formatCurrency, formatNumber } from '../pdf/format.js';

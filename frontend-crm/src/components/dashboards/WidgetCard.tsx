@@ -1,7 +1,10 @@
 'use client';
 
 import React from 'react';
-import { Box, Typography } from '@mui/material';
+import Link from 'next/link';
+import { Box, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
+import type { SvgIconComponent } from '@mui/icons-material';
 import { surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { hintSx } from '@/components/reports/reportUi';
 import { liftSx, riseSx, useMotion } from './motion/motion';
@@ -64,4 +67,65 @@ export const widgetIconButtonSx = {
     borderRadius: '8px',
     color: 'var(--mui-palette-text-secondary)',
     '&:hover': { color: 'var(--crm-text-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' },
+} as const;
+
+/** What a widget shows while its first read is on the way. */
+export function WidgetLoading() {
+    return (
+        <Box sx={{ py: 4, display: 'flex', justifyContent: 'center' }}>
+            <CircularProgress size={22} aria-label="Loading" />
+        </Box>
+    );
+}
+
+/** What a widget shows with nothing to list: an icon and one line. */
+export function WidgetEmpty({ Icon, text, tone = 'muted' }: { Icon: SvgIconComponent; text: string; tone?: 'muted' | 'success' }) {
+    return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 0.75, py: 3, flex: 1, textAlign: 'center' }}>
+            <Icon sx={{ fontSize: 30, color: tone === 'success' ? 'var(--mui-palette-success-main)' : 'var(--mui-palette-text-muted)' }} />
+            <Typography sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>{text}</Typography>
+        </Box>
+    );
+}
+
+/** The header button that opens the page behind a widget. */
+export function WidgetOpenLink({ href, label }: { href: string; label: string }) {
+    return (
+        <Tooltip title={label}>
+            <IconButton component={Link} href={href} size="small" aria-label={label} sx={widgetIconButtonSx}>
+                <OpenInNewRoundedIcon sx={{ fontSize: 17 }} />
+            </IconButton>
+        </Tooltip>
+    );
+}
+
+/** A row of a widget's list that opens a record or a page: a full-width link with a hover and focus state. */
+export const widgetRowLinkSx = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 1.25,
+    minHeight: 44,
+    px: 1,
+    py: 0.75,
+    borderRadius: '8px',
+    textDecoration: 'none',
+    minWidth: 0,
+    transition: 'background-color 0.15s ease',
+    '&:hover, &:focus-visible': { backgroundColor: 'var(--mui-palette-background-hover)', outline: 'none' },
+    '&:focus-visible': { boxShadow: '0 0 0 3px rgb(var(--crm-accent-rgb) / 0.22)' },
+} as const;
+
+/** One line of a widget's row that never wraps: the rest is cut with an ellipsis. */
+export const oneLineSx = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+
+/** The "and 4 more" link under a widget's list. */
+export const widgetMoreLinkSx = {
+    alignSelf: 'flex-start',
+    px: 1,
+    py: 0.5,
+    fontSize: '0.78rem',
+    fontWeight: 600,
+    color: 'var(--crm-text-blue-700)',
+    textDecoration: 'none',
+    '&:hover': { color: 'var(--crm-text-blue-600)', textDecoration: 'underline' },
 } as const;

@@ -3,6 +3,7 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { cacheService } from '../../services/cache.service.js';
+import { recentViewsService } from '../../services/recentViews.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { runAutoAssignment, writeAssignmentRun } from '../auto-assignment/autoAssign.engine.js';
 import { AUTO_ASSIGN, withAutoAssignMarker } from '../auto-assignment/autoAssign.setting.js';
@@ -223,6 +224,7 @@ export const leadService = {
         // A lead merged into another (DAT-02): 404 RECORD_MERGED pointing at the survivor when the user may view it.
         if (!row) throw await mergedOrNotFound(mergedRowReader(prisma, 'lead'), 'lead', id, user, leadNotFound());
         assertRecordAccess(user, row, 'leads', 'view');
+        await recentViewsService.record(user.id, 'leads', id);
         return toLeadDto(row);
     },
 

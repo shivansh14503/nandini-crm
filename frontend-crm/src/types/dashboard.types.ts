@@ -1,3 +1,4 @@
+import type { GlobalSearchCategory } from '@/services/globalSearch.service';
 import type { ReportChart, ReportKind, ReportModule, ReportResult } from './report.types';
 
 /** Dashboards (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; personal layouts, CRM-596): backend /api/dashboards (modules/dashboards). */
@@ -32,8 +33,10 @@ export interface ReportWidgetSource {
 
 /** The widgets of My Day (backend MY_DAY_KEYS): each is a tile of the strip and a widget of the library. */
 export type MyDayKey = 'today-schedule' | 'overdue-work' | 'approvals-waiting' | 'my-tickets' | 'my-renewals';
+/** The team widgets (backend TEAM_BOARDS): people side by side. */
+export type TeamBoard = 'leaderboard' | 'workload';
 /** A widget of the library that draws itself (backend BUILT_IN_WIDGET_KEYS). */
-export type BuiltInWidgetKey = MyDayKey;
+export type BuiltInWidgetKey = MyDayKey | 'recently-opened' | 'team-leaderboard' | 'team-workload' | 'system-health' | 'signed-in-now';
 
 export interface BuiltInWidgetSource {
     kind: 'builtin';
@@ -258,6 +261,63 @@ export interface MyDayDto {
     timeZone: string;
     /** Only the sections the viewer may see, in the strip's order. */
     sections: MyDaySection[];
+}
+
+/** One record of the "Recently opened" widget (CRM-598), shown as the search box shows a result. */
+export interface RecentlyOpenedRow {
+    module: GlobalSearchCategory;
+    recordId: string;
+    title: string;
+    subtitle: string;
+    /** The record's stage or status; null for none. */
+    meta: string | null;
+    href: string;
+    /** When the user last opened it, ISO. */
+    openedAt: string;
+}
+
+export interface TeamBoardInput extends DashboardFilters {
+    board: TeamBoard;
+}
+
+export interface TeamCell {
+    /** Records counted. */
+    count: number;
+    /** What the column shows: the records' value for a money column, else their count. */
+    value: number;
+}
+
+export interface TeamColumn {
+    key: string;
+    label: string;
+    /** The module it counts (its identity colour marks the column). */
+    module: string;
+    /** `value` is a rupee amount (and `count` the records behind it). */
+    money: boolean;
+    /** Needs attention when above zero (overdue work). */
+    alert: boolean;
+    /** The days it counts and the date it goes by; null when it counts every date. */
+    period: (PeriodRange & { label: string }) | null;
+}
+
+export interface TeamPerson {
+    username: string;
+    name: string;
+    photoUrl: string | null;
+    /** One per column, in the columns' order. */
+    cells: TeamCell[];
+}
+
+/** A team widget's people side by side (CRM-598), counted with the viewer's access. */
+export interface TeamBoardDto {
+    board: TeamBoard;
+    columns: TeamColumn[];
+    /** The first people, the largest first column first. */
+    people: TeamPerson[];
+    /** People past the ones listed. */
+    more: number;
+    /** Only the picked people's records are counted (false: everyone the viewer can see). */
+    narrowed: boolean;
 }
 
 /** The saved part of a widget (drops the resolved report and library entry). */

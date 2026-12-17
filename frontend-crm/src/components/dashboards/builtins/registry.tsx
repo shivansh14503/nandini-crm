@@ -3,9 +3,13 @@
 import React from 'react';
 import type { BuiltInWidgetKey, MyDayKey } from '@/types/dashboard.types';
 import { MyDayWidgetAction, MyDayWidgetBody } from './MyDayWidget';
+import { RecentlyOpenedBody } from './RecentlyOpenedWidget';
+import { SignedInAction, SignedInBody } from './SignedInWidget';
+import { SystemHealthAction, SystemHealthBody } from './SystemHealthWidget';
+import { TeamBoardBody } from './TeamBoardWidget';
 
 /**
- * How each built-in widget of the library draws itself (CRM-594). The server lists the widgets (backend
+ * How each built-in widget of the library draws itself (CRM-594; team, admin and Recently opened widgets, CRM-598). The server lists the widgets (backend
  * dashboard.builtins.ts: name, description, who may use them); this maps each key to its component. A new widget is
  * added in those two places and every dashboard can use it.
  */
@@ -28,4 +32,9 @@ export const BUILT_IN_RENDERERS: Record<BuiltInWidgetKey, BuiltInRenderer> = {
     'approvals-waiting': myDay('approvals-waiting'),
     'my-tickets': myDay('my-tickets'),
     'my-renewals': myDay('my-renewals'),
+    'recently-opened': { Body: RecentlyOpenedBody },
+    'team-leaderboard': { Body: () => <TeamBoardBody board="leaderboard" /> },
+    'team-workload': { Body: () => <TeamBoardBody board="workload" /> },
+    'system-health': { Body: SystemHealthBody, Action: SystemHealthAction },
+    'signed-in-now': { Body: SignedInBody, Action: SignedInAction },
 };

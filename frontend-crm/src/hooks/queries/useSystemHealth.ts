@@ -24,9 +24,19 @@ export function useBackupStatus(enabled = true) {
     return useQuery({ queryKey: systemHealthKeys.backups(), queryFn: () => systemHealthService.backups(), staleTime: STALE_MS, refetchOnWindowFocus: true, enabled });
 }
 
-/** Admin › System Health › Diagnostics (SYS-03): read on open and on Refresh only (it checks every service). */
-export function useDiagnostics(enabled = true) {
-    return useQuery({ queryKey: systemHealthKeys.diagnostics(), queryFn: () => systemHealthService.diagnostics(), staleTime: STALE_MS, refetchOnWindowFocus: false, enabled });
+/**
+ * Admin › System Health › Diagnostics (SYS-03): read on open and on Refresh only (it checks every service). The
+ * dashboard's System health widget also reads it again every `refetchMs` while it is on screen.
+ */
+export function useDiagnostics(enabled = true, refetchMs?: number) {
+    return useQuery({
+        queryKey: systemHealthKeys.diagnostics(),
+        queryFn: () => systemHealthService.diagnostics(),
+        staleTime: STALE_MS,
+        refetchOnWindowFocus: false,
+        refetchInterval: refetchMs ?? false,
+        enabled,
+    });
 }
 
 /** Clear caches; the diagnostics are read again afterwards. */

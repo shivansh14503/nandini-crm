@@ -1,6 +1,6 @@
 import type { AuthUser } from '../../types/user.types.js';
 import type { PermissionModule } from '../roles/permissions.js';
-import { canDo } from '../shared/accessControl.js';
+import { accessLevel, canDo, hasAdminArea } from '../shared/accessControl.js';
 import type { WidgetSize } from './dashboard.definition.js';
 
 /**
@@ -8,13 +8,16 @@ import type { WidgetSize } from './dashboard.definition.js';
  * widgets. Each is listed here once (its key, name, what it shows, the module whose colour it wears, who may use it)
  * and drawn by the frontend registry (`components/dashboards/builtins`), so a new module adds its widgets in those two
  * places and every dashboard can use them.
+ *
+ * Three groups (CRM-598): **My work** (the user's own day and the records they opened last), **Team** (people side by
+ * side, for whoever sees other people's records) and **Admin** (the system's state, for the admins of that area).
  */
 
 /** The widgets of My Day (dashboard.myDay.ts): each is a tile of the strip and a widget of the library. */
 export const MY_DAY_KEYS = ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-tickets', 'my-renewals'] as const;
 export type MyDayKey = (typeof MY_DAY_KEYS)[number];
 
-export const BUILT_IN_WIDGET_KEYS = [...MY_DAY_KEYS] as const;
+export const BUILT_IN_WIDGET_KEYS = [...MY_DAY_KEYS, 'recently-opened', 'team-leaderboard', 'team-workload', 'system-health', 'signed-in-now'] as const;
 export type BuiltInWidgetKey = (typeof BUILT_IN_WIDGET_KEYS)[number];
 
 /** What the library needs to know about the company to say who may use a widget. */
@@ -42,7 +45,23 @@ const lists = (user: Pick<AuthUser, 'role'>, ...modules: PermissionModule[]) => 
 /** The modules the calendar's agenda reads: activities and the follow-ups of leads and opportunities. */
 const seesAgenda = (user: Pick<AuthUser, 'role'>) => lists(user, 'activities', 'leads', 'opportunities');
 
+
+/** The modules "Recently opened" lists (dashboard.recent.ts): the ones whose records show as a search card. */
+export const RECENTLY_OPENED_MODULES = ['leads', 'opportunities', 'quotations', 'organizations', 'contacts', 'tickets', 'contracts', 'products'] as const satisfies readonly PermissionModule[];
+
+/**
+ * A team widget (dashboard.team.ts) is for a role that sees other people's records in one of the modules its board
+ * reads: with only their own records there is nobody to put beside them.
+ */
+const seesTeam = (user: Pick<AuthUser, 'role'>, ...modules: PermissionModule[]) =>
+    modules.some((module) => {
+        const level = accessLevel(user, module, 'list');
+        return level === 'all' || level === 'group';
+    });
+
 const MY_WORK = 'My work';
+const TEAM = 'Team';
+const ADMIN = 'Admin';
 
 export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     {
@@ -89,6 +108,51 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         module: 'contracts',
         defaultSize: 'small',
         available: (user) => lists(user, 'contracts'),
+    },
+    {
+        key: 'recently-opened',
+        name: 'Recently opened',
+        description: 'The records you opened last, across modules, to pick up where you left off.',
+        category: MY_WORK,
+        module: null,
+        defaultSize: 'small',
+        available: (user) => RECENTLY_OPENED_MODULES.some((module) => canDo(user, module, 'view')),
+    },
+    {
+        key: 'team-leaderboard',
+        name: 'Team leaderboard',
+        description: 'Deals won, new leads and activities done by each person over the dashboard’s period.',
+        category: TEAM,
+        module: 'opportunities',
+        defaultSize: 'medium',
+        available: (user) => seesTeam(user, 'opportunities', 'leads', 'activities'),
+    },
+    {
+        key: 'team-workload',
+        name: 'Team workload',
+        description: 'What each person has open now: overdue and planned activities, tickets and deals.',
+        category: TEAM,
+        module: 'activities',
+        defaultSize: 'medium',
+        available: (user) => seesTeam(user, 'activities', 'tickets', 'opportunities'),
+    },
+    {
+        key: 'system-health',
+        name: 'System health',
+        description: 'The live checks of the database, email, queues and storage, problems first.',
+        category: ADMIN,
+        module: null,
+        defaultSize: 'small',
+        available: (user) => hasAdminArea(user, 'monitoring'),
+    },
+    {
+        key: 'signed-in-now',
+        name: 'Signed in now',
+        description: 'Who is signed in to the CRM right now and when each was last active.',
+        category: ADMIN,
+        module: null,
+        defaultSize: 'small',
+        available: (user) => hasAdminArea(user, 'users'),
     },
 ];
 

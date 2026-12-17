@@ -4,7 +4,7 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { isRedisReady, redis } from '../../config/redis.js';
 import { auditService, type AuditEntry } from '../../services/audit.service.js';
 import { cacheService, type CachedEntity } from '../../services/cache.service.js';
-import { isRecentViewModule } from '../../services/recentViews.service.js';
+import { isOpenedRecordModule } from '../../services/recentViews.service.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { BIN_MODULES, binSelect, inBinWhere, type BinModule } from './recycleBin.modules.js';
 import { loadRecycleBinSettings, type RecycleBinSettings } from './recycleBin.setting.js';
@@ -132,7 +132,7 @@ const liveDeps: PurgeDeps = {
     purgeOne: (module, id, entry) =>
         runInTransaction(async (tx) => {
             await module.delegate(tx).delete({ where: { id } });
-            if (isRecentViewModule(module.key)) await tx.recentView.deleteMany({ where: { module: module.key, recordId: id } });
+            if (isOpenedRecordModule(module.key)) await tx.recentView.deleteMany({ where: { module: module.key, recordId: id } });
             await auditService.record(tx, entry);
         }),
     invalidate: (entity) => cacheService.invalidateEntityCaches(entity),

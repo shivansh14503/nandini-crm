@@ -7,6 +7,15 @@ export type RecentViewModule = (typeof RECENT_VIEW_MODULES)[number];
 
 export const isRecentViewModule = (value: string): value is RecentViewModule => (RECENT_VIEW_MODULES as readonly string[]).includes(value);
 
+/**
+ * Every module whose opened records are kept: the pickers' modules, and those only the Dashboard page's "Recently
+ * opened" widget reads (CRM-598; no picker opens on them).
+ */
+export const OPENED_RECORD_MODULES = [...RECENT_VIEW_MODULES, 'leads', 'quotations', 'tickets', 'contracts'] as const;
+export type OpenedRecordModule = (typeof OPENED_RECORD_MODULES)[number];
+
+export const isOpenedRecordModule = (value: string): value is OpenedRecordModule => (OPENED_RECORD_MODULES as readonly string[]).includes(value);
+
 /** Views kept per user per module (the newest). */
 export const MAX_RECENT_VIEWS = 50;
 
@@ -14,14 +23,15 @@ export const MAX_RECENT_VIEWS = 50;
 const isUniqueClash = (err: unknown) => (err as { code?: string } | null)?.code === 'P2002';
 
 /**
- * Per-user "recently viewed" records (table RecentView, CRM-496): a form's record picker opens on them, and the
- * Organizations list's Recently Viewed pill and `isRecentlyViewed` flag read them. Recorded when a record is opened
- * (`GET /<module>/:id`) or picked in a picker. Readers keep only live records the user may still open (list engine
+ * Per-user "recently viewed" records (table RecentView, CRM-496): a form's record picker opens on them, the
+ * Organizations list's Recently Viewed pill and `isRecentlyViewed` flag read them, and so does the dashboard's
+ * "Recently opened" widget (`latest`, CRM-598). Recorded when a record is opened (`GET /<module>/:id`) or picked in a
+ * picker. Readers keep only live records the user may still open (list engine
  * `lookupRecent`), so a deleted or no longer visible record never shows. Never throws: a view that can't be written is
  * logged and the request goes on.
  */
 export const recentViewsService = {
-    async record(userId: number, module: RecentViewModule, recordId: string): Promise<void> {
+    async record(userId: number, module: OpenedRecordModule, recordId: string): Promise<void> {
         const key = { userId_module_recordId: { userId, module, recordId } };
         try {
             const updated = await prisma.recentView.updateMany({ where: { userId, module, recordId }, data: { viewedAt: new Date() } });
@@ -42,7 +52,7 @@ export const recentViewsService = {
     },
 
     /** Record ids, most recent first (at most `limit`, default every kept one). */
-    async list(userId: number, module: RecentViewModule, limit = MAX_RECENT_VIEWS): Promise<string[]> {
+    async list(userId: number, module: OpenedRecordModule, limit = MAX_RECENT_VIEWS): Promise<string[]> {
         try {
             const rows = await prisma.recentView.findMany({
                 where: { userId, module },
@@ -57,8 +67,23 @@ export const recentViewsService = {
         }
     },
 
+    /** The user's last opened records of `modules` together, most recent first (at most `limit`). */
+    async latest(userId: number, modules: readonly OpenedRecordModule[], limit: number): Promise<{ module: string; recordId: string; viewedAt: Date }[]> {
+        try {
+            return await prisma.recentView.findMany({
+                where: { userId, module: { in: [...modules] } },
+                orderBy: [{ viewedAt: 'desc' }, { id: 'desc' }],
+                take: limit,
+                select: { module: true, recordId: true, viewedAt: true },
+            });
+        } catch (err) {
+            logger.warn({ err: (err as Error).message }, 'Could not read recent views');
+            return [];
+        }
+    },
+
     /** Forgets records for every user (deleted, merged away or purged). */
-    async forget(module: RecentViewModule, recordIds: string[]): Promise<void> {
+    async forget(module: OpenedRecordModule, recordIds: string[]): Promise<void> {
         if (recordIds.length === 0) return;
         try {
             // In chunks: SQL Server takes at most 2,100 parameters a statement.

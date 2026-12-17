@@ -4,6 +4,7 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { cacheService } from '../../services/cache.service.js';
+import { recentViewsService } from '../../services/recentViews.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { generateEntityCode } from '../../utils/codeGenerator.js';
@@ -426,6 +427,7 @@ export const quotationService = {
         const row = await prisma.quotation.findFirst({ where: { id, isDeleted: false }, include });
         if (!row) throw notFound();
         assertRecordAccess(user, row, 'quotations', 'view');
+        await recentViewsService.record(user.id, 'quotations', id);
         return toQuotationDto(row);
     },
 

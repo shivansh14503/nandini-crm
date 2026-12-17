@@ -3,6 +3,7 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { cacheService } from '../../services/cache.service.js';
+import { recentViewsService } from '../../services/recentViews.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { generateEntityCode } from '../../utils/codeGenerator.js';
@@ -210,6 +211,7 @@ export const contractService = {
         const row = await prisma.contract.findFirst({ where: { id, isDeleted: false } });
         if (!row) throw notFound();
         assertRecordAccess(user, row, 'contracts', 'view');
+        await recentViewsService.record(user.id, 'contracts', id);
         return toContractDto(row);
     },
 

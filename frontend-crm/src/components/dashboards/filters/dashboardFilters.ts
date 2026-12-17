@@ -1,5 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import type { DashboardFilterPick, DashboardFilters, DashboardPeople, DefaultPeriodPreset, PeopleChoice, Period, PeriodPreset } from '@/types/dashboard.types';
+import type { DashboardFilterPick, DashboardFilters, DashboardPeople, DefaultPeriodPreset, PeopleChoice, Period, PeriodPreset, PeriodRange } from '@/types/dashboard.types';
+import { fmtDay, fmtShortDay } from '@/utils/formats';
 
 /**
  * Whose records and which period the Dashboard page shows (CRM-595). The pick stays on this device between visits,
@@ -118,6 +119,12 @@ export const useDashboardFilters = () => useContext(DashboardFiltersContext);
 
 export const presetLabel = (preset: PeriodPreset): string => PERIOD_OPTIONS.find((o) => o.value === preset)?.label ?? 'All time';
 export const periodLabel = (period: Period): string => presetLabel(period.preset);
+
+/** `1 Dec to 17 Dec`, with the years when the days are not of one year. */
+export function rangeText({ from, to }: PeriodRange): string {
+    if (from === to) return fmtDay(from);
+    return from.slice(0, 4) === to.slice(0, 4) ? `${fmtShortDay(from)} to ${fmtShortDay(to)}` : `${fmtDay(from)} to ${fmtDay(to)}`;
+}
 
 /** The periods a dashboard can open on: the ones counted from today. */
 export const DEFAULT_PERIOD_OPTIONS = PERIOD_OPTIONS.filter((o): o is { value: DefaultPeriodPreset; label: string } => o.value !== 'all' && o.value !== 'custom');
