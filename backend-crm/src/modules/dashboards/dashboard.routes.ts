@@ -7,7 +7,7 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
 
 /**
  * /api/dashboards (the Dashboard page, admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and
- * period, CRM-595; team, admin and Recently opened widgets, CRM-598). Every signed-in user. Personal dashboards are their owner's; role dashboards are shown to the roles
+ * period, CRM-595; team, admin and Recently opened widgets, CRM-598; Pipeline, CRM-599). Every signed-in user. Personal dashboards are their owner's; role dashboards are shown to the roles
  * they name and changed by admins with the Users & roles area. Widgets run with the viewer's own access to the module
  * and its records.
  * A widget's `source` is { kind: saved | standard, reportId } or { kind: builtin, widgetKey }. A role dashboard's
@@ -25,6 +25,12 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
  *                               → { board, columns: [{ key, label, module, money, alert, period: { label, from, to } | null }],
  *                                   people: [{ username, name, photoUrl, cells: [{ count, value }] }], more, narrowed }
  *                               (people side by side, counted with the viewer's access)  403 (a person they may not pick)
+ *   POST   /pipeline            { people?, period? }
+ *                               → { stages: [{ value, label, count, amount }], open: { count, amount },
+ *                                   won: { count, amount, period: { label, from, to } | null },
+ *                                   wins: [{ id, title, subtitle, href, amount, ownerName, wonAt }], narrowed }
+ *                               (open deals by Sales Stage, the won ones of the period, the wins of the last 7 days)
+ *                               403 (no View on opportunities, a person they may not pick)
  *   GET    /people              → { seesOthers, team, users: [{ username, name }] }
  *                               (who the page can be narrowed to: the user's team, or anyone for an admin)
  *   POST   /widget-run          { source: { kind: saved | standard, reportId }, view: number | chart | list,
@@ -74,6 +80,10 @@ router.get('/recent', async (req: Request, res: Response) => {
 
 router.post('/team-board', async (req: Request, res: Response) => {
     sendSuccess(res, await dashboardService.teamBoard(req.body, requireUser(req)));
+});
+
+router.post('/pipeline', async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.pipeline(req.body, requireUser(req)));
 });
 
 router.get('/people', async (req: Request, res: Response) => {

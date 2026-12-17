@@ -36,7 +36,7 @@ export type MyDayKey = 'today-schedule' | 'overdue-work' | 'approvals-waiting' |
 /** The team widgets (backend TEAM_BOARDS): people side by side. */
 export type TeamBoard = 'leaderboard' | 'workload';
 /** A widget of the library that draws itself (backend BUILT_IN_WIDGET_KEYS). */
-export type BuiltInWidgetKey = MyDayKey | 'recently-opened' | 'team-leaderboard' | 'team-workload' | 'system-health' | 'signed-in-now';
+export type BuiltInWidgetKey = MyDayKey | 'recently-opened' | 'sales-pipeline' | 'team-leaderboard' | 'team-workload' | 'system-health' | 'signed-in-now';
 
 export interface BuiltInWidgetSource {
     kind: 'builtin';
@@ -317,6 +317,46 @@ export interface TeamBoardDto {
     /** People past the ones listed. */
     more: number;
     /** Only the picked people's records are counted (false: everyone the viewer can see). */
+    narrowed: boolean;
+}
+
+export interface PipelineFigure {
+    /** Deals. */
+    count: number;
+    /** Their Grand Total, in rupees. */
+    amount: number;
+}
+
+export interface PipelineStage extends PipelineFigure {
+    value: string;
+    label: string;
+}
+
+/** A deal won lately, as the search box shows it. */
+export interface PipelineWin {
+    id: string;
+    title: string;
+    subtitle: string;
+    href: string;
+    amount: number;
+    /** Who it is assigned to. */
+    ownerName: string;
+    /** When its stage became Closed Won, ISO. */
+    wonAt: string;
+}
+
+/** The Pipeline widget (CRM-599): open deals stage by stage, what was won, the latest wins. */
+export interface PipelineDto {
+    /** Every open Sales Stage in the dropdown's order, an empty one too. */
+    stages: PipelineStage[];
+    open: PipelineFigure;
+    won: PipelineFigure & {
+        /** The days it covers and the date it goes by; null when it covers every date. */
+        period: (PeriodRange & { label: string }) | null;
+    };
+    /** Newest first, of the last days. */
+    wins: PipelineWin[];
+    /** Only the picked people's deals are counted (false: everyone's the viewer can see). */
     narrowed: boolean;
 }
 

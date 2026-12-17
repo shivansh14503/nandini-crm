@@ -9,15 +9,16 @@ import type { WidgetSize } from './dashboard.definition.js';
  * and drawn by the frontend registry (`components/dashboards/builtins`), so a new module adds its widgets in those two
  * places and every dashboard can use them.
  *
- * Three groups (CRM-598): **My work** (the user's own day and the records they opened last), **Team** (people side by
- * side, for whoever sees other people's records) and **Admin** (the system's state, for the admins of that area).
+ * Four groups: **My work** (the user's own day and the records they opened last), **Sales** (the pipeline, CRM-599),
+ * **Team** (people side by side, for whoever sees other people's records, CRM-598) and **Admin** (the system's state,
+ * for the admins of that area).
  */
 
 /** The widgets of My Day (dashboard.myDay.ts): each is a tile of the strip and a widget of the library. */
 export const MY_DAY_KEYS = ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-tickets', 'my-renewals'] as const;
 export type MyDayKey = (typeof MY_DAY_KEYS)[number];
 
-export const BUILT_IN_WIDGET_KEYS = [...MY_DAY_KEYS, 'recently-opened', 'team-leaderboard', 'team-workload', 'system-health', 'signed-in-now'] as const;
+export const BUILT_IN_WIDGET_KEYS = [...MY_DAY_KEYS, 'recently-opened', 'sales-pipeline', 'team-leaderboard', 'team-workload', 'system-health', 'signed-in-now'] as const;
 export type BuiltInWidgetKey = (typeof BUILT_IN_WIDGET_KEYS)[number];
 
 /** What the library needs to know about the company to say who may use a widget. */
@@ -60,6 +61,7 @@ const seesTeam = (user: Pick<AuthUser, 'role'>, ...modules: PermissionModule[]) 
     });
 
 const MY_WORK = 'My work';
+const SALES = 'Sales';
 const TEAM = 'Team';
 const ADMIN = 'Admin';
 
@@ -117,6 +119,15 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         module: null,
         defaultSize: 'small',
         available: (user) => RECENTLY_OPENED_MODULES.some((module) => canDo(user, module, 'view')),
+    },
+    {
+        key: 'sales-pipeline',
+        name: 'Pipeline',
+        description: 'The open deals stage by stage in 3D, with their value, what was won and the latest wins.',
+        category: SALES,
+        module: 'opportunities',
+        defaultSize: 'wide',
+        available: (user) => lists(user, 'opportunities'),
     },
     {
         key: 'team-leaderboard',

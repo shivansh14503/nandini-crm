@@ -2,11 +2,13 @@ import type { ApiResponse } from '../types/api.types';
 import type {
     DashboardCreateInput,
     DashboardDto,
+    DashboardFilters,
     DashboardListDto,
     DashboardPeople,
     DashboardUpdateInput,
     LibraryWidget,
     MyDayDto,
+    PipelineDto,
     RecentlyOpenedRow,
     TeamBoardDto,
     TeamBoardInput,
@@ -16,7 +18,7 @@ import type {
 } from '../types/dashboard.types';
 import { apiClient } from './apiClient';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595, CRM-596, CRM-598): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
+/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595, CRM-596, CRM-598, CRM-599): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
 
 const BASE = '/api/dashboards';
 const path = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
@@ -36,6 +38,8 @@ export const dashboardService = {
     /** A team widget's people side by side, for the page's people and period. */
     teamBoard: async (body: TeamBoardInput, signal?: AbortSignal): Promise<TeamBoardDto> =>
         (await apiClient.post<ApiResponse<TeamBoardDto>>(`${BASE}/team-board`, body, { signal })).data,
+    /** The Pipeline widget: open deals stage by stage, what was won in the page's period, the latest wins. */
+    pipeline: async (body: DashboardFilters, signal?: AbortSignal): Promise<PipelineDto> => (await apiClient.post<ApiResponse<PipelineDto>>(`${BASE}/pipeline`, body, { signal })).data,
     /** Who the page can be narrowed to. */
     people: async (): Promise<DashboardPeople> => (await apiClient.get<ApiResponse<DashboardPeople>>(`${BASE}/people`)).data,
     runWidget: async (body: WidgetRunInput, signal?: AbortSignal): Promise<WidgetRunDto> =>
