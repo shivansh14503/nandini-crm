@@ -99,6 +99,9 @@ function slotWallClock({ date, time }: Slot): string | null {
 
 const sameSlot = (a: Slot, b: Slot) => a.date === b.date && a.time.trim() === b.time.trim();
 
+/** No date and no time: no follow-up is being set. */
+export const isEmptySlot = (slot: Slot): boolean => !slot.date.trim() && !slot.time.trim();
+
 const fieldError = (path: string, message: string) => HttpError.badRequest(message, [{ message, path: [path] }]);
 
 /**
@@ -206,13 +209,18 @@ export interface PlanLeadEditInput {
     config: RatingConfig;
     /** Business-timezone wall clock `YYYY-MM-DDTHH:mm`. */
     now: string;
+    /**
+     * The form asks for Next Followup Date (Form Builder: active, shown and required; default). When an admin made it
+     * optional or hid it (CRM-604), "schedule a new one" may leave it empty: the lead then has no next follow-up.
+     */
+    followUpRequired?: boolean;
 }
 
 /**
  * The follow-up rules of a lead edit: what it may change and the Rating it gives. Throws a 400 naming the field to
  * fix; otherwise returns the columns to write and the history block.
  */
-export function planLeadEdit({ state, response, responseRequired = false, remarks, decision, nextStatus, next, config, now }: PlanLeadEditInput): FollowUpPlan {
+export function planLeadEdit({ state, response, responseRequired = false, remarks, decision, nextStatus, next, config, now, followUpRequired = true }: PlanLeadEditInput): FollowUpPlan {
     const today = now.slice(0, 10);
     const previous: Slot = { date: toDateOnly(state.nextFollowupDate), time: state.nextFollowupTime ?? '' };
     const wasClosed = config.closingStatuses.has(state.status);
@@ -254,7 +262,7 @@ export function planLeadEdit({ state, response, responseRequired = false, remark
         const at = slotWallClock(previous);
         if (!at || at <= now) throw fieldError('nextFollowupDate', 'The current follow-up has passed. Schedule a new one.');
         if (!sameSlot(previous, next)) throw fieldError('nextFollowupDate', 'Keeping the current follow-up can’t change its date or time.');
-    } else {
+    } else if (followUpRequired || !isEmptySlot(next)) {
         assertFutureSlot(next, now);
     }
 

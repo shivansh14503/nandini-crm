@@ -169,6 +169,8 @@ export function rateFollowUp({ rule, response, today, followUpDate, unansweredCa
         case 'always':
             return { rating: rule.rating, reason: clip(`${quoted(response)} is always ${rule.rating}`), unansweredCalls: 0, ageing: null };
         case 'followUpGap': {
+            // No next follow-up (Next Followup Date made optional in Form Builder, CRM-604): rated as a new lead without one.
+            if (!followUpDate) return { rating: 'Warm', reason: clip(`No next follow-up after ${quoted(response)}`), unansweredCalls: 0, ageing: null };
             const gap = Math.max(0, calendarDaysBetween(today, followUpDate));
             return {
                 rating: ratingForCount(gap, rule),

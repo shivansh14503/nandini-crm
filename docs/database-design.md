@@ -472,8 +472,9 @@ Migration `20261120200000_lead_rating` added `rating` and moved any `Hot` / `War
 Rating bookkeeping ([lead-rating-rules.md](lead-rating-rules.md), migration `20261121090000_lead_rating_rules`):
 `ratingReason` (why, NVARCHAR(200)), `unansweredCalls` (INT, default 0: consecutive "Unanswered calls" responses),
 `ratingAgeingFrom` (DATE, indexed) + `ratingAgeingJson` (`{ limits: { hot, warm }, response }`): set only while the
-Rating ages under a "Days since response" rule; the nightly job reads them. `nextFollowupDate` is now a locked,
-required field for leads (closed leads have none).
+Rating ages under a "Days since response" rule; the nightly job reads them. `nextFollowupDate` is required by
+default on leads (closed leads have none); since CRM-604 it is no longer locked, so an admin may make it optional or hide
+it in Form Builder, as on opportunities (the column was already nullable).
 **Merged records (DAT-02):** `mergedIntoId`, `mergedAt`, `mergedBy`; index `(mergedIntoId)`. As on `Organization` (§4.2).
 
 ### 4.5 `Opportunity` and `OpportunityLineItem`

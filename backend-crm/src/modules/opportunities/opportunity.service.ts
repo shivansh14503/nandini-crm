@@ -13,7 +13,7 @@ import { parsePagination } from '../../utils/pagination.js';
 import { assertHasLineItems, assertLineItemsInCategories, followsProductCategory, assertLumpSumWithinTotal, calculateLineItems, lineItemProductsInclude, lineItemsInclude, linkedProductIds, prepareLineItems, toLineItemData, unusedProductCategories, type PreparedLineItems } from '../shared/lineItems.js';
 import { opportunityGstType } from '../shared/lineItemGst.js';
 import { lineItemTotals } from '../shared/lineItemMath.js';
-import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
+import { asPayload, checkModulePayload, isFieldRequired, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { NOT_REQUIRED_ON_CREATE } from '../form-configs/formConfig.defaults.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefetch.js';
@@ -411,7 +411,8 @@ export const opportunityService = {
             // A Customer Response sent with the edit records a follow-up: it must fit the Sales Stage and (unless it
             // takes no follow-up) come with a next follow-up later than now. A closed stage clears both.
             const responseRecorded = typeof patch.customerResponse === 'string' && patch.customerResponse.trim() !== '';
-            const plan = planOpportunityFollowUp(input, responseRecorded, await loadResponseRules(tx), businessNow());
+            const followUpRequired = isFieldRequired(fieldConfig, 'nextFollowupDate', merged, input.customFields);
+            const plan = planOpportunityFollowUp(input, responseRecorded, await loadResponseRules(tx), businessNow(), followUpRequired);
             applyFollowUpPlan(input, plan);
             input.customFields = checkModulePayload(fieldConfig, { ...merged, ...plan, ...ruleDerivedValues(input) }, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
