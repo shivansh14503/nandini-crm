@@ -26,7 +26,6 @@ import { contractService } from '../contracts/contract.service.js';
 import {
     GLOBAL_SEARCH_CATEGORIES,
     SEARCH_MODULES,
-    findSearchField,
     type FieldContext,
     type GlobalSearchCategory,
     type LabelOf,
@@ -40,6 +39,7 @@ import {
     loadGlobalSearchSettings,
     loadSearchFormConfigs,
     searchableCustomFields,
+    searchFieldsOnForm,
     type GlobalSearchModuleSettings,
     type GlobalSearchSettings,
 } from './search.settings.js';
@@ -166,24 +166,26 @@ interface ModulePlan {
 }
 
 /**
- * The fields a module's settings search, made concrete: built-in fields by key, custom fields by their Form Builder
- * definition (one deleted or changed to a type search can't match since the save is skipped, as is every custom field
+ * The fields a module's settings search, made concrete: built-in fields by key (as the form has them now: one whose
+ * form field was deleted is skipped), custom fields by their Form Builder definition (one deleted or changed to a type search can't match since the save is skipped, as is every custom field
  * when the form configs can't be read).
  */
 function planModule(module: GlobalSearchCategory, entry: GlobalSearchModuleSettings, configs: FormConfigsPayload | null): ModulePlan {
     const custom = new Map(configs ? searchableCustomFields(configs, module).map((f) => [f.id, f]) : []);
+    // Built-in fields whose form field was deleted aren't searched (CRM-597).
+    const builtIns = new Map(searchFieldsOnForm(configs, module).map((f) => [f.key, f]));
     const fields = entry.fields.flatMap((field): PlannedField[] => {
         if (!field.enabled) return [];
         const id = customFieldIdOf(field.key);
         if (id === null) {
-            const builtIn = findSearchField(module, field.key);
+            const builtIn = builtIns.get(field.key);
             return builtIn ? [{ builtIn }] : [];
         }
         const definition = custom.get(id);
         return definition ? [{ custom: { fieldKey: definition.fieldKey, label: definition.label } }] : [];
     });
     const display = (key: string): SearchFieldSpec[] => {
-        const field = findSearchField(module, key);
+        const field = builtIns.get(key);
         return field?.display ? [field] : [];
     };
     return {

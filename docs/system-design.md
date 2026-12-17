@@ -6727,6 +6727,12 @@ draft with the built-in value, which is the search exactly as it was before the 
   shown with a "Sub-opportunities" badge). Columns no form shows are not offered (the old Opportunity Name, an
   organization's import-only emails); `search.catalog.test.ts` checks every field against the module's form and its
   Form Builder label.
+  **Built-in fields deleted from the form** (CRM-597): a field whose Form Builder field was deleted (hidden tombstone)
+  is neither listed on the page nor searched (`searchFieldsOnForm`, from the form configs; all fields when they can't
+  be read). A field over several form fields keeps only the ones left, under the same setting key (Contacts "Phone 3,
+  4 and 5" with Phone 5 deleted is "Phone 3 and 4"). The setting still keeps its entry, hidden, so the save schema's
+  "every built-in field once" holds; a custom field later added under the deleted field's name is a separate custom
+  field with its own values.
 - **Field order** is the order of the match chip: when the text matched a field not shown in the title or subtitle,
   the result names the first matching field of the list. Results stay most recently updated first (no weighting).
 - **Custom fields** (`custom:<FormFieldDefinition id>`, so a renamed field stays searched): text, long text,

@@ -68,6 +68,11 @@ export interface SearchFieldSpec {
     values(row: Row, labelOf: LabelOf, ctx: FieldContext): Candidate[];
     /** The value as a result title / subtitle part; fields without one can't be picked as a title. */
     display?: (row: Row, ctx: FieldContext) => string | null;
+    /**
+     * A field over several Form Builder fields (Phone 3, 4 and 5): their keys, and the same field over only some of
+     * them, for a form that deleted the others (CRM-597).
+     */
+    parts?: { formKeys: readonly string[]; narrow(formKeys: readonly string[]): SearchFieldSpec };
 }
 
 export interface SearchModuleSpec {
@@ -156,11 +161,29 @@ function fieldKit<W, R>() {
         phones(keys: readonly Col[], label: string, options?: FieldOptions & { key?: string; labels?: string[] }): SearchFieldSpec {
             const spec = base(options?.key ?? keys[0], label, 'phone', { formKey: keys.length === 1 ? keys[0] : null, ...options });
             const labelFor = (labelOf: LabelOf, index: number) => (keys.length === 1 ? labelOf(spec.formKey, label) : labelOf(keys[index], options?.labels?.[index] ?? label));
-            return {
+            const field: SearchFieldSpec = {
                 ...spec,
                 where: ({ t }) => phoneClauses(t, keys) as Where[],
                 values: (row, labelOf) => keys.map((key, i): Candidate => [labelFor(labelOf, i), read(row, key)]),
                 display: (row) => keys.map((key) => read(row, key)).find(Boolean) ?? null,
+            };
+            if (keys.length === 1) return field;
+            const labels = keys.map((key, i) => options?.labels?.[i] ?? key);
+            return {
+                ...field,
+                parts: {
+                    formKeys: keys,
+                    // Same setting key, so the admin's on / off and order stay with it.
+                    narrow: (kept) => {
+                        const picked = keys.flatMap((key, i) => (kept.includes(key) ? [{ key, label: labels[i] }] : []));
+                        const narrowed = this.phones(
+                            picked.map((p) => p.key),
+                            joinLabels(picked.map((p) => p.label)),
+                            { ...options, key: spec.key, labels: picked.map((p) => p.label) },
+                        );
+                        return picked.length === 1 ? { ...narrowed, key: spec.key, formKey: picked[0].key } : narrowed;
+                    },
+                },
             };
         },
 
@@ -660,4 +683,31 @@ export const SEARCH_MODULES: Record<GlobalSearchCategory, SearchModuleSpec> = {
 /** A module's built-in field by its setting key. */
 export function findSearchField(category: GlobalSearchCategory, key: string): SearchFieldSpec | undefined {
     return SEARCH_MODULES[category].fields.find((field) => field.key === key);
+}
+
+/**
+ * "Phone 3", "Phone 4", "Phone 5" → "Phone 3, 4 and 5": labels that share their first word name it once; others are
+ * listed whole ("Mobile and Office Phone").
+ */
+export function joinLabels(labels: readonly string[]): string {
+    if (labels.length <= 1) return labels[0] ?? '';
+    const first = labels[0].split(' ')[0];
+    const shared = labels.every((l) => l.startsWith(`${first} `));
+    const parts = shared ? labels.map((l, i) => (i === 0 ? l : l.slice(first.length + 1))) : [...labels];
+    return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * A built-in field as the module's form has it now (CRM-597): gone when the Form Builder deleted the field it searches
+ * (`deleted`: the module's deleted built-in field keys), narrowed to the rest when it searches several and only some
+ * were deleted. Fields not named by a form field (`formKey` null: submodule fields, cities) always stay.
+ */
+export function searchFieldOnForm(field: SearchFieldSpec, deleted: ReadonlySet<string>): SearchFieldSpec | null {
+    if (deleted.size === 0) return field;
+    if (field.parts) {
+        const kept = field.parts.formKeys.filter((key) => !deleted.has(key));
+        if (kept.length === 0) return null;
+        return kept.length === field.parts.formKeys.length ? field : field.parts.narrow(kept);
+    }
+    return field.formKey && deleted.has(field.formKey) ? null : field;
 }

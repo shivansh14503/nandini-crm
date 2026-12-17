@@ -21,7 +21,7 @@ import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { GLOBAL_SEARCH_SETTING_KEY, type GlobalSearchModuleSettings, type GlobalSearchSettings } from '@/types/globalSearch.types';
 import { fmtInstant } from '@/utils/formats';
 import { GlobalSearchModulePanel } from './GlobalSearchModulePanel';
-import { builtInSettings, fitToCatalog, hasIssues, sameSettings, settingsIssues } from './globalSearchDraft';
+import { builtInSettings, fitToCatalog, hasIssues, listedFields, sameSettings, settingsIssues } from './globalSearchDraft';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 const LEAVE_MESSAGE = 'You have unsaved global search changes. Leave this page and lose them?';
@@ -187,7 +187,8 @@ export function GlobalSearchView() {
                         {orderedItems.map(({ id: module }, index) => {
                             const entry = draft[module];
                             const isCurrent = module === current;
-                            const fieldCount = entry.fields.filter((f) => f.enabled).length;
+                            const moduleCatalog = catalog.modules.find((m) => m.module === module);
+                            const fieldCount = (moduleCatalog ? listedFields(entry, moduleCatalog) : entry.fields).filter((f) => f.enabled).length;
                             const label = SEARCH_CATEGORY_META[module].label;
                             return (
                                 <Box
