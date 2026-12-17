@@ -1401,7 +1401,8 @@ stays. Earlier entries below that mention partner companies are history.
       and Recently opened. Phase 4 (CRM-599): the Pipeline widget (open deals stage by stage as CSS 3D blocks, what
       was won, the latest wins) and the celebration of a newly won deal. Phase 5 (CRM-606): monthly goals (won value,
       new leads, activities done; table `UserGoal`), set by managers and admins, shown as rings by the Monthly goals
-      widget. Next: office TV mode.
+      widget. Phase 6 (CRM-609): TV mode, the dashboard alone on an office screen (`&tv=1`: drawn larger, a screenful at
+      a time, kept awake and fresh). Redesign complete.
 - [x] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
       `/api/reports` (catalog, run, export, save / share with roles), table and summary reports on the list engine
       (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page

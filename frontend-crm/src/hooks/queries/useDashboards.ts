@@ -6,7 +6,7 @@ import { systemHealthKeys } from './useSystemHealth';
 import { sourceKey, type DashboardDto, type DashboardFilters, type DashboardUpdateInput, type GoalProgressInput, type GoalTargetInput, type TeamBoardInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
 import type { ReportCatalog, ReportModule } from '@/types/report.types';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; team and admin widgets, CRM-598; Pipeline, CRM-599; monthly goals, CRM-606). */
+/** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; team and admin widgets, CRM-598; Pipeline, CRM-599; monthly goals, CRM-606; TV mode, CRM-609). */
 
 const DASHBOARDS_KEY = ['dashboards'] as const;
 const WIDGET_RUN_KEY = ['dashboard-widget'] as const;
@@ -23,6 +23,8 @@ const LIVE_KEYS: readonly (readonly string[])[] = [WIDGET_RUN_KEY, MY_DAY_KEY, T
  * background waits until it is looked at again). The server's own cache lasts as long, so a refresh costs little.
  */
 export const DASHBOARD_REFRESH_MS = 120_000;
+/** How often TV mode reads the dashboard itself (its widgets and their places) again. */
+const DASHBOARD_DEFINITION_REFRESH_MS = 5 * DASHBOARD_REFRESH_MS;
 const live = { staleTime: 60_000, refetchInterval: DASHBOARD_REFRESH_MS, refetchIntervalInBackground: false } as const;
 const dashboardKey = (id: string | null) => [...DASHBOARDS_KEY, 'one', id ?? 'home'] as const;
 
@@ -31,9 +33,17 @@ export function useDashboards() {
     return useQuery({ queryKey: [...DASHBOARDS_KEY, 'list'], queryFn: () => dashboardService.list(), staleTime: 30_000 });
 }
 
-/** One dashboard; null id = the user's home dashboard. */
-export function useDashboard(id: string | null, enabled = true) {
-    return useQuery({ queryKey: dashboardKey(id), queryFn: () => (id ? dashboardService.get(id) : dashboardService.home()), enabled, staleTime: 30_000 });
+/**
+ * One dashboard; null id = the user's home dashboard. `keepFresh`: it is read again now and then (a wall screen in TV
+ * mode picks up a change to its widgets without a reload).
+ */
+export function useDashboard(id: string | null, keepFresh = false) {
+    return useQuery({
+        queryKey: dashboardKey(id),
+        queryFn: () => (id ? dashboardService.get(id) : dashboardService.home()),
+        staleTime: 30_000,
+        refetchInterval: keepFresh ? DASHBOARD_DEFINITION_REFRESH_MS : false,
+    });
 }
 
 /** The built-in widgets the user may add to a dashboard. */
@@ -154,12 +164,17 @@ export function useSaveGoalTargets() {
 
 const isLive = ({ queryKey }: { queryKey: readonly unknown[] }) => LIVE_KEYS.some((key) => key.every((part, i) => queryKey[i] === part));
 
-/** The Refresh button: reads everything on the page again now, and says while anything on it is being read. */
-export function useDashboardRefresh(): { refresh: () => void; refreshing: boolean } {
+/**
+ * The Refresh button: reads everything on the page again now, and says while anything on it is being read.
+ * `updatedAt`: when the newest of it was read (ms; 0 before the first read).
+ */
+export function useDashboardRefresh(): { refresh: () => void; refreshing: boolean; updatedAt: number } {
     const queryClient = useQueryClient();
+    // Every start and end of a read renders the caller again, so the newest read time below is current.
     const refreshing = useIsFetching({ predicate: isLive }) > 0;
     const refresh = () => void queryClient.invalidateQueries({ predicate: isLive });
-    return { refresh, refreshing };
+    const updatedAt = Math.max(0, ...queryClient.getQueryCache().findAll({ predicate: isLive }).map((query) => query.state.dataUpdatedAt));
+    return { refresh, refreshing, updatedAt };
 }
 
 export function useDashboardMutations() {

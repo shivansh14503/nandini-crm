@@ -34,7 +34,7 @@ export function DashboardGrid({ widgets }: { widgets: WidgetDto[] }) {
     return (
         <Box sx={gridSx}>
             {widgets.map((widget, index) => (
-                <Box key={widget.id} sx={{ gridColumn: widgetSpan(widget.size), minWidth: 0 }}>
+                <Box key={widget.id} data-widget-cell sx={{ gridColumn: widgetSpan(widget.size), minWidth: 0 }}>
                     <DashboardWidget widget={widget} index={index} />
                 </Box>
             ))}
