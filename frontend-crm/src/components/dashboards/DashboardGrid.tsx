@@ -7,6 +7,8 @@ import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import WidthNormalOutlinedIcon from '@mui/icons-material/WidthNormalOutlined';
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
@@ -21,6 +23,9 @@ import { widgetIconButtonSx } from './WidgetCard';
  * grid is the editor: a widget is dragged by its grip to another place (Alt + arrow keys from the keyboard), resized
  * by dragging its right edge or from its width menu, changed and removed, all where it will show. Nothing is saved
  * until the page's Save.
+ *
+ * Locks (CRM-596): an admin changing a role dashboard locks the widgets everyone must keep; someone arranging that
+ * dashboard for themselves can move and resize a locked widget, not change or remove it.
  */
 
 const gridSx = { display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', gap: { xs: 1.5, md: 2 }, minWidth: 0 } as const;
@@ -40,6 +45,10 @@ export function DashboardGrid({ widgets }: { widgets: WidgetDto[] }) {
 // ── Customize ────────────────────────────────────────────────────────────────
 
 const removeButtonSx = { ...widgetIconButtonSx, '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)' } } as const;
+const lockedButtonSx = { ...widgetIconButtonSx, color: 'var(--crm-text-blue-700)', backgroundColor: 'var(--mui-palette-primary-soft)' } as const;
+
+/** What the editor's lock does: `set` for the admin who locks a role dashboard's widgets, `obey` for someone arranging it for themselves. */
+export type WidgetLocks = 'set' | 'obey' | 'none';
 
 /** The width nearest to `columns` of the grid's twelve. */
 const nearestSize = (columns: number): WidgetSize =>
@@ -79,18 +88,22 @@ interface EditableWidgetProps {
     index: number;
     /** More than one widget: it can be moved. */
     movable: boolean;
+    locks: WidgetLocks;
     gridRef: React.RefObject<HTMLDivElement | null>;
     onMove: (by: -1 | 1) => void;
     onResize: (size: WidgetSize) => void;
+    onLock: (locked: boolean) => void;
     onEdit: () => void;
     onRemove: () => void;
 }
 
 const gripId = (widgetId: string) => `dashboard-widget-grip-${widgetId}`;
 
-function EditableWidget({ widget, index, movable, gridRef, onMove, onResize, onEdit, onRemove }: EditableWidgetProps) {
+function EditableWidget({ widget, index, movable, locks, gridRef, onMove, onResize, onLock, onEdit, onRemove }: EditableWidgetProps) {
     const { listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: widget.id, disabled: !movable });
     const title = widgetTitle(widget);
+    // The admin's widget on someone's own arrangement: it stays, as the admin made it.
+    const pinned = locks === 'obey' && widget.locked;
 
     const moveByKey = (e: React.KeyboardEvent) => {
         if (!e.altKey || !movable) return;
@@ -130,18 +143,35 @@ function EditableWidget({ widget, index, movable, gridRef, onMove, onResize, onE
                 </Tooltip>
             )}
             <WidthMenu title={title} size={widget.size} onChange={onResize} />
-            {isReportSource(widget.source) && (
-                <Tooltip title="Change widget">
-                    <IconButton size="small" aria-label={`Change ${title}`} onClick={onEdit} sx={widgetIconButtonSx}>
-                        <EditOutlinedIcon sx={{ fontSize: 18 }} />
+            {locks === 'set' && (
+                <Tooltip title={widget.locked ? 'Locked: everyone in the roles keeps this widget. Unlock' : 'Lock: everyone in the roles keeps this widget'}>
+                    <IconButton size="small" aria-label={`Lock ${title} for everyone`} aria-pressed={widget.locked} onClick={() => onLock(!widget.locked)} sx={widget.locked ? lockedButtonSx : widgetIconButtonSx}>
+                        {widget.locked ? <LockOutlinedIcon sx={{ fontSize: 18 }} /> : <LockOpenOutlinedIcon sx={{ fontSize: 18 }} />}
                     </IconButton>
                 </Tooltip>
             )}
-            <Tooltip title="Remove widget">
-                <IconButton size="small" aria-label={`Remove ${title}`} onClick={onRemove} sx={removeButtonSx}>
-                    <CloseRoundedIcon sx={{ fontSize: 18 }} />
-                </IconButton>
-            </Tooltip>
+            {pinned ? (
+                <Tooltip title="Locked by your admin: you can move and resize it">
+                    <Box role="img" aria-label={`${title} is locked by your admin`} tabIndex={0} sx={{ ...widgetIconButtonSx, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mui-palette-text-muted)' }}>
+                        <LockOutlinedIcon sx={{ fontSize: 18 }} />
+                    </Box>
+                </Tooltip>
+            ) : (
+                <>
+                    {isReportSource(widget.source) && (
+                        <Tooltip title="Change widget">
+                            <IconButton size="small" aria-label={`Change ${title}`} onClick={onEdit} sx={widgetIconButtonSx}>
+                                <EditOutlinedIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                        </Tooltip>
+                    )}
+                    <Tooltip title="Remove widget">
+                        <IconButton size="small" aria-label={`Remove ${title}`} onClick={onRemove} sx={removeButtonSx}>
+                            <CloseRoundedIcon sx={{ fontSize: 18 }} />
+                        </IconButton>
+                    </Tooltip>
+                </>
+            )}
         </Box>
     );
 
@@ -188,11 +218,13 @@ function EditableWidget({ widget, index, movable, gridRef, onMove, onResize, onE
 
 export function DashboardGridEditor({
     widgets,
+    locks,
     onChange,
     onEdit,
     onAdd,
 }: {
     widgets: WidgetDto[];
+    locks: WidgetLocks;
     onChange: (widgets: WidgetDto[]) => void;
     /** Opens the Change widget dialog for a report widget. */
     onEdit: (widget: WidgetDto) => void;
@@ -233,12 +265,14 @@ export function DashboardGridEditor({
                             widget={widget}
                             index={index}
                             movable={widgets.length > 1}
+                            locks={locks}
                             gridRef={gridRef}
                             onMove={(by) => {
                                 setRefocus(widget.id);
                                 move(index, index + by);
                             }}
                             onResize={(size) => update(widget.id, { size })}
+                            onLock={(locked) => update(widget.id, { locked })}
                             onEdit={() => onEdit(widget)}
                             onRemove={() => onChange(widgets.filter((w) => w.id !== widget.id))}
                         />

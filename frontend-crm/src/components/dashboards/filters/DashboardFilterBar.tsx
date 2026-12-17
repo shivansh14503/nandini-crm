@@ -6,14 +6,15 @@ import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined
 import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined';
 import { inputSx } from '@/components/settings/form-customization/builderUi';
 import { hintSx } from '@/components/reports/reportUi';
-import type { DashboardFilters, DashboardPeople, PeopleChoice, Period, PeriodPreset } from '@/types/dashboard.types';
+import type { DashboardFilterPick, DashboardPeople, DefaultPeriodPreset, PeopleChoice, Period, PeriodPreset } from '@/types/dashboard.types';
 import { businessWallClock } from '@/utils/formats';
-import { PERIOD_OPTIONS } from './dashboardFilters';
+import { PERIOD_OPTIONS, presetLabel } from './dashboardFilters';
 
 /**
  * The Dashboard page's filters (CRM-595): whose records the widgets show (everyone the user can see, the user, their
  * team or one person) and for which period. The people picker is shown only to someone it can change anything for: a
- * role that sees other people's records, a manager, or an admin.
+ * role that sees other people's records, a manager, or an admin. A dashboard with a default period (CRM-596) opens on
+ * it, and its picker offers the way back to it.
  */
 
 interface PeopleOption {
@@ -77,23 +78,28 @@ function PeoplePicker({ people, value, onChange }: { people: DashboardPeople; va
     );
 }
 
-function PeriodPicker({ value, onChange }: { value: Period; onChange: (period: Period) => void }) {
-    const pick = (preset: PeriodPreset) => {
+/** The picker's entry for "no pick of my own": the open dashboard's default period. */
+const DEFAULT = 'default';
+
+function PeriodPicker({ value, defaultPeriod, onChange }: { value: Period | null; defaultPeriod: DefaultPeriodPreset | null; onChange: (period: Period | null) => void }) {
+    const pick = (preset: PeriodPreset | typeof DEFAULT) => {
+        // All time is what a dashboard without a default period opens on, so picking it there is no pick either.
+        if (preset === DEFAULT || (preset === 'all' && !defaultPeriod)) return onChange(null);
         if (preset !== 'custom') return onChange({ preset });
         // Custom dates start on the last 7 days, on the business calendar.
         const today = businessWallClock(new Date())?.slice(0, 10) ?? new Date().toISOString().slice(0, 10);
         onChange({ preset, from: daysBefore(today, 6), to: today });
     };
     // An emptied date input keeps the date it had: a period always has both ends.
-    const setDay = (end: 'from' | 'to', day: string) => day && onChange({ ...value, [end]: day });
+    const setDay = (end: 'from' | 'to', day: string) => day && value && onChange({ ...value, [end]: day });
     return (
         <>
             <TextField
                 select
                 size="small"
-                value={value.preset}
-                onChange={(e) => pick(e.target.value as PeriodPreset)}
-                sx={{ ...inputSx, flex: { xs: '1 1 100%', sm: '0 0 auto' }, width: { sm: 200 }, minWidth: 0 }}
+                value={value?.preset ?? (defaultPeriod ? DEFAULT : 'all')}
+                onChange={(e) => pick(e.target.value as PeriodPreset | typeof DEFAULT)}
+                sx={{ ...inputSx, flex: { xs: '1 1 100%', sm: '0 0 auto' }, width: { sm: 220 }, minWidth: 0 }}
                 slotProps={{
                     input: {
                         startAdornment: (
@@ -105,13 +111,18 @@ function PeriodPicker({ value, onChange }: { value: Period; onChange: (period: P
                     htmlInput: { 'aria-label': 'Period the dashboard shows' },
                 }}
             >
+                {defaultPeriod && (
+                    <MenuItem value={DEFAULT} sx={{ fontSize: '0.84rem' }}>
+                        Default: {presetLabel(defaultPeriod)}
+                    </MenuItem>
+                )}
                 {PERIOD_OPTIONS.map((option) => (
                     <MenuItem key={option.value} value={option.value} sx={{ fontSize: '0.84rem' }}>
                         {option.label}
                     </MenuItem>
                 ))}
             </TextField>
-            {value.preset === 'custom' && (
+            {value?.preset === 'custom' && (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flex: { xs: '1 1 100%', sm: '0 0 auto' }, minWidth: 0 }}>
                     <TextField type="date" size="small" value={value.from ?? ''} onChange={(e) => setDay('from', e.target.value)} sx={dayInputSx} slotProps={{ htmlInput: { 'aria-label': 'From date' } }} />
                     <Typography sx={hintSx}>to</Typography>
@@ -123,21 +134,24 @@ function PeriodPicker({ value, onChange }: { value: Period; onChange: (period: P
 }
 
 export function DashboardFilterBar({
-    filters,
+    pick,
     people,
+    defaultPeriod,
     onChange,
 }: {
     /** What the pickers show: the user's pick. */
-    filters: DashboardFilters;
+    pick: DashboardFilterPick;
     /** Who can be picked; undefined while it loads. */
     people: DashboardPeople | undefined;
-    onChange: (next: Partial<DashboardFilters>) => void;
+    /** The period the open dashboard shows while the user picked none; null = all time. */
+    defaultPeriod: DefaultPeriodPreset | null;
+    onChange: (next: Partial<DashboardFilterPick>) => void;
 }) {
     const showPeople = Boolean(people && (people.seesOthers || people.users.length > 0));
     return (
         <Box role="group" aria-label="Dashboard filters" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', minWidth: 0, flex: { xs: '1 1 100%', md: '0 1 auto' } }}>
-            {showPeople && people && <PeoplePicker people={people} value={filters.people} onChange={(choice) => onChange({ people: choice })} />}
-            <PeriodPicker value={filters.period} onChange={(period) => onChange({ period })} />
+            {showPeople && people && <PeoplePicker people={people} value={pick.people} onChange={(choice) => onChange({ people: choice })} />}
+            <PeriodPicker value={pick.period} defaultPeriod={defaultPeriod} onChange={(period) => onChange({ period })} />
         </Box>
     );
 }

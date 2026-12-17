@@ -5656,8 +5656,29 @@ sortable): a widget is dragged by its grip to another place (touch too; **Alt + 
 §8.39), resized by dragging its right edge (it snaps to 4, 6, 8 or 12 columns) or from its width menu, changed (report
 widgets: report, view, width, title, Dashboard Period) and removed; Add widget opens the library (a searchable panel, a bottom sheet on
 a phone: built-in widgets by category, then standard and saved reports; at most 24 widgets). Save / Cancel are the
-shared `SaveActions` in the page header (§8.62); 409 `STALE_WRITE` when someone else saved first. A dashboard the
-user can't change (the starter, their role's) is customized as a personal copy ("Make this dashboard yours").
+shared `SaveActions` in the page header (§8.62); 409 `STALE_WRITE` when someone else saved first. The starter
+dashboard is customized as a personal copy ("Make this dashboard yours"); a role dashboard, as the user's own
+arrangement of it (below).
+
+**Role defaults and personal arrangements (CRM-596).** A role dashboard is the role's **default**: the admin with
+Users & roles designs it and, while customizing, **locks** the widgets everyone must keep (`Widget.locked`, the lock
+button of a widget's tools). Everyone else of its roles customizes an arrangement of their own
+(`DashboardPersonalLayout`, one row per user and dashboard; `dashboard.personal.ts`, pure and unit tested): they add,
+remove, move and resize widgets, and it is saved with `PUT /api/dashboards/:id/layout` without touching the
+dashboard. The dashboard keeps its id, so home, the picker and scheduled files are unchanged; `DashboardDto` says
+`canPersonalize` and `personalized` (badge "Arranged by you").
+
+- A **locked** widget stays the admin's on every arrangement: its owner can move and resize it, not change or remove
+  it, and it always shows what the default shows now. One the admin locks later is put back, first, where its owner had
+  removed it; one the admin removes from the default goes; one the admin unlocks becomes its owner's.
+- Everything else on an arrangement is its owner's, so later changes to the default's unlocked widgets don't reach
+  it. **Reset to my role's default** (the customize bar's Reset, and the More menu; `DELETE /api/dashboards/:id/layout`)
+  drops the arrangement after a confirmation.
+- Widgets a user adds must be open to them, as on their own dashboards. A personal dashboard has no locks (the flag is
+  cleared on save), and admins who can change the role dashboard always see and edit the default itself.
+- **Default period**: any saved dashboard can name the period the page opens it on (`Dashboard.defaultPeriod`, a
+  preset counted from today; Dashboard details › Default Period). It applies until the viewer picks a period; the
+  picker then lists "Default: <period>" as the way back.
 
 **Motion and refresh.** Everything on the page is read again every two minutes while the tab is in front
 (`DASHBOARD_REFRESH_MS`, react-query `refetchInterval`; the Refresh button reads it now). The page moves through
@@ -5670,7 +5691,8 @@ motion" setting and with the menu's **Reduce motion** switch (kept on the device
 
 **People and period (CRM-595).** Two pickers beside the dashboard's name narrow its report widgets
 (`dashboard.filters.ts`; the built-in "My work" widgets and My Day are always the viewer's own). The pick is kept on the
-device (`localStorage` `crm:dashboard:filters`) and is the same for every dashboard the user opens.
+device (`localStorage` `crm:dashboard:filters`) and is the same for every dashboard the user opens; with no period
+picked, each dashboard shows its own default period (CRM-596), else all time.
 
 - **People**: Everyone (what the viewer's role shows them, the default), Me, My team (the viewer and everyone below
   them in Reports to, every level, from the role registry's `reportsOf`) or one person: a manager picks among their

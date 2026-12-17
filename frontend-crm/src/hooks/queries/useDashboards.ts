@@ -1,7 +1,7 @@
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { dashboardService } from '@/services/dashboard.service';
 import { reportService } from '@/services/report.service';
-import { sourceKey, type DashboardDto, type DashboardUpdateInput, type WidgetRunInput } from '@/types/dashboard.types';
+import { sourceKey, type DashboardDto, type DashboardUpdateInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
 import type { ReportCatalog, ReportModule } from '@/types/report.types';
 
 /** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595). */
@@ -105,5 +105,7 @@ export function useDashboardMutations() {
             },
         }),
         setHome: useMutation({ mutationFn: (id: string | null) => dashboardService.setHome(id), onSuccess: () => refresh() }),
+        saveLayout: useMutation({ mutationFn: ({ id, widgets }: { id: string; widgets: Widget[] }) => dashboardService.saveLayout(id, widgets), onSuccess: refresh }),
+        resetLayout: useMutation({ mutationFn: (id: string) => dashboardService.resetLayout(id), onSuccess: refresh }),
     };
 }

@@ -40,6 +40,11 @@ export const PERIOD_PRESETS = [
     'custom',
 ] as const;
 export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
+/** The periods a dashboard can open on (CRM-596): the ones counted from today. All time is no default, and two fixed dates would go stale. */
+export type DefaultPeriodPreset = Exclude<PeriodPreset, 'all' | 'custom'>;
+export const DEFAULT_PERIOD_PRESETS = PERIOD_PRESETS.filter((preset): preset is DefaultPeriodPreset => preset !== 'all' && preset !== 'custom');
+/** A stored default period as far as it still reads; null = none. */
+export const defaultPeriodOf = (stored: string | null): DefaultPeriodPreset | null => DEFAULT_PERIOD_PRESETS.find((preset) => preset === stored) ?? null;
 
 const daySchema = z
     .string()

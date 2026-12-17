@@ -10,7 +10,8 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
  * period, CRM-595). Every signed-in user. Personal dashboards are their owner's; role dashboards are shown to the roles
  * they name and changed by admins with the Users & roles area. Widgets run with the viewer's own access to the module
  * and its records.
- * A widget's `source` is { kind: saved | standard, reportId } or { kind: builtin, widgetKey }.
+ * A widget's `source` is { kind: saved | standard, reportId } or { kind: builtin, widgetKey }. A role dashboard's
+ * `locked` widgets stay on everyone's own arrangement of it (CRM-596).
  *   GET    /                    → { dashboards: [{ id, name, scope, canEdit, isHome }], homeId }  (starter last)
  *   GET    /home                → DashboardDto  (the one the page opens on)
  *   PUT    /home                { dashboardId: id | 'starter' | null } → { homeId }               404
@@ -28,11 +29,15 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
  *                                   previous: { from, to, result } | null }
  *                               403 (a person the user may not pick) · 404 (report gone)
  *   GET    /:id                 → DashboardDto  ('starter' too)                                    404
- *   POST   /                    { name, description?, scope: personal | role, roleIds?, widgets } → 201 DashboardDto
+ *   POST   /                    { name, description?, scope: personal | role, roleIds?, widgets, defaultPeriod? }
+ *                               → 201 DashboardDto
  *                               400 (widgets the saver can't open, unknown roles) · 403 (role, not an admin)
- *   PUT    /:id                 { name?, description?, roleIds?, widgets?, updatedAt } → DashboardDto
+ *   PUT    /:id                 { name?, description?, roleIds?, widgets?, defaultPeriod?, updatedAt } → DashboardDto
  *                               403 · 404 · 409 STALE_WRITE
  *   DELETE /:id                 → { id }  403 · 404
+ *   PUT    /:id/layout          { widgets } → DashboardDto  (the user's own arrangement of a role dashboard they
+ *                               can't change; its locked widgets stay)  400 (theirs to change, widgets) · 404
+ *   DELETE /:id/layout          → DashboardDto  ("Reset to my role's default")  400 · 404
  */
 const router = Router();
 router.use(authenticate);
@@ -79,6 +84,14 @@ router.put('/:id', validateRequest({ params: dashboardIdParamSchema }), async (r
 
 router.delete('/:id', validateRequest({ params: dashboardIdParamSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await dashboardService.remove(String(req.params.id), requireUser(req)), 'Dashboard deleted');
+});
+
+router.put('/:id/layout', validateRequest({ params: dashboardIdParamSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.savePersonal(String(req.params.id), req.body, requireUser(req)), 'Dashboard saved');
+});
+
+router.delete('/:id/layout', validateRequest({ params: dashboardIdParamSchema }), async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.resetPersonal(String(req.params.id), requireUser(req)), 'Dashboard reset');
 });
 
 export default router;
