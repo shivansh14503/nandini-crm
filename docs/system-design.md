@@ -5762,6 +5762,32 @@ of a won deal (CRM-599, above) follow the same switch. Motion is off under the d
 motion" setting and with the menu's **Reduce motion** switch (kept on the device in `localStorage`
 `crm:dashboard:motion`), and while the dashboard is being customized.
 
+**TV mode (CRM-609).** The TV button beside Refresh shows the dashboard alone on the whole screen, for an office
+display (`components/dashboards/tv`). The address keeps it (`/dashboard?id=<dashboard>&tv=1`), so a wall screen's
+bookmark opens straight into it; the button also asks the browser for full screen (a bookmark can't, so the screen's
+browser runs in kiosk mode or someone presses **F** once).
+
+- **What it shows**: a full-screen dialog over the page with the company logo, the dashboard's name, whose records
+  and which period it shows (the people and period picked on that device, else the dashboard's default period), a
+  Live mark with the time of the last read, and the clock and day in business time. No menu, no My Day strip and
+  nothing to change: only the widgets, drawn by the same `DashboardGrid` as the page.
+- **Size**: the dashboard is laid out for 1440 px and drawn larger on a wider screen (CSS `zoom`, the screen's width
+  over 1440 in steps of 0.05, at most 2), so a 1080p wall shows it at 1.35 and a 4K one at 2. On a phone or a tablet
+  it is the page's own one- and two-column layout.
+- **Screens**: a dashboard taller than the screen moves on by itself, a screenful every 20 seconds and back to the
+  top after the last (`useTvPages`; a smooth scroll that settles on a row of widgets through CSS scroll snap, a jump
+  under Reduce motion). Dots in the header say which screen is showing.
+- **Keys** (a keyboard or a TV remote): arrows, Page Up / Down and Space step through the screens, **F** fills the
+  display, **Esc** leaves. The Full screen and Leave buttons and the pointer go away after four seconds without the
+  mouse; the buttons come back on a move of the mouse or when reached with Tab.
+- **Staying on**: the screen is kept awake (Screen Wake Lock, asked again whenever the tab comes back; a browser
+  without it leaves the display's own sleep setting in charge). The widgets are read again every two minutes like the
+  page's, and the dashboard itself (its widgets and their places) every ten minutes, so a change made at a desk
+  reaches the wall without a reload.
+- **Signed in as someone**: the screen shows what its signed-in user may see, and is signed out when that user's
+  session ends (§3.6 Session rules: eight hours unless the rule for their role says otherwise). A wall screen's user
+  gets a role with a long session and View rights only.
+
 **People and period (CRM-595).** Two pickers beside the dashboard's name narrow its report widgets
 (`dashboard.filters.ts`), its team widgets (CRM-598), the Pipeline (CRM-599: people for everything, the period
 for its Won figure) and Monthly goals (CRM-606: people only); the built-in "My work" widgets and My Day are always the

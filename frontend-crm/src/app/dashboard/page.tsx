@@ -11,20 +11,22 @@ import { DashboardView } from '@/components/dashboards/DashboardView';
 function DashboardPageContent() {
     const { user, loading } = useAuth();
     useRequireAuth();
-    const id = useSearchParams()?.get('id') || null;
+    const params = useSearchParams();
+    const id = params?.get('id') || null;
+    const tv = params?.get('tv') === '1';
 
     if (loading) return <PendingPage variant="page" label="Loading dashboard..." />;
     if (!user) return null;
 
     return (
         <AppPageLayout>
-            <DashboardView id={id} />
+            <DashboardView id={id} tv={tv} />
         </AppPageLayout>
     );
 }
 
 /**
- * /dashboard (RPT-01): the user's home dashboard, or `?id=<dashboard>`. Every hook runs inside the Suspense boundary
+ * /dashboard (RPT-01): the user's home dashboard, or `?id=<dashboard>`; `&tv=1` opens it in TV mode (CRM-609). Every hook runs inside the Suspense boundary
  * (useSearchParams needs one), so Next can prerender the route.
  */
 export default function DashboardPage() {

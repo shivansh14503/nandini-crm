@@ -9,6 +9,7 @@ import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomi
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import SpaceDashboardOutlinedIcon from '@mui/icons-material/SpaceDashboardOutlined';
+import TvRoundedIcon from '@mui/icons-material/TvRounded';
 import { AppToast } from '@/components/common/AppToast';
 import { ClampedText } from '@/components/common/ClampedText';
 import { SaveActions, saveActionButtonSx } from '@/components/common/SaveActions';
@@ -28,6 +29,8 @@ import { DashboardFiltersContext, setStoredFilters, usableFilters, useStoredFilt
 import { beatSx, MotionContext, spinSx } from './motion/motion';
 import { setReducedMotion, useReducedMotion } from './motion/motionPreference';
 import { MyDayStrip } from './myday/MyDayStrip';
+import { DashboardTv } from './tv/DashboardTv';
+import { enterFullscreen, leaveFullscreen } from './tv/tvScreen';
 import { WidgetDialog } from './WidgetDialog';
 import { WidgetLibraryDrawer } from './WidgetLibraryDrawer';
 
@@ -42,6 +45,8 @@ import { WidgetLibraryDrawer } from './WidgetLibraryDrawer';
  *
  * A role dashboard (CRM-596) is the role's default: the admin locks the widgets everyone keeps, and everyone else
  * customizes an arrangement of their own, which "Reset to my role's default" drops again.
+ *
+ * TV mode (CRM-609, `tv` in the address) shows the dashboard alone on the whole screen, for an office display.
  */
 
 /** Nobody to pick: what the people picker falls back to when the people can't be read. */
@@ -76,7 +81,7 @@ const SCOPE_GROUPS: { scope: DashboardSummaryDto['scope']; label: string }[] = [
 
 const RESET_LABEL = 'Reset to my role’s default';
 
-const hrefOf = (id: string) => `${ROUTES.DASHBOARD}?id=${encodeURIComponent(id)}`;
+const hrefOf = (id: string, tv = false) => `${ROUTES.DASHBOARD}?id=${encodeURIComponent(id)}${tv ? '&tv=1' : ''}`;
 
 function DashboardPicker({ value, dashboards, onPick }: { value: string; dashboards: DashboardSummaryDto[]; onPick: (id: string) => void }) {
     return (
@@ -126,12 +131,12 @@ function NoWidgets({ canEdit, onCustomize }: { /** The user can add widgets to i
     );
 }
 
-export function DashboardView({ id }: { id: string | null }) {
+export function DashboardView({ id, tv = false }: { id: string | null; /** Open in TV mode. */ tv?: boolean }) {
     useDisplayFormats();
     const router = useRouter();
     const { user } = useAuth();
     const list = useDashboards();
-    const dashboard = useDashboard(id);
+    const dashboard = useDashboard(id, tv);
     const mutations = useDashboardMutations();
     const { refresh, refreshing } = useDashboardRefresh();
     const reducedMotion = useReducedMotion();
@@ -251,6 +256,28 @@ export function DashboardView({ id }: { id: string | null }) {
             {label}
         </MenuItem>
     );
+
+    // The click is what lets the browser fill the display; a bookmarked TV address opens in the window as it is.
+    const openTv = () => {
+        if (!current) return;
+        enterFullscreen();
+        router.push(hrefOf(current.id, true));
+    };
+    const leaveTv = () => {
+        if (!current) return;
+        leaveFullscreen();
+        router.replace(hrefOf(current.id));
+    };
+
+    if (tv && current && !draft) {
+        return (
+            <MotionContext.Provider value={!reducedMotion}>
+                <DashboardFiltersContext.Provider value={filters}>
+                    <DashboardTv dashboard={current} filters={filters} people={people} onExit={leaveTv} />
+                </DashboardFiltersContext.Provider>
+            </MotionContext.Provider>
+        );
+    }
 
     const scopeBadge =
         current &&
@@ -388,6 +415,11 @@ export function DashboardView({ id }: { id: string | null }) {
                                         <Tooltip title={`Refreshes every ${DASHBOARD_REFRESH_MS / 60_000} minutes. Refresh now`}>
                                             <IconButton aria-label="Refresh the dashboard" onClick={refresh} sx={iconButtonSx}>
                                                 <RefreshRoundedIcon sx={{ fontSize: 19, ...spinSx(!reducedMotion, refreshing) }} />
+                                            </IconButton>
+                                        </Tooltip>
+                                        <Tooltip title="TV mode: this dashboard alone on the whole screen, for an office display">
+                                            <IconButton aria-label="Open TV mode" onClick={openTv} sx={iconButtonSx}>
+                                                <TvRoundedIcon sx={{ fontSize: 19 }} />
                                             </IconButton>
                                         </Tooltip>
                                     </Box>
