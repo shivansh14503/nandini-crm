@@ -13,7 +13,7 @@ import { reportsOf } from '../roles/roleRegistry.js';
 import { canDo, hasAdminArea } from '../shared/accessControl.js';
 import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
 import { OWNER_FIELD, ownersOf, peopleSchema, periodSchema, type PeriodRange } from './dashboard.filters.js';
-import { ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing } from './dashboard.run.js';
+import { holds, ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing } from './dashboard.run.js';
 
 /**
  * The team widgets of the library (dashboard redesign, Jira CRM-598): the people a manager looks after, side by side.
@@ -104,7 +104,6 @@ export interface TeamBoardQuery {
 const counted = (row: SummaryRow): TeamCell => ({ count: row.count, value: row.count });
 const byOwner = (definition: Partial<Pick<SummaryDefinition, 'measures' | 'conditions'>> & { groups?: SummaryDefinition['groups'] }): SummaryDefinition =>
     summaryDefinitionSchema.parse({ kind: 'summary', groups: [{ fieldKey: OWNER_FIELD }], measures: [], conditions: null, ...definition });
-const holds = (field: string, op: 'in' | 'not_in', values: readonly string[]) => ({ match: 'all' as const, conditions: [{ field, op, values: [...values] }] });
 
 /** The "Overdue" key of a date grouped against today (reportSql `due` bucket). */
 const OVERDUE_BUCKET = '1-overdue';

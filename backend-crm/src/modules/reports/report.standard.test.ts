@@ -1,40 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isConditionGroup, type ConditionGroup, type ConditionRule } from '../conditions/core/conditions.js';
-import { DEFAULT_CATEGORIES, DEFAULT_FIELDS, FIXED_OPTION_CATEGORY_KEYS, MODULE_TABS, type DefaultCategory } from '../form-configs/formConfig.defaults.js';
-import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
+import { DEFAULT_CATEGORIES, DEFAULT_FIELDS, FIXED_OPTION_CATEGORY_KEYS, type DefaultCategory } from '../form-configs/formConfig.defaults.js';
 import { reportCatalog } from './report.catalog.js';
 import { reportDefinitionSchema } from './report.definition.js';
 import { unknownDefinitionKeys } from './report.service.js';
 import { RENEWAL_WINDOW_DAYS, standardReports } from './report.standard.js';
+import { BUILT_IN_FORM_CONFIGS } from './report.testing.js';
 
 /** RPT-03 (Jira CRM-321): every standard report reads on the built-in forms and names only system dropdown values. */
 
-const configs = {
-    categories: [],
-    fieldsByModule: Object.fromEntries(
-        Object.keys(MODULE_TABS).map((module) => [
-            module,
-            DEFAULT_FIELDS.filter((f) => f.module === module).map(
-                (f) =>
-                    ({
-                        ...f,
-                        id: `${module}.${f.fieldKey}`,
-                        tabLabel: null,
-                        sectionKey: f.sectionLabel,
-                        isSystem: true,
-                        isActive: true,
-                        isVisibleInForm: true,
-                        isDeleted: false,
-                        dropdownCategoryId: null,
-                        dropdownCategoryKey: f.dropdownCategoryKey ?? null,
-                    }) as unknown as FormFieldDefinitionDto,
-            ),
-        ]),
-    ),
-    moduleTabs: MODULE_TABS,
-    moduleSettings: {},
-} as unknown as FormConfigsPayload;
+const configs = BUILT_IN_FORM_CONFIGS;
 
 const TODAY = '2026-12-08';
 

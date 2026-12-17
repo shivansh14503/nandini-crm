@@ -36,6 +36,7 @@ import {
 } from './dashboard.filters.js';
 import { libraryContext, loadMyDay, type MyDayDto } from './dashboard.myDay.js';
 import { personalLayout, personalWidgets, withoutLocks } from './dashboard.personal.js';
+import { loadPipeline, type PipelineDto } from './dashboard.pipeline.js';
 import { loadRecentlyOpened, type RecentlyOpenedDto } from './dashboard.recent.js';
 import { ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing, type ResolvedSource, type WidgetFiltersDto } from './dashboard.run.js';
 import { loadTeamBoard, type TeamBoardDto } from './dashboard.team.js';
@@ -564,6 +565,11 @@ export const dashboardService = {
     /** The records the user opened last, across modules: the "Recently opened" widget. */
     recentlyOpened(user: AuthUser): Promise<RecentlyOpenedDto> {
         return loadRecentlyOpened(user);
+    },
+
+    /** The Pipeline widget: open deals stage by stage, what was won, the latest wins. 403 without View on opportunities, or for a person the user may not pick. */
+    pipeline(body: unknown, user: AuthUser): Promise<PipelineDto> {
+        return loadPipeline(body, user);
     },
 
     /** One team widget's people side by side (leaderboard or workload), for the page's people and period. 403 for a person the user may not pick. */

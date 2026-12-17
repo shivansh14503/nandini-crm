@@ -193,6 +193,12 @@ describe('widget library', () => {
         assert.deepEqual(keysFor('Lead', false).filter((key) => key.startsWith('team-')), ['team-leaderboard', 'team-workload']);
     });
 
+    it('offers the pipeline to roles that list opportunities (CRM-599)', () => {
+        setSnapshotForTests(ROLES);
+        assert.equal(keysFor('Lead', false).includes('sales-pipeline'), true);
+        assert.equal(keysFor('Sales', false).includes('sales-pipeline'), false);
+    });
+
     it('offers the admin widgets to the admins of their area only (CRM-598)', () => {
         setSnapshotForTests(ROLES);
         const adminKeys = (role: string) => keysFor(role, false).filter((key) => key === 'system-health' || key === 'signed-in-now');

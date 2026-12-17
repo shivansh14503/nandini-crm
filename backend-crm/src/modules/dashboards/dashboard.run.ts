@@ -88,6 +88,8 @@ export async function widgetNarrowing(report: Pick<ResolvedSource, 'module' | 'd
     };
 }
 
+/** A report's own condition for a built-in widget: the field holds one of `values` (`in`), or none of them (`not_in`). */
+export const holds = (field: string, op: 'in' | 'not_in', values: readonly string[]) => ({ match: 'all' as const, conditions: [{ field, op, values: [...values] }] });
 
 /**
  * Runs a report as the user with the page's tests on top, reusing a result for a short while: a table report's first

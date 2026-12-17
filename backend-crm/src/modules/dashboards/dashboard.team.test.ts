@@ -1,41 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isConditionGroup, type ConditionGroup, type ConditionRule } from '../conditions/core/conditions.js';
-import { DEFAULT_FIELDS, MODULE_TABS } from '../form-configs/formConfig.defaults.js';
-import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
+import { DEFAULT_FIELDS } from '../form-configs/formConfig.defaults.js';
 import { reportCatalog } from '../reports/report.catalog.js';
 import { unknownDefinitionKeys } from '../reports/report.service.js';
 import type { SummaryRow } from '../reports/report.run.js';
+import { BUILT_IN_FORM_CONFIGS } from '../reports/report.testing.js';
 import { periodFieldsOf } from './dashboard.filters.js';
 import { TEAM_BOARD_QUERIES, TEAM_BOARDS, tallyTeam, teamBoardSchema, type ColumnRows } from './dashboard.team.js';
 
 /** The team widgets (Jira CRM-598): what each board counts reads on the built-in forms, and how people are put side by side. */
 
-const configs = {
-    categories: [],
-    fieldsByModule: Object.fromEntries(
-        Object.keys(MODULE_TABS).map((module) => [
-            module,
-            DEFAULT_FIELDS.filter((f) => f.module === module).map(
-                (f) =>
-                    ({
-                        ...f,
-                        id: `${module}.${f.fieldKey}`,
-                        tabLabel: null,
-                        sectionKey: f.sectionLabel,
-                        isSystem: true,
-                        isActive: true,
-                        isVisibleInForm: true,
-                        isDeleted: false,
-                        dropdownCategoryId: null,
-                        dropdownCategoryKey: f.dropdownCategoryKey ?? null,
-                    }) as unknown as FormFieldDefinitionDto,
-            ),
-        ]),
-    ),
-    moduleTabs: MODULE_TABS,
-    moduleSettings: {},
-} as unknown as FormConfigsPayload;
+const configs = BUILT_IN_FORM_CONFIGS;
 
 const rulesOf = (group: ConditionGroup | null | undefined): ConditionRule[] => (group?.conditions ?? []).flatMap((node) => (isConditionGroup(node) ? rulesOf(node) : [node]));
 
