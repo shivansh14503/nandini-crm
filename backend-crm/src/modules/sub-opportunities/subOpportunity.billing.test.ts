@@ -187,7 +187,7 @@ describe('billedLineIssues (the parent\'s save)', () => {
 });
 
 describe('isBillableStage', () => {
-    it('allows PO, Advance Received and Closed Won only', () => {
-        assert.deepEqual(['PO', 'Advance Received', 'Closed Won', 'Negotiation', 'Closed Lost'].map(isBillableStage), [true, true, true, false, false]);
+    it('allows PO and Advance Received only, never a closed deal (CRM-585)', () => {
+        assert.deepEqual(['PO', 'Advance Received', 'Closed Won', 'Negotiation', 'Closed Lost'].map(isBillableStage), [true, true, false, false, false]);
     });
 });

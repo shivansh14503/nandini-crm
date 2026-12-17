@@ -5375,8 +5375,8 @@ and how we build it"). Built in five steps (Jira CRM-307 to CRM-311); step 1 (CR
   the Files tab the final files. Reopen asks a reason and goes back to Rework In Progress (the work header shows "Why
   it was reopened"); the closing fields stay, so closing again starts from them. A cancelled project never reopens.
   The developer hears of both (`dev_project_update`).
-- **From an opportunity** (step 6, CRM-315, owner's answer Q2): an opportunity at Sales Stage PO, Advance Received or
-  Closed Won (`DEV_PROJECT_SALES_STAGES`, system options) shows "Create Development Project" (`CreateDevProjectButton`)
+- **From an opportunity** (step 6, CRM-315, owner's answer Q2): an opportunity at Sales Stage PO or Advance Received
+  (`DEV_PROJECT_SALES_STAGES`, system options; never a closed deal, Closed Won / Closed Lost, CRM-585) shows "Create Development Project" (`CreateDevProjectButton`)
   in its drawer footer and on its record page, to roles that may create projects. It opens
   `/development-projects/new?opportunityId=<id>`, which fills in Organization, Contact Person, Contact Number / Email,
   Tally Serial No, Project Amount (the opportunity's Grand Total) and, when the opportunity has an Advance Amount
@@ -6256,8 +6256,8 @@ Builder / record links CRM-474.
   deal is won, not billed.
 - **One way of billing per opportunity.** Billed in full = the parent's own Invoice No / Date (then no
   sub-opportunities); billed in parts = sub-opportunities (then the parent's Invoice No / Date stay empty, the last
-  part is one more sub-opportunity). Made only at Sales Stage PO, Advance Received or Closed Won
-  (`BILLABLE_SALES_STAGES`).
+  part is one more sub-opportunity). Made only at Sales Stage PO or Advance Received (`BILLABLE_SALES_STAGES`):
+  never on a closed deal (Closed Won / Closed Lost, CRM-585); Drafts made earlier can still be invoiced after it closes.
 - **Lines** (`subOpportunity.billing.ts`, pure): a copy of parent lines, which can only be left out or have their
   quantity lowered, never above what is left (parent quantity − Draft and Invoiced parts; Cancelled frees it). Product,
   Rate, Discount and GST are the parent line's; an amount discount is shared by quantity, the part billing the rest of

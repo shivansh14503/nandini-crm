@@ -30,10 +30,11 @@ export const toSubOpportunityStatus = (value: string | null | undefined): SubOpp
 export const isLiveStatus = (status: string | null | undefined): boolean => toSubOpportunityStatus(status) !== CANCELLED;
 
 /**
- * Sales Stages at which an opportunity can be billed in parts (system values of the Sales Stage dropdown). The parent
- * may move on afterwards; only Closed Lost is refused while it has a live sub-opportunity.
+ * Sales Stages at which an opportunity can be billed in parts (system values of the Sales Stage dropdown); never a
+ * closed deal (Closed Won / Closed Lost, CRM-585). The parent may move on afterwards (its Drafts can still be invoiced);
+ * only Closed Lost is refused while it has a live sub-opportunity.
  */
-export const BILLABLE_SALES_STAGES: readonly string[] = ['PO', 'Advance Received', 'Closed Won'];
+export const BILLABLE_SALES_STAGES: readonly string[] = ['PO', 'Advance Received'];
 export const CLOSED_LOST_STAGE = 'Closed Lost';
 export const isBillableStage = (salesStage: string | null | undefined): boolean => BILLABLE_SALES_STAGES.includes((salesStage ?? '').trim());
 

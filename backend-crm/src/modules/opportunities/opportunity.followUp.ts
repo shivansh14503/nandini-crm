@@ -18,6 +18,15 @@ export const NO_FOLLOW_UP_META_KEY = 'noFollowUp';
 /** Stages that end the deal: no response, no follow-up. */
 export const CLOSED_STAGES: ReadonlySet<string> = new Set(CLOSED_SALES_STAGES);
 
+/**
+ * Whether the deal is closed (Closed Won / Closed Lost, ignoring case and spaces): besides taking no follow-up, a closed
+ * opportunity takes no new quotation and no sub-opportunity (CRM-585). Same as the frontend's `isClosedStage`.
+ */
+export const isClosedStage = (stage: string | null | undefined): boolean => {
+    const value = (stage ?? '').trim().toLowerCase();
+    return [...CLOSED_STAGES].some((closed) => closed.toLowerCase() === value);
+};
+
 /** Meta validation (Form Builder saves): a list of Sales Stage values, and an on / off switch. */
 export const opportunityStagesSchema = z.array(z.string().trim().min(1).max(200)).max(100);
 

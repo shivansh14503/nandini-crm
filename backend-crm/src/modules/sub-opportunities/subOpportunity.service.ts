@@ -69,7 +69,7 @@ export const NOT_BILLABLE = 'NOT_BILLABLE';
 export const NOT_DRAFT = 'NOT_DRAFT';
 
 export const billedInFullMessage = 'This opportunity is billed in full with its own Invoice No, so it has no sub-opportunities.';
-export const stageNotBillableMessage = 'Sub-opportunities can be made once the opportunity is at Sales Stage PO, Advance Received or Closed Won.';
+export const stageNotBillableMessage = 'Sub-opportunities can be made only while the opportunity is at Sales Stage PO or Advance Received.';
 export const nothingLeftMessage = 'Everything on this opportunity is already billed.';
 const notDraftMessage = (status: string) => `This sub-opportunity is ${status}, so it can't be changed.`;
 

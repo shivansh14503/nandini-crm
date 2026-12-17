@@ -3,6 +3,7 @@ import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { fieldRuleProblems, loadModuleFieldConfig, missingRequiredFields, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
+import { isClosedStage } from './opportunity.followUp.js';
 import { toOpportunityDto, type OpportunityDto } from './opportunity.mapper.js';
 import { opportunityInclude, opportunityService } from './opportunity.service.js';
 
@@ -11,6 +12,8 @@ import { opportunityInclude, opportunityService } from './opportunity.service.js
  * The drawer's Create Quote button stays red and lists these on hover (GET /api/opportunities/:id/quote-readiness),
  * and POST /api/quotations refuses a new quotation of an opportunity that has any (409 OPPORTUNITY_NOT_QUOTE_READY).
  *
+ *  • An open deal: a Closed Won / Closed Lost opportunity takes no new quotation (CRM-585), and that is then the only
+ *    entry (the drawer and record page don't offer Create Quote on it at all).
  *  • The linked organization's complete billing address (Street, City, State, PIN code): the quotation's address.
  *  • At least one line item (an opportunity made by Convert Lead or an import can have none).
  *  • Every field the opportunity's form requires (Form Builder `isRequired`, built-in and custom, and what its field
@@ -21,6 +24,7 @@ import { opportunityInclude, opportunityService } from './opportunity.service.js
 
 export const QUOTE_NEEDS_ADDRESS = "Add the organization's complete billing address (Street, City, State, PIN code)";
 export const QUOTE_NEEDS_LINE_ITEM = 'Add at least one line item';
+export const quoteClosedDealMessage = (stage: string) => `Reopen the opportunity first: it is ${stage.trim()}, and a closed deal takes no new quotation`;
 
 /** Recorded with each follow-up (the edit form starts them blank), so not asked for before quoting. */
 const FOLLOW_UP_KEYS: ReadonlySet<string> = new Set(['customerResponse', 'remarks', 'nextFollowupDate', 'nextFollowupTime']);
@@ -46,6 +50,7 @@ export function hasCompleteBillingAddress(org: OrganizationBillingAddress | null
 
 /** The Create Quote prerequisites `opportunity` doesn't meet (pure; see the module comment). */
 export function quoteReadiness(opportunity: OpportunityDto, organization: OrganizationBillingAddress | null, config: ModuleFieldConfig): QuoteReadiness {
+    if (isClosedStage(opportunity.salesStage)) return { ready: false, missing: [quoteClosedDealMessage(opportunity.salesStage ?? '')] };
     const record = opportunity as unknown as Record<string, unknown>;
     const missing: string[] = [];
     if (!hasCompleteBillingAddress(organization)) missing.push(QUOTE_NEEDS_ADDRESS);

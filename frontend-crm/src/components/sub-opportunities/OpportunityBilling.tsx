@@ -43,12 +43,12 @@ const headCellSx = {
 } as const;
 const cellSx = { fontSize: '0.84rem', color: 'var(--mui-palette-text-primary)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' } as const;
 
-/** Whether an opportunity at this Sales Stage can be billed in parts (PO, Advance Received, Closed Won). */
+/** Whether an opportunity at this Sales Stage can be billed in parts (PO, Advance Received; never closed, CRM-585). */
 export const billableStage = (salesStage: string | null | undefined) => SUB_OPPORTUNITY_SALES_STAGES.some((stage) => sameOption(salesStage, stage));
 
 /**
- * "Create Sub-opportunity" on an opportunity (CRM-473): bill part of its lines. Shown at PO, Advance Received or Closed
- * Won to roles that may create opportunities; disabled (with why) when it is billed in full or nothing is left.
+ * "Create Sub-opportunity" on an opportunity (CRM-473): bill part of its lines. Shown at PO or Advance Received (not on a
+ * closed deal, CRM-585) to roles that may create opportunities; disabled (with why) when it is billed in full or nothing is left.
  */
 export function CreateSubOpportunityButton({ opportunityId, salesStage }: { opportunityId?: string | null; salesStage?: string | null }) {
     const router = useRouter();

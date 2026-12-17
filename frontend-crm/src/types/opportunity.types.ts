@@ -158,9 +158,10 @@ export const OPPORTUNITY_COMMISSION_TYPES: string[] = ['Self', 'Other'];
 export const SMALL_COMMISSION_LIMIT = 1000;
 /**
  * Sales Stages at which an opportunity offers "Create Development Project" (owner's answer Q2, CRM-315). System options
- * of `opportunity_sales_stage`, so an admin can rename but not remove them.
+ * of `opportunity_sales_stage`, so an admin can rename but not remove them. Never a closed deal (Closed Won / Closed
+ * Lost, CRM-585).
  */
-export const DEV_PROJECT_SALES_STAGES: readonly string[] = ['PO', 'Advance Received', 'Closed Won'];
+export const DEV_PROJECT_SALES_STAGES: readonly string[] = ['PO', 'Advance Received'];
 
 export const OPPORTUNITY_DOCUMENT_OPTIONS: string[] = [
     'No',

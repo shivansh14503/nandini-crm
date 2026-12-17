@@ -29,12 +29,12 @@ const buttonSx = {
     },
 } as const;
 
-/** Whether an opportunity at this Sales Stage offers "Create Development Project" (PO, Advance Received, Closed Won). */
-const offersDevProject = (salesStage: string | null | undefined) => DEV_PROJECT_SALES_STAGES.some((stage) => sameOption(salesStage, stage));
+/** Whether an opportunity at this Sales Stage offers "Create Development Project" (PO, Advance Received; CRM-585). */
+export const offersDevProject = (salesStage: string | null | undefined) => DEV_PROJECT_SALES_STAGES.some((stage) => sameOption(salesStage, stage));
 
 /**
  * "Create Development Project" on a won opportunity (owner's answer Q2, CRM-315): opens the New Development Project form
- * filled in from it. Shown only at Sales Stage PO, Advance Received or Closed Won, to roles that may create projects.
+ * filled in from it. Shown only at Sales Stage PO or Advance Received (never on a closed deal, CRM-585), to roles that may create projects.
  */
 export function CreateDevProjectButton({ opportunityId, salesStage }: { opportunityId?: string | null; salesStage?: string | null }) {
     const router = useRouter();
