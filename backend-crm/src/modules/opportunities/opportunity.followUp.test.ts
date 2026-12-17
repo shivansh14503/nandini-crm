@@ -68,4 +68,17 @@ describe('planOpportunityFollowUp', () => {
         assert.equal(result.customerResponse, 'Requested Demo');
         assert.equal(result.followUpCleared, false);
     });
+
+    it('Next Followup Date made optional (CRM-604): a recorded response may leave it empty', () => {
+        const values = { salesStage: 'Demo', customerResponse: 'Requested Demo', nextFollowupDate: '', nextFollowupTime: '' };
+        assert.equal(refusedAt(() => plan(values)), 'nextFollowupDate');
+        assert.deepEqual(planOpportunityFollowUp(values, true, rules, NOW, false), {
+            customerResponse: 'Requested Demo',
+            nextFollowupDate: null,
+            nextFollowupTime: '',
+            followUpCleared: false,
+        });
+        const past = { ...values, nextFollowupDate: '2026-11-24', nextFollowupTime: '11:00 AM' };
+        assert.equal(refusedAt(() => planOpportunityFollowUp(past, true, rules, NOW, false)), 'nextFollowupTime');
+    });
 });

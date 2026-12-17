@@ -745,13 +745,17 @@ The Terms & Condition and Payment Terms texts are the options of `quote_terms_te
 read-only on the lead DTO (a `rating` sent by a client is ignored).
 
 - `POST /leads`: `nextFollowupDate` + `nextFollowupTime` required and later than now (IST) → `400` on
-  `nextFollowupDate` / `nextFollowupTime`. Rated by the new-lead rule.
+  `nextFollowupDate` / `nextFollowupTime`. Rated by the new-lead rule. Since CRM-604 "required" follows Form Builder:
+  with Next Followup Date optional or hidden (by the configuration or a field rule) both may be left out; a slot that is
+  sent must still be complete and later than now. Same on `PATCH /leads/:id` with `followUpDecision: 'new'` and on an
+  opportunity `PATCH` that records a `customerResponse`.
 - Status (CRM-188): `POST /leads` without a `status` saves `New`. A `PATCH /leads/:id` of a lead still in `New` that
   sends no `status` moves it to `In Process` (a system option of `lead_status`); a sent `status` is kept as sent. The
   lead form's edit mode preselects `In Process` for a lead in `New`.
 - `PATCH /leads/:id`: with a non-blank `customerResponse` the edit records a follow-up and needs
   `followUpDecision: 'keep' | 'new'` (`400` on `followUpDecision`; not needed when the new status closes the lead).
-  `keep`: the saved follow-up must still be later than now and unchanged; `new`: date + time later than now.
+  `keep`: the saved follow-up must still be later than now and unchanged; `new`: date + time later than now (or none,
+  while Next Followup Date is not required in Form Builder, CRM-604).
   Writes a `FOLLOW_UP` audit row (field diff + `followUp` summary). Without a response the edit changes details only:
   `customerResponse` / `remarks` are ignored, and changing the follow-up, closing or reopening the lead is a `400` on
   `customerResponse`. A closing status ("Closes the lead") keeps the Rating and clears the follow-up.
