@@ -49,7 +49,6 @@ describe('toDocumentDto', () => {
         opportunity: {
             id: 'o1',
             opportunityCode: 'OPP-0001',
-            opportunityName: null,
             productCategoryJson: '["Tally Prime","TSS"]',
             organizationName: 'Acme Traders',
             organizationId: 'org1',
@@ -75,8 +74,8 @@ describe('toDocumentDto', () => {
     });
 
     it('labels an opportunity by name, then products, then organization', () => {
-        assert.equal(opportunityLabel({ opportunityName: 'Renewal', productCategoryJson: '["TSS"]', organizationName: 'Acme' }), 'Renewal');
-        assert.equal(opportunityLabel({ opportunityName: null, productCategoryJson: null, organizationName: 'Acme' }), 'Acme');
+        assert.equal(opportunityLabel({ productCategoryJson: '["TSS"]', organizationName: 'Acme' }), 'TSS');
+        assert.equal(opportunityLabel({ productCategoryJson: null, organizationName: 'Acme' }), 'Acme');
     });
 });
 

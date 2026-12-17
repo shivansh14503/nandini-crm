@@ -156,7 +156,6 @@ export interface OrganizationFormData {
     billingState?: string;
     billingPostalCode?: string;
     billingCountry?: string;
-    billingLatitude?: string;
 
     // Shipping Address
     shippingAddress?: string;
@@ -165,7 +164,6 @@ export interface OrganizationFormData {
     shippingState?: string;
     shippingPostalCode?: string;
     shippingCountry?: string;
-    shippingLongitude?: string;
     copyAddressFromBilling?: boolean;
 
     // Tax & Bank Details

@@ -13,7 +13,7 @@ import type { DateBucket } from './reportSql.js';
  *   - to the many records whose field points here (an opportunity's quotations).
  *
  * A path of such links is a `RelatedLink`, named by its token (`organizationName`,
- * `quotations:opportunityName`, `organizationName>contacts:organizationName`); its fields are `rel.<token>.<key>`.
+ * `quotations:opportunityId`, `organizationName>contacts:organizationName`); its fields are `rel.<token>.<key>`.
  *
  * Every module on a path is read through its own list engine (`RelatedSource`): its table, its live records the reader
  * may view, and its filter fields. So a related record the reader can't view counts as no record at all.

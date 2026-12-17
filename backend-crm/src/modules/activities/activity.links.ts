@@ -47,7 +47,7 @@ const orgAndContact = { organizationName: true, organizationId: true, contact: t
 
 const SELECTS = {
     leads: { ...base, leadCode: true, name: true, organizationName: true },
-    opportunities: { ...base, ...orgAndContact, opportunityCode: true, opportunityName: true, productCategoryJson: true },
+    opportunities: { ...base, ...orgAndContact, opportunityCode: true, productCategoryJson: true },
     contacts: { ...base, contactCode: true, name: true, organizationName: true, organizationId: true },
     organizations: { ...base, accountCode: true, organizationName: true },
     quotations: { ...base, ...orgAndContact, quotationCode: true },
@@ -98,7 +98,6 @@ export const TARGET_MAPPERS = {
     opportunities: (
         row: Owned & {
             opportunityCode: string;
-            opportunityName: string | null;
             productCategoryJson: string | null;
             organizationName: string;
             organizationId: string | null;
@@ -106,7 +105,7 @@ export const TARGET_MAPPERS = {
             contactId: string | null;
         },
     ) =>
-        // A nameless opportunity's label lists its products, which can exceed `Activity.relatedTo` (NVARCHAR(200)).
+        // An opportunity's label lists its products, which can exceed `Activity.relatedTo` (NVARCHAR(200)).
         target('opportunities', row, { ...row, code: row.opportunityCode, label: opportunityLabel(row, FIELD_MAX_LENGTH.title) }),
     contacts: (row: Owned & { contactCode: string; name: string; organizationName: string; organizationId: string | null }) =>
         target('contacts', row, { ...row, code: row.contactCode, label: row.name, contact: row.name, contactId: row.id }),
@@ -168,7 +167,7 @@ export const RELATED_LOADERS: Record<ActivityRelatedModule, Loader> = {
         },
         async search(db, user, term, take) {
             const rows = await db.opportunity.findMany({
-                ...listArgs(user, 'opportunities', searchWhere(term, 'OPP', 'opportunityCode', ['opportunityName', 'organizationName', 'contact']), take),
+                ...listArgs(user, 'opportunities', searchWhere(term, 'OPP', 'opportunityCode', ['organizationName', 'contact']), take),
                 select: SELECTS.opportunities,
             });
             return rows.map(TARGET_MAPPERS.opportunities);

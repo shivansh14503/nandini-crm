@@ -1,6 +1,11 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270325090000_remove_leftover_columns` (Jira CRM-586: drops the leftover columns no form shows,
+> `Opportunity.opportunityName`, `Quotation.quotationTitle` / `opportunity`, `Lead.primaryLatitude` / `otherLongitude`,
+> `Organization.billingLatitude` / `shippingLongitude`; a record still holding a value first gets an audit UPDATE entry
+> (value → empty, by `system`, source JOB, request id `migration:20270325090000`); `Opportunity_searchGrams` redefined
+> without `opportunityName` and opportunities re-indexed), as of 2026-12-17. Before it
 > `20270324090000_search_grams_more_fields` (Jira CRM-574: the `<Table>_searchGrams` triggers of Lead, Opportunity,
 > Quotation, Organization, Contact, Ticket and Product also index the fields Admin › Global Search can switch on, §4.60;
 > no table change), as of 2026-12-16. Before it
@@ -397,8 +402,8 @@ old row and inserts a new one with a **new id** (one transaction, serialized per
 | --- | --- |
 | Identity | `id`, `accountCode` (UNIQUE), `organizationName` (stored UPPERCASE), `mailingName`, `tradeName` |
 | Overview | `natureOfBusiness`, `accountStatus` (`Active`/`Inactive`), `inactivityReason`, `typeOfEntity`, `customerType`, `natureOfPartner` (partner organizations only: shown, required and emptied otherwise for `customerType` Partner by a starting Field Rule, CRM-410; list `partner_nature`; migration `20261125170000_org_nature_of_partner`), `sapCodeTallyId`, `showroomBranchCode`, `leadSource`, `memberOf`, `parentOrganizationId` → `Organization`, `numberOfEmployees`, `annualTurnover`, `addDescriptionAndScope`, `accountVerified`/`verifiedAt`/`verifiedBy`, `activeAmc`, `activeCloud`, `provideSupport`, `assignedTo` (owner) |
-| Billing address | `billingAddress`, `billingStreet`, `billingCityId` → `City`, `billingCity`, `billingState`, `billingPostalCode`, `billingCountry`, `billingLatitude` |
-| Shipping address | same set with `shipping*`, `shippingLongitude`, `copyAddressFromBilling` |
+| Billing address | `billingAddress`, `billingStreet`, `billingCityId` → `City`, `billingCity`, `billingState`, `billingPostalCode`, `billingCountry` |
+| Shipping address | same set with `shipping*`, `copyAddressFromBilling` |
 | Tax & bank | `registrationType`, `panNumber`, `msmeRegnNumber`, `gstNumber`, `cinNo`, `tanNumber`, `accountName`, `bankName`, `ifscCode`, `accountNo`, `typeOfAccount`, `bankAddress` |
 | JSON | `customDataJson` |
 | Audit | `createdBy`, `updatedBy`, `createdAt`, `updatedAt`, `isDeleted`, `deletedAt` |
@@ -461,7 +466,7 @@ required field for leads (closed leads have none).
 
 ### 4.5 `Opportunity` and `OpportunityLineItem`
 
-`Opportunity`: `opportunityCode` (UNIQUE), `opportunityName`, `productCategoryJson`, `contact`/`contactId`,
+`Opportunity`: `opportunityCode` (UNIQUE), `productCategoryJson`, `contact`/`contactId`,
 `organizationName`/`organizationId`, `contactNumber` (optional), `contactEmail`, `referredBy` + `referredById` / `partnerCompany` (as on leads: required for Lead Source CA / Reference and Partner), `type`, `salesStage`, `leadSource`,
 `leadGivenBy`, `nextFollowupDate`/`Time`, `followupType`, `customerResponse` (as on leads), `remarks`, `description`, `assignedTo`,
 billing (`invoiceNo`, `invoiceDate`; `tallySerialNo` is legacy since CRM-390: the serial is on each line item, the
@@ -535,7 +540,7 @@ CRM-237, migration `20270118090000_quotation_revisions`): `revisionOfId` (the ve
 original; no FK, soft deletes), `revisionRootId` (the chain's original; NULL on the original itself), `revisionNumber`
 (INT NOT NULL DEFAULT 0: 0 original, 1 = R1…; numbers of deleted versions are never reused), indexes
 `Quotation_revisionOfId_idx` and `Quotation_revisionRootId_idx` (the CRM-250 column `opportunitySyncedAt` was dropped
-by migration `20270202090000_drop_quotation_opportunity_synced_at`, CRM-289, with the drawer's "Revise Quote"), `quotationTitle` / `opportunity` (nullable, retired by CRM-105: no longer on the form, lists, search or PDFs; old values kept, new quotations leave them NULL; the opportunity link is `opportunityId`), `quoteStage` (default `Draft`; set only by `quotation.stageRules.ts`, CRM-102 / CRM-246, never by a user: `Revised` when a newer quotation is made for the same opportunity, Negotiation / On Hold / Confirmed / Closed Lost when the opportunity moves to Negotiation / On Hold / Closed Won / Closed Lost; `quote_stage` has six built-in options, Draft / Negotiation / Confirmed / On Hold / Closed Lost / Revised, no longer system options since CRM-239 (migration `20270117090000_quote_stage_unlocked`): an admin may rename / delete / add them, and each built-in option's `metaJson.quoteStageRule` (`draft` … `revised`) is what the rules match, so a renamed option keeps its rule; migration `20270113090000_quote_stage_auto_options` renamed `Revised Quote` to `Revised` and moved quotations on removed stages (Delivered, Closed Accepted, Closed Dead) to their opportunity's stage, else Confirmed / Closed Lost / Draft), `quotationDate`,
+by migration `20270202090000_drop_quotation_opportunity_synced_at`, CRM-289, with the drawer's "Revise Quote"), the opportunity link is `opportunityId` (the retired CRM-105 columns `quotationTitle` / `opportunity` were dropped by migration `20270325090000_remove_leftover_columns`, CRM-586), `quoteStage` (default `Draft`; set only by `quotation.stageRules.ts`, CRM-102 / CRM-246, never by a user: `Revised` when a newer quotation is made for the same opportunity, Negotiation / On Hold / Confirmed / Closed Lost when the opportunity moves to Negotiation / On Hold / Closed Won / Closed Lost; `quote_stage` has six built-in options, Draft / Negotiation / Confirmed / On Hold / Closed Lost / Revised, no longer system options since CRM-239 (migration `20270117090000_quote_stage_unlocked`): an admin may rename / delete / add them, and each built-in option's `metaJson.quoteStageRule` (`draft` … `revised`) is what the rules match, so a renamed option keeps its rule; migration `20270113090000_quote_stage_auto_options` renamed `Revised Quote` to `Revised` and moved quotations on removed stages (Delivered, Closed Accepted, Closed Dead) to their opportunity's stage, else Confirmed / Closed Lost / Draft), `quotationDate`,
 `validUntil` (worked out from the date and `validationPeriod`; locked on the form, CRM-285), `validationPeriod`,
 `remarks` / `otherRef` (retired from the form, Form Builder and imports by CRM-285: migration
 `20270131090000_retire_quotation_other_ref_remarks` removed their Form Builder rows; old values kept and still shown
@@ -2344,7 +2349,7 @@ Ticket natureOfCall, Product contractTitle), redefining those tables' triggers a
 | Table | Indexed columns (`entity`, `source` '') |
 | --- | --- |
 | Lead | `name`, `organizationName`, `tradeName`, `mailingName`, `gstNumber`, `leadCode`, `designation`, `department`, `primaryCity`, `referredBy`, `partnerCompany` |
-| Opportunity | `opportunityName`, `organizationName`, `contact`, `contactEmail`, `invoiceNo`, `opportunityCode`, `referredBy`, `partnerCompany`, `leadGivenBy`, `panNumber` |
+| Opportunity | `organizationName`, `contact`, `contactEmail`, `invoiceNo`, `opportunityCode`, `referredBy`, `partnerCompany`, `leadGivenBy`, `panNumber` |
 | Quotation | `organizationName`, `contact`, `preparedFor`, `contactEmail`, `gstNumber`, `quotationCode`, `mailingName`, `billingCity` |
 | Organization | `organizationName`, `tradeName`, `mailingName`, `sapCodeTallyId`, `billingCity`, `gstNumber`, `panNumber`, `cinNo`, `accountCode`, `shippingCity`, `tanNumber`, `msmeRegnNumber` |
 | Contact | `name`, `organizationName`, `contactCode`, `designation`, `department` |

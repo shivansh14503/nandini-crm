@@ -6,7 +6,6 @@ import { RECORD_FILE_SELECT, toRecordFileDto, type RecordFileDto } from '../file
 export const DOCUMENT_OPPORTUNITY_SELECT = {
     id: true,
     opportunityCode: true,
-    opportunityName: true,
     productCategoryJson: true,
     organizationName: true,
     organizationId: true,
@@ -53,9 +52,9 @@ export interface DocumentDto {
     updatedAt: string;
 }
 
-/** What the forms show for an opportunity (frontend `opportunityLabel`): its name, else its products, else its organization. */
-export function opportunityLabel(opportunity: { opportunityName: string | null; productCategoryJson: string | null; organizationName: string }): string {
-    return opportunity.opportunityName || parseStringArray(opportunity.productCategoryJson).join(', ') || opportunity.organizationName;
+/** What the forms show for an opportunity (frontend `opportunityLabel`): its products, else its organization. */
+export function opportunityLabel(opportunity: { productCategoryJson: string | null; organizationName: string }): string {
+    return parseStringArray(opportunity.productCategoryJson).join(', ') || opportunity.organizationName;
 }
 
 export function toDocumentDto(row: DocumentRow): DocumentDto {

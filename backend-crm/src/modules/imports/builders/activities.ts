@@ -32,7 +32,7 @@ import { onlyMatch } from './quotations.values.js';
  * - Two import-only cells: **Related To Type** (Lead, Opportunity, Contact, Organization, Quotation, Ticket, Contract)
  *   and **Duration (minutes)** (a timed activity's length when End is blank; else the Followup Type's default).
  * - **Related To** names a live record of that type by its number (`OPP-0042`, or the Document Series format) or its
- *   exact name (lead / contact name, opportunity name, organization name, quotation organization, ticket subject, contract
+ *   exact name (lead / contact name, opportunity or quotation organization, organization name, ticket subject, contract
  *   title), among the records the importer may view. The type may be left blank when the cell is a record number.
  *   The record brings its organization and contact, as picking it on the form does: blank Organization Name / Contact
  *   cells take them, so a required field is met by the record.
@@ -69,7 +69,7 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 /** Number and name columns a Related To cell is matched against, per module. */
 const RELATED_COLUMNS: Readonly<Record<ActivityRelatedModule, { code: string; name: string; plural: string }>> = {
     leads: { code: 'leadCode', name: 'name', plural: 'leads' },
-    opportunities: { code: 'opportunityCode', name: 'opportunityName', plural: 'opportunities' },
+    opportunities: { code: 'opportunityCode', name: 'organizationName', plural: 'opportunities' },
     contacts: { code: 'contactCode', name: 'name', plural: 'contacts' },
     organizations: { code: 'accountCode', name: 'organizationName', plural: 'organizations' },
     quotations: { code: 'quotationCode', name: 'organizationName', plural: 'quotations' },

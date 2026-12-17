@@ -54,7 +54,7 @@ const SOURCES: Record<PdfModule, { plural: string; series: SeriesModule; queryKe
         plural: 'opportunities',
         series: 'opportunity',
         queryKey: (params) => queryKeys.opportunities.list({ ...params, picker: 'pdf' }),
-        search: async (params) => (await opportunityService.list(params)).data.map((o) => ({ id: o.id, number: o.opportunityCode, name: o.organizationName || o.contact, other: o.opportunityName || o.contact })),
+        search: async (params) => (await opportunityService.list(params)).data.map((o) => ({ id: o.id, number: o.opportunityCode, name: o.organizationName || o.contact, other: o.organizationName ? o.contact : '' })),
     },
     LEAD: {
         plural: 'leads',

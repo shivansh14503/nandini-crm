@@ -450,7 +450,7 @@ export const OPPORTUNITY_LOOKUP_PRESET: LookupPreset<Opportunity> = {
     columns: [
         // Only while opportunity numbers are shown; OpportunityLookupModal shows the Opportunity column in its place otherwise.
         { id: 'opportunityCode', label: 'Opp Number', minWidth: 130, sortable: true, render: (o) => <PrimaryText>{o.opportunityCode}</PrimaryText> },
-        { id: 'opportunityName', label: 'Opportunity', minWidth: 220, sortable: true, getValue: opportunityLabel, render: (o) => <PrimaryText>{opportunityLabel(o)}</PrimaryText> },
+        { id: 'label', label: 'Opportunity', minWidth: 220, getValue: opportunityLabel, render: (o) => <PrimaryText>{opportunityLabel(o)}</PrimaryText> },
         { id: 'productCategory', label: 'Product Category', minWidth: 180, getValue: (o) => (o.productCategory ?? []).join(', ') },
         { id: 'salesStage', label: 'Sales Stage', minWidth: 140, sortable: true },
         { id: 'type', label: 'Opp Type', minWidth: 130, sortable: true, getValue: (o) => o.type || '' },

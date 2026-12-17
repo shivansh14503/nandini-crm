@@ -40,7 +40,7 @@ const as = (delegate: unknown) => delegate as BinDelegate;
 
 export const BIN_MODULES: readonly BinModule[] = [
     { key: 'leads', entityType: 'Lead', cache: 'leads', delegate: (db) => as(db.lead), code: 'leadCode', name: 'name', secondary: 'organizationName', owner: 'assignedTo', mergeable: true },
-    { key: 'opportunities', entityType: 'Opportunity', cache: 'opportunities', delegate: (db) => as(db.opportunity), code: 'opportunityCode', name: 'opportunityName', secondary: 'organizationName', owner: 'assignedTo', mergeable: false },
+    { key: 'opportunities', entityType: 'Opportunity', cache: 'opportunities', delegate: (db) => as(db.opportunity), code: 'opportunityCode', name: 'organizationName', secondary: 'contact', owner: 'assignedTo', mergeable: false },
     { key: 'quotations', entityType: 'Quotation', cache: 'quotations', delegate: (db) => as(db.quotation), code: 'quotationCode', name: 'quotationCode', secondary: 'organizationName', owner: 'assignedTo', mergeable: false },
     { key: 'organizations', entityType: 'Organization', cache: 'organizations', delegate: (db) => as(db.organization), code: 'accountCode', name: 'organizationName', owner: 'assignedTo', mergeable: true },
     { key: 'contacts', entityType: 'Contact', cache: 'contacts', delegate: (db) => as(db.contact), code: 'contactCode', name: 'name', secondary: 'organizationName', owner: 'assignedTo', mergeable: true },

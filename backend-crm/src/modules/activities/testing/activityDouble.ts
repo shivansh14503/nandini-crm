@@ -83,7 +83,6 @@ export interface LeadRow {
 export interface OpportunityRow {
     id: string;
     opportunityCode: string;
-    opportunityName: string | null;
     productCategoryJson: string | null;
     organizationName: string;
     organizationId: string | null;

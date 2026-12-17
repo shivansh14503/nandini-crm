@@ -15,9 +15,8 @@ export function clipLabel(value: string, maxLength: number): string {
 
 /**
  * How an opportunity reads in pickers and on records that link to one (a Contract stores it as its `opportunity`
- * text, an Activity as its Related To): its name, else its product categories, else its organization, as the
- * opportunity list's title does. Cut to the 200-character label columns, as the backend does, because the product
+ * text, an Activity as its Related To): its product categories, else its organization. Cut to the 200-character label columns, as the backend does, because the product
  * list has no length bound.
  */
-export const opportunityLabel = (o: Pick<Opportunity, 'opportunityName' | 'productCategory' | 'organizationName'>): string =>
-    clipLabel(o.opportunityName || (o.productCategory ?? []).join(', ') || o.organizationName, FIELD_MAX_LENGTH.title);
+export const opportunityLabel = (o: Pick<Opportunity, 'productCategory' | 'organizationName'>): string =>
+    clipLabel((o.productCategory ?? []).join(', ') || o.organizationName, FIELD_MAX_LENGTH.title);

@@ -543,7 +543,7 @@ keeps wall-clock times); all-day activities are entered as business-timezone day
         message, lead / opportunity writes refresh every activity query. Not run against a real SQL Server (migration
         checked with `prisma migrate diff`). Review fixes (2026-11-26): system writes keep a deleted organization /
         contact the mirrored record still points at (an opportunity save no longer fails with 400); an organization
-        rename rewrites the derived subject of its unnamed opportunities' follow-up activities
+        rename rewrites the derived subject of its opportunities' follow-up activities
         (`renameOrganizationFollowUps`); a follow-up activity whose slot already passed is written with its reminder
         marked sent (`quietPastReminder`, no reminder burst on the deploy-day backfill); the Activities tab's Next
         follow-up box uses the record's own date while the switch is off.

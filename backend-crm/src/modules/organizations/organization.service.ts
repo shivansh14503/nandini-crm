@@ -339,7 +339,6 @@ export function toOrganizationData(
         billingState: billing.state,
         billingPostalCode: billing.postalCode,
         billingCountry: billing.country,
-        billingLatitude: nullable(input.billingLatitude),
 
         shippingAddress: shipping.address,
         shippingStreet: shipping.address,
@@ -347,7 +346,6 @@ export function toOrganizationData(
         shippingState: shipping.state,
         shippingPostalCode: shipping.postalCode,
         shippingCountry: shipping.country,
-        shippingLongitude: nullable(input.shippingLongitude),
         copyAddressFromBilling: input.copyAddressFromBilling,
 
         registrationType: nullable(input.registrationType),
@@ -573,7 +571,7 @@ export const organizationService = {
         const fieldConfig = await loadModuleFieldConfig('organizations');
         if ('corporateEmails' in patch) await assertEmailsDeliverable(patch.corporateEmails, 'corporateEmails', { organizationId: id });
         const flagsFor = await viewerFlags(user);
-        // A rename re-derives the follow-up activity subjects of unnamed opportunities (activity.followUp.ts).
+        // A rename re-derives the follow-up activity subjects of its opportunities (activity.followUp.ts).
         const followUpContext = await loadFollowUpContext();
         let synced: NameSyncCounts | undefined;
         let followUpRows: ActivityCommitRow[] = [];

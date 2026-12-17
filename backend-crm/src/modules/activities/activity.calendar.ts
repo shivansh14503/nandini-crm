@@ -425,7 +425,6 @@ export function leadFollowupToCalendarItem(
 export const OPPORTUNITY_FOLLOWUP_SELECT = {
     id: true,
     opportunityCode: true,
-    opportunityName: true,
     organizationName: true,
     followupType: true,
     salesStage: true,
@@ -435,7 +434,7 @@ export const OPPORTUNITY_FOLLOWUP_SELECT = {
 } as const;
 
 export function opportunityFollowupToCalendarItem(
-    row: FollowupFields & { opportunityCode: string; opportunityName: string | null; organizationName: string; salesStage: string },
+    row: FollowupFields & { opportunityCode: string; organizationName: string; salesStage: string },
     timeZone: string,
     now: Date,
 ): CalendarItem {
@@ -443,7 +442,7 @@ export function opportunityFollowupToCalendarItem(
         'opportunityFollowup',
         'opportunities',
         row,
-        { title: row.opportunityName || row.organizationName, status: row.salesStage, code: row.opportunityCode },
+        { title: row.organizationName, status: row.salesStage, code: row.opportunityCode },
         timeZone,
         now,
     );

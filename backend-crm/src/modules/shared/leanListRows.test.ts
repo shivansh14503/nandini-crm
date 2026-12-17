@@ -14,7 +14,7 @@ const d = (n: number) => new Prisma.Decimal(n);
 const line = (id: string, productId: string | null, productName: string, sortOrder: number) => ({ id, productId, productName, sortOrder, quantity: d(1), rate: d(100), grossAmount: d(100), discount: d(0), discountType: 'percentage', discountAmount: d(0), taxRate: '18%', taxableAmount: d(100), description: 'A long description', note: 'A note' });
 
 test('a lean opportunity row is the full DTO minus the line items, plus each line\'s product', () => {
-    const row = { id: 'o1', opportunityCode: 'OPP-1', opportunityName: 'Deal', createdAt: now, updatedAt: now, grandTotal: d(118) } as unknown as OpportunityRow;
+    const row = { id: 'o1', opportunityCode: 'OPP-1', createdAt: now, updatedAt: now, grandTotal: d(118) } as unknown as OpportunityRow;
     const lines = [line('l1', 'p1', 'Tally', 0), line('l2', null, 'Custom work', 1)];
     const full = toOpportunityDto({ ...row, lineItems: lines as never });
     const lean = toOpportunityListDto({ ...row, lineItems: lines.map(({ productId, productName }) => ({ productId, productName })) });

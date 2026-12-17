@@ -25,7 +25,7 @@ describe('TARGET_MAPPERS', () => {
             contact: [null, ''],
         });
         assert.deepEqual(
-            pick(TARGET_MAPPERS.opportunities({ ...owned, ...linked, opportunityCode: 'OPP-0001', opportunityName: null, productCategoryJson: '["CRM","ERP"]' })),
+            pick(TARGET_MAPPERS.opportunities({ ...owned, ...linked, opportunityCode: 'OPP-0001', productCategoryJson: '["CRM","ERP"]' })),
             { code: 'OPP-0001', label: 'CRM, ERP', organization: ['o1', 'ACME'], contact: ['c1', 'Asha'] },
         );
         assert.deepEqual(pick(TARGET_MAPPERS.contacts({ ...owned, id: 'c7', contactCode: 'CON-0007', name: 'Meera', organizationName: 'ACME', organizationId: 'o1' })), {
@@ -53,16 +53,16 @@ describe('TARGET_MAPPERS', () => {
         assert.equal(TARGET_MAPPERS.contracts({ ...owned, ...linked, contractNumber: 'CTR-1', contractTitle: 'AMC' }).module, 'contracts');
     });
 
-    it("clips a nameless opportunity's product list to the Related To column", () => {
+    it("clips an opportunity's product list to the Related To column", () => {
         const products = Array.from({ length: 12 }, (_, i) => `Product category number ${String(i + 1).padStart(2, '0')}`);
-        const row = { ...owned, ...linked, opportunityCode: 'OPP-0002', opportunityName: null, productCategoryJson: JSON.stringify(products) };
+        const row = { ...owned, ...linked, opportunityCode: 'OPP-0002', productCategoryJson: JSON.stringify(products) };
         const label = TARGET_MAPPERS.opportunities(row).label;
         assert.ok(products.join(', ').length > 200);
         assert.equal(label.length, 200);
         assert.ok(label.startsWith('Product category number 01, Product category number 02'));
         assert.ok(label.endsWith('…'));
-        // A name or a short list is kept as it is.
-        assert.equal(TARGET_MAPPERS.opportunities({ ...row, opportunityName: 'Renewal 2026' }).label, 'Renewal 2026');
+        // A short list is kept as it is; no products: the organization.
+        assert.equal(TARGET_MAPPERS.opportunities({ ...row, productCategoryJson: null }).label, 'ACME');
         assert.equal(TARGET_MAPPERS.opportunities({ ...row, productCategoryJson: '["CRM"]' }).label, 'CRM');
     });
 

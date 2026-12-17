@@ -172,8 +172,7 @@ export interface ProductLookupDto {
 export interface OpportunityLookupDto {
     id: string;
     opportunityCode: string;
-    opportunityName: string;
-    /** How pickers show it (frontend `opportunityLabel`): name, else product categories, else organization. */
+    /** How pickers show it (frontend `opportunityLabel`): product categories, else organization. */
     label: string;
     productCategory: string[];
     organizationName: string;
@@ -439,7 +438,6 @@ export const lookupService = {
     async opportunities(query: unknown, user: AuthUser): Promise<OpportunityLookupDto[]> {
         const { search, limit, organizationId, organizationName, salesStage, contactName, match } = opportunitiesLookupQuerySchema.parse(query ?? {});
         const stages = (salesStage ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-        const nameless: Prisma.OpportunityWhereInput = { OR: [{ opportunityName: null }, { opportunityName: '' }] };
         const where: Prisma.OpportunityWhereInput = {
             isDeleted: false,
             AND: [
@@ -450,16 +448,10 @@ export const lookupService = {
                 contactName ? { contact: contactName } : {},
                 search
                     ? match === 'name'
-                        ? {
-                              // The label: the name, else (nameless) the product categories or the organization.
-                              OR: [
-                                  { opportunityName: { contains: search } },
-                                  { AND: [nameless, { OR: [{ productCategoryJson: { contains: search } }, { organizationName: { contains: search } }] }] },
-                              ],
-                          }
+                        ? // The label: the product categories, else the organization.
+                          { OR: [{ productCategoryJson: { contains: search } }, { organizationName: { contains: search } }] }
                         : {
                               OR: [
-                                  { opportunityName: { contains: search } },
                                   { opportunityCode: { contains: search } },
                                   { organizationName: { contains: search } },
                                   { contact: { contains: search } },
@@ -474,7 +466,6 @@ export const lookupService = {
             select: {
                 id: true,
                 opportunityCode: true,
-                opportunityName: true,
                 productCategoryJson: true,
                 organizationName: true,
                 organizationId: true,
@@ -492,12 +483,10 @@ export const lookupService = {
         });
         return rows.map((o) => {
             const productCategory = parseStringArray(o.productCategoryJson);
-            const opportunityName = o.opportunityName ?? '';
             return {
                 id: o.id,
                 opportunityCode: o.opportunityCode,
-                opportunityName,
-                label: opportunityDtoLabel({ opportunityName, productCategory, organizationName: o.organizationName ?? '' }),
+                label: opportunityDtoLabel({ productCategory, organizationName: o.organizationName ?? '' }),
                 productCategory,
                 organizationName: o.organizationName ?? '',
                 organizationId: o.organizationId ?? '',

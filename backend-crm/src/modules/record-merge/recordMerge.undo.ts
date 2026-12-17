@@ -619,7 +619,7 @@ async function undoFinish(tx: TransactionClient, run: RecordMergeRow, user: Auth
     if (adapter.label(survivor) !== plan.survivorLabel) {
         if (module === 'organizations') {
             add(await propagateOrganizationName(tx, run.survivorId, adapter.label(survivor), user));
-            // Follow-up subjects of the survivor's unnamed opportunities, built from the merged name (as the merge's
+            // Follow-up subjects of the survivor's opportunities, built from the merged name (as the merge's
             // phase C renamed them the other way). Subjects re-derived since no longer match and are left alone.
             rows.push(...(await renameOrganizationFollowUps(tx, run.survivorId, plan.survivorLabel, user.username, now, opts)).rows);
         }

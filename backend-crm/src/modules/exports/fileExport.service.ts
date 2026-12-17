@@ -142,7 +142,7 @@ async function listExportEntries(filter: FileExportFilter): Promise<ExportEntry[
     if (filter.modules.includes('opportunities')) {
         const docs = await prisma.document.findMany({
             where: { documentFileId: { not: null }, opportunity: { isDeleted: false }, documentFile: { createdAt } },
-            select: { documentFile: { select: fileSelect }, opportunity: { select: { opportunityCode: true, opportunityName: true } } },
+            select: { documentFile: { select: fileSelect }, opportunity: { select: { opportunityCode: true, organizationName: true } } },
         });
         for (const d of docs) {
             if (!d.documentFile) continue;
@@ -150,7 +150,7 @@ async function listExportEntries(filter: FileExportFilter): Promise<ExportEntry[
             entries.push({
                 fileId: f.id,
                 module: 'opportunities',
-                record: [d.opportunity.opportunityCode, d.opportunity.opportunityName].filter(Boolean).join(' '),
+                record: [d.opportunity.opportunityCode, d.opportunity.organizationName].filter(Boolean).join(' '),
                 field: 'Upload Doc',
                 fileName: f.fileName,
                 sizeBytes: f.sizeBytes,

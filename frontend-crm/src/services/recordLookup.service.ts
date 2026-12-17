@@ -42,8 +42,7 @@ export interface ContactLookupItem {
 export interface OpportunityLookupItem {
     id: string;
     opportunityCode: string;
-    opportunityName: string;
-    /** The picker label (`opportunityLabel`: name, else product categories, else organization). */
+    /** The picker label (`opportunityLabel`: product categories, else organization). */
     label: string;
     productCategory: string[];
     organizationName: string;

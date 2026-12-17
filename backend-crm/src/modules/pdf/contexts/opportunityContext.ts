@@ -59,7 +59,7 @@ export const LINE_PRODUCT_COLUMNS = { productCode: true, hsnCode: true, productC
 async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
     const row = await prisma.opportunity.findFirst({
         where: { id: recordId, isDeleted: false },
-        select: { id: true, opportunityCode: true, opportunityName: true, organizationName: true, contact: true, updatedAt: true, assignedTo: true, createdBy: true, organization: { select: { updatedAt: true } } },
+        select: { id: true, opportunityCode: true, organizationName: true, contact: true, updatedAt: true, assignedTo: true, createdBy: true, organization: { select: { updatedAt: true } } },
     });
     if (!row) throw notFound();
     assertRecordAccess(user, row, 'opportunities', access);
@@ -75,8 +75,8 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     return {
         id: row.id,
         updatedAt: latestOf(row.updatedAt, row.organization?.updatedAt, products._max.updatedAt),
-        fileName: { number, customer: who, organization: row.organizationName ?? '', contact: row.contact ?? '', title: row.opportunityName ?? '', owner: ownerName(row.assignedTo, owner) },
-        title: [number, row.opportunityName, who].filter(Boolean).join(' · ') || 'Opportunity',
+        fileName: { number, customer: who, organization: row.organizationName ?? '', contact: row.contact ?? '', owner: ownerName(row.assignedTo, owner) },
+        title: [number, who].filter(Boolean).join(' · ') || 'Opportunity',
         branding: issuerBranding(principal),
         ...(owner?.signatureAssetKey ? { signatureAssetKey: owner.signatureAssetKey } : {}),
     };
@@ -194,7 +194,6 @@ export async function opportunitySourceOf(row: OpportunitySourceRow): Promise<Op
             opportunityCode: shown.has('opportunity') ? row.opportunityCode : '',
             // A sub-opportunity's own number (CRM-474); blank on the opportunity itself.
             subOpportunityCode: '',
-            opportunityName: text(row.opportunityName),
             createdAt: dateValue(row.createdAt),
             organizationName: row.organizationName,
             contact: row.contact,
@@ -233,7 +232,6 @@ function sampleValues(sample: PdfSampleKey, actualBeforeTax: number): Record<str
     const values: Record<string, RecordValue> = {
         opportunityCode: 'OP-00117',
         subOpportunityCode: '',
-        opportunityName: 'Tally renewal and cloud move',
         createdAt: dateValue('2026-11-05'),
         organizationName: SAMPLE_QUOTATION.organizationName,
         contact: SAMPLE_QUOTATION.contactName,

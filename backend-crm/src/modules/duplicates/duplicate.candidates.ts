@@ -92,9 +92,9 @@ const TABLES: Record<DupModule, TableConfig> = {
     organizations: { model: 'organization', code: 'accountCode', name: 'organizationName', organizationName: null, owned: true, emailRelation: 'organization' },
     referrals: { model: 'referral', code: null, name: 'name', organizationName: null, owned: true, emailRelation: 'referral' },
     products: { model: 'product', code: 'productCode', name: 'productName', organizationName: null, owned: false, emailRelation: null },
-    // CRM-477. An opportunity's name is what forms show (`opportunityLabel`). A sub-opportunity is named by its number
+    // CRM-477. An opportunity is named by what forms show (`opportunityLabel`: its products, else its organization). A sub-opportunity is named by its number
     // and takes its organization and owner columns from the parent opportunity (`PARENT_SELECT`).
-    opportunities: { model: 'opportunity', code: 'opportunityCode', name: 'opportunityName', organizationName: 'organizationName', owned: true, emailRelation: null },
+    opportunities: { model: 'opportunity', code: 'opportunityCode', name: 'organizationName', organizationName: 'organizationName', owned: true, emailRelation: null },
     'sub-opportunities': { model: 'subOpportunity', code: 'subOpportunityCode', name: 'subOpportunityCode', organizationName: null, owned: true, emailRelation: null },
 };
 
@@ -142,7 +142,7 @@ function toCandidate(module: DupModule, row: Row, hit: { matchedField: string; s
     const owner = module === 'sub-opportunities' && row.opportunity && typeof row.opportunity === 'object' ? (row.opportunity as Row) : row;
     const name =
         module === 'opportunities'
-            ? opportunityLabel({ opportunityName: str(row.opportunityName), productCategoryJson: str(row.productCategoryJson), organizationName: str(row.organizationName) ?? '' })
+            ? opportunityLabel({ productCategoryJson: str(row.productCategoryJson), organizationName: str(row.organizationName) ?? '' })
             : (str(row[t.name]) ?? '');
     return {
         module,

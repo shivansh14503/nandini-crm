@@ -15,9 +15,8 @@ test('a quotation number searches by prefix only while numbers are shown', () =>
     assert.doesNotMatch(hidden.sql, /quotationCode/);
 });
 
-test('free text matches subject, organization and contact (not the retired title fields); numbers only when shown', () => {
+test('free text matches subject, organization and contact; numbers only when shown', () => {
     const hidden = quotationSearchSql('acme', parts([]))!;
-    for (const c of ['quotationTitle', 'opportunity']) assert.doesNotMatch(hidden.sql, new RegExp(`\\[q\\]\\.\\[${c}\\] LIKE`));
     for (const c of ['quotationSubject', 'organizationName', 'contact']) assert.match(hidden.sql, new RegExp(`\\[q\\]\\.\\[${c}\\] LIKE`));
     assert.doesNotMatch(hidden.sql, /quotationCode/);
     assert.doesNotMatch(hidden.sql, /Opportunity\]/);

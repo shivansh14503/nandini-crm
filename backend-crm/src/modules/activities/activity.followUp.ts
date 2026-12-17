@@ -57,7 +57,7 @@ export interface FollowUpTarget {
     id: string;
     /** Record number (LD-0012 / OPP-0007). */
     code: string;
-    /** Lead name; opportunity name ‖ organization name. */
+    /** Lead name; an opportunity's organization name. */
     name: string;
     /** Owner (username), taken verbatim (an inactive owner is kept). */
     assignedTo: string;
@@ -138,7 +138,6 @@ export const LEAD_FOLLOW_UP_SELECT = {
 export interface OpportunityFollowUpRow {
     id: string;
     opportunityCode: string;
-    opportunityName: string | null;
     organizationName: string;
     organizationId: string | null;
     contact: string;
@@ -155,7 +154,6 @@ export interface OpportunityFollowUpRow {
 export const OPPORTUNITY_FOLLOW_UP_SELECT = {
     id: true,
     opportunityCode: true,
-    opportunityName: true,
     organizationName: true,
     organizationId: true,
     contact: true,
@@ -198,7 +196,7 @@ export function opportunityFollowUpTarget(row: OpportunityFollowUpRow): FollowUp
         module: 'opportunities',
         id: row.id,
         code: row.opportunityCode,
-        name: row.opportunityName?.trim() || row.organizationName,
+        name: row.organizationName,
         assignedTo: row.assignedTo ?? row.createdBy,
         createdBy: row.createdBy,
         followupType: row.followupType,
@@ -556,8 +554,8 @@ export async function cancelRecordFollowUps(
 
 /**
  * An organization rename (organization.service `update`, after `propagateOrganizationName` wrote the new name to its
- * opportunities and activities). An opportunity without an Opportunity Name derives its follow-up activity's subject
- * from its organization's name, so the open follow-up activities of those opportunities get the new subject through
+ * opportunities and activities). An opportunity derives its follow-up activity's subject from its organization's
+ * name, so the open follow-up activities of those opportunities get the new subject through
  * the system path (audited, write hook), under each opportunity's lock. Only a subject still derived from the old name
  * is rewritten: one edited in the CRM or a calendar is kept, as on a record save.
  */
@@ -571,10 +569,9 @@ export async function renameOrganizationFollowUps(
 ): Promise<{ rows: ActivityCommitRow[] }> {
     assertContext(opts);
     if (!followUpActivitiesOn(opts.context)) return { rows: [] };
-    const linked = await tx.opportunity.findMany({ where: { organizationId, isDeleted: false }, select: { id: true, opportunityName: true } });
-    const unnamed = linked.filter((row) => !row.opportunityName?.trim()).map((row) => row.id);
-    if (unnamed.length === 0) return { rows: [] };
-    const open = await tx.activity.findMany({ where: openFollowUpWhere('opportunities', unnamed), select: { id: true, relatedId: true, subject: true } });
+    const linked = await tx.opportunity.findMany({ where: { organizationId, isDeleted: false }, select: { id: true } });
+    if (linked.length === 0) return { rows: [] };
+    const open = await tx.activity.findMany({ where: openFollowUpWhere('opportunities', linked.map((row) => row.id)), select: { id: true, relatedId: true, subject: true } });
     if (open.length === 0) return { rows: [] };
     const ids = [...new Set(open.map((fa) => fa.relatedId).filter((id): id is string => Boolean(id)))];
     await lockRecords(tx, FOLLOW_UP_LOCK_ENTITY.opportunities, ids);
@@ -585,7 +582,7 @@ export async function renameOrganizationFollowUps(
     const rows: ActivityCommitRow[] = [];
     for (const fa of open) {
         const row = fa.relatedId ? records.get(fa.relatedId) : undefined;
-        if (!row || row.isDeleted || row.opportunityName?.trim()) continue;
+        if (!row || row.isDeleted) continue;
         const before = followUpSubject(opportunityFollowUpTarget({ ...row, organizationName: previousName }));
         const after = followUpSubject(opportunityFollowUpTarget(row));
         if (before === after || fa.subject !== before) continue;
