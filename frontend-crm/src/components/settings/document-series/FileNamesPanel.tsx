@@ -36,7 +36,7 @@ import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 const SERIES_OF: Record<FileNameDocument, SeriesModule> = {
     QUOTATION: 'quotation',
     OPPORTUNITY: 'opportunity',
-    SUB_OPPORTUNITY: 'opportunity',
+    SUB_OPPORTUNITY: 'subOpportunity',
     LEAD: 'lead',
     ORGANIZATION: 'organization',
     CONTACT: 'contact',
@@ -65,7 +65,6 @@ interface Sample {
  */
 function samplesFor(document: FileNameDocument, config: DocumentSeriesConfig | undefined, today: string): Sample[] {
     const seriesNext = (module: SeriesModule) => config?.series.find((s) => s.module === module)?.nextCode ?? '';
-    const anyNext = (module: SeriesModule) => seriesNext(module) || config?.defaultNumbering.find((d) => d.module === module)?.nextCode || 'OPP-0001';
     const label = FILE_NAME_DOCUMENT_INFO[document].label;
     const base: FileNameValues = {
         number: seriesNext(SERIES_OF[document]),
@@ -88,7 +87,12 @@ function samplesFor(document: FileNameDocument, config: DocumentSeriesConfig | u
             { caption: 'Revised quotation (R1)', values: { ...base, number: number ? `${number}-R1` : '', baseNumber: number, revision: 'R1', opportunityNumber } },
         ];
     }
-    if (document === 'SUB_OPPORTUNITY') return [{ caption: null, values: { ...base, number: `${anyNext('opportunity')}-S1`, opportunityNumber: seriesNext('opportunity') } }];
+    if (document === 'SUB_OPPORTUNITY') {
+        // Its own series' number, or without one its opportunity's number + -S1 (shown while opportunity numbers are).
+        const opportunityNumber = seriesNext('opportunity');
+        const number = base.number || (opportunityNumber ? `${opportunityNumber}-S1` : '');
+        return [{ caption: null, values: { ...base, number, opportunityNumber } }];
+    }
     return [{ caption: null, values: base }];
 }
 

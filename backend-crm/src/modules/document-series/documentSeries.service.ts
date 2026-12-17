@@ -15,8 +15,10 @@ import {
     legacyRule,
     nextNumber,
     MAX_CODE_LENGTH,
+    parentBasedSubOpportunityCode,
     SERIES_MODULE_LABELS,
     SERIES_MODULES,
+    shownModulesOf,
     SUGGESTED_PREFIX,
     type FinancialYear,
     type FyFormat,
@@ -134,6 +136,8 @@ async function codeTaken(tx: TransactionClient, module: SeriesModule, code: stri
             return (await tx.lead.count({ where: { leadCode: code } })) > 0;
         case 'opportunity':
             return (await tx.opportunity.count({ where: { opportunityCode: code } })) > 0;
+        case 'subOpportunity':
+            return (await tx.subOpportunity.count({ where: { subOpportunityCode: code } })) > 0;
         case 'quotation':
             return (await tx.quotation.count({ where: { quotationCode: code } })) > 0;
         case 'organization':
@@ -158,6 +162,10 @@ async function codesTaken(tx: TransactionClient, module: SeriesModule, codes: st
             return (await tx.lead.findMany({ where: { leadCode: { in: codes } }, select: { leadCode: true } })).map((r) => r.leadCode);
         case 'opportunity':
             return (await tx.opportunity.findMany({ where: { opportunityCode: { in: codes } }, select: { opportunityCode: true } })).map((r) => r.opportunityCode);
+        case 'subOpportunity':
+            return (await tx.subOpportunity.findMany({ where: { subOpportunityCode: { in: codes } }, select: { subOpportunityCode: true } })).map(
+                (r) => r.subOpportunityCode,
+            );
         case 'quotation':
             return (await tx.quotation.findMany({ where: { quotationCode: { in: codes } }, select: { quotationCode: true } })).map((r) => r.quotationCode);
         case 'organization':
@@ -212,6 +220,10 @@ export async function generateDocumentCode(tx: TransactionClient, module: Series
     const counters = chunkCounters(tx, storeChunkCounters);
     if (counters) return takeFromChunk(tx, counters, module, key, (value) => formatDocumentNumber(settings, rule, fy, value), rule.startingNumber);
 
+    if (module === 'subOpportunity' && !config.rules.subOpportunity) {
+        throw new Error('Sub-opportunities without a series are numbered after their parent: use generateSubOpportunityCode');
+    }
+
     for (let attempt = 0; attempt <= MAX_COLLISION_SKIPS; attempt++) {
         const value = await takeNextNumber(tx, key, rule.startingNumber);
         const code = formatDocumentNumber(settings, rule, fy, value);
@@ -224,6 +236,16 @@ export async function generateDocumentCode(tx: TransactionClient, module: Series
     throw HttpError.conflict(
         `Could not find a free ${SERIES_MODULE_LABELS[module].toLowerCase()} number. Ask an administrator to raise the starting number in Document Series.`,
     );
+}
+
+/**
+ * The number of a new sub-opportunity (`sequence`: its place among its parent's): the next number of the
+ * Sub-opportunities series when an admin added one (`NIPL/SO/26-27/0001`, CRM-592), else the parent's number + `-S<n>`
+ * (`OPP-0042-S1`). Call it inside the transaction that inserts the sub-opportunity.
+ */
+export async function generateSubOpportunityCode(tx: TransactionClient, parentCode: string, sequence: number, now = new Date()): Promise<string> {
+    const config = await importMemo('documentSeries:config', () => loadConfig(tx));
+    return config.rules.subOpportunity ? generateDocumentCode(tx, 'subOpportunity', now) : parentBasedSubOpportunityCode(parentCode, sequence);
 }
 
 /**
@@ -291,6 +313,14 @@ async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesC
     const counters = await db.sequenceCounter.findMany({ where: { prefix: { in: SERIES_MODULES.flatMap((m) => [seriesKey(m), legacyKey(m)]) } } });
     const last = new Map(counters.map((counter) => [counter.prefix, counter.currentValue]));
 
+    /** What the module's next record gets now: from its series, or its original numbering. */
+    const nextCodeOf = (module: SeriesModule): string => {
+        const rule = rules[module];
+        if (rule) return formatDocumentNumber(settings, rule, fy, nextNumber(last.get(seriesKey(module)) ?? 0, rule.startingNumber));
+        const legacy = legacyRule(module);
+        return formatDocumentNumber(LEGACY_SETTINGS, legacy, fy, nextNumber(last.get(legacyKey(module)) ?? 0, legacy.startingNumber));
+    };
+
     const series: DocumentSeriesDto[] = [];
     const defaultNumbering: DefaultNumberingDto[] = [];
     for (const module of SERIES_MODULES) {
@@ -302,16 +332,16 @@ async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesC
                 label: SERIES_MODULE_LABELS[module],
                 ...rule,
                 lastNumber: seriesLast,
-                nextCode: formatDocumentNumber(settings, rule, fy, nextNumber(seriesLast, rule.startingNumber)),
+                nextCode: nextCodeOf(module),
                 updatedBy: meta.series[module]?.updatedBy ?? null,
                 updatedAt: meta.series[module]?.updatedAt.toISOString() ?? null,
             });
         } else {
-            const legacy = legacyRule(module);
             defaultNumbering.push({
                 module,
                 label: SERIES_MODULE_LABELS[module],
-                nextCode: formatDocumentNumber(LEGACY_SETTINGS, legacy, fy, nextNumber(last.get(legacyKey(module)) ?? 0, legacy.startingNumber)),
+                // Without a series a sub-opportunity takes its opportunity's number + -S1, -S2…
+                nextCode: module === 'subOpportunity' ? parentBasedSubOpportunityCode(nextCodeOf('opportunity'), 1) : nextCodeOf(module),
                 suggestedPrefix: SUGGESTED_PREFIX[module],
                 seriesLastNumber: seriesLast,
             });
@@ -334,14 +364,15 @@ export async function financialYearLabel(date: Date, db: Db = prisma): Promise<s
 }
 
 /**
- * Modules whose record numbers the app may show: those an admin has added a series for. Modules without one still
- * get numbers (original numbering), but those stay in the backend and are never displayed.
+ * Modules whose record numbers the app may show: those an admin has added a series for (and sub-opportunities
+ * while they are numbered after their opportunity, `shownModulesOf`). Modules without one still get numbers
+ * (original numbering), but those stay in the backend and are never displayed.
  */
 export async function shownNumberModules(db: Db = prisma): Promise<Set<SeriesModule>> {
     // Read once per import (duplicate messages of many rows), every time elsewhere.
     return importMemo('documentSeries:shown', async () => {
         const rows = await db.documentSeries.findMany({ select: { module: true } });
-        return new Set(rows.map((row) => row.module).filter(isSeriesModule));
+        return shownModulesOf(rows.map((row) => row.module));
     });
 }
 

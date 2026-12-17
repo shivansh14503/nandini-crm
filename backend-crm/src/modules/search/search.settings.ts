@@ -299,6 +299,8 @@ export interface GlobalSearchCatalogField {
     on: boolean;
     /** Can be a result's title or part of its subtitle. */
     display: boolean;
+    /** A record number field: its numbers are shown (Document Series), so it is searched. Null for other fields. */
+    numbersShown: boolean | null;
 }
 
 export interface GlobalSearchCatalogCustomField {
@@ -345,6 +347,8 @@ export async function globalSearchCatalog(): Promise<GlobalSearchCatalog> {
                     from: field.from ?? null,
                     on: field.on,
                     display: Boolean(field.display),
+                    // A sub-opportunity's number follows the Sub-opportunities series, not the opportunity's.
+                    numbersShown: field.kind === 'recordNumber' ? shown.has(field.series ?? spec.series) : null,
                 })),
                 customFields: searchableCustomFields(configs, module).map((f) => ({
                     key: customFieldKey(f.id),

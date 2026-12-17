@@ -23,7 +23,10 @@ const notFound = () => HttpError.notFound('Sub-opportunity not found');
 const SUB_INCLUDE = { lineItems: lineItemsInclude } as const;
 
 async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecordAccess = 'view'): Promise<RecordMeta> {
-    const sub = await prisma.subOpportunity.findFirst({ where: { id: recordId, isDeleted: false }, select: { id: true, subOpportunityCode: true, opportunityId: true, updatedAt: true } });
+    const [sub, shown] = await Promise.all([
+        prisma.subOpportunity.findFirst({ where: { id: recordId, isDeleted: false }, select: { id: true, subOpportunityCode: true, opportunityId: true, updatedAt: true } }),
+        shownNumberModules(),
+    ]);
     if (!sub) throw notFound();
     const parent = await prisma.opportunity.findFirst({
         where: { id: sub.opportunityId, isDeleted: false },
@@ -31,6 +34,7 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
     });
     if (!parent) throw notFound();
     assertRecordAccess(user, parent, 'opportunities', access);
+    const code = shown.has('subOpportunity') ? sub.subOpportunityCode : '';
     // The parent's meta (branding, signature, what else changes the print) with the sub-opportunity's own name and date.
     const parentMeta = await opportunityPdfAdapter.loadRecordMeta(parent.id, user, access);
     const who = parent.organizationName || parent.contact;
@@ -38,9 +42,10 @@ async function loadRecordMeta(recordId: string, user: AuthUser, access: PdfRecor
         ...parentMeta,
         id: sub.id,
         updatedAt: sub.updatedAt > parentMeta.updatedAt ? sub.updatedAt : parentMeta.updatedAt,
-        // The parent's values (customer, its name, owner; its number only while opportunity numbers are shown) with its own number.
-        fileName: { ...parentMeta.fileName, number: sub.subOpportunityCode, opportunityNumber: parentMeta.fileName.number ?? '' },
-        title: [sub.subOpportunityCode, who].filter(Boolean).join(' · ') || 'Sub-opportunity',
+        // The parent's values (customer, its name, owner; its number only while opportunity numbers are shown) with its
+        // own number, while sub-opportunity numbers are shown (Document Series).
+        fileName: { ...parentMeta.fileName, number: code, opportunityNumber: parentMeta.fileName.number ?? '' },
+        title: [code, who].filter(Boolean).join(' · ') || 'Sub-opportunity',
     };
 }
 
@@ -86,7 +91,7 @@ export async function subOpportunitySource(recordId: string): Promise<Opportunit
         },
         values: {
             ...source.values,
-            subOpportunityCode: shown.has('opportunity') ? sub.subOpportunityCode : '',
+            subOpportunityCode: shown.has('subOpportunity') ? sub.subOpportunityCode : '',
             productCategory: listValue(parseStringArray(sub.productCategoryJson)),
             actualBeforeTax: amountValue(decimalToNumber(sub.actualBeforeTax)),
             invoiceNo: text(sub.invoiceNo),

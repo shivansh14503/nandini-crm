@@ -9,6 +9,8 @@ import {
     formatDocumentNumber,
     formatFinancialYear,
     nextNumber,
+    parentBasedSubOpportunityCode,
+    shownModulesOf,
     type SeriesRule,
     type SeriesSettings,
 } from './documentSeries.format.js';
@@ -76,5 +78,27 @@ describe('document numbers', () => {
         assert.equal(nextNumber(42, 1), 43);
         assert.equal(nextNumber(42, 1001), 1001);
         assert.equal(nextNumber(1500, 1001), 1501);
+    });
+});
+
+describe('sub-opportunity numbers (CRM-592)', () => {
+    const fy = { startYear: 2026, label: '26-27' };
+
+    it('take the parent number + -S<n> without a series of their own', () => {
+        assert.equal(parentBasedSubOpportunityCode('OPP-0042', 1), 'OPP-0042-S1');
+        assert.equal(parentBasedSubOpportunityCode('NIPL/OP/26-27/0042', 3), 'NIPL/OP/26-27/0042-S3');
+    });
+
+    it('count on their own counter, apart from opportunities', () => {
+        assert.equal(counterKey('subOpportunity', { resetEachFinancialYear: true }, fy), 'SOPP@2026');
+        const rule: SeriesRule = { ...legacyRule('subOpportunity'), modulePrefix: 'SO', includeCompanyPrefix: true, includeFinancialYear: true };
+        assert.equal(formatDocumentNumber(nipl, rule, fy, 7), 'NIPL/SO/26-27/0007');
+    });
+
+    it('show with their own series, or while opportunity numbers show', () => {
+        assert.deepEqual([...shownModulesOf([])], []);
+        assert.deepEqual([...shownModulesOf(['opportunity'])].sort(), ['opportunity', 'subOpportunity']);
+        assert.deepEqual([...shownModulesOf(['subOpportunity'])], ['subOpportunity']);
+        assert.deepEqual([...shownModulesOf(['lead', 'unknown'])], ['lead']);
     });
 });

@@ -115,12 +115,12 @@ export function GlobalSearchModulePanel({
                     tags: (
                         <>
                             {known.kind === 'recordNumber' &&
-                                (catalog.numbersShown ? (
+                                ((known.numbersShown ?? catalog.numbersShown) ? (
                                     <Badge tone="neutral" title={`The number in the ${singular}'s header (Document Series).`}>
                                         Record No.
                                     </Badge>
                                 ) : (
-                                    <Badge tone="locked" title={`Document Series doesn't show ${singular} numbers, so users can't search by them while they're hidden.`}>
+                                    <Badge tone="locked" title={`Document Series doesn't show ${known.from ? 'these' : singular} numbers, so users can't search by them while they're hidden.`}>
                                         Numbers hidden
                                     </Badge>
                                 ))}

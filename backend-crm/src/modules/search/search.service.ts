@@ -345,7 +345,9 @@ function resultLabels(plan: ModulePlan, row: Record<string, unknown>, ctx: Field
 async function collect(ctx: Context, plan: ModulePlan, take: number): Promise<Found> {
     const { spec } = plan;
     const fieldCtx: FieldContext = { t: ctx.t, shown: ctx.shown.has(spec.series) };
-    const clauses = plan.fields.flatMap((field) => (field.builtIn ? field.builtIn.where(fieldCtx) : []));
+    /** A field holding another series' numbers (a sub-opportunity's) searches and shows them per that series. */
+    const ctxOf = (field: SearchFieldSpec): FieldContext => (field.series ? { ...fieldCtx, shown: ctx.shown.has(field.series) } : fieldCtx);
+    const clauses = plan.fields.flatMap((field) => (field.builtIn ? field.builtIn.where(ctxOf(field.builtIn)) : []));
     const customFields = plan.fields.flatMap((field) => (field.custom ? [field.custom] : []));
     const [candidates, customIds] = await Promise.all([
         clauses.length && ctx.t.grams ? indexCandidates(spec.entity, ctx.t.grams) : Promise.resolve(null),
@@ -364,7 +366,7 @@ async function collect(ctx: Context, plan: ModulePlan, take: number): Promise<Fo
             const { title, subtitle } = resultLabels(plan, row, fieldCtx);
             const data = customFields.length ? customData(row) : {};
             const matchable = plan.fields.flatMap((field) =>
-                field.builtIn ? field.builtIn.values(row, plan.labelOf, fieldCtx) : customCandidates(data, field.custom),
+                field.builtIn ? field.builtIn.values(row, plan.labelOf, ctxOf(field.builtIn)) : customCandidates(data, field.custom),
             );
             return {
                 id,
@@ -481,10 +483,10 @@ export const searchService = {
                 .filter((module) => canDo(user, module, 'view'))
                 .map((module) => {
                     const plan = planModule(module, settings[module], configs);
-                    const numbersShown = shown.has(plan.spec.series);
+                    const numbersShown = (field: SearchFieldSpec) => shown.has(field.series ?? plan.spec.series);
                     const fields = plan.fields.flatMap((field) => {
                         if (field.custom) return [field.custom.label];
-                        if (field.builtIn.kind === 'recordNumber' && !numbersShown) return [];
+                        if (field.builtIn.kind === 'recordNumber' && !numbersShown(field.builtIn)) return [];
                         return [plan.labelOf(field.builtIn.formKey, field.builtIn.label)];
                     });
                     return { module, fields: [...new Set(fields)] };

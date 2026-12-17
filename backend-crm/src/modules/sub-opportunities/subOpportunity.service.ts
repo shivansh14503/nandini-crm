@@ -8,6 +8,7 @@ import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { HttpError } from '../../utils/httpError.js';
 import { fromOptionalDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
+import { generateSubOpportunityCode } from '../document-series/documentSeries.service.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { ackChanges } from '../shared/duplicateAudit.js';
@@ -198,7 +199,7 @@ export const subOpportunityService = {
             const sequence = (last?.sequence ?? 0) + 1;
             const row = await tx.subOpportunity.create({
                 data: {
-                    subOpportunityCode: `${parent.opportunityCode}-S${sequence}`,
+                    subOpportunityCode: await generateSubOpportunityCode(tx, parent.opportunityCode, sequence),
                     opportunityId,
                     sequence,
                     status: DRAFT,

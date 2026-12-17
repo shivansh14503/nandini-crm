@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { documentSeriesService } from '@/services/documentSeries.service';
-import type { SaveDocumentSeriesPayload, SeriesModule } from '@/types/documentSeries.types';
+import { shownModulesOf, type SaveDocumentSeriesPayload, type SeriesModule } from '@/types/documentSeries.types';
 
 export const DOCUMENT_SERIES_QUERY_KEY = ['document-series'] as const;
 export const SHOWN_NUMBER_MODULES_QUERY_KEY = ['document-series', 'shown-modules'] as const;
@@ -23,7 +23,7 @@ export function useSaveDocumentSeries() {
         mutationFn: (payload: SaveDocumentSeriesPayload) => documentSeriesService.save(payload),
         onSuccess: (config) => {
             queryClient.setQueryData(DOCUMENT_SERIES_QUERY_KEY, config);
-            queryClient.setQueryData<SeriesModule[]>(SHOWN_NUMBER_MODULES_QUERY_KEY, config.series.map((s) => s.module));
+            queryClient.setQueryData<SeriesModule[]>(SHOWN_NUMBER_MODULES_QUERY_KEY, shownModulesOf(config.series.map((s) => s.module)));
         },
     });
 }
