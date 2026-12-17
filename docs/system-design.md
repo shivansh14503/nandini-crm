@@ -6837,7 +6837,7 @@ hand-placed buttons:
   `primaryButtonSx` and the theme's `MuiButton` override (`&.Mui-disabled:where(.MuiButton-contained)`, so a button's
   own disabled sx still wins). Before, the gradient stayed behind grey text and the label was unreadable.
 
-### 8.63 Customizable document numbering (CRM-600, CRM-601)
+### 8.63 Customizable document numbering (CRM-600, CRM-601, CRM-602)
 
 Admin › Document Series › Numbering builds each module's record number from a **pattern** of fixed text and blocks,
 instead of the old fixed shape (company prefix / module prefix / financial year / number / suffix, one separator).
@@ -6848,7 +6848,7 @@ instead of the old fixed shape (company prefix / module prefix / financial year 
   legacy prefixes (`documentSeries.format.ts` and the frontend's hand-kept `utils/documentSeries.ts` are gone).
 - **Blocks**: `{seq:N}` (running number, at least N digits, 1-8; exactly one), `{date:FORMAT}` (the record's creation
   day on the business calendar; any mix of `YYYY YY MMM Mmm MM M DD D` and `- / . _`), `{fy}` / `{fy:FORMAT}`,
-  `{fyEnd:YY|YYYY}`, `{quarter}`, `{fq}` (financial quarter), `{week}` (ISO), `{doy}`, `{company}` (the company code),
+  `{fyEnd:YY|YYYY}`, `{quarter}`, `{fq}` (financial quarter), `{week}` (ISO), `{doy}`, `{company}` (a Number code, below),
   `{parent}` (sub-opportunities: the opportunity's number). Fixed text: letters, digits and `/ - _ .`; no spaces.
   **All capitals** upper-cases the whole number.
 - **Reset periods**: never, financial year (default; the only behaviour before), calendar year, quarter, month, day.
@@ -6856,8 +6856,8 @@ instead of the old fixed shape (company prefix / module prefix / financial year 
   `LD@2026-12-17`, `LD@ALL`); financial-year keys are the ones series always used, so live series carried on counting.
 - **Checks** (`seriesIssues`, server and page alike): the number must show the period it restarts in (a monthly series
   needs month and year; a financial-year series needs `{fy}` or a year with the month, a calendar year alone spans two
-  financial years), one `{seq}`, known blocks, `{company}` only with a company code, `{parent}` only for
-  sub-opportunities, and the longest possible number (8-digit count, longest month and financial year, the code, the
+  financial years), one `{seq}`, known blocks, `{company}` only once the principal company has a Number code, `{parent}` only for
+  sub-opportunities, and the longest possible number (8-digit count, longest month and financial year, a 10-character Number code (codes can change later), the
   longest opportunity number for `{parent}`) within the 50-character code columns. Same pattern on two modules only
   warns. The skip-a-taken-number guard stays.
 - **Next number**: an admin can move the current period's count forward (`nextNumber` in the save, a guarded `MERGE`
@@ -6867,6 +6867,21 @@ instead of the old fixed shape (company prefix / module prefix / financial year 
   Starting number, Next number, All capitals, and a preview (next number today, first number after the next reset,
   the number once the count outgrows its digits, longest length, a number for any picked date). Saving a change to a
   saved series' next number first shows "next number now / after saving" per module.
+- **Company Number codes** (CRM-602): each company in Admin › Company Details has a `numberCode` (up to 10 letters and
+  digits, unique; the principal's came from the old Document Series company code). `{company}` writes the principal
+  company's code, except on quotations: `generateQuotationCode` (quotation create, imports included) looks up the
+  quotation's Issuing Company by name and writes its code ('' when it has none; the page warns). The Numbering tab
+  only shows the codes, with a link to Company Details.
+- **Counting per issuing company** (quotations, `perCompany`, needs `{company}`): each company counts on its own
+  counter `QT@<period>@<code>` (a company without a code on the shared `QT@<period>`). Switching it on or off carries
+  the counters it moves to on from the ones it leaves for the current period (`carryOnAcrossCompanyCounters`), so no
+  number repeats; each count starts from the starting number at the next reset. Next number can't be moved then.
+- **Applies from** (CRM-602): a saved series can hold one scheduled change (`DocumentSeriesSchedule`, a full format
+  plus `appliesFrom`, a business day after today). `formatInForce` (core) picks it for records created from that day,
+  on server and page alike; until then the current format numbers. The page edits the scheduled format in the row
+  with an Applies from date (preview: first number from that day, plus today's next number under the current
+  pattern; "Drop scheduled change" restores the current one). Once the day has come the API returns it as the series,
+  and the next save makes it the series row.
 - **Search**: an all-digit number (`20261217-0001`) reads as a phone number; the lead, contact, opportunity and ticket
   list searches also match their number column then (global search already matched it through its digits term).
 

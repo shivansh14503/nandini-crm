@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
+import { MAX_COMPANY_CODE } from '../document-series/numbering/numbering.js';
 import { IFSC_REGEX, optionalEmail, optionalGst, optionalPan, optionalPhone, optionalText, PIN_CODE_REGEX, requiredText } from '../../validators/common.js';
 
 /** A blank optional value: '' / null / whitespace → undefined (stored as NULL). */
@@ -32,6 +33,8 @@ const optionalCode = (pattern: RegExp, message: string, transform: (value: strin
             .optional(),
     );
 
+/** A company's Number code (`{company}` in document numbers). */
+export const NUMBER_CODE_REGEX = new RegExp(`^[A-Za-z0-9]{1,${MAX_COMPANY_CODE}}$`);
 /** A UPI ID (VPA): handle@provider, e.g. nandini@hdfcbank. */
 export const UPI_ID_REGEX = /^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$/;
 /** A SWIFT / BIC code: 8 or 11 characters (bank, country, location, optional branch). */
@@ -85,6 +88,8 @@ export const saveCompanySchema = z.object({
     city: optionalText('City', L.shortText),
     state: optionalText('State', L.shortText),
     postalCode: optionalPinCode,
+    /** The code `{company}` writes in document numbers (CRM-602): letters and digits; unique among the companies. */
+    numberCode: optionalCode(NUMBER_CODE_REGEX, `Number code can have up to ${MAX_COMPANY_CODE} letters and digits, without spaces.`, (value) => value.toUpperCase()),
     /** Branding for the company's PDFs (CRM-417): uploaded image keys and a hex colour; blank = the template's. */
     logoAssetKey: optionalAssetKey,
     sealAssetKey: optionalAssetKey,

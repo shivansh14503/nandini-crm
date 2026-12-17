@@ -10,8 +10,10 @@ import {
     buildNumber,
     calendarDayOf,
     counterKey,
+    dayKey,
     DEFAULT_SETTINGS,
     financialYearOf,
+    formatInForce,
     legacyCounterKey,
     legacyFormat,
     MAX_CODE_LENGTH,
@@ -21,6 +23,7 @@ import {
     RESET_PERIODS,
     SERIES_MODULE_LABELS,
     SERIES_MODULES,
+    seriesCounterKey,
     shownModulesOf,
     suggestedPattern,
     type CalendarDay,
@@ -30,6 +33,7 @@ import {
     type NumberValues,
     type PatternPart,
     type ResetPeriod,
+    type ScheduledFormat,
     type SeriesFormat,
     type SeriesModule,
 } from './numbering/numbering.js';
@@ -44,14 +48,16 @@ const TAKEN_PREFETCH = 50;
 
 type Db = TransactionClient | typeof prisma;
 
-/** An admin-added series. */
+/** An admin-added series: the format in force today. */
 export interface DocumentSeriesDto extends SeriesFormat {
     module: SeriesModule;
     label: string;
-    /** Last number issued in the current period (0 = none yet). */
+    /** Last number issued in the current period (0 = none yet; the principal company's when counting per company). */
     lastNumber: number;
     /** What the next record gets, e.g. `NIPL/L/26-27/1004`. */
     nextCode: string;
+    /** A change waiting for its applies-from day (after today); null = none. */
+    scheduled: ScheduledFormat | null;
     updatedBy: string | null;
     updatedAt: string | null;
 }
@@ -66,8 +72,20 @@ export interface DefaultNumberingDto {
     suggestedPattern: string;
 }
 
+/** A company as numbering sees it (Admin › Company Details). */
+export interface NumberingCompanyDto {
+    companyName: string;
+    /** '' = none. */
+    numberCode: string;
+    principal: boolean;
+    isActive: boolean;
+}
+
 export interface DocumentSeriesConfigDto {
+    /** `companyCode` is the principal company's Number code (set in Company Details, not here). */
     settings: NumberingSettings & { updatedBy: string | null; updatedAt: string | null };
+    /** Principal first: `{company}` writes their Number codes. */
+    companies: NumberingCompanyDto[];
     /** Today on the business calendar: the day previews number for. */
     today: CalendarDay;
     currentFinancialYear: FinancialYear;
@@ -75,19 +93,25 @@ export interface DocumentSeriesConfigDto {
     series: DocumentSeriesDto[];
     defaultNumbering: DefaultNumberingDto[];
     /**
-     * Last number issued on each of today's counters (`LD`, `LD@2026`, `LD@2026-12`…; missing = none yet), so the page
-     * previews the next number of any reset period it tries.
+     * Last number issued on each of today's counters (`LD`, `LD@2026`, `LD@2026-12`…, quotations also per company
+     * `QT@2026@NIPL`; missing = none yet), so the page previews the next number of any reset period it tries.
      */
     counters: Record<string, number>;
 }
 
-/** A saved series with its pattern read. */
-interface LoadedSeries extends SeriesFormat {
+/** A saved format with its pattern read. */
+interface LoadedFormat extends SeriesFormat {
     parts: PatternPart[];
+}
+
+/** A saved series: its format and the change scheduled for it. */
+interface LoadedSeries extends LoadedFormat {
+    scheduled: (LoadedFormat & { appliesFrom: string }) | null;
 }
 
 interface LoadedConfig {
     settings: NumberingSettings;
+    companies: NumberingCompanyDto[];
     /** Admin-added series only. */
     series: Partial<Record<SeriesModule, LoadedSeries>>;
     meta: {
@@ -96,49 +120,77 @@ interface LoadedConfig {
     };
 }
 
-/** The stored settings with the financial year start month of Admin › Company Details (ORG-01). */
-function toSettings(row: { companyPrefix: string; fyFormat: string } | null, fyStartMonth: number): NumberingSettings {
-    if (!row) return { ...DEFAULT_SETTINGS, fyStartMonth };
-    return { companyCode: row.companyPrefix, fyStartMonth, fyFormat: row.fyFormat as FyFormat };
+/** The stored settings with Admin › Company Details' financial year start month (ORG-01) and principal's Number code. */
+function toSettings(row: { fyFormat: string } | null, fyStartMonth: number, companyCode: string): NumberingSettings {
+    return { ...DEFAULT_SETTINGS, ...(row ? { fyFormat: row.fyFormat as FyFormat } : {}), fyStartMonth, companyCode };
 }
 
 const isSeriesModule = (value: string): value is SeriesModule => (SERIES_MODULES as readonly string[]).includes(value);
 
-function loadSeries(format: SeriesFormat, module: string): LoadedSeries {
+function loadFormat(format: SeriesFormat, module: string): LoadedFormat {
     const { parts, issues } = parsePattern(format.pattern);
     // Saved patterns were checked on save; one that no longer reads would give broken numbers.
     if (issues.length > 0) throw new Error(`Document series of ${module} has an invalid pattern "${format.pattern}": ${issues.join(' ')}`);
     return { ...format, parts };
 }
 
+type FormatRow = { pattern: string; resetPeriod: string; startingNumber: number; allCaps: boolean; perCompany: boolean };
+const formatOfRow = (row: FormatRow): SeriesFormat => ({
+    pattern: row.pattern,
+    resetPeriod: row.resetPeriod as ResetPeriod,
+    startingNumber: row.startingNumber,
+    allCaps: row.allCaps,
+    perCompany: row.perCompany,
+});
+
+/** `YYYY-MM-DD` of a DATE column (read as midnight UTC). */
+const dateKeyOf = (date: Date): string => date.toISOString().slice(0, 10);
+
 async function loadConfig(db: Db): Promise<LoadedConfig> {
-    const [settingsRow, seriesRows, fyStartMonth] = await Promise.all([
+    const [settingsRow, seriesRows, fyStartMonth, companyRows] = await Promise.all([
         db.documentSeriesSettings.findUnique({ where: { id: SETTINGS_ID } }),
-        db.documentSeries.findMany(),
+        db.documentSeries.findMany({ include: { schedule: true } }),
         financialYearStartMonth(db),
+        db.company.findMany({ select: { companyName: true, numberCode: true, kind: true, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
     ]);
+    const companies = companyRows
+        .map((row) => ({ companyName: row.companyName, numberCode: row.numberCode ?? '', principal: row.kind === 'principal', isActive: row.isActive }))
+        .sort((a, b) => Number(b.principal) - Number(a.principal));
     const series: LoadedConfig['series'] = {};
     const seriesMeta: LoadedConfig['meta']['series'] = {};
     for (const row of seriesRows) {
         if (!isSeriesModule(row.module)) continue;
-        series[row.module] = loadSeries(
-            { pattern: row.pattern, resetPeriod: row.resetPeriod as ResetPeriod, startingNumber: row.startingNumber, allCaps: row.allCaps },
-            row.module,
-        );
+        const scheduled = row.schedule ? { ...loadFormat(formatOfRow(row.schedule), row.module), appliesFrom: dateKeyOf(row.schedule.appliesFrom) } : null;
+        series[row.module] = { ...loadFormat(formatOfRow(row), row.module), scheduled };
         seriesMeta[row.module] = { updatedBy: row.updatedBy, updatedAt: row.updatedAt };
     }
     return {
-        settings: toSettings(settingsRow, fyStartMonth),
+        settings: toSettings(settingsRow, fyStartMonth, companies.find((c) => c.principal)?.numberCode ?? ''),
+        companies,
         series,
         meta: { settings: { updatedBy: settingsRow?.updatedBy ?? null, updatedAt: settingsRow?.updatedAt ?? null }, series: seriesMeta },
     };
 }
 
-/** How a module's numbers are built on `day`: its series, or the original numbering (`LD-0013`) when it has none. */
-function numberingOf(config: Pick<LoadedConfig, 'settings' | 'series'>, module: SeriesModule, day: CalendarDay): { format: LoadedSeries; key: string } {
+/** A module's format in force on `day` (its scheduled change once due), or undefined when it has no series. */
+function seriesInForce(config: Pick<LoadedConfig, 'series'>, module: SeriesModule, day: CalendarDay): LoadedFormat | undefined {
     const series = config.series[module];
-    if (series) return { format: series, key: counterKey(module, series.resetPeriod, day, config.settings.fyStartMonth) };
-    return { format: loadSeries(legacyFormat(module), module), key: legacyCounterKey(module) };
+    return series ? formatInForce<LoadedFormat>(series, series.scheduled, day) : undefined;
+}
+
+/**
+ * How a module's numbers are built on `day`: its series in force (on its company's counter when it counts per issuing
+ * company), or the original numbering (`LD-0013`) when it has none.
+ */
+function numberingOf(
+    config: Pick<LoadedConfig, 'settings' | 'series'>,
+    module: SeriesModule,
+    day: CalendarDay,
+    values: NumberValues = {},
+): { format: LoadedFormat; key: string } {
+    const format = seriesInForce(config, module, day);
+    if (format) return { format, key: seriesCounterKey(module, format, day, config.settings, values) };
+    return { format: loadFormat(legacyFormat(module), module), key: legacyCounterKey(module) };
 }
 
 /** Whether a record already holds `code` (deleted records included: the unique keys cover them too). */
@@ -235,16 +287,18 @@ async function moveCounterForward(tx: TransactionClient, key: string, lastIssued
     return rows.length > 0 ? { from: rows[0].previous ?? 0 } : null;
 }
 
+/** The configuration, read once per import rather than once per row (CRM-170). */
+const configOf = (tx: TransactionClient) => importMemo('documentSeries:config', () => loadConfig(tx));
+
 /**
- * The next document number of `module`: from its series (e.g. `NIPL/L/26-27/1004`, on the counter of the current
- * reset period) or, for a module without one, its original numbering (`LD-0013`). `values` fills record blocks
- * (`{parent}`). Call it first inside the transaction that inserts the record.
+ * The next document number of `module`: from its series in force today (e.g. `NIPL/L/26-27/1004`, on the counter of
+ * the current reset period) or, for a module without one, its original numbering (`LD-0013`). `values` fills record
+ * blocks (`{parent}`, a quotation's `{company}`). Call it first inside the transaction that inserts the record.
  */
 export async function generateDocumentCode(tx: TransactionClient, module: SeriesModule, now = new Date(), values: NumberValues = {}): Promise<string> {
-    // An import reads the configuration once, not once per row (CRM-170).
-    const config = await importMemo('documentSeries:config', () => loadConfig(tx));
+    const config = await configOf(tx);
     const day = calendarDayOf(now, ENV.BUSINESS_TIMEZONE);
-    const { format, key } = numberingOf(config, module, day);
+    const { format, key } = numberingOf(config, module, day, values);
     const build = (value: number) => buildNumber(format.parts, format, config.settings, day, value, values);
 
     const counters = chunkCounters(tx, storeChunkCounters);
@@ -274,10 +328,22 @@ export async function generateDocumentCode(tx: TransactionClient, module: Series
  * else the parent's number + `-S<n>` (`OPP-0042-S1`). Call it inside the transaction that inserts the sub-opportunity.
  */
 export async function generateSubOpportunityCode(tx: TransactionClient, parentCode: string, sequence: number, now = new Date()): Promise<string> {
-    const config = await importMemo('documentSeries:config', () => loadConfig(tx));
+    const config = await configOf(tx);
     return config.series.subOpportunity
         ? generateDocumentCode(tx, 'subOpportunity', now, { parent: parentCode })
         : parentBasedSubOpportunityCode(parentCode, sequence);
+}
+
+/**
+ * The number of a new quotation issued from `issuingCompany` (its Issuing Company, a company's name): `{company}` writes
+ * that company's Number code and, when the series counts per issuing company, it counts on that company's counter.
+ * A name that matches no company writes the principal company's code. Call it first inside the transaction.
+ */
+export async function generateQuotationCode(tx: TransactionClient, issuingCompany: string | null | undefined, now = new Date()): Promise<string> {
+    const config = await configOf(tx);
+    const name = (issuingCompany ?? '').trim().toLowerCase();
+    const issuer = config.companies.find((c) => c.companyName.trim().toLowerCase() === name);
+    return generateDocumentCode(tx, 'quotation', now, issuer ? { company: issuer.numberCode } : {});
 }
 
 /**
@@ -336,21 +402,71 @@ async function storeChunkCounters(tx: TransactionClient, counters: Map<string, C
     }
 }
 
-/** Today's counters of every module (original numbering and each reset period). */
-function todaysCounterKeys(fyStartMonth: number, day: CalendarDay): string[] {
-    return SERIES_MODULES.flatMap((module) => [legacyCounterKey(module), ...RESET_PERIODS.map((reset) => counterKey(module, reset, day, fyStartMonth))]);
+/** A loaded format as the API and the audit log show it (without its read pattern). */
+function withoutParts<F extends LoadedFormat>(format: F): Omit<F, 'parts'> {
+    const { parts: _parts, ...rest } = format;
+    return rest;
+}
+
+/** Each series as the audit log compares it: the format in force today and its waiting change. */
+function auditFormats(series: LoadedConfig['series'], day: CalendarDay) {
+    return Object.fromEntries(
+        Object.entries(series).map(([module, saved]) => {
+            const inForce = formatInForce<LoadedFormat>(saved, saved.scheduled, day);
+            const pending = saved.scheduled && saved.scheduled !== inForce ? withoutParts(saved.scheduled) : null;
+            const { scheduled: _scheduled, ...format } = withoutParts(inForce as LoadedSeries);
+            return [module, { ...format, scheduled: pending }];
+        }),
+    );
+}
+
+/**
+ * Quotations switching to (or from) counting per issuing company: the counters they switch to carry on from the ones
+ * they leave in the current period, so no number of this period repeats (`NIPL/Q/26-27/0457` was issued from the shared
+ * count and the company's own count would reach it). Each count starts from its starting number at the next reset.
+ */
+async function carryOnAcrossCompanyCounters(
+    tx: TransactionClient,
+    format: Pick<SeriesFormat, 'resetPeriod' | 'perCompany'>,
+    day: CalendarDay,
+    fyStartMonth: number,
+    codes: readonly string[],
+): Promise<void> {
+    const shared = counterKey('quotation', format.resetPeriod, day, fyStartMonth);
+    const perCompany = codes.map((code) => counterKey('quotation', format.resetPeriod, day, fyStartMonth, code));
+    const rows = await tx.sequenceCounter.findMany({ where: { prefix: { in: [shared, ...perCompany] } } });
+    const last = (key: string) => rows.find((row) => row.prefix.toUpperCase() === key.toUpperCase())?.currentValue ?? 0;
+    if (format.perCompany) {
+        for (const key of perCompany) await moveCounterForward(tx, key, last(shared));
+    } else {
+        await moveCounterForward(tx, shared, Math.max(0, ...perCompany.map(last)));
+    }
+}
+
+/** Number codes of the companies (each quotation counter per company is named after one). */
+const companyCodes = (companies: readonly NumberingCompanyDto[]) => companies.map((c) => c.numberCode).filter(Boolean);
+
+/** Today's counters of every module (original numbering, each reset period and, for quotations, each company's). */
+function todaysCounterKeys(fyStartMonth: number, day: CalendarDay, codes: readonly string[]): string[] {
+    return SERIES_MODULES.flatMap((module) => [
+        legacyCounterKey(module),
+        ...RESET_PERIODS.flatMap((reset) => [
+            counterKey(module, reset, day, fyStartMonth),
+            ...(module === 'quotation' ? codes.map((code) => counterKey(module, reset, day, fyStartMonth, code)) : []),
+        ]),
+    ]);
 }
 
 async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesConfigDto> {
     const config = await loadConfig(db);
     const { settings, series: saved, meta } = config;
     const day = calendarDayOf(now, ENV.BUSINESS_TIMEZONE);
-    const rows = await db.sequenceCounter.findMany({ where: { prefix: { in: todaysCounterKeys(settings.fyStartMonth, day) } } });
+    const rows = await db.sequenceCounter.findMany({ where: { prefix: { in: todaysCounterKeys(settings.fyStartMonth, day, companyCodes(config.companies)) } } });
     const counters = Object.fromEntries(rows.map((row) => [row.prefix, row.currentValue]));
 
     /** What the module's next record gets now (the original numbering's next for a module without a series). */
     const nextOf = (module: SeriesModule, values: NumberValues = {}) => {
-        const { format, key } = numberingOf(config, module, day);
+        const { format, key } = numberingOf(config, module, day, values);
         const last = counters[key] ?? 0;
         return { last, code: buildNumber(format.parts, format, settings, day, nextNumber(last, format.startingNumber), values) };
     };
@@ -358,7 +474,8 @@ async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesC
     const series: DocumentSeriesDto[] = [];
     const defaultNumbering: DefaultNumberingDto[] = [];
     for (const module of SERIES_MODULES) {
-        const format = saved[module];
+        const format = seriesInForce(config, module, day);
+        const pending = saved[module]?.scheduled;
         if (format) {
             // `{parent}` of the sub-opportunity series: the next opportunity number stands in for its opportunity.
             const next = nextOf(module, module === 'subOpportunity' ? { parent: nextOf('opportunity').code } : {});
@@ -369,8 +486,10 @@ async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesC
                 resetPeriod: format.resetPeriod,
                 startingNumber: format.startingNumber,
                 allCaps: format.allCaps,
+                perCompany: format.perCompany,
                 lastNumber: next.last,
                 nextCode: next.code,
+                scheduled: pending && pending !== format ? withoutParts(pending) : null,
                 updatedBy: meta.series[module]?.updatedBy ?? null,
                 updatedAt: meta.series[module]?.updatedAt.toISOString() ?? null,
             });
@@ -387,6 +506,7 @@ async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesC
 
     return {
         settings: { ...settings, updatedBy: meta.settings.updatedBy, updatedAt: meta.settings.updatedAt?.toISOString() ?? null },
+        companies: config.companies,
         today: day,
         currentFinancialYear: financialYearOf(day, settings),
         timeZone: ENV.BUSINESS_TIMEZONE,
@@ -399,7 +519,7 @@ async function buildConfigDto(db: Db, now = new Date()): Promise<DocumentSeriesC
 /** The financial year `date` falls in, written as Document Series writes it (`26-27`): the file names' `{fy}`. */
 export async function financialYearLabel(date: Date, db: Db = prisma): Promise<string> {
     const [row, fyStartMonth] = await Promise.all([db.documentSeriesSettings.findUnique({ where: { id: SETTINGS_ID } }), financialYearStartMonth(db)]);
-    return financialYearOf(calendarDayOf(date, ENV.BUSINESS_TIMEZONE), toSettings(row, fyStartMonth)).label;
+    return financialYearOf(calendarDayOf(date, ENV.BUSINESS_TIMEZONE), toSettings(row, fyStartMonth, '')).label;
 }
 
 /**
@@ -428,46 +548,62 @@ export const documentSeriesService = {
 
     /**
      * Saves the common settings and the full list of series; modules left out go back to their original numbering.
-     * A series' `nextNumber` moves its current period's count forward (never back).
+     * A series' `nextNumber` moves its current period's count forward (never back). `scheduled` keeps (or replaces) a
+     * change waiting for its applies-from day; a series saved without one drops its waiting change.
      */
     async saveConfig(body: unknown, user: AuthUser): Promise<DocumentSeriesConfigDto> {
-        // The start month is Admin › Company Details' (ORG-01): shown here, not saved here; some checks depend on it.
-        const input = saveDocumentSeriesSchema(await financialYearStartMonth(prisma)).parse(body);
+        // The start month and the principal's Number code are Admin › Company Details': shown here, not saved here.
+        const today = calendarDayOf(new Date(), ENV.BUSINESS_TIMEZONE);
+        const { settings: current } = await loadConfig(prisma);
+        const input = saveDocumentSeriesSchema({ fyStartMonth: current.fyStartMonth, companyCode: current.companyCode, today }).parse(body);
 
         const saved = await runInTransaction(async (tx) => {
             const before = await loadConfig(tx);
-            const stored = { companyPrefix: input.companyCode, fyFormat: input.fyFormat };
-            const day = calendarDayOf(new Date(), ENV.BUSINESS_TIMEZONE);
+            const settings = before.settings;
+            for (const series of input.series) {
+                if (series.scheduled && !before.series[series.module]) {
+                    const message = `${SERIES_MODULE_LABELS[series.module]}: save the series first; a change can be scheduled once it is in use.`;
+                    throw HttpError.badRequest(message, [{ path: ['series', series.module, 'scheduled'], message }]);
+                }
+            }
 
             await tx.documentSeriesSettings.upsert({
                 where: { id: SETTINGS_ID },
-                create: { id: SETTINGS_ID, ...stored, updatedBy: user.username },
-                update: { ...stored, updatedBy: user.username },
+                create: { id: SETTINGS_ID, fyFormat: input.fyFormat, updatedBy: user.username },
+                update: { fyFormat: input.fyFormat, updatedBy: user.username },
             });
             await tx.documentSeries.deleteMany({ where: { module: { notIn: input.series.map((s) => s.module) } } });
             const moves: Record<string, { from: number; to: number }> = {};
-            for (const { module, nextNumber: wanted, ...format } of input.series) {
+            for (const { module, nextNumber: wanted, scheduled, ...format } of input.series) {
                 await tx.documentSeries.upsert({
                     where: { module },
                     create: { module, ...format, updatedBy: user.username },
                     update: { ...format, updatedBy: user.username },
                 });
+                if (scheduled) {
+                    const { appliesFrom, ...change } = scheduled;
+                    const data = { ...change, appliesFrom: new Date(`${appliesFrom}T00:00:00Z`), updatedBy: user.username };
+                    await tx.documentSeriesSchedule.upsert({ where: { module }, create: { module, ...data }, update: data });
+                } else {
+                    await tx.documentSeriesSchedule.deleteMany({ where: { module } });
+                }
+                const was = seriesInForce(before, module, today);
+                if (module === 'quotation' && was && was.perCompany !== format.perCompany) {
+                    await carryOnAcrossCompanyCounters(tx, format, today, settings.fyStartMonth, companyCodes(before.companies));
+                }
                 if (wanted !== undefined) {
-                    const key = counterKey(module, format.resetPeriod, day, before.settings.fyStartMonth);
-                    const moved = await moveCounterForward(tx, key, wanted - 1);
+                    const moved = await moveCounterForward(tx, seriesCounterKey(module, format, today, settings), wanted - 1);
                     if (moved) moves[`${module}.nextNumber`] = { from: moved.from + 1, to: wanted };
                 }
             }
 
-            const formatsOf = (series: LoadedConfig['series']) =>
-                Object.fromEntries(
-                    Object.entries(series).map(([module, s]) => [module, { pattern: s.pattern, resetPeriod: s.resetPeriod, startingNumber: s.startingNumber, allCaps: s.allCaps }]),
-                );
-            const after = Object.fromEntries(input.series.map(({ module, nextNumber: _next, ...format }) => [module, format]));
             const changes = {
                 ...diffRecords(
-                    { companyCode: before.settings.companyCode, fyFormat: before.settings.fyFormat, ...formatsOf(before.series) },
-                    { companyCode: input.companyCode, fyFormat: input.fyFormat, ...after },
+                    { fyFormat: before.settings.fyFormat, ...auditFormats(before.series, today) },
+                    {
+                        fyFormat: input.fyFormat,
+                        ...Object.fromEntries(input.series.map(({ module, nextNumber: _next, scheduled, ...format }) => [module, { ...format, scheduled: scheduled ?? null }])),
+                    },
                 ),
                 ...moves,
             };

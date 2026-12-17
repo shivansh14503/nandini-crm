@@ -31,6 +31,7 @@ const company = (overrides: Partial<CompanyDto> = {}): CompanyDto => ({
     city: '',
     state: '',
     postalCode: '',
+    numberCode: '',
     logoAssetKey: '',
     sealAssetKey: '',
     brandColor: '',

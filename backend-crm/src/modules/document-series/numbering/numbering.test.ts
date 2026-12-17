@@ -4,6 +4,8 @@ import {
     buildNumber,
     calendarDayOf,
     counterKey,
+    dayKey,
+    formatInForce,
     dayOfYear,
     financialYearOf,
     formatFinancialYear,
@@ -17,6 +19,8 @@ import {
     parentBasedSubOpportunityCode,
     parsePattern,
     periodKey,
+    parseDayKey,
+    seriesCounterKey,
     seriesIssues,
     shownModulesOf,
     suggestedPattern,
@@ -28,11 +32,11 @@ import {
 const IST = 'Asia/Kolkata';
 const nipl: NumberingSettings = { companyCode: 'NIPL', fyStartMonth: 4, fyFormat: 'YY-YY' };
 const dec17: CalendarDay = { year: 2026, month: 12, day: 17 };
-const series = (pattern: string, extra: Partial<SeriesFormat> = {}): SeriesFormat => ({ pattern, resetPeriod: 'financialYear', startingNumber: 1, allCaps: true, ...extra });
-const build = (pattern: string, value: number, day = dec17, settings = nipl, extra: Partial<SeriesFormat> = {}, parent?: string) => {
+const series = (pattern: string, extra: Partial<SeriesFormat> = {}): SeriesFormat => ({ pattern, resetPeriod: 'financialYear', startingNumber: 1, allCaps: true, perCompany: false, ...extra });
+const build = (pattern: string, value: number, day = dec17, settings = nipl, extra: Partial<SeriesFormat> = {}, parent?: string, company?: string) => {
     const parsed = parsePattern(pattern);
     assert.deepEqual(parsed.issues, []);
-    return buildNumber(parsed.parts, series(pattern, extra), settings, day, value, { parent });
+    return buildNumber(parsed.parts, series(pattern, extra), settings, day, value, { parent, company });
 };
 const issuesOf = (pattern: string, extra: Partial<SeriesFormat> = {}, settings = nipl, module: Parameters<typeof seriesIssues>[0] = 'quotation') =>
     seriesIssues(module, series(pattern, extra), { settings, parentLength: 12 });
@@ -76,6 +80,9 @@ describe('building numbers', () => {
     it("gives today's numbers from the migrated pattern", () => {
         assert.equal(build('{company}/L/{fy}/{seq:4}', 1004), 'NIPL/L/26-27/1004');
         assert.equal(build('{company}-Q-{fy}-{seq:4}-X', 8), 'NIPL-Q-26-27-0008-X');
+        // A quotation writes its issuing company's code; a company without one leaves it out.
+        assert.equal(build('{company}/Q/{fy}/{seq:4}', 8, dec17, nipl, {}, undefined, 'NIDL'), 'NIDL/Q/26-27/0008');
+        assert.equal(build('{company}/Q/{fy}/{seq:4}', 8, dec17, nipl, {}, undefined, ''), '/Q/26-27/0008');
         assert.equal(build('LD-{seq:4}', 13, dec17, nipl, legacyFormat('lead')), 'LD-0013');
     });
 
@@ -142,9 +149,15 @@ describe('series checks', () => {
     });
 
     it('refuses {company} without a company code and {parent} outside sub-opportunities', () => {
-        assert.match(issuesOf('{company}/{fy}/{seq}', {}, { ...nipl, companyCode: '' })[0], /Set a company code/);
+        assert.match(issuesOf('{company}/{fy}/{seq}', {}, { ...nipl, companyCode: '' })[0], /principal company a Number code/);
         assert.match(issuesOf('{parent}-{seq}', { resetPeriod: 'never' })[0], /only be used by sub-opportunities/);
         assert.deepEqual(issuesOf('{parent}-{seq}', { resetPeriod: 'never' }, nipl, 'subOpportunity'), []);
+    });
+
+    it('counts per issuing company only for quotations whose pattern holds {company}', () => {
+        assert.deepEqual(issuesOf('{company}/Q/{fy}/{seq}', { perCompany: true }), []);
+        assert.match(issuesOf('Q/{fy}/{seq}', { perCompany: true })[0], /Add \{company\}/);
+        assert.match(issuesOf('{company}/L/{fy}/{seq}', { perCompany: true }, nipl, 'lead')[0], /Only quotations/);
     });
 
     it('needs the number to show the period it restarts in', () => {
@@ -182,7 +195,8 @@ describe('series checks', () => {
 
     it('measures the longest number of a module', () => {
         assert.equal(longestModuleNumber('opportunity', undefined, nipl), 'OPP-'.length + 8);
-        assert.equal(longestModuleNumber('opportunity', series('{company}/OP/{fy}/{seq}'), nipl), 4 + 1 + 2 + 1 + 5 + 1 + 8);
+        // `{company}` counts the longest Number code a company can have (10), not today's.
+        assert.equal(longestModuleNumber('opportunity', series('{company}/OP/{fy}/{seq}'), nipl), 10 + 1 + 2 + 1 + 5 + 1 + 8);
     });
 
     it('finds modules whose patterns look alike', () => {
@@ -207,6 +221,26 @@ describe('counters and resets', () => {
         assert.equal(counterKey('developmentProject', 'day', dec17, 4), 'DP@2026-12-17');
         assert.equal(legacyCounterKey('lead'), 'LD');
         assert.equal(periodKey('financialYear', { year: 2026, month: 1, day: 5 }, 1), '2026');
+    });
+
+    it('gives each issuing company its own counter when a quotation series counts per company', () => {
+        const perCompany = { resetPeriod: 'financialYear' as const, perCompany: true };
+        assert.equal(seriesCounterKey('quotation', perCompany, dec17, nipl, { company: 'nidl' }), 'QT@2026@NIDL');
+        assert.equal(seriesCounterKey('quotation', perCompany, dec17, nipl), 'QT@2026@NIPL'); // no issuer: the principal's
+        assert.equal(seriesCounterKey('quotation', perCompany, dec17, nipl, { company: '' }), 'QT@2026'); // no code: shared
+        assert.equal(seriesCounterKey('quotation', { ...perCompany, perCompany: false }, dec17, nipl, { company: 'NIDL' }), 'QT@2026');
+    });
+
+    it('switches to a scheduled change on its applies-from day', () => {
+        const current = series('Q/{fy}/{seq}');
+        const scheduled = { ...series('Q/{date:YYMM}/{seq}', { resetPeriod: 'month' }), appliesFrom: '2027-04-01' };
+        assert.equal(formatInForce(current, scheduled, { year: 2027, month: 3, day: 31 }), current);
+        assert.equal(formatInForce(current, scheduled, { year: 2027, month: 4, day: 1 }), scheduled);
+        assert.equal(formatInForce(current, null, dec17), current);
+        assert.equal(dayKey({ year: 2027, month: 4, day: 1 }), '2027-04-01');
+        assert.deepEqual(parseDayKey('2027-04-01'), { year: 2027, month: 4, day: 1 });
+        assert.equal(parseDayKey('2027-02-30'), null);
+        assert.equal(parseDayKey('1-4-2027'), null);
     });
 
     it('finds the first day of the next period', () => {

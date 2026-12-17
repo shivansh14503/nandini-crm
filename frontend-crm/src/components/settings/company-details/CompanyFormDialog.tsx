@@ -10,6 +10,7 @@ import { ApiClientError } from '@/services/apiClient';
 import { PhoneInput } from '@/components/forms/rhf/PhoneInput';
 import { phoneIssue } from '@/utils/phone';
 import { gstNumberProblem } from '@/validations/common';
+import { MAX_COMPANY_CODE } from '@/lib/numbering/numbering';
 import type { Company, CompanyKind, SaveCompanyPayload } from '@/types/companySettings.types';
 import { SectionCard } from '@/components/forms';
 import { ImageUploadField } from '@/components/pdf/builder/panel/ImageUploadField';
@@ -17,10 +18,10 @@ import { companySettingsService } from '@/services/companySettings.service';
 import { CompanyBankAccounts, draftToPayload, type BankAccountDraft } from './CompanyBankAccounts';
 
 /** Column widths of the Company table (backend-crm/prisma/schema.prisma; FIELD_MAX_LENGTH). */
-const MAX = { companyName: 200, gstNumber: 15, pan: 10, phone: 16, email: 120, website: 255, address: 250, city: 80, postalCode: 6 } as const;
+const MAX = { companyName: 200, gstNumber: 15, pan: 10, phone: 16, email: 120, website: 255, address: 250, city: 80, postalCode: 6, numberCode: MAX_COMPANY_CODE } as const;
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 type Details = Omit<SaveCompanyPayload, 'bankAccounts'>;
-const EMPTY: Details = { companyName: '', gstNumber: '', pan: '', phone: '', email: '', website: '', address: '', city: '', state: '', postalCode: '', logoAssetKey: '', sealAssetKey: '', brandColor: '' };
+const EMPTY: Details = { companyName: '', gstNumber: '', pan: '', phone: '', email: '', website: '', address: '', city: '', state: '', postalCode: '', numberCode: '', logoAssetKey: '', sealAssetKey: '', brandColor: '' };
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 type Field = keyof Details;
@@ -36,6 +37,7 @@ function validate(values: Details, kind: CompanyKind): Errors {
     const phoneError = values.phone ? phoneIssue(values.phone) : null;
     if (phoneError) errors.phone = phoneError;
     if (values.postalCode.trim() && !/^\d{6}$/.test(values.postalCode.trim())) errors.postalCode = 'Must be a valid 6-digit PIN code.';
+    if (values.numberCode.trim() && !/^[A-Za-z0-9]+$/.test(values.numberCode.trim())) errors.numberCode = 'Use letters and digits only, without spaces.';
     if (values.brandColor.trim() && !HEX_COLOR.test(values.brandColor.trim())) errors.brandColor = 'Enter a colour such as #1D4ED8.';
     if (kind === 'principal' && !values.state.trim()) errors.state = 'State is required for the principal company: it decides how GST is charged.';
     return errors;
@@ -82,6 +84,7 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
                   city: company.city,
                   state: company.state,
                   postalCode: company.postalCode,
+                  numberCode: company.numberCode,
                   logoAssetKey: company.logoAssetKey,
                   sealAssetKey: company.sealAssetKey,
                   brandColor: company.brandColor,
@@ -126,7 +129,7 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
             size="small"
             fullWidth
             value={values[key]}
-            onChange={(e) => set(key, e.target.value)}
+            onChange={(e) => set(key, key === 'numberCode' ? e.target.value.toUpperCase() : e.target.value)}
             error={Boolean(errors[key])}
             helperText={errors[key] || props.helperText}
             sx={inputSx}
@@ -188,6 +191,11 @@ function CompanyForm({ open, company, newKind, onClose, onSaved }: CompanyFormDi
                         )}
                     />
                     {text('postalCode', 'PIN Code', { slotProps: { htmlInput: { maxLength: MAX.postalCode, inputMode: 'numeric' } } })}
+                    {text('numberCode', 'Number Code', {
+                        placeholder: 'e.g. NIPL',
+                        helperText: 'What {company} writes in document numbers (Document Series). Quotations use their issuing company’s.',
+                        slotProps: { htmlInput: { maxLength: MAX.numberCode } },
+                    })}
                     <CompanyBankAccounts accounts={accounts} onChange={setAccounts} disabled={saving} />
                     <SectionCard label="PDF Branding" icon={<PaletteOutlinedIcon />} sx={{ gridColumn: '1 / -1', mt: 0 }}>
                         <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5, mb: 1.5 }}>

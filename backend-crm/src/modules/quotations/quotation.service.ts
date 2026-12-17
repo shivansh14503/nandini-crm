@@ -7,7 +7,7 @@ import { cacheService } from '../../services/cache.service.js';
 import { recentViewsService } from '../../services/recentViews.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
-import { generateEntityCode } from '../../utils/codeGenerator.js';
+import { generateQuotationCode } from '../document-series/documentSeries.service.js';
 import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, decimalToNumber, stringifyStringArray } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
@@ -320,8 +320,9 @@ export async function createQuotationRecord(
     revision?: QuotationRevisionPlan,
 ): Promise<{ quotation: QuotationDto; opportunityAdvanced: boolean; revised: number }> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock. A revision's number
-    // comes from the version it revises (locked by the caller), not from the series.
-    const quotationCode = revision?.code ?? (await generateEntityCode(tx, 'QT'));
+    // comes from the version it revises (locked by the caller), not from the series. `{company}` writes the issuing
+    // company's Number code (CRM-602).
+    const quotationCode = revision?.code ?? (await generateQuotationCode(tx, input.company));
     // The forms send Product Category (CRM-253) and the lines follow it, as on an opportunity; without it (imports)
     // the quotation copies its opportunity's and nothing is checked.
     const follow = input.productCategory !== undefined && lookups.followProductCategory !== false;

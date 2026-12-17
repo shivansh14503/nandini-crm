@@ -69,6 +69,8 @@ export interface CompanyDto {
     /** The principal company's State is the Company State (GST). */
     state: string;
     postalCode: string;
+    /** The code `{company}` writes in document numbers (CRM-602); '' = none. */
+    numberCode: string;
     /** Branding its PDFs print with (CRM-417): PDF image keys and a hex colour; '' = the template's. */
     logoAssetKey: string;
     sealAssetKey: string;
@@ -128,6 +130,7 @@ const toDto = (row: Company): CompanyDto => ({
     city: row.city ?? '',
     state: row.state ?? '',
     postalCode: row.postalCode ?? '',
+    numberCode: row.numberCode ?? '',
     logoAssetKey: row.logoAssetKey ?? '',
     sealAssetKey: row.sealAssetKey ?? '',
     brandColor: row.brandColor ?? '',
@@ -256,6 +259,7 @@ const columns = (input: SaveCompanyInput, state: string) => ({
     city: input.city ?? null,
     state: state || null,
     postalCode: input.postalCode ?? null,
+    numberCode: input.numberCode ?? null,
     logoAssetKey: input.logoAssetKey ?? null,
     sealAssetKey: input.sealAssetKey ?? null,
     brandColor: input.brandColor ?? null,
@@ -289,6 +293,17 @@ async function assertNameFree(tx: TransactionClient, companyName: string, except
     if (clash) {
         const message = `'${companyName}' is already one of your companies.`;
         throw HttpError.conflict(message, [{ path: ['companyName'], message }]);
+    }
+}
+
+/** Number codes tell the companies' document numbers apart (and name their counters), so no two may share one. */
+async function assertNumberCodeFree(tx: TransactionClient, numberCode: string | undefined, exceptId?: string): Promise<void> {
+    if (!numberCode) return;
+    // The database compares case-insensitively: NIPL and nipl are the same code.
+    const clash = await tx.company.findFirst({ where: { numberCode, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { companyName: true } });
+    if (clash) {
+        const message = `${clash.companyName} already has the Number code ${numberCode.toUpperCase()}.`;
+        throw HttpError.conflict(message, [{ path: ['numberCode'], message }]);
     }
 }
 
@@ -441,6 +456,7 @@ export const companyService = {
         const { saved, modules } = await runInTransaction(async (tx) => {
             await acquireLocks(tx, [LOCK_KEY]);
             await assertNameFree(tx, input.companyName);
+            await assertNumberCodeFree(tx, input.numberCode);
             await assertImagesExist(tx, input);
             const hasPrincipal = (await tx.company.count({ where: { kind: 'principal' } })) > 0;
             assertPrincipalState(hasPrincipal ? 'branch' : 'principal', state);
@@ -480,6 +496,7 @@ export const companyService = {
             const before = await findCompany(tx, id);
             if (before.companyName !== input.companyName) await assertNameFree(tx, input.companyName, id);
             assertPrincipalState(before.kind, state);
+            await assertNumberCodeFree(tx, input.numberCode, id);
             await assertImagesExist(tx, input);
             await tx.company.update({ where: { id }, data: { ...columns(input, state), updatedBy: user.username } });
             const accounts = input.bankAccounts ? await saveBankAccounts(tx, id, before.bankAccounts, input.bankAccounts) : null;
@@ -580,6 +597,7 @@ function toInput(row: CompanyRecord): SaveCompanyInput {
         city: row.city ?? undefined,
         state: row.state ?? undefined,
         postalCode: row.postalCode ?? undefined,
+        numberCode: row.numberCode ?? undefined,
         logoAssetKey: row.logoAssetKey ?? undefined,
         sealAssetKey: row.sealAssetKey ?? undefined,
         brandColor: row.brandColor ?? undefined,

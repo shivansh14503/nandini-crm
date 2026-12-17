@@ -25,19 +25,22 @@ import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
 import { useDocumentSeries, useSaveDocumentSeries } from '@/hooks/queries/useDocumentSeries';
-import { formatFinancialYear, FY_FORMATS, MAX_COMPANY_CODE, SERIES_MODULES, suggestedPattern, type FyFormat, type SeriesModule } from '@/lib/numbering/numbering';
+import { formatFinancialYear, FY_FORMATS, SERIES_MODULES, suggestedPattern, type FyFormat, type SeriesModule } from '@/lib/numbering/numbering';
 import { MONTH_NAMES } from '@/types/companySettings.types';
 import type { DocumentSeriesConfig } from '@/types/documentSeries.types';
-import { fmtInstant, useDisplayFormats } from '@/utils/formats';
+import { fmtDay, fmtInstant, useDisplayFormats } from '@/utils/formats';
 import { holdUnsavedWork } from '@/utils/unsavedWork';
 import { DocumentSeriesHeader } from './DocumentSeriesHeader';
 import {
+    companiesWithoutCode,
     draftFrom,
+    earliestScheduleDay,
     lookAlikeWarnings,
+    newDraftRow,
     numberOnDay,
     originalNext,
     previewSeries,
-    sameFormat,
+    rowChanged,
     toPayload,
     type DraftSeries,
     type NumberingDraft,
@@ -121,6 +124,8 @@ interface NumberChange {
     label: string;
     now: string;
     after: string;
+    /** `YYYY-MM-DD` a scheduled change takes over on; null = on save. */
+    from: string | null;
 }
 
 /** Before a save that changes how saved series number: the next number now and after saving, per module. */
@@ -130,7 +135,7 @@ function ConfirmChangesDialog({ changes, saving, onCancel, onConfirm }: { change
             <DialogTitle sx={{ fontSize: '1rem', fontWeight: 700 }}>Change how records are numbered?</DialogTitle>
             <DialogContent dividers>
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mb: 1.5 }}>
-                    Records created after saving get the new numbers. Existing records keep theirs.
+                    Records created after saving (or from a change&apos;s scheduled day) get the new numbers. Existing records keep theirs.
                 </Typography>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
                     {changes.map((c) => (
@@ -142,7 +147,9 @@ function ConfirmChangesDialog({ changes, saving, onCancel, onConfirm }: { change
                                     <Typography sx={{ ...monoSx, fontSize: '0.82rem', color: 'var(--crm-slate-700)' }}>{c.now}</Typography>
                                 </Box>
                                 <Box>
-                                    <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)' }}>Next number after saving</Typography>
+                                    <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)' }}>
+                                        {c.from ? `First number from ${fmtDay(c.from)}` : 'Next number after saving'}
+                                    </Typography>
                                     <Typography sx={{ ...monoSx, fontSize: '0.82rem', color: 'var(--crm-text-blue-700)' }}>{c.after}</Typography>
                                 </Box>
                             </Box>
@@ -163,9 +170,10 @@ function ConfirmChangesDialog({ changes, saving, onCancel, onConfirm }: { change
 }
 
 /**
- * Admin → Document Series › Numbering (CRM-601): the company code and financial year format every pattern shares, and
- * each module's series: a pattern of fixed text and blocks, how often its count starts again, and a live preview,
- * all checked and built with the numbering core the server uses (`@/lib/numbering`).
+ * Admin → Document Series › Numbering (CRM-601, CRM-602): the financial year format every pattern shares (the companies'
+ * Number codes and the financial year start are Company Details'), and each module's series: a pattern of fixed text
+ * and blocks, how often its count starts again, per-company counting for quotations, an optional scheduled day, and a
+ * live preview, all checked and built with the numbering core the server uses (`@/lib/numbering`).
  */
 export function NumberingPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode; onDirtyChange: (dirty: boolean) => void }) {
     useDisplayFormats(); // previews' dates and "Last saved … on …" follow an admin's format change
@@ -192,8 +200,7 @@ export function NumberingPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
         [draft, config],
     );
     const warnings = useMemo(() => (draft ? lookAlikeWarnings(draft.rows) : new Map<SeriesModule, string>()), [draft]);
-    const companyCodeError = draft && !/^[A-Za-z0-9]*$/.test(draft.settings.companyCode) ? 'Letters and digits only.' : null;
-    const hasErrors = Boolean(companyCodeError) || [...previews.values()].some((p) => p.issues.length > 0);
+    const hasErrors = [...previews.values()].some((p) => p.issues.length > 0);
 
     // Warn before leaving with unsaved changes, and keep the page mounted if the session ends mid-edit.
     useEffect(() => {
@@ -259,30 +266,31 @@ export function NumberingPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
             const added = modules.map(
                 (module): DraftSeries =>
                     // Re-adding a series removed in this draft brings back its saved settings.
-                    savedRows.get(module) ?? {
-                        module,
-                        label: unadded.find((u) => u.module === module)?.label ?? module,
-                        pattern: suggestedPattern(module, Boolean(d.settings.companyCode)),
-                        resetPeriod: 'financialYear',
-                        startingNumber: 1,
-                        allCaps: true,
-                        nextNumber: null,
-                    },
+                    savedRows.get(module) ??
+                    newDraftRow(module, unadded.find((u) => u.module === module)?.label ?? module, suggestedPattern(module, Boolean(d.settings.companyCode))),
             );
             return { ...d, rows: [...d.rows, ...added].sort((a, b) => moduleOrder(a.module) - moduleOrder(b.module)) };
         });
         setOpen(modules[0] ?? null);
     };
 
-    const sample = previews.get(draft.rows[0]?.module)?.next ?? null;
+    // An example of today's numbers: from a series without a scheduled change, else a saved series' next number.
+    const unscheduled = draft.rows.find((r) => !r.appliesFrom);
+    const sample = (unscheduled ? previews.get(unscheduled.module)?.next : config.series[0]?.nextCode) ?? null;
 
-    /** Saved series whose next number changes with this save (pattern, reset, capitals, start, a moved count; or removed). */
+    /**
+     * Saved series whose numbers change with this save (pattern, reset, capitals, start, per-company counting, a moved
+     * count, a new or moved scheduled change; or removed).
+     */
     const numberChanges = (): NumberChange[] =>
         config.series.flatMap((s): NumberChange[] => {
             const row = draft.rows.find((r) => r.module === s.module);
-            if (!row) return [{ module: s.module, label: s.label, now: s.nextCode, after: `${originalNext(config, draft.settings, s.module)} (original numbering)` }];
+            const base = { module: s.module, label: s.label, now: s.nextCode };
+            if (!row) return [{ ...base, after: `${originalNext(config, draft.settings, s.module)} (original numbering)`, from: null }];
+            const before = savedRows.get(s.module);
+            if (row.appliesFrom) return before && rowChanged(row, before) ? [{ ...base, after: previews.get(s.module)?.next ?? '', from: row.appliesFrom }] : [];
             const after = previews.get(s.module)?.next ?? '';
-            return after !== s.nextCode ? [{ module: s.module, label: s.label, now: s.nextCode, after }] : [];
+            return after !== s.nextCode || (before && rowChanged(row, before)) ? [{ ...base, after, from: null }] : [];
         });
 
     const doSave = async () => {
@@ -354,22 +362,25 @@ export function NumberingPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
                 </Box>
                 <Box sx={{ p: 2, display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' } }}>
                     <Box>
-                        <Typography component="label" htmlFor="ds-company-code" sx={fieldLabelSx}>
-                            Company code
-                        </Typography>
-                        <TextField
-                            id="ds-company-code"
-                            fullWidth
-                            size="small"
-                            placeholder="e.g. NIPL"
-                            value={draft.settings.companyCode}
-                            onChange={(e) => setSettings({ companyCode: e.target.value.toUpperCase().replace(/\s/g, '') })}
-                            error={Boolean(companyCodeError)}
-                            slotProps={{ htmlInput: { maxLength: MAX_COMPANY_CODE } }}
-                            sx={inputSx}
-                        />
-                        <Typography sx={{ fontSize: '0.7rem', color: companyCodeError ? 'var(--mui-palette-error-main)' : 'var(--mui-palette-text-secondary)', mt: 0.4 }}>
-                            {companyCodeError ?? 'What the {company} block writes.'}
+                        <Typography sx={fieldLabelSx}>Company codes</Typography>
+                        <Box sx={{ minHeight: 40, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 0.25 }}>
+                            {config.companies.filter((c) => c.isActive).map((c) => (
+                                <Typography key={c.companyName} component="span" sx={{ fontSize: '0.8rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
+                                    <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 700, color: c.numberCode ? 'var(--crm-text-blue-700)' : 'var(--mui-palette-text-muted)' }}>
+                                        {c.numberCode || 'none'}
+                                    </Box>{' '}
+                                    {c.companyName}
+                                    {c.principal ? ' (principal)' : ''}
+                                </Typography>
+                            ))}
+                            {config.companies.length === 0 && <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-muted)' }}>No companies yet</Typography>}
+                        </Box>
+                        <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', mt: 0.4 }}>
+                            What {'{company}'} writes: a quotation&apos;s issuing company&apos;s Number code, else the principal company&apos;s. Set on{' '}
+                            <Box component={NextLink} href={ROUTES.COMPANY_DETAILS} sx={{ color: 'var(--crm-text-blue-700)', fontWeight: 600, '&:hover': { color: 'var(--crm-text-blue-600)' } }}>
+                                Company Details
+                            </Box>
+                            .
                         </Typography>
                     </Box>
                     <Box>
@@ -447,9 +458,11 @@ export function NumberingPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
                             <SeriesEditorRow
                                 key={row.module}
                                 row={row}
-                                status={!before ? 'new' : !sameFormat(row, before) || row.nextNumber !== null ? 'unsaved' : null}
+                                status={!before ? 'new' : rowChanged(row, before) ? 'unsaved' : null}
                                 preview={preview}
                                 warning={warnings.get(row.module) ?? null}
+                                missingCodes={companiesWithoutCode(config, row)}
+                                earliestScheduleDay={earliestScheduleDay(config)}
                                 settings={draft.settings}
                                 today={config.today}
                                 open={open === row.module}

@@ -6,6 +6,7 @@ import {
     type FinancialYear,
     type FyFormat,
     type NumberingSettings,
+    type ScheduledFormat,
     type SeriesFormat,
     type SeriesModule,
 } from '@/lib/numbering/numbering';
@@ -22,13 +23,15 @@ export function shownModulesOf(seriesModules: readonly SeriesModule[]): SeriesMo
     return SERIES_MODULES.filter((module) => shown.has(module));
 }
 
-/** An admin-added series. */
+/** An admin-added series: the format in force today. */
 export interface DocumentSeriesDto extends SeriesFormat {
     module: SeriesModule;
     label: string;
     /** Last number issued in the current period (0 = none yet). */
     lastNumber: number;
     nextCode: string;
+    /** A change waiting for its applies-from day (after today); null = none. */
+    scheduled: ScheduledFormat | null;
     updatedBy: string | null;
     updatedAt: string | null;
 }
@@ -43,15 +46,27 @@ export interface DefaultNumberingDto {
     suggestedPattern: string;
 }
 
+/** A company as numbering sees it (Admin › Company Details). */
+export interface NumberingCompany {
+    companyName: string;
+    /** What `{company}` writes for it; '' = none. */
+    numberCode: string;
+    principal: boolean;
+    isActive: boolean;
+}
+
 export interface DocumentSeriesConfig {
+    /** `companyCode` is the principal company's Number code (set in Company Details). */
     settings: NumberingSettings & { updatedBy: string | null; updatedAt: string | null };
+    /** Principal first. */
+    companies: NumberingCompany[];
     /** Today on the business calendar. */
     today: CalendarDay;
     currentFinancialYear: FinancialYear;
     timeZone: string;
     series: DocumentSeriesDto[];
     defaultNumbering: DefaultNumberingDto[];
-    /** Last number issued on each of today's counters (`LD`, `LD@2026`, `LD@2026-12`…; missing = none yet). */
+    /** Last number issued on each of today's counters (`LD`, `LD@2026`, `QT@2026@NIPL`…; missing = none yet). */
     counters: Record<string, number>;
 }
 
@@ -60,10 +75,11 @@ export interface SeriesInput extends SeriesFormat {
     module: SeriesModule;
     /** Move the current period's count forward: the next record gets this number. */
     nextNumber?: number;
+    /** A change that takes over on its applies-from day; left out = none (a waiting one is dropped). */
+    scheduled?: ScheduledFormat;
 }
 
 export interface SaveDocumentSeriesPayload {
-    companyCode: string;
     fyFormat: FyFormat;
     /** The full list: modules left out go back to their original numbering. */
     series: SeriesInput[];
