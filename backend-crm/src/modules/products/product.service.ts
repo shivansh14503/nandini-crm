@@ -119,7 +119,7 @@ export const productService = {
 
     async create(body: unknown, actor: AuthUser): Promise<ProductDto> {
         const input = productInputSchema.parse(body);
-        input.customFields = await validateModulePayload('products', asPayload(body), input.customFields);
+        input.customFields = await validateModulePayload('products', asPayload(body), input.customFields, { clearInto: input });
 
         const created = await runInTransaction((tx) => createProductRecord(tx, input, actor));
         await cacheService.invalidateEntityCaches('products');
@@ -141,6 +141,7 @@ export const productService = {
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
+                clearInto: input,
             });
             // A rename is checked against the other products' names (CRM-453), as every rule set to run on an edit.
             const { acknowledged } = await enforceDuplicateRules(tx, { module: 'products', trigger: 'update', recordId: id, values: input, previous: { ...before } }, actor);

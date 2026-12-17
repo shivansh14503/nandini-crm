@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useFieldChecks } from '@/hooks/useFieldChecks';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch, type FieldPath } from 'react-hook-form';
@@ -144,13 +144,12 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
         assigneeField: 'assignedTo',
     });
 
-    const { reset, getValues, setValue, control, formState } = methods;
+    const { reset, setValue, control, formState } = methods;
     const { isDirty, isSubmitting } = formState;
     const organizationName = useWatch({ control, name: 'organizationName' });
     const organizationId = useWatch({ control, name: 'organizationId' });
     const contactName = useWatch({ control, name: 'contact' });
     const projectAmount = useWatch({ control, name: 'projectAmount' });
-    const advanceReceived = useWatch({ control, name: 'advanceReceived' });
     const advanceAmount = useWatch({ control, name: 'advanceAmount' });
 
     const { names: organizationNames } = useLookupSuggestions('organization', organizationName ?? '', { similar: true, enabled: editable });
@@ -190,11 +189,6 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
         linkedIds: LINKED_ID_FIELDS,
         loadedFills: { contact: ['contactNumber', 'contactEmail'] },
     });
-
-    // No advance: no Advance Amount (the API clears it too).
-    useEffect(() => {
-        if (editable && advanceReceived !== 'Yes' && getValues('advanceAmount')) setValue('advanceAmount', '', { shouldDirty: true, shouldValidate: true });
-    }, [editable, advanceReceived, getValues, setValue]);
 
     const dirty = { shouldDirty: true } as const;
 
@@ -239,7 +233,7 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
         }
     });
 
-    const due = balanceDue(projectAmount ?? '', advanceReceived === 'Yes' ? (advanceAmount ?? '') : '');
+    const due = balanceDue(projectAmount ?? '', advanceAmount ?? '');
 
     return (
         <FormProvider {...methods}>
@@ -366,14 +360,12 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                             {/* An advance taken from the opportunity locks Advance Received (Yes) with it (CRM-409). */}
                             <LockedInputs locked={fromOpportunity('advanceAmount')}>
                                 <RhfSelect<DevelopmentProjectFormData> name="advanceReceived" label="Advance Received" options={ADVANCE_RECEIVED_OPTIONS} />
-                                {advanceReceived === 'Yes' && (
-                                    <RhfAmountField<DevelopmentProjectFormData>
-                                        name="advanceAmount"
-                                        label="Advance Amount"
-                                        required
-                                        hint={fromOpportunity('advanceAmount') ? FROM_OPPORTUNITY_HINT : 'Not more than the Project Amount'}
-                                    />
-                                )}
+                                {/* Shown, required and emptied by Advance Received, and within the Project Amount: Field Rules (CRM-607). */}
+                                <RhfAmountField<DevelopmentProjectFormData>
+                                    name="advanceAmount"
+                                    label="Advance Amount"
+                                    hint={fromOpportunity('advanceAmount') ? FROM_OPPORTUNITY_HINT : 'Not more than the Project Amount'}
+                                />
                             </LockedInputs>
                             {due && <LockedField name="balanceDue" label="Balance Due" value={`₹ ${fmtMoney(Number(due))}`} hint="Project Amount less the Advance" />}
                         </FormGrid>

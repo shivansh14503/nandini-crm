@@ -30,11 +30,8 @@ export const productFormSchema = z
 
     /** Admin-defined custom field values (validated against the form configuration by useRhfForm). */
     customFields: customFieldsSchema,
-    })
-    .superRefine((product, ctx) => {
-        if (product.contractCreate === 'Yes' && !product.contractTitle?.trim()) {
-            ctx.addIssue({ code: 'custom', path: ['contractTitle'], message: 'Contract Title is required when Contract Create is Yes.' });
-        }
     });
+// Contract Title (shown, required and emptied by Contract Create Yes) and MSP within MRP come from the form's Field Rules
+// (CRM-607).
 
 export type ProductFormSchemaType = z.infer<typeof productFormSchema>;

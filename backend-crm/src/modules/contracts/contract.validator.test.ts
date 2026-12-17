@@ -83,14 +83,8 @@ describe('contract input', () => {
         }
     });
 
-    it('rejects an end date before the start date', () => {
-        assert.equal(
-            issues({ ...minimal, startDate: '2027-04-01', endDate: '2027-03-31' }).endDate,
-            'Contract End Date cannot be before the Contract Start Date.',
-        );
-        assert.equal(contractInputSchema.safeParse({ ...minimal, startDate: '2027-04-01', endDate: '2027-04-01' }).success, true);
-        // Either date alone is fine.
-        assert.equal(contractInputSchema.safeParse({ ...minimal, endDate: '2027-03-31' }).success, true);
+    it('leaves the End Date / Start Date order to the Field Rules (CRM-607)', () => {
+        assert.equal(contractInputSchema.safeParse({ ...minimal, startDate: '2027-04-01', endDate: '2027-03-31' }).success, true);
     });
 
     it('enforces the column widths', () => {

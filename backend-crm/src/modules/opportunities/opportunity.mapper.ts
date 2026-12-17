@@ -3,7 +3,7 @@ import { decimalToNumber, fromDateOnly, fromOptionalDateOnly, nullable, parseCus
 import { toGstType, toLineItemDtos, toLineItemProducts, type GstType, type LineItemDto, type LineItemProductDto, type LineItemTotals } from '../shared/lineItems.js';
 import { toRecordFileDto, type RecordFileDto } from '../files/recordFile.service.js';
 import type { OpportunityDocumentRow } from '../documents/document.sync.js';
-import { defaultCommissionType, hasCommission, type OpportunityInput } from './opportunity.validator.js';
+import type { OpportunityInput } from './opportunity.validator.js';
 
 export type OpportunityRow = Opportunity & {
     lineItems?: OpportunityLineItem[];
@@ -160,12 +160,12 @@ export function toOpportunityDto(row: OpportunityRow): OpportunityDto {
 }
 
 /**
- * Commission Type (always set by the amount; the form can't edit it) and the payee's bank details. Which of them a
- * record keeps without a commission or below Other is the form's field rules' job (they clear them, CRM-410).
+ * Commission Type and the payee's bank details. The form's field rules fill in the type from the amount (CRM-607) and
+ * clear what a record keeps without a commission or below Other (CRM-410).
  */
 function commissionColumns(input: OpportunityInput) {
     return {
-        commissionType: hasCommission(input) ? defaultCommissionType(input.commissionAmount) : null,
+        commissionType: nullable(input.commissionType),
         accountName: nullable(input.accountName),
         accountNo: nullable(input.accountNo),
         bankName: nullable(input.bankName),

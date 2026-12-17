@@ -35,7 +35,8 @@ export interface ReferralImportContext {
     lookups: PrefetchedLookups;
 }
 
-type CheckRow = (raw: Record<string, unknown>, customFields: Record<string, unknown>) => Record<string, unknown>;
+/** Checks the row against the form (`clearInto`: the input whose built-in values the Field Rules empty or fill in). */
+type CheckRow = (raw: Record<string, unknown>, customFields: Record<string, unknown>, clearInto: Record<string, unknown>) => Record<string, unknown>;
 
 /**
  * Reads, defaults and validates one referral row, and returns its write. Throws (failing only this row) when a cell
@@ -50,6 +51,6 @@ export function buildReferralImportRow(
     const { payload, customFields } = buildImportPayload(ctx.fieldConfig, values);
     const raw = referralImportRaw(payload, customFields, user.username);
     const input = referralInputSchema.parse(raw);
-    input.customFields = checkRow(raw, customFields);
+    input.customFields = checkRow(raw, customFields, input);
     return (tx) => createReferralRecord(tx, input, user, ctx.lookups);
 }
