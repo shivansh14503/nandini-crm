@@ -107,10 +107,9 @@ const fieldError = (path: string, message: string) => HttpError.badRequest(messa
  * What a save stores for the response and the next follow-up, or a 400 on the offending field.
  * `responseRecorded`: the save sends a non-empty Customer Response (a follow-up is being recorded); otherwise the
  * stored response stays as it is (an edit of other details, or a stage change from elsewhere).
- * `now` is the business-timezone wall clock, `YYYY-MM-DDTHH:mm`. `followUpRequired`: the form asks for Next Followup Date
- * (Form Builder: active, shown and required; the default); otherwise a recorded response may leave it empty.
+ * `now` is the business-timezone wall clock, `YYYY-MM-DDTHH:mm`.
  */
-export function planOpportunityFollowUp(values: FollowUpState, responseRecorded: boolean, rules: ResponseRules, now: string, followUpRequired = true): FollowUpPlan {
+export function planOpportunityFollowUp(values: FollowUpState, responseRecorded: boolean, rules: ResponseRules, now: string): FollowUpPlan {
     const stage = values.salesStage.trim();
     const date = (values.nextFollowupDate ?? '').trim().slice(0, 10);
     const time = (values.nextFollowupTime ?? '').trim();
@@ -123,8 +122,6 @@ export function planOpportunityFollowUp(values: FollowUpState, responseRecorded:
     if (!rule) throw fieldError('customerResponse', `"${response}" is not a Customer Response option.`);
     if (!isResponseAllowed(rule, stage)) throw fieldError('customerResponse', `"${rule.value}" can't be picked at Sales Stage ${stage}. Pick another Customer Response.`);
     if (rule.noFollowUp) return { customerResponse: rule.value, nextFollowupDate: null, nextFollowupTime: '', followUpCleared: true };
-    // Next Followup Date made optional or hidden in Form Builder (CRM-604): the response may leave no next follow-up.
-    if (!followUpRequired && !date && !time) return { customerResponse: rule.value, nextFollowupDate: null, nextFollowupTime: '', followUpCleared: false };
 
     if (!date) throw fieldError('nextFollowupDate', 'Select the next follow-up date.');
     const minutes = parseTimeOfDay(time);

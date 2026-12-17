@@ -72,7 +72,7 @@ export function ConvertOpportunitySection() {
                     followupType: (
                         <RhfSelect<F> name="followupType" label="Followup Type" hint="Default: Call" options={getOptions('shared_followup_type', FOLLOWUP_TYPES)} placeholder="Select Type" />
                     ),
-                    nextFollowupDate: <RhfDateTimeField<F> dateName="nextFollowupDate" timeName="nextFollowupTime" label="Next Followup Date" hint="Next touchpoint" />,
+                    nextFollowupDate: <RhfDateTimeField<F> dateName="nextFollowupDate" timeName="nextFollowupTime" label="Next Followup Date" required hint="Next touchpoint" />,
                     productCategory: (
                         <RhfMultiAutocomplete<F>
                             name="productCategory"

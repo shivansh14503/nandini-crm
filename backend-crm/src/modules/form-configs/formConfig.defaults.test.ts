@@ -72,11 +72,9 @@ describe('field locking policy', () => {
         assert.equal(f.dropdownCategoryKey, 'partner_nature');
     });
 
-    it('leaves Next Followup Date required by default but unlocked on leads and opportunities (CRM-604)', () => {
-        for (const module of ['leads', 'opportunities'] as const) {
-            const f = byKey(module, 'nextFollowupDate');
-            assert.ok(f.isRequired && !f.isCoreLocked, `${module}:nextFollowupDate is default-required and unlockable`);
-        }
+    it("locks the lead's Next Followup Date: every open lead is rated from it", () => {
+        const f = byKey('leads', 'nextFollowupDate');
+        assert.ok(f.isRequired && f.isCoreLocked);
     });
 
     it('frees Mailing Name and Account Status on organizations', () => {

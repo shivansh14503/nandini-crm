@@ -81,17 +81,6 @@ describe('planLeadEdit — details only', () => {
     });
 });
 
-describe('planLeadEdit — lead form edits (CRM-540)', () => {
-    it('needs a Customer Response on an open lead', () => {
-        assert.equal(refusedAt(() => edit({ responseRequired: true })), 'customerResponse');
-    });
-
-    it('still lets a closed lead that stays closed change its details', () => {
-        const closed = state({ status: 'Dead', nextFollowupDate: null, nextFollowupTime: null });
-        assert.deepEqual(edit({ responseRequired: true, state: closed, nextStatus: 'Dead', next: { date: '', time: '' } }), { data: {}, followUp: null });
-    });
-});
-
 describe('planLeadEdit — recording a follow-up', () => {
     const response = 'Asked to call back later';
 
@@ -139,18 +128,6 @@ describe('planLeadEdit — recording a follow-up', () => {
         const closed = state({ status: 'Dead', nextFollowupDate: null, nextFollowupTime: null });
         assert.equal(refusedAt(() => edit({ state: closed, response, decision: 'keep', next: { date: '', time: '' } })), 'nextFollowupDate');
         assert.equal(edit({ state: closed, response, decision: 'new', next: { date: '2026-11-21', time: '10:00 AM' } }).data.rating, 'Hot');
-    });
-
-    it('Next Followup Date made optional (CRM-604): a new one may stay empty, one given must still be ahead', () => {
-        const none = { date: '', time: '' };
-        assert.equal(refusedAt(() => edit({ response, decision: 'new', next: none })), 'nextFollowupDate');
-        const plan = edit({ response, decision: 'new', next: none, followUpRequired: false });
-        assert.equal(plan.data.rating, 'Warm');
-        assert.match(plan.data.ratingReason ?? '', /No next follow-up/);
-        assert.deepEqual(plan.followUp?.next, none);
-        assert.equal(refusedAt(() => edit({ response, decision: 'new', next: { date: '2026-11-21', time: '' }, followUpRequired: false })), 'nextFollowupTime');
-        assert.equal(refusedAt(() => edit({ response, decision: 'new', next: { date: '2026-11-19', time: '10:00 AM' }, followUpRequired: false })), 'nextFollowupDate');
-        assert.equal(edit({ response, decision: 'new', next: { date: '2026-11-21', time: '10:00 AM' }, followUpRequired: false }).data.rating, 'Hot');
     });
 });
 

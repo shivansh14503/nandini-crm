@@ -75,11 +75,6 @@ export interface UseFollowUpDecisionOptions {
      * returned `onSuspendChange` so a pending question is dropped (or asked again).
      */
     suspended?: boolean;
-    /**
-     * Next Followup Date is hidden (Form Builder or a field rule, CRM-604): picking a response asks nothing. The saved
-     * follow-up is kept while it is still ahead; otherwise the save leaves none.
-     */
-    fieldHidden?: boolean;
 }
 
 /**
@@ -87,7 +82,7 @@ export interface UseFollowUpDecisionOptions {
  * field, call `onResponseChange` when the user picks a response, wrap the date field in `<FieldGlow active={glow}>`
  * and render `popper` anywhere in the section.
  */
-export function useFollowUpDecision({ enabled, notify, onPendingChange, onDecisionChange, responseOptional = false, suspended = false, fieldHidden = false }: UseFollowUpDecisionOptions) {
+export function useFollowUpDecision({ enabled, notify, onPendingChange, onDecisionChange, responseOptional = false, suspended = false }: UseFollowUpDecisionOptions) {
     const { control, setValue, getValues, clearErrors } = useFormContext<FollowUpFields>();
     // The record's saved follow-up (the form's defaults, set by `reset` when the record loads).
     const { defaultValues, submitCount } = useFormState({ control });
@@ -149,16 +144,6 @@ export function useFollowUpDecision({ enabled, notify, onPendingChange, onDecisi
 
     /** Asks keep / new for the picked response (or straight for a new date when the saved one can't be kept). */
     const ask = () => {
-        if (fieldHidden) {
-            // Nothing to show or pick: keep the saved follow-up while it is ahead, else leave none.
-            setOpen(false);
-            setPending(false);
-            setGlowRequested(false);
-            const keep = !isFollowUpExpired(existing);
-            setSlot(keep ? existing : { date: '', time: '' });
-            onDecisionChange?.(keep ? 'keep' : 'new');
-            return;
-        }
         if (isFollowUpExpired(existing)) {
             setPending(false);
             askForNewDate();
@@ -236,8 +221,6 @@ export interface FollowUpEditRules {
     skipFollowUp?: boolean;
     /** The response the requirement asks for, worded for the case (e.g. closing a lead). */
     responseMessage?: string;
-    /** Next Followup Date isn't required (made optional or hidden in Form Builder, CRM-604): it may stay empty. */
-    followUpOptional?: boolean;
 }
 
 /**
@@ -245,7 +228,7 @@ export interface FollowUpEditRules {
  * and a next follow-up with a date and a time that is still later than now when Save is clicked.
  */
 export function followUpEditIssues(values: FollowUpFields, decisionPending: boolean, rules: FollowUpEditRules = {}): ConfigValidationIssue[] {
-    const { requireResponse = true, skipFollowUp = false, responseMessage = 'Customer Response is required.', followUpOptional = false } = rules;
+    const { requireResponse = true, skipFollowUp = false, responseMessage = 'Customer Response is required.' } = rules;
     const response = values.customerResponse?.trim();
     if (!response) return requireResponse ? [{ path: 'customerResponse', message: responseMessage }] : [];
     if (skipFollowUp) return [];
@@ -253,15 +236,11 @@ export function followUpEditIssues(values: FollowUpFields, decisionPending: bool
         // Not on customerResponse: the popup itself glows (see useFollowUpDecision), the field stays as it is.
         return [{ path: 'followUpDecision', message: 'Choose whether to keep the current follow-up or schedule a new one.' }];
     }
-    return followUpSlotIssues(values, followUpOptional);
+    return followUpSlotIssues(values);
 }
 
-/**
- * A follow-up being saved needs a date and a time later than now (checked again whenever Save is clicked). `optional`:
- * Next Followup Date isn't required (CRM-604), so leaving both empty saves no follow-up; one given is still checked.
- */
-export function followUpSlotIssues(values: Pick<FollowUpFields, 'nextFollowupDate' | 'nextFollowupTime'>, optional = false): ConfigValidationIssue[] {
-    if (optional && !values.nextFollowupDate?.trim() && !values.nextFollowupTime?.trim()) return [];
+/** A follow-up being saved needs a date and a time later than now (checked again whenever Save is clicked). */
+export function followUpSlotIssues(values: Pick<FollowUpFields, 'nextFollowupDate' | 'nextFollowupTime'>): ConfigValidationIssue[] {
     if (!values.nextFollowupDate?.trim()) return [{ path: 'nextFollowupDate', message: 'Select the next follow-up date.' }];
     if (!values.nextFollowupTime?.trim()) return [{ path: 'nextFollowupTime', message: 'Select the next follow-up time.' }];
     if (isFollowUpExpired({ date: values.nextFollowupDate, time: values.nextFollowupTime })) {

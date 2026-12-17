@@ -47,8 +47,7 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { lineItemSerials, TallySerialNosSection } from '@/components/common/TallySerialNosSection';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import { isConfiguredFieldRequired, NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
-import { getFormConfigs } from '@/services/masterData.store';
+import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
 
 export type OpportunityTabKey = 'basic' | 'line_items';
 
@@ -199,14 +198,7 @@ export default function OpportunityForm({
                         : [];
                 return [
                     ...misfit,
-                    ...(mode === 'edit'
-                        ? followUpEditIssues(values, followUpDecisionPending.current, {
-                              requireResponse: !closed,
-                              skipFollowUp: noFollowUp,
-                              // Made optional or hidden in Form Builder (CRM-604): a recorded response may leave it empty.
-                              followUpOptional: !isConfiguredFieldRequired(getFormConfigs(), 'opportunities', 'nextFollowupDate', values),
-                          })
-                        : []),
+                    ...(mode === 'edit' ? followUpEditIssues(values, followUpDecisionPending.current, { requireResponse: !closed, skipFollowUp: noFollowUp }) : []),
                     ...activityOnlyTypeIssues(values.followupType, mode === 'edit' ? savedFollowupType.current : undefined),
                 ];
             },

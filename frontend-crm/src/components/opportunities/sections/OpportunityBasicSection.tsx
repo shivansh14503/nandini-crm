@@ -63,7 +63,6 @@ import { LINE_ITEM_CARD_AMOUNTS } from '@/components/common/scorecard/stageScore
 import { CUSTOMER_RESPONSES, FieldGlow, useFollowUpDecision } from '@/components/forms/FollowUpDecision';
 import { CLOSED_STAGES, useOpportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { FOLLOW_UP_ACTIVITY_HINT, FOLLOW_UP_ACTIVITY_SHORT_HINT, useFollowUpActivitiesOn } from '@/utils/followUpActivities';
-import { useFieldOverride } from '@/context/FormConfigContext';
 
 type F = OpportunityFormData;
 
@@ -124,8 +123,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     const closed = editable && CLOSED_STAGES.has(stage);
     const skipsFollowUp = isEdit && !closed && responseRules.noFollowUp(response);
     const followUpActivities = useFollowUpActivitiesOn();
-    // Next Followup Date hidden in Form Builder or by a field rule (CRM-604): a response asks nothing about it.
-    const followUpHidden = useFieldOverride('nextFollowupDate', { label: 'Next Followup Date' })?.hidden ?? false;
     const { setAnchor: setResponseAnchor, onResponseChange, onSuspendChange, glow: followUpGlow, popper: followUpPopper } = useFollowUpDecision({
         enabled: isEdit,
         notify,
@@ -133,7 +130,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
         // Cleared again (e.g. a stage change drops it): the saved follow-up comes back. The form still requires one.
         responseOptional: true,
         suspended: closed,
-        fieldHidden: followUpHidden,
     });
     const stageResponses = responseRules.responseCategory ? responseRules.responsesFor(stage) : CUSTOMER_RESPONSES;
     // A stored response from an older list still reads in view mode.
@@ -391,6 +387,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                                 dateName="nextFollowupDate"
                                 timeName="nextFollowupTime"
                                 label="Next Followup Date"
+                                required
                                 hint={followUpActivities ? <span title={FOLLOW_UP_ACTIVITY_HINT}>{FOLLOW_UP_ACTIVITY_SHORT_HINT}</span> : 'Next touchpoint'}
                             />
                         </FieldGlow>

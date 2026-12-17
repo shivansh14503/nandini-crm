@@ -994,9 +994,8 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('followupType', 'Followup Type', 'shared_followup_type'),
         // What the customer said on the last follow-up; records a follow-up and sets the Rating (own list, not shared).
         sel('customerResponse', 'Customer Response', CUSTOMER_RESPONSE_CATEGORY_KEYS.leads),
-        // Required by default, as on opportunities: an admin may make it optional or hide it (CRM-604). While it is
-        // required every open lead is rated from its next follow-up; without one it rates as having none.
-        t('nextFollowupDate', 'Next Followup Date', { type: 'datetime', soft: true }),
+        // Locked and required: every open lead needs its next follow-up (date and time) to be rated.
+        t('nextFollowupDate', 'Next Followup Date', { type: 'datetime', req: true }),
         t('assignedTo', 'Assigned to', { type: 'lookup', req: true }),
         { key: 'productCategory', label: 'Product Category', type: 'multiselect', cat: 'shared_product_category', soft: true },
     ]),
