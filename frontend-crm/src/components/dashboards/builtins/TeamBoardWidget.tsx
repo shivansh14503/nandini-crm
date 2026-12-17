@@ -8,7 +8,7 @@ import { UserAvatar } from '@/components/common/UserAvatar';
 import { hintSx } from '@/components/reports/reportUi';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { useTeamBoard } from '@/hooks/queries/useDashboards';
-import { getModuleColor, moduleKeyFrom } from '@/theme/moduleColors';
+import { moduleMarkColor } from '@/theme/moduleColors';
 import type { DashboardFilters, TeamBoard, TeamBoardDto, TeamColumn, TeamPerson } from '@/types/dashboard.types';
 import { fmtCount, fmtMoney, useDisplayFormats } from '@/utils/formats';
 import { ALL_TIME, periodLabel, rangeText, useDashboardFilters } from '../filters/dashboardFilters';
@@ -25,10 +25,7 @@ import { oneLineSx, WidgetEmpty, WidgetLoading } from '../WidgetCard';
  * Both follow the page's people; the leaderboard also follows its period (workload is what is open now).
  */
 
-const columnColor = (column: TeamColumn): string => {
-    const key = moduleKeyFrom(column.module);
-    return key ? getModuleColor(key).main : 'var(--mui-palette-primary-main)';
-};
+const columnColor = (column: TeamColumn): string => moduleMarkColor(column.module);
 
 const money = (value: number) => fmtMoney(value, { maxDecimals: 0 });
 const figure = (column: TeamColumn) => (column.money ? money : fmtCount);

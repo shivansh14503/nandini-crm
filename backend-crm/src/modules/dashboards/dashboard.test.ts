@@ -177,8 +177,8 @@ describe('widget library', () => {
 
     it('offers a widget only to roles that list its module, and approvals only while they are on', () => {
         setSnapshotForTests(ROLES);
-        assert.deepEqual(keysFor('Sales', true), ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-renewals', 'recently-opened']);
-        assert.deepEqual(keysFor('Sales', false), ['today-schedule', 'overdue-work', 'my-renewals', 'recently-opened']);
+        assert.deepEqual(keysFor('Sales', true), ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-renewals', 'recently-opened', 'monthly-goals']);
+        assert.deepEqual(keysFor('Sales', false), ['today-schedule', 'overdue-work', 'my-renewals', 'recently-opened', 'monthly-goals']);
         assert.deepEqual(keysFor('Support', false), ['my-tickets', 'recently-opened', 'team-workload']);
         // No list, but leads still open on their page (View none, Create all): the records opened last are theirs to see.
         assert.deepEqual(keysFor('Nobody', false), ['recently-opened']);
@@ -197,6 +197,13 @@ describe('widget library', () => {
         setSnapshotForTests(ROLES);
         assert.equal(keysFor('Lead', false).includes('sales-pipeline'), true);
         assert.equal(keysFor('Sales', false).includes('sales-pipeline'), false);
+    });
+
+    it('offers monthly goals to roles that list a module a goal counts (CRM-606)', () => {
+        setSnapshotForTests(ROLES);
+        assert.equal(keysFor('Sales', false).includes('monthly-goals'), true);
+        assert.equal(keysFor('Lead', false).includes('monthly-goals'), true);
+        assert.equal(keysFor('Support', false).includes('monthly-goals'), false);
     });
 
     it('offers the admin widgets to the admins of their area only (CRM-598)', () => {

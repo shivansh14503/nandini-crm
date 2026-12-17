@@ -12,7 +12,7 @@ import type { PermissionModule } from '../roles/permissions.js';
 import { reportsOf } from '../roles/roleRegistry.js';
 import { canDo, hasAdminArea } from '../shared/accessControl.js';
 import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
-import { OWNER_FIELD, ownersOf, peopleSchema, periodSchema, type PeriodRange } from './dashboard.filters.js';
+import { OWNER_FIELD, ownersOf, peopleSchema, periodSchema, type PeopleChoice, type Period, type PeriodRange } from './dashboard.filters.js';
 import { holds, ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing } from './dashboard.run.js';
 
 /**
@@ -201,19 +201,19 @@ async function pickedPeople(owners: string[] | null): Promise<{ username: string
     return users.map((u) => ({ username: u.username, name: u.fullName.trim() || u.username }));
 }
 
-/** The listed people's profile photos, by username in lower case. */
-async function photosOf(usernames: string[]): Promise<Map<string, string | null>> {
-    if (usernames.length === 0) return new Map();
-    const users = await prisma.user.findMany({ where: { username: { in: usernames } }, select: { username: true, photo: { select: { id: true } } } });
-    return new Map(users.map((u) => [u.username.toLowerCase(), photoUrlOf(u.photo?.id)]));
+/** A board's columns and everyone it counts something for, before the widget cuts the list. */
+export interface TeamTally {
+    columns: TeamColumnDto[];
+    /** Every person, the largest first column first. */
+    everyone: TeamPerson[];
+    narrowed: boolean;
 }
 
 /**
- * One board for the page's people and period, as the user may see it. 403 for a person the user may not pick; a board
- * none of whose modules their role lists has no columns.
+ * One board counted for the page's people and period, as the user may see it. 403 for a person the user may not pick; a
+ * board none of whose modules their role lists has no columns.
  */
-export async function loadTeamBoard(body: unknown, user: AuthUser): Promise<TeamBoardDto> {
-    const { board, people, period } = teamBoardSchema.parse(body);
+export async function tallyBoard(board: TeamBoard, people: PeopleChoice, period: Period, user: AuthUser): Promise<TeamTally> {
     const owners = ownersOf(people, user.username, reportsOf(user.username), hasAdminArea(user, ROLE_DASHBOARD_AREA));
     const queries = TEAM_BOARD_QUERIES[board].filter((query) => canDo(user, REPORT_QUERIES[query.module].permissionModule, 'list'));
     const [seeds, runs] = await Promise.all([
@@ -241,14 +241,27 @@ export async function loadTeamBoard(body: unknown, user: AuthUser): Promise<Team
             rows,
         })),
     );
-    const everyone = tallyTeam(columns, seeds);
+    return { columns: columns.map((column) => column.dto), everyone: tallyTeam(columns, seeds), narrowed: runs.some((run) => run.filters.people) };
+}
+
+/** The profile photos of `usernames`, by username in lower case. */
+export async function photosOf(usernames: string[]): Promise<Map<string, string | null>> {
+    if (usernames.length === 0) return new Map();
+    const users = await prisma.user.findMany({ where: { username: { in: usernames } }, select: { username: true, photo: { select: { id: true } } } });
+    return new Map(users.map((u) => [u.username.toLowerCase(), photoUrlOf(u.photo?.id)]));
+}
+
+/** One team widget for the page's people and period: its first people, and how many more there are. */
+export async function loadTeamBoard(body: unknown, user: AuthUser): Promise<TeamBoardDto> {
+    const { board, people, period } = teamBoardSchema.parse(body);
+    const { columns, everyone, narrowed } = await tallyBoard(board, people, period, user);
     const listed = everyone.slice(0, TEAM_BOARD_ROWS);
     const photos = await photosOf(listed.map((person) => person.username));
     return {
         board,
-        columns: columns.map((column) => column.dto),
+        columns,
         people: listed.map((person) => ({ ...person, photoUrl: photos.get(person.username.toLowerCase()) ?? null })),
         more: Math.max(0, everyone.length - TEAM_BOARD_ROWS),
-        narrowed: runs.some((run) => run.filters.people),
+        narrowed,
     };
 }

@@ -36,6 +36,7 @@ import {
 } from './dashboard.filters.js';
 import { libraryContext, loadMyDay, type MyDayDto } from './dashboard.myDay.js';
 import { personalLayout, personalWidgets, withoutLocks } from './dashboard.personal.js';
+import { loadGoalProgress, loadGoalTargets, saveGoalTargets, type GoalProgressDto, type GoalTargetsDto } from './dashboard.goals.js';
 import { loadPipeline, type PipelineDto } from './dashboard.pipeline.js';
 import { loadRecentlyOpened, type RecentlyOpenedDto } from './dashboard.recent.js';
 import { ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing, type ResolvedSource, type WidgetFiltersDto } from './dashboard.run.js';
@@ -570,6 +571,21 @@ export const dashboardService = {
     /** The Pipeline widget: open deals stage by stage, what was won, the latest wins. 403 without View on opportunities, or for a person the user may not pick. */
     pipeline(body: unknown, user: AuthUser): Promise<PipelineDto> {
         return loadPipeline(body, user);
+    },
+
+    /** The Monthly goals widget: a month's goals against what was brought in, for the page's people. 403 for a person the user may not pick. */
+    goalProgress(body: unknown, user: AuthUser): Promise<GoalProgressDto> {
+        return loadGoalProgress(body, user);
+    },
+
+    /** The people whose goals the user may set, with this month's goals. 403 for someone who sets nobody's. */
+    goalTargets(user: AuthUser): Promise<GoalTargetsDto> {
+        return loadGoalTargets(user);
+    },
+
+    /** Sets goals from this month on. 403 for a person whose goals the user may not set. */
+    saveGoalTargets(body: unknown, user: AuthUser): Promise<GoalTargetsDto> {
+        return saveGoalTargets(body, user);
     },
 
     /** One team widget's people side by side (leaderboard or workload), for the page's people and period. 403 for a person the user may not pick. */

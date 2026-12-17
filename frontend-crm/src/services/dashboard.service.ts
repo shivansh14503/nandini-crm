@@ -6,6 +6,10 @@ import type {
     DashboardListDto,
     DashboardPeople,
     DashboardUpdateInput,
+    GoalProgressDto,
+    GoalProgressInput,
+    GoalTargetInput,
+    GoalTargetsDto,
     LibraryWidget,
     MyDayDto,
     PipelineDto,
@@ -18,7 +22,7 @@ import type {
 } from '../types/dashboard.types';
 import { apiClient } from './apiClient';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595, CRM-596, CRM-598, CRM-599): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
+/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595, CRM-596, CRM-598, CRM-599, CRM-606): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
 
 const BASE = '/api/dashboards';
 const path = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
@@ -40,6 +44,13 @@ export const dashboardService = {
         (await apiClient.post<ApiResponse<TeamBoardDto>>(`${BASE}/team-board`, body, { signal })).data,
     /** The Pipeline widget: open deals stage by stage, what was won in the page's period, the latest wins. */
     pipeline: async (body: DashboardFilters, signal?: AbortSignal): Promise<PipelineDto> => (await apiClient.post<ApiResponse<PipelineDto>>(`${BASE}/pipeline`, body, { signal })).data,
+    /** The Monthly goals widget: a month's goals against what was brought in, for the page's people. */
+    goalProgress: async (body: GoalProgressInput, signal?: AbortSignal): Promise<GoalProgressDto> =>
+        (await apiClient.post<ApiResponse<GoalProgressDto>>(`${BASE}/goals/progress`, body, { signal })).data,
+    /** The people whose goals the user may set, with this month's goals. */
+    goalTargets: async (): Promise<GoalTargetsDto> => (await apiClient.get<ApiResponse<GoalTargetsDto>>(`${BASE}/goals`)).data,
+    /** Sets goals from this month on. */
+    saveGoalTargets: async (goals: GoalTargetInput[]): Promise<GoalTargetsDto> => (await apiClient.put<ApiResponse<GoalTargetsDto>>(`${BASE}/goals`, { goals })).data,
     /** Who the page can be narrowed to. */
     people: async (): Promise<DashboardPeople> => (await apiClient.get<ApiResponse<DashboardPeople>>(`${BASE}/people`)).data,
     runWidget: async (body: WidgetRunInput, signal?: AbortSignal): Promise<WidgetRunDto> =>
