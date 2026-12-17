@@ -17,39 +17,9 @@ import type { AdminSessionDto } from '@/types/sessionsAdmin.types';
 import { formatDateTime } from '@/utils/date';
 import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
 import { isSuperAdminRole, normalizeRole } from '@/utils/roleAccess';
+import { groupByPerson, type SignedInPerson as Person } from './sessionPeople';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
-
-interface Person {
-    userId: number;
-    name: string;
-    username: string | null;
-    role: string | null;
-    photoUrl: string | null;
-    sessions: AdminSessionDto[];
-    lastActive: string | null;
-}
-
-/** Sessions grouped by person, most recently active person first (the API sorts sessions that way). Pure. */
-export function groupByPerson(sessions: readonly AdminSessionDto[]): Person[] {
-    const people = new Map<number, Person>();
-    for (const s of sessions) {
-        const person = people.get(s.userId) ?? {
-            userId: s.userId,
-            name: s.name ?? `User #${s.userId} (removed)`,
-            username: s.username,
-            role: s.role,
-            photoUrl: s.photoUrl ?? null,
-            sessions: [],
-            lastActive: null,
-        };
-        person.sessions.push(s);
-        const active = s.lastSeenAt ?? s.createdAt;
-        if (active && (!person.lastActive || active > person.lastActive)) person.lastActive = active;
-        people.set(s.userId, person);
-    }
-    return [...people.values()];
-}
 
 const matches = (person: Person, query: string) => {
     const q = query.trim().toLowerCase();

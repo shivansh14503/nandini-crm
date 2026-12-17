@@ -1,15 +1,10 @@
-import { createHash } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
-import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { optionalLongText } from '../../validators/common.js';
-import { businessToday } from '../../validators/notInPast.js';
-import { financialYearStartMonth } from '../company-settings/companySettings.service.js';
 import type { ConditionRule } from '../conditions/core/conditions.js';
-import { formConfigService } from '../form-configs/formConfig.service.js';
 import { chartSummary } from '../reports/report.chart.js';
 import type { ReportChart, ReportDefinition, ReportModule } from '../reports/report.definition.js';
 import { REPORT_QUERIES } from '../reports/report.queries.js';
@@ -20,7 +15,6 @@ import { accessLevel, hasAdminArea } from '../shared/accessControl.js';
 import { builtInWidget, builtInWidgetsFor, type BuiltInWidget, type BuiltInWidgetKey, type LibraryContext } from './dashboard.builtins.js';
 import {
     isReportSource,
-    LIST_WIDGET_ROWS,
     parseWidgets,
     reportSourceSchema,
     STARTER_DASHBOARD_ID,
@@ -35,20 +29,16 @@ import {
 import {
     DEFAULT_PERIOD_PRESETS,
     defaultPeriodOf,
-    ownerRule,
-    ownersOf,
     peopleSchema,
-    periodFieldOf,
-    periodFieldsOf,
-    periodRule,
     periodSchema,
-    resolvePeriod,
-    usesFinancialYear,
     type DefaultPeriodPreset,
     type PeriodRange,
 } from './dashboard.filters.js';
 import { libraryContext, loadMyDay, type MyDayDto } from './dashboard.myDay.js';
 import { personalLayout, personalWidgets, withoutLocks } from './dashboard.personal.js';
+import { loadRecentlyOpened, type RecentlyOpenedDto } from './dashboard.recent.js';
+import { ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing, type ResolvedSource, type WidgetFiltersDto } from './dashboard.run.js';
+import { loadTeamBoard, type TeamBoardDto } from './dashboard.team.js';
 
 /**
  * Dashboards (admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594): pages of widgets. A widget shows
@@ -72,10 +62,6 @@ import { personalLayout, personalWidgets, withoutLocks } from './dashboard.perso
 
 export const DASHBOARD_SCOPES = ['personal', 'role'] as const;
 export type DashboardScope = (typeof DASHBOARD_SCOPES)[number];
-/** How long a widget's result is reused (every record write drops it sooner). */
-export const WIDGET_CACHE_SECONDS = 120;
-/** The admin area that manages role dashboards (Admin › Users & roles). */
-const ROLE_DASHBOARD_AREA = 'users';
 
 const nameSchema = z.string().trim().min(1, { message: 'Give the dashboard a name.' }).max(120, { message: 'A dashboard name cannot exceed 120 characters.' });
 const roleIdsSchema = z.array(z.number().int().positive()).max(100).transform((ids) => [...new Set(ids)]);
@@ -182,14 +168,6 @@ export interface DashboardDto extends DashboardSummaryDto {
     updatedAt: string | null;
 }
 
-/** How the page's filters reached one widget. */
-export interface WidgetFiltersDto {
-    /** It shows only the picked people's records; false when it shows everyone's (nobody picked, or its module's records have no owner). */
-    people: boolean;
-    /** The days it shows and the date field it goes by; null when it shows every date. */
-    period: (PeriodRange & { field: string; label: string }) | null;
-}
-
 export interface WidgetRunDto {
     view: Widget['view'];
     result: ReportResult;
@@ -258,21 +236,9 @@ export function resolveHomeId(chosen: string | null, visible: Pick<DashboardRow,
     return ofRole?.id ?? STARTER_DASHBOARD_ID;
 }
 
-/** The key of one user's cached widget result: their role, the report as it stands now and what the page narrows it to (pure). */
-export function widgetCacheKey(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view'], narrow: readonly ConditionRule[] = []): string {
-    const hash = createHash('sha1').update(JSON.stringify([module, definition, view, narrow])).digest('hex');
-    return CACHE_KEYS.dashboard(`widget:${user.username.trim().toLowerCase()}:${user.role}:${hash}`);
-}
-
 const notFound = () => HttpError.notFound('Dashboard not found');
 const stale = () =>
     new HttpError('This dashboard was changed since you opened it. Reopen it and try again.', StatusCodes.CONFLICT, { code: 'STALE_WRITE' });
-
-export interface ResolvedSource {
-    name: string;
-    module: ReportModule;
-    definition: ReportDefinition;
-}
 
 /** The reports the widgets show, as the user can open them, by `kind:reportId` (built-in widgets show none). */
 async function resolveSources(sources: WidgetSource[], user: AuthUser): Promise<Map<string, ResolvedSource>> {
@@ -326,40 +292,6 @@ const seesOthers = (user: AuthUser) =>
         const level = accessLevel(user, REPORT_QUERIES[module].permissionModule, 'list');
         return level === 'all' || level === 'group';
     });
-
-/** What the page's filters add to one widget's run: the tests (`narrow`), the same with the period before, and what they are. */
-interface WidgetNarrowing {
-    narrow: ConditionRule[];
-    previous: (PeriodRange & { narrow: ConditionRule[] }) | null;
-    filters: WidgetFiltersDto;
-}
-
-/**
- * The people and period of the page as tests on one widget's report. A test the report's module can't run (no owner
- * field on its form, a date field since removed) is left out and the widget says so, rather than showing nothing.
- */
-async function widgetNarrowing(report: ResolvedSource, input: Pick<WidgetRunInput, 'people' | 'period' | 'followsPeriod' | 'periodField'>, user: AuthUser): Promise<WidgetNarrowing> {
-    const owners = ownersOf(input.people, user.username, reportsOf(user.username), managesRoleDashboards(user));
-    // Only quarters and the year need the financial year's first month.
-    const fyStartMonth = input.followsPeriod && usesFinancialYear(input.period.preset) ? await financialYearStartMonth() : 1;
-    const period = input.followsPeriod ? resolvePeriod(input.period, businessToday(), fyStartMonth) : null;
-    const none: WidgetNarrowing = { narrow: [], previous: null, filters: { people: false, period: null } };
-    if (!owners && !period) return none;
-
-    const field = period ? periodFieldOf(report.definition, periodFieldsOf(await formConfigService.getAllConfigs(true), report.module), input.periodField) : null;
-    const wanted = [owners ? ownerRule(owners) : null, period && field ? periodRule(field.key, period.range) : null];
-    const rules = wanted.filter((rule): rule is ConditionRule => rule !== null);
-    if (rules.length === 0) return none;
-    const problems = await REPORT_QUERIES[report.module].conditionProblems({ conditions: { match: 'all', conditions: rules } }, user);
-    const refused = new Set(problems.map((problem) => rules[problem.path[0]]));
-    const [people, dates] = wanted.map((rule) => (rule && !refused.has(rule) ? rule : null));
-    const narrow = [people, dates].filter((rule): rule is ConditionRule => rule !== null);
-    return {
-        narrow,
-        previous: dates && period && field ? { ...period.previous, narrow: [...(people ? [people] : []), periodRule(field.key, period.previous)] } : null,
-        filters: { people: people !== null, period: dates && period && field ? { ...period.range, field: field.key, label: field.label } : null },
-    };
-}
 
 async function assertRoles(ids: number[]): Promise<void> {
     if (ids.length === 0) return;
@@ -629,6 +561,16 @@ export const dashboardService = {
         return loadMyDay(user);
     },
 
+    /** The records the user opened last, across modules: the "Recently opened" widget. */
+    recentlyOpened(user: AuthUser): Promise<RecentlyOpenedDto> {
+        return loadRecentlyOpened(user);
+    },
+
+    /** One team widget's people side by side (leaderboard or workload), for the page's people and period. 403 for a person the user may not pick. */
+    teamBoard(body: unknown, user: AuthUser): Promise<TeamBoardDto> {
+        return loadTeamBoard(body, user);
+    },
+
     /** Who the user can narrow the Dashboard page to: their team (Reports to, every level), or anyone for an admin who manages users. */
     async people(user: AuthUser): Promise<DashboardPeopleDto> {
         const reports = reportsOf(user.username);
@@ -656,10 +598,7 @@ export const dashboardService = {
         const { module } = report;
         const definition = (view === 'chart' ? chartSummary(report.definition) : null) ?? report.definition;
         const { narrow, previous, filters } = await widgetNarrowing(report, page, user);
-        const run = (rules: readonly ConditionRule[]) =>
-            cacheService.getOrSetGuarded(widgetCacheKey(user, module, definition, view, rules), WIDGET_CACHE_SECONDS, () =>
-                reportService.run({ module, definition, page: 1, limit: view === 'number' ? 1 : LIST_WIDGET_ROWS }, user, rules),
-            );
+        const run = (rules: readonly ConditionRule[]) => runNarrowed(user, module, definition, view, rules);
         const [result, before] = await Promise.all([run(narrow), view === 'number' && previous ? run(previous.narrow) : null]);
         return { view, result, filters, previous: previous && before ? { from: previous.from, to: previous.to, result: before } : null };
     },

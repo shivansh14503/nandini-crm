@@ -5,7 +5,7 @@ import { recordMergeQueue, tryEnqueue } from '../../jobs/queues.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { currentAuditOrigin, runWithAuditOrigin, type AuditOrigin } from '../../services/auditContext.js';
 import { cacheService, type CachedEntity } from '../../services/cache.service.js';
-import { isRecentViewModule, recentViewsService } from '../../services/recentViews.service.js';
+import { isOpenedRecordModule, recentViewsService } from '../../services/recentViews.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import {
@@ -698,7 +698,7 @@ async function afterCommit(outcome: MergeOutcome, user: AuthUser): Promise<void>
     const counts = outcome.counts ?? (JSON.parse(outcome.run.countsJson ?? '{}') as Record<string, number>);
     await Promise.allSettled([...cachesFor(module, counts).map((entity) => cacheService.invalidateEntityCaches(entity)), invalidateSyncedCaches(outcome.synced)]);
     await afterFollowUpCommit(outcome.rows, user);
-    if (isRecentViewModule(module)) await recentViewsService.forget(module, [outcome.run.loserId]);
+    if (isOpenedRecordModule(module)) await recentViewsService.forget(module, [outcome.run.loserId]);
 }
 
 // ── Straggler sweeps ─────────────────────────────────────────────────────────

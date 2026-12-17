@@ -1,9 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
-import { Alert, Box, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
-import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
+import { Alert, Box, Typography } from '@mui/material';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { hintSx } from '@/components/reports/reportUi';
 import { useMyDay } from '@/hooks/queries/useDashboards';
@@ -12,7 +10,7 @@ import { fmtCount, useDisplayFormats } from '@/utils/formats';
 import { CountUp } from '../motion/CountUp';
 import { MyDayRows } from '../myday/MyDayRows';
 import { MY_DAY_META, tileHint } from '../myday/myDayUi';
-import { widgetIconButtonSx } from '../WidgetCard';
+import { WidgetLoading, WidgetOpenLink } from '../WidgetCard';
 
 /**
  * A "My work" widget (CRM-594): one section of My Day as a card of its own, with its number and its first rows. It
@@ -26,13 +24,7 @@ export function MyDayWidgetBody({ sectionKey }: { sectionKey: MyDayKey }) {
     useDisplayFormats();
     const myDay = useMyDay();
     const section = myDay.data?.sections.find((s) => s.key === sectionKey);
-    if (myDay.isLoading) {
-        return (
-            <Box sx={{ py: 4, display: 'flex', justifyContent: 'center' }}>
-                <CircularProgress size={22} aria-label="Loading" />
-            </Box>
-        );
-    }
+    if (myDay.isLoading) return <WidgetLoading />;
     if (myDay.isError && !myDay.data) return <Alert severity="error">{errorMessage(myDay.error, 'Could not load this widget.')}</Alert>;
     if (!myDay.data || !section) return <Typography sx={hintSx}>This widget isn&apos;t open to your role.</Typography>;
     const today = myDay.data.day;
@@ -67,11 +59,5 @@ export function MyDayWidgetAction({ sectionKey }: { sectionKey: MyDayKey }) {
     const today = useMyDay().data?.day;
     const meta = MY_DAY_META[sectionKey];
     if (!today) return null;
-    return (
-        <Tooltip title={meta.allLabel}>
-            <IconButton component={Link} href={meta.allHref(today)} size="small" aria-label={meta.allLabel} sx={widgetIconButtonSx}>
-                <OpenInNewRoundedIcon sx={{ fontSize: 17 }} />
-            </IconButton>
-        </Tooltip>
-    );
+    return <WidgetOpenLink href={meta.allHref(today)} label={meta.allLabel} />;
 }

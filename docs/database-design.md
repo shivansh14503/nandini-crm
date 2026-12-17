@@ -2310,18 +2310,19 @@ by whoever can see the ticket.
 | `fileName`, `mimeType`, `sizeBytes` | NVARCHAR(200), NVARCHAR(100), INT | |
 | `skipped` | NVARCHAR(20) NULL | Why it wasn't kept: `too_large`, `too_many`, `blocked_type`, `infected`, `not_scanned`, `unreadable` |
 
-### 4.58 `RecentView` (record pickers' recently viewed, CRM-496)
+### 4.58 `RecentView` (record pickers' recently viewed, CRM-496; dashboard "Recently opened", CRM-598)
 
-A user's recently opened records: what a form's record picker shows when it opens, and the Organizations list's
-Recently Viewed pill. One row per user per record (unique `(userId, module, recordId)`), `viewedAt` bumped on each
-view; the API keeps the newest 50 per user per module. FK `userId` → `Users` (cascade: a deleted user's rows go). No FK
-to the record (five modules): readers keep only live records the user may open; a purge or merge removes the rows.
+A user's recently opened records: what a form's record picker shows when it opens, the Organizations list's
+Recently Viewed pill and the Dashboard page's "Recently opened" widget. One row per user per record (unique
+`(userId, module, recordId)`), `viewedAt` bumped on each view; the API keeps the newest 50 per user per module. FK
+`userId` → `Users` (cascade: a deleted user's rows go). No FK to the record (nine modules): readers keep only live
+records the user may open; a purge or merge removes the rows.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | INT IDENTITY PK | |
 | `userId` | INT | FK → `Users.Id` |
-| `module` | NVARCHAR(40) | `organizations`, `contacts`, `opportunities`, `products`, `referrals` |
+| `module` | NVARCHAR(40) | The pickers' modules (`organizations`, `contacts`, `opportunities`, `products`, `referrals`) and, for the dashboard widget only, `leads`, `quotations`, `tickets`, `contracts` |
 | `recordId` | NVARCHAR(64) | The record's id |
 | `viewedAt` | DATETIME2 | Default now; index `(userId, module, viewedAt)`; index `(module, recordId)` for the purge |
 

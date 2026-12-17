@@ -5636,7 +5636,31 @@ built-in widget (`{ kind: 'builtin', widgetKey }`). Built-in widgets are listed 
 (`components/dashboards/builtins/registry.tsx`, key → `{ Body, Action }`), so a new widget is added in those two
 places. `GET /api/dashboards/library` returns the ones the viewer may use; a saved built-in widget the viewer may not
 use comes back with `builtin: null` and shows as not open to their role. Scheduled dashboard files (RPT-04) leave
-built-in widgets out: they show the viewer's own day.
+built-in widgets out: they show the viewer's own day. The library lists them in three groups: **My work** (My Day's
+five and Recently opened), **Team** and **Admin** (below).
+
+**Team, admin and Recently opened widgets (CRM-598).**
+
+- **Team leaderboard** and **Team workload** (`dashboard.team.ts`, `POST /api/dashboards/team-board`): people side by
+  side. The leaderboard counts, over the page's period, deals won (value and count, by Modified On: a deal has no "won
+  on" date), new leads (Created On) and activities done (Start); it ranks by the first column, with a bar against the
+  leader. Workload is what each person has open now, whatever the period: overdue and planned activities, open
+  tickets and open deals, as one bar in the modules' colours with overdue work called out. Each column is a summary
+  report by Assigned To run as the viewer through the report widgets' own run (`dashboard.run.ts`: `widgetNarrowing`
+  + `runNarrowed`, same cache), so the viewer's access applies, the page's people pick narrows it (picked people are
+  listed even with nothing), and a figure matches a report widget of the same records. A record of several owners
+  counts for each. The first 10 people are listed (`more` counts the rest); a column of a module the role doesn't list
+  is left out. Offered to roles whose View on one of the board's modules is All or Group: with only their own records
+  there is nobody to put beside them.
+- **Recently opened** (`dashboard.recent.ts`, `GET /api/dashboards/recent`): the last 8 records the user opened,
+  across the eight modules with a search card, from `RecentView` (§8.54; opening a lead, quotation, ticket or contract
+  is now recorded too, for this widget only: pickers still open on their five modules). Each shows as the search box
+  shows a result (`searchService.cards`: the admin's title and subtitle, the state, the link) and only while the user
+  may still open it.
+- **System health** (Monitoring admins) and **Signed in now** (Users & roles admins) have no endpoint of their own:
+  they read what Admin › System Health › Diagnostics (§3.6e) and Admin › Sessions (SEC-02) read, through the same
+  hooks. The checks run again every 5 minutes while the widget is on screen (every read runs them all); sessions at
+  the dashboard's pace. Signing someone out and the fixes stay on those pages.
 
 **My Day (CRM-594).** `GET /api/dashboards/my-day` (`dashboard.myDay.ts`) returns, for the business day, one section
 per thing that waits for the signed-in user: today's schedule, overdue work, approvals waiting on them, their open
@@ -5681,7 +5705,8 @@ dashboard. The dashboard keeps its id, so home, the picker and scheduled files a
   picker then lists "Default: <period>" as the way back.
 
 **Motion and refresh.** Everything on the page is read again every two minutes while the tab is in front
-(`DASHBOARD_REFRESH_MS`, react-query `refetchInterval`; the Refresh button reads it now). The page moves through
+(`DASHBOARD_REFRESH_MS`, react-query `refetchInterval`; the Refresh button reads it now, the admin widgets' reads
+included). The page moves through
 `components/dashboards/motion`: cards rise in one after another, numbers count up (`CountUp`), a tile whose number
 changed on a refresh glows once, and chart marks draw in and glide to new sizes (`chartMotionSx` over the `data-mark`
 attributes `ReportChart` puts on its bars, columns, lines and slices; the Reports page itself does not animate). It is
@@ -5690,7 +5715,8 @@ motion" setting and with the menu's **Reduce motion** switch (kept on the device
 `crm:dashboard:motion`), and while the dashboard is being customized.
 
 **People and period (CRM-595).** Two pickers beside the dashboard's name narrow its report widgets
-(`dashboard.filters.ts`; the built-in "My work" widgets and My Day are always the viewer's own). The pick is kept on the
+(`dashboard.filters.ts`) and its team widgets (CRM-598); the built-in "My work" widgets and My Day are always the
+viewer's own. The pick is kept on the
 device (`localStorage` `crm:dashboard:filters`) and is the same for every dashboard the user opens; with no period
 picked, each dashboard shows its own default period (CRM-596), else all time.
 
@@ -6584,7 +6610,8 @@ A form's record picker (Select Organization, Contact, Opportunity, Referral and 
   5) }`, Admin › Customization › Record Pickers (`/admin/record-pickers`); every user reads it through
   `GET /api/record-pickers/settings`. One setting for every picker.
 - **Recent views** (table `RecentView`, `services/recentViews.service.ts`): one row per user per record, written by
-  `GET /<module>/:id` (record page and drawer) of organizations, contacts, opportunities, products and referrals and
+  `GET /<module>/:id` (record page and drawer) of organizations, contacts, opportunities, products and referrals (and,
+  for the dashboard's "Recently opened" widget only, of leads, quotations, tickets and contracts, CRM-598) and
   by a pick (`POST /<module>/lookup/picked`, only for a record the user may open); the newest 50 per user per module
   are kept. Reads keep only live records the user may still open (`view`, `openLevel`), so deleted, merged or hidden
   records never show; purged and merged-away records and a deleted user's rows are removed. The Organizations list's

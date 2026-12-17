@@ -2,10 +2,9 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Alert, Box, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Tooltip, Typography } from '@mui/material';
 import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
 import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
-import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { ReportExportMenu, widgetDefinition } from '@/components/reports/ReportExportMenu';
@@ -17,12 +16,12 @@ import { useWidgetRun } from '@/hooks/queries/useDashboards';
 import { getModuleColor, moduleKeyFrom } from '@/theme/moduleColors';
 import { isReportSource, type DashboardFilters, type PeriodRange, type ReportWidgetSource, type WidgetDto, type WidgetRunDto, type WidgetSize } from '@/types/dashboard.types';
 import { reportModuleColorKey, reportModuleLabel, type ReportResult } from '@/types/report.types';
-import { fmtCount, fmtDay, fmtNumber, fmtShortDay, useDisplayFormats } from '@/utils/formats';
+import { fmtCount, fmtNumber, useDisplayFormats } from '@/utils/formats';
 import { BUILT_IN_RENDERERS } from './builtins/registry';
-import { periodLabel, useDashboardFilters } from './filters/dashboardFilters';
+import { periodLabel, rangeText, useDashboardFilters } from './filters/dashboardFilters';
 import { CountUp } from './motion/CountUp';
 import { chartMotionSx, useMotion } from './motion/motion';
-import { WidgetCard, widgetIconButtonSx } from './WidgetCard';
+import { WidgetCard, WidgetLoading, WidgetOpenLink } from './WidgetCard';
 
 /**
  * One dashboard widget (RPT-01; widget library CRM-594). A report widget runs its report as the viewer and shows it
@@ -54,12 +53,6 @@ export function widgetDot(widget: WidgetDto): string | null {
 }
 
 export const widgetCaption = (widget: WidgetDto) => (widget.report ? reportModuleLabel(widget.report.module) : widget.builtin?.category);
-
-/** `1 Dec to 17 Dec`, with the years when the days are not of one year. */
-function rangeText({ from, to }: PeriodRange): string {
-    if (from === to) return fmtDay(from);
-    return from.slice(0, 4) === to.slice(0, 4) ? `${fmtShortDay(from)} to ${fmtShortDay(to)}` : `${fmtDay(from)} to ${fmtDay(to)}`;
-}
 
 /**
  * What of the page's filters reached a report widget, after its module: "Leads · This month by Created On". A widget
@@ -168,21 +161,13 @@ function ReportWidget({ widget, source, index, tools }: WidgetProps & { source: 
     const actions = widget.report && (
         <>
             <ReportExportMenu variant="icon" module={widget.report.module} name={widget.report.name} definition={widgetDefinition(source)} />
-            <Tooltip title="Open the report">
-                <IconButton component={Link} href={widgetHref(source)} size="small" aria-label={`Open the report ${title}`} sx={widgetIconButtonSx}>
-                    <OpenInNewRoundedIcon sx={{ fontSize: 17 }} />
-                </IconButton>
-            </Tooltip>
+            <WidgetOpenLink href={widgetHref(source)} label={`Open the report ${title}`} />
         </>
     );
     return (
         <WidgetCard title={title} caption={caption} dot={widgetDot(widget)} actions={tools ?? actions} index={index} still={Boolean(tools)}>
             {!widget.report && <Typography sx={hintSx}>This report was deleted or isn&apos;t shared with you.</Typography>}
-            {widget.report && !run.data && !run.isError && (
-                <Box sx={{ py: 4, display: 'flex', justifyContent: 'center' }}>
-                    <CircularProgress size={22} aria-label="Loading" />
-                </Box>
-            )}
+            {widget.report && !run.data && !run.isError && <WidgetLoading />}
             {run.isError && !run.data && <Alert severity="error">{errorMessage(run.error, 'Could not run this report.')}</Alert>}
             {run.data && (
                 // Dimmed while another person or period is being read: what shows is still the last pick's.

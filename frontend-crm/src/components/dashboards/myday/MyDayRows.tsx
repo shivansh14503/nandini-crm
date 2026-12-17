@@ -7,6 +7,7 @@ import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlin
 import { hintSx } from '@/components/reports/reportUi';
 import type { MyDayRow, MyDaySection, MyDayTone } from '@/types/dashboard.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { oneLineSx, WidgetEmpty, widgetMoreLinkSx, widgetRowLinkSx } from '../WidgetCard';
 import { MY_DAY_META, rowHref, rowWhen } from './myDayUi';
 
 /**
@@ -31,25 +32,7 @@ function Row({ row, today }: { row: MyDayRow; today: string }) {
     const done = row.tone === 'done';
     const when = rowWhen(row, today);
     return (
-        <Box
-            component={Link}
-            href={rowHref(row)}
-            role="listitem"
-            sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 1.25,
-                minHeight: 44,
-                px: 1,
-                py: 0.75,
-                borderRadius: '8px',
-                textDecoration: 'none',
-                minWidth: 0,
-                transition: 'background-color 0.15s ease',
-                '&:hover, &:focus-visible': { backgroundColor: 'var(--mui-palette-background-hover)', outline: 'none' },
-                '&:focus-visible': { boxShadow: '0 0 0 3px rgb(var(--crm-accent-rgb) / 0.22)' },
-            }}
-        >
+        <Box component={Link} href={rowHref(row)} role="listitem" sx={widgetRowLinkSx}>
             <Box aria-hidden sx={{ width: 3, alignSelf: 'stretch', borderRadius: '2px', flexShrink: 0, backgroundColor: TONE_COLOR[row.tone] }} />
             <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography
@@ -58,14 +41,12 @@ function Row({ row, today }: { row: MyDayRow; today: string }) {
                         fontWeight: 600,
                         color: done ? 'var(--mui-palette-text-secondary)' : 'var(--crm-slate-900)',
                         textDecoration: done ? 'line-through' : 'none',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
+                        ...oneLineSx,
                     }}
                 >
                     {row.title}
                 </Typography>
-                {row.subtitle && <Typography sx={{ ...hintSx, fontSize: '0.74rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.subtitle}</Typography>}
+                {row.subtitle && <Typography sx={{ ...hintSx, fontSize: '0.74rem', ...oneLineSx }}>{row.subtitle}</Typography>}
             </Box>
             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.25, flexShrink: 0, maxWidth: '45%' }}>
                 {when && (
@@ -92,12 +73,7 @@ export function MyDayRows({ section, today, limit }: { section: MyDaySection; to
     const more = Math.max(0, section.count - open);
 
     if (rows.length === 0) {
-        return (
-            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 0.75, py: 3, flex: 1, textAlign: 'center' }}>
-                <CheckCircleOutlineRoundedIcon sx={{ fontSize: 30, color: 'var(--mui-palette-success-main)' }} />
-                <Typography sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-slate-900)' }}>{meta.clear}</Typography>
-            </Box>
-        );
+        return <WidgetEmpty Icon={CheckCircleOutlineRoundedIcon} text={meta.clear} tone="success" />;
     }
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0 }}>
@@ -107,11 +83,7 @@ export function MyDayRows({ section, today, limit }: { section: MyDaySection; to
                 ))}
             </Box>
             {more > 0 && (
-                <Box
-                    component={Link}
-                    href={meta.allHref(today)}
-                    sx={{ alignSelf: 'flex-start', px: 1, py: 0.5, fontSize: '0.78rem', fontWeight: 600, color: 'var(--crm-text-blue-700)', textDecoration: 'none', '&:hover': { color: 'var(--crm-text-blue-600)', textDecoration: 'underline' } }}
-                >
+                <Box component={Link} href={meta.allHref(today)} sx={widgetMoreLinkSx}>
                     and {fmtCount(more)} more
                 </Box>
             )}

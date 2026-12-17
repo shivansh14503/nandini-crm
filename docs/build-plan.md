@@ -1392,7 +1392,8 @@ stays. Earlier entries below that mention partner companies are history.
       picker (per-widget date field, financial-year quarters) and a number widget's change against the period before.
       Phase 3 (CRM-596): role dashboards are the role's default, with locked widgets; everyone else arranges their
       own copy of it (`DashboardPersonalLayout`) and can "Reset to my role's default"; a default period per dashboard.
-      Next: manager and admin widgets and "Recently opened"; the 3D pipeline; small monthly goals; office TV mode.
+      CRM-598: the Team leaderboard and Team workload widgets, the admins' System health and Signed in now widgets,
+      and Recently opened. Next: the 3D pipeline; small monthly goals; office TV mode.
 - [x] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
       `/api/reports` (catalog, run, export, save / share with roles), table and summary reports on the list engine
       (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page

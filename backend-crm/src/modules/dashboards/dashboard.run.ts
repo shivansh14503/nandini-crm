@@ -1,0 +1,100 @@
+import { createHash } from 'node:crypto';
+import type { z } from 'zod';
+import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { businessToday } from '../../validators/notInPast.js';
+import { financialYearStartMonth } from '../company-settings/companySettings.service.js';
+import type { ConditionRule } from '../conditions/core/conditions.js';
+import { formConfigService } from '../form-configs/formConfig.service.js';
+import type { ReportDefinition, ReportModule } from '../reports/report.definition.js';
+import { REPORT_QUERIES } from '../reports/report.queries.js';
+import { reportService, type ReportResult } from '../reports/report.service.js';
+import { reportsOf } from '../roles/roleRegistry.js';
+import { hasAdminArea } from '../shared/accessControl.js';
+import { LIST_WIDGET_ROWS, type Widget } from './dashboard.definition.js';
+import { ownerRule, ownersOf, periodFieldOf, periodFieldsOf, periodRule, resolvePeriod, usesFinancialYear, type peopleSchema, type periodSchema, type PeriodRange } from './dashboard.filters.js';
+
+/**
+ * How the Dashboard page runs a report for a widget (RPT-01; people and period, CRM-595): as the viewer, narrowed to
+ * the people and period picked on the page, cached for a short while per user. The report widgets and the team widgets
+ * (dashboard.team.ts) both run through here, so a figure is the same wherever it shows.
+ */
+
+/** How long a widget's result is reused (every record write drops it sooner). */
+export const WIDGET_CACHE_SECONDS = 120;
+/** The admin area that manages role dashboards, and may narrow a dashboard to anyone (Admin › Users & roles). */
+export const ROLE_DASHBOARD_AREA = 'users';
+
+/** A report as a widget runs it. */
+export interface ResolvedSource {
+    name: string;
+    module: ReportModule;
+    definition: ReportDefinition;
+}
+
+/** The key of one user's cached widget result: their role, the report as it stands now and what the page narrows it to (pure). */
+export function widgetCacheKey(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view'], narrow: readonly ConditionRule[] = []): string {
+    const hash = createHash('sha1').update(JSON.stringify([module, definition, view, narrow])).digest('hex');
+    return CACHE_KEYS.dashboard(`widget:${user.username.trim().toLowerCase()}:${user.role}:${hash}`);
+}
+
+/** How the page's filters reached one widget. */
+export interface WidgetFiltersDto {
+    /** It shows only the picked people's records; false when it shows everyone's (nobody picked, or its module's records have no owner). */
+    people: boolean;
+    /** The days it shows and the date field it goes by; null when it shows every date. */
+    period: (PeriodRange & { field: string; label: string }) | null;
+}
+
+/** What the page narrows a widget to, and the widget's own period settings (`Widget.followsPeriod`, `Widget.periodField`). */
+export interface PageFilters {
+    people: z.infer<typeof peopleSchema>;
+    period: z.infer<typeof periodSchema>;
+    followsPeriod: boolean;
+    periodField?: string | null;
+}
+
+/** What the page's filters add to one widget's run: the tests (`narrow`), the same with the period before, and what they are. */
+export interface WidgetNarrowing {
+    narrow: ConditionRule[];
+    previous: (PeriodRange & { narrow: ConditionRule[] }) | null;
+    filters: WidgetFiltersDto;
+}
+
+/**
+ * The people and period of the page as tests on one widget's report. A test the report's module can't run (no owner
+ * field on its form, a date field since removed) is left out and the widget says so, rather than showing nothing.
+ */
+export async function widgetNarrowing(report: Pick<ResolvedSource, 'module' | 'definition'>, input: PageFilters, user: AuthUser): Promise<WidgetNarrowing> {
+    const owners = ownersOf(input.people, user.username, reportsOf(user.username), hasAdminArea(user, ROLE_DASHBOARD_AREA));
+    // Only quarters and the year need the financial year's first month.
+    const fyStartMonth = input.followsPeriod && usesFinancialYear(input.period.preset) ? await financialYearStartMonth() : 1;
+    const period = input.followsPeriod ? resolvePeriod(input.period, businessToday(), fyStartMonth) : null;
+    const none: WidgetNarrowing = { narrow: [], previous: null, filters: { people: false, period: null } };
+    if (!owners && !period) return none;
+
+    const field = period ? periodFieldOf(report.definition, periodFieldsOf(await formConfigService.getAllConfigs(true), report.module), input.periodField) : null;
+    const wanted = [owners ? ownerRule(owners) : null, period && field ? periodRule(field.key, period.range) : null];
+    const rules = wanted.filter((rule): rule is ConditionRule => rule !== null);
+    if (rules.length === 0) return none;
+    const problems = await REPORT_QUERIES[report.module].conditionProblems({ conditions: { match: 'all', conditions: rules } }, user);
+    const refused = new Set(problems.map((problem) => rules[problem.path[0]]));
+    const [people, dates] = wanted.map((rule) => (rule && !refused.has(rule) ? rule : null));
+    const narrow = [people, dates].filter((rule): rule is ConditionRule => rule !== null);
+    return {
+        narrow,
+        previous: dates && period && field ? { ...period.previous, narrow: [...(people ? [people] : []), periodRule(field.key, period.previous)] } : null,
+        filters: { people: people !== null, period: dates && period && field ? { ...period.range, field: field.key, label: field.label } : null },
+    };
+}
+
+
+/**
+ * Runs a report as the user with the page's tests on top, reusing a result for a short while: a table report's first
+ * rows (one for a number), or a whole summary.
+ */
+export function runNarrowed(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view'], narrow: readonly ConditionRule[]): Promise<ReportResult> {
+    return cacheService.getOrSetGuarded(widgetCacheKey(user, module, definition, view, narrow), WIDGET_CACHE_SECONDS, () =>
+        reportService.run({ module, definition, page: 1, limit: view === 'number' ? 1 : LIST_WIDGET_ROWS }, user, narrow),
+    );
+}

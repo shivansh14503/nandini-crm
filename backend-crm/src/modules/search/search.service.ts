@@ -508,6 +508,29 @@ export const searchService = {
         const byId = new Map(rows.map((row) => [row.id, row]));
         return ids.map((id) => byId.get(id)).filter((row): row is { id: string } => Boolean(row));
     },
+
+    /**
+     * Given records as the search box shows a result (the admin's title and subtitle, the state, the link), in the
+     * order of `ids`: for lists of records that are not a search (the dashboard's "Recently opened"). Only live
+     * records the user may open; nothing for a module their role can't view.
+     */
+    async cards(module: GlobalSearchCategory, ids: string[], user: AuthUser): Promise<GlobalSearchResult[]> {
+        if (ids.length === 0 || !canDo(user, module, 'view')) return [];
+        const visible = await RECORD_SCOPES[module].visibleIds(ids, user, 'view');
+        if (visible.length === 0) return [];
+        const [settings, shown, configs] = await Promise.all([loadGlobalSearchSettings(), shownNumberModules(), loadSearchFormConfigs()]);
+        const plan = planModule(module, settings[module], configs);
+        const { spec } = plan;
+        const fieldCtx: FieldContext = { t: analyze('', DEFAULT_MIN_NUMBER_DIGITS), shown: shown.has(spec.series) };
+        const rows = await spec.find({ id: { in: visible } }, { skip: 0, take: visible.length }, false);
+        const byId = new Map(
+            rows.map((row): [string, GlobalSearchResult] => {
+                const id = String(row.id);
+                return [id.toLowerCase(), { id, category: module, ...resultLabels(plan, row, fieldCtx), meta: spec.meta(row), href: spec.href(id) }];
+            }),
+        );
+        return ids.flatMap((id) => byId.get(id.toLowerCase()) ?? []);
+    },
 };
 
 export const searchRecordsSchema = z.object({

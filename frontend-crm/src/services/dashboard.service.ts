@@ -7,13 +7,16 @@ import type {
     DashboardUpdateInput,
     LibraryWidget,
     MyDayDto,
+    RecentlyOpenedRow,
+    TeamBoardDto,
+    TeamBoardInput,
     Widget,
     WidgetRunDto,
     WidgetRunInput,
 } from '../types/dashboard.types';
 import { apiClient } from './apiClient';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595, CRM-596): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
+/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595, CRM-596, CRM-598): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
 
 const BASE = '/api/dashboards';
 const path = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
@@ -28,6 +31,11 @@ export const dashboardService = {
     library: async (): Promise<LibraryWidget[]> => (await apiClient.get<ApiResponse<{ widgets: LibraryWidget[] }>>(`${BASE}/library`)).data.widgets,
     /** What waits for the user today. */
     myDay: async (signal?: AbortSignal): Promise<MyDayDto> => (await apiClient.get<ApiResponse<MyDayDto>>(`${BASE}/my-day`, { signal })).data,
+    /** The records the user opened last, across modules. */
+    recent: async (signal?: AbortSignal): Promise<RecentlyOpenedRow[]> => (await apiClient.get<ApiResponse<{ rows: RecentlyOpenedRow[] }>>(`${BASE}/recent`, { signal })).data.rows,
+    /** A team widget's people side by side, for the page's people and period. */
+    teamBoard: async (body: TeamBoardInput, signal?: AbortSignal): Promise<TeamBoardDto> =>
+        (await apiClient.post<ApiResponse<TeamBoardDto>>(`${BASE}/team-board`, body, { signal })).data,
     /** Who the page can be narrowed to. */
     people: async (): Promise<DashboardPeople> => (await apiClient.get<ApiResponse<DashboardPeople>>(`${BASE}/people`)).data,
     runWidget: async (body: WidgetRunInput, signal?: AbortSignal): Promise<WidgetRunDto> =>

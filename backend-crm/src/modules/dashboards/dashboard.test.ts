@@ -4,7 +4,8 @@ import type { AuthUser } from '../../types/user.types.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { BUILT_IN_WIDGET_KEYS, BUILT_IN_WIDGETS, builtInWidgetsFor, MY_DAY_KEYS } from './dashboard.builtins.js';
 import { parseWidgets, STARTER_DASHBOARD_ID, STARTER_WIDGETS, WIDGET_SIZES, widgetSchema, widgetsSchema, type Widget } from './dashboard.definition.js';
-import { builtInOf, dashboardCreateSchema, dashboardUpdateSchema, mayEditDashboard, mayOpenDashboard, newWidgets, resolveHomeId, widgetCacheKey, widgetRunSchema } from './dashboard.service.js';
+import { builtInOf, dashboardCreateSchema, dashboardUpdateSchema, mayEditDashboard, mayOpenDashboard, newWidgets, resolveHomeId, widgetRunSchema } from './dashboard.service.js';
+import { widgetCacheKey } from './dashboard.run.js';
 import { defaultPeriodOf } from './dashboard.filters.js';
 import { standardReports } from '../reports/report.standard.js';
 
@@ -148,6 +149,11 @@ describe('widget library', () => {
         { name: 'Sales', adminPanel: false, permissions: { leads: { view: 'own' }, contracts: { view: 'all' } } },
         { name: 'Support', adminPanel: false, permissions: { tickets: { view: 'group' } } },
         { name: 'Nobody', adminPanel: false, permissions: { leads: { view: 'none', create: 'all' } } },
+        { name: 'Off', adminPanel: false, permissions: {} },
+        { name: 'Lead', adminPanel: false, permissions: { opportunities: { view: 'all' }, activities: { view: 'group' } } },
+        { name: 'Monitor', adminPanel: true, adminAreas: ['monitoring'], permissions: {} },
+        { name: 'People', adminPanel: true, adminAreas: ['users'], permissions: {} },
+        { name: 'Boss', adminPanel: true, permissions: {} },
     ];
     const keysFor = (role: string, approvals: boolean) => builtInWidgetsFor({ role }, { approvals }).map((w) => w.key);
 
@@ -171,10 +177,29 @@ describe('widget library', () => {
 
     it('offers a widget only to roles that list its module, and approvals only while they are on', () => {
         setSnapshotForTests(ROLES);
-        assert.deepEqual(keysFor('Sales', true), ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-renewals']);
-        assert.deepEqual(keysFor('Sales', false), ['today-schedule', 'overdue-work', 'my-renewals']);
-        assert.deepEqual(keysFor('Support', false), ['my-tickets']);
-        assert.deepEqual(keysFor('Nobody', false), []);
+        assert.deepEqual(keysFor('Sales', true), ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-renewals', 'recently-opened']);
+        assert.deepEqual(keysFor('Sales', false), ['today-schedule', 'overdue-work', 'my-renewals', 'recently-opened']);
+        assert.deepEqual(keysFor('Support', false), ['my-tickets', 'recently-opened', 'team-workload']);
+        // No list, but leads still open on their page (View none, Create all): the records opened last are theirs to see.
+        assert.deepEqual(keysFor('Nobody', false), ['recently-opened']);
+        assert.deepEqual(keysFor('Off', false), []);
+    });
+
+    it('offers the team widgets to roles that see other people’s records in a module the board reads (CRM-598)', () => {
+        setSnapshotForTests(ROLES);
+        // Sales sees only their own leads: nobody to put beside them. Contracts are in neither board.
+        assert.equal(keysFor('Sales', false).some((key) => key.startsWith('team-')), false);
+        assert.deepEqual(keysFor('Support', false).filter((key) => key.startsWith('team-')), ['team-workload']);
+        assert.deepEqual(keysFor('Lead', false).filter((key) => key.startsWith('team-')), ['team-leaderboard', 'team-workload']);
+    });
+
+    it('offers the admin widgets to the admins of their area only (CRM-598)', () => {
+        setSnapshotForTests(ROLES);
+        const adminKeys = (role: string) => keysFor(role, false).filter((key) => key === 'system-health' || key === 'signed-in-now');
+        assert.deepEqual(adminKeys('Lead'), []);
+        assert.deepEqual(adminKeys('Monitor'), ['system-health']);
+        assert.deepEqual(adminKeys('People'), ['signed-in-now']);
+        assert.deepEqual(adminKeys('Boss'), ['system-health', 'signed-in-now']);
     });
 
     it('resolves a built-in widget for the viewer, and not one they may not use', () => {
