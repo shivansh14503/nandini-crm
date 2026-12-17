@@ -40,7 +40,8 @@ import {
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
+import { isConfiguredFieldRequired, NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
+import { getFormConfigs } from '@/services/masterData.store';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
 
@@ -175,12 +176,16 @@ export default function LeadForm({
         return { isClosing, wasClosed, response, remarks };
     };
 
+    // Whether Form Builder asks for Next Followup Date (read at validation time, as the configuration's own rules are).
+    const followUpRequired = (values: LeadFormData) => isConfiguredFieldRequired(getFormConfigs(), 'leads', 'nextFollowupDate', values);
+
     // Lead auto-assignment (AUT-02): while it is on, a new lead may leave Assigned To blank and the rules pick the owner.
     const autoAssign = (useAutoAssignmentStatus(mode === 'create').data?.leads.enabled ?? false) && mode === 'create';
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } = useRhfForm<LeadFormData>({
         schema: autoAssign ? leadAutoAssignFormSchema : leadFormSchema,
         noPastDates: NO_PAST_DATES.followup,
-        // A new lead's first follow-up and every rescheduled one must be later than now when Save is clicked.
+        // A new lead's first follow-up and every rescheduled one must be later than now when Save is clicked. With Next
+        // Followup Date made optional or hidden in Form Builder (CRM-604) it may stay empty.
         extraRules:
             mode === 'edit'
                 ? (values) => {
@@ -190,6 +195,7 @@ export default function LeadForm({
                               // Every edit records a follow-up (CRM-540), except a closed lead staying closed with no Remarks.
                               requireResponse: !(isClosing && wasClosed) || remarks,
                               skipFollowUp: isClosing,
+                              followUpOptional: !followUpRequired(values),
                               responseMessage:
                                   isClosing && !wasClosed
                                       ? 'Pick a Customer Response to close the lead.'
@@ -204,7 +210,7 @@ export default function LeadForm({
                       ];
                   }
                 : mode === 'create'
-                  ? (values) => [...followUpSlotIssues(values), ...activityOnlyTypeIssues(values.followupType)]
+                  ? (values) => [...followUpSlotIssues(values, !followUpRequired(values)), ...activityOnlyTypeIssues(values.followupType)]
                   : undefined,
         // Closing a lead schedules no follow-up; a closed lead staying closed may change its details with no response.
         relaxedFields:

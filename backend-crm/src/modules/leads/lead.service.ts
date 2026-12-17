@@ -12,14 +12,14 @@ import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, fromDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
-import { asPayload, checkModulePayload, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
+import { asPayload, checkModulePayload, isFieldRequired, loadModuleFieldConfig, throwFieldIssues, validateModulePayload } from '../form-configs/customFieldValidator.js';
 import { NOT_REQUIRED_ON_CREATE } from '../form-configs/formConfig.defaults.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { emailsInclude, normalizeEmails, replaceEmails } from '../shared/entityEmails.js';
 import { assertEmailsDeliverable, queueEmailVerification } from '../email-verification/emailVerification.service.js';
 import type { PrefetchedLookups } from '../shared/prefetch.js';
 import { businessNow } from '../../validators/notInPast.js';
-import { assertFutureSlot, loadRatingConfig, newLeadRatingColumns, planLeadEdit, type RatingColumns } from './lead.followUp.js';
+import { assertFutureSlot, isEmptySlot, loadRatingConfig, newLeadRatingColumns, planLeadEdit, type RatingColumns } from './lead.followUp.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { assertRestorableRow, RESTORE_SELECT } from '../shared/mergedRecords.js';
@@ -233,17 +233,23 @@ export const leadService = {
         // Assigned To left blank while auto-assignment is on: the rules pick the owner in createLeadRecord (AUT-02).
         const body = await withAutoAssignMarker('leads', rawBody);
         const input = leadInputSchema.parse(body);
+        const fieldConfig = await loadModuleFieldConfig('leads');
         // A new lead has no follow-up to report on yet: Customer Response is never required here.
         input.customFields = await validateModulePayload('leads', asPayload(body), input.customFields, {
+            config: fieldConfig,
             notRequired: NOT_REQUIRED_ON_CREATE.leads,
             clearInto: input,
         });
         // Task and Note are Followup Types of Activities only.
         throwFieldIssues(activityOnlyTypeIssues(input.followupType));
         assertStatusTransition(null, input.status);
-        // Every new lead needs its first follow-up, date and time, later than now (checked at save time).
+        // A new lead needs its first follow-up, date and time, later than now (checked at save time), unless an admin
+        // made Next Followup Date optional or hid it (CRM-604): then one is only checked when it is given.
         const now = businessNow();
-        assertFutureSlot({ date: input.nextFollowupDate ?? '', time: input.nextFollowupTime ?? '' }, now);
+        const firstFollowUp = { date: input.nextFollowupDate ?? '', time: input.nextFollowupTime ?? '' };
+        if (isFieldRequired(fieldConfig, 'nextFollowupDate', asPayload(body), input.customFields) || !isEmptySlot(firstFollowUp)) {
+            assertFutureSlot(firstFollowUp, now);
+        }
         await assertEmailsDeliverable(input.emailAddress, 'emailAddress');
         // Loaded before the transaction (follow-up activity, activity.followUp.ts).
         const context = await loadFollowUpContext();
@@ -318,6 +324,7 @@ export const leadService = {
                 next: { date: input.nextFollowupDate ?? '', time: input.nextFollowupTime ?? '' },
                 config: ratingConfig,
                 now: businessNow(),
+                followUpRequired: isFieldRequired(fieldConfig, 'nextFollowupDate', merged, input.customFields),
             });
             // Only the values this edit changes are checked (`whenChanged`), so legacy twins stay editable.
             const { acknowledged } = await enforceDuplicateRules(tx, { module: 'leads', trigger: 'update', recordId: id, values: input, previous: { ...before } }, user);

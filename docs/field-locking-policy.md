@@ -39,7 +39,7 @@ Fields not listed are ○ Free today and stay ○ Free.
 | Partner Company | 🔒 | 🔒 | Conditional: shown, and required, only when Lead Source is Partner (organization picker worded as a Partner Company Search, its Customer Type filter locked to Partner and Nature of Partner in place of Nature of Business; filters in the order Partner Company Name, Nature of Partner, Type of Entity, Customer Type, Assigned to) |
 | Lead Type | 🔒R | ⭐ | Classification preference (Inbound / Outbound / …; not the Rating) |
 | Status | — | ○ (list fixed) | Defaults to `New` when omitted; Convert sets `Converted` |
-| Next Followup Date | 🔒R | 🔒R | Locked again (2026-11-21): every open lead is rated from its next follow-up, date and time ([lead-rating-rules.md](lead-rating-rules.md)); a closing status clears it |
+| Next Followup Date | 🔒R | ⭐ | Unlocked again (CRM-604, 2026-12-17), the same as on opportunities: required by default, an admin may make it optional or hide it. While required every open lead is rated from its next follow-up, date and time ([lead-rating-rules.md](lead-rating-rules.md)); without one it rates Warm. The lead API asks for it only while Form Builder does (`isFieldRequired`). A closing status clears it |
 | Assigned to | 🔒R | 🔒 | Ownership / access scope |
 | Product Category | 🔒R | ⭐ | Classification preference |
 | Add Description | 🔒R | ⭐ | Note-taking preference |

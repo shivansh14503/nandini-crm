@@ -329,6 +329,20 @@ export function validateBorrowedFields(
 }
 
 /**
+ * Whether the form asks for the built-in field `fieldKey` with these values: active, shown and required, by the
+ * configuration (`isRequired`) or a field rule, as `validateConfiguredFields` decides (the server's `isFieldRequired`).
+ * Until the configuration loads the field counts as required (the built-in default). Used where a form checks the
+ * field itself, e.g. the next follow-up's date and time (CRM-604).
+ */
+export function isConfiguredFieldRequired(configs: FormConfigsPayload | null | undefined, module: CrmModuleKey, fieldKey: string, values: unknown): boolean {
+    if (!configs) return true;
+    const field = moduleFields(configs, module).find((f) => f.isSystem && f.fieldKey === fieldKey);
+    if (!field || !field.isActive || !field.isVisibleInForm) return false;
+    const effects = formRuleEffects(configs, module, values);
+    return (field.isRequired && !effects.hidden.has(fieldKey)) || effects.required.has(fieldKey);
+}
+
+/**
  * Parses a custom field's stored default (`defaultValue` is text) into the control's value shape. A select /
  * multi-select field without one falls back to its dropdown's default options (`category`).
  */
