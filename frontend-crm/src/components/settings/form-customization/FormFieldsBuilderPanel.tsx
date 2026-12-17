@@ -173,7 +173,7 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
     const activeTab = tabs.find((t) => t.key === tabKey);
     const tabIsEmpty = !allFields.some((f) => f.tabKey === tabKey);
 
-    /** Stages a change in the draft (saved with "Save Changes"). */
+    /** Stages a change in the draft (saved with "Save changes"). */
     const run = async (action: () => unknown) => {
         setBusy(true);
         try {
@@ -403,7 +403,7 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                         const tab = draft.createTab(module, label);
                         setTabKey(tab.key);
                         setNewTabOpen(false);
-                        notify(`Tab '${tab.label}' added — add a field to it, then click Save Changes`, 'info');
+                        notify(`Tab '${tab.label}' added — add a field to it, then click Save changes`, 'info');
                     }}
                 />
             )}
@@ -451,7 +451,7 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                 {deleteTarget?.dropdownCategoryKey && !deleteTarget.sharedFieldId && (
                     <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>{dropdownFateMessage(configs, module, deleteTarget)}</Typography>
                 )}
-                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The deletion is applied when you click Save Changes.</Typography>
+                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The deletion is applied when you click Save changes.</Typography>
             </ConfirmDeleteDialog>
 
             <ConfirmDeleteDialog
@@ -465,7 +465,7 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                     if (!target) return;
                     void run(() => {
                         draft.deleteSection(module, tabKey, target.sectionKey);
-                        notify(`Section '${target.sectionLabel}' deleted — click Save Changes to apply it`, 'info');
+                        notify(`Section '${target.sectionLabel}' deleted — click Save changes to apply it`, 'info');
                     });
                 }}
             >
@@ -487,7 +487,7 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
                     void run(() => {
                         draft.deleteTab(module, target.key);
                         if (target.key === tabKey) setTabKey(tabs.find((t) => t.key !== target.key)?.key ?? 'overview');
-                        notify(`Tab '${target.label}' deleted — click Save Changes to apply it`, 'info');
+                        notify(`Tab '${target.label}' deleted — click Save changes to apply it`, 'info');
                     });
                 }}
             >
@@ -503,7 +503,7 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
 }
 
 const DELETION_NOTE =
-    'This cannot be undone: deleted tabs, sections and fields cannot be brought back. Values already stored on existing records are kept. The deletion is applied when you click Save Changes.';
+    'This cannot be undone: deleted tabs, sections and fields cannot be brought back. Values already stored on existing records are kept. The deletion is applied when you click Save changes.';
 
 /** What deleting a section / tab with `count` fields does to them. */
 function deletionSummary(count: number, scope: 'section' | 'tab'): string {
@@ -942,7 +942,7 @@ export function FieldRow({
                         </Badge>
                     )}
                     {unsaved && (
-                        <Badge tone="unsaved" title="Changed in this session: click Save Changes to apply it">
+                        <Badge tone="unsaved" title="Changed in this session: click Save changes to apply it">
                             Unsaved
                         </Badge>
                     )}

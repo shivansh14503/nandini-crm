@@ -17,6 +17,7 @@ import { buttonSize, Fact, fieldLabelSx, hintSx, StatusChip } from './emailUi';
 import { SmtpServerSection, smtpDraftOf, type SmtpDraft } from './SmtpServerSection';
 import { CustomerEmailsCard } from './CustomerEmailsCard';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { SaveActions } from '@/components/common/SaveActions';
 
 interface Draft extends SmtpDraft {
     provider: OutboundProvider;
@@ -357,14 +358,13 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
                         <SmtpServerSection dto={dto} draft={draft} errors={errors} onChange={setSmtp} locked={!mayChangeTransport} />
                     )}
 
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'flex-end' }}>
-                        <Button variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }} disabled={!dirty || busy} onClick={() => setDraft(draftOf(dto))}>
-                            Cancel
-                        </Button>
-                        <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }} disabled={!dirty || busy} onClick={onSave}>
-                            {save.isPending ? 'Saving…' : 'Save changes'}
-                        </Button>
-                    </Box>
+                    <SaveActions
+                        onCancel={() => setDraft(draftOf(dto))}
+                        cancelDisabled={!dirty || busy}
+                        onSave={onSave}
+                        saving={save.isPending}
+                        saveDisabled={!dirty || busy}
+                    />
                 </Box>
             </Box>
 

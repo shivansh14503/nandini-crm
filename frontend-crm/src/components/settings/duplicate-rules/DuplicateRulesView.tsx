@@ -29,6 +29,8 @@ import { DuplicateRuleDialog } from './DuplicateRuleDialog';
 import { DuplicateTestPanel } from './DuplicateTestPanel';
 import { DUPLICATE_RULES_SETTING_KEY, newRule, storedRules, useRuleFields } from './duplicateRulesUi';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { SaveActions } from '@/components/common/SaveActions';
 
 const LEAVE_MESSAGE = 'You have unsaved duplicate rule changes. Leave this page and lose them?';
 
@@ -185,35 +187,28 @@ export function DuplicateRulesView() {
     );
 
     return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, pb: 2 }}>
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-                <Box
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: '10px',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                        color: 'var(--crm-text-blue-600)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                    }}
-                >
-                    <ContentCopyOutlinedIcon />
-                </Box>
-                <Box sx={{ flex: 1, minWidth: { xs: 0, sm: 220 }, flexBasis: { xs: 'calc(100% - 56px)', sm: 'auto' } }}>
-                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                        Duplicate rules
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <AdminPageHeader
+                icon={<ContentCopyOutlinedIcon />}
+                title="Duplicate rules"
+                description={
+                    <>
                         What counts as a duplicate in each module, and whether a match blocks the save, warns with a link to the existing record, or is only
                         shown while typing. Every way a record is saved follows these rules on the server: the forms (which also show matches as you type),
                         quick create, Convert Lead, imports, mass update, restores, merges, web forms and IndiaMART.
-                    </Typography>
-                </Box>
-            </Box>
+                    </>
+                }
+                actions={
+                    <SaveActions
+                        reset={{ onClick: () => setRules(defaultRulesFor(module)), label: `Reset ${MODULE_LABELS[module]}` }}
+                        onCancel={() => saved && setDraft(saved)}
+                        cancelDisabled={!dirty}
+                        onSave={onSave}
+                        saving={pending}
+                        saveDisabled={!canSave}
+                    />
+                }
+            />
 
             {conflict && (
                 <Alert
@@ -231,7 +226,7 @@ export function DuplicateRulesView() {
 
             {fallbacks.length > 0 && (
                 <Alert severity="warning" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
-                    Stored rules for {fallbacks.map((m) => MODULE_LABELS[m]).join(', ')} were no longer valid; the defaults apply until you save. Press Save
+                    Stored rules for {fallbacks.map((m) => MODULE_LABELS[m]).join(', ')} were no longer valid; the defaults apply until you save. Press Save changes
                     to store them (or change them first).
                 </Alert>
             )}
@@ -309,45 +304,6 @@ export function DuplicateRulesView() {
                 <Box sx={{ p: { xs: 1.5, md: 2 } }}>
                     <DuplicateTestPanel key={module} module={module} rules={rules} catalog={ruleFields.fields[module]} idPrefix="duplicate-rules-test" />
                 </Box>
-            </Box>
-
-            {/* Sticky footer: the draft is saved for every module at once. */}
-            <Box
-                sx={{
-                    ...surfaceSx,
-                    position: 'sticky',
-                    bottom: { xs: 8, md: 16 },
-                    zIndex: 2,
-                    p: 1.5,
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    gap: 1,
-                    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.12)',
-                }}
-            >
-                <Typography sx={{ flex: '1 1 200px', fontSize: '0.78rem', color: canSave ? 'var(--crm-amber-700)' : 'var(--mui-palette-text-secondary)', fontWeight: canSave ? 600 : 400 }}>
-                    {dirty ? 'Unsaved changes' : needsRepair ? 'Save to replace the invalid stored rules' : 'No unsaved changes'}
-                </Typography>
-                <Button
-                    variant="outlined"
-                    sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: '1 1 100%', sm: 'none' } }}
-                    disabled={pending}
-                    onClick={() => setRules(defaultRulesFor(module))}
-                >
-                    Reset {MODULE_LABELS[module]}
-                </Button>
-                <Button
-                    variant="outlined"
-                    sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}
-                    disabled={!dirty || pending}
-                    onClick={() => saved && setDraft(saved)}
-                >
-                    Discard
-                </Button>
-                <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }} disabled={!canSave || pending} onClick={onSave}>
-                    {pending ? 'Saving…' : 'Save'}
-                </Button>
             </Box>
 
             {editing && (

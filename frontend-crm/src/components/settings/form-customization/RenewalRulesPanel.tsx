@@ -25,7 +25,7 @@ export interface RenewalRulesPanelProps {
 /**
  * Form Builder › Contracts › Renewal Rules (CRM-463): how many days before the Contract End Date the Renewal Reminder
  * falls. Users can't change a contract's reminder; it is worked out on every save. Edits go into the page's draft
- * and are saved with "Save Changes".
+ * and are saved with "Save changes".
  */
 export function RenewalRulesPanel({ configs, canEdit, notify }: RenewalRulesPanelProps) {
     const draft = useConfigDraftActions();

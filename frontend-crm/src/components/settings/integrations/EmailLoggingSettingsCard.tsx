@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Alert, Box, Button, MenuItem, Skeleton, Switch, TextField, Typography } from '@mui/material';
-import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { Alert, Box, MenuItem, Skeleton, Switch, TextField, Typography } from '@mui/material';
+import { errorMessage, inputSx, panelHeaderSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useEmailLoggingOverview, useSaveEmailLoggingSettings } from '@/hooks/queries/useEmailLogs';
 import {
     EMAIL_VISIBILITIES,
@@ -16,6 +16,7 @@ import {
 } from '@/types/emailLog.types';
 import { CopyField, formatDateTime, hintSx, ProviderMark, StatusChip } from './integrationUi';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { SaveActions } from '@/components/common/SaveActions';
 
 /**
  * Admin › Integrations › Email logging (Calendar Phase 4; docs/system-design.md › Email logging). The company
@@ -207,16 +208,14 @@ export function EmailLoggingSettingsCard({ onDirtyChange, onToast }: { onDirtyCh
                             </Box>
                         </Box>
 
-                        <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', mt: 'auto' }}>
-                            {dirty && (
-                                <Button variant="outlined" sx={{ ...secondaryButtonSx, minHeight: 36 }} onClick={() => setDraft({})} disabled={save.isPending}>
-                                    Cancel
-                                </Button>
-                            )}
-                            <Button variant="contained" sx={{ ...primaryButtonSx, minHeight: 36 }} disabled={!dirty || save.isPending} onClick={() => void submit()}>
-                                {save.isPending ? 'Saving…' : 'Save'}
-                            </Button>
-                        </Box>
+                        <SaveActions
+                            sx={{ mt: 'auto' }}
+                            onCancel={() => setDraft({})}
+                            cancelDisabled={!dirty}
+                            onSave={() => void submit()}
+                            saving={save.isPending}
+                            saveDisabled={!dirty}
+                        />
                     </>
                 )}
             </Box>

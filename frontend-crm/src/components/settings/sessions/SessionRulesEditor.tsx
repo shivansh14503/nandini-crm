@@ -30,6 +30,7 @@ import { findCrmUser } from '@/services/masterData.store';
 import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { fmtInstant } from '@/utils/formats';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { SaveActions } from '@/components/common/SaveActions';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
@@ -334,22 +335,16 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
                         : `Last changed${changedBy ? ` by ${changedBy}` : ''}${changedAt ? ` on ${changedAt}` : ''}.`}{' '}
                     New rules apply from each person&apos;s next sign-in; sessions already open keep theirs.
                 </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, width: { xs: '100%', sm: 'auto' } }}>
-                    <Button
-                        variant="outlined"
-                        sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}
-                        disabled={!dirty || pending}
-                        onClick={() => {
-                            if (saved) setDraft(saved);
-                            setServerErrors({});
-                        }}
-                    >
-                        Cancel
-                    </Button>
-                    <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }} disabled={!canSave} onClick={() => void onSave()}>
-                        {save.isPending ? 'Saving…' : 'Save changes'}
-                    </Button>
-                </Box>
+                <SaveActions
+                    onCancel={() => {
+                        if (saved) setDraft(saved);
+                        setServerErrors({});
+                    }}
+                    cancelDisabled={!dirty || pending}
+                    onSave={() => void onSave()}
+                    saving={save.isPending}
+                    saveDisabled={!canSave}
+                />
             </Box>
 
             {conflict && (

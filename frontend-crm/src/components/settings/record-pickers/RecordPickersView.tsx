@@ -135,11 +135,11 @@ export function RecordPickersView() {
                         )}
                         {limitText !== null && (
                             <>
-                                <Button type="submit" variant="contained" size="small" disabled={!limitChanged || save.isPending} sx={{ ...primaryButtonSx, height: 40 }}>
-                                    Save
-                                </Button>
                                 <Button variant="outlined" size="small" onClick={() => setLimitText(null)} disabled={save.isPending} sx={{ ...secondaryButtonSx, height: 40 }}>
                                     Cancel
+                                </Button>
+                                <Button type="submit" variant="contained" size="small" disabled={!limitChanged || save.isPending} sx={{ ...primaryButtonSx, height: 40 }}>
+                                    Save
                                 </Button>
                             </>
                         )}

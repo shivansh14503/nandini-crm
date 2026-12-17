@@ -22,7 +22,6 @@ export const dangerButtonSx = {
     // --crm-fill-red-* stays a deep red in both schemes, so white text stays readable (error-dark turns pale in dark mode).
     background: 'var(--crm-fill-red-700)',
     '&:hover': { background: 'var(--crm-fill-red-800)', boxShadow: 'none' },
-    '&.Mui-disabled': { background: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-muted)' },
 } as const;
 
 /** Shared pieces of Admin › Users: role badges, status chips, error helpers. The password checklist is components/common/PasswordRulesChecklist. */

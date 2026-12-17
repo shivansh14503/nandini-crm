@@ -316,7 +316,7 @@ export function DropdownManagerPanel({ module, configs, canEdit, notify, convert
                         setDeleteTarget(null);
                         try {
                             draft.deleteCategory(target.key);
-                            notify(`Dropdown '${target.label}' deleted — click Save Changes to apply it`, 'info');
+                            notify(`Dropdown '${target.label}' deleted — click Save changes to apply it`, 'info');
                         } catch (err) {
                             notify(errorMessage(err), 'error');
                         }
@@ -387,7 +387,7 @@ function DeleteCategoryDialog({
                 </Box>
             )}
             {linked.length === 0 && <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>No form field uses this dropdown.</Typography>}
-            <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The deletion is applied when you click Save Changes.</Typography>
+            <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The deletion is applied when you click Save changes.</Typography>
         </ConfirmDeleteDialog>
     );
 }
@@ -445,7 +445,7 @@ function CategoryEditor({
         onReorder: (ids) => void run(() => draft.reorderOptions(category.key, ids)),
     });
 
-    /** Stages a change in the draft (saved with "Save Changes"). */
+    /** Stages a change in the draft (saved with "Save changes"). */
     const run = async (action: () => unknown) => {
         setBusy(true);
         try {
@@ -710,7 +710,7 @@ function OptionRow({
             </Box>
             <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', minWidth: 0 }}>
                 {unsaved && (
-                    <Badge tone="unsaved" title="Changed in this session: click Save Changes to apply it">
+                    <Badge tone="unsaved" title="Changed in this session: click Save changes to apply it">
                         Unsaved
                     </Badge>
                 )}
@@ -851,7 +851,7 @@ function CreateCategoryDialog({
             });
             const placed = stageDropdownFields(draft, configs, { label: label.trim(), ...control, categoryKey: created.key }, targets);
             notify(
-                `Dropdown '${created.label}' added${placed > 0 ? ` to ${placed} form${placed === 1 ? '' : 's'}` : ''} — click Save Changes to apply it`,
+                `Dropdown '${created.label}' added${placed > 0 ? ` to ${placed} form${placed === 1 ? '' : 's'}` : ''} — click Save changes to apply it`,
                 'info',
             );
             onCreated(created.key);

@@ -89,7 +89,7 @@ function useDebounced<V>(value: V, ms = 250): V {
 
 /**
  * Admin editor for the city list address forms pick from: choose a country and state, then add, rename or delete
- * its cities. Changes apply immediately (no Save Changes): a rename updates every record that uses the city, and a
+ * its cities. Changes apply immediately (no Save changes): a rename updates every record that uses the city, and a
  * delete first moves those records to another city or clears their city.
  */
 export function CityManagerPanel({ canEdit, notify }: { canEdit: boolean; notify: Notify }) {
@@ -661,7 +661,6 @@ function DeleteCityDialog({
                         // --crm-fill-red-* stays a deep red in both schemes, so white text stays readable (error-dark turns pale in dark mode).
                         background: 'var(--crm-fill-red-700)',
                         '&:hover': { background: 'var(--crm-fill-red-800)', boxShadow: 'none' },
-                        '&.Mui-disabled': { background: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-muted)' },
                     }}
                 >
                     {deleting ? 'Deleting…' : inUse ? (action === 'move' ? 'Move Records & Delete' : 'Clear City & Delete') : 'Delete City'}

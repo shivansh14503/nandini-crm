@@ -6676,3 +6676,23 @@ the session cookie signs it in), in the browser's own PDF viewer. The CRM's view
 - **Errors**: an API address the browser opened as a page (`Sec-Fetch-Dest: document`) gets its error as a short
   HTML page with the message (`middlewares/errorPage.ts`, from `errorHandler`) instead of JSON: a quotation waiting
   for approval, no access, signed out, too many requests.
+
+### 8.62 Save / Cancel buttons: one placement everywhere (CRM-587)
+
+Every Save / Cancel group in the app is the shared `SaveActions` (`components/common/SaveActions.tsx`), never
+hand-placed buttons:
+
+- **Order and side**: always right-aligned (also once it wraps under a header's text), left to right Reset → other
+  secondary actions (`extra`: Preview, Send test, Test connection…) → Cancel → the primary Save **last**. Labels:
+  `Reset to built-in`, `Cancel`, `Save changes` unless the thing saved is named (`Save template`, `Save layout`).
+  Cancel is always shown and off until there are changes; never "Discard" / "Discard changes".
+- **Where**: a page that saves as a whole puts it in its header card, `AdminPageHeader`
+  (`components/settings/AdminPageHeader.tsx`: icon tile, title, description, actions on the title's row from `md`,
+  a right-aligned row below on phones and tablets). A card or editor that saves on its own (integration cards, an email
+  template, a profile card through `CardSaveFooter`, the scorecard editor's bar, the Drawer Layout toolbar) puts it at
+  its bottom / toolbar, right-aligned. Record forms keep `FormStickyFooter` (same order), dialogs `DialogActions`
+  (Cancel then the primary).
+- **Size**: buttons 40 px tall (`saveActionButtonSx`); on phones they share the row and Reset takes its own row.
+- **Disabled primary**: a disabled filled button shows a muted fill (`background-hover`) and muted text in both modes:
+  `primaryButtonSx` and the theme's `MuiButton` override (`&.Mui-disabled:where(.MuiButton-contained)`, so a button's
+  own disabled sx still wins). Before, the gradient stayed behind grey text and the label was unreadable.

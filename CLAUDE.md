@@ -44,6 +44,10 @@ Filter pills, scorecard cards and Filter dialog options must follow the admin's 
 options change, the pills change with them from the same source (`useDropdownPillOptions`), never from a hand-written
 list of values: see [.claude/rules/dropdown-filter-pills.md](.claude/rules/dropdown-filter-pills.md).
 
+Save / Cancel / Reset buttons are the shared `SaveActions` group, always right-aligned with the primary Save **last**
+(Reset → Cancel → Save), in the page's `AdminPageHeader` when the page saves as a whole or at the bottom of a card that
+saves on its own: see [.claude/rules/save-actions.md](.claude/rules/save-actions.md).
+
 What a picker fills into other fields (a picked contact's number and email, an organization's address, an
 opportunity's serial and invoice, a city's state) **goes away when the pick is cleared, typed over or replaced**, unless
 the user edited it: fill through the shared `usePickerAutofill` (or the `PickerAutofill` class outside React Hook

@@ -6,7 +6,7 @@ import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, IconButton, Link,
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
-import { errorMessage, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { TimePicker } from '@/components/forms/TimePicker';
 import { formatDayLabel, formatWallTime } from '@/components/activities/activityTime';
 import { ROUTES } from '@/config/constants';
@@ -21,6 +21,9 @@ import {
     type Weekday,
 } from '@/types/businessHours.types';
 import { fmtTime, fmtWallClock, getBusinessTimeZone } from '@/utils/formats';
+import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
+import { SaveActions } from '@/components/common/SaveActions';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const END = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
@@ -105,13 +108,26 @@ export function BusinessHoursView() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box>
-                <Typography sx={{ fontSize: { xs: '1.1rem', md: '1.25rem' }, fontWeight: 800, color: 'var(--crm-slate-900)' }}>Business hours</Typography>
-                <Typography sx={{ mt: 0.5, fontSize: '0.84rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 760 }}>
-                    When the company is open. Lead assignment (only to people at work), SLA timers and &quot;business days&quot; rules count time by these hours. Times are
-                    in the company time zone, <strong>{getBusinessTimeZone()}</strong>.
-                </Typography>
-            </Box>
+            <AdminPageHeader
+                icon={<ScheduleOutlinedIcon />}
+                title="Business hours"
+                description={
+                    <>
+                        When the company is open. Lead assignment (only to people at work), SLA timers and &quot;business days&quot; rules count time by these hours. Times are
+                        in the company time zone, <strong>{getBusinessTimeZone()}</strong>.
+                    </>
+                }
+                actions={
+                    <SaveActions
+                        reset={{ onClick: () => void onReset(), disabled: !saved || reset.isPending }}
+                        onCancel={() => setDraft(null)}
+                        cancelDisabled={!dirty || reset.isPending}
+                        onSave={() => void onSave()}
+                        saving={save.isPending}
+                        saveDisabled={!dirty || !valid || reset.isPending}
+                    />
+                }
+            />
 
             {banner && (
                 <Alert severity={banner.severity} onClose={() => setBanner(null)}>
@@ -168,17 +184,6 @@ export function BusinessHoursView() {
                             />
                         </Box>
                     )}
-                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end', mt: 2, pt: 2, borderTop: '1px solid var(--mui-palette-border-light)' }}>
-                        <Button variant="outlined" onClick={() => void onReset()} disabled={!saved || reset.isPending || save.isPending} sx={secondaryButtonSx}>
-                            Reset to built-in hours
-                        </Button>
-                        <Button variant="outlined" onClick={() => setDraft(null)} disabled={!dirty || save.isPending} sx={secondaryButtonSx}>
-                            Discard changes
-                        </Button>
-                        <Button variant="contained" onClick={() => void onSave()} disabled={!dirty || !valid || save.isPending} sx={primaryButtonSx}>
-                            {save.isPending ? 'Saving…' : 'Save'}
-                        </Button>
-                    </Box>
                 </Box>
 
                 <PreviewPanel loading={!previewHours || preview.isLoading} error={preview.isError ? errorMessage(preview.error) : null} data={preview.data ?? null} unsaved={dirty} />

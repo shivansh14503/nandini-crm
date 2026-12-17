@@ -32,7 +32,6 @@ import {
     LabeledSwitch,
     panelHeaderSx,
     PillTabs,
-    primaryButtonSx,
     secondaryButtonSx,
     surfaceSx,
 } from '@/components/settings/form-customization/builderUi';
@@ -51,6 +50,8 @@ import {
 } from '@/types/currency.types';
 import { fmtCount, fmtDay, fmtInstant, fmtMoney } from '@/utils/formats';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { SaveActions } from '@/components/common/SaveActions';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
 
 /** The screen's copy of the setting: fixed rates as typed, so a half-typed rate isn't lost. */
 interface Draft {
@@ -172,32 +173,27 @@ export function CurrenciesPanel() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}>
-                <Box sx={{ minWidth: 0, flex: '1 1 320px' }}>
-                    <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)' }}>
-                        Currencies
-                    </Typography>
-                    <Typography sx={{ mt: 0.25, fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 780 }}>
+            <AdminPageHeader
+                titleComponent="h2"
+                title="Currencies"
+                description={
+                    <>
                         Pick the currencies a quotation can be in. The CRM&apos;s own currency is the Indian Rupee: product prices and GST are in rupees. A quotation in
                         another currency starts with the rate shown here, the user can change it on the quotation, and it carries no GST.
-                    </Typography>
-                </Box>
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', width: { xs: '100%', sm: 'auto' } }}>
-                    <Button variant="outlined" onClick={() => void onReset()} disabled={!saved || reset.isPending || save.isPending} sx={secondaryButtonSx}>
-                        Reset to built-in
-                    </Button>
-                    <Button variant="outlined" onClick={() => setDraft(null)} disabled={!dirty || save.isPending} sx={secondaryButtonSx}>
-                        Discard changes
-                    </Button>
-                    <Tooltip title={dirty && !valid ? 'Fix the highlighted rates first' : ''}>
-                        <span>
-                            <Button variant="contained" onClick={() => void onSave()} disabled={!dirty || !valid || save.isPending} sx={primaryButtonSx}>
-                                {save.isPending ? 'Saving…' : 'Save'}
-                            </Button>
-                        </span>
-                    </Tooltip>
-                </Box>
-            </Box>
+                    </>
+                }
+                actions={
+                    <SaveActions
+                        reset={{ onClick: () => void onReset(), disabled: !saved || reset.isPending }}
+                        onCancel={() => setDraft(null)}
+                        cancelDisabled={!dirty || reset.isPending}
+                        onSave={() => void onSave()}
+                        saving={save.isPending}
+                        saveDisabled={!dirty || reset.isPending}
+                        saveDisabledReason={dirty && !valid ? 'Fix the highlighted rates first' : null}
+                    />
+                }
+            />
 
             {banner && (
                 <Alert severity={banner.severity} onClose={() => setBanner(null)}>

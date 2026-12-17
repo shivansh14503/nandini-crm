@@ -11,6 +11,7 @@ import { useClearProviderSecret, usePeople, useSaveProvider, useTestProvider } f
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { SERVICE_ACCOUNT_KEY_MAX_BYTES, type Person, type ProviderAdmin, type ProviderWebhook, type SaveProviderPayload, type TestConnectionResult } from '@/types/integration.types';
 import { type ChipTone, CopyField, fieldErrorsOf, fieldLabelSx, formatDateTime, formatDay, hintSx, PROVIDER_WEBHOOK_LABELS, ProviderMark, StatusChip, webhooksOffSentence } from './integrationUi';
+import { SaveActions, saveActionButtonSx } from '@/components/common/SaveActions';
 
 /**
  * One provider on Admin › Integrations (Calendar Phase 2, P2-2b: admin-managed calendar sync).
@@ -812,48 +813,49 @@ export function ProviderCard({ provider, keyReady, companyDomains, takenBy, onDi
                 )}
 
                 {/* Actions */}
-                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mt: 'auto', pt: 0.5 }}>
-                    {p.kind === 'calendar' && (
-                        <Tooltip title={dirty ? 'Save or cancel your changes first.' : !p.configured ? 'Save the credentials first.' : ''} arrow>
-                            <span>
+                <SaveActions
+                    sx={{ mt: 'auto', pt: 0.5 }}
+                    extra={
+                        <>
+                            {p.kind === 'calendar' && (
+                                <Tooltip title={dirty ? 'Save or cancel your changes first.' : !p.configured ? 'Save the credentials first.' : ''} arrow>
+                                    <span>
+                                        <Button
+                                            variant="outlined"
+                                            sx={{ ...secondaryButtonSx, ...saveActionButtonSx }}
+                                            disabled={dirty || !p.configured || test.isPending || busy}
+                                            onClick={() => void runTest()}
+                                            startIcon={test.isPending ? <CircularProgress size={14} color="inherit" /> : undefined}
+                                        >
+                                            {test.isPending ? 'Testing…' : 'Test connection'}
+                                        </Button>
+                                    </span>
+                                </Tooltip>
+                            )}
+                            {hasStoredSecret && (
                                 <Button
-                                    variant="outlined"
-                                    sx={{ ...secondaryButtonSx, minHeight: 36 }}
-                                    disabled={dirty || !p.configured || test.isPending || busy}
-                                    onClick={() => void runTest()}
-                                    startIcon={test.isPending ? <CircularProgress size={14} color="inherit" /> : undefined}
+                                    size="small"
+                                    sx={{
+                                        ...secondaryButtonSx,
+                                        ...saveActionButtonSx,
+                                        px: 1.25,
+                                        color: 'var(--mui-palette-text-secondary)',
+                                        '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' },
+                                    }}
+                                    disabled={busy || dirty}
+                                    onClick={() => setConfirmRemove(true)}
                                 >
-                                    {test.isPending ? 'Testing…' : 'Test connection'}
+                                    {isGoogle ? 'Remove key' : 'Remove secret'}
                                 </Button>
-                            </span>
-                        </Tooltip>
-                    )}
-                    {hasStoredSecret && (
-                        <Button
-                            size="small"
-                            sx={{
-                                ...secondaryButtonSx,
-                                minHeight: 36,
-                                px: 1.25,
-                                color: 'var(--mui-palette-text-secondary)',
-                                '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' },
-                            }}
-                            disabled={busy || dirty}
-                            onClick={() => setConfirmRemove(true)}
-                        >
-                            {isGoogle ? 'Remove key' : 'Remove secret'}
-                        </Button>
-                    )}
-                    <Box sx={{ flex: 1 }} />
-                    {dirty && (
-                        <Button variant="outlined" sx={{ ...secondaryButtonSx, minHeight: 36 }} onClick={cancel} disabled={busy}>
-                            Cancel
-                        </Button>
-                    )}
-                    <Button variant="contained" sx={{ ...primaryButtonSx, minHeight: 36 }} disabled={!dirty || busy || !keyReady} onClick={() => void submit()}>
-                        {save.isPending ? 'Saving…' : 'Save'}
-                    </Button>
-                </Box>
+                            )}
+                        </>
+                    }
+                    onCancel={cancel}
+                    cancelDisabled={!dirty || busy}
+                    onSave={() => void submit()}
+                    saving={save.isPending}
+                    saveDisabled={!dirty || busy || !keyReady}
+                />
                 {(p.updatedAt || p.updatedBy) && (
                     <Typography sx={{ ...hintSx, fontSize: '0.7rem' }}>
                         Last changed {formatDateTime(p.updatedAt)}

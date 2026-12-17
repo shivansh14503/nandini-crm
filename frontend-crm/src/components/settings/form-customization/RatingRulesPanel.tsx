@@ -65,7 +65,7 @@ export interface RatingRulesPanelProps {
 /**
  * Form Builder › Leads › Rating Rules: how a lead's Rating (Hot / Warm / Cold) is worked out — the limits for new
  * leads, one rule per Customer Response option, and the statuses that close a lead. Edits go into the page's
- * draft and are saved with "Save Changes". docs/lead-rating-rules.md
+ * draft and are saved with "Save changes". docs/lead-rating-rules.md
  */
 export function RatingRulesPanel({ configs, canEdit, notify, onManageOptions }: RatingRulesPanelProps) {
     const draft = useConfigDraftActions();

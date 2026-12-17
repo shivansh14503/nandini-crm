@@ -297,6 +297,14 @@ export const theme = createTheme({
                             backgroundColor: 'var(--crm-fill-blue-700)',
                         },
                     },
+                    // A disabled filled button reads as off in both modes: muted fill and text, even when its sx paints a
+                    // gradient or a solid fill (the `background` shorthand would otherwise keep the color behind grey text).
+                    // `:where` keeps the specificity of `&.Mui-disabled`, so a button's own disabled sx still wins.
+                    '&.Mui-disabled:where(.MuiButton-contained)': {
+                        background: theme.vars.palette.background.hover,
+                        color: theme.vars.palette.text.muted,
+                        boxShadow: 'none',
+                    },
                     '&.MuiButton-outlinedPrimary': {
                         borderColor: theme.vars.palette.primary.softBorder,
                         color: 'var(--crm-text-blue-700)',

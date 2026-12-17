@@ -194,7 +194,7 @@ export function ConvertLeadFieldsPanel({ module, configs, canEdit, notify }: Con
     const addSection = (label: string) => {
         const key = newConvertSectionKey(configs, module, label);
         saveDefs([...defs, { key, label, custom: true }], `› ${recordLabel}: section '${label}' added`);
-        notify(`Section '${label}' added — drag fields into it, then click Save Changes`, 'info');
+        notify(`Section '${label}' added — drag fields into it, then click Save changes`, 'info');
     };
 
     /** Deletes a section from Convert Lead: its fields (archived ones too) move to the section above it (or below). */
@@ -213,7 +213,7 @@ export function ConvertLeadFieldsPanel({ module, configs, canEdit, notify }: Con
                   ? defs.map((d) => (d.key === section.sectionKey ? { ...d, deleted: true } : d))
                   : [...defs, { key: section.sectionKey, label: section.sectionLabel, deleted: true }];
             saveDefs(next, `› ${recordLabel}: section '${section.sectionLabel}' deleted`);
-            notify(`Section '${section.sectionLabel}' deleted — its fields moved to '${target.sectionLabel}'. Click Save Changes to apply it`, 'info');
+            notify(`Section '${section.sectionLabel}' deleted — its fields moved to '${target.sectionLabel}'. Click Save changes to apply it`, 'info');
         });
 
     /** Convert Lead's sections follow the record's form again (renames, added / deleted sections and moves undone). */
@@ -381,7 +381,7 @@ export function ConvertLeadFieldsPanel({ module, configs, canEdit, notify }: Con
                         : 'It has no fields.'}{' '}
                     The {recordLabel} form keeps the section.
                 </Typography>
-                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The deletion is applied when you click Save Changes.</Typography>
+                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>The deletion is applied when you click Save changes.</Typography>
             </ConfirmDeleteDialog>
         </Box>
     );

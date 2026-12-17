@@ -117,7 +117,7 @@ const PILL_STYLE: Record<Pill, { label: string; color: string; bg: string; borde
 };
 
 const textBtnSx = { textTransform: 'none', fontWeight: 600, color: 'var(--crm-slate-600)', minHeight: 36 } as const;
-const actionBtnSx = { ...primaryButtonSx, color: '#ffffff', minHeight: 36, '&.Mui-disabled': { background: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-muted)' } } as const;
+const actionBtnSx = { ...primaryButtonSx, color: '#ffffff', minHeight: 36 } as const;
 const headCellSx = { fontSize: '0.68rem', fontWeight: 700, color: 'var(--mui-palette-text-secondary)', backgroundColor: 'var(--mui-palette-background-subtle)', whiteSpace: 'nowrap' } as const;
 const cellSx = { fontSize: '0.78rem', color: 'var(--crm-slate-700)', overflowWrap: 'anywhere' } as const;
 const noteSx = { fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.6 } as const;

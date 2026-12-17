@@ -25,7 +25,6 @@ const baseSx = {
     height: 36,
     boxShadow: 'none',
     '&:hover': { background: gradientHover, boxShadow: 'none' },
-    '&.Mui-disabled': { background: 'var(--crm-slate-300)', color: '#fff' },
 } as const;
 
 const menuItemSx = { fontSize: '0.84rem', fontWeight: 500, color: 'var(--crm-slate-700)' } as const;

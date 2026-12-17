@@ -46,6 +46,8 @@ import {
 import { fmtInstant } from '@/utils/formats';
 import { FormatsPreview } from './FormatsPreview';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { SaveActions } from '@/components/common/SaveActions';
 
 type FieldKey = keyof SaveCompanyFormatsPayload;
 type FieldErrors = Partial<Record<FieldKey, string>>;
@@ -90,7 +92,6 @@ const dangerButtonSx = {
     // --crm-fill-red-* stays a deep red in both schemes, so white text stays readable.
     background: 'var(--crm-fill-red-700)',
     '&:hover': { background: 'var(--crm-fill-red-800)', boxShadow: 'none' },
-    '&.Mui-disabled': { background: 'var(--mui-palette-background-hover)', color: 'var(--mui-palette-text-muted)' },
 } as const;
 
 /** The server's per-field messages (400 VALIDATION_ERROR `errors[].path`). */
@@ -222,32 +223,27 @@ export function DisplayFormatsPanel({ onOpenCurrencies }: { onOpenCurrencies: ()
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             {/* Header */}
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-                <Box sx={{ flex: 1, minWidth: { xs: 0, sm: 220 }, flexBasis: { xs: '100%', sm: 'auto' } }}>
-                    <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)' }}>
-                        Dates &amp; numbers
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
+            <AdminPageHeader
+                title="Dates & numbers"
+                titleComponent="h2"
+                description={
+                    <>
                         How dates, times and numbers appear for everyone: on screens, in PDFs, emails and notifications.
-                    </Typography>
-                </Box>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, width: { xs: '100%', sm: 'auto' } }}>
-                    <Button
-                        variant="outlined"
-                        sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}
-                        disabled={!dirty || pending}
-                        onClick={() => {
+                    </>
+                }
+                actions={
+                    <SaveActions
+                        onCancel={() => {
                             if (saved) setDraft(saved);
                             setFieldErrors({});
                         }}
-                    >
-                        Cancel
-                    </Button>
-                    <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }} disabled={!canSave} onClick={onSave}>
-                        {save.isPending ? 'Saving…' : 'Save changes'}
-                    </Button>
-                </Box>
-            </Box>
+                        cancelDisabled={!dirty || pending}
+                        onSave={onSave}
+                        saving={save.isPending}
+                        saveDisabled={!canSave}
+                    />
+                }
+            />
 
             {query.isError && (
                 <Alert

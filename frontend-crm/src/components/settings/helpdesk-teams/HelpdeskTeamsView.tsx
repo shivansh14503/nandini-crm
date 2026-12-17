@@ -17,6 +17,7 @@ import type { HelpdeskTeam } from '@/types/helpdeskTeam.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
 import { HelpdeskTeamDialog } from './HelpdeskTeamDialog';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
 
 const buttonSize = { minHeight: 40 } as const;
 const linkSx = { color: 'var(--crm-text-blue-700)', fontWeight: 600 } as const;
@@ -145,37 +146,20 @@ export function HelpdeskTeamsView() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-                <Box
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: '10px',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                        color: 'var(--crm-text-blue-600)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                    }}
-                >
-                    <SupportAgentOutlinedIcon />
-                </Box>
-                <Box sx={{ flex: 1, minWidth: { xs: 0, sm: 220 }, flexBasis: { xs: 'calc(100% - 56px)', sm: 'auto' } }}>
-                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                        Helpdesk Teams
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
+            <AdminPageHeader
+                icon={<SupportAgentOutlinedIcon />}
+                title="Helpdesk Teams"
+                description={
+                    <>
                         Teams a ticket can wait with before a person takes it. A team is a Security Group, so its members are set on{' '}
                         <Box component={Link} href={ROUTES.ADMIN_SECURITY_GROUPS} sx={linkSx}>
                             Security Groups
                         </Box>
                         .
-                    </Typography>
-                </Box>
-                <Box sx={{ width: { xs: '100%', sm: 'auto' } }}>{addButton}</Box>
-            </Box>
+                    </>
+                }
+                actions={addButton}
+            />
 
             <Box component="section" aria-labelledby="helpdesk-teams-list" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                 <Box sx={panelHeaderSx}>

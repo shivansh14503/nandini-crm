@@ -108,7 +108,7 @@ const VIEWS = [
 
 /**
  * Form Customization: per-module dropdown options, form fields / sections and a live preview. Edits are staged
- * in a draft (shown everywhere on this page, the Live Preview included) and applied for all users on "Save Changes".
+ * in a draft (shown everywhere on this page, the Live Preview included) and applied for all users on "Save changes".
  * Dropdowns, fields, the drawer layout and Convert Lead need the Customization admin area; the Rating and Response
  * Rules need Automation (SEC-10). Everything else is read-only for the admin.
  */
@@ -337,7 +337,7 @@ export function FormCustomizationView() {
                             Form & Dropdown Customization
                         </Typography>
                         <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
-                            Manage dropdown options and customize the fields of every CRM module. Changes show in the Live Preview straight away and reach every user&apos;s forms when you click Save Changes.
+                            Manage dropdown options and customize the fields of every CRM module. Changes show in the Live Preview straight away and reach every user&apos;s forms when you click Save changes.
                         </Typography>
                     </Box>
                     {canSeeActivity && (
@@ -584,8 +584,8 @@ export function FormCustomizationView() {
                     onCancel={() => setDiscardOpen(true)}
                     onSave={() => void handleSave()}
                     submitting={saving}
-                    saveLabel={saving ? 'Saving…' : 'Save Changes'}
-                    cancelLabel="Discard Changes"
+                    saveLabel={saving ? 'Saving…' : 'Save changes'}
+                    cancelLabel="Cancel"
                     saveDisabled={!dirty}
                     saveDisabledTooltip="No unsaved changes"
                     cancelDisabled={!dirty}

@@ -34,6 +34,12 @@ export const primaryButtonSx = {
         background: 'linear-gradient(135deg, var(--crm-fill-blue-800) 0%, var(--crm-fill-blue-700) 100%)',
         boxShadow: '0 2px 6px rgb(var(--crm-accent-rgb) / 0.25)',
     },
+    // The gradient shorthand would otherwise keep the blue fill behind MUI's grey disabled text (unreadable).
+    '&.Mui-disabled': {
+        background: 'var(--mui-palette-background-hover)',
+        color: 'var(--mui-palette-text-muted)',
+        boxShadow: 'none',
+    },
 } as const;
 
 export const secondaryButtonSx = {

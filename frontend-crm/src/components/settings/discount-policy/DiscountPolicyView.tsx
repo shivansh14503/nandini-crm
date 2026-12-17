@@ -8,7 +8,7 @@ import PercentOutlinedIcon from '@mui/icons-material/PercentOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { keyedOption } from '@/components/common/keyedOption';
 import { deleteIconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
-import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { ROUTES } from '@/config/constants';
 import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
@@ -29,6 +29,8 @@ import {
 } from '@/types/discountPolicy.types';
 import { moduleNavLabel } from '@/types/formConfig.types';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { SaveActions } from '@/components/common/SaveActions';
 
 const LEAVE_MESSAGE = 'You have unsaved discount policy changes. Leave this page and lose them?';
 
@@ -217,40 +219,24 @@ export function DiscountPolicyView() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-                <Box
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: '10px',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                        color: 'var(--crm-text-blue-600)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                    }}
-                >
-                    <PercentOutlinedIcon />
-                </Box>
-                <Box sx={{ flex: 1, minWidth: { xs: 0, sm: 220 }, flexBasis: { xs: 'calc(100% - 56px)', sm: 'auto' } }}>
-                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                        Discount policy
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25 }}>
+            <AdminPageHeader
+                icon={<PercentOutlinedIcon />}
+                title="Discount policy"
+                description={
+                    <>
                         How much discount each role may give on line items and as a Lump Sum Discount, and who may sell below a product&apos;s MSP.
-                    </Typography>
-                </Box>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, width: { xs: '100%', sm: 'auto' } }}>
-                    <Button variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }} disabled={!dirty || pending} onClick={() => setSyncedFrom(undefined)}>
-                        Cancel
-                    </Button>
-                    <Button variant="contained" sx={{ ...primaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }} disabled={!dirty || pending || Boolean(modulesIssue)} onClick={() => void onSave()}>
-                        {pending ? 'Saving…' : 'Save changes'}
-                    </Button>
-                </Box>
-            </Box>
+                    </>
+                }
+                actions={
+                    <SaveActions
+                        onCancel={() => setSyncedFrom(undefined)}
+                        cancelDisabled={!dirty}
+                        onSave={() => void onSave()}
+                        saving={pending}
+                        saveDisabled={!dirty || Boolean(modulesIssue)}
+                    />
+                }
+            />
 
             {conflict && (
                 <Alert

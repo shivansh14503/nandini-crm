@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import NextLink from 'next/link';
-import { Alert, Autocomplete, Box, Button, Chip, Link, Skeleton, TextField, Typography } from '@mui/material';
+import { Alert, Autocomplete, Box, Chip, Link, Skeleton, TextField, Typography } from '@mui/material';
 import { SectionCard } from '@/components/forms';
-import { errorMessage, inputSx, LabeledSwitch, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, LabeledSwitch } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
 import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
 import { useMasterData } from '@/hooks/queries/useMasterData';
@@ -20,6 +20,9 @@ import {
     type NotificationTypeSetting,
 } from '@/types/notificationCenter.types';
 import { fmtInstant } from '@/utils/formats';
+import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
+import { SaveActions } from '@/components/common/SaveActions';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
 
 const smallText = { fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 } as const;
 
@@ -174,19 +177,30 @@ export function NotificationCenterView() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box>
-                <Typography component="h1" sx={{ fontSize: { xs: '1.1rem', md: '1.25rem' }, fontWeight: 800, color: 'var(--crm-slate-900)' }}>
-                    Notifications
-                </Typography>
-                <Typography sx={{ mt: 0.5, fontSize: '0.84rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 820, lineHeight: 1.55 }}>
-                    Every notification appears under the bell of the people it is for. Choose per type whether it is also emailed and shown as a browser notification,
-                    whether people may turn it off on My Profile, and who else gets a copy. Email uses the{' '}
-                    <Link component={NextLink} href={`${ROUTES.ADMIN_EMAIL}?tab=templates`} sx={linkSx}>
-                        Notification email template
-                    </Link>
-                    .
-                </Typography>
-            </Box>
+            <AdminPageHeader
+                icon={<NotificationsActiveOutlinedIcon />}
+                title="Notifications"
+                description={
+                    <>
+                        Every notification appears under the bell of the people it is for. Choose per type whether it is also emailed and shown as a browser notification,
+                        whether people may turn it off on My Profile, and who else gets a copy. Email uses the{' '}
+                        <Link component={NextLink} href={`${ROUTES.ADMIN_EMAIL}?tab=templates`} sx={linkSx}>
+                            Notification email template
+                        </Link>
+                        .
+                    </>
+                }
+                actions={
+                    <SaveActions
+                        reset={{ onClick: () => void onReset(), disabled: setting.isDefault || busy }}
+                        onCancel={() => setDraft(structuredClone(setting.value))}
+                        cancelDisabled={!unsaved || busy}
+                        onSave={() => void onSave()}
+                        saving={save.isPending}
+                        saveDisabled={!unsaved || busy}
+                    />
+                }
+            />
 
             {!info.mail.ready && (
                 <Alert severity="info">
@@ -229,18 +243,6 @@ export function NotificationCenterView() {
                 People get browser notifications only on devices where they turned them on (My Profile › Notifications). A copy for a manager or a role says who it
                 was for, and nobody gets the same notification twice.
             </Typography>
-
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Button variant="contained" disabled={!unsaved || busy} onClick={() => void onSave()} sx={primaryButtonSx}>
-                    {save.isPending ? 'Saving…' : 'Save notification settings'}
-                </Button>
-                <Button variant="outlined" disabled={!unsaved || busy} onClick={() => setDraft(structuredClone(setting.value))} sx={secondaryButtonSx}>
-                    Discard changes
-                </Button>
-                <Button variant="outlined" disabled={setting.isDefault || busy} onClick={() => void onReset()} sx={secondaryButtonSx}>
-                    Back to built-in settings
-                </Button>
-            </Box>
             {changedBy && setting.updatedAt && (
                 <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-muted)' }}>
                     Last changed by {changedBy} on {fmtInstant(setting.updatedAt)}.
