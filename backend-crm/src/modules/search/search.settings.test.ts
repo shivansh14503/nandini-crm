@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
 import { formConfigService, type FormConfigsPayload, type FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
-import { GLOBAL_SEARCH_CATEGORIES, SEARCH_MODULES } from './search.catalog.js';
+import { GLOBAL_SEARCH_CATEGORIES, SEARCH_MODULES, joinLabels } from './search.catalog.js';
 import {
     GLOBAL_SEARCH_SETTING,
     MAX_CUSTOM_SEARCH_FIELDS,
     customFieldKey,
     defaultGlobalSearchSettings,
     normalizeGlobalSearchSettings,
+    searchFieldsOnForm,
     validateCustomFields,
     type GlobalSearchSettings,
 } from './search.settings.js';
@@ -200,5 +201,40 @@ describe('global search settings: saving', () => {
         value.leads.fields.push({ key: customFieldKey('f1'), enabled: false });
         assert.deepEqual(await validateCustomFields(value), []);
         assert.equal(read.mock.callCount(), 0);
+    });
+});
+
+describe('global search: built-in fields deleted from the form (CRM-597)', () => {
+    const deleted = (fieldKey: string) => field({ id: fieldKey, fieldKey, label: fieldKey, isSystem: true, isActive: false, isDeleted: true });
+    const keysOf = (configs: FormConfigsPayload | null) => searchFieldsOnForm(configs, 'contacts').map((f) => f.key);
+
+    it('names grouped labels once', () => {
+        assert.equal(joinLabels(['Phone 3', 'Phone 4', 'Phone 5']), 'Phone 3, 4 and 5');
+        assert.equal(joinLabels(['Phone 3', 'Phone 4']), 'Phone 3 and 4');
+        assert.equal(joinLabels(['Mobile', 'Office Phone']), 'Mobile and Office Phone');
+        assert.equal(joinLabels(['Phone 4']), 'Phone 4');
+    });
+
+    it('keeps every field while the form has them all, or when the form configs cannot be read', () => {
+        const all = SEARCH_MODULES.contacts.fields.map((f) => f.key);
+        assert.deepEqual(keysOf(null), all);
+        assert.deepEqual(keysOf(configsWith({ contacts: [field({ fieldKey: 'name', label: 'Name', isSystem: true })] })), all);
+    });
+
+    it('leaves out a deleted field, and a custom field with its name stays a custom field', () => {
+        const configs = configsWith({ contacts: [deleted('officePhone'), field({ id: 'c1', fieldKey: 'office_phone', label: 'Office Phone', fieldType: 'phone' })] });
+        assert.equal(keysOf(configs).includes('officePhone'), false);
+    });
+
+    it('narrows a field over several form fields to the ones left, under the same setting key', () => {
+        const otherPhones = (configs: FormConfigsPayload) => searchFieldsOnForm(configs, 'contacts').find((f) => f.key === 'otherPhones');
+        const two = otherPhones(configsWith({ contacts: [deleted('phone5')] }));
+        assert.equal(two?.label, 'Phone 3 and 4');
+        const row = { phone3: '9876543210', phone4: null, phone5: '9123456789' };
+        assert.deepEqual(two?.values(row, (_k, fallback) => fallback, { t: {} as never, shown: true }), [['Phone 3', '9876543210'], ['Phone 4', null]]);
+        const one = otherPhones(configsWith({ contacts: [deleted('phone3'), deleted('phone5')] }));
+        assert.equal(one?.label, 'Phone 4');
+        assert.equal(one?.formKey, 'phone4');
+        assert.equal(otherPhones(configsWith({ contacts: [deleted('phone3'), deleted('phone4'), deleted('phone5')] })), undefined);
     });
 });

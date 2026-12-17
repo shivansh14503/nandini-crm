@@ -64,6 +64,15 @@ function canonical(settings: GlobalSearchSettings) {
 
 export const sameSettings = (a: GlobalSearchSettings, b: GlobalSearchSettings) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
+/**
+ * The module's fields the page lists (the catalog's): the setting also keeps built-in fields whose form field was
+ * deleted, which are neither shown nor searched (CRM-597).
+ */
+export function listedFields(entry: GlobalSearchModuleSettings, catalog: GlobalSearchCatalogModule): GlobalSearchField[] {
+    const keys = new Set([...catalog.fields, ...catalog.customFields].map((f) => f.key));
+    return entry.fields.filter((f) => keys.has(f.key));
+}
+
 /** Custom fields switched on in one module (at most `limits.maxCustomFields`). */
 export const customFieldsOn = (entry: GlobalSearchModuleSettings) => entry.fields.filter((f) => f.enabled && isCustomSearchField(f.key)).length;
 
@@ -73,11 +82,11 @@ export interface ModuleIssues {
     suggestions?: string;
 }
 
-export function moduleIssues(entry: GlobalSearchModuleSettings, limits: GlobalSearchCatalog['limits']): ModuleIssues {
+export function moduleIssues(entry: GlobalSearchModuleSettings, module: GlobalSearchCatalogModule, limits: GlobalSearchCatalog['limits']): ModuleIssues {
     const { min, max } = limits.suggestions;
     return {
         fields:
-            entry.enabled && !entry.fields.some((f) => f.enabled)
+            entry.enabled && !listedFields(entry, module).some((f) => f.enabled)
                 ? 'Switch on at least one field, or switch the module off.'
                 : customFieldsOn(entry) > limits.maxCustomFields
                   ? `Switch on at most ${limits.maxCustomFields} custom fields.`
@@ -92,7 +101,7 @@ export const hasIssues = (issues: ModuleIssues) => Boolean(issues.fields || issu
 /** Every module's issues, and whether the whole setting can be saved. */
 export function settingsIssues(draft: GlobalSearchSettings, catalog: GlobalSearchCatalog) {
     const byModule = {} as Record<GlobalSearchCategory, ModuleIssues>;
-    for (const entry of catalog.modules) byModule[entry.module] = moduleIssues(draft[entry.module], catalog.limits);
+    for (const entry of catalog.modules) byModule[entry.module] = moduleIssues(draft[entry.module], entry, catalog.limits);
     const noModule = !catalog.modules.some((m) => draft[m.module].enabled);
     return { byModule, noModule, any: noModule || Object.values(byModule).some(hasIssues) };
 }

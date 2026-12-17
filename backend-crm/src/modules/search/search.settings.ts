@@ -10,9 +10,11 @@ import {
     SEARCH_MODULES,
     findSearchField,
     isGlobalSearchCategory,
+    searchFieldOnForm,
     type GlobalSearchCategory,
     type LabelOf,
     type SearchFieldKind,
+    type SearchFieldSpec,
 } from './search.catalog.js';
 
 /**
@@ -283,6 +285,21 @@ export async function loadSearchFormConfigs(): Promise<FormConfigsPayload | null
     }
 }
 
+/** Keys of the module's built-in form fields that the Form Builder deleted (hidden tombstones; CRM-597). */
+export function deletedBuiltInKeys(configs: FormConfigsPayload | null, module: GlobalSearchCategory): Set<string> {
+    return new Set((configs?.fieldsByModule[module] ?? []).filter((f) => f.isSystem && f.isDeleted).map((f) => f.fieldKey));
+}
+
+/**
+ * A module's searchable built-in fields as its form has them now: a field whose form field was deleted is left out
+ * (part of a field over several form fields: the rest stay), so neither the admin page nor the search offers a
+ * field the form no longer shows. With no configs, every field.
+ */
+export function searchFieldsOnForm(configs: FormConfigsPayload | null, module: GlobalSearchCategory): SearchFieldSpec[] {
+    const deleted = deletedBuiltInKeys(configs, module);
+    return SEARCH_MODULES[module].fields.flatMap((field) => searchFieldOnForm(field, deleted) ?? []);
+}
+
 /** A module's built-in field labels as the Form Builder names them (renamed labels included), else the fallback. */
 export function builtInLabelOf(configs: FormConfigsPayload | null, module: GlobalSearchCategory): LabelOf {
     const labels = new Map((configs?.fieldsByModule[module] ?? []).filter((f) => f.isSystem && f.label).map((f) => [f.fieldKey, f.label]));
@@ -340,7 +357,7 @@ export async function globalSearchCatalog(): Promise<GlobalSearchCatalog> {
             return {
                 module,
                 singular: spec.singular,
-                fields: spec.fields.map((field) => ({
+                fields: searchFieldsOnForm(configs, module).map((field) => ({
                     key: field.key,
                     label: labelOf(field.formKey, field.label),
                     kind: field.kind,
