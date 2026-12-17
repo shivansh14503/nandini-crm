@@ -6,17 +6,22 @@ import { requireUser } from '../../utils/requestContext.js';
 import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js';
 
 /**
- * /api/dashboards (the Dashboard page, admin plan RPT-01, Jira CRM-322). Every signed-in user. Personal dashboards are
- * their owner's; role dashboards are shown to the roles they name and changed by admins with the Users & roles area.
- * Widgets run with the viewer's own access to the report's module and records.
+ * /api/dashboards (the Dashboard page, admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594). Every
+ * signed-in user. Personal dashboards are their owner's; role dashboards are shown to the roles they name and changed
+ * by admins with the Users & roles area. Widgets run with the viewer's own access to the module and its records.
+ * A widget's `source` is { kind: saved | standard, reportId } or { kind: builtin, widgetKey }.
  *   GET    /                    → { dashboards: [{ id, name, scope, canEdit, isHome }], homeId }  (starter last)
  *   GET    /home                → DashboardDto  (the one the page opens on)
  *   PUT    /home                { dashboardId: id | 'starter' | null } → { homeId }               404
+ *   GET    /library             → { widgets: [{ key, name, description, category, module, defaultSize }] }
+ *                               (the built-in widgets the user may add)
+ *   GET    /my-day              → { day, timeZone, sections: [{ key, count, alert, nextAt, rows }] }
+ *                               (what waits for the user today; only the sections they may see)
  *   POST   /widget-run          { source: { kind: saved | standard, reportId }, view: number | chart | list }
  *                               → { view, result: TableReportResult | SummaryReportResult }        404 (report gone)
  *   GET    /:id                 → DashboardDto  ('starter' too)                                    404
  *   POST   /                    { name, description?, scope: personal | role, roleIds?, widgets } → 201 DashboardDto
- *                               400 (widget reports the saver can't open, unknown roles) · 403 (role, not an admin)
+ *                               400 (widgets the saver can't open, unknown roles) · 403 (role, not an admin)
  *   PUT    /:id                 { name?, description?, roleIds?, widgets?, updatedAt } → DashboardDto
  *                               403 · 404 · 409 STALE_WRITE
  *   DELETE /:id                 → { id }  403 · 404
@@ -34,6 +39,14 @@ router.get('/home', async (req: Request, res: Response) => {
 
 router.put('/home', async (req: Request, res: Response) => {
     sendSuccess(res, await dashboardService.setHome(req.body, requireUser(req)), 'Home dashboard saved');
+});
+
+router.get('/library', async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.library(requireUser(req)));
+});
+
+router.get('/my-day', async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.myDay(requireUser(req)));
 });
 
 router.post('/widget-run', async (req: Request, res: Response) => {

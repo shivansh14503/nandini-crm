@@ -12,7 +12,8 @@ import { CHART_OTHER, CHART_SERIES, compactNumber, hintSx, niceTicks } from './r
  * as sideways bars, upright columns (stacked by a second grouping), a line or an area, a pie or a donut of the six
  * largest parts and Other, a funnel, or one figure. Marks wear chart tokens, text stays in text tokens, and every
  * mark has a tooltip; the table holds every figure, so the chart labels only what it must. With `onSelect` a mark
- * opens the records behind it.
+ * opens the records behind it. Marks carry `data-mark` (bar, column, line, area, slice) so a page that moves, like
+ * the dashboard (`chartMotionSx`), can draw them in; on their own they change nothing.
  */
 
 export interface ChartPoint {
@@ -85,6 +86,7 @@ function HorizontalBars({ points, valueLabel, onSelect }: { points: ChartPoint[]
                                     sx={{ position: 'relative', height: 22, borderRadius: '4px', justifyContent: 'flex-start', ...markSx(Boolean(onSelect)) }}
                                 >
                                     <Box
+                                        data-mark="bar"
                                         sx={{
                                             position: 'absolute',
                                             top: 3,
@@ -193,6 +195,7 @@ function Columns({ points, valueLabel, onSelect }: { points: ChartPoint[]; value
                                     sx={{ position: 'relative', flex: 1, minWidth: 0, height: '100%', borderRadius: '4px 4px 0 0', ...markSx(Boolean(onSelect)) }}
                                 >
                                     <Box
+                                        data-mark="column"
                                         sx={{
                                             position: 'absolute',
                                             left: '50%',
@@ -263,6 +266,7 @@ function StackedColumns({
                     {shown.map((p, i) => (
                         <Box key={p.key} role="listitem" aria-label={`${p.label}: ${p.display}`} sx={{ position: 'relative', flex: 1, minWidth: 0, height: '100%' }}>
                             <Box
+                                data-mark="column"
                                 sx={{
                                     position: 'absolute',
                                     left: '50%',
@@ -327,7 +331,7 @@ function Funnel({ points, valueLabel, onSelect }: { points: ChartPoint[]; valueL
                                 onClick={onSelect ? () => onSelect(p) : undefined}
                                 sx={{ height: 28, borderRadius: '4px', justifyContent: 'center', ...markSx(Boolean(onSelect)) }}
                             >
-                                <Box sx={{ height: 22, width: `max(${(Math.max(0, p.value) / max) * 100}%, ${p.value > 0 ? 2 : 0}px)`, backgroundColor: SINGLE, borderRadius: '4px' }} />
+                                <Box data-mark="bar" sx={{ height: 22, width: `max(${(Math.max(0, p.value) / max) * 100}%, ${p.value > 0 ? 2 : 0}px)`, backgroundColor: SINGLE, borderRadius: '4px' }} />
                             </ButtonBase>
                         </Tooltip>
                         <Typography sx={{ fontSize: '0.76rem', color: 'var(--crm-slate-900)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
@@ -441,8 +445,8 @@ function LineChart({ points, valueLabel, fill, onSelect }: { points: ChartPoint[
                                 </text>
                             ) : null
                         )}
-                        {fill && area && <path d={area} fill={SINGLE} fillOpacity={0.18} />}
-                        <path d={path} fill="none" stroke={SINGLE} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                        {fill && area && <path data-mark="area" d={area} fill={SINGLE} fillOpacity={0.18} />}
+                        <path data-mark="line" d={path} fill="none" stroke={SINGLE} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                         {active && hover !== null && (
                             <>
                                 <line x1={x(hover)} x2={x(hover)} y1={top} y2={top + plotH} stroke="var(--mui-palette-border-strong)" strokeWidth={1} />
@@ -521,6 +525,7 @@ function Pie({ points, valueLabel, formatValue, ring, onSelect }: { points: Char
                     return (
                         <Tooltip key={p.key} title={<TipBody title={p.label} value={`${valueLabel}: ${p.display}`} share={share(p.value)} hint={Boolean(open)} />}>
                             <path
+                                data-mark="slice"
                                 d={d}
                                 fill={p.color}
                                 fillRule="evenodd"

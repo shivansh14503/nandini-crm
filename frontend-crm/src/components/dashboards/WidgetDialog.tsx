@@ -1,122 +1,41 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material';
 import { inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
-import { chartSummary } from '@/components/reports/reportChart';
 import { fieldLabelSx, hintSx } from '@/components/reports/reportUi';
-import { useReports, useStandardReports } from '@/hooks/queries/useReports';
-import { WIDGET_SIZES, WIDGET_VIEWS, type Widget, type WidgetDto, type WidgetSize, type WidgetView } from '@/types/dashboard.types';
-import { reportModuleLabel, type ReportChart, type ReportKind, type ReportModule } from '@/types/report.types';
+import { sourceKey, WIDGET_SIZES, WIDGET_VIEWS, type WidgetDto, type WidgetSize, type WidgetView } from '@/types/dashboard.types';
+import { reportModuleLabel } from '@/types/report.types';
+import { defaultView, reportOf, useReportOptions, type ReportOption } from './reportOptions';
 
 /**
- * Adds a widget to a dashboard or changes one (RPT-01): the report it shows (a standard report or a saved report the
- * user can open), how (number, chart, list), its width, an optional title and its place on the dashboard.
+ * Changes a report widget (RPT-01): the report it shows (a standard report or a saved report the user can open), how
+ * (number, chart, list), its width and an optional title. Widgets are added from the widget library and moved on the
+ * dashboard itself.
  */
-
-interface ReportOption {
-    key: string;
-    source: Widget['source'];
-    name: string;
-    module: ReportModule;
-    kind: ReportKind;
-    chart: ReportChart | null;
-    /** The report has something to chart: a summary, or a table report with "Chart by". */
-    chartable: boolean;
-    group: string;
-}
-
-export interface WidgetDialogResult {
-    widget: WidgetDto;
-    /** 0-based place on the dashboard. */
-    position: number;
-}
-
-const newWidgetId = () => `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-
-export function WidgetDialog({
-    widget,
-    position,
-    count,
-    onSave,
-    onClose,
-}: {
-    /** The widget to change; undefined adds one. */
-    widget?: WidgetDto;
-    /** Its place (a new widget: the end). */
-    position: number;
-    /** Widgets on the dashboard once this one is on it. */
-    count: number;
-    onSave: (result: WidgetDialogResult) => void;
-    onClose: () => void;
-}) {
-    const saved = useReports();
-    const standard = useStandardReports();
-    const options = useMemo<ReportOption[]>(
-        () => [
-            ...(standard.data ?? []).map((r) => ({
-                key: `standard:${r.id}`,
-                source: { kind: 'standard' as const, reportId: r.id },
-                name: r.name,
-                module: r.module,
-                kind: r.definition.kind,
-                chart: chartSummary(r.definition)?.chart ?? null,
-                chartable: chartSummary(r.definition) !== null,
-                group: 'Standard reports',
-            })),
-            ...(saved.data ?? []).flatMap((r) =>
-                r.definition
-                    ? [
-                          {
-                              key: `saved:${r.id}`,
-                              source: { kind: 'saved' as const, reportId: r.id },
-                              name: r.name,
-                              module: r.module,
-                              kind: r.definition.kind,
-                              chart: chartSummary(r.definition)?.chart ?? null,
-                              chartable: chartSummary(r.definition) !== null,
-                              group: 'Saved reports',
-                          },
-                      ]
-                    : []
-            ),
-        ],
-        [saved.data, standard.data]
-    );
-
-    const [key, setKey] = useState(widget ? `${widget.source.kind}:${widget.source.reportId}` : '');
-    const [view, setView] = useState<WidgetView>(widget?.view ?? 'chart');
-    const [size, setSize] = useState<WidgetSize>(widget?.size ?? 'medium');
-    const [title, setTitle] = useState(widget?.title ?? '');
-    const [place, setPlace] = useState(position);
+export function WidgetDialog({ widget, onSave, onClose }: { widget: WidgetDto; onSave: (widget: WidgetDto) => void; onClose: () => void }) {
+    const { options, loading } = useReportOptions();
+    const [key, setKey] = useState(sourceKey(widget.source));
+    const [view, setView] = useState<WidgetView>(widget.view);
+    const [size, setSize] = useState<WidgetSize>(widget.size);
+    const [title, setTitle] = useState(widget.title ?? '');
     const picked = options.find((o) => o.key === key) ?? null;
-    // A report no longer listed (deleted or unshared) can stay while the widget is only being moved or resized.
-    const keepsMissing = Boolean(widget && !picked && key === `${widget.source.kind}:${widget.source.reportId}`);
+    // A report no longer listed (deleted or unshared) can stay while the widget is only being renamed or resized.
+    const keepsMissing = !picked && key === sourceKey(widget.source);
 
     const pick = (option: ReportOption | null) => {
         setKey(option?.key ?? '');
-        if (option) setView(option.chartable ? 'chart' : option.kind === 'table' ? 'list' : 'number');
+        if (option) setView(defaultView(option));
     };
 
     const save = () => {
         if (!picked && !keepsMissing) return;
-        const source = picked?.source ?? widget!.source;
-        onSave({
-            widget: {
-                id: widget?.id ?? newWidgetId(),
-                source,
-                view,
-                size,
-                title: title.trim() || null,
-                report: picked ? { name: picked.name, module: picked.module, kind: picked.kind, chart: picked.chart } : (widget?.report ?? null),
-            },
-            position: place,
-        });
+        onSave({ ...widget, source: picked?.source ?? widget.source, view, size, title: title.trim() || null, report: picked ? reportOf(picked) : widget.report });
     };
 
     return (
         <Dialog open onClose={onClose} maxWidth="sm" fullWidth slotProps={{ paper: { sx: { borderRadius: '14px', m: 2, width: 'calc(100% - 32px)' } } }}>
-            <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>{widget ? 'Change widget' : 'Add widget'}</DialogTitle>
+            <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>Change widget</DialogTitle>
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '4px !important' }}>
                 <Box>
                     <Typography component="label" htmlFor="widget-report" sx={fieldLabelSx}>
@@ -127,7 +46,7 @@ export function WidgetDialog({
                         size="small"
                         options={options}
                         value={picked}
-                        loading={saved.isLoading || standard.isLoading}
+                        loading={loading}
                         groupBy={(o) => o.group}
                         getOptionLabel={(o) => o.name}
                         isOptionEqualToValue={(a, b) => a.key === b.key}
@@ -174,7 +93,7 @@ export function WidgetDialog({
                             ))}
                         </TextField>
                     </Box>
-                    <Box>
+                    <Box sx={{ gridColumn: '1 / -1' }}>
                         <Typography component="label" htmlFor="widget-title" sx={fieldLabelSx}>
                             Title
                         </Typography>
@@ -184,22 +103,10 @@ export function WidgetDialog({
                             size="small"
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
-                            placeholder={picked?.name ?? widget?.report?.name ?? 'The report’s name'}
+                            placeholder={picked?.name ?? widget.report?.name ?? 'The report’s name'}
                             slotProps={{ htmlInput: { maxLength: 120 } }}
                             sx={inputSx}
                         />
-                    </Box>
-                    <Box>
-                        <Typography component="label" htmlFor="widget-position" sx={fieldLabelSx}>
-                            Position
-                        </Typography>
-                        <TextField id="widget-position" select fullWidth size="small" value={place} onChange={(e) => setPlace(Number(e.target.value))} sx={inputSx}>
-                            {Array.from({ length: count }, (_, i) => (
-                                <MenuItem key={i} value={i}>
-                                    {i === 0 ? 'First' : i === count - 1 ? `Last (${i + 1})` : String(i + 1)}
-                                </MenuItem>
-                            ))}
-                        </TextField>
                     </Box>
                 </Box>
                 {picked?.kind === 'table' && view === 'number' && <Typography sx={hintSx}>The number is how many records the report finds.</Typography>}
@@ -210,7 +117,7 @@ export function WidgetDialog({
                     Cancel
                 </Button>
                 <Button onClick={save} disabled={!picked && !keepsMissing} variant="contained" sx={primaryButtonSx}>
-                    {widget ? 'Apply' : 'Add'}
+                    Apply
                 </Button>
             </DialogActions>
         </Dialog>

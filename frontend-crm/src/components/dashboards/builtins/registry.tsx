@@ -1,0 +1,31 @@
+'use client';
+
+import React from 'react';
+import type { BuiltInWidgetKey, MyDayKey } from '@/types/dashboard.types';
+import { MyDayWidgetAction, MyDayWidgetBody } from './MyDayWidget';
+
+/**
+ * How each built-in widget of the library draws itself (CRM-594). The server lists the widgets (backend
+ * dashboard.builtins.ts: name, description, who may use them); this maps each key to its component. A new widget is
+ * added in those two places and every dashboard can use it.
+ */
+
+export interface BuiltInRenderer {
+    /** What the card shows. */
+    Body: React.ComponentType;
+    /** A button for the card's header (the page behind the widget); none without one. */
+    Action?: React.ComponentType;
+}
+
+const myDay = (sectionKey: MyDayKey): BuiltInRenderer => ({
+    Body: () => <MyDayWidgetBody sectionKey={sectionKey} />,
+    Action: () => <MyDayWidgetAction sectionKey={sectionKey} />,
+});
+
+export const BUILT_IN_RENDERERS: Record<BuiltInWidgetKey, BuiltInRenderer> = {
+    'today-schedule': myDay('today-schedule'),
+    'overdue-work': myDay('overdue-work'),
+    'approvals-waiting': myDay('approvals-waiting'),
+    'my-tickets': myDay('my-tickets'),
+    'my-renewals': myDay('my-renewals'),
+};

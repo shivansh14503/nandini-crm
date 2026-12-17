@@ -2,32 +2,59 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, Box, Button, CircularProgress, IconButton, ListSubheader, Menu, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, IconButton, ListItemIcon, ListSubheader, Menu, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomizeOutlined';
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
+import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import SpaceDashboardOutlinedIcon from '@mui/icons-material/SpaceDashboardOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { ClampedText } from '@/components/common/ClampedText';
+import { SaveActions, saveActionButtonSx } from '@/components/common/SaveActions';
 import { Badge, ConfirmDeleteDialog, EmptyState, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { hintSx } from '@/components/reports/reportUi';
+import { ScheduleButton } from '@/components/reports/schedules/ScheduleButton';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
-import { useDashboard, useDashboardMutations, useDashboards } from '@/hooks/queries/useDashboards';
-import { toWidget, type DashboardDto, type DashboardSummaryDto, type WidgetDto } from '@/types/dashboard.types';
+import { DASHBOARD_REFRESH_MS, useDashboard, useDashboardMutations, useDashboardRefresh, useDashboards } from '@/hooks/queries/useDashboards';
+import { MAX_WIDGETS, toWidget, type DashboardSummaryDto, type WidgetDto } from '@/types/dashboard.types';
 import { hasAdminArea } from '@/utils/adminRoles';
+import { businessWallClock, fmtLongDay, useDisplayFormats } from '@/utils/formats';
 import { DashboardDetailsDialog, type DashboardDetailsValues } from './DashboardDetailsDialog';
-import { ScheduleButton } from '@/components/reports/schedules/ScheduleButton';
-import { DashboardEditor } from './DashboardEditor';
-import { DashboardWidget } from './DashboardWidget';
+import { DashboardGrid, DashboardGridEditor } from './DashboardGrid';
+import { beatSx, MotionContext, spinSx } from './motion/motion';
+import { setReducedMotion, useReducedMotion } from './motion/motionPreference';
+import { MyDayStrip } from './myday/MyDayStrip';
+import { WidgetDialog } from './WidgetDialog';
+import { WidgetLibraryDrawer } from './WidgetLibraryDrawer';
 
 /**
- * The Dashboard page (RPT-01, Jira CRM-322): the user's home dashboard (or the one picked), its widgets in a grid, and
- * the tools to make dashboards: new, copy, change widgets, details, delete, and "Open on this dashboard". Admins who
- * manage users and roles also make role dashboards.
+ * The Dashboard page (RPT-01, Jira CRM-322; redesign CRM-594): a greeting, My Day (what waits for the user today), then
+ * the user's home dashboard (or the one picked) with its widgets on a grid. Customize turns the grid into its own
+ * editor (drag, resize, the widget library); the page also makes dashboards: new, copy, details, delete and "Open on
+ * this dashboard". Admins who manage users and roles also make role dashboards. Everything on the page is read again
+ * every two minutes, and it moves (cards rise, numbers count up, charts draw in) unless motion is reduced.
  */
 
-type DialogState = { kind: 'new' | 'copy' | 'details' | 'delete' } | null;
+type DialogState = { kind: 'new' | 'details' | 'delete' } | { kind: 'copy'; customize: boolean } | null;
+
+const iconButtonSx = {
+    width: 36,
+    height: 36,
+    border: '1px solid var(--mui-palette-border-main)',
+    borderRadius: '8px',
+    color: 'var(--mui-palette-text-secondary)',
+    backgroundColor: 'var(--mui-palette-background-paper)',
+    transition: 'all 0.15s ease',
+    '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
+} as const;
+
+/** "Good morning" by the business clock, so everyone in the company is greeted by the same day. */
+function greetingOf(wall: string | null): string {
+    const hour = wall ? Number(wall.slice(11, 13)) : 12;
+    return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+}
 
 const subheaderSx = { fontSize: '0.7rem', fontWeight: 700, lineHeight: '28px', color: 'var(--mui-palette-text-secondary)', backgroundColor: 'var(--mui-palette-background-paper)' } as const;
 
@@ -46,7 +73,7 @@ function DashboardPicker({ value, dashboards, onPick }: { value: string; dashboa
             size="small"
             value={dashboards.some((d) => d.id === value) ? value : ''}
             onChange={(e) => onPick(String(e.target.value))}
-            sx={{ ...inputSx, flex: { xs: '1 1 100%', sm: '0 1 280px' }, minWidth: 0 }}
+            sx={{ ...inputSx, flex: { xs: '1 1 100%', sm: '0 0 auto' }, width: { sm: 260 }, minWidth: 0 }}
             slotProps={{ htmlInput: { 'aria-label': 'Dashboard' } }}
         >
             {SCOPE_GROUPS.flatMap(({ scope, label }) => {
@@ -68,69 +95,77 @@ function DashboardPicker({ value, dashboards, onPick }: { value: string; dashboa
     );
 }
 
-function WidgetGrid({ dashboard, onEdit }: { dashboard: DashboardDto; onEdit: () => void }) {
-    if (dashboard.widgets.length === 0) {
-        return (
-            <Box sx={surfaceSx}>
-                <EmptyState
-                    icon={<SpaceDashboardOutlinedIcon sx={{ fontSize: 36 }} />}
-                    title="No widgets yet"
-                    description={dashboard.canEdit ? 'Add widgets that show your reports as numbers, charts or lists.' : 'Nothing has been added to this dashboard yet.'}
-                    action={
-                        dashboard.canEdit ? (
-                            <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={onEdit} sx={{ ...primaryButtonSx, minHeight: 36 }}>
-                                Add widgets
-                            </Button>
-                        ) : undefined
-                    }
-                />
-            </Box>
-        );
-    }
+function NoWidgets({ canEdit, onCustomize }: { canEdit: boolean; onCustomize: () => void }) {
     return (
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', gap: { xs: 1.5, md: 2 }, minWidth: 0 }}>
-            {dashboard.widgets.map((widget) => (
-                <DashboardWidget key={widget.id} widget={widget} />
-            ))}
+        <Box sx={surfaceSx}>
+            <EmptyState
+                icon={<SpaceDashboardOutlinedIcon sx={{ fontSize: 36 }} />}
+                title="No widgets yet"
+                description={canEdit ? 'Add your day, your work and your reports from the widget library.' : 'Nothing has been added to this dashboard yet.'}
+                action={
+                    canEdit ? (
+                        <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={onCustomize} sx={{ ...primaryButtonSx, minHeight: 36 }}>
+                            Add widgets
+                        </Button>
+                    ) : undefined
+                }
+            />
         </Box>
     );
 }
 
 export function DashboardView({ id }: { id: string | null }) {
+    useDisplayFormats();
     const router = useRouter();
     const { user } = useAuth();
     const list = useDashboards();
     const dashboard = useDashboard(id);
     const mutations = useDashboardMutations();
+    const { refresh, refreshing } = useDashboardRefresh();
+    const reducedMotion = useReducedMotion();
     const managesRoles = hasAdminArea(user, 'users');
     const [editing, setEditing] = useState<{ id: string; widgets: WidgetDto[] } | null>(null);
+    const [libraryOpen, setLibraryOpen] = useState(false);
+    const [changing, setChanging] = useState<WidgetDto | null>(null);
     const [dialog, setDialog] = useState<DialogState>(null);
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
     const [toast, setToast] = useState<{ message: string; severity: 'success' | 'error' } | null>(null);
+    const [openedAt] = useState(() => businessWallClock(new Date()));
 
     const current = dashboard.data;
     const draft = editing && current && editing.id === current.id ? editing.widgets : null;
     const greetingName = user?.firstName?.trim() || user?.fullName?.trim() || user?.username || '';
+    const setDraft = (widgets: WidgetDto[]) => current && setEditing({ id: current.id, widgets });
 
-    const startEdit = () => current && setEditing({ id: current.id, widgets: current.widgets });
+    // A dashboard the user can't change (the starter, their role's) is customized as a copy of their own.
+    const customize = () => {
+        if (!current) return;
+        if (current.canEdit) setEditing({ id: current.id, widgets: current.widgets });
+        else setDialog({ kind: 'copy', customize: true });
+    };
+    const stopEditing = () => {
+        setEditing(null);
+        setLibraryOpen(false);
+        setChanging(null);
+    };
 
     const saveWidgets = async () => {
         if (!current?.updatedAt || !draft) return;
         try {
             await mutations.update.mutateAsync({ id: current.id, widgets: draft.map(toWidget), updatedAt: current.updatedAt });
-            setEditing(null);
+            stopEditing();
             setToast({ message: 'Dashboard saved.', severity: 'success' });
         } catch (err) {
             setToast({ message: errorMessage(err, 'Could not save the dashboard. Try again.'), severity: 'error' });
         }
     };
 
-    const create = async (values: DashboardDetailsValues, widgets: WidgetDto[]) => {
-        const saved = await mutations.create.mutateAsync({ ...values, widgets: widgets.filter((w) => w.report).map(toWidget) });
+    const create = async (values: DashboardDetailsValues, widgets: WidgetDto[], thenCustomize: boolean) => {
+        const saved = await mutations.create.mutateAsync({ ...values, widgets: widgets.filter((w) => w.report || w.builtin).map(toWidget) });
         setDialog(null);
         router.push(hrefOf(saved.id));
-        // A new empty dashboard opens ready for its first widgets.
-        if (saved.widgets.length === 0) setEditing({ id: saved.id, widgets: [] });
+        // A new empty dashboard, and a copy made to customize, open ready to be changed.
+        if (thenCustomize || saved.widgets.length === 0) setEditing({ id: saved.id, widgets: saved.widgets });
         setToast({ message: 'Dashboard saved.', severity: 'success' });
     };
 
@@ -161,7 +196,6 @@ export function DashboardView({ id }: { id: string | null }) {
     };
 
     const setHome = async () => {
-        setMenuAnchor(null);
         if (!current) return;
         try {
             await mutations.setHome.mutateAsync(current.id);
@@ -171,14 +205,17 @@ export function DashboardView({ id }: { id: string | null }) {
         }
     };
 
-    const menuItem = (label: string, onClick: () => void) => (
+    const menuItem = (label: string, onClick: () => void, checked?: boolean) => (
         <MenuItem
+            role={checked === undefined ? undefined : 'menuitemcheckbox'}
+            aria-checked={checked}
             onClick={() => {
                 setMenuAnchor(null);
                 onClick();
             }}
             sx={{ fontSize: '0.84rem' }}
         >
+            {checked !== undefined && <ListItemIcon sx={{ minWidth: 28 }}>{checked && <CheckRoundedIcon sx={{ fontSize: 16, color: 'var(--crm-text-blue-600)' }} />}</ListItemIcon>}
             {label}
         </MenuItem>
     );
@@ -194,145 +231,182 @@ export function DashboardView({ id }: { id: string | null }) {
         ));
 
     return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <Box sx={{ display: 'flex', alignItems: { xs: 'stretch', md: 'flex-start' }, gap: 1.5, flexDirection: { xs: 'column', md: 'row' }, minWidth: 0 }}>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                    {greetingName && <Typography sx={{ ...hintSx, fontWeight: 600 }}>Welcome back, {greetingName}</Typography>}
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', minWidth: 0 }}>
-                        <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
-                            {current?.name ?? 'Dashboard'}
+        // The grid stays still while it is being changed: a card that rises would fight the drag.
+        <MotionContext.Provider value={!reducedMotion && !draft}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 2, md: 2.5 }, minWidth: 0 }}>
+                <Box sx={{ display: 'flex', alignItems: { xs: 'stretch', md: 'center' }, gap: 1.5, flexDirection: { xs: 'column', md: 'row' }, minWidth: 0 }}>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                        {openedAt && <Typography sx={{ ...hintSx, fontWeight: 600 }}>{fmtLongDay(openedAt.slice(0, 10))}</Typography>}
+                        <Typography component="h1" sx={{ fontWeight: 800, fontSize: { xs: '1.25rem', md: '1.5rem' }, lineHeight: 1.25, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
+                            {greetingName ? `${greetingOf(openedAt)}, ${greetingName}` : 'Dashboard'}
                         </Typography>
-                        {scopeBadge}
-                        {current?.isHome && <Badge tone="active">Home</Badge>}
                     </Box>
-                    {current?.description && (
-                        <Box sx={{ ...hintSx, mt: 0.25 }}>
-                            <ClampedText>{current.description}</ClampedText>
-                        </Box>
-                    )}
-                </Box>
-                {!draft && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                        {list.data && current && <DashboardPicker value={current.id} dashboards={list.data.dashboards} onPick={(next) => router.push(hrefOf(next))} />}
-                        {current && <ScheduleButton preset={{ targetKind: 'dashboard', reportSource: null, targetId: current.id, name: current.name }} />}
-                        {current?.canEdit && (
-                            <Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={startEdit} sx={{ ...secondaryButtonSx, minHeight: 36 }}>
-                                Edit
+                    {draft ? (
+                        <SaveActions
+                            onSave={() => void saveWidgets()}
+                            onCancel={stopEditing}
+                            saving={mutations.update.isPending}
+                            extra={
+                                <Tooltip title={draft.length >= MAX_WIDGETS ? `A dashboard can hold at most ${MAX_WIDGETS} widgets.` : ''}>
+                                    <span>
+                                        <Button
+                                            variant="outlined"
+                                            startIcon={<AddRoundedIcon />}
+                                            disabled={mutations.update.isPending || draft.length >= MAX_WIDGETS}
+                                            onClick={() => setLibraryOpen(true)}
+                                            sx={{ ...secondaryButtonSx, ...saveActionButtonSx }}
+                                        >
+                                            Add widget
+                                        </Button>
+                                    </span>
+                                </Tooltip>
+                            }
+                        />
+                    ) : (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', justifyContent: { md: 'flex-end' } }}>
+                            {list.data && current && <DashboardPicker value={current.id} dashboards={list.data.dashboards} onPick={(next) => router.push(hrefOf(next))} />}
+                            {current && <ScheduleButton preset={{ targetKind: 'dashboard', reportSource: null, targetId: current.id, name: current.name }} />}
+                            {current && (
+                                <Button variant="outlined" startIcon={<DashboardCustomizeOutlinedIcon />} onClick={customize} sx={{ ...secondaryButtonSx, minHeight: 36 }}>
+                                    Customize
+                                </Button>
+                            )}
+                            <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setDialog({ kind: 'new' })} sx={{ ...primaryButtonSx, minHeight: 36 }}>
+                                New dashboard
                             </Button>
-                        )}
-                        <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setDialog({ kind: 'new' })} sx={{ ...primaryButtonSx, minHeight: 36 }}>
-                            New dashboard
-                        </Button>
-                        {current && (
                             <Tooltip title="More">
-                                <IconButton
-                                    aria-label="More dashboard actions"
-                                    onClick={(e) => setMenuAnchor(e.currentTarget)}
-                                    sx={{
-                                        width: 36,
-                                        height: 36,
-                                        border: '1px solid var(--mui-palette-border-main)',
-                                        borderRadius: '8px',
-                                        color: 'var(--mui-palette-text-secondary)',
-                                        backgroundColor: 'var(--mui-palette-background-paper)',
-                                        '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
-                                    }}
-                                >
+                                <IconButton aria-label="More dashboard actions" onClick={(e) => setMenuAnchor(e.currentTarget)} sx={iconButtonSx}>
                                     <MoreVertRoundedIcon sx={{ fontSize: 20 }} />
                                 </IconButton>
                             </Tooltip>
-                        )}
-                        <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={() => setMenuAnchor(null)}>
-                            {current && !current.isHome && menuItem('Open on this dashboard', () => void setHome())}
-                            {menuItem('Save a copy', () => setDialog({ kind: 'copy' }))}
-                            {current?.canEdit && menuItem('Details', () => setDialog({ kind: 'details' }))}
-                            {current?.canEdit && menuItem('Delete', () => setDialog({ kind: 'delete' }))}
-                        </Menu>
+                            <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={() => setMenuAnchor(null)}>
+                                {current && !current.isHome && menuItem('Open on this dashboard', () => void setHome())}
+                                {current && menuItem('Save a copy', () => setDialog({ kind: 'copy', customize: false }))}
+                                {current?.canEdit && menuItem('Details', () => setDialog({ kind: 'details' }))}
+                                {current?.canEdit && menuItem('Delete', () => setDialog({ kind: 'delete' }))}
+                                {menuItem('Reduce motion', () => setReducedMotion(!reducedMotion), reducedMotion)}
+                            </Menu>
+                        </Box>
+                    )}
+                </Box>
+
+                <MyDayStrip />
+
+                {(dashboard.isLoading || list.isLoading) && !current && (
+                    <Box sx={{ py: 6, display: 'flex', justifyContent: 'center' }}>
+                        <CircularProgress size={26} aria-label="Loading" />
                     </Box>
                 )}
-            </Box>
+                {dashboard.isError && (
+                    <Alert
+                        severity="error"
+                        action={
+                            id ? (
+                                <Button color="inherit" size="small" onClick={() => router.push(ROUTES.DASHBOARD)}>
+                                    Go to my dashboard
+                                </Button>
+                            ) : undefined
+                        }
+                    >
+                        {errorMessage(dashboard.error, 'Could not open the dashboard.')}
+                    </Alert>
+                )}
 
-            {(dashboard.isLoading || list.isLoading) && !current && (
-                <Box sx={{ py: 6, display: 'flex', justifyContent: 'center' }}>
-                    <CircularProgress size={26} aria-label="Loading" />
-                </Box>
-            )}
-            {dashboard.isError && (
-                <Alert
-                    severity="error"
-                    action={
-                        id ? (
-                            <Button color="inherit" size="small" onClick={() => router.push(ROUTES.DASHBOARD)}>
-                                Go to my dashboard
-                            </Button>
-                        ) : undefined
-                    }
-                >
-                    {errorMessage(dashboard.error, 'Could not open the dashboard.')}
-                </Alert>
-            )}
-
-            {current && draft && (
-                <Box sx={{ ...surfaceSx, p: { xs: 1.5, sm: 2 }, display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
-                    <Box sx={{ display: 'flex', alignItems: { xs: 'stretch', sm: 'center' }, gap: 1, flexDirection: { xs: 'column', sm: 'row' } }}>
-                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography component="h2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--crm-slate-900)' }}>
-                                Widgets
-                            </Typography>
-                            <Typography sx={hintSx}>Each widget shows one report. On a phone they stack in this order.</Typography>
+                {current && (
+                    <Box component="section" aria-label={current.name} sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, minWidth: 0 }}>
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', minWidth: 0 }}>
+                                    <Typography component="h2" sx={{ fontWeight: 700, fontSize: '1.02rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
+                                        {current.name}
+                                    </Typography>
+                                    {scopeBadge}
+                                    {current.isHome && <Badge tone="active">Home</Badge>}
+                                </Box>
+                                {draft ? (
+                                    <Typography sx={{ ...hintSx, mt: 0.25 }}>
+                                        Drag a widget by its grip to move it, drag its right edge or use its width menu to resize it. Nothing is saved until you save.
+                                    </Typography>
+                                ) : (
+                                    current.description && (
+                                        <Box sx={{ ...hintSx, mt: 0.25 }}>
+                                            <ClampedText>{current.description}</ClampedText>
+                                        </Box>
+                                    )
+                                )}
+                            </Box>
+                            {!draft && (
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
+                                    <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: 'var(--mui-palette-success-main)', ...beatSx(!reducedMotion) }} />
+                                    <Typography sx={{ ...hintSx, fontWeight: 600, display: { xs: 'none', sm: 'block' } }}>Live</Typography>
+                                    <Tooltip title={`Refreshes every ${DASHBOARD_REFRESH_MS / 60_000} minutes. Refresh now`}>
+                                        <IconButton aria-label="Refresh the dashboard" onClick={refresh} sx={iconButtonSx}>
+                                            <RefreshRoundedIcon sx={{ fontSize: 19, ...spinSx(!reducedMotion, refreshing) }} />
+                                        </IconButton>
+                                    </Tooltip>
+                                </Box>
+                            )}
                         </Box>
-                        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                            <Button variant="outlined" disabled={mutations.update.isPending} onClick={() => setEditing(null)} sx={{ ...secondaryButtonSx, minHeight: 36 }}>
-                                Cancel
-                            </Button>
-                            <Button variant="contained" disabled={mutations.update.isPending} onClick={() => void saveWidgets()} sx={{ ...primaryButtonSx, minHeight: 36 }}>
-                                {mutations.update.isPending ? 'Saving…' : 'Save'}
-                            </Button>
-                        </Box>
+                        {draft ? (
+                            <DashboardGridEditor widgets={draft} onChange={setDraft} onEdit={setChanging} onAdd={() => setLibraryOpen(true)} />
+                        ) : current.widgets.length === 0 ? (
+                            <NoWidgets canEdit={current.canEdit} onCustomize={customize} />
+                        ) : (
+                            <DashboardGrid widgets={current.widgets} />
+                        )}
                     </Box>
-                    <DashboardEditor widgets={draft} onChange={(widgets) => setEditing({ id: current.id, widgets })} />
-                </Box>
-            )}
-            {current && !draft && <WidgetGrid dashboard={current} onEdit={startEdit} />}
+                )}
 
-            {dialog?.kind === 'new' && (
-                <DashboardDetailsDialog
-                    title="New dashboard"
-                    confirmLabel="Create"
-                    initial={{ name: '', description: null, scope: 'personal', roleIds: [] }}
-                    canPickScope={managesRoles}
-                    onSave={(values) => create(values, [])}
-                    onClose={() => setDialog(null)}
-                />
-            )}
-            {dialog?.kind === 'copy' && current && (
-                <DashboardDetailsDialog
-                    title="Save a copy"
-                    confirmLabel="Save copy"
-                    initial={{ name: `${current.name} (copy)`.slice(0, 120), description: current.description, scope: 'personal', roleIds: [] }}
-                    canPickScope={managesRoles}
-                    onSave={(values) => create(values, current.widgets)}
-                    onClose={() => setDialog(null)}
-                />
-            )}
-            {dialog?.kind === 'details' && current && current.scope !== 'starter' && (
-                <DashboardDetailsDialog
-                    title="Dashboard details"
-                    confirmLabel="Save"
-                    initial={{ name: current.name, description: current.description, scope: current.scope, roleIds: current.roleIds }}
-                    canPickScope={false}
-                    onSave={saveDetails}
-                    onClose={() => setDialog(null)}
-                />
-            )}
-            {dialog?.kind === 'delete' && current && (
-                <ConfirmDeleteDialog open title="Delete dashboard?" confirmDisabled={mutations.remove.isPending} onConfirm={() => void remove()} onClose={() => setDialog(null)}>
-                    <Typography sx={{ fontSize: '0.85rem' }}>
-                        &quot;{current.name}&quot; will be deleted{current.scope === 'role' ? ' for everyone in its roles' : ''}. Its reports are not touched.
-                    </Typography>
-                </ConfirmDeleteDialog>
-            )}
-            <AppToast open={Boolean(toast)} message={toast?.message ?? ''} severity={toast?.severity} onClose={() => setToast(null)} />
-        </Box>
+                {draft && <WidgetLibraryDrawer open={libraryOpen} widgets={draft} onAdd={(widget) => setDraft([...draft, widget])} onClose={() => setLibraryOpen(false)} />}
+                {draft && changing && (
+                    <WidgetDialog
+                        widget={changing}
+                        onSave={(widget) => {
+                            setDraft(draft.map((w) => (w.id === widget.id ? widget : w)));
+                            setChanging(null);
+                        }}
+                        onClose={() => setChanging(null)}
+                    />
+                )}
+                {dialog?.kind === 'new' && (
+                    <DashboardDetailsDialog
+                        title="New dashboard"
+                        confirmLabel="Create"
+                        initial={{ name: '', description: null, scope: 'personal', roleIds: [] }}
+                        canPickScope={managesRoles}
+                        onSave={(values) => create(values, [], true)}
+                        onClose={() => setDialog(null)}
+                    />
+                )}
+                {dialog?.kind === 'copy' && current && (
+                    <DashboardDetailsDialog
+                        title={dialog.customize ? 'Make this dashboard yours' : 'Save a copy'}
+                        confirmLabel={dialog.customize ? 'Copy and customize' : 'Save copy'}
+                        initial={{ name: (dialog.customize ? `My ${current.name}` : `${current.name} (copy)`).slice(0, 120), description: current.description, scope: 'personal', roleIds: [] }}
+                        canPickScope={managesRoles && !dialog.customize}
+                        onSave={(values) => create(values, current.widgets, dialog.customize)}
+                        onClose={() => setDialog(null)}
+                    />
+                )}
+                {dialog?.kind === 'details' && current && current.scope !== 'starter' && (
+                    <DashboardDetailsDialog
+                        title="Dashboard details"
+                        confirmLabel="Save"
+                        initial={{ name: current.name, description: current.description, scope: current.scope, roleIds: current.roleIds }}
+                        canPickScope={false}
+                        onSave={saveDetails}
+                        onClose={() => setDialog(null)}
+                    />
+                )}
+                {dialog?.kind === 'delete' && current && (
+                    <ConfirmDeleteDialog open title="Delete dashboard?" confirmDisabled={mutations.remove.isPending} onConfirm={() => void remove()} onClose={() => setDialog(null)}>
+                        <Typography sx={{ fontSize: '0.85rem' }}>
+                            &quot;{current.name}&quot; will be deleted{current.scope === 'role' ? ' for everyone in its roles' : ''}. Its reports are not touched.
+                        </Typography>
+                    </ConfirmDeleteDialog>
+                )}
+                <AppToast open={Boolean(toast)} message={toast?.message ?? ''} severity={toast?.severity} onClose={() => setToast(null)} />
+            </Box>
+        </MotionContext.Provider>
     );
 }

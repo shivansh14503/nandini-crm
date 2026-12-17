@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
 import type { AuthUser } from '../../types/user.types.js';
-import { parseWidgets, STARTER_DASHBOARD_ID, STARTER_WIDGETS, widgetsSchema, type Widget } from './dashboard.definition.js';
-import { dashboardCreateSchema, mayEditDashboard, mayOpenDashboard, newWidgets, resolveHomeId, widgetCacheKey } from './dashboard.service.js';
+import { setSnapshotForTests } from '../roles/roleRegistry.js';
+import { BUILT_IN_WIDGET_KEYS, BUILT_IN_WIDGETS, builtInWidgetsFor, MY_DAY_KEYS } from './dashboard.builtins.js';
+import { parseWidgets, STARTER_DASHBOARD_ID, STARTER_WIDGETS, WIDGET_SIZES, widgetSchema, widgetsSchema, type Widget } from './dashboard.definition.js';
+import { builtInOf, dashboardCreateSchema, mayEditDashboard, mayOpenDashboard, newWidgets, resolveHomeId, widgetCacheKey, widgetRunSchema } from './dashboard.service.js';
 import { standardReports } from '../reports/report.standard.js';
 
 /** RPT-01 (Jira CRM-322): who sees and changes a dashboard, which one the page opens on, and how widgets read. */
@@ -97,5 +99,62 @@ describe('widgets', () => {
         assert.ok(key.startsWith('cache:dashboard:widget:asha:Sales:'));
         assert.notEqual(key, widgetCacheKey({ ...asha, role: 'Admin' }, 'opportunities', definition, 'chart'));
         assert.notEqual(key, widgetCacheKey(asha, 'opportunities', definition, 'number'));
+    });
+});
+
+/** Widget library (Jira CRM-594): built-in widgets beside the report widgets, and who may use them. */
+describe('widget library', () => {
+    afterEach(() => setSnapshotForTests(null));
+
+    const builtIn = (id: string, widgetKey: string) => ({ id, source: { kind: 'builtin', widgetKey }, view: 'list', title: null, size: 'small' });
+    const ROLES = [
+        { name: 'Sales', adminPanel: false, permissions: { leads: { view: 'own' }, contracts: { view: 'all' } } },
+        { name: 'Support', adminPanel: false, permissions: { tickets: { view: 'group' } } },
+        { name: 'Nobody', adminPanel: false, permissions: { leads: { view: 'none', create: 'all' } } },
+    ];
+    const keysFor = (role: string, approvals: boolean) => builtInWidgetsFor({ role }, { approvals }).map((w) => w.key);
+
+    it('saves a built-in widget by its key and refuses a key the library does not have', () => {
+        assert.equal(widgetsSchema.safeParse([builtIn('a', 'today-schedule'), widget('b')]).success, true);
+        assert.equal(widgetsSchema.safeParse([builtIn('a', 'made-up')]).success, false);
+        assert.equal(widgetsSchema.safeParse([{ ...builtIn('a', 'today-schedule'), source: { kind: 'builtin', reportId: 'r1' } }]).success, false);
+    });
+
+    it('lists every key once, with a default width a widget can have', () => {
+        assert.deepEqual(BUILT_IN_WIDGETS.map((w) => w.key).sort(), [...BUILT_IN_WIDGET_KEYS].sort());
+        assert.equal(new Set(BUILT_IN_WIDGET_KEYS).size, BUILT_IN_WIDGET_KEYS.length);
+        for (const w of BUILT_IN_WIDGETS) assert.ok(WIDGET_SIZES.includes(w.defaultSize), `${w.key} has an unknown width`);
+        for (const key of MY_DAY_KEYS) assert.ok(BUILT_IN_WIDGET_KEYS.includes(key));
+    });
+
+    it('takes the two-thirds width', () => {
+        assert.equal(widgetSchema.parse({ ...widget('a'), size: 'wide' }).size, 'wide');
+        assert.equal(widgetSchema.safeParse({ ...widget('a'), size: 'huge' }).success, false);
+    });
+
+    it('offers a widget only to roles that list its module, and approvals only while they are on', () => {
+        setSnapshotForTests(ROLES);
+        assert.deepEqual(keysFor('Sales', true), ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-renewals']);
+        assert.deepEqual(keysFor('Sales', false), ['today-schedule', 'overdue-work', 'my-renewals']);
+        assert.deepEqual(keysFor('Support', false), ['my-tickets']);
+        assert.deepEqual(keysFor('Nobody', false), []);
+    });
+
+    it('resolves a built-in widget for the viewer, and not one they may not use', () => {
+        setSnapshotForTests(ROLES);
+        const tickets = { kind: 'builtin', widgetKey: 'my-tickets' } as const;
+        assert.equal(builtInOf(tickets, { role: 'Support' }, { approvals: false })?.name, 'My open tickets');
+        assert.equal(builtInOf(tickets, { role: 'Sales' }, { approvals: false }), null);
+        assert.equal(builtInOf({ kind: 'saved', reportId: 'r1' }, { role: 'Support' }, { approvals: false }), null);
+    });
+
+    it('checks a built-in widget a change adds, and runs reports only', () => {
+        const before = [widget('a', 'r1')];
+        const next = [widget('a', 'r1'), builtIn('b', 'overdue-work') as Widget];
+        assert.deepEqual(
+            newWidgets(next, before).map((w) => w.id),
+            ['b'],
+        );
+        assert.equal(widgetRunSchema.safeParse({ source: { kind: 'builtin', widgetKey: 'overdue-work' }, view: 'list' }).success, false);
     });
 });
