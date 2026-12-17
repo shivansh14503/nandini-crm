@@ -86,7 +86,6 @@ export function ConvertOpportunitySection() {
                         <RhfTextField<F>
                             name="opportunityDescription"
                             label="Remarks"
-                            required
                             hint="Stage summary & action items"
                             multiline
                             placeholder="Provide current milestone details or immediate actions..."

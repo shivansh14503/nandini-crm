@@ -29,7 +29,7 @@ export interface FollowUpEvent {
     reason?: string;
 }
 
-/** The `followUp` block of a lead's FOLLOW_UP history row (backend lead.followUp.ts FollowUpSummary). */
+/** The `followUp` block of a FOLLOW_UP history row (backend lead.followUp.ts FollowUpSummary; opportunities: OpportunityFollowUpSummary). */
 interface FollowUpSummary {
     response?: string;
     remarks?: string;
@@ -114,7 +114,7 @@ export function buildFollowUpEvents(entries: AuditEntry[]): FollowUpEvent[] {
             continue;
         }
 
-        // A lead follow-up: its own summary says it all (it is written even when nothing else changed).
+        // A lead or opportunity follow-up: its own summary says it all (it is written even when nothing else changed).
         if (entry.action === 'FOLLOW_UP' && changes.followUp && typeof changes.followUp === 'object') {
             const f = changes.followUp as FollowUpSummary;
             for (const field of FOLLOW_UP_FIELDS) if (isDiff(changes[field])) state[field] = str((changes[field] as { to?: unknown }).to);

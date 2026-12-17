@@ -175,6 +175,13 @@ mirrored in `frontend-crm/src/utils/formConfig.ts`). Create, the API and CSV imp
 create forms leave it out through `relaxedFields`. Required still applies when a follow-up is recorded on an edit
 (CRM-270).
 
+An edit of a lead or an opportunity records a follow-up only with a Customer Response (CRM-605 leads, CRM-608
+opportunities): the edit form opens it empty, and left empty the edit changes details only, so Form Builder's Required
+on Customer Response, Remarks and Next Followup Date applies only to an edit that records a follow-up (or closes the
+record). Remarks typed need a response. On opportunities a changed Sales Stage (to an open stage) needs a response too;
+Closed Won / Closed Lost take none. Remarks is required only as Form Builder says (CRM-608): the lead, opportunity and
+Convert Lead forms no longer force its asterisk in code.
+
 ### Referrals
 
 | Field | Current | Final | Why |

@@ -19,7 +19,7 @@ import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '
 import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefetch.js';
 import { assertReference } from '../shared/references.js';
 import { assertNotInPast, businessNow, nextFollowupCheck, type PastCheck } from '../../validators/notInPast.js';
-import { CLOSED_STAGES, loadResponseRules, planOpportunityFollowUp, type FollowUpPlan } from './opportunity.followUp.js';
+import { CLOSED_STAGES, isClosedStage, loadResponseRules, opportunityEditFollowUp, planOpportunityFollowUp, REMARKS_NEED_RESPONSE, type FollowUpPlan } from './opportunity.followUp.js';
 import { assertLineSerials, isClosedWon, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
@@ -70,6 +70,9 @@ export const opportunityListInclude = { lineItems: lineItemProductsInclude, docu
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
 
 const notFound = () => HttpError.notFound('Opportunity not found');
+
+const omitKeys = (source: Record<string, unknown>, keys: string[]): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(source).filter(([key]) => !keys.includes(key)));
 
 /** Keys a save leaves empty on purpose (closed stage / "no follow-up" response), so they aren't required. */
 const FOLLOW_UP_KEYS = ['nextFollowupDate', 'nextFollowupTime'] as const;
@@ -387,7 +390,16 @@ export const opportunityService = {
         return created;
     },
 
-    async update(id: string, patch: Record<string, unknown>, user: AuthUser): Promise<OpportunityDto> {
+    /**
+     * An edit either records a follow-up (a Customer Response is sent: it must fit the Sales Stage, a FOLLOW_UP history
+     * row is written) or changes details only (no response: the stored response, remarks and next follow-up stay).
+     * Moving to Closed Won / Closed Lost clears both and takes its remarks without a response. See
+     * `opportunityEditFollowUp` (CRM-608) and docs/api-plan.md, Opportunities.
+     */
+    async update(id: string, body: Record<string, unknown>, user: AuthUser): Promise<OpportunityDto> {
+        const responseRecorded = typeof body.customerResponse === 'string' && body.customerResponse.trim() !== '';
+        // A details-only edit keeps the stored Customer Response (an empty one sent is not a cleared response).
+        const sent = responseRecorded ? body : omitKeys(body, ['customerResponse']);
         const fieldConfig = await loadModuleFieldConfig('opportunities');
         const context = await loadFollowUpContext();
         const { updated, rows, quotationsMoved } = await retryOnceOnUniqueViolation(() => runInTransaction(async (tx) => {
@@ -398,6 +410,13 @@ export const opportunityService = {
             await assertNotAwaitingApproval(tx, 'opportunities', [id]);
 
             const before = toOpportunityDto(existing);
+            // Remarks go with a recorded follow-up, or with closing the deal (which takes no response); otherwise typed
+            // remarks are refused rather than dropped, and an empty one keeps the stored remarks.
+            const closedStage = isClosedStage(String(('salesStage' in sent ? sent.salesStage : before.salesStage) ?? ''));
+            if (!responseRecorded && !closedStage && typeof sent.remarks === 'string' && sent.remarks.trim()) {
+                throwFieldIssues([{ path: ['customerResponse'], message: REMARKS_NEED_RESPONSE }]);
+            }
+            const patch = responseRecorded || closedStage ? sent : omitKeys(sent, ['remarks']);
             const merged: Record<string, unknown> = { ...before, ...patch };
             // Retyping a name without picking a record means "re-link by name", not "keep the old id".
             if ('organizationName' in patch && !('organizationId' in patch)) delete merged.organizationId;
@@ -409,9 +428,16 @@ export const opportunityService = {
             if ('lineItems' in patch) assertHasLineItems(input.lineItems, 'opportunity');
             await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile', existing.document?.documentFileId);
             // A Customer Response sent with the edit records a follow-up: it must fit the Sales Stage and (unless it
-            // takes no follow-up) come with a next follow-up later than now. A closed stage clears both.
-            const responseRecorded = typeof patch.customerResponse === 'string' && patch.customerResponse.trim() !== '';
+            // takes no follow-up) come with a next follow-up later than now. A closed stage clears both. Without a
+            // response the next follow-up can't change.
             const plan = planOpportunityFollowUp(input, responseRecorded, await loadResponseRules(tx), businessNow());
+            const followUp = opportunityEditFollowUp({
+                responseRecorded,
+                plan,
+                remarks: input.remarks ?? '',
+                previous: { date: before.nextFollowupDate ?? '', time: before.nextFollowupTime ?? '' },
+                stage: { from: before.salesStage, to: input.salesStage },
+            });
             applyFollowUpPlan(input, plan);
             input.customFields = checkModulePayload(fieldConfig, { ...merged, ...plan, ...ruleDerivedValues(input) }, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
@@ -480,7 +506,10 @@ export const opportunityService = {
             await refreshDraftSubOpportunities(tx, saved, user.username);
             const after = toOpportunityDto(saved);
             const changes = { ...diffRecords(before, after), ...ackChanges(acknowledged) };
-            if (Object.keys(changes).length > 0) {
+            if (followUp) {
+                // Written even when nothing else changed: every recorded follow-up is part of the history.
+                await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'FOLLOW_UP', changedBy: user.username, changes: { ...changes, followUp } });
+            } else if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
             // A new Sales Stage moves the opportunity's quotations to the matching Quote Stage (CRM-102).

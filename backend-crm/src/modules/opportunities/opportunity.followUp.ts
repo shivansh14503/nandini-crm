@@ -9,7 +9,8 @@ import { CLOSED_SALES_STAGES } from './opportunity.validator.js';
  *  - each response option lists the stages it may be picked at (`opportunityStages` in its meta; none = every open stage);
  *  - a response with `noFollowUp` (Do Not Contact) is kept but clears the next follow-up;
  *  - Closed Won / Closed Lost record no response and no follow-up;
- *  - any other recorded response needs a next follow-up (date and time) later than now.
+ *  - any other recorded response needs a next follow-up (date and time) later than now;
+ *  - an edit without a response changes details only (CRM-608, as leads): the next follow-up can't change, no history.
  * Admins set both keys in Form Builder › Opportunities › Response Rules. Pure functions; `loadResponseRules` reads them.
  */
 
@@ -129,4 +130,57 @@ export function planOpportunityFollowUp(values: FollowUpState, responseRecorded:
     const slot = `${date}T${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
     if (slot <= now) throw fieldError('nextFollowupTime', 'The next follow-up must be later than now. Pick a later date or time.');
     return { customerResponse: rule.value, nextFollowupDate: date, nextFollowupTime: time, followUpCleared: false };
+}
+
+/** A next follow-up as stored: `YYYY-MM-DD` and a time of day ('' when none). */
+export interface FollowUpSlot {
+    date: string;
+    time: string;
+}
+
+/** Same day and same time of day (`11:00 AM` = `11:00`); two empty slots are the same. */
+export const sameFollowUpSlot = (a: FollowUpSlot, b: FollowUpSlot): boolean =>
+    a.date.trim().slice(0, 10) === b.date.trim().slice(0, 10) && parseTimeOfDay(a.time) === parseTimeOfDay(b.time);
+
+/**
+ * The `followUp` block of an opportunity's FOLLOW_UP history row (same shape as a lead's, without the Rating), read by
+ * the record's Follow-up history (frontend `followUpEvents.ts`).
+ */
+export interface OpportunityFollowUpSummary {
+    response: string;
+    remarks: string;
+    previous: FollowUpSlot;
+    next: FollowUpSlot;
+    decision: 'keep' | 'new';
+    stage: { from: string; to: string };
+}
+
+/** Remarks belong to a recorded follow-up (or to closing the deal): typed without a response, the save is refused. */
+export const REMARKS_NEED_RESPONSE = 'Pick a Customer Response to record these remarks.';
+
+export interface OpportunityEditFollowUpInput {
+    /** The edit sends a non-empty Customer Response (it records a follow-up). */
+    responseRecorded: boolean;
+    plan: FollowUpPlan;
+    remarks: string;
+    /** The saved follow-up and Sales Stage, before this edit. */
+    previous: FollowUpSlot;
+    stage: { from: string; to: string };
+}
+
+/**
+ * The follow-up rules of an opportunity edit (CRM-608, the lead flow of CRM-605): an edit without a Customer Response
+ * changes details only, so it can't move the next follow-up (a closed stage still clears it) and writes no follow-up
+ * history; an edit with one returns the history block of its FOLLOW_UP row. Null when nothing is recorded.
+ */
+export function opportunityEditFollowUp({ responseRecorded, plan, remarks, previous, stage }: OpportunityEditFollowUpInput): OpportunityFollowUpSummary | null {
+    const next: FollowUpSlot = { date: plan.nextFollowupDate ?? '', time: plan.nextFollowupTime };
+    if (!responseRecorded || !plan.customerResponse) {
+        if (!plan.followUpCleared && !sameFollowUpSlot(previous, next)) {
+            throw fieldError('customerResponse', 'Pick a Customer Response to change the next follow-up.');
+        }
+        return null;
+    }
+    const kept = !plan.followUpCleared && sameFollowUpSlot(previous, next);
+    return { response: plan.customerResponse, remarks, previous, next, decision: kept ? 'keep' : 'new', stage };
 }
