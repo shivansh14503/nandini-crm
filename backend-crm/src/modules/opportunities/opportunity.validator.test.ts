@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultCommissionType, hasCommission, opportunityInputSchema } from './opportunity.validator.js';
+import { opportunityInputSchema } from './opportunity.validator.js';
 import { toOpportunityData } from './opportunity.mapper.js';
 
 const links = { organization: { id: null, name: 'ACME TRADERS' }, contact: { id: null, name: 'Ravi Kumar' } };
@@ -39,20 +39,12 @@ describe('opportunity commission', () => {
 });
 
 describe('opportunity commission type', () => {
-    it('defaults to Self up to 1,000 and Other above', () => {
-        assert.equal(defaultCommissionType(1000), 'Self');
-        assert.equal(defaultCommissionType(250), 'Self');
-        assert.equal(defaultCommissionType(1000.01), 'Other');
-        assert.equal(hasCommission({ commission: 'No', commissionAmount: 500 }), false);
-        assert.equal(hasCommission({ commission: 'Yes' }), false);
-    });
-
-    it('fills the type from the amount and stores the bank details sent (Field Rules empty them while hidden)', () => {
-        const small = toOpportunityData(opportunityInputSchema.parse({ ...base, commission: 'Yes', commissionAmount: 800 }), links, totals, null);
+    it('stores the type and bank details the save holds (the Field Rules fill them in and empty them, CRM-607)', () => {
+        const small = toOpportunityData(opportunityInputSchema.parse({ ...base, commission: 'Yes', commissionAmount: 800, commissionType: 'Self' }), links, totals, null);
         assert.equal(small.commissionType, 'Self');
         assert.equal(small.bankName, null);
         const large = toOpportunityData(
-            opportunityInputSchema.parse({ ...base, commission: 'Yes', commissionAmount: 5000, bankName: 'HDFC Bank', ifscCode: 'hdfc0001234', panNumber: 'abcde1234f' }),
+            opportunityInputSchema.parse({ ...base, commission: 'Yes', commissionAmount: 5000, commissionType: 'Other', bankName: 'HDFC Bank', ifscCode: 'hdfc0001234', panNumber: 'abcde1234f' }),
             links,
             totals,
             null,
@@ -60,10 +52,7 @@ describe('opportunity commission type', () => {
         assert.equal(large.commissionType, 'Other');
         assert.equal(large.bankName, 'HDFC Bank');
         assert.equal(large.ifscCode, 'HDFC0001234');
-        // Not editable: a type sent with the save gives way to the amount's.
-        const picked = toOpportunityData(opportunityInputSchema.parse({ ...base, commission: 'Yes', commissionAmount: 800, commissionType: 'Other' }), links, totals, null);
-        assert.equal(picked.commissionType, 'Self');
-        const none = toOpportunityData(opportunityInputSchema.parse({ ...base, commission: 'No', commissionType: 'Other' }), links, totals, null);
+        const none = toOpportunityData(opportunityInputSchema.parse({ ...base, commission: 'No' }), links, totals, null);
         assert.equal(none.commissionType, null);
     });
 

@@ -67,12 +67,7 @@ export const contractFormSchema = z
 
         /** Admin-defined custom field values (validated against the form configuration by useRhfForm). */
         customFields: customFieldsSchema,
-    })
-    .superRefine((contract, ctx) => {
-        // Both are `YYYY-MM-DD`, so string order is date order.
-        if (contract.startDate && contract.endDate && contract.endDate < contract.startDate) {
-            ctx.addIssue({ code: 'custom', path: ['endDate'], message: 'Contract End Date cannot be before the Contract Start Date.' });
-        }
     });
+// The End Date not before the Start Date comes from the form's Field Rules (CRM-607).
 
 export type ContractFormSchemaType = z.infer<typeof contractFormSchema>;

@@ -81,7 +81,8 @@ export async function loadQuotationDropdownDefaults(): Promise<QuotationDropdown
     return quotationDropdownDefaults(await formConfigService.getAllConfigs(true));
 }
 
-type CheckRow = (raw: Record<string, unknown>, customFields: Record<string, unknown>) => Record<string, unknown>;
+/** Checks the row against the form (`clearInto`: the input whose built-in values the Field Rules empty or fill in). */
+type CheckRow = (raw: Record<string, unknown>, customFields: Record<string, unknown>, clearInto: Record<string, unknown>) => Record<string, unknown>;
 
 const businessToday = () => wallClockNow(ENV.BUSINESS_TIMEZONE).toISOString().slice(0, 10);
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -295,7 +296,7 @@ export function buildQuotationImportRow(
             customFields,
         };
         const input = quotationInputSchema.parse(raw);
-        input.customFields = checkRow(raw, customFields);
+        input.customFields = checkRow(raw, customFields, input);
         // Imported quotations are in rupees (no Currency column): rate 1 and GST as on the form (CRM-291).
         await applyQuotationCurrency(input, { linesWritten: true });
         // The opportunity, organization, contact and product were just read live in this transaction, so the

@@ -25,7 +25,8 @@ export const CONTRACT_DEFAULT_STATUS = 'Not Started';
 
 /**
  * `ContractFormData` rules from frontend-crm/src/validations/contract.schema.ts. Only locked fields
- * (docs/field-locking-policy.md) are required here; the rest are enforced from the form configuration.
+ * (docs/field-locking-policy.md) are required here; the rest are enforced from the form configuration, the End Date
+ * not before the Start Date by its Field Rules (CRM-607).
  */
 export const contractInputSchema = z
     .object({
@@ -55,12 +56,6 @@ export const contractInputSchema = z
         description: optionalLongText(),
 
         customFields: customFieldsSchema,
-    })
-    .superRefine((contract, ctx) => {
-        // Both are `YYYY-MM-DD`, so string order is date order.
-        if (contract.startDate && contract.endDate && contract.endDate < contract.startDate) {
-            ctx.addIssue({ code: 'custom', path: ['endDate'], message: 'Contract End Date cannot be before the Contract Start Date.' });
-        }
     });
 
 export type ContractInput = z.infer<typeof contractInputSchema>;

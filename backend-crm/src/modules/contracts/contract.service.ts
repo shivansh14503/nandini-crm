@@ -218,7 +218,7 @@ export const contractService = {
     async create(body: unknown, user: AuthUser): Promise<ContractDto> {
         const input = contractInputSchema.parse(body);
         // Status defaults to "Not Started" when omitted, so the configuration's required check sees the default.
-        input.customFields = await validateModulePayload('contracts', { ...asPayload(body), status: input.status }, input.customFields);
+        input.customFields = await validateModulePayload('contracts', { ...asPayload(body), status: input.status }, input.customFields, { clearInto: input });
         // The Renewal Reminder Date sent is not used: the create works it out from the End Date (CRM-463).
         assertNotInPast(contractPastChecks({ ...input, renewalReminderDate: undefined }));
         const created = await runInTransaction((tx) => createContractRecord(tx, input, user));
@@ -246,6 +246,7 @@ export const contractService = {
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
+                clearInto: input,
             });
             await applyRenewalReminder(tx, input, before);
             assertNotInPast(contractPastChecks(input, before));

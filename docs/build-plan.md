@@ -1113,6 +1113,11 @@ navigation switches, search settings, drawer footer builder or custom modules. C
       bank details, Sales Stage PO → Add Document Yes (locked), Add Document → document fields. Seeded as ordinary
       rules (migration `20270226090000_field_rules_built_in`); the coded checks on forms, API, imports and Convert Lead
       are gone. Rules gained "empty the values while hidden" (show / hide) and "lock the value" (fill in).
+- [x] Last coded field rules moved into Field Rules (2026-12-17, Jira CRM-607; the owner: "don't make anything
+      hardcoded"): Commission Type from the amount (Self up to 1,000, Other above, two locked fill-ins the API also
+      writes), development project Advance Amount, product Contract Title and MSP ≤ MRP, contract End ≥ Start Date,
+      quotation Valid Until ≥ Quotation Date (migration `20270402090000_field_rules_from_code`). Activity Note / Task
+      stay coded (owner's choice). system-design §8.42.
 
 **Partner Companies module removed** (2026-12-08, Jira CRM-304): its pages, API (`/partner-companies`,
 `/lookups/partner-companies`, `/lookups/partner-contacts`), Form Builder form, drawer layout, roles, import / export,

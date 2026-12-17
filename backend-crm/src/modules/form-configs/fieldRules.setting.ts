@@ -157,9 +157,8 @@ const GST_RULE: FieldRule = {
 
 /**
  * The conditional fields that were coded into the forms until CRM-410, as editable rules. Seeded by migration
- * `20270226090000_field_rules_built_in`. The rules don't calculate anything: Commission Type still follows the
- * Commission Amount (Self up to 1,000, Other above) in the form and the API, and Add Document Yes still keeps the
- * opportunity's document.
+ * `20270226090000_field_rules_built_in`. Add Document Yes still keeps the opportunity's document. Commission Type
+ * follows the amount through the later rules of `MOVED_FORM_RULES` (CRM-607).
  */
 export const BUILT_IN_FORM_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
     leads: [...LEAD_SOURCE_RULES, GST_RULE],
@@ -248,13 +247,114 @@ export const CONTRACT_VISITS_RULES: FieldRule[] = [
     },
 ];
 
+/** Commission Amounts up to this start on Commission Type Self; larger ones on Other (the seeded rules' limit). */
+export const SMALL_COMMISSION_LIMIT = 1000;
+
+const ALL = 'all' as const;
+
+/**
+ * The conditional behaviour that was still coded in forms and validators until CRM-607, as editable rules. Seeded by
+ * migration `20270402090000_field_rules_from_code`. Commission Type follows the Commission Amount (Self up to 1,000,
+ * Other above) through locked fill-ins, which the API also writes into saves that leave the field out (Convert Lead,
+ * imports).
+ */
+export const MOVED_FORM_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
+    opportunities: [
+        {
+            id: 'commission-type-self',
+            name: 'Commission Type Self up to 1,000',
+            enabled: true,
+            when: {
+                match: ALL,
+                conditions: [
+                    { field: 'commission', op: 'in', values: ['Yes'] },
+                    { field: 'commissionAmount', op: 'gt', value: '0' },
+                    { field: 'commissionAmount', op: 'lte', value: String(SMALL_COMMISSION_LIMIT) },
+                ],
+            },
+            actions: [{ type: 'set_value', fields: ['commissionType'], value: 'Self', lock: true }],
+        },
+        {
+            id: 'commission-type-other',
+            name: 'Commission Type Other above 1,000',
+            enabled: true,
+            when: {
+                match: ALL,
+                conditions: [
+                    { field: 'commission', op: 'in', values: ['Yes'] },
+                    { field: 'commissionAmount', op: 'gt', value: String(SMALL_COMMISSION_LIMIT) },
+                ],
+            },
+            actions: [{ type: 'set_value', fields: ['commissionType'], value: 'Other', lock: true }],
+        },
+    ],
+    'development-projects': [
+        {
+            id: 'advance-amount-when-received',
+            name: 'Advance Amount when Advance Received is Yes',
+            enabled: true,
+            when: when('advanceReceived', ['Yes']),
+            actions: [
+                { type: 'show', fields: ['advanceAmount'], clear: true },
+                { type: 'require', fields: ['advanceAmount'] },
+            ],
+        },
+        {
+            id: 'advance-within-project-amount',
+            name: 'Advance Amount within the Project Amount',
+            enabled: true,
+            when: { match: ALL, conditions: [] },
+            actions: [{ type: 'check', fields: ['advanceAmount'], op: 'lte', compareField: 'projectAmount', message: 'Advance Amount cannot be more than the Project Amount.' }],
+        },
+    ],
+    products: [
+        {
+            id: 'contract-title-for-contract-create',
+            name: 'Contract Title when Contract Create is Yes',
+            enabled: true,
+            when: when('contractCreate', ['Yes']),
+            actions: [
+                { type: 'show', fields: ['contractTitle'], clear: true },
+                { type: 'require', fields: ['contractTitle'] },
+            ],
+        },
+        {
+            id: 'msp-within-mrp',
+            name: 'MSP within MRP',
+            enabled: true,
+            when: { match: ALL, conditions: [] },
+            actions: [{ type: 'check', fields: ['msp'], op: 'lte', compareField: 'mrp', message: 'MSP (minimum selling price) cannot exceed MRP.' }],
+        },
+    ],
+    contracts: [
+        {
+            id: 'end-date-after-start-date',
+            name: 'Contract End Date on or after the Start Date',
+            enabled: true,
+            when: { match: ALL, conditions: [] },
+            actions: [{ type: 'check', fields: ['endDate'], op: 'gte', compareField: 'startDate', message: 'Contract End Date cannot be before the Contract Start Date.' }],
+        },
+    ],
+    quotations: [
+        {
+            id: 'valid-until-after-quotation-date',
+            name: 'Valid Until on or after the Quotation Date',
+            enabled: true,
+            when: { match: ALL, conditions: [] },
+            actions: [{ type: 'check', fields: ['validUntil'], op: 'gte', compareField: 'quotationDate', message: 'Valid Until cannot be before the Quotation Date.' }],
+        },
+    ],
+};
+
 /** Every rule a new database starts with, per form (an admin may change or delete them). */
 export const DEFAULT_FIELD_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
     leads: BUILT_IN_FORM_RULES.leads,
     organizations: BUILT_IN_FORM_RULES.organizations,
-    opportunities: [...ADVANCE_AMOUNT_RULES, ...(BUILT_IN_FORM_RULES.opportunities ?? [])],
-    products: PRODUCT_TALLY_SERIAL_RULES,
-    contracts: CONTRACT_VISITS_RULES,
+    opportunities: [...ADVANCE_AMOUNT_RULES, ...(BUILT_IN_FORM_RULES.opportunities ?? []), ...(MOVED_FORM_RULES.opportunities ?? [])],
+    quotations: MOVED_FORM_RULES.quotations,
+    products: [...PRODUCT_TALLY_SERIAL_RULES, ...(MOVED_FORM_RULES.products ?? [])],
+    contracts: [...CONTRACT_VISITS_RULES, ...(MOVED_FORM_RULES.contracts ?? [])],
+    'development-projects': MOVED_FORM_RULES['development-projects'],
 };
 
 /**

@@ -1,6 +1,9 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270402090000_field_rules_from_code` (Jira CRM-607: the opportunities, development-projects, products, contracts and
+> quotations `fieldRules` settings get the rules that replace the last coded conditional fields; no schema change), as of
+> 2026-12-17. Before it `20270401090000_custom_fields_built_in` (Jira CRM-603). Before it
 > `20270331090000_document_number_companies` (Jira CRM-602: `Company.numberCode` (the principal's taken from
 > `DocumentSeriesSettings.companyPrefix`, which goes), `DocumentSeries.perCompany`, new `DocumentSeriesSchedule`, §4.13),
 > as of 2026-12-17. Before it `20270330090000_document_number_patterns` (Jira CRM-601: `SequenceCounter.prefix` 10 → 60,

@@ -66,15 +66,9 @@ export const developmentProjectFormSchema = z
 
         /** Admin-defined custom field values (validated against the form configuration by useRhfForm). */
         customFields: customFieldsSchema,
-    })
-    .superRefine((project, ctx) => {
-        if (project.advanceReceived !== 'Yes') return;
-        if (!project.advanceAmount) {
-            ctx.addIssue({ code: 'custom', path: ['advanceAmount'], message: 'Advance Amount is required when Advance Received is Yes.' });
-        } else if (project.projectAmount && Number(project.advanceAmount) > Number(project.projectAmount)) {
-            ctx.addIssue({ code: 'custom', path: ['advanceAmount'], message: 'Advance Amount cannot be more than the Project Amount.' });
-        }
     });
+// Advance Amount (shown, required and emptied by Advance Received Yes, within the Project Amount) comes from the form's
+// Field Rules (CRM-607).
 
 export type DevelopmentProjectFormSchemaType = z.infer<typeof developmentProjectFormSchema>;
 

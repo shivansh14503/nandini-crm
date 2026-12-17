@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
-import { SMALL_COMMISSION_LIMIT } from '../types/opportunity.types';
 import { isRecordFile } from '../types/recordFile.types';
 import { customFieldsSchema, optionalDescription, optionalLongText, optionalString, optionalText, requiredString, requiredText, zodAmount, zodEmailOptional, zodIfscOptional, zodPanOptional, zodPhoneOptional } from './common';
 import { lineItemListSchema } from './lineItem.schema';
@@ -86,19 +85,3 @@ export const opportunityFormSchema = z.object({
 });
 
 export type OpportunityFormSchemaType = z.infer<typeof opportunityFormSchema>;
-
-/** The Commission Amount as a number; 0 when empty or not a number. */
-function commissionAmountOf(value: number | string | null | undefined): number {
-    const amount = value === null || value === undefined || value === '' ? 0 : Number(value);
-    return Number.isFinite(amount) ? amount : 0;
-}
-
-/** Whether a Commission Type is worked out: Commission Yes with an amount above 0. */
-export function hasCommission(values: { commission?: string; commissionAmount?: number | string | null }): boolean {
-    return values.commission === 'Yes' && commissionAmountOf(values.commissionAmount) > 0;
-}
-
-/** Commission Type a commission of this amount starts on: Self up to 1,000, Other above. */
-export function defaultCommissionType(amount: number | string | null | undefined): 'Self' | 'Other' {
-    return commissionAmountOf(amount) > SMALL_COMMISSION_LIMIT ? 'Other' : 'Self';
-}

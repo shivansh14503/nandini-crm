@@ -6088,10 +6088,26 @@ refused because a form has no previous value) and one or more **actions**:
   Registration Type Registered / SEZ → GST Number; organizations Customer Type Partner → Nature of Partner;
   opportunities Commission Yes → Commission Amount (above 0) and Commission Type, Commission Type Other → the payee
   bank details, Sales Stage PO → Add Document Yes (locked), Add Document Yes → Document No / Date / Upload Doc (the
-  file required). All show + require + clear, as the coded behaviour did. Still coded: Commission Type worked out
-  from the amount (Self up to 1,000, Other above), GST Number duplicate checks only for GST registration types, Closed
-  Won / Lost taking no Customer Response (Response Rules tab). Imports, Convert Lead, merges and quote readiness
-  (`fieldRuleProblems`) apply the rules like the forms.
+  file required). All show + require + clear, as the coded behaviour did. Imports, Convert Lead, merges and quote
+  readiness (`fieldRuleProblems`) apply the rules like the forms.
+- CRM-607 (owner: "don't make anything hardcoded") moved the rest (`MOVED_FORM_RULES`, migration
+  `20270402090000_field_rules_from_code`, appended by id): opportunities Commission Type Self while Commission is Yes
+  and the amount is above 0 and up to 1,000, Other above 1,000 (two locked fill-ins; the 1,000 is the rules' value);
+  development projects Advance Received Yes → Advance Amount (show + require + clear) and Advance Amount ≤ Project
+  Amount; products Contract Create Yes → Contract Title (show + require + clear) and MSP ≤ MRP; contracts End Date ≥
+  Start Date; quotations Valid Until ≥ Quotation Date. The zod refinements, mapper clearing and form code that did
+  these are gone.
+- Locked fill-ins on the server (CRM-607): `checkModulePayload` writes a locked value into a write that leaves the field
+  out or empty (Convert Lead, imports, API patches, mass updates), when the write touches the field or what the rule
+  reads, then runs the rules again (up to 3 passes, so a filled Commission Type Other shows the payee bank details).
+  A different value the write sends itself is still refused with the rule's message. Every module's create, update
+  and import now pass `clearInto` (products, contracts, development projects, quotations, contacts, tickets and
+  referrals didn't), so clearing rules, fill-ins and case checks reach their built-in columns.
+- Kept in code on purpose (not field rules): the follow-up flow (Customer Response / Remarks on edit; it depends on
+  create vs edit and the previous value), Activity Note / Task (system types calendar sync relies on; owner's choice
+  2026-12-17), a ticket's owner (Assigned to or a Helpdesk Team), status changes with a reason dialog, line item Tally
+  Serial checks, address copy, value formats (GST, PIN, PAN, IFSC), GST Number duplicate checks only for GST
+  registration types, Closed Won / Lost taking no Customer Response (Response Rules tab).
 - Starting rules (migration `20270225090000_field_rules_advance_amount`, CRM-387 / CRM-388): Opportunities "Advance
   Amount" shown at Advance Received and Closed Won, required at Advance Received, can't be more than Actual (Before Tax).
 - Products (migration `20270321090000_show_tally_serial`, CRM-537, `PRODUCT_TALLY_SERIAL_RULES`): Show Tally Serial No

@@ -203,7 +203,7 @@ export const contactService = {
 
     async create(body: unknown, user: AuthUser): Promise<ContactDto> {
         const input = contactInputSchema.parse(body);
-        input.customFields = await validateModulePayload('contacts', asPayload(body), input.customFields);
+        input.customFields = await validateModulePayload('contacts', asPayload(body), input.customFields, { clearInto: input });
         await assertEmailsDeliverable(input.emailAddress, 'emailAddress');
 
         const created = await runInTransaction((tx) => createContactRecord(tx, input, user));
@@ -232,6 +232,7 @@ export const contactService = {
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
                 previousCustomFields: before.customFields,
+                clearInto: input,
             });
 
             const { acknowledged } = await enforceDuplicateRules(tx, { module: 'contacts', trigger: 'update', recordId: id, values: input, previous: { ...before } }, user);
