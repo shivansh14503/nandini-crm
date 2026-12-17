@@ -3,18 +3,19 @@ import { dashboardService } from '@/services/dashboard.service';
 import { reportService } from '@/services/report.service';
 import { ADMIN_SESSIONS_QUERY_KEY } from './useSessionsAdmin';
 import { systemHealthKeys } from './useSystemHealth';
-import { sourceKey, type DashboardDto, type DashboardUpdateInput, type TeamBoardInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
+import { sourceKey, type DashboardDto, type DashboardFilters, type DashboardUpdateInput, type TeamBoardInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
 import type { ReportCatalog, ReportModule } from '@/types/report.types';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; team and admin widgets, CRM-598). */
+/** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; team and admin widgets, CRM-598; Pipeline, CRM-599). */
 
 const DASHBOARDS_KEY = ['dashboards'] as const;
 const WIDGET_RUN_KEY = ['dashboard-widget'] as const;
 const MY_DAY_KEY = ['dashboard-my-day'] as const;
 const TEAM_BOARD_KEY = ['dashboard-team-board'] as const;
 const RECENT_KEY = ['dashboard-recent'] as const;
+const PIPELINE_KEY = ['dashboard-pipeline'] as const;
 /** Everything a dashboard can show that is read live: the Refresh button reads these again (the admin widgets' reads included). */
-const LIVE_KEYS: readonly (readonly string[])[] = [WIDGET_RUN_KEY, MY_DAY_KEY, TEAM_BOARD_KEY, RECENT_KEY, systemHealthKeys.diagnostics(), ADMIN_SESSIONS_QUERY_KEY];
+const LIVE_KEYS: readonly (readonly string[])[] = [WIDGET_RUN_KEY, MY_DAY_KEY, TEAM_BOARD_KEY, RECENT_KEY, PIPELINE_KEY, systemHealthKeys.diagnostics(), ADMIN_SESSIONS_QUERY_KEY];
 /**
  * The page refreshes itself: what is on screen is read again this often while the tab is in front (a tab in the
  * background waits until it is looked at again). The server's own cache lasts as long, so a refresh costs little.
@@ -101,6 +102,21 @@ export function useTeamBoard(input: TeamBoardInput | null) {
             const before = query?.queryKey[TEAM_BOARD_KEY.length] as TeamBoardInput | null | undefined;
             return before && input && before.board === input.board ? previous : undefined;
         },
+        ...live,
+    });
+}
+
+/**
+ * The Pipeline widget for the page's people and period. Null: nothing to read yet. The pipeline on screen stays while
+ * another period or person is being read.
+ */
+export function usePipeline(filters: DashboardFilters | null) {
+    return useQuery({
+        queryKey: [...PIPELINE_KEY, filters],
+        queryFn: ({ signal }) => dashboardService.pipeline(filters!, signal),
+        enabled: filters !== null,
+        retry: false,
+        placeholderData: (previous) => previous,
         ...live,
     });
 }

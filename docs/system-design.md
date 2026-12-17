@@ -5636,8 +5636,8 @@ built-in widget (`{ kind: 'builtin', widgetKey }`). Built-in widgets are listed 
 (`components/dashboards/builtins/registry.tsx`, key → `{ Body, Action }`), so a new widget is added in those two
 places. `GET /api/dashboards/library` returns the ones the viewer may use; a saved built-in widget the viewer may not
 use comes back with `builtin: null` and shows as not open to their role. Scheduled dashboard files (RPT-04) leave
-built-in widgets out: they show the viewer's own day. The library lists them in three groups: **My work** (My Day's
-five and Recently opened), **Team** and **Admin** (below).
+built-in widgets out: they show the viewer's own day. The library lists them in four groups: **My work** (My Day's
+five and Recently opened), **Sales** (the Pipeline), **Team** and **Admin** (below).
 
 **Team, admin and Recently opened widgets (CRM-598).**
 
@@ -5661,6 +5661,30 @@ five and Recently opened), **Team** and **Admin** (below).
   they read what Admin › System Health › Diagnostics (§3.6e) and Admin › Sessions (SEC-02) read, through the same
   hooks. The checks run again every 5 minutes while the widget is on screen (every read runs them all); sessions at
   the dashboard's pace. Signing someone out and the fixes stay on those pages.
+
+**Pipeline (CRM-599).** The built-in **Pipeline** widget (`sales-pipeline`, category Sales, for roles that list
+opportunities; `dashboard.pipeline.ts`, `POST /api/dashboards/pipeline`) is the page's one 3D piece.
+
+- **Stages**: every open Sales Stage as a block as wide as the Grand Total of its deals, in the **dropdown's own
+  order** (Admin › Dropdown Manager; an empty stage shows as an outline, and a stage deals still hold that the
+  dropdown no longer offers is listed after them). What is open now, whatever the page's period.
+- **Won**: the Closed Won deals of the page's period, by Modified On (as the team leaderboard counts them), on the
+  same scale as the stages.
+- **Latest wins**: the deals whose Sales Stage was changed to Closed Won in the last 7 days, read from the audit log
+  (the moment of the change; the 200 newest stage changes are scanned), that are still won, not deleted, of the
+  picked people and open to the viewer (`searchService.cards`). Up to 5 are returned, 3 are listed. Cached with the
+  widget results (120 s per user, role and people; any record write drops it).
+- The two figures are summary reports by Sales Stage run as the viewer through the report widgets' run
+  (`dashboard.run.ts`), so the viewer's access and the page's people apply and they match a report widget.
+- **3D without a library** (`builtins/pipeline/Block3D.tsx`): a block is three absolutely placed faces (front, top,
+  side) under `transform-style: preserve-3d`, tipped and turned with CSS transforms; a soft glow under it is drawn
+  once. While the dashboard moves, blocks drop in one after another and sway slowly (a `transform` animation only);
+  with motion off they stand still, and a browser without CSS 3D draws flat bars (`@supports not`).
+- **A won deal is celebrated** (`winCelebration.ts`, `WinCelebration.tsx`): when a refresh brings a win newer than
+  the newest one this user was shown on this device (`localStorage` `crm:dashboard:last-win:<username>`), the widget
+  shows a "Deal won" banner (deal, value, owner, how many more; it closes itself after 30 s) and, while motion is
+  on, one burst of confetti over the page (CSS, in the chart colours). The first visit only starts the clock, so old
+  wins are never celebrated; each win is celebrated once per user and device.
 
 **My Day (CRM-594).** `GET /api/dashboards/my-day` (`dashboard.myDay.ts`) returns, for the business day, one section
 per thing that waits for the signed-in user: today's schedule, overdue work, approvals waiting on them, their open
@@ -5710,12 +5734,14 @@ included). The page moves through
 `components/dashboards/motion`: cards rise in one after another, numbers count up (`CountUp`), a tile whose number
 changed on a refresh glows once, and chart marks draw in and glide to new sizes (`chartMotionSx` over the `data-mark`
 attributes `ReportChart` puts on its bars, columns, lines and slices; the Reports page itself does not animate). It is
-CSS on `transform`, `opacity` and `clip-path` only, no animation library. Motion is off under the device's "reduce
+CSS on `transform`, `opacity` and `clip-path` only, no animation library; the Pipeline's 3D blocks and the confetti
+of a won deal (CRM-599, above) follow the same switch. Motion is off under the device's "reduce
 motion" setting and with the menu's **Reduce motion** switch (kept on the device in `localStorage`
 `crm:dashboard:motion`), and while the dashboard is being customized.
 
 **People and period (CRM-595).** Two pickers beside the dashboard's name narrow its report widgets
-(`dashboard.filters.ts`) and its team widgets (CRM-598); the built-in "My work" widgets and My Day are always the
+(`dashboard.filters.ts`), its team widgets (CRM-598) and the Pipeline (CRM-599: people for everything, the period
+for its Won figure); the built-in "My work" widgets and My Day are always the
 viewer's own. The pick is kept on the
 device (`localStorage` `crm:dashboard:filters`) and is the same for every dashboard the user opens; with no period
 picked, each dashboard shows its own default period (CRM-596), else all time.
