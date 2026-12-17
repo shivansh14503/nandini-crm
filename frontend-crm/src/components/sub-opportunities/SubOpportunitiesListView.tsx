@@ -209,7 +209,7 @@ export function SubOpportunitiesListView() {
             viewTooltip="View Sub-opportunity"
             editTooltip="Edit Sub-opportunity"
             emptyTitle={search || status !== 'all' ? 'No sub-opportunities match' : 'No sub-opportunities yet'}
-            emptyDescription="Open an opportunity at PO, Advance Received or Closed Won and use Create Sub-opportunity to bill part of it."
+            emptyDescription="Open an opportunity at PO or Advance Received and use Create Sub-opportunity to bill part of it."
             emptyIcon={<ReceiptLongOutlinedIcon sx={{ fontSize: 48, color: 'var(--mui-palette-text-muted)' }} />}
             pagination={{
                 page,

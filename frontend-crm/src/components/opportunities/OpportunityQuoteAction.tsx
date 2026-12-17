@@ -11,6 +11,7 @@ import { ROUTES } from '@/config/constants';
 import { useOpportunityQuoteReadiness, usePaginatedQuotations } from '@/hooks/queries';
 import { QuoteReadinessList, quoteReadinessMessage } from './QuoteReadinessList';
 import { useRecordEditable } from '@/components/common/RecordEditAccess';
+import { isClosedStage } from '@/utils/opportunityResponseRules';
 
 const quoteButtonSx = { fontSize: '0.78rem', textTransform: 'none', fontWeight: 700, height: 36, px: 1.8, borderRadius: '6px' } as const;
 
@@ -39,11 +40,17 @@ const createQuoteSx = (ready: boolean) =>
  * quotation once one exists (CRM-289); otherwise "Create Quote", red with what is still missing until the opportunity
  * is ready (CRM-279), which opens the Create Quote page. `notify` shows why a red button didn't open it. Create Quote
  * is offered only on an opportunity the user may edit (CRM-489: `editable`, by default the record's
- * RecordEditableProvider); View Quote to anyone.
+ * RecordEditableProvider) and never on a closed deal (Sales Stage Closed Won / Closed Lost, CRM-585); View Quote to
+ * anyone.
  */
 export function useOpportunityQuoteAction(
     opportunityId: string | null | undefined,
-    { enabled = true, notify, editable }: { enabled?: boolean; notify: (message: string) => void; editable?: boolean }
+    {
+        enabled = true,
+        notify,
+        editable,
+        salesStage,
+    }: { enabled?: boolean; notify: (message: string) => void; editable?: boolean; salesStage?: string | null }
 ): DrawerActionButtonProps | null {
     const router = useRouter();
     const recordEditable = useRecordEditable();
@@ -70,7 +77,7 @@ export function useOpportunityQuoteAction(
         };
     }
 
-    if (!(editable ?? recordEditable)) return null;
+    if (!(editable ?? recordEditable) || isClosedStage(salesStage)) return null;
 
     // Red until nothing is missing; while the answer loads the button stays as it was (the Create Quote page and the
     // API check again).
@@ -87,8 +94,16 @@ export function useOpportunityQuoteAction(
 }
 
 /** The quote button as a standalone button, for the opportunity's record page header. */
-export function OpportunityQuoteButton({ opportunityId, notify }: { opportunityId?: string | null; notify: (message: string) => void }) {
-    const action = useOpportunityQuoteAction(opportunityId, { notify });
+export function OpportunityQuoteButton({
+    opportunityId,
+    salesStage,
+    notify,
+}: {
+    opportunityId?: string | null;
+    salesStage?: string | null;
+    notify: (message: string) => void;
+}) {
+    const action = useOpportunityQuoteAction(opportunityId, { notify, salesStage });
     if (!action) return null;
     return (
         <Tooltip title={action.tooltip ?? ''}>

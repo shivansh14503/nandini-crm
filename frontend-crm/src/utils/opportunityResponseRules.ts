@@ -18,6 +18,15 @@ export const CLOSED_STAGES: ReadonlySet<string> = new Set(['Closed Won', 'Closed
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+/**
+ * Whether the deal is closed (Closed Won / Closed Lost): it takes no response and no follow-up, and offers no Create
+ * Quote, Create Development Project or Create Sub-opportunity (CRM-585). Same as the server's `isClosedStage`.
+ */
+export const isClosedStage = (stage: string | null | undefined): boolean => {
+    const value = (stage ?? '').trim();
+    return [...CLOSED_STAGES].some((closed) => same(closed, value));
+};
+
 /** Stages a response may be picked at; null = every open stage. */
 export function allowedStagesFromMeta(meta: Record<string, unknown> | null | undefined): string[] | null {
     const value = meta?.[OPPORTUNITY_STAGES_META_KEY];

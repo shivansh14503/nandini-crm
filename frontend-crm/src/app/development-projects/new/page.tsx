@@ -10,6 +10,7 @@ import { useOpportunity } from '@/hooks/queries';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import DevelopmentProjectForm, { type OpportunityFilledField } from '@/components/development-projects/DevelopmentProjectForm';
+import { offersDevProject } from '@/components/development-projects/CreateDevProjectButton';
 import type { DevelopmentProjectFormData } from '@/types/developmentProject.types';
 import type { Opportunity } from '@/types/opportunity.types';
 import { opportunityTallySerial } from '@/utils/tallySerial';
@@ -53,8 +54,10 @@ function NewDevelopmentProjectContent() {
     if (loading || (opportunityId && opportunity.isPending)) return <PendingPage variant="form" label="Loading..." />;
     if (!user) return null;
 
-    // An opportunity that can't be read (gone, no access) just leaves the form empty.
-    const initialData = opportunity.data ? fromOpportunity(opportunity.data) : undefined;
+    // An opportunity that can't be read (gone, no access), or that doesn't offer a project (not at PO / Advance
+    // Received, e.g. a closed deal, CRM-585), just leaves the form empty.
+    const source = opportunity.data && offersDevProject(opportunity.data.salesStage) ? opportunity.data : undefined;
+    const initialData = source ? fromOpportunity(source) : undefined;
     const opportunityFields = initialData ? OPPORTUNITY_FIELDS.filter((field) => String(initialData[field] ?? '').trim()) : [];
 
     return (

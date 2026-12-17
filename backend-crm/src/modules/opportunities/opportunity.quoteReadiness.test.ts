@@ -4,7 +4,7 @@ import { buildModuleFieldConfig, type ModuleFieldConfig } from '../form-configs/
 import type { DropdownCategoryDto, FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
 import { BUILT_IN_FORM_RULES } from '../form-configs/fieldRules.setting.js';
 import type { OpportunityDto } from './opportunity.mapper.js';
-import { QUOTE_NEEDS_ADDRESS, QUOTE_NEEDS_LINE_ITEM, hasCompleteBillingAddress, quoteReadiness } from './opportunity.quoteReadiness.js';
+import { QUOTE_NEEDS_ADDRESS, QUOTE_NEEDS_LINE_ITEM, hasCompleteBillingAddress, quoteClosedDealMessage, quoteReadiness } from './opportunity.quoteReadiness.js';
 
 function field(overrides: Partial<FormFieldDefinitionDto> & Pick<FormFieldDefinitionDto, 'fieldKey'>): FormFieldDefinitionDto {
     return {
@@ -90,6 +90,13 @@ describe('Create Quote readiness (CRM-279)', () => {
         const result = quoteReadiness(opportunity({ salesStage: '', productCategory: [], lineItems: [] }), null, config(fields));
         assert.equal(result.ready, false);
         assert.deepEqual(result.missing, [QUOTE_NEEDS_ADDRESS, QUOTE_NEEDS_LINE_ITEM, 'Fill Sales Stage', 'Fill Product Category', 'Fill Region']);
+    });
+
+    it('refuses a closed deal, whatever else it has (CRM-585)', () => {
+        for (const salesStage of ['Closed Won', 'Closed Lost', ' closed won ']) {
+            assert.deepEqual(quoteReadiness(opportunity({ salesStage, lineItems: [] }), null, config([])), { ready: false, missing: [quoteClosedDealMessage(salesStage)] });
+        }
+        assert.equal(quoteClosedDealMessage('Closed Lost'), 'Reopen the opportunity first: it is Closed Lost, and a closed deal takes no new quotation');
     });
 
     it('leaves out the follow-up fields each edit records afresh', () => {

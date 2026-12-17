@@ -10,8 +10,8 @@ import type { Opportunity } from './opportunity.types';
 export const SUB_OPPORTUNITY_STATUSES = ['Draft', 'Invoiced', 'Cancelled'] as const;
 export type SubOpportunityStatus = (typeof SUB_OPPORTUNITY_STATUSES)[number];
 
-/** Sales Stages at which an opportunity can be billed in parts (as Create Development Project). */
-export const SUB_OPPORTUNITY_SALES_STAGES: readonly string[] = ['PO', 'Advance Received', 'Closed Won'];
+/** Sales Stages at which an opportunity can be billed in parts (as Create Development Project; never closed, CRM-585). */
+export const SUB_OPPORTUNITY_SALES_STAGES: readonly string[] = ['PO', 'Advance Received'];
 
 /** Billing Status of an opportunity: worked out from its sub-opportunities, never typed. */
 export type BillingStatus = 'Not billed' | 'Partly billed' | 'Fully billed';

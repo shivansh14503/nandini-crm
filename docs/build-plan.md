@@ -1613,6 +1613,8 @@ Tickets under the Opportunities epic (CRM-25), raised by the sales team.
 - [x] Record page Details entry and back button in the related-module table (CRM-376, 2026-12-09; system design §8.26).
 - [x] Latest Remarks column removed from the Leads and Opportunities lists; the CSV export keeps it (CRM-377, 2026-12-09).
 - [x] Create Quote / View Quote on the opportunity record page, shared with the drawer (CRM-378, 2026-12-09).
+- [x] No Create Quote, Create Development Project or Create Sub-opportunity on a Closed Won / Closed Lost opportunity;
+      the API refuses the quotation and the sub-opportunity too (CRM-585, 2026-12-17).
 - [x] Convert Lead / Lead Converted on the lead record page, shared with the drawer (`useLeadConvertAction`; CRM-438,
       2026-12-12).
 - [x] An opportunity's quotations follow its new owner (CRM-379, 2026-12-09; API plan `/opportunities`).

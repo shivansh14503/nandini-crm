@@ -349,7 +349,11 @@ export default function OpportunityForm({
                             actions: (
                                 <>
                                     {/* Create Quote / View Quote, as on the drawer (CRM-378). */}
-                                    <OpportunityQuoteButton opportunityId={opportunityId} notify={(message) => showToast(message, 'error')} />
+                                    <OpportunityQuoteButton
+                                        opportunityId={opportunityId}
+                                        salesStage={opportunityQuery.data?.salesStage}
+                                        notify={(message) => showToast(message, 'error')}
+                                    />
                                     <CreateDevProjectButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />
                                     <CreateSubOpportunityButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />
                                 </>
