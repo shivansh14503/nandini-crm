@@ -160,10 +160,6 @@ export function relatedContextOf(entityType: RelatedEntityType, record: Record<s
 // ── Predicates ───────────────────────────────────────────────────────────────
 
 const NONE = Prisma.sql`1 = 0`;
-const anyOf = (parts: (Prisma.Sql | null)[]): Prisma.Sql => {
-    const kept = parts.filter((p): p is Prisma.Sql => Boolean(p));
-    return kept.length ? Prisma.sql`(${Prisma.join(kept, ' OR ')})` : NONE;
-};
 /** A text column equal to an already lowercased, trimmed value (the collation is case-insensitive). */
 const sameText = (a: string, column: string, value: string) => (value ? Prisma.sql`LTRIM(RTRIM(${col(a, column)})) = ${value}` : null);
 const sameId = (a: string, column: string, value: string) => (value ? Prisma.sql`${col(a, column)} = ${value}` : null);
@@ -187,14 +183,15 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
     switch (module) {
         case 'contacts': {
             const a = 'c';
-            // Loaded by organizationId when the record has one (then every row matched by it), else all + the fallbacks.
-            if (ctx.orgId) return Prisma.sql`${col(a, 'organizationId')} = ${ctx.orgId}`;
-            const byContact = e !== 'organization';
-            return anyOf([
-                byContact ? sameId(a, 'id', ctx.contactId) : null,
-                byContact ? sameText(a, 'name', ctx.contactName) : null,
-                sameText(a, 'organizationName', ctx.orgName),
-            ]);
+            // An organization lists its contacts. Any other record only the contact it is linked to, never the rest of
+            // its organization's (CRM-591); a record saved without the link finds it by name within its organization.
+            if (e === 'organization') return sameId(a, 'organizationId', ctx.orgId) ?? sameText(a, 'organizationName', ctx.orgName) ?? NONE;
+            const byId = sameId(a, 'id', ctx.contactId);
+            if (byId) return byId;
+            const byName = sameText(a, 'name', ctx.contactName);
+            if (!byName) return NONE;
+            const inOrg = sameId(a, 'organizationId', ctx.orgId) ?? sameText(a, 'organizationName', ctx.orgName);
+            return inOrg ? Prisma.sql`(${byName} AND ${inOrg})` : byName;
         }
         case 'opportunities': {
             const a = 'o';
@@ -220,11 +217,8 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
             // A contact's / opportunity's leads: the converted leads that created or linked it (CRM-493), by id only.
             if (e === 'contact') return sameId(a, 'convertedContactId', ctx.recordId) ?? NONE;
             if (e === 'opportunity') return sameId(a, 'convertedOpportunityId', ctx.recordId) ?? NONE;
-            // An organization's: the leads converted into it, plus those with its exact Organization Name (matched trimmed).
-            const byName = ctx.title && ctx.orgName
-                ? Prisma.sql`(${col(a, 'organizationName')} = ${ctx.title} AND LTRIM(RTRIM(${col(a, 'organizationName')})) = ${ctx.orgName})`
-                : null;
-            return anyOf([sameId(a, 'convertedOrganizationId', ctx.recordId), byName]);
+            // An organization's: the leads converted into it, never unconverted leads that only share its name (CRM-591).
+            return sameId(a, 'convertedOrganizationId', ctx.recordId) ?? NONE;
         }
         case 'organizations': {
             const a = 'o';
@@ -241,7 +235,9 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
                     OR ${name} IN (SELECT LTRIM(RTRIM([q].[organizationName])) ${quotes})
                     OR ${name} IN (SELECT LTRIM(RTRIM([op].[organizationName])) ${opps}))`;
             }
-            return anyOf([sameId(a, 'id', ctx.orgId), sameText(a, 'organizationName', ctx.orgName)]);
+            // The organization the record is linked to, never others with the same name (CRM-591); by name only for a
+            // record saved without the link.
+            return sameId(a, 'id', ctx.orgId) ?? sameText(a, 'organizationName', ctx.orgName) ?? NONE;
         }
         case 'member_organizations':
             // The organizations whose Member Of (Parent Corporation) is linked to this one (CRM-303).

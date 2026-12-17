@@ -70,16 +70,26 @@ describe('relatedWhere', () => {
         for (const m of ['organizations', 'contacts', 'opportunities'] as const) assert.equal(relatedWhere(m, ctx, admin)!.sql, '1 = 0');
     });
 
-    it('links by organization id when the record has one (the GET list filter), else by the name fallbacks', () => {
-        const linked = relatedWhere('contacts', relatedContextOf('ticket', { id: 't1', organizationId: 'o1', contactId: 'c1', contact: 'Ravi' }), admin)!;
-        assert.match(linked.sql, /^\[c\]\.\[organizationId\] = \?$/);
-        assert.deepEqual(linked.values, ['o1']);
-
-        const unlinked = relatedWhere('contacts', relatedContextOf('ticket', { id: 't1', organizationName: 'ACME', contactId: 'c1', contact: 'Ravi' }), admin)!;
-        assert.match(unlinked.sql, /\[c\]\.\[id\] = \?/);
-        assert.match(unlinked.sql, /LTRIM\(RTRIM\(\[c\]\.\[name\]\)\) = \?/);
-        assert.match(unlinked.sql, /LTRIM\(RTRIM\(\[c\]\.\[organizationName\]\)\) = \?/);
-        assert.deepEqual(unlinked.values, ['c1', 'ravi', 'acme']);
+    it('a record lists only its own contact and organization, never the rest of its organization (CRM-591)', () => {
+        for (const e of ['opportunity', 'quotation', 'ticket', 'contract'] as const) {
+            const ctx = relatedContextOf(e, { id: 'r1', organizationId: 'o1', organizationName: 'ACME', contactId: 'c1', contact: 'Ravi' });
+            const contacts = relatedWhere('contacts', ctx, admin)!;
+            assert.equal(contacts.sql, '[c].[id] = ?');
+            assert.deepEqual(contacts.values, ['c1']);
+            const orgs = relatedWhere('organizations', ctx, admin)!;
+            assert.equal(orgs.sql, '[o].[id] = ?');
+            assert.deepEqual(orgs.values, ['o1']);
+        }
+        // Saved without the links: the contact by name within its organization, the organization by name.
+        const unlinked = relatedContextOf('ticket', { id: 't1', organizationName: 'ACME', contact: 'Ravi' });
+        const contacts = relatedWhere('contacts', unlinked, admin)!;
+        assert.match(contacts.sql, /^\(LTRIM\(RTRIM\(\[c\]\.\[name\]\)\) = \? AND LTRIM\(RTRIM\(\[c\]\.\[organizationName\]\)\) = \?\)$/);
+        assert.deepEqual(contacts.values, ['ravi', 'acme']);
+        assert.deepEqual(relatedWhere('organizations', unlinked, admin)!.values, ['acme']);
+        // No contact at all: none.
+        assert.equal(relatedWhere('contacts', relatedContextOf('contract', { id: 'k1', organizationId: 'o1' }), admin)!.sql, '1 = 0');
+        // An organization still lists all its contacts.
+        assert.equal(relatedWhere('contacts', relatedContextOf('organization', { id: 'o1', organizationName: 'ACME' }), admin)!.sql, '[c].[organizationId] = ?');
     });
 
     it('a contact\'s opportunities, quotations, tickets and contracts are by contact id only', () => {
@@ -100,13 +110,13 @@ describe('relatedWhere', () => {
         assert.match(orgs.sql, /\[o\]\.\[id\] IN \(SELECT \[op\]\.\[organizationId\]/);
     });
 
-    it('an opportunity\'s quotations and contracts are by opportunity id; an organization\'s leads by its exact name', () => {
+    it('an opportunity\'s quotations and contracts are by opportunity id; an organization\'s leads only those converted into it', () => {
         const opp = relatedContextOf('opportunity', { id: 'p1', organizationId: 'o1' });
         assert.equal(relatedWhere('quotations', opp, admin)!.sql, '[q].[opportunityId] = ?');
         assert.equal(relatedWhere('contracts', opp, admin)!.sql, '[ct].[opportunityId] = ?');
         const leads = relatedWhere('leads', relatedContextOf('organization', { id: 'o1', organizationName: 'ACME ' }), admin)!;
-        assert.match(leads.sql, /\[l\]\.\[convertedOrganizationId\] = \?/);
-        assert.deepEqual(leads.values, ['o1', 'ACME', 'acme']);
+        assert.equal(leads.sql, '[l].[convertedOrganizationId] = ?');
+        assert.deepEqual(leads.values, ['o1']);
     });
 
     it('a contact and an opportunity list the converted lead behind them, by id only (CRM-493)', () => {
@@ -118,9 +128,9 @@ describe('relatedWhere', () => {
         const opp = relatedWhere('leads', relatedContextOf('opportunity', { id: 'p1', organizationId: 'o1', organizationName: 'ACME' }), admin)!;
         assert.equal(opp.sql, '[l].[convertedOpportunityId] = ?');
         assert.deepEqual(opp.values, ['p1']);
-        // An organization's leads still match its name when none was converted into it.
-        const byName = relatedWhere('leads', relatedContextOf('organization', { id: 'o1', organizationName: '' }), admin)!;
-        assert.equal(byName.sql, '([l].[convertedOrganizationId] = ?)');
+        // An organization's leads are only those converted into it, never unconverted ones sharing its name (CRM-591).
+        const org = relatedWhere('leads', relatedContextOf('organization', { id: 'o1', organizationName: 'ACME' }), admin)!;
+        assert.equal(org.sql, '[l].[convertedOrganizationId] = ?');
     });
 
     it('a quotation or contract lists only its own opportunity, never the organization\'s others (CRM-590)', () => {
