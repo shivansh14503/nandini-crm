@@ -5,7 +5,7 @@ import { Alert, Box, Button, CircularProgress, Skeleton, Typography } from '@mui
 import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined';
 import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
 import { errorMessage, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
-import { formatDateTime, hintSx, ProviderMark, StatusChip, type ChipTone } from '@/components/settings/integrations/integrationUi';
+import { brandMarkTileSx, formatDateTime, hasBrandMark, hintSx, ProviderMark, StatusChip, type ChipTone } from '@/components/settings/integrations/integrationUi';
 import { NOT_SYNCED_REASON_MESSAGES, pullRequestMessage, type OwnCalendar, type OwnCalendarStatus } from './calendarConnections.types';
 import { useOwnCalendarSync, useSyncOwnCalendar } from './useCalendarConnections';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
@@ -40,6 +40,7 @@ const STATUS: Record<OwnCalendarStatus, { tone: ChipTone; label: string; text: s
 };
 
 function ProviderBadge({ provider }: { provider: string }) {
+    const branded = hasBrandMark(provider);
     return (
         <Box
             aria-hidden
@@ -50,12 +51,16 @@ function ProviderBadge({ provider }: { provider: string }) {
                 borderRadius: '10px',
                 display: 'grid',
                 placeItems: 'center',
-                color: 'var(--crm-text-blue-700)',
-                backgroundColor: 'var(--mui-palette-primary-soft)',
-                border: '1px solid var(--mui-palette-primary-softBorder)',
+                ...(branded
+                    ? brandMarkTileSx
+                    : {
+                          color: 'var(--crm-text-blue-700)',
+                          backgroundColor: 'var(--mui-palette-primary-soft)',
+                          border: '1px solid var(--mui-palette-primary-softBorder)',
+                      }),
             }}
         >
-            {provider === 'google' || provider === 'microsoft' ? <ProviderMark provider={provider} size={22} /> : <EventAvailableOutlinedIcon sx={{ fontSize: 22 }} />}
+            {branded ? <ProviderMark provider={provider} size={22} /> : <EventAvailableOutlinedIcon sx={{ fontSize: 22 }} />}
         </Box>
     );
 }

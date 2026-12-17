@@ -3,11 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Alert, Box, Button, Skeleton, Switch, Tooltip, Typography } from '@mui/material';
-import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
-import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined';
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined';
 import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
-import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined';
 import SmsOutlinedIcon from '@mui/icons-material/SmsOutlined';
 import PhoneInTalkOutlinedIcon from '@mui/icons-material/PhoneInTalkOutlined';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
@@ -24,15 +21,13 @@ import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, type Connector, type C
 import { fmtCount, fmtInstant } from '@/utils/formats';
 import { IndiamartDialog, type IndiamartTab } from './IndiamartDialog';
 import { QevKeyDialog } from './QevKeyDialog';
+import { brandMarkTileSx, hasBrandMark, ProviderMark } from './integrationUi';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
+/** Connectors without a logo of their own in `ProviderMark` (Google, Microsoft, Zoom and WhatsApp show theirs). */
 const ICONS: Record<string, React.ReactNode> = {
-    google: <CalendarMonthOutlinedIcon />,
-    microsoft: <CalendarMonthOutlinedIcon />,
-    zoom: <VideocamOutlinedIcon />,
     quickemailverification: <MarkEmailReadOutlinedIcon />,
     indiamart: <StorefrontOutlinedIcon />,
-    whatsapp: <ChatOutlinedIcon />,
     sms: <SmsOutlinedIcon />,
     telephony: <PhoneInTalkOutlinedIcon />,
 };
@@ -118,11 +113,12 @@ function ConnectorCard({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        color: 'var(--mui-palette-primary-main)',
+                        ...(hasBrandMark(connector.key)
+                            ? brandMarkTileSx
+                            : { backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--mui-palette-primary-main)' }),
                     }}
                 >
-                    {ICONS[connector.key] ?? <KeyOutlinedIcon />}
+                    {hasBrandMark(connector.key) ? <ProviderMark provider={connector.key} size={22} /> : (ICONS[connector.key] ?? <KeyOutlinedIcon />)}
                 </Box>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
