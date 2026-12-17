@@ -5637,7 +5637,7 @@ built-in widget (`{ kind: 'builtin', widgetKey }`). Built-in widgets are listed 
 places. `GET /api/dashboards/library` returns the ones the viewer may use; a saved built-in widget the viewer may not
 use comes back with `builtin: null` and shows as not open to their role. Scheduled dashboard files (RPT-04) leave
 built-in widgets out: they show the viewer's own day. The library lists them in four groups: **My work** (My Day's
-five and Recently opened), **Sales** (the Pipeline), **Team** and **Admin** (below).
+five and Recently opened), **Sales** (the Pipeline and Monthly goals), **Team** and **Admin** (below).
 
 **Team, admin and Recently opened widgets (CRM-598).**
 
@@ -5685,6 +5685,29 @@ opportunities; `dashboard.pipeline.ts`, `POST /api/dashboards/pipeline`) is the 
   shows a "Deal won" banner (deal, value, owner, how many more; it closes itself after 30 s) and, while motion is
   on, one burst of confetti over the page (CSS, in the chart colours). The first visit only starts the clock, so old
   wins are never celebrated; each win is celebrated once per user and device.
+
+**Monthly goals (CRM-606).** The built-in **Monthly goals** widget (`monthly-goals`, category Sales, for roles that
+list opportunities, leads or activities; `dashboard.goals.ts`, table `UserGoal`).
+
+- **Three figures**, the team leaderboard's own columns, so a goal is measured exactly as the leaderboard counts: the
+  value of the deals won (Closed Won by Modified On), new leads (Created On) and activities done (Completed, by
+  Start), by Assigned To, over the calendar month, with the viewer's access (`tallyBoard`, the leaderboard's run and
+  cache). No forecast fields: targets and forecast (SAL-04) stay dropped.
+- **A goal stands until it is changed.** A row says from which month it applies; a month's goal is the newest row at
+  or before it (`standingGoals`), so last month keeps the goal it had. Setting a goal writes (or updates) the running
+  month's row; an empty box or 0 ends it from this month on.
+- **Who sets them**: anyone above the person in Reports to (every level), and admins with Users & roles, who set
+  anyone's, their own included. Nobody else sets a goal. `GET` / `PUT /api/dashboards/goals`; the widget's **Set
+  goals** button opens the dialog (one row per person, a box per figure, a search from 8 people on; only the boxes
+  that changed are saved).
+- **Who sees them**: everyone their own, a manager their team's, those admins everyone's. The widget follows the
+  page's people (not its period: it has a This month / Last month switch of its own). `POST /api/dashboards/goals/progress`
+  answers each figure's goals and results together (only of the people who hold that goal) and the first 10 people,
+  the furthest along first.
+- **The widget** (`builtins/goals/`): a ring per figure in its module's colour (`GoalRing`, SVG) with the share
+  reached, what is left, and a notch where it should stand today to end the month on the goal ("on pace" / "behind
+  pace"); a team shows each person below with a bar per figure. A figure of a module the viewer's role doesn't list is
+  left out.
 
 **My Day (CRM-594).** `GET /api/dashboards/my-day` (`dashboard.myDay.ts`) returns, for the business day, one section
 per thing that waits for the signed-in user: today's schedule, overdue work, approvals waiting on them, their open
@@ -5740,8 +5763,8 @@ motion" setting and with the menu's **Reduce motion** switch (kept on the device
 `crm:dashboard:motion`), and while the dashboard is being customized.
 
 **People and period (CRM-595).** Two pickers beside the dashboard's name narrow its report widgets
-(`dashboard.filters.ts`), its team widgets (CRM-598) and the Pipeline (CRM-599: people for everything, the period
-for its Won figure); the built-in "My work" widgets and My Day are always the
+(`dashboard.filters.ts`), its team widgets (CRM-598), the Pipeline (CRM-599: people for everything, the period
+for its Won figure) and Monthly goals (CRM-606: people only); the built-in "My work" widgets and My Day are always the
 viewer's own. The pick is kept on the
 device (`localStorage` `crm:dashboard:filters`) and is the same for every dashboard the user opens; with no period
 picked, each dashboard shows its own default period (CRM-596), else all time.

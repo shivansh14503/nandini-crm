@@ -36,7 +36,7 @@ export type MyDayKey = 'today-schedule' | 'overdue-work' | 'approvals-waiting' |
 /** The team widgets (backend TEAM_BOARDS): people side by side. */
 export type TeamBoard = 'leaderboard' | 'workload';
 /** A widget of the library that draws itself (backend BUILT_IN_WIDGET_KEYS). */
-export type BuiltInWidgetKey = MyDayKey | 'recently-opened' | 'sales-pipeline' | 'team-leaderboard' | 'team-workload' | 'system-health' | 'signed-in-now';
+export type BuiltInWidgetKey = MyDayKey | 'recently-opened' | 'sales-pipeline' | 'monthly-goals' | 'team-leaderboard' | 'team-workload' | 'system-health' | 'signed-in-now';
 
 export interface BuiltInWidgetSource {
     kind: 'builtin';
@@ -358,6 +358,77 @@ export interface PipelineDto {
     wins: PipelineWin[];
     /** Only the picked people's deals are counted (false: everyone's the viewer can see). */
     narrowed: boolean;
+}
+
+/** A figure a monthly goal is set for (backend GOAL_METRICS). */
+export type GoalMetricKey = 'won' | 'leads' | 'activities';
+
+export interface GoalMonth {
+    /** `YYYY-MM`. */
+    key: string;
+    from: string;
+    to: string;
+    days: number;
+    /** How many of its days have begun: today's date in the running month, all of them in a past one. */
+    day: number;
+}
+
+export interface GoalCell {
+    goal: number;
+    actual: number;
+}
+
+export interface GoalMetric {
+    key: GoalMetricKey;
+    label: string;
+    /** `goal` and `actual` are rupee amounts. */
+    money: boolean;
+    /** The module it counts (its identity colour marks the figure). */
+    module: string;
+    /** The listed people's goals together; null when none of them has one for this figure. */
+    goal: number | null;
+    /** What the people with this goal brought in. */
+    actual: number;
+}
+
+export interface GoalPerson {
+    username: string;
+    name: string;
+    photoUrl: string | null;
+    /** One per figure, in the figures' order; null = no goal for it. */
+    cells: (GoalCell | null)[];
+}
+
+export interface GoalProgressInput {
+    people: PeopleChoice;
+    /** The running month, or the one before it. */
+    month: 'this' | 'last';
+}
+
+/** The Monthly goals widget (CRM-606): a month's goals against what was brought in. */
+export interface GoalProgressDto {
+    month: GoalMonth;
+    metrics: GoalMetric[];
+    /** The first people with a goal, the furthest along first. */
+    people: GoalPerson[];
+    /** People with a goal past the ones listed (they are in the totals). */
+    more: number;
+    /** The viewer may set goals. */
+    canSet: boolean;
+}
+
+/** The people whose goals the viewer may set, with the goals they have this month. */
+export interface GoalTargetsDto {
+    month: GoalMonth;
+    metrics: { key: GoalMetricKey; label: string; money: boolean }[];
+    people: { username: string; name: string; photoUrl: string | null; targets: (number | null)[] }[];
+}
+
+/** A goal to set from this month on; null ends it. */
+export interface GoalTargetInput {
+    username: string;
+    metric: GoalMetricKey;
+    target: number | null;
 }
 
 /** The saved part of a widget (drops the resolved report and library entry). */

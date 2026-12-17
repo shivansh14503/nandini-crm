@@ -3,10 +3,10 @@ import { dashboardService } from '@/services/dashboard.service';
 import { reportService } from '@/services/report.service';
 import { ADMIN_SESSIONS_QUERY_KEY } from './useSessionsAdmin';
 import { systemHealthKeys } from './useSystemHealth';
-import { sourceKey, type DashboardDto, type DashboardFilters, type DashboardUpdateInput, type TeamBoardInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
+import { sourceKey, type DashboardDto, type DashboardFilters, type DashboardUpdateInput, type GoalProgressInput, type GoalTargetInput, type TeamBoardInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
 import type { ReportCatalog, ReportModule } from '@/types/report.types';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; team and admin widgets, CRM-598; Pipeline, CRM-599). */
+/** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; team and admin widgets, CRM-598; Pipeline, CRM-599; monthly goals, CRM-606). */
 
 const DASHBOARDS_KEY = ['dashboards'] as const;
 const WIDGET_RUN_KEY = ['dashboard-widget'] as const;
@@ -14,8 +14,10 @@ const MY_DAY_KEY = ['dashboard-my-day'] as const;
 const TEAM_BOARD_KEY = ['dashboard-team-board'] as const;
 const RECENT_KEY = ['dashboard-recent'] as const;
 const PIPELINE_KEY = ['dashboard-pipeline'] as const;
+const GOAL_PROGRESS_KEY = ['dashboard-goal-progress'] as const;
+const GOAL_TARGETS_KEY = ['dashboard-goal-targets'] as const;
 /** Everything a dashboard can show that is read live: the Refresh button reads these again (the admin widgets' reads included). */
-const LIVE_KEYS: readonly (readonly string[])[] = [WIDGET_RUN_KEY, MY_DAY_KEY, TEAM_BOARD_KEY, RECENT_KEY, PIPELINE_KEY, systemHealthKeys.diagnostics(), ADMIN_SESSIONS_QUERY_KEY];
+const LIVE_KEYS: readonly (readonly string[])[] = [WIDGET_RUN_KEY, MY_DAY_KEY, TEAM_BOARD_KEY, RECENT_KEY, PIPELINE_KEY, GOAL_PROGRESS_KEY, systemHealthKeys.diagnostics(), ADMIN_SESSIONS_QUERY_KEY];
 /**
  * The page refreshes itself: what is on screen is read again this often while the tab is in front (a tab in the
  * background waits until it is looked at again). The server's own cache lasts as long, so a refresh costs little.
@@ -118,6 +120,35 @@ export function usePipeline(filters: DashboardFilters | null) {
         retry: false,
         placeholderData: (previous) => previous,
         ...live,
+    });
+}
+
+/**
+ * The Monthly goals widget: a month's goals against what was brought in, for the page's people. Null: nothing to read
+ * yet. What is on screen stays while another month or person is being read.
+ */
+export function useGoalProgress(input: GoalProgressInput | null) {
+    return useQuery({
+        queryKey: [...GOAL_PROGRESS_KEY, input],
+        queryFn: ({ signal }) => dashboardService.goalProgress(input!, signal),
+        enabled: input !== null,
+        retry: false,
+        placeholderData: (previous) => previous,
+        ...live,
+    });
+}
+
+/** The people whose goals the user may set, with this month's goals: read while the Set goals dialog is open. */
+export function useGoalTargets(enabled: boolean) {
+    return useQuery({ queryKey: GOAL_TARGETS_KEY, queryFn: () => dashboardService.goalTargets(), enabled, staleTime: 0, gcTime: 0 });
+}
+
+/** Sets goals from this month on; every Monthly goals widget reads its progress again. */
+export function useSaveGoalTargets() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (goals: GoalTargetInput[]) => dashboardService.saveGoalTargets(goals),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: GOAL_PROGRESS_KEY }),
     });
 }
 
