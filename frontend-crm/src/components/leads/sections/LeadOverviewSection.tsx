@@ -305,8 +305,9 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
                 {/* ── Notes: full width ── */}
                 <FormGrid columns={1} sx={{ mt: 2.5 }}>
                     <FormGridItem>
-                        {/* Remarks go with a recorded follow-up, so a details-only edit doesn't ask for them. */}
-                        <RhfTextField<LeadFormData> name="remarks" label="Remarks" required={!isEdit || Boolean(response.trim())} hint="Action items / requirement brief" multiline placeholder="Enter specific followup requirement, client demand, or notes..." />
+                        {/* Remarks go with a recorded follow-up, so a details-only edit doesn't ask for them; whether they are
+                            required is the admin's choice in Form Builder (CRM-608). */}
+                        <RhfTextField<LeadFormData> name="remarks" label="Remarks" hint="Action items / requirement brief" multiline placeholder="Enter specific followup requirement, client demand, or notes..." />
                     </FormGridItem>
                 </FormGrid>
             </FormSection>

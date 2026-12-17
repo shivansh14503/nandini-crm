@@ -72,6 +72,8 @@ export interface OpportunityBasicSectionProps {
     notify?: (message: string, severity?: 'success' | 'error' | 'info' | 'warning') => void;
     /** Told while the user still owes the next follow-up decision; the form refuses to save until it's made. */
     onDecisionPendingChange?: (pending: boolean) => void;
+    /** The saved Sales Stage (edit): changing it needs a Customer Response (CRM-608). */
+    savedStage?: string;
 }
 
 // Stable fallbacks while the lists load, so memoized suggestions don't recompute every render.
@@ -102,7 +104,7 @@ function ActualBeforeTaxField({ name }: { name: 'actualBeforeTax' }) {
     );
 }
 
-export function OpportunityBasicSection({ notify, onDecisionPendingChange }: OpportunityBasicSectionProps) {
+export function OpportunityBasicSection({ notify, onDecisionPendingChange, savedStage = '' }: OpportunityBasicSectionProps) {
     const getOptions = useDropdownOptionsGetter('opportunities');
     const { control, getValues, setValue, formState } = useFormContext<F>();
     const { mode } = useFormMode();
@@ -121,12 +123,17 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
     const response = useWatch({ control, name: 'customerResponse' }) ?? '';
     const closed = editable && CLOSED_STAGES.has(stage);
     const skipsFollowUp = isEdit && !closed && responseRules.noFollowUp(response);
+    // An edit records a follow-up only with a Customer Response (CRM-608, as on leads): left empty, it changes details
+    // only. A new Sales Stage (other than Closed Won / Lost) needs one.
+    const stageChanged = isEdit && stage.trim().toLowerCase() !== savedStage.trim().toLowerCase();
+    const responseRequired = isEdit && !closed && stageChanged;
+    const followUpLocked = isEdit && !response.trim();
     const followUpActivities = useFollowUpActivitiesOn();
     const { setAnchor: setResponseAnchor, onResponseChange, onSuspendChange, glow: followUpGlow, popper: followUpPopper } = useFollowUpDecision({
         enabled: isEdit,
         notify,
         onPendingChange: onDecisionPendingChange,
-        // Cleared again (e.g. a stage change drops it): the saved follow-up comes back. The form still requires one.
+        // Cleared again (e.g. a stage change drops it): the saved follow-up comes back.
         responseOptional: true,
         suspended: closed,
     });
@@ -349,15 +356,16 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                         placeholder="Select Type"
                     />
 
-                    {/* Asked on every edit (a new opportunity has no follow-up to report on yet), from the responses that
-                        fit the Sales Stage. A closed deal takes none. */}
+                    {/* Picked to record a follow-up (a new opportunity has none to report on yet), from the responses that
+                        fit the Sales Stage; left empty, the edit changes details only. Needed when the Sales Stage
+                        changes. A closed deal takes none. */}
                     {mode !== 'create' && !closed && (
                         <Box ref={setResponseAnchor} sx={{ minWidth: 0, '&& > *': { mb: 0 } }}>
                             <RhfSelect<F>
                                 name="customerResponse"
                                 label="Customer Response"
-                                required={isEdit}
-                                hint={isEdit && stage ? `Options for ${stage}` : 'From the last follow-up'}
+                                required={responseRequired}
+                                hint={!isEdit ? 'From the last follow-up' : responseRequired ? `Sales Stage changed: pick one for ${stage}` : 'Leave empty to change details only'}
                                 options={customerResponseOptions}
                                 // Already the admin's list, narrowed to the Sales Stage (Response Rules): the field's
                                 // whole list would offer responses the stage doesn't allow (CRM-192).
@@ -373,15 +381,27 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                     ) : skipsFollowUp ? (
                         <FollowUpNote>{`"${response}" takes no more follow-ups: the next follow-up is removed when you save.`}</FollowUpNote>
                     ) : (
-                        <FieldGlow active={followUpGlow}>
-                            <RhfDateTimeField<F>
-                                dateName="nextFollowupDate"
-                                timeName="nextFollowupTime"
-                                label="Next Followup Date"
-                                required
-                                hint={followUpActivities ? <span title={FOLLOW_UP_ACTIVITY_HINT}>{FOLLOW_UP_ACTIVITY_SHORT_HINT}</span> : 'Next touchpoint'}
-                            />
-                        </FieldGlow>
+                        // Locked (same look as every locked input) until a Customer Response is picked.
+                        <LockedInputs locked={followUpLocked}>
+                            <FieldGlow active={followUpGlow}>
+                                <RhfDateTimeField<F>
+                                    dateName="nextFollowupDate"
+                                    timeName="nextFollowupTime"
+                                    label="Next Followup Date"
+                                    required
+                                    disabled={followUpLocked}
+                                    hint={
+                                        followUpLocked ? (
+                                            'Pick a Customer Response to change it'
+                                        ) : followUpActivities ? (
+                                            <span title={FOLLOW_UP_ACTIVITY_HINT}>{FOLLOW_UP_ACTIVITY_SHORT_HINT}</span>
+                                        ) : (
+                                            'Next touchpoint'
+                                        )
+                                    }
+                                />
+                            </FieldGlow>
+                        </LockedInputs>
                     )}
 
                     <RhfLookup<F, 'user'>
@@ -413,7 +433,6 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange }: Opp
                         <RhfTextField<F>
                             name="remarks"
                             label="Remarks"
-                            required
                             hint="Stage summary & action items"
                             multiline
                             placeholder="Provide current milestone details or immediate actions..."

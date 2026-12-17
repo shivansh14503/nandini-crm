@@ -170,7 +170,7 @@ export type AuditAction =
     | 'REVERT'
     | 'STATUS_CHANGE'
     | 'CONVERT'
-    /** A lead follow-up: the field diff plus a `followUp` block (lead.followUp.ts FollowUpSummary). */
+    /** A lead or opportunity follow-up: the field diff plus a `followUp` block (lead.followUp.ts FollowUpSummary, opportunity.followUp.ts OpportunityFollowUpSummary). */
     | 'FOLLOW_UP'
     /** An email check changed an address's result on a record (email-verification/emailCheckAudit.ts). */
     | 'EMAIL_CHECK'

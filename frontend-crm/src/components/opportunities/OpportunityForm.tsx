@@ -139,7 +139,7 @@ const sameText = (a?: string, b?: string) => (a ?? '').trim().toLowerCase() === 
  * Drops the saved organization / contact ids once their names change on an edit, so the server links the
  * record to the newly picked (or typed) organization and contact by name instead of keeping the old ones.
  */
-function withFreshLinks(values: OpportunityFormData, saved: { organizationName?: string; contact?: string }): OpportunityFormData {
+function withFreshLinks<T extends Partial<OpportunityFormData>>(values: T, saved: { organizationName?: string; contact?: string }): T {
     const organizationChanged = !sameText(values.organizationName, saved.organizationName);
     const contactChanged = organizationChanged || !sameText(values.contact, saved.contact);
     return {
@@ -148,6 +148,13 @@ function withFreshLinks(values: OpportunityFormData, saved: { organizationName?:
         contactId: contactChanged ? '' : values.contactId,
     };
 }
+
+function omitKeys<T extends object>(values: T, keys: (keyof T)[]): Partial<T> {
+    return Object.fromEntries(Object.entries(values).filter(([key]) => !keys.includes(key as keyof T))) as Partial<T>;
+}
+
+/** What a details-only edit leaves out: the stored response, remarks and next follow-up stay (the server keeps them too). */
+const FOLLOW_UP_KEYS: (keyof OpportunityFormData)[] = ['customerResponse', 'remarks', 'nextFollowupDate', 'nextFollowupTime'];
 
 /** The opportunity form's fields a duplicate rule can be on (CRM-477). */
 const OPPORTUNITY_DUPLICATE_FIELDS = ['invoiceNo'] as const;
@@ -172,6 +179,12 @@ export default function OpportunityForm({
     }, []);
     // The saved Followup Type: a stored Task / Note (Activities-only) stays, but an edit can't change to one.
     const savedFollowupType = useRef('');
+    // The saved Sales Stage: changing it on an edit needs a Customer Response (CRM-608).
+    const [savedStage, setSavedStage] = useState('');
+    const savedStageRef = useRef(savedStage);
+    useEffect(() => {
+        savedStageRef.current = savedStage;
+    }, [savedStage]);
     // Sales Stage → Customer Response → follow-up (utils/opportunityResponseRules): read at validation time.
     const responseRules = useOpportunityResponseConfig();
     const followUpActivities = useFollowUpActivitiesOn();
@@ -179,18 +192,37 @@ export default function OpportunityForm({
     useEffect(() => {
         responseRulesRef.current = responseRules;
     }, [responseRules]);
-    /** What the save does with the follow-up: none for a closed deal, none after a "no follow-up" response. */
+    /**
+     * What the save does with the follow-up (CRM-608, the lead flow): none for a closed deal, none after a "no follow-up"
+     * response. An edit records one only with a Customer Response; it is needed when the Sales Stage changes (to an open
+     * stage) or Remarks are typed, otherwise the edit changes details only.
+     */
     const followUpKind = (values: OpportunityFormData, rules: OpportunityResponseConfig) => {
         const closed = CLOSED_STAGES.has(values.salesStage ?? '');
         const response = values.customerResponse?.trim() ?? '';
-        return { closed, response, noFollowUp: closed || (mode === 'edit' && rules.noFollowUp(response)) };
+        const stageChanged = mode === 'edit' && !sameText(values.salesStage, savedStageRef.current);
+        const remarks = Boolean(values.remarks?.trim());
+        return { closed, response, stageChanged, remarks, noFollowUp: closed || (mode === 'edit' && rules.noFollowUp(response)) };
     };
+    /** Why this edit needs a Customer Response, or '' when it may change details only. */
+    const responseNeeded = ({ closed, stageChanged, remarks }: ReturnType<typeof followUpKind>) =>
+        closed
+            ? ''
+            : stageChanged
+              ? CLOSED_STAGES.has(savedStageRef.current)
+                  ? 'Pick a Customer Response to reopen the deal.'
+                  : 'Pick a Customer Response for the new Sales Stage.'
+              : remarks
+                ? 'Pick a Customer Response to record these remarks.'
+                : '';
     const { methods, toast, showToast, closeToast, createSubmitHandler, stepwise } =
         useRhfForm<OpportunityFormData>({
             schema: opportunityFormSchema,
             noPastDates: NO_PAST_DATES.opportunity,
             extraRules: (values) => {
-                const { closed, response, noFollowUp } = followUpKind(values, responseRulesRef.current);
+                const kind = followUpKind(values, responseRulesRef.current);
+                const { closed, response, noFollowUp } = kind;
+                const needed = responseNeeded(kind);
                 const stage = values.salesStage ?? '';
                 const misfit =
                     mode === 'edit' && !closed && response && !responseRulesRef.current.allows(response, stage)
@@ -198,16 +230,22 @@ export default function OpportunityForm({
                         : [];
                 return [
                     ...misfit,
-                    ...(mode === 'edit' ? followUpEditIssues(values, followUpDecisionPending.current, { requireResponse: !closed, skipFollowUp: noFollowUp }) : []),
+                    ...(mode === 'edit'
+                        ? followUpEditIssues(values, followUpDecisionPending.current, { requireResponse: Boolean(needed), skipFollowUp: noFollowUp, responseMessage: needed })
+                        : []),
                     ...activityOnlyTypeIssues(values.followupType, mode === 'edit' ? savedFollowupType.current : undefined),
                 ];
             },
             relaxedFields: (values) => {
-                const { closed, noFollowUp } = followUpKind(values, responseRulesRef.current);
+                const { closed, response, stageChanged, remarks, noFollowUp } = followUpKind(values, responseRulesRef.current);
                 // A new opportunity's form has no Customer Response (no follow-up to report on yet). Document / commission
                 // details hidden by the Field Rules are never required (validateConfiguredFields).
-                const hidden = [...(mode === 'create' ? (NOT_REQUIRED_ON_CREATE.opportunities ?? []) : [])];
-                return noFollowUp ? [...hidden, 'nextFollowupDate', 'nextFollowupTime', ...(closed ? ['customerResponse'] : [])] : hidden;
+                if (mode === 'create') return [...(NOT_REQUIRED_ON_CREATE.opportunities ?? []), ...(closed ? ['nextFollowupDate', 'nextFollowupTime'] : [])];
+                // A details-only edit sends no follow-up fields, so Form Builder's Required doesn't apply to them; closing
+                // the deal takes Remarks without a response.
+                if (closed) return ['customerResponse', 'nextFollowupDate', 'nextFollowupTime', ...(stageChanged ? [] : ['remarks'])];
+                if (!response && !remarks) return FOLLOW_UP_KEYS;
+                return noFollowUp ? ['nextFollowupDate', 'nextFollowupTime'] : [];
             },
             module: 'opportunities',
             defaultValues: { ...DEFAULT_OPPORTUNITY_FORM, ...initialData },
@@ -238,12 +276,13 @@ export default function OpportunityForm({
     // (CRM-159): the Line items tab and Save wait for the record itself (`load.complete`).
     const opportunityQuery = useOpportunity(opportunityId, { placeholderFromList: true });
     const load = useRecordFormSync(opportunityId, opportunityQuery, (found, { keepEdits }) => {
-        // Every edit records a fresh customer response, so the edit form starts without one.
+        // A follow-up is recorded with a fresh response and remarks; left empty, the edit changes details only.
         const values: OpportunityFormData = mode === 'edit' ? { ...found, customerResponse: '', remarks: '' } : found;
         // A refresh keeps the user's line items whole (with their totals), never mixed line by line with the record's.
         if (keepEdits) reset(keepEditedLists(values, methods), KEEP_USER_EDITS);
         else reset(values);
         savedFollowupType.current = found.followupType ?? '';
+        setSavedStage(found.salesStage ?? '');
         setRecordCode(found.opportunityCode ?? '');
         setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
     });
@@ -275,13 +314,25 @@ export default function OpportunityForm({
                 // The save created the opportunity's follow-up activity (P2-4) when it has a next follow-up.
                 message = withFollowUpActivityFlash('Opportunity created successfully! Added to your sales pipeline.', followUpActivities, !closed && Boolean(values.nextFollowupDate));
             } else if (mode === 'edit' && opportunityId) {
-                // A closed deal stores no response; it and a "no follow-up" response store no next follow-up.
-                const { closed, noFollowUp } = followUpKind(values, responseRules);
-                const cleared = noFollowUp ? { ...values, ...(closed ? { customerResponse: '' } : {}), nextFollowupDate: '', nextFollowupTime: '' } : values;
-                saved = await saveWithDuplicateConfirm((duplicateAck) => opportunityService.update(opportunityId, withFreshLinks(cleared, formState.defaultValues ?? {}), { duplicateAck }));
+                // Details only (no response; a closed deal staying closed): the stored response, remarks and follow-up
+                // stay. Closing stores no response and no follow-up, a "no follow-up" response no next follow-up.
+                const { closed, response, stageChanged, noFollowUp } = followUpKind(values, responseRules);
+                const recorded = Boolean(response) && !closed;
+                const payload: Partial<OpportunityFormData> =
+                    closed && stageChanged
+                        ? { ...values, customerResponse: '', nextFollowupDate: '', nextFollowupTime: '' }
+                        : !recorded
+                          ? omitKeys(values, FOLLOW_UP_KEYS)
+                          : noFollowUp
+                            ? { ...values, nextFollowupDate: '', nextFollowupTime: '' }
+                            : values;
+                saved = await saveWithDuplicateConfirm((duplicateAck) => opportunityService.update(opportunityId, withFreshLinks(payload, formState.defaultValues ?? {}), { duplicateAck }));
                 if (saved === undefined) return;
-                const recorded = Boolean(values.customerResponse?.trim());
-                message = withFollowUpActivityFlash('Opportunity details updated successfully!', followUpActivities, recorded && !noFollowUp && Boolean(values.nextFollowupDate));
+                message = withFollowUpActivityFlash(
+                    recorded ? 'Follow-up recorded.' : 'Opportunity details updated successfully!',
+                    followUpActivities,
+                    recorded && !noFollowUp && Boolean(values.nextFollowupDate)
+                );
             }
 
             // A selected Product Category without a line was dropped by the save (CRM-191): the form and the message follow.
@@ -371,7 +422,7 @@ export default function OpportunityForm({
                         }
                     >
                         <div hidden={activeTab !== 'basic'}>
-                            <OpportunityBasicSection notify={showToast} onDecisionPendingChange={setFollowUpPending} />
+                            <OpportunityBasicSection notify={showToast} onDecisionPendingChange={setFollowUpPending} savedStage={savedStage} />
                             <DynamicModuleCustomFields module="opportunities" tabKey="basic" />
                             {/* Every Tally serial on the deal's line items, read only (CRM-446). */}
                             {mode === 'view' && <TallySerialNosSection serials={opportunitySerials} />}

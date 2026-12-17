@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
-import { planOpportunityFollowUp, type ResponseRules } from './opportunity.followUp.js';
+import { opportunityEditFollowUp, planOpportunityFollowUp, type ResponseRules } from './opportunity.followUp.js';
 
 const rules: ResponseRules = {
     responses: new Map([
@@ -67,5 +67,44 @@ describe('planOpportunityFollowUp', () => {
         const result = plan({ salesStage: 'Negotiation', customerResponse: 'Requested Demo', ...future }, false);
         assert.equal(result.customerResponse, 'Requested Demo');
         assert.equal(result.followUpCleared, false);
+    });
+});
+
+describe('opportunityEditFollowUp (CRM-608: the lead follow-up flow on opportunity edits)', () => {
+    const previous = { date: '2026-11-28', time: '11:00 AM' };
+    const stage = { from: 'Demo', to: 'Demo' };
+    const edit = (values: Parameters<typeof planOpportunityFollowUp>[0], recorded: boolean, remarks = '') =>
+        opportunityEditFollowUp({ responseRecorded: recorded, plan: plan(values, recorded), remarks, previous, stage: { ...stage, to: values.salesStage } });
+
+    it('a details-only edit records nothing and keeps the follow-up', () => {
+        assert.equal(edit({ salesStage: 'Demo', customerResponse: 'Requested Demo', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00' }, false), null);
+        // Another stage without a response is still details only (the edit form asks for one; bulk updates don't).
+        assert.equal(edit({ salesStage: 'Negotiation', customerResponse: '', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00 AM' }, false), null);
+    });
+
+    it('refuses a changed follow-up without a response', () => {
+        assert.equal(refusedAt(() => edit({ salesStage: 'Demo', nextFollowupDate: '2026-11-29', nextFollowupTime: '11:00 AM' }, false)), 'customerResponse');
+        assert.equal(refusedAt(() => edit({ salesStage: 'Demo', nextFollowupDate: '', nextFollowupTime: '' }, false)), 'customerResponse');
+    });
+
+    it('a closed stage clears the follow-up without a response and records no follow-up', () => {
+        assert.equal(edit({ salesStage: 'Closed Won', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00 AM' }, false), null);
+        assert.equal(edit({ salesStage: 'Closed Lost', customerResponse: 'Requested Demo', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00 AM' }, true), null);
+    });
+
+    it('a picked response returns the history block: keep, new, or no follow-up', () => {
+        assert.deepEqual(edit({ salesStage: 'Demo', customerResponse: 'Requested Demo', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00 AM' }, true, 'Called'), {
+            response: 'Requested Demo',
+            remarks: 'Called',
+            previous,
+            next: previous,
+            decision: 'keep',
+            stage: { from: 'Demo', to: 'Demo' },
+        });
+        const moved = edit({ salesStage: 'Qualification', customerResponse: 'Requested Demo', nextFollowupDate: '2026-11-30', nextFollowupTime: '10:00 AM' }, true);
+        assert.equal(moved?.decision, 'new');
+        assert.deepEqual(moved?.stage, { from: 'Demo', to: 'Qualification' });
+        const stopped = edit({ salesStage: 'Demo', customerResponse: 'Do Not Contact', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00 AM' }, true);
+        assert.deepEqual([stopped?.decision, stopped?.next], ['new', { date: '', time: '' }]);
     });
 });
