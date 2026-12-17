@@ -7,6 +7,9 @@
  *   pattern  Q-{date:YYMMDD}-{seq:3}              →  Q-261217-008
  *   pattern  INV/{fy:YYYY-YY}/{date:MMM}/{seq:5}  →  INV/2026-27/DEC/00008
  *
+ * Quotations can write their issuing company's Number code (`{company}`) and count per issuing company, and a series
+ * can hold a scheduled change that takes over from its "applies from" day (CRM-602).
+ *
  * Pure and dependency-free: the frontend gets an exact copy (frontend-crm/src/lib/numbering, written by
  * `npm run sync:numbering`), so the admin page checks and previews numbers with exactly the code the server numbers
  * records with. Dates are calendar days on the business timezone's clock (`calendarDayOf`).
@@ -93,7 +96,7 @@ export const RESET_PERIOD_LABELS: Readonly<Record<ResetPeriod, string>> = {
 };
 
 export interface NumberingSettings {
-    /** `{company}`: the company code (e.g. NIPL); blank = not set. */
+    /** `{company}`: the principal company's Number code (Admin › Company Details, e.g. NIPL); blank = not set. */
     companyCode: string;
     /** 1-12; 4 = April. Admin › Company Details' financial year start (ORG-01). */
     fyStartMonth: number;
@@ -109,11 +112,22 @@ export interface SeriesFormat {
     startingNumber: number;
     /** Write the whole number in capital letters. */
     allCaps: boolean;
+    /** Quotations only: each issuing company counts on a counter of its own (the pattern holds `{company}`). */
+    perCompany: boolean;
 }
 
-/** Record values some blocks write: `{parent}` (a sub-opportunity's opportunity number). */
+/** A change of a series that takes over on `appliesFrom` (`YYYY-MM-DD`, a business-calendar day). */
+export interface ScheduledFormat extends SeriesFormat {
+    appliesFrom: string;
+}
+
+/**
+ * Record values some blocks write: `{parent}` (a sub-opportunity's opportunity number) and `{company}` (a quotation's
+ * issuing company's Number code; '' = that company has none). Without `company`, `{company}` writes the principal's.
+ */
 export interface NumberValues {
     parent?: string;
+    company?: string;
 }
 
 /** Common settings until an admin saves the Document Series page. */
@@ -121,7 +135,7 @@ export const DEFAULT_SETTINGS: Omit<NumberingSettings, 'fyStartMonth'> = { compa
 
 /** A module without a series keeps its original numbering (`LD-0001`) on the never-resetting counter `LD`. */
 export function legacyFormat(module: SeriesModule): SeriesFormat {
-    return { pattern: `${LEGACY_PREFIX[module]}-{seq:${DEFAULT_SEQ_DIGITS}}`, resetPeriod: 'never', startingNumber: 1, allCaps: true };
+    return { pattern: `${LEGACY_PREFIX[module]}-{seq:${DEFAULT_SEQ_DIGITS}}`, resetPeriod: 'never', startingNumber: 1, allCaps: true, perCompany: false };
 }
 
 /** The pattern offered when an admin adds a module's series: today's shape, `{company}/L/{fy}/{seq:4}`. */
@@ -232,10 +246,48 @@ export function periodKey(reset: ResetPeriod, day: CalendarDay, fyStartMonth: nu
 
 /**
  * `SequenceCounter` key of a series on `day`: `LD@2026` (financial year, the key series have always used), `LD@ALL`,
- * `LD@2026-12`… Every period has a counter of its own, so going back to a period never reuses its numbers.
+ * `LD@2026-12`… Every period has a counter of its own, so going back to a period never reuses its numbers. A series
+ * counting per issuing company adds the company's Number code (`QT@2026@NIPL`); a company without one counts on the
+ * shared counter, as its numbers carry no code.
  */
-export function counterKey(module: SeriesModule, reset: ResetPeriod, day: CalendarDay, fyStartMonth: number): string {
-    return `${LEGACY_PREFIX[module]}@${periodKey(reset, day, fyStartMonth)}`;
+export function counterKey(module: SeriesModule, reset: ResetPeriod, day: CalendarDay, fyStartMonth: number, companyCode = ''): string {
+    const shared = `${LEGACY_PREFIX[module]}@${periodKey(reset, day, fyStartMonth)}`;
+    return companyCode ? `${shared}@${companyCode.toUpperCase()}` : shared;
+}
+
+/** The Number code a record's `{company}` writes: the issuing company's (quotations) or the principal company's. */
+export function companyCodeOf(settings: Pick<NumberingSettings, 'companyCode'>, values: NumberValues = {}): string {
+    return values.company ?? settings.companyCode;
+}
+
+/** The counter a series takes a record's number from on `day` (its company's own when it counts per company). */
+export function seriesCounterKey(
+    module: SeriesModule,
+    format: Pick<SeriesFormat, 'resetPeriod' | 'perCompany'>,
+    day: CalendarDay,
+    settings: Pick<NumberingSettings, 'companyCode' | 'fyStartMonth'>,
+    values: NumberValues = {},
+): string {
+    return counterKey(module, format.resetPeriod, day, settings.fyStartMonth, format.perCompany ? companyCodeOf(settings, values) : '');
+}
+
+/** `YYYY-MM-DD` of a day (the scheduled change's applies-from day). */
+export function dayKey(day: CalendarDay): string {
+    return `${day.year}-${pad(day.month, 2)}-${pad(day.day, 2)}`;
+}
+
+/** The day a `YYYY-MM-DD` text names, or null when it names none. */
+export function parseDayKey(text: string): CalendarDay | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!match) return null;
+    const day = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+    const check = new Date(Date.UTC(day.year, day.month - 1, day.day));
+    return check.getUTCFullYear() === day.year && check.getUTCMonth() === day.month - 1 && check.getUTCDate() === day.day ? day : null;
+}
+
+/** The series format in force on `day`: the scheduled change once its applies-from day has come, else the current one. */
+export function formatInForce<F extends SeriesFormat>(current: F, scheduled: (F & { appliesFrom: string }) | null | undefined, day: CalendarDay): F {
+    return scheduled && scheduled.appliesFrom <= dayKey(day) ? scheduled : current;
 }
 
 /** Counter of the original numbering (`LD`), for modules without a series. */
@@ -311,7 +363,7 @@ export const NUMBER_BLOCKS: readonly BlockInfo[] = [
     { name: 'fq', token: '{fq}', label: 'Financial quarter', hint: 'Quarter of the financial year: Q1 is its first three months' },
     { name: 'week', token: '{week}', label: 'Week', hint: 'Week of the year, 01 to 53 (weeks start on Monday)' },
     { name: 'doy', token: '{doy}', label: 'Day of year', hint: 'Day of the year, 001 to 366' },
-    { name: 'company', token: '{company}', label: 'Company code', hint: 'The company code set above, e.g. NIPL' },
+    { name: 'company', token: '{company}', label: 'Company code', hint: "Number code from Company Details: a quotation's issuing company's, else the principal company's (e.g. NIPL)" },
     { name: 'parent', token: '{parent}', label: 'Opportunity No', hint: "Sub-opportunities only: their opportunity's number" },
 ];
 
@@ -468,7 +520,7 @@ export function buildNumber(
                 case 'doy':
                     return pad(dayOfYear(day), 3);
                 case 'company':
-                    return settings.companyCode;
+                    return companyCodeOf(settings, values);
                 case 'parent':
                     return values.parent ?? '';
             }
@@ -478,8 +530,8 @@ export function buildNumber(
 }
 
 /**
- * Length of the longest number a pattern can give: an 8-digit count, the longest month name, the company code as set
- * and `parentLength` for `{parent}`.
+ * Length of the longest number a pattern can give: an 8-digit count, the longest month name, the longest Number code a
+ * company can have (codes can change after the pattern is saved) and `parentLength` for `{parent}`.
  */
 export function longestNumberLength(parts: readonly PatternPart[], settings: NumberingSettings, parentLength: number): number {
     const piece: Record<DatePiece, number> = { YYYY: 4, YY: 2, MMM: 3, Mmm: 3, MM: 2, M: 2, DD: 2, D: 2 };
@@ -502,7 +554,7 @@ export function longestNumberLength(parts: readonly PatternPart[], settings: Num
             case 'doy':
                 return total + 3;
             case 'company':
-                return total + settings.companyCode.length;
+                return total + MAX_COMPANY_CODE;
             case 'parent':
                 return total + parentLength;
         }
@@ -557,7 +609,10 @@ export function seriesIssues(module: SeriesModule, format: SeriesFormat, context
     if (seqCount === 0) issues.push('Add the running number {seq:4} once.');
     if (seqCount > 1) issues.push('Use the running number {seq} only once.');
     if (parts.some((p) => p.kind === 'parent') && module !== 'subOpportunity') issues.push('{parent} can only be used by sub-opportunities.');
-    if (parts.some((p) => p.kind === 'company') && !context.settings.companyCode) issues.push('Set a company code before using {company}.');
+    const hasCompany = parts.some((p) => p.kind === 'company');
+    if (hasCompany && !context.settings.companyCode) issues.push('Give the principal company a Number code in Company Details before using {company}.');
+    if (format.perCompany && module !== 'quotation') issues.push('Only quotations can count separately for each issuing company.');
+    else if (format.perCompany && !hasCompany) issues.push('Add {company} so the numbers of each issuing company stay apart.');
     if (issues.length > 0) return issues;
 
     if (format.resetPeriod !== 'never' && !periodsShown(parts, context.settings.fyStartMonth)[format.resetPeriod]) issues.push(RESET_NEEDS[format.resetPeriod]);

@@ -301,8 +301,6 @@ model SequenceCounter {
 /// Company-wide document numbering settings (single row, id = 1). Missing row = defaults.
 model DocumentSeriesSettings {
   id            Int      @id
-  /// The company code `{company}` writes in number patterns (e.g. NIPL); blank = not set.
-  companyPrefix String   @default("") @db.NVarChar(15)
   /// How `{fy}` writes the financial year: YY-YY (26-27), YYYY-YY (2026-27), YYYY-YYYY (2026-2027), YYYY (2026) or YY (26).
   fyFormat      String   @default("YY-YY") @db.NVarChar(10)
   updatedBy     String?  @db.NVarChar(50)
@@ -360,6 +358,10 @@ model Company {
   /// An Indian state or union territory by name (address master).
   state       String?  @db.NVarChar(80)
   postalCode  String?  @db.NVarChar(6)
+  /// Short code `{company}` writes in document numbers (Admin › Document Series, CRM-602), e.g. NIPL: letters and
+  /// digits, unique among the companies (checked by the server). A quotation writes its issuing company's; every other
+  /// record the principal company's. NULL = none.
+  numberCode  String?  @db.NVarChar(10)
   /// Branding its PDFs print with (CRM-417): the logo and seal are PdfAsset keys, the colour a hex value. A quotation
   /// PDF takes the issuing company's logo and accent colour unless the template keeps its own; NULL = the template's.
   logoAssetKey String? @db.NVarChar(80)
@@ -434,8 +436,29 @@ model DocumentSeries {
   allCaps        Boolean  @default(true)
   /// First number of every period.
   startingNumber Int      @default(1)
+  /// Quotations only: each issuing company counts on a counter of its own (`QT@2026@NIPL`); the pattern holds `{company}`.
+  perCompany     Boolean  @default(false)
   updatedBy      String?  @db.NVarChar(50)
   updatedAt      DateTime @default(now()) @updatedAt
+
+  schedule DocumentSeriesSchedule?
+}
+
+/// A change of a module's series that takes over on `appliesFrom` (CRM-602): records created from that business day
+/// on are numbered by it. At most one per series; saving the page once the day has come makes it the series itself.
+model DocumentSeriesSchedule {
+  module         String   @id @db.NVarChar(30)
+  pattern        String   @db.NVarChar(100)
+  resetPeriod    String   @db.NVarChar(15)
+  allCaps        Boolean
+  startingNumber Int
+  perCompany     Boolean
+  /// First business day the change numbers records on.
+  appliesFrom    DateTime @db.Date
+  updatedBy      String?  @db.NVarChar(50)
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  series DocumentSeries @relation(fields: [module], references: [module], onDelete: Cascade, onUpdate: NoAction)
 }
 
 // â”€â”€ Organizations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

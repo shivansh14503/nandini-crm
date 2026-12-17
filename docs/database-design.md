@@ -1,7 +1,11 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270327090000_dashboard_personal_layouts` (Jira CRM-596: `Dashboard.defaultPeriod` and the new
+> `20270331090000_document_number_companies` (Jira CRM-602: `Company.numberCode` (the principal's taken from
+> `DocumentSeriesSettings.companyPrefix`, which goes), `DocumentSeries.perCompany`, new `DocumentSeriesSchedule`, §4.13),
+> as of 2026-12-17. Before it `20270330090000_document_number_patterns` (Jira CRM-601: `SequenceCounter.prefix` 10 → 60,
+> `DocumentSeries.pattern` / `resetPeriod` / `allCaps` replacing the fixed-shape columns, §4.13), as of 2026-12-17.
+> Before it `20270327090000_dashboard_personal_layouts` (Jira CRM-596: `Dashboard.defaultPeriod` and the new
 > `DashboardPersonalLayout`, each user's own arrangement of a role dashboard, §4.50), as of 2026-12-17. Before it
 > `20270326090000_remove_street_and_quotation_leftovers` (Jira CRM-588: drops `Organization.billingStreet` /
 > `shippingStreet` (copies of the address) and `Quotation.status` / `quotationSubject` / `notes` / `termsAndConditions`;
@@ -633,6 +637,7 @@ Company option (the default option, else the first, becomes the principal and ta
 | `gstNumber` / `pan` | NVARCHAR(15) / NVARCHAR(10) NULL | Uppercased, format-checked (the GST Number also its state code and check digit). `gstNumber` was `gstin` until migration `20270323090000_gst_number_everywhere` (CRM-573, renamed with its values) |
 | `phone` / `email` / `website` | NVARCHAR(16) / (120) / (255) NULL | Phone in E.164 |
 | `address` | NVARCHAR(250) NULL | Short multi-line street address (not long text) |
+| `numberCode` | NVARCHAR(10) NULL | What `{company}` writes in document numbers (CRM-602, migration `20270331090000_document_number_companies`, which gave the principal company the old `DocumentSeriesSettings.companyPrefix`): letters and digits, uppercased, unique among the companies (checked by the server, case-insensitive). Quotations write their issuing company's, every other record the principal's; it also names a quotation's per-company counter |
 | `logoAssetKey` / `sealAssetKey` / `brandColor` | NVARCHAR(80) / (80) / (7) NULL | Branding its PDFs print with (CRM-417): `PdfAsset.key` of the logo and of the seal, and a hex colour. NULL = the PDF template's own. A `PdfAsset` a company points at can't be deleted |
 | `city` / `state` / `postalCode` | NVARCHAR(80) / (80) / (6) NULL | India only: state from the address master, 6-digit PIN. The principal's state mirrors `CompanySettings.companyState` (the GST source of truth, read from there) |
 | `isActive` | BIT, default 1 | Inactive branches leave the dropdown; the principal is always active |
@@ -777,13 +782,14 @@ Indexes: `seedKey`, `(countryIso2, searchName)`, `(subdivisionCode, searchName)`
 Ticket categories: `name` (UNIQUE), `priority` (`High`/`Medium`/`Low`, suggests the ticket priority), `isActive`,
 `sortOrder`.
 
-### 4.13 Document numbering: `DocumentSeriesSettings`, `DocumentSeries`, `SequenceCounter`
+### 4.13 Document numbering: `DocumentSeriesSettings`, `DocumentSeries`, `DocumentSeriesSchedule`, `SequenceCounter`
 
 | Table | Rows | Columns |
 | --- | --- | --- |
-| `DocumentSeriesSettings` | 0 or 1 (`id = 1`) | `companyPrefix` (the company code `{company}` writes), `fyFormat` (how `{fy}` writes the year: `YY-YY`, `YYYY-YY`, …). The financial year's start month is `CompanySettings.fyStartMonth` (ORG-01) |
-| `DocumentSeries` | one per module that has a series | `module` PK (`lead`, `opportunity`, `subOpportunity`, `quotation`, `organization`, `contact`, `ticket`, `contract`, `developmentProject`, `product`), `pattern` NVARCHAR(100) (fixed text and blocks, e.g. `{company}/L/{fy}/{seq:4}`), `resetPeriod` (`never`, `financialYear`, `year`, `quarter`, `month`, `day`), `allCaps`, `startingNumber` (CRM-601, migration `20270330090000_document_number_patterns`, which turned each older series into the pattern giving the same numbers) |
-| `SequenceCounter` | one per counter | `prefix` PK NVARCHAR(60) = legacy prefix (`LD`, `QT`, …) for the original numbering, or `<prefix>@<period>` for a series: `LD@2026` (financial year starting 2026), `LD@Y2026`, `LD@2026Q4`, `LD@2026-12`, `LD@2026-12-17`, `LD@ALL` (never resets); `currentValue` |
+| `DocumentSeriesSettings` | 0 or 1 (`id = 1`) | `fyFormat` (how `{fy}` writes the year: `YY-YY`, `YYYY-YY`, …). The financial year's start month is `CompanySettings.fyStartMonth` (ORG-01); the codes `{company}` writes are `Company.numberCode` (CRM-602; `companyPrefix` moved there) |
+| `DocumentSeries` | one per module that has a series | `module` PK (`lead`, `opportunity`, `subOpportunity`, `quotation`, `organization`, `contact`, `ticket`, `contract`, `developmentProject`, `product`), `pattern` NVARCHAR(100) (fixed text and blocks, e.g. `{company}/L/{fy}/{seq:4}`), `resetPeriod` (`never`, `financialYear`, `year`, `quarter`, `month`, `day`), `allCaps`, `startingNumber` (CRM-601, migration `20270330090000_document_number_patterns`, which turned each older series into the pattern giving the same numbers), `perCompany` BIT default 0 (CRM-602: quotations count per issuing company) |
+| `DocumentSeriesSchedule` | 0 or 1 per series | `module` PK, FK → `DocumentSeries.module` (cascade delete): a change that takes over on `appliesFrom` DATE (a business-calendar day after the day it was saved): `pattern`, `resetPeriod`, `allCaps`, `startingNumber`, `perCompany`, `updatedBy`, `updatedAt` (CRM-602). Records created from that day are numbered by it; the page shows it as the series once the day has come, and saving then makes it the series row |
+| `SequenceCounter` | one per counter | `prefix` PK NVARCHAR(60) = legacy prefix (`LD`, `QT`, …) for the original numbering, or `<prefix>@<period>` for a series: `LD@2026` (financial year starting 2026), `LD@Y2026`, `LD@2026Q4`, `LD@2026-12`, `LD@2026-12-17`, `LD@ALL` (never resets), and for quotations counting per issuing company `QT@<period>@<Number code>` (`QT@2026@NIPL`; a company without a code uses the shared key); `currentValue` |
 
 Example output: `NIPL/L/26-27/1004`, `Q-261217-008`. A module with no `DocumentSeries` row keeps `LD-0001` style codes,
 and the UI hides those numbers. Sub-opportunities have no original running number: without a `subOpportunity` row they

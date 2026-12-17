@@ -96,6 +96,7 @@ function CompanyCard({
                 <Detail label="Phone" value={company.phone} />
                 <Detail label="Email" value={company.email} />
                 <Detail label="Website" value={company.website} />
+                <Detail label="Number Code" value={company.numberCode} />
                 <Box sx={{ gridColumn: '1 / -1' }}>
                     <Detail label="Address" value={address} />
                 </Box>

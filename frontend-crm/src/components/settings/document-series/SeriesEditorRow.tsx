@@ -1,15 +1,19 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import NextLink from 'next/link';
 import { Box, Button, ButtonBase, Chip, ListItemText, Menu, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
 import ArrowDropDownRoundedIcon from '@mui/icons-material/ArrowDropDownRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { SwitchRow } from '@/components/common/SwitchRow';
 import { Badge, inputSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { ROUTES } from '@/config/constants';
 import {
     buildNumber,
     DATE_FORMAT_PRESETS,
+    dayKey,
+    parseDayKey,
     FY_FORMATS,
     MAX_CODE_LENGTH,
     MAX_STARTING_NUMBER,
@@ -23,7 +27,7 @@ import {
     type ResetPeriod,
 } from '@/lib/numbering/numbering';
 import { fmtDay } from '@/utils/formats';
-import { dayKey, parseDayKey, type DraftSeries, type SeriesPreview } from './numberingDraft';
+import type { DraftSeries, SeriesPreview } from './numberingDraft';
 
 const fieldLabelSx = { fontSize: '0.75rem', fontWeight: 600, color: 'var(--crm-slate-700)', mb: 0.5 } as const;
 const hintSx = { fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)', mt: 0.4 } as const;
@@ -98,15 +102,20 @@ function FormatMenuChip({ label, hint, options, onPick }: { label: string; hint:
     );
 }
 
+const linkSx = { color: 'var(--crm-text-blue-700)', fontWeight: 600, '&:hover': { color: 'var(--crm-text-blue-600)' } } as const;
+
 /**
  * One module's series on the Numbering tab: a row showing its next number that opens into the pattern editor (blocks
- * inserted at the cursor, like the File names tab), its reset period and counter, and a live preview.
+ * inserted at the cursor, like the File names tab), its reset period and counter, per-company counting (quotations),
+ * the day a change applies from (saved series), and a live preview.
  */
 export function SeriesEditorRow({
     row,
     status,
     preview,
     warning,
+    missingCodes,
+    earliestScheduleDay,
     settings,
     today,
     open,
@@ -120,6 +129,10 @@ export function SeriesEditorRow({
     status: 'new' | 'unsaved' | null;
     preview: SeriesPreview;
     warning: string | null;
+    /** Active issuing companies without a Number code while the pattern writes `{company}` (quotations). */
+    missingCodes: string[];
+    /** `YYYY-MM-DD`: the earliest day a change can be scheduled for (tomorrow). */
+    earliestScheduleDay: string;
     settings: NumberingSettings;
     today: CalendarDay;
     open: boolean;
@@ -165,6 +178,7 @@ export function SeriesEditorRow({
         ],
     };
     const day = parseDayKey(forDay);
+    const scheduled = row.appliesFrom !== null;
     const numberInput = (value: number | null) => (value === null || Number.isNaN(value) ? '' : value);
 
     return (
@@ -199,6 +213,7 @@ export function SeriesEditorRow({
                     )}
                     <Typography sx={{ ...monoSx, fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)' }}>
                         {row.pattern} · {RESET_PERIOD_LABELS[row.resetPeriod].toLowerCase()}
+                        {row.appliesFrom && parseDayKey(row.appliesFrom) ? ` · from ${fmtDay(row.appliesFrom)}` : ''}
                     </Typography>
                 </Box>
                 <ExpandMoreRoundedIcon sx={{ color: 'var(--mui-palette-text-muted)', transition: 'transform 0.15s ease', transform: open ? 'rotate(180deg)' : 'none', flexShrink: 0 }} />
@@ -228,6 +243,16 @@ export function SeriesEditorRow({
                                 </Typography>
                             ))}
                             {warning && <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-warning-dark)', mt: 0.5 }}>{warning}</Typography>}
+                            {missingCodes.length > 0 && (
+                                <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-warning-dark)', mt: 0.5 }}>
+                                    {missingCodes.join(', ')} {missingCodes.length > 1 ? 'have' : 'has'} no Number code, so {missingCodes.length > 1 ? 'their' : 'its'} quotation
+                                    numbers leave {'{company}'} out. Set one on{' '}
+                                    <Box component={NextLink} href={ROUTES.COMPANY_DETAILS} sx={linkSx}>
+                                        Company Details
+                                    </Box>
+                                    .
+                                </Typography>
+                            )}
                         </Box>
 
                         <Box>
@@ -287,25 +312,27 @@ export function SeriesEditorRow({
                                 />
                                 <Typography sx={hintSx}>Each period starts here.</Typography>
                             </Box>
-                            <Box>
-                                <Typography component="label" htmlFor={`${bodyId}-next`} sx={{ ...fieldLabelSx, display: 'block' }}>
-                                    Next number
-                                </Typography>
-                                <TextField
-                                    id={`${bodyId}-next`}
-                                    fullWidth
-                                    size="small"
-                                    type="number"
-                                    value={numberInput(row.nextNumber ?? preview.counted)}
-                                    onChange={(e) => {
-                                        const value = e.target.value === '' ? NaN : Number(e.target.value);
-                                        onChange({ nextNumber: value === preview.counted ? null : value });
-                                    }}
-                                    slotProps={{ htmlInput: { min: preview.counted, max: MAX_STARTING_NUMBER } }}
-                                    sx={inputSx}
-                                />
-                                <Typography sx={hintSx}>Last issued this period: {preview.lastIssued.toLocaleString('en-IN')}. Can only move forward.</Typography>
-                            </Box>
+                            {!row.perCompany && !scheduled && (
+                                <Box>
+                                    <Typography component="label" htmlFor={`${bodyId}-next`} sx={{ ...fieldLabelSx, display: 'block' }}>
+                                        Next number
+                                    </Typography>
+                                    <TextField
+                                        id={`${bodyId}-next`}
+                                        fullWidth
+                                        size="small"
+                                        type="number"
+                                        value={numberInput(row.nextNumber ?? preview.counted)}
+                                        onChange={(e) => {
+                                            const value = e.target.value === '' ? NaN : Number(e.target.value);
+                                            onChange({ nextNumber: value === preview.counted ? null : value });
+                                        }}
+                                        slotProps={{ htmlInput: { min: preview.counted, max: MAX_STARTING_NUMBER } }}
+                                        sx={inputSx}
+                                    />
+                                    <Typography sx={hintSx}>Last issued this period: {preview.lastIssued.toLocaleString('en-IN')}. Can only move forward.</Typography>
+                                </Box>
+                            )}
                         </Box>
 
                         <SwitchRow
@@ -314,6 +341,48 @@ export function SeriesEditorRow({
                             label="All capitals"
                             hint="Write the whole number in capital letters (Dec becomes DEC, inv becomes INV)."
                         />
+                        {row.module === 'quotation' && (
+                            <SwitchRow
+                                checked={row.perCompany}
+                                onChange={(perCompany) => onChange({ perCompany, nextNumber: null })}
+                                label="Count separately for each issuing company"
+                                hint="Each issuing company's quotations run 0001, 0002… on their own. The pattern needs {company} to keep them apart."
+                            />
+                        )}
+
+                        {row.current && (
+                            <Box>
+                                <Typography component="label" htmlFor={`${bodyId}-from`} sx={{ ...fieldLabelSx, display: 'block' }}>
+                                    Applies from
+                                </Typography>
+                                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+                                    <TextField
+                                        id={`${bodyId}-from`}
+                                        size="small"
+                                        type="date"
+                                        value={row.appliesFrom ?? ''}
+                                        onChange={(e) => onChange({ appliesFrom: e.target.value || null, nextNumber: null })}
+                                        slotProps={{ htmlInput: { min: earliestScheduleDay } }}
+                                        sx={{ ...inputSx, width: { xs: '100%', sm: 220 } }}
+                                    />
+                                    {scheduled && (
+                                        <Button
+                                            size="small"
+                                            variant="outlined"
+                                            sx={secondaryButtonSx}
+                                            onClick={() => row.current && onChange({ ...row.current, appliesFrom: null, nextNumber: null })}
+                                        >
+                                            Drop scheduled change
+                                        </Button>
+                                    )}
+                                </Box>
+                                <Typography sx={hintSx}>
+                                    {scheduled && row.current
+                                        ? `Until then records keep the current pattern ${row.current.pattern} (${RESET_PERIOD_LABELS[row.current.resetPeriod].toLowerCase()}).`
+                                        : 'Leave empty to apply changes when you save. Pick a day to keep the current numbers until then, e.g. the start of the next financial year.'}
+                                </Typography>
+                            </Box>
+                        )}
                     </Box>
 
                     <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
@@ -323,7 +392,19 @@ export function SeriesEditorRow({
                             </Typography>
                             {preview.next ? (
                                 <>
-                                    <PreviewLine caption="Next record (today)" value={preview.next} strong />
+                                    <PreviewLine
+                                        caption={row.appliesFrom && parseDayKey(row.appliesFrom) ? `First record from ${fmtDay(row.appliesFrom)}` : 'Next record (today)'}
+                                        value={preview.next}
+                                        strong
+                                    />
+                                    {scheduled && numberOn(today) && <PreviewLine caption="Next record today (current pattern)" value={numberOn(today) ?? ''} />}
+                                    {preview.byCompany.length > 1 && (
+                                        <Box sx={{ my: 1, pl: 1, borderLeft: '2px solid var(--mui-palette-border-main)' }}>
+                                            {preview.byCompany.map((c) => (
+                                                <PreviewLine key={c.companyName} caption={`Issued from ${c.companyName}`} value={c.number} />
+                                            ))}
+                                        </Box>
+                                    )}
                                     {preview.afterReset && <PreviewLine caption={`First after the count starts again, ${fmtDay(dayKey(preview.afterReset.day))}`} value={preview.afterReset.number} />}
                                     {preview.overflow && <PreviewLine caption={`Number ${preview.overflow.value.toLocaleString('en-IN')} (more digits than set)`} value={preview.overflow.number} />}
                                     <Typography sx={{ fontSize: '0.7rem', mt: 1, color: preview.longest > MAX_CODE_LENGTH ? 'var(--mui-palette-error-main)' : 'var(--mui-palette-text-secondary)' }}>

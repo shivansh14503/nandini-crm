@@ -1771,7 +1771,10 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
 - [x] Admin › Document Series › Numbering patterns (CRM-600 / CRM-601): each series is a pattern of fixed text and blocks
       (date in any format, financial year, quarter, week, day of year, company code, running number) with a reset period
       (never / FY / year / quarter / month / day), live preview and repeat-proof checks (system design §8.63).
-      Next: CRM-602 company Number codes, counting per issuing company, Applies from date.
+- [x] Document numbering, companies and scheduling (CRM-602): a Number code per company in Company Details (`{company}`
+      writes a quotation's issuing company's, else the principal's), quotations can count per issuing company, and a
+      saved series can schedule a change for an "Applies from" day (system design §8.63). Later, on request: owner, team
+      and dropdown-option codes.
 - [x] Admin › Document Series › File names: the admin sets the name each record PDF (quotations, opportunities,
       sub-opportunities, leads, organizations, contacts, tickets, contracts, development projects) is saved under,
       from fields (number, revision, customer, contact, title, owner, template, date, financial year…) and fixed text,
