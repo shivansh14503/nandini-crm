@@ -76,11 +76,7 @@ export interface QuotationDto {
     copyAddressFromBilling: boolean;
     opportunityId?: string;
     opportunityCode: string;
-    status: string;
     quoteDate: string;
-    quotationSubject: string;
-    notes: string;
-    termsAndConditions: string;
     createdAt: string;
     updatedAt: string;
     createdBy: string;
@@ -161,12 +157,8 @@ export function toQuotationDto(row: QuotationRow): QuotationDto {
         copyAddressFromBilling: row.copyAddressFromBilling,
         opportunityId: row.opportunityId ?? undefined,
         opportunityCode: row.opportunityRecord?.opportunityCode ?? '',
-        status: text(row.status),
-        // Legacy aliases mirror the canonical columns.
+        // Legacy alias of quotationDate.
         quoteDate: quotationDate,
-        quotationSubject: text(row.quotationSubject),
-        notes: text(row.notes),
-        termsAndConditions: text(row.termsAndConditions),
         createdAt: toIso(row.createdAt),
         updatedAt: toIso(row.updatedAt),
         createdBy: row.createdBy,
@@ -249,9 +241,5 @@ export function toQuotationData(
         shippingCountry: shipping.country,
         copyAddressFromBilling: input.copyAddressFromBilling,
         opportunityId: links.opportunityId,
-        status: input.status ?? 'Draft',
-        quotationSubject: nullable(input.quotationSubject),
-        notes: nullable(input.notes),
-        termsAndConditions: nullable(input.termsAndConditions),
     };
 }

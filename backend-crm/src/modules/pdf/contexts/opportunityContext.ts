@@ -39,7 +39,7 @@ export interface OpportunitySource {
 }
 
 /** The quotation's own fields an opportunity doesn't have: blank, so nothing prints them. */
-const NO_QUOTATION_FIELDS = { code: '', subject: '', date: null, validUntil: null, stage: '', opportunityCode: '', preparedFor: '', otherRef: '', validationPeriod: '', issuingCompany: '', remarks: '' };
+const NO_QUOTATION_FIELDS = { code: '', date: null, validUntil: null, stage: '', opportunityCode: '', preparedFor: '', otherRef: '', validationPeriod: '', issuingCompany: '', remarks: '' };
 const NO_TERMS = { paymentTerms: '', paymentTermsDescription: '', termsAndCondition: '', termsAndConditionDescription: '' };
 
 export function assembleOpportunityContext(source: OpportunitySource, input: ContextBuildInput): PdfContext {
@@ -91,13 +91,11 @@ export const OPPORTUNITY_SOURCE_INCLUDE = {
             gstNumber: true,
             copyAddressFromBilling: true,
             billingAddress: true,
-            billingStreet: true,
             billingCity: true,
             billingState: true,
             billingPostalCode: true,
             billingCountry: true,
             shippingAddress: true,
-            shippingStreet: true,
             shippingCity: true,
             shippingState: true,
             shippingPostalCode: true,
@@ -123,7 +121,7 @@ export async function opportunitySourceOf(row: OpportunitySourceRow): Promise<Op
     ]);
     const org = row.organization;
     const billing = org
-        ? { street: text(org.billingStreet || org.billingAddress), city: text(org.billingCity), state: text(org.billingState), postalCode: text(org.billingPostalCode), country: text(org.billingCountry) }
+        ? { street: text(org.billingAddress), city: text(org.billingCity), state: text(org.billingState), postalCode: text(org.billingPostalCode), country: text(org.billingCountry) }
         : NO_ADDRESS;
     return {
         base: {
@@ -143,7 +141,7 @@ export async function opportunitySourceOf(row: OpportunitySourceRow): Promise<Op
                 ? NO_ADDRESS
                 : org.copyAddressFromBilling
                   ? billing
-                  : { street: text(org.shippingStreet || org.shippingAddress), city: text(org.shippingCity), state: text(org.shippingState), postalCode: text(org.shippingPostalCode), country: text(org.shippingCountry) },
+                  : { street: text(org.shippingAddress), city: text(org.shippingCity), state: text(org.shippingState), postalCode: text(org.shippingPostalCode), country: text(org.shippingCountry) },
             salesPerson: {
                 username: row.assignedTo,
                 fullName: user?.fullName || row.assignedTo,

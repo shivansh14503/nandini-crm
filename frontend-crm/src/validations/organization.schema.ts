@@ -37,7 +37,6 @@ export const organizationFieldsSchema = z.object({
 
         // Billing Address
         billingAddress: optionalText('Billing Address', L.address),
-        billingStreet: optionalText('Billing Street', L.address),
         billingCity: optionalText('Billing City', L.shortText),
         billingState: optionalText('Billing State', L.shortText),
         billingPostalCode: zodPostalCodeOptional,
@@ -45,7 +44,6 @@ export const organizationFieldsSchema = z.object({
 
         // Shipping Address
         shippingAddress: optionalText('Shipping Address', L.address),
-        shippingStreet: optionalText('Shipping Street', L.address),
         shippingCity: optionalText('Shipping City', L.shortText),
         shippingState: optionalText('Shipping State', L.shortText),
         shippingPostalCode: zodPostalCodeOptional,

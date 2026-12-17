@@ -41,14 +41,12 @@ export interface OrganizationDto extends OrganizationViewerFlags {
     corporateEmails: CorporateEmailDto[];
 
     billingAddress: string;
-    billingStreet: string;
     billingCity: string;
     billingState: string;
     billingPostalCode: string;
     billingCountry: string;
 
     shippingAddress: string;
-    shippingStreet: string;
     shippingCity: string;
     shippingState: string;
     shippingPostalCode: string;
@@ -111,14 +109,12 @@ export function toOrganizationDto(
         corporateEmails: toEmailDtos(row.corporateEmails),
 
         billingAddress: text(row.billingAddress),
-        billingStreet: text(row.billingStreet),
         billingCity: text(row.billingCity),
         billingState: text(row.billingState),
         billingPostalCode: text(row.billingPostalCode),
         billingCountry: text(row.billingCountry),
 
         shippingAddress: text(row.shippingAddress),
-        shippingStreet: text(row.shippingStreet),
         shippingCity: text(row.shippingCity),
         shippingState: text(row.shippingState),
         shippingPostalCode: text(row.shippingPostalCode),

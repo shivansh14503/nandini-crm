@@ -28,8 +28,6 @@ import { exchangeRateSchema } from '../currencies/currencies.setting.js';
  * (CRM-239): the stage rules find them by `quoteStageRule` (quotation.stageRules.ts), not by these names.
  */
 export const QUOTE_STAGES = ['Draft', 'Negotiation', 'Confirmed', 'On Hold', 'Closed Lost', 'Revised'] as const;
-/** `status` accepts QuotationStatus or a QuoteStage (frontend type `QuotationStatus | QuoteStage`). */
-const STATUS_VALUES = ['Draft', 'Sent', 'Accepted', 'Rejected', 'Negotiation', 'Delivered', 'On Hold', 'Confirmed', 'Closed Accepted', 'Closed Lost', 'Closed Dead'] as const;
 
 /** Legacy aliases on `QuotationFormData`; the first key of each pair is stored. */
 export const QUOTATION_ALIAS_PAIRS: [canonical: string, alias: string][] = [
@@ -115,12 +113,8 @@ export const quotationInputSchema = z.preprocess(
             shippingCountry: optionalText('Shipping Country', L.shortText),
             copyAddressFromBilling: z.boolean().default(true),
 
-            // Linked context & legacy fields
+            // Linked context
             opportunityId: optionalText('Opportunity', 50),
-            status: optionalText('Status', 30),
-            quotationSubject: optionalText('Quotation Subject', L.title),
-            notes: optionalLongText(),
-            termsAndConditions: optionalLongText(),
 
             customFields: customFieldsSchema,
         })
@@ -139,7 +133,6 @@ export const quotationInputSchema = z.preprocess(
 export type QuotationInput = z.infer<typeof quotationInputSchema>;
 
 export const quotationListQuerySchema = z.object({
-    status: csvQuery,
     quoteStage: csvQuery,
     opportunityId: z.string().trim().max(50).optional(),
     organizationId: z.string().trim().max(50).optional(),
@@ -164,5 +157,4 @@ export const QUOTATION_SORT_FIELDS = [
     'validUntil',
     'grandTotal',
     'quoteStage',
-    'status',
 ] as const;

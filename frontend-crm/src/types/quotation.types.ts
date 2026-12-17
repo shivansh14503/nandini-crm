@@ -1,8 +1,6 @@
 import type { GstType } from '@/lib/line-items/lineItemMath';
 import type { LineItem } from './lineItem.types';
 
-export type QuotationStatus = 'Draft' | 'Sent' | 'Accepted' | 'Rejected';
-
 /**
  * Quote Stage: set automatically by the server (CRM-102, CRM-246), never picked on the form. A new quotation is Draft;
  * the opportunity's Sales Stage Negotiation / On Hold / Closed Won / Closed Lost moves it to Negotiation / On Hold /
@@ -181,11 +179,7 @@ export interface QuotationFormData {
     // ── Linked Context & Backward Compatibility Aliases ───────────
     opportunityId?: string;
     opportunityCode?: string;
-    status?: QuotationStatus | QuoteStage;
     quoteDate?: string;
-    quotationSubject?: string;
-    notes?: string;
-    termsAndConditions?: string;
 }
 
 export interface Quotation extends QuotationFormData {

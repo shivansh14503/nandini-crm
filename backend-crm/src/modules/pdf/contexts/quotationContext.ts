@@ -54,7 +54,6 @@ export interface QuotationSourceLineItem {
 export interface QuotationSource {
     id: string;
     code: string;
-    subject: string;
     date: Date | string | null;
     validUntil: Date | string | null;
     stage: string;
@@ -294,7 +293,6 @@ export function assembleQuotationContext(source: QuotationSource, input: Context
     const quotation = {
         id: source.id,
         code: source.code,
-        subject: source.subject,
         date: formatDate(source.date, formats),
         validUntil: formatDate(source.validUntil, formats),
         stage: source.stage,
@@ -437,7 +435,6 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
         id: row.id,
         // Numbers without an admin-added series stay in the backend (blank, so `hideIfEmpty` fields drop out).
         code: shown.has('quotation') ? row.quotationCode : '',
-        subject: text(row.quotationSubject),
         date: row.quotationDate,
         validUntil: row.validUntil,
         stage: row.quoteStage,
@@ -495,7 +492,7 @@ async function loadSource(recordId: string): Promise<QuotationSource> {
             paymentTerms: text(row.paymentTerms),
             paymentTermsDescription: text(row.paymentTermsDescription),
             termsAndCondition: text(row.termsAndCondition),
-            termsAndConditionDescription: text(row.termsAndConditionDescription || row.termsAndConditions),
+            termsAndConditionDescription: text(row.termsAndConditionDescription),
         },
         lineItems: (row.lineItems ?? []).map((item) => ({
             product: item.product

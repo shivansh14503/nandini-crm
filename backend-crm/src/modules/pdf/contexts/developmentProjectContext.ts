@@ -79,7 +79,6 @@ async function loadSource(recordId: string): Promise<RecordSource> {
                     mailingName: true,
                     gstNumber: true,
                     billingAddress: true,
-                    billingStreet: true,
                     billingCity: true,
                     billingState: true,
                     billingPostalCode: true,
@@ -130,7 +129,7 @@ async function loadSource(recordId: string): Promise<RecordSource> {
             contactEmail: text(row.contactEmail),
         },
         billing: org
-            ? { street: text(org.billingStreet || org.billingAddress), city: text(org.billingCity), state: text(org.billingState), postalCode: text(org.billingPostalCode), country: text(org.billingCountry) }
+            ? { street: text(org.billingAddress), city: text(org.billingCity), state: text(org.billingState), postalCode: text(org.billingPostalCode), country: text(org.billingCountry) }
             : NO_ADDRESS,
         shipping: NO_ADDRESS,
         owner: personOf(row.assignedTo, owner),

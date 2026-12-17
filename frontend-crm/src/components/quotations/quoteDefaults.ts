@@ -27,13 +27,13 @@ export function resolveQuoteAddress(org?: ExtendedOrganization): {
     shippingPostalCode: string;
     shippingCountry: string;
 } {
-    const billingStreet = (org?.billingStreet || org?.billingAddress || '').trim();
+    const billingStreet = (org?.billingAddress || '').trim();
     const billingCity = (org?.billingCity || '').trim();
     const billingCountry = normalizeCountryValue(org?.billingCountry);
     const billingState = normalizeLegacyStateName(org?.billingState, billingCountry);
     const billingPostalCode = (org?.billingPostalCode || '').trim();
 
-    const shippingStreet = (org?.shippingStreet || org?.shippingAddress || billingStreet).trim();
+    const shippingStreet = (org?.shippingAddress || billingStreet).trim();
     const shippingCity = (org?.shippingCity || billingCity).trim();
     const shippingCountry = normalizeCountryValue(org?.shippingCountry || billingCountry);
     const shippingState = normalizeLegacyStateName(org?.shippingState || billingState, shippingCountry);
@@ -130,11 +130,7 @@ export function buildQuotationDefaultsFromOpportunity(
         // Aliases / Context
         opportunityId: opportunity.id,
         opportunityCode: opportunity.opportunityCode,
-        status: 'Draft',
         quoteDate: today,
-        quotationSubject: '',
-        notes: opportunity.remarks || '',
-        termsAndConditions: TERMS_TEMPLATE_DESCRIPTIONS['Standard Terms & Conditions'],
     };
 }
 

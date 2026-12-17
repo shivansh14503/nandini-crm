@@ -475,9 +475,8 @@ model Organization {
   provideSupport         String    @default("Yes") @db.NVarChar(3)
   assignedTo             String?   @db.NVarChar(50)
 
-  // Billing address (billingStreet mirrors billingAddress for older records)
+  // Billing address
   billingAddress    String? @db.NVarChar(250)
-  billingStreet     String? @db.NVarChar(250)
   /// City master row picked in the form; `billingCity` is its name, written through when an admin renames it.
   billingCityId     Int?
   billingCity       String? @db.NVarChar(80)
@@ -487,7 +486,6 @@ model Organization {
 
   // Shipping address
   shippingAddress        String? @db.NVarChar(250)
-  shippingStreet         String? @db.NVarChar(250)
   shippingCityId         Int?
   shippingCity           String? @db.NVarChar(80)
   shippingState          String? @db.NVarChar(80)
@@ -1222,12 +1220,8 @@ model Quotation {
   shippingCountry        String? @db.NVarChar(80)
   copyAddressFromBilling Boolean @default(true)
 
-  // Linked context & legacy aliases
+  // Linked context
   opportunityId      String? @db.NVarChar(50)
-  status             String? @db.NVarChar(30)
-  quotationSubject   String? @db.NVarChar(200)
-  notes              String? @db.NVarChar(Max)
-  termsAndConditions String? @db.NVarChar(Max)
 
   /// Admin-defined custom field values `{ [fieldKey]: value }` (see FormFieldDefinition) as JSON.
   customDataJson String? @db.NVarChar(Max)

@@ -205,7 +205,6 @@ async function loadSource(recordId: string): Promise<ContractSource> {
                     mailingName: true,
                     gstNumber: true,
                     billingAddress: true,
-                    billingStreet: true,
                     billingCity: true,
                     billingState: true,
                     billingPostalCode: true,
@@ -248,7 +247,7 @@ async function loadSource(recordId: string): Promise<ContractSource> {
         contactMobile: text(row.contactRecord?.mobile),
         contactEmail: text(row.contactRecord?.emailAddress[0]?.email),
         billing: {
-            street: text(org?.billingStreet || org?.billingAddress),
+            street: text(org?.billingAddress),
             city: text(org?.billingCity),
             state: text(org?.billingState),
             postalCode: text(org?.billingPostalCode),

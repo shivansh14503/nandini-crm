@@ -230,11 +230,7 @@ const EMPTY_DEFAULTS: QuotationFormData = {
     // Context & Aliases
     opportunityId: '',
     opportunityCode: '',
-    status: 'Draft',
     quoteDate: new Date().toISOString().split('T')[0],
-    quotationSubject: '',
-    notes: '',
-    termsAndConditions: '',
 };
 
 /**
@@ -256,10 +252,10 @@ function withAdminQuoteDefaults(values: QuotationFormData, keep?: Partial<Quotat
     return next;
 }
 
-/** What a new version starts with (CRM-235): today's date (Valid Until follows it), Draft, nothing of the old status. */
+/** What a new version starts with (CRM-235): today's date (Valid Until follows it) and Draft, nothing of the old stage. */
 function revisionStart(): Partial<QuotationFormData> {
     const today = new Date().toISOString().split('T')[0];
-    return { quotationDate: today, quoteDate: today, quoteStage: 'Draft', status: 'Draft' };
+    return { quotationDate: today, quoteDate: today, quoteStage: 'Draft' };
 }
 
 /** Dotted path of the first error in a (possibly nested) error tree, e.g. `lineItems.0.rate`. */
@@ -606,9 +602,8 @@ export function CreateQuoteForm({
                         ) : undefined
                     }
                     recordView={{
-                        title: quotation?.organizationName || quotation?.quotationSubject || 'Quotation',
+                        title: quotation?.organizationName || 'Quotation',
                         code: showNumber('quotation') ? quotation?.quotationCode : undefined,
-                        subtitle: quotation?.quotationSubject && quotation.organizationName ? quotation.quotationSubject : undefined,
                         avatarIcon: <ReceiptLongOutlinedIcon sx={{ fontSize: 28 }} />,
                         // An older version stays as it was sent (CRM-237): no Edit.
                         editHref: quotationId && !revisions.isSuperseded(quotation) ? ROUTES.QUOTATION_EDIT(quotationId) : undefined,

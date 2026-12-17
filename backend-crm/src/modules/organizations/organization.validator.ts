@@ -43,17 +43,12 @@ function normalizeRegistrationType(value: unknown): unknown {
     return LEGACY_REGISTRATION_TYPES.get(value.trim().toLowerCase()) ?? value;
 }
 
-/**
- * Accepts legacy aliases before validation: `billingStreet` → `billingAddress`, `shippingStreet` →
- * `shippingAddress`, and legacy registration type spellings → the shared dropdown's values.
- */
+/** Accepts legacy registration type spellings before validation: they become the shared dropdown's values. */
 function normalizeAliases(value: unknown): unknown {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
     const input = value as Record<string, unknown>;
     return {
         ...input,
-        billingAddress: input.billingAddress || input.billingStreet || undefined,
-        shippingAddress: input.shippingAddress || input.shippingStreet || undefined,
         registrationType: normalizeRegistrationType(input.registrationType),
     };
 }
@@ -92,7 +87,6 @@ const organizationFields = z.object({
 
     // Billing address
     billingAddress: optionalText('Billing Address', L.address),
-    billingStreet: optionalText('Billing Street', L.address),
     billingCity: optionalText('Billing City', L.shortText),
     billingState: optionalText('Billing State', L.shortText),
     billingPostalCode: optionalPostalCode,
@@ -100,7 +94,6 @@ const organizationFields = z.object({
 
     // Shipping address
     shippingAddress: optionalText('Shipping Address', L.address),
-    shippingStreet: optionalText('Shipping Street', L.address),
     shippingCity: optionalText('Shipping City', L.shortText),
     shippingState: optionalText('Shipping State', L.shortText),
     shippingPostalCode: optionalPostalCode,

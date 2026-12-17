@@ -28,6 +28,7 @@ import {
     DOCUMENT_VERSION,
     savedItemContentSchema,
     sectionName,
+    dropRetiredFields,
     upgradeBlock,
     upgradeDocument,
     upgradeLineItemColumns,
@@ -474,6 +475,40 @@ describe('document upgrade: "GSTIN" became "GST Number" (CRM-573)', () => {
     });
 });
 
+describe('document upgrade: fields removed from the CRM (CRM-586, CRM-588)', () => {
+    const subjectText = (before: string) => ({
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: before }, { type: 'field', attrs: { path: 'quotation.subject' } }] }],
+    });
+
+    it('takes the old Subject out of a version 3 document: Field block, rich text, show rules and codes', () => {
+        const v3 = JSON.parse(JSON.stringify(docWith([field('quotation.code', 'Quotation No.')]))) as Record<string, unknown> & { body: { columns: { blocks: Record<string, unknown>[] }[] }[]; theme: Record<string, unknown> };
+        v3.version = 3;
+        const blocks = v3.body[0].columns[0].blocks;
+        const subject = field('quotation.subject' as never, 'Subject');
+        blocks.push({ ...subject, showWhen: { action: 'show', when: { match: 'all', conditions: [{ field: 'quotation.subject', op: 'not_empty' }, { field: 'quotation.code', op: 'not_empty' }] } } } as never);
+        blocks.push({ ...(createBlock('text', QUOTATION_FACTORY) as unknown as Record<string, unknown>), props: { content: subjectText('Subject: ') } });
+        v3.theme = { ...v3.theme, pdfInfo: { title: '{quotation.code} {quotation.subject}' } };
+        const doc = documentSchema.parse(v3);
+        assert.equal(doc.version, DOCUMENT_VERSION);
+        assert.deepEqual(validateDocumentRefs(doc, refs), []);
+        assert.equal(JSON.stringify(doc).includes('quotation.subject'), false);
+        const [, emptied, text] = blocksIn(doc.body[0].columns);
+        assert.equal(emptied.type, 'text', 'the Field block keeps its place as an empty Text block');
+        assert.deepEqual((emptied as BlockOf<'text'>).props.content.content, []);
+        assert.deepEqual(emptied.showWhen?.when.conditions, [{ field: 'quotation.code', op: 'not_empty' }]);
+        assert.deepEqual((text as BlockOf<'text'>).props.content.content[0].content, [{ type: 'text', text: 'Subject: ' }]);
+        assert.equal(doc.theme.pdfInfo?.title, '{quotation.code}');
+    });
+
+    it('takes it out of a saved block (no version), and leaves a block without it alone', () => {
+        const saved = savedItemContentSchema.parse({ kind: 'block', block: { ...field('opportunity.opportunityName' as never, 'Opportunity Name'), style: {} } });
+        assert.ok(saved.kind === 'block' && saved.block.type === 'text');
+        const today = field('quotation.code', 'Quotation No.');
+        assert.equal(dropRetiredFields(today), today);
+    });
+});
+
 describe('document upgrades and cell parts (CRM-369)', () => {
     /** A Line items block as saved before cell parts (document version 1). */
     const v1LineItems = (descriptionUnderName: boolean, nameVisible = true) => {
@@ -484,8 +519,8 @@ describe('document upgrades and cell parts (CRM-369)', () => {
     };
     const columnsOf = (block: unknown) => (block as BlockOf<'lineItems'>).props.columns;
 
-    it('is at version 3, and new tables print the Description under the item name', () => {
-        assert.equal(DOCUMENT_VERSION, 3);
+    it('is at version 4, and new tables print the Description under the item name', () => {
+        assert.equal(DOCUMENT_VERSION, 4);
         const columns = createBlock('lineItems', QUOTATION_FACTORY).props.columns;
         assert.deepEqual(columns.find((c) => c.key === 'productName')?.parts?.map((p) => [p.key, p.placement, p.color, p.sizePct]), [['description', 'below', '#64748b', 90]]);
         assert.equal(columns.find((c) => c.key === 'description')?.visible, false);

@@ -158,7 +158,6 @@ const taxInvoiceStarter: StarterTemplate = {
                 {},
                 [boxed, boxed],
             ),
-            section([100], [[field('quotation.subject', 'Subject', { margin: box(2, 0, 0, 0) }, { labelBold: true })]]),
             section(
                 [100],
                 [
@@ -226,7 +225,6 @@ const proformaStarter: StarterTemplate = {
                 ],
                 { margin: box(3, 0, 0, 0) },
             ),
-            section([100], [[field('quotation.subject', 'Subject', { margin: box(2, 0, 0, 0) }, { labelBold: true })]]),
             section([100], [[make('lineItems')]]),
             section([55, 45], [[make('amountInWords')], [totals({ grandTotal: 'Amount Payable' })]], { margin: box(2, 0, 0, 0), avoidPageBreak: true }, [{ padding: box(0, 4, 0, 0) }, {}]),
             section(
@@ -293,7 +291,6 @@ const exportStarter: StarterTemplate = {
                 {},
                 [boxed, boxed],
             ),
-            section([100], [[field('quotation.subject', 'Subject', { margin: box(3, 0, 0, 0) }, { labelBold: true })]]),
             section(
                 [100],
                 [
@@ -362,7 +359,6 @@ const serviceStarter: StarterTemplate = {
                 { margin: box(4, 0, 0, 0) },
                 [card, {}, card],
             ),
-            section([100], [[title([{ field: 'quotation.subject' }], 3, { fontSize: 11, margin: box(4, 0, 0, 0) })]]),
             section([100], [[terms([['remarks', 'Scope of Work']], { margin: box(1, 0, 0, 0) })]]),
             section(
                 [100],
@@ -427,7 +423,6 @@ const amcStarter: StarterTemplate = {
                 ],
                 { margin: box(3, 0, 0, 0) },
             ),
-            section([100], [[field('quotation.subject', 'Subject', { margin: box(2, 0, 0, 0) }, { labelBold: true })]]),
             section(
                 [100],
                 [

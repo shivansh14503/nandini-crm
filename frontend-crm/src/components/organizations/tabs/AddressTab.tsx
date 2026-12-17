@@ -43,10 +43,9 @@ const ADDRESS_GRID_COLUMNS = { sm: 2 };
 /** Same minimum header height on both address cards (the shipping one holds a checkbox), so the fields below line up. */
 const headerRowSx = { minHeight: 58 } as const;
 
-/** Field keys per column; street is stored in both `*Street` and `*Address`, which the form keeps in sync. */
+/** Field keys per column. */
 const KEYS = {
     billing: {
-        street: 'billingStreet',
         address: 'billingAddress',
         country: 'billingCountry',
         state: 'billingState',
@@ -54,7 +53,6 @@ const KEYS = {
         postalCode: 'billingPostalCode',
     },
     shipping: {
-        street: 'shippingStreet',
         address: 'shippingAddress',
         country: 'shippingCountry',
         state: 'shippingState',
@@ -66,11 +64,6 @@ const KEYS = {
 export function AddressTab({ form, set, handleCopyAddressToggle }: AddressTabProps) {
     const isView = useFormMode().mode === 'view';
     const copying = Boolean(form.copyAddressFromBilling);
-
-    const setStreet = (side: Side, value: string) => {
-        set(KEYS[side].street, value);
-        set(KEYS[side].address, value);
-    };
 
     // Changing country clears a state that doesn't belong to the new country.
     const setCountry = (side: Side, iso2: string) => {
@@ -139,8 +132,8 @@ export function AddressTab({ form, set, handleCopyAddressToggle }: AddressTabPro
                             maxRows={5}
                             size="small"
                             placeholder={isBilling ? 'Enter a location' : 'Enter delivery location'}
-                            value={form[k.street] || form[k.address] || ''}
-                            onChange={(e) => setStreet(side, e.target.value)}
+                            value={form[k.address] || ''}
+                            onChange={(e) => set(k.address, e.target.value)}
                             disabled={locked}
                             sx={fieldSx}
                             slotProps={{ htmlInput: { maxLength: FIELD_MAX_LENGTH.address } }}
@@ -155,7 +148,7 @@ export function AddressTab({ form, set, handleCopyAddressToggle }: AddressTabPro
         const line = (side: Side) => {
             const k = KEYS[side];
             return formatAddressLine({
-                street: form[k.street] || form[k.address],
+                street: form[k.address],
                 city: form[k.city],
                 state: form[k.state],
                 postalCode: form[k.postalCode],

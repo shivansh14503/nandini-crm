@@ -215,7 +215,7 @@ export function useOrganizationColumns(openRecord: (record: ExtendedOrganization
                 minWidth: 160,
                 render: (org) => (
                     <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-slate-600)' }}>
-                        {org.billingStreet || org.billingAddress || '-'}
+                        {org.billingAddress || '-'}
                     </Typography>
                 ),
             },

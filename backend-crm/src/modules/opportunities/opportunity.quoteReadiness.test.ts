@@ -47,7 +47,7 @@ function field(overrides: Partial<FormFieldDefinitionDto> & Pick<FormFieldDefini
 
 const config = (fields: FormFieldDefinitionDto[]): ModuleFieldConfig => ({ module: 'opportunities', fields, activeOptions: new Map() });
 
-const ADDRESS = { billingStreet: '12 MG Road', billingCity: 'Pune', billingState: 'Maharashtra', billingPostalCode: '411001' };
+const ADDRESS = { billingAddress: '12 MG Road', billingCity: 'Pune', billingState: 'Maharashtra', billingPostalCode: '411001' };
 
 function opportunity(overrides: Partial<OpportunityDto> = {}): OpportunityDto {
     return {
@@ -128,9 +128,9 @@ describe('Create Quote readiness (CRM-279)', () => {
         assert.deepEqual(result.missing, ['Fill Referred By', 'Add Document must be Yes when Sales Stage is PO']);
     });
 
-    it('needs street, city, state and PIN code (the street may be the older billingAddress)', () => {
+    it('needs street, city, state and PIN code', () => {
         assert.equal(hasCompleteBillingAddress(ADDRESS), true);
-        assert.equal(hasCompleteBillingAddress({ ...ADDRESS, billingStreet: '', billingAddress: '12 MG Road' }), true);
+        assert.equal(hasCompleteBillingAddress({ ...ADDRESS, billingAddress: ' ' }), false);
         assert.equal(hasCompleteBillingAddress({ ...ADDRESS, billingPostalCode: ' ' }), false);
         assert.equal(hasCompleteBillingAddress(null), false);
     });

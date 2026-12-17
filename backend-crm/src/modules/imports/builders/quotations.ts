@@ -57,8 +57,6 @@ export const QUOTATION_IMPORT_DEFAULTS = {
     quantity: '1',
     /** The billing / shipping country of an organization without one. */
     country: 'IN',
-    /** Legacy status column, as the form sends it. */
-    status: 'Draft',
 } as const;
 
 /** Per-import data of a quotations import, loaded once before the row loop. */
@@ -112,7 +110,6 @@ const ORGANIZATION_SELECT = {
     mailingName: true,
     gstNumber: true,
     billingAddress: true,
-    billingStreet: true,
     billingCity: true,
     billingState: true,
     billingPostalCode: true,
@@ -284,7 +281,7 @@ export function buildQuotationImportRow(
             contactId: contact?.id,
             contactNumber: contactNumber || undefined,
             contactEmail: contactEmail || undefined,
-            billingAddress: firstOf(payload.billingAddress, organization?.billingAddress, organization?.billingStreet),
+            billingAddress: firstOf(payload.billingAddress, organization?.billingAddress),
             billingCity: firstOf(payload.billingCity, organization?.billingCity),
             billingState: firstOf(payload.billingState, organization?.billingState),
             billingPostalCode: firstOf(payload.billingPostalCode, organization?.billingPostalCode) || undefined,
@@ -295,9 +292,6 @@ export function buildQuotationImportRow(
             // Copied lines keep the opportunity's Lump Sum Discount, as the form does; a new line starts without one.
             lumpSumDiscount: cells.product ? 0 : decimalToNumber(opportunity.lumpSumDiscount),
             roundOff: opportunity.roundOff,
-            status: QUOTATION_IMPORT_DEFAULTS.status,
-            notes: text(opportunity.remarks) || undefined,
-            termsAndConditions: termsDescription || undefined,
             customFields,
         };
         const input = quotationInputSchema.parse(raw);

@@ -79,9 +79,6 @@ export const NEVER_PICK: Record<MergeModule, ReadonlySet<string>> = {
         // Viewer flags, not stored.
         'isMyAccount',
         'isRecentlyViewed',
-        // Written from the address (`toOrganizationData`): they move with their address group.
-        'billingStreet',
-        'shippingStreet',
     ]),
 };
 

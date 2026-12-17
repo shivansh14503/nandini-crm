@@ -74,11 +74,7 @@ export const quotationFormSchema = z.object({
     // ── Context & Compatibility Aliases ───────────────────────────
     opportunityId: optionalString,
     opportunityCode: optionalString,
-    status: optionalString,
     quoteDate: optionalString,
-    quotationSubject: optionalText('Quotation Subject', L.title),
-    notes: optionalLongText,
-    termsAndConditions: optionalLongText,
 
     /** Admin-defined custom field values (validated against the form configuration by useRhfForm). */
     customFields: customFieldsSchema,

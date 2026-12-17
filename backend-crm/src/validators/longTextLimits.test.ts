@@ -29,7 +29,7 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
     Product: ['description', 'termsAndConditions', 'inactivityReason'],
     Opportunity: ['remarks', 'description'],
     OpportunityLineItem: ['description', 'note'],
-    Quotation: ['remarks', 'termsAndConditionDescription', 'paymentTermsDescription', 'notes', 'termsAndConditions'],
+    Quotation: ['remarks', 'termsAndConditionDescription', 'paymentTermsDescription'],
     QuotationLineItem: ['description', 'note'],
     Ticket: ['problemReported', 'problemObserved', 'resolution', 'reasonForEscalatedCalls', 'rca', 'addDescription'],
     Contract: ['description'],
@@ -60,8 +60,8 @@ const LONG_TEXT_COLUMNS: Record<string, string[]> = {
 };
 
 describe('long text has no character limit', () => {
-    it('quotation terms, remarks and notes accept any length', () => {
-        for (const field of ['termsAndConditionDescription', 'paymentTermsDescription', 'termsAndConditions', 'remarks', 'notes']) {
+    it('quotation terms and remarks accept any length', () => {
+        for (const field of ['termsAndConditionDescription', 'paymentTermsDescription', 'remarks']) {
             assert.equal(failsOn(quotationInputSchema, field, HUGE), false, field);
         }
     });

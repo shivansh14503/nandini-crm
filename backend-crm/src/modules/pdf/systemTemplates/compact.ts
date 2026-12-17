@@ -41,7 +41,6 @@ export const compactTemplate: SystemTemplate = {
                 ],
                 { padding: box(1.5, 0, 1.5, 0) },
             ),
-            section([100], [[field('quotation.subject', 'Subject', { margin: box(0, 0, 1, 0) })]]),
             section(
                 [100],
                 [[make('lineItems', (b) => ({ ...b, style: {}, props: { ...b.props, headerBackground: '#f1f5f9', headerColor: '#0f172a', borderColor: '#e2e8f0', fontSize: 7.5 } }))]],

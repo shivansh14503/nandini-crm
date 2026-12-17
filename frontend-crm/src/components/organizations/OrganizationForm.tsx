@@ -108,7 +108,6 @@ const DEFAULT_FORM: OrganizationFormData = {
 
     // Billing Address
     billingAddress: '',
-    billingStreet: '',
     billingCity: '',
     billingState: '',
     billingPostalCode: '',
@@ -116,7 +115,6 @@ const DEFAULT_FORM: OrganizationFormData = {
 
     // Shipping Address
     shippingAddress: '',
-    shippingStreet: '',
     shippingCity: '',
     shippingState: '',
     shippingPostalCode: '',
@@ -161,13 +159,11 @@ const FIELD_TAB_MAP: Record<string, TabKey> = {
     addDescriptionAndScope: 'overview',
     tradeName: 'overview',
     billingAddress: 'address',
-    billingStreet: 'address',
     billingCity: 'address',
     billingState: 'address',
     billingPostalCode: 'address',
     billingCountry: 'address',
     shippingAddress: 'address',
-    shippingStreet: 'address',
     shippingCity: 'address',
     shippingState: 'address',
     shippingPostalCode: 'address',
@@ -366,8 +362,8 @@ export default function OrganizationForm({
         const normalized: OrganizationFormData = normalizeAddressFields<OrganizationFormData>({
             ...found,
             accountStatus: found.accountStatus === 'Inactive' ? 'Inactive' : 'Active',
-            billingAddress: found.billingAddress || found.billingStreet || '',
-            shippingAddress: found.shippingAddress || found.shippingStreet || '',
+            billingAddress: found.billingAddress || '',
+            shippingAddress: found.shippingAddress || '',
             gstNumber: found.gstNumber || '',
             // Mailing name always mirrors the organization name; older records may lack a trade name.
             mailingName: found.organizationName,
@@ -394,10 +390,7 @@ export default function OrganizationForm({
             setForm((prev) => {
                 const next = { ...prev, [key]: value };
                 if (next.copyAddressFromBilling) {
-                    if (key === 'billingStreet' || key === 'billingAddress') {
-                        next.shippingStreet = value as string;
-                        next.shippingAddress = value as string;
-                    }
+                    if (key === 'billingAddress') next.shippingAddress = value as string;
                     if (key === 'billingCity') next.shippingCity = value as string;
                     if (key === 'billingState') next.shippingState = value as string;
                     if (key === 'billingPostalCode') next.shippingPostalCode = value as string;
@@ -415,13 +408,12 @@ export default function OrganizationForm({
     );
 
     const handleCopyAddressToggle = (checked: boolean) => {
-        const billingAddr = form.billingAddress || form.billingStreet || '';
+        const billingAddr = form.billingAddress || '';
         setForm((prev) => ({
             ...prev,
             copyAddressFromBilling: checked,
             ...(checked
                 ? {
-                      shippingStreet: billingAddr,
                       shippingAddress: billingAddr,
                       shippingCity: prev.billingCity || '',
                       shippingState: prev.billingState || '',
@@ -433,7 +425,6 @@ export default function OrganizationForm({
         methods.setValue('copyAddressFromBilling', checked, { shouldDirty: true });
         if (checked) {
             methods.setValue('shippingAddress', billingAddr, { shouldDirty: true });
-            methods.setValue('shippingStreet', billingAddr, { shouldDirty: true });
             methods.setValue('shippingCity', form.billingCity || '', { shouldDirty: true });
             methods.setValue('shippingState', form.billingState || '', { shouldDirty: true });
             methods.setValue('shippingPostalCode', form.billingPostalCode || '', { shouldDirty: true });
@@ -448,18 +439,6 @@ export default function OrganizationForm({
         const currentData = { ...form, ...methods.getValues() };
         // Mailing name is not editable: it is always the organization name.
         currentData.mailingName = currentData.organizationName;
-        if (!currentData.billingAddress && currentData.billingStreet) {
-            currentData.billingAddress = currentData.billingStreet;
-        }
-        if (!currentData.billingStreet && currentData.billingAddress) {
-            currentData.billingStreet = currentData.billingAddress;
-        }
-        if (!currentData.shippingAddress && currentData.shippingStreet) {
-            currentData.shippingAddress = currentData.shippingStreet;
-        }
-        if (!currentData.shippingStreet && currentData.shippingAddress) {
-            currentData.shippingStreet = currentData.shippingAddress;
-        }
         // Case checks (Form Builder › Validations) convert the values, as the server stores them.
         return applyConfiguredCase(formConfigs, 'organizations', currentData);
     };
