@@ -200,12 +200,13 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
             const a = 'o';
             if (e === 'contact') return ctx.contactId ? Prisma.sql`${col(a, 'contactId')} = ${ctx.contactId}` : NONE;
             if (e === 'product') return ctx.productId ? hasLineItemProduct(a, 'OpportunityLineItem', 'opportunityId', ctx.productId) : NONE;
+            // A quotation or contract belongs to one opportunity: only that one, never the organization's others
+            // (CRM-590). A quotation saved without the link still finds it by its number.
+            if (e === 'quotation' || e === 'contract') {
+                return sameId(a, 'id', ctx.oppId) ?? (e === 'quotation' ? sameText(a, 'opportunityCode', ctx.oppCode) : null) ?? NONE;
+            }
             if (ctx.orgId) return Prisma.sql`${col(a, 'organizationId')} = ${ctx.orgId}`;
-            return anyOf([
-                sameId(a, 'id', ctx.oppId),
-                e === 'quotation' ? sameText(a, 'opportunityCode', ctx.oppCode) : null,
-                sameText(a, 'organizationName', ctx.orgName),
-            ]);
+            return sameText(a, 'organizationName', ctx.orgName) ?? NONE;
         }
         case 'quotations': {
             const a = 'q';
