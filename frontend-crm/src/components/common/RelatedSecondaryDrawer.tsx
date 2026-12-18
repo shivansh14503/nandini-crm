@@ -70,10 +70,9 @@ export function RelatedSecondaryDrawer({
     // The drawer belongs to a module's list: a record of a module whose list the user's role hides (View None) opens on
     // its own page instead (CRM-492).
     const recordId = entity?.data.id;
+    const listModule = entity?.type === 'sub_opportunities' ? 'sub-opportunities' : entity?.type;
     const pageHref =
-        entity && isPermissionModule(entity.type) && !canList(entity.type) && typeof recordId === 'string' && recordId
-            ? recordHref(entity.type, recordId)
-            : null;
+        isPermissionModule(listModule) && !canList(listModule) && typeof recordId === 'string' && recordId ? recordHref(listModule, recordId) : null;
     const onCloseRef = useRef(onClose);
     useEffect(() => {
         onCloseRef.current = onClose;

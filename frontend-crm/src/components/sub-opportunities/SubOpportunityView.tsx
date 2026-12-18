@@ -17,7 +17,7 @@ import { useSaveFlash } from '@/utils/saveFlash';
 import { SUB_OPPORTUNITY_TABS } from './SubOpportunityEditor';
 import { SubOpportunityActions } from './SubOpportunityActions';
 import { SubOpportunityParentDetails } from './SubOpportunityParentDetails';
-import { SUB_OPPORTUNITY_STATUS_COLORS } from './subOpportunityUi';
+import { SUB_OPPORTUNITY_STATUS_COLORS, subOpportunityOwner } from './subOpportunityUi';
 import { IN_PROCESS } from '@/types/subOpportunity.types';
 
 /**
@@ -27,13 +27,13 @@ import { IN_PROCESS } from '@/types/subOpportunity.types';
  */
 export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: string }) {
     const { data: record, isLoading } = useSubOpportunity(subOpportunityId);
-    const { canRecord } = usePermissions();
+    const { can, canRecord } = usePermissions();
     const [activeTab, setActiveTab] = useState('line_items');
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({ open: false, message: '', severity: 'success' });
     const notify = (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'error') => setToast({ open: true, message, severity });
     useSaveFlash(ROUTES.SUB_OPPORTUNITY_DETAIL(subOpportunityId), (flash) => notify(flash.message, flash.severity));
 
-    const editable = record?.status === IN_PROCESS && canRecord('opportunities', 'edit', record);
+    const editable = record?.status === IN_PROCESS && canRecord('sub-opportunities', 'edit', record && subOpportunityOwner(record));
     const breadcrumbs = [
         { label: 'Sales' },
         { label: 'Sub-opportunities', href: ROUTES.SUB_OPPORTUNITIES },
@@ -59,7 +59,7 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
                         {/* Same order as the other record pages (CRM-555): Mark as Closed Won, View Opportunity,
                             then Edit last as the one primary button; Back to List on the left (CRM-561). */}
                         <SubOpportunityActions record={record} notify={notify} />
-                        <ViewOpportunityButton opportunityId={record.opportunityId} />
+                        <ViewOpportunityButton opportunityId={can('opportunities', 'view') ? record.opportunityId : null} />
                     </>
                 ) : undefined
             }

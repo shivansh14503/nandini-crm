@@ -49,9 +49,9 @@ const ROW_SCOPED_OWNERS: Partial<Record<AuditEntityType, { module: PermissionMod
     Contact: { module: 'contacts', load: (id) => prisma.contact.findUnique({ where: { id }, select: OWNER_SELECT }) },
     Lead: { module: 'leads', load: (id) => prisma.lead.findUnique({ where: { id }, select: OWNER_SELECT }) },
     Opportunity: { module: 'opportunities', load: (id) => prisma.opportunity.findUnique({ where: { id }, select: OWNER_SELECT }) },
-    // A sub-opportunity's trail follows its parent opportunity's access (CRM-472).
+    // A sub-opportunity's trail: Sub-opportunities permissions at its parent opportunity's owner and creator (CRM-639).
     SubOpportunity: {
-        module: 'opportunities',
+        module: 'sub-opportunities',
         load: async (id) => (await prisma.subOpportunity.findUnique({ where: { id }, select: { opportunity: { select: OWNER_SELECT } } }))?.opportunity ?? null,
     },
     Quotation: { module: 'quotations', load: (id) => prisma.quotation.findUnique({ where: { id }, select: OWNER_SELECT }) },

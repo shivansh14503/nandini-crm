@@ -81,6 +81,8 @@ export interface SubOpportunityDto {
     productCategory: string[];
     /** The parent's owner (a sub-opportunity has none of its own). */
     assignedTo: string;
+    /** The parent's creator: with `assignedTo`, who a role's Own / Group level on Sub-opportunities looks at (CRM-639). */
+    opportunityCreatedBy: string;
     lineItems: SubOpportunityLineDto[];
     lumpSumDiscount: number;
     totalAmount: number;
@@ -112,6 +114,7 @@ export interface ParentSummaryRow {
     organizationName: string;
     organizationId: string | null;
     assignedTo: string;
+    createdBy: string;
 }
 
 const money = decimalToNumber;
@@ -139,7 +142,7 @@ export function toSubOpportunityLineDtos(rows: readonly SubOpportunityLineItem[]
         }));
 }
 
-function baseDto(row: SubOpportunityRow, parent: Pick<ParentSummaryRow, 'opportunityCode' | 'assignedTo'>) {
+function baseDto(row: SubOpportunityRow, parent: Pick<ParentSummaryRow, 'opportunityCode' | 'assignedTo' | 'createdBy'>) {
     return {
         id: row.id,
         subOpportunityCode: row.subOpportunityCode,
@@ -152,6 +155,7 @@ function baseDto(row: SubOpportunityRow, parent: Pick<ParentSummaryRow, 'opportu
         closedWonBy: text(row.closedWonBy),
         productCategory: parseStringArray(row.productCategoryJson),
         assignedTo: parent.assignedTo,
+        opportunityCreatedBy: parent.createdBy,
         lumpSumDiscount: money(row.lumpSumDiscount),
         totalAmount: money(row.totalAmount),
         totalDiscount: money(row.totalDiscount),

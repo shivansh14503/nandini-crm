@@ -78,6 +78,8 @@ export interface CommonMasterViewProps<T = unknown, TFilter extends string = str
      * sees a notice instead of the list.
      */
     permissionModule?: PermissionModule | null;
+    /** Whose a row is for Own / Group (default: its own `assignedTo` / `createdBy`); sub-opportunities: their opportunity's. */
+    rowOwner?: (row: T) => OwnedRecord;
     /**
      * Form whose fields the column manager offers (every built-in and custom field). Defaults to `tableId` when
      * that is a form module key; pass `null` to offer only the hand-built columns.
@@ -252,6 +254,7 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
     headerActions,
     tableId,
     permissionModule: permissionModuleProp,
+    rowOwner,
     formModule,
     tableFilter,
     searchConfig: searchConfigProp,
@@ -324,7 +327,7 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [level, permissionModule, listHidden],
     );
-    const ownsRow = (action: 'edit' | 'delete', row: T) => (permissionModule ? canRecord(permissionModule, action, row as OwnedRecord) : true);
+    const ownsRow = (action: 'edit' | 'delete', row: T) => (permissionModule ? canRecord(permissionModule, action, rowOwner ? rowOwner(row) : (row as OwnedRecord)) : true);
     const onEdit = editLevel === 'none' ? undefined : onEditProp;
     const getEditHref =
         editLevel === 'none' || !getEditHrefProp

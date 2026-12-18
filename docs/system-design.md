@@ -540,14 +540,20 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   Channels area keeps the rest of the Email page. **Keeping someone in charge:** a role, role change, deletion or deactivation that would
   leave no active full admin is `400 LAST_ADMIN`; one that takes any area away from the person making it is
   `400 SELF_LOCKOUT`. Both are counted from the write's own transaction, under the `user-admin:admins` lock.
-- **Module permissions** (`Roles.permissionsJson`, `roles/permissions.ts`): for each of 12 modules (leads, contacts,
-  organizations, opportunities, quotations, contracts, tickets, referrals, activities, documents, products, partner
-  companies) the levels of View, Create, Edit, Delete, Export and Import: **All** (every record), **Group** (records
+- **Module permissions** (`Roles.permissionsJson`, `roles/permissions.ts`): for each of 13 modules (leads, contacts,
+  organizations, opportunities, sub-opportunities, quotations, contracts, tickets, development projects, referrals,
+  activities, documents, products) the levels of View, Create, Edit, Delete, Export and Import: **All** (every record), **Group** (records
   assigned to or created by anyone who shares a security group with the user, see *Security groups* below), **Own**
   (records the user is assigned to, `assignedTo`, or created, `createdBy`) or **None**, and **Bulk action** (CRM-490,
   every module but Documents): Yes shows the list's Bulk action menu (§8.50), No hides it and the API refuses bulk
   runs. Create, Export, Import and Bulk action are Yes / No;
-  products have no owner, so All or None. **View is the list only** (CRM-480): View None takes the module off the menu
+  products have no owner, so All or None. **Sub-opportunities** (CRM-639) have their own row, separate from
+  Opportunities: View, Create, Edit (which also marks Closed Won) and Export only (never deleted, imported or
+  bulk-edited); a sub-opportunity has no owner of its own, so Group / Own look at its opportunity's `assignedTo` /
+  `createdBy`, and Create bills an opportunity the role's Sub-opportunities Edit reaches. Migration
+  `20270410090000_sub_opportunity_permissions` gave every role the access it had through Opportunities (View: None
+  while Opportunities View was None, else the most generous of its View / Edit / Delete; Create, Edit and Export
+  copied). **View is the list only** (CRM-480): View None takes the module off the menu
   and its list page shows a notice with the New / Import buttons the role still has; Create, Edit, Delete, Import and
   module rights don't depend on View, and Export (the list's) is No while View is None. Access checks ask `list` for
   the list (table, list routes, reports and dashboards, calendar, morning summary: View alone) or `view` for opening a
@@ -571,16 +577,16 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   Group and it is someone else's), the record opens and shows everything it holds (fields, Changes, Emails history,
   related lists, files already on it) but offers no action on it, in the UI and the API: no Edit, Send email (customer
   email, ticket replies), Print / PDF (the module's print button shows only while it has an active template **and** the
-  user may edit the record), Send for approval, Create Quote (View Quote stays), Create Sub-opportunity, Create
+  user may edit the record), Send for approval, Create Quote (View Quote stays), Create
   Development Project, Create Contact / Opportunity from an organization's related list, or activity linked to it (the
   activity form's Related To picker lists only records the user may edit). Bulk actions skip such records and list them
   with the reason. Server: `shared/recordEditAccess.ts` (`canEditRecord` / `assertRecordEditable`: the role's Edit at its
   scope, tickets through their helpdesk team, activities without invitees, products by module) on `record-emails`
   draft / send, `approvals/records/:module/:id/submit`, mass actions; record PDFs ask the adapter's `loadRecordMeta(…,
-  'edit')`; Create Quote and sub-opportunities ask Edit on the opportunity; activity / booking-link links ask Edit on the
-  linked record. Frontend: `RecordEditableProvider` (`components/common/RecordEditAccess.tsx`) set by
+  'edit')`; Create Quote asks Edit on the opportunity (Create Sub-opportunity asks the role's own Sub-opportunities
+  Create and Edit on it instead, CRM-639); activity / booking-link links ask Edit on the linked record. Frontend: `RecordEditableProvider` (`components/common/RecordEditAccess.tsx`) set by
   `EntityDetailDrawer`, `CommonFormLayout`'s view and `RecordWorkspace`; `PdfActionsButton`, `SendEmailButton`,
-  `CreateDevProjectButton`, `CreateSubOpportunityButton`, the quote action and related-list Create read it. Not changed:
+  `CreateDevProjectButton`, the quote action and related-list Create read it. Not changed:
   **Revise Quotation** stays Create on Quotations + open access (a revision is a new quotation, CRM-235), the Development
   Project version loop keeps its own Send versions / Test & close rights, tel: / mailto: links on visible phone numbers
   and emails stay, and an Edit-locked record pending approval stays locked for everyone as before.
@@ -6644,7 +6650,10 @@ Builder / record links CRM-474.
   sub-opportunities with their Invoice No and Date). The list is `/sub-opportunities`, under Opportunities in the menu, built on the
   shared list engine (`CommonMasterView` + `DataTable`, CRM-560) so it looks like every other list: Status cards
   (All / In Process / Closed Won, counts from the list API), search, sort, column manager, selection, row
-  View / Edit (In Process), side drawer, Opportunities permissions and table tint; columns in `subOpportunityColumns.tsx`. Query keys: `subOpportunities`, `opportunities.billing(id)`; a sub-opportunity write refreshes the
+  View / Edit (In Process), side drawer, its own Sub-opportunities permissions (CRM-639: the menu item shows with
+  their View, in the Opportunities item's place when the role has no Opportunities list; View Opportunity shows only to
+  roles that may open opportunities; the parent's Billing card lists its sub-opportunities only to roles that may open
+  them) and the Opportunities table tint; columns in `subOpportunityColumns.tsx`. Query keys: `subOpportunities`, `opportunities.billing(id)`; a sub-opportunity write refreshes the
   parents' Billing cards, a parent write the sub-opportunities.
 - **Connections (CRM-474):**
   - *No printing (CRM-618).* A sub-opportunity has no PDF, print route or file name; Opportunity templates that used
@@ -6663,8 +6672,8 @@ Builder / record links CRM-474.
     `GET /api/related/opportunity/:id/sub_opportunities` (the list engine of `subOpportunity.listQuery.ts`), with the
     Sub-opportunities list's columns; a row opens the sub-opportunity drawer.
   - *Record links.* `sub-opportunities` is a Record Link target module (custom "Record link" fields can point to a
-    sub-opportunity; picker matches its number, Invoice No or the parent's name / organization, access through the
-    parent). Audit Log entries of a sub-opportunity are filed under Opportunities and link to its own page.
+    sub-opportunity; picker matches its number, Invoice No or the parent's name / organization, Sub-opportunities access
+    at the parent's owner). Audit Log entries of a sub-opportunity are filed under Opportunities and link to its own page.
   - *CSV export.* The Sub-opportunities list exports the selected rows, else the rows of the current card and search
     (client side through `MasterHeaderActions`, from the list API, up to 10,000 rows).
   - *Not in the Recycle Bin.* Sub-opportunities are never deleted (CRM-618); one deleted before that isn't offered

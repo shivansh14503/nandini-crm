@@ -111,7 +111,7 @@ export function OpportunityDetailDrawer({
             footerActions={
                 <>
                     <CreateDevProjectButton opportunityId={opp.id} salesStage={opp.salesStage} />
-                    <CreateSubOpportunityButton opportunityId={opp.id} salesStage={opp.salesStage} />
+                    <CreateSubOpportunityButton opportunity={opp} />
                 </>
             }
             primaryAction={{

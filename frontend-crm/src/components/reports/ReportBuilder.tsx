@@ -24,7 +24,6 @@ import { validateConditions } from '@/lib/conditions/conditions';
 import {
     REPORT_MODULE_KEYS,
     reportModuleLabel,
-    reportPermissionModule,
     childKey,
     MAX_REPORT_COLUMNS,
     REPORT_VIEWS,
@@ -81,7 +80,7 @@ interface Toast {
 /** The modules the user may report on (View on the module: its list). */
 export function useReportModules(): ReportModule[] {
     const { canList } = usePermissions();
-    return REPORT_MODULE_KEYS.filter((m) => canList(reportPermissionModule(m)));
+    return REPORT_MODULE_KEYS.filter((m) => canList(m));
 }
 
 export function ReportBuilder({ report, initialModule }: { report?: ReportDto; initialModule?: ReportModule }) {

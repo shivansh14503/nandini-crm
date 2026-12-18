@@ -32,7 +32,8 @@ import { requireUser } from '../../utils/requestContext.js';
  *                         a line item, required fields; opportunity.quoteReadiness.ts, CRM-279)
  *   GET    /:id/billing  Billing summary (CRM-472): deal value, closed won, in process, left to bill, per line ordered / billed /
  *                         left, Billing Status, its sub-opportunities, and whether one can be made (canCreate, reason)
- *   POST   /:id/sub-opportunities  { lineItems?, invoiceNo?, invoiceDate? } → an In Process sub-opportunity (Edit access;
+ *   POST   /:id/sub-opportunities  { lineItems?, invoiceNo?, invoiceDate? } → an In Process sub-opportunity (Sub-opportunities
+ *                         Create, plus their Edit at this opportunity's owner;
  *                         no lineItems = everything left). 409 NOT_BILLABLE · 409 OVER_BILLED (sub-opportunities/)
  *   POST   /:id/sub-opportunities/preview  { lineItems, subOpportunityId? } → the parent's lines with what is left and how
  *                         each is split (billBy), and the lines, totals and issues a sub-opportunity with those lines would have (nothing saved)
@@ -54,10 +55,10 @@ router.get('/:id/quote-readiness', requirePermission('opportunities', 'view'), v
 router.get('/:id/billing', requirePermission('opportunities', 'view'), validateRequest({ params: idParamSchema }), async (req, res) => {
     sendSuccess(res, await subOpportunityService.billing(String(req.params.id), requireUser(req)));
 });
-router.post('/:id/sub-opportunities/preview', requirePermission('opportunities', 'view'), validateRequest({ params: idParamSchema }), async (req, res) => {
+router.post('/:id/sub-opportunities/preview', requirePermission('sub-opportunities', 'edit'), validateRequest({ params: idParamSchema }), async (req, res) => {
     sendSuccess(res, await subOpportunityService.preview(String(req.params.id), req.body, requireUser(req)));
 });
-router.post('/:id/sub-opportunities', requirePermission('opportunities', 'create'), validateRequest({ params: idParamSchema }), async (req, res) => {
+router.post('/:id/sub-opportunities', requirePermission('sub-opportunities', 'create'), validateRequest({ params: idParamSchema }), async (req, res) => {
     sendCreated(res, await subOpportunityService.create(String(req.params.id), req.body, requireUser(req)), 'Sub-opportunity created successfully');
 });
 registerRecordPdfRoute(router, 'OPPORTUNITY');

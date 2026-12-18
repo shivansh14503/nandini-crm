@@ -53,8 +53,9 @@ export const NAV_ITEMS: readonly NavGroup[] = [
                 label: 'Opportunities',
                 href: '/opportunities',
                 module: 'opportunities',
-                // Invoices raised against part of an opportunity (CRM-473); not in the Opportunities list itself.
-                children: [{ label: 'Sub-opportunities', href: ROUTES.SUB_OPPORTUNITIES }],
+                // Invoices raised against part of an opportunity (CRM-473); not in the Opportunities list itself. Their
+                // own View in Admin › Roles (CRM-639).
+                children: [{ label: 'Sub-opportunities', href: ROUTES.SUB_OPPORTUNITIES, module: 'sub-opportunities' }],
             },
             { label: 'Quotations', href: '/quotations', module: 'quotations' },
             { label: 'Organizations', href: '/organizations', module: 'organizations' },
@@ -106,14 +107,19 @@ export const NAV_ITEMS: readonly NavGroup[] = [
 
 /**
  * The navigation a user sees: admin items are dropped for roles without their admin area, module items for
- * modules the role can't view (Admin › Roles), and groups left empty by them.
+ * modules the role can't view (Admin › Roles), and groups left empty by them. A hidden item's children that stay
+ * (Sub-opportunities for a role without the Opportunities list) take its place.
  */
 export function navGroupsFor(user: Pick<User, 'role' | 'access'> | null | undefined): readonly NavGroup[] {
     const permissions = user?.access?.permissions;
     const allowed = (item: NavLinkItem) =>
         (!item.adminArea || hasAdminArea(user, item.adminArea)) && (!item.module || !permissions || levelOf(permissions, item.module, 'view') !== 'none');
     const visible = (items: readonly NavLinkItem[]): NavLinkItem[] =>
-        items.filter(allowed).map((item) => (item.children ? { ...item, children: visible(item.children) } : item));
+        items.flatMap((item) => {
+            const children = item.children ? visible(item.children) : undefined;
+            if (!allowed(item)) return children ?? [];
+            return [children ? { ...item, children } : item];
+        });
     return NAV_ITEMS.map((group) => ({ ...group, items: visible(group.items) })).filter((group) => group.items.length > 0);
 }
 

@@ -406,7 +406,7 @@ export default function OpportunityForm({
                                         notify={(message) => showToast(message, 'error')}
                                     />
                                     <CreateDevProjectButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />
-                                    <CreateSubOpportunityButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />
+                                    <CreateSubOpportunityButton opportunity={opportunityQuery.data} />
                                 </>
                             ),
                         }}
@@ -431,7 +431,7 @@ export default function OpportunityForm({
                         <div hidden={activeTab !== 'line_items'}>
                             {load.complete ? <OpportunityLineItemsSection /> : <LineItemsPending load={load} />}
                             {/* Billing in parts: invoiced / left, and its sub-opportunities (CRM-473). */}
-                            {mode === 'view' && opportunityId && <OpportunityBillingSection opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />}
+                            {mode === 'view' && opportunityQuery.data && <OpportunityBillingSection opportunity={opportunityQuery.data} />}
                             <DynamicModuleCustomFields module="opportunities" tabKey="line_items" />
                         </div>
                     </CommonFormLayout>

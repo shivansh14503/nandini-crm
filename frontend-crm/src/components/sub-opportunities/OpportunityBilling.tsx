@@ -14,9 +14,12 @@ import { useOpportunityBilling } from '@/hooks/queries/useSubOpportunities';
 import { usePermissions } from '@/hooks/usePermissions';
 import { SUB_OPPORTUNITY_SALES_STAGES, type OpportunityBilling, type SubOpportunityListRow } from '@/types/subOpportunity.types';
 import { fmtDayOrRaw, fmtNumber } from '@/utils/formats';
+import type { Opportunity } from '@/types/opportunity.types';
 import { AmountTile, BillingStatusChip, money, SubOpportunityStatusChip } from './subOpportunityUi';
 import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
-import { useRecordEditable } from '@/components/common/RecordEditAccess';
+
+/** What the Create Sub-opportunity button reads of the opportunity: its stage and whose it is. */
+type BillableOpportunity = Pick<Opportunity, 'id' | 'salesStage' | 'assignedTo' | 'createdBy'>;
 
 const buttonSx = {
     fontSize: '0.82rem',
@@ -48,14 +51,15 @@ export const billableStage = (salesStage: string | null | undefined) => SUB_OPPO
 
 /**
  * "Create Sub-opportunity" on an opportunity (CRM-473): bill part of its lines. Shown at PO or Advance Received (not on a
- * closed deal, CRM-585) to roles that may create opportunities; disabled (with why) when it is billed in full or nothing is left.
+ * closed deal, CRM-585) to roles with Sub-opportunities Create whose Sub-opportunities Edit reaches this opportunity
+ * (CRM-639, as the API checks); disabled (with why) when it is billed in full or nothing is left.
  */
-export function CreateSubOpportunityButton({ opportunityId, salesStage }: { opportunityId?: string | null; salesStage?: string | null }) {
+export function CreateSubOpportunityButton({ opportunity }: { opportunity?: BillableOpportunity | null }) {
     const router = useRouter();
-    const { can } = usePermissions();
-    // Only from an opportunity the user may edit (CRM-489).
-    const shown = useRecordEditable() && Boolean(opportunityId) && billableStage(salesStage) && can('opportunities', 'create');
-    const { data: billing } = useOpportunityBilling(opportunityId ?? undefined, { enabled: shown });
+    const { can, canRecord } = usePermissions();
+    const opportunityId = opportunity?.id;
+    const shown = Boolean(opportunityId) && billableStage(opportunity?.salesStage) && can('sub-opportunities', 'create') && canRecord('sub-opportunities', 'edit', opportunity);
+    const { data: billing } = useOpportunityBilling(opportunityId, { enabled: shown });
     if (!shown || !opportunityId) return null;
     const reason = billing && !billing.canCreate ? billing.reason : '';
     return (
@@ -112,13 +116,13 @@ function BillingLines({ billing }: { billing: OpportunityBilling }) {
  * Won, In Process and left to bill, its Billing Status, each line's ordered / billed / left, and its sub-opportunities.
  * Shown once the opportunity can be billed in parts or has sub-opportunities.
  */
-export function OpportunityBillingSection({ opportunityId, salesStage }: { opportunityId: string; salesStage?: string | null }) {
-    const { data: billing } = useOpportunityBilling(opportunityId);
+export function OpportunityBillingSection({ opportunity }: { opportunity: BillableOpportunity }) {
+    const { data: billing } = useOpportunityBilling(opportunity.id);
     // The sub-opportunity whose drawer is open (kept while it closes, so it slides out with its content).
     const [drawer, setDrawer] = useState<{ row: SubOpportunityListRow; open: boolean } | null>(null);
     if (!billing) return null;
     const hasSubs = billing.subOpportunities.length > 0;
-    if (!hasSubs && !billableStage(salesStage) && !billing.billedInFull) return null;
+    if (!hasSubs && !billableStage(opportunity.salesStage) && !billing.billedInFull) return null;
 
     return (
         <SectionCard
@@ -131,7 +135,7 @@ export function OpportunityBillingSection({ opportunityId, salesStage }: { oppor
                 </Box>
             }
             icon={<RequestQuoteOutlinedIcon sx={{ fontSize: 18 }} />}
-            action={<CreateSubOpportunityButton opportunityId={opportunityId} salesStage={salesStage} />}
+            action={<CreateSubOpportunityButton opportunity={opportunity} />}
         >
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 {billing.billedInFull ? (

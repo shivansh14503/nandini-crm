@@ -14,12 +14,12 @@ import { AppToast } from '@/components/common/AppToast';
 import { ROUTES } from '@/config/constants';
 import { useSubOpportunityList } from '@/hooks/queries/useSubOpportunities';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { usePermissions } from '@/hooks/usePermissions';
 import { subOpportunityService } from '@/services/subOpportunity.service';
 import { moduleTableTintVars } from '@/theme/moduleColors';
 import type { PaginationParams } from '@/types/api.types';
 import { CLOSED_WON, IN_PROCESS, type SubOpportunityListRow, type SubOpportunityStatus } from '@/types/subOpportunity.types';
 import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
+import { subOpportunityOwner } from './subOpportunityUi';
 import { SUB_OPPORTUNITY_CSV_COLUMNS, useSubOpportunityColumns } from './subOpportunityColumns';
 
 type StatusCard = 'all' | SubOpportunityStatus;
@@ -56,7 +56,6 @@ function useStatusCount(search: string, status?: SubOpportunityStatus) {
  */
 export function SubOpportunitiesListView() {
     const router = useRouter();
-    const { canRecord } = usePermissions();
     const [status, setStatus] = useState<StatusCard>('all');
     const [searchQuery, setSearchQuery] = useState('');
     const search = useDebouncedValue(searchQuery.trim(), 300);
@@ -146,9 +145,10 @@ export function SubOpportunitiesListView() {
                 />
             }
             tableId="sub-opportunities"
-            // Sub-opportunities follow the parent's permissions (Admin › Roles › Opportunities) and have no form of
-            // their own in the Form Builder; the table wears the Opportunities tint.
-            permissionModule="opportunities"
+            // Their own permissions (Admin › Roles › Sub-opportunities, CRM-639) at the parent's owner; no form of their
+            // own in the Form Builder; the table wears the Opportunities tint.
+            permissionModule="sub-opportunities"
+            rowOwner={subOpportunityOwner}
             formModule={null}
             paperSx={moduleTableTintVars('opportunities')}
             headerActions={() => (
@@ -195,12 +195,8 @@ export function SubOpportunitiesListView() {
             sortOrder={sortOrder}
             onSort={handleSort}
             onView={(r) => router.push(ROUTES.SUB_OPPORTUNITY_DETAIL(r.id))}
-            // Only an In Process one can be edited, by a role that may edit its parent opportunity.
-            getEditHref={(r) =>
-                r.status === IN_PROCESS && canRecord('opportunities', 'edit', { assignedTo: r.assignedTo, createdBy: r.createdBy })
-                    ? ROUTES.SUB_OPPORTUNITY_EDIT(r.id)
-                    : undefined
-            }
+            // Only an In Process one can be edited (and only where the role's Edit reaches it: rowOwner).
+            getEditHref={(r) => (r.status === IN_PROCESS ? ROUTES.SUB_OPPORTUNITY_EDIT(r.id) : undefined)}
             getRowHref={(r) => ROUTES.SUB_OPPORTUNITY_DETAIL(r.id)}
             onRowClick={openDrawer}
             activeRowId={drawerRow?.id ?? null}
