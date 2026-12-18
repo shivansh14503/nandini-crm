@@ -1253,7 +1253,9 @@ to `frontend-crm/src/lib/merge-fields` by `npm run sync:merge-fields` (its impor
   the Record), its related records (`MERGE_RELATIONS`: organization, contact, opportunity, one level, by id), the
   Assigned User (`owner.*`), the Sender (`sender.*`), the principal company from Admin › Company Details
   (`company.*`) and System (`system.today`, `system.now`, `system.appName`). Texts without a record (`general`) get
-  Sender, Company and System only.
+  Sender, Company and System only. Sub-opportunities (CRM-640, workflow texts) are a merge module too:
+  `{{subOpportunity.…}}` from their fixed field list (`VIRTUAL_FORM_FIELDS`), with the parent opportunity and its
+  organization and contact as related records (`subOpportunityService.getForRules` puts those ids on the record).
 - **Values.** `formatMergeValue` writes each kind in Company Formats: dates, date-times (stored instants shown in
   the business timezone), numbers, money (₹), percentages. Dropdown values show their option label (archived
   options too), usernames the person's name, checkboxes Yes / No, lists joined with commas (e-mail rows by address).
@@ -2606,8 +2608,10 @@ events outbox** (`RecordEvents`, database-design §4.34). They never hook into t
 - **Written with the audit entry.** `audit.service` `insertRows` writes one event for each audit row that changes a
   CRM record, through the same transaction client. That covers single and bulk saves, buffered import chunks and
   undo. A change, its audit entry and its event commit or roll back together, so no event is lost and none is
-  invented. Record entities are Organization, Contact, Lead, Opportunity, Quotation, Product, Ticket, Contract,
-  Activity and Referral. Actions map to event types:
+  invented. Record entities are Organization, Contact, Lead, Opportunity, SubOpportunity, Quotation, Product,
+  Ticket, Contract, DevelopmentProject, Activity and Referral. An event names its audit row's module, except a
+  sub-opportunity's: its audit rows sit under `opportunities` (read with the deal's trail), its events name
+  `sub-opportunities` (CRM-640), so rules on opportunities never see them. Actions map to event types:
   - CREATE becomes `created`.
   - UPDATE, STATUS_CHANGE, FOLLOW_UP and REVERT become `updated`, carrying `changedFields` and the redacted diff.
   - DELETE becomes `deleted`, RESTORE becomes `restored`, and CONVERT becomes `converted`.
@@ -5936,8 +5940,15 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   to the Mass Update registry for workflows only): their services make every write, with the record's own rules. A
   development project's conditions can also test its **Status** (no form field: its own steps move it), on the record
   only, so a scheduled rule or Run on existing records can't pick by it; "Set a field" leaves out the checklist, the
-  files and the advance pair. Sub-opportunities are not offered: no record events, form fields or merge fields of
-  their own; rules on the parent opportunity cover them.
+  files and the advance pair. **Sub-opportunities** (CRM-640, owner's pick "Both modules"): their saves are record
+  events of module `sub-opportunities` (§5.6); conditions test their own fixed fields (Status, Invoice No, Invoice
+  Date, Closed Won On, totals; text Status, as in reports) and the parent opportunity's, organization's and contact's
+  fields; "Set a field" sets only Invoice No and Invoice Date (refused once Closed Won, like the form); "Update a
+  related record" reaches the opportunity. Their owner is the opportunity's Assigned To: it gets notifications and
+  emails, but there is no "Owner changed" trigger or "Change the owner" action (`ownerFromParent`), and no "Deleted" /
+  "Restored" trigger (they are never deleted). No activities or notes (activities can't link to them) and no customer
+  email (not a customer email module). Run workflow is in their drawer (no list Bulk action: their list has none);
+  template "Alert when an invoice is raised" (Status changed to Closed Won).
 - **Triggers.** Created; updated; created or updated (`saved`); a field changed (any of the picked Form Builder fields,
   custom fields included: the custom field bag's diff is opened up); the owner changed (`ownerChanged`: an update that
   moved `assignedTo`; modules with an owner); a lead converted (`converted`, leads only); deleted (moved to the recycle

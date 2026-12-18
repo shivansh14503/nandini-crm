@@ -9,6 +9,7 @@ import { companyFormatsService } from '../company-formats/companyFormats.service
 import { APP_NAME } from '../email/email.templates.js';
 import { CRM_MODULES, type CrmModuleKey } from '../form-configs/formConfig.defaults.js';
 import { formConfigService } from '../form-configs/formConfig.service.js';
+import { VIRTUAL_FORM_FIELDS } from '../form-configs/virtualForms.js';
 import { lookupService } from '../lookups/lookup.service.js';
 import { crmUrl } from '../notifications/morningSummary.links.js';
 import {
@@ -33,8 +34,11 @@ import { mergeFieldsModuleParamSchema, mergePreviewSchema } from './mergeFields.
 
 type RecordLoader = (id: string, user: AuthUser) => Promise<unknown>;
 
+/** Modules whose texts can name their record: every CRM module, and sub-opportunities (workflow texts, CRM-640). */
+export type MergeModuleKey = CrmModuleKey | 'sub-opportunities';
+
 /** Each module's record as its drawer shows it (lazy imports: those services import half the app). */
-const RECORD_LOADERS: Readonly<Record<CrmModuleKey, RecordLoader>> = {
+const RECORD_LOADERS: Readonly<Record<MergeModuleKey, RecordLoader>> = {
     leads: async (id, user) => (await import('../leads/lead.service.js')).leadService.getById(id, user),
     opportunities: async (id, user) => (await import('../opportunities/opportunity.service.js')).opportunityService.getById(id, user),
     quotations: async (id, user) => (await import('../quotations/quotation.service.js')).quotationService.getById(id, user),
@@ -46,12 +50,14 @@ const RECORD_LOADERS: Readonly<Record<CrmModuleKey, RecordLoader>> = {
     'development-projects': async (id, user) => (await import('../development-projects/devProject.service.js')).devProjectService.getById(id, user),
     activities: async (id, user) => (await import('../activities/activity.service.js')).activityService.getById(id, user),
     referrals: async (id, user) => (await import('../referrals/referral.service.js')).referralService.getById(id, user),
+    // With its parent's organization and contact ids, which its related groups are read by.
+    'sub-opportunities': async (id, user) => (await import('../sub-opportunities/subOpportunity.service.js')).subOpportunityService.getForRules(id, user),
 };
 
 /** A record as its drawer shows it, read with `user`'s access (the module's own 404 / 403). */
-export const loadRecord = (module: CrmModuleKey, id: string, user: AuthUser): Promise<unknown> => RECORD_LOADERS[module](id, user);
+export const loadRecord = (module: MergeModuleKey, id: string, user: AuthUser): Promise<unknown> => RECORD_LOADERS[module](id, user);
 
-const isCrmModule = (value: string): value is CrmModuleKey => (CRM_MODULES as readonly string[]).includes(value);
+const isMergeModule = (value: string): value is MergeModuleKey => value === 'sub-opportunities' || (CRM_MODULES as readonly string[]).includes(value);
 
 const asObject = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
@@ -59,7 +65,7 @@ const asObject = (value: unknown): Record<string, unknown> => (value && typeof v
  * A record's merge values: its fields, its custom fields at the top level (`{{lead.po_number}}`), `code` (the
  * record No.) and `link` (its page in the CRM). Pure.
  */
-export function recordMergeValues(module: CrmModuleKey, record: unknown, appUrl: string): Record<string, unknown> {
+export function recordMergeValues(module: MergeModuleKey, record: unknown, appUrl: string): Record<string, unknown> {
     const dto = asObject(record);
     const { customFields, ...fields } = dto;
     const codeField = MERGE_MODULES[module]?.codeField;
@@ -113,11 +119,11 @@ async function loadRelated(module: CrmModuleKey, id: unknown, user: AuthUser): P
 
 export const mergeFieldsService = {
     /** The merge fields a module's texts can use, from the current Form Builder configuration. */
-    async catalog(module: CrmModuleKey | null): Promise<MergeCatalog> {
+    async catalog(module: MergeModuleKey | null): Promise<MergeCatalog> {
         const configs = await formConfigService.getAllConfigs(true);
         return buildMergeCatalog({
             module: module ?? '',
-            fieldsByModule: configs.fieldsByModule,
+            fieldsByModule: { ...configs.fieldsByModule, ...VIRTUAL_FORM_FIELDS },
             dropdowns: configs.categories.map((c) => ({ key: c.key, options: c.options })),
         });
     },
@@ -133,7 +139,7 @@ export const mergeFieldsService = {
      * The merge data of a record (or only the sender, company and system groups without one). Throws the record's
      * own 404 / 403 when the sender can't open it; related records the sender can't open stay empty.
      */
-    async dataFor(module: CrmModuleKey | null, recordId: string | null, sender: AuthUser, preloaded?: Record<string, unknown>): Promise<Record<string, unknown>> {
+    async dataFor(module: MergeModuleKey | null, recordId: string | null, sender: AuthUser, preloaded?: Record<string, unknown>): Promise<Record<string, unknown>> {
         const companies = await companyService.list().catch(() => []);
         const principal = companies.find((c) => c.kind === 'principal');
         const data: Record<string, unknown> = {
@@ -175,7 +181,7 @@ export const mergeFieldsService = {
     },
 
     /** Fills a text for one record (or none), as `sender`. The one call email, WhatsApp, SMS and workflows make. */
-    async render(text: string, options: { module: CrmModuleKey | null; recordId: string | null; sender: AuthUser }): Promise<MergeRenderResult> {
+    async render(text: string, options: { module: MergeModuleKey | null; recordId: string | null; sender: AuthUser }): Promise<MergeRenderResult> {
         const [catalog, data, ctx] = await Promise.all([
             mergeFieldsService.catalog(options.module),
             mergeFieldsService.dataFor(options.module, options.recordId, options.sender),
@@ -200,9 +206,9 @@ export const mergeFieldsService = {
     },
 };
 
-function moduleOf(params: unknown): CrmModuleKey | null {
+function moduleOf(params: unknown): MergeModuleKey | null {
     const { module } = mergeFieldsModuleParamSchema.parse(params);
     if (module === 'general') return null;
-    if (!isCrmModule(module)) throw HttpError.notFound(`There is no module "${module}".`);
+    if (!isMergeModule(module)) throw HttpError.notFound(`There is no module "${module}".`);
     return module;
 }

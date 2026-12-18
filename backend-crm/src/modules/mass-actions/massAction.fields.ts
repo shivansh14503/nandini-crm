@@ -1,4 +1,5 @@
 import type { DropdownCategoryDto, FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
+import { formFieldsOf } from '../form-configs/virtualForms.js';
 import { HttpError } from '../../utils/httpError.js';
 import { distinctFieldLabels } from '../conditions/core/conditions.js';
 import type { MassModuleKey } from './massAction.modules.js';
@@ -82,8 +83,11 @@ const COMMON_DENYLIST = [
     'accountAddress',
 ] as const;
 
-/** Modules whose fields "Set a field" may set: the Mass Update modules, and development projects for workflows (CRM-638). */
-export type SettableModuleKey = MassModuleKey | 'development-projects';
+/**
+ * Modules whose fields "Set a field" may set: the Mass Update modules, and for workflows development projects
+ * (CRM-638) and sub-opportunities (CRM-640).
+ */
+export type SettableModuleKey = MassModuleKey | 'development-projects' | 'sub-opportunities';
 
 /**
  * Built-in fields with side effects or system meaning, per module. Extend a list (with the reason) when a field
@@ -207,6 +211,21 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<SettableModuleKey, readonly st
         'lastRunningTdlFiles',
         'excelTemplateFiles',
     ],
+    // Workflows only (CRM-640): a sub-opportunity's own fields are Invoice No and Invoice Date (its lines aren't a
+    // field); Status moves by Mark as Closed Won, and the totals follow the lines.
+    'sub-opportunities': [
+        'status',
+        'closedWonAt',
+        'closedWonBy',
+        'totalAmount',
+        'totalDiscount',
+        'subtotal',
+        'lumpSumDiscount',
+        'actualBeforeTax',
+        'totalTax',
+        'roundOffAmount',
+        'grandTotal',
+    ],
 };
 
 /** One field "Set a field" offers (GET /api/admin/mass-actions/fields). */
@@ -222,7 +241,7 @@ export interface MassFieldDto {
 /** The module's form fields a mass update may set: active and on the form, of a settable type, not denylisted. */
 export function massSettableFieldDefs(module: SettableModuleKey, configs: FormConfigsPayload): FormFieldDefinitionDto[] {
     const denied = new Set(MASS_FIELD_DENYLIST[module]);
-    return (configs.fieldsByModule[module] ?? [])
+    return formFieldsOf(configs, module)
         .filter((f) => !f.isDeleted && f.isActive && f.isVisibleInForm && MASS_FIELD_TYPES.has(f.fieldType))
         .filter((f) => !(f.isSystem && denied.has(f.fieldKey)))
         .sort((a, b) => a.label.localeCompare(b.label));
@@ -247,7 +266,7 @@ export function massSettableFields(module: SettableModuleKey, configs: FormConfi
 /** The label of the module's owner field ("Assigned To", "Contract Manager"); null when it has none (products). */
 export function ownerLabelOf(module: SettableModuleKey, configs: FormConfigsPayload, hasOwner: boolean): string | null {
     if (!hasOwner) return null;
-    const field = (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === 'assignedTo' && !f.isDeleted);
+    const field = formFieldsOf(configs, module).find((f) => f.fieldKey === 'assignedTo' && !f.isDeleted);
     return field?.label?.trim() || 'Assigned To';
 }
 

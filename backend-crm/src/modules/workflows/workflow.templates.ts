@@ -1,5 +1,6 @@
 import type { ConditionField } from '../conditions/core/conditions.js';
 import { MERGE_MODULES } from '../merge-fields/core/mergeFields.js';
+import { CLOSED_WON } from '../sub-opportunities/subOpportunity.billing.js';
 import { DEFAULT_DAILY_CAP, type WorkflowModule } from './workflow.constants.js';
 import type { WorkflowAction, WorkflowRuleDef } from './workflow.core.js';
 
@@ -27,6 +28,10 @@ export interface TemplateContext {
     plural: string;
     fields: readonly ConditionField[];
     hasOwner: boolean;
+    /** Whether a rule may change the owner (not a sub-opportunity's, which is its opportunity's). */
+    ownerSettable: boolean;
+    /** Whether its records can be deleted (sub-opportunities never are). */
+    deletable: boolean;
     /** Activity types "Create an activity" offers (empty: the module's records have no activities). */
     activityTypes: readonly { value: string }[];
 }
@@ -85,7 +90,7 @@ export function workflowTemplates(ctx: TemplateContext): WorkflowTemplate[] {
             }),
         );
     }
-    if (ctx.hasOwner) {
+    if (ctx.ownerSettable) {
         add(
             'assigned-alert',
             `When a ${ctx.noun} gets a new owner, alert the new owner.`,
@@ -118,7 +123,18 @@ export function workflowTemplates(ctx: TemplateContext): WorkflowTemplate[] {
             }),
         );
     }
-    if (ctx.hasOwner) {
+    if (ctx.module === 'sub-opportunities') {
+        add(
+            'invoice-raised-alert',
+            'When a sub-opportunity is marked Closed Won, alert the opportunity\'s owner and their manager.',
+            draft('Alert when an invoice is raised', {
+                trigger: { type: 'fieldChanged', fields: ['status'] },
+                conditions: { match: 'all', conditions: [{ field: 'status', op: 'equals', value: CLOSED_WON }] },
+                actions: [notifyOwner('A sub-opportunity was marked Closed Won', `${it}: invoice {{subOpportunity.invoiceNo}} is raised.`, true)],
+            }),
+        );
+    }
+    if (ctx.hasOwner && ctx.deletable) {
         add(
             'deleted-alert',
             `When a ${ctx.noun} is deleted, alert its owner and their manager.`,

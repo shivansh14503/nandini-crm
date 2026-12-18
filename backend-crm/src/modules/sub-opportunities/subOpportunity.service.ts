@@ -271,6 +271,16 @@ export const subOpportunityService = {
         return toDto(prisma, id);
     },
 
+    /**
+     * The record as `getById` returns it, plus its parent's organization and contact ids at the top level, where
+     * workflow conditions and merge fields reach related records by id (CRM-640). The ids follow the details shown
+     * (frozen once Closed Won).
+     */
+    async getForRules(id: string, user: AuthUser): Promise<SubOpportunityDto & { organizationId: string; contactId: string }> {
+        const dto = await subOpportunityService.getById(id, user);
+        return { ...dto, organizationId: dto.details?.organizationId ?? '', contactId: dto.details?.contactId ?? '' };
+    },
+
     /** PATCH /sub-opportunities/:id (In Process only): its lines, Invoice No and Invoice Date. */
     async update(id: string, body: Record<string, unknown>, user: AuthUser): Promise<SubOpportunityDto> {
         const input = subOpportunityUpdateSchema.parse(body ?? {});

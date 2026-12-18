@@ -46,7 +46,8 @@ export function useMassValueText(field: MassFieldDto | null): (value: MassFieldV
 }
 
 export interface MassValueInputProps {
-    module: MassActionModule;
+    /** Scopes a dropdown's options to the module's form (none: a module without a form, e.g. sub-opportunities). */
+    module?: MassActionModule;
     field: MassFieldDto;
     value: MassFieldValue | undefined;
     onChange: (value: MassFieldValue | undefined) => void;
