@@ -1053,7 +1053,7 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual(frontend.CONVERT_MODULES, [...WF.CONVERT_MODULES]);
         assert.deepEqual(frontend.DELETED_RECORD_ACTIONS, [...WF.DELETED_RECORD_ACTIONS]);
         assert.deepEqual(frontend.RUN_OUTCOMES, [...WF.RUN_OUTCOMES]);
-        for (const key of ['SET_FIELD_SOURCES', 'ASSIGN_MODES', 'WEBHOOK_METHODS'] as const) assert.deepEqual(frontend[key], [...WF[key]], key);
+        for (const key of ['SET_FIELD_SOURCES', 'ASSIGN_MODES', 'WEBHOOK_METHODS', 'CREATE_RECORD_MODULES'] as const) assert.deepEqual(frontend[key], [...WF[key]], key);
         for (const key of [
             'MAX_ACTIONS',
             'MAX_WATCHED_FIELDS',
@@ -1067,6 +1067,7 @@ describe('backend ↔ frontend contract', { skip }, () => {
             'MAX_ROUND_ROBIN_USERS',
             'MAX_WEBHOOK_HEADERS',
             'MAX_TODAY_OFFSET_DAYS',
+            'MAX_CREATE_FIELDS',
         ] as const)
             assert.equal(frontend[key], WF[key], key);
     });

@@ -5976,6 +5976,14 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     take merge fields.
   - *Add a note* (CRM-632): a Note activity on the record (modules activities link to, with an owner), filed under its
     owner; the text takes merge fields, its first line is the subject.
+  - *Create a record* (CRM-635): a new lead, contact, organization, ticket or referral (`workflow.create.ts`). The admin
+    sets fields of that module's creation form; each value is merge text read like an import cell
+    (`buildImportPayload`: a dropdown option by value or label, dates day first, Yes / No) or, for a date field, today ±
+    N days (a date-time at the next full hour). Without an Assigned To the new record gets the record's owner. Saved
+    through the module's own `create` as the user `workflow` (required fields, rules, numbering, duplicate rules: a warn
+    match refuses it), so its record event can set off that module's rules (chain guard as above). The editor starts
+    with a row per required field; the save checks the fields and that every required one is set. Opportunities,
+    quotations and contracts need line items, so they can't be created; activities have their own actions.
   - *Send an email*: a **shared** customer email template (COM-01, §8.36) to any of: the customer (the record's or its
     contact's first address that may be emailed; customer email modules only), the owner, the owner's manager, picked
     users, members of picked roles, typed addresses (≤ 20), plus CC (≤ 20) (CRM-632). From the company sender with
@@ -5988,10 +5996,16 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   - *Call a webhook*: POST, PUT or PATCH to an https address on port 443. Without a body: JSON `{ rule, module,
     entityType, trigger, recordId, record, sentAt }`; with one: the admin's JSON with merge fields filled in, each value
     escaped for a JSON string (`fillJson`) (CRM-632). Up to 10 custom headers (not Host, Content-Length, Connection,
-    Transfer-Encoding or the CRM's own), plus `X-CRM-Workflow-Rule`, `X-CRM-Delivery`. SSRF guard: no localhost /
+    Transfer-Encoding or the CRM's own), plus `X-CRM-Workflow-Rule`, `X-CRM-Delivery`. **Signed** (CRM-635): the call
+    also carries `X-CRM-Timestamp` (unix seconds) and `X-CRM-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<body>">`.
+    No secret is stored: it is derived from the server's webhook key (secretBox HKDF subkey, by key id) and a random
+    `signingId` the save gives the action (`whsec_…`, `webhookSigningSecret`); "New secret" clears the id so the next
+    save makes another. The editor shows a saved rule's secret (`GET /rules/:id/signing-secret`, Automation admins, not
+    audited). Without INTEGRATIONS_ENCRYPTION_KEY signing can't be turned on, and a signed call whose key is gone fails
+    rather than going out unsigned. SSRF guard: no localhost /
     private / link-local / reserved address, checked on the connection's own DNS lookup; no redirects; 10 s timeout;
     one retry after 2 s on no answer or a 5xx.
-  - WhatsApp waits for P12. Creating a new record of another module and a signed webhook are not built yet.
+  - WhatsApp waits for P12.
   An action never throws: its error is a failed result and the next action runs. After a Set a field / Assign the
   record is read again, so later actions see the change. Actions saved before CRM-632 are read with the new settings'
   defaults (`withActionDefaults`: an old Send an email goes to the customer, an old webhook POSTs the record).

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
+import { StatusCodes } from 'http-status-codes';
+import { secretBox } from '../../services/secretBox.js';
 import { HttpError } from '../../utils/httpError.js';
 import { ACTIVITY_RELATED_MODULES } from '../activities/activity.schedule.js';
 import type { ConditionField, RuleResult } from '../conditions/core/conditions.js';
@@ -9,11 +11,13 @@ import { massSettableFields, ownerLabelOf, type MassFieldDto } from '../mass-act
 import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
 import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { recordLabel } from '../mass-actions/massAction.runner.js';
-import { WORKFLOW_ACTOR, WORKFLOW_ENGINE, type WorkflowModule } from './workflow.constants.js';
+import { SIGNING_KEY_MISSING, WORKFLOW_ACTOR, WORKFLOW_ENGINE, type WorkflowModule } from './workflow.constants.js';
+import { createTargets, type CreateTarget } from './workflow.create.js';
+import { webhookSigningSecret } from './workflow.webhook.js';
 import type { ActionResult, WorkflowRunDetail } from './workflow.core.js';
 import { loadWorkflowRecord, runRule } from './workflow.engine.js';
 import { conditionRelations } from './workflow.context.js';
-import { activityTypesOf, checkedRule, ruleContext } from './workflow.rules.js';
+import { activityTypesOf, checkedRule, ruleContext, toRuleDef, type WorkflowRuleRow } from './workflow.rules.js';
 import type { runListQuerySchema, testBodySchema } from './workflow.validator.js';
 
 /** Admin › Automation › Workflows (AUT-01): what the rule editor offers, "Test on a record" and the run log. */
@@ -36,6 +40,10 @@ export interface WorkflowOptions {
     /** The record's organization / contact / opportunity: what "Update a related record" and "its owner" can reach (CRM-632). */
     relations: { key: string; label: string; module: string; hasOwner: boolean; settableFields: MassFieldDto[] }[];
     roles: { id: number; name: string }[];
+    /** What "Create a record" can make, with each module's form fields (CRM-635). */
+    createTargets: CreateTarget[];
+    /** Whether webhooks can be signed (the server has its encryption key, INTEGRATIONS_ENCRYPTION_KEY). */
+    signing: boolean;
 }
 
 export interface WorkflowTestResult {
@@ -114,7 +122,19 @@ export const workflowService = {
                 settableFields: massSettableFields(rel.module as WorkflowModule, ctx.configs),
             })),
             roles,
+            createTargets: createTargets(ctx.configs),
+            signing: secretBox.ready(),
         };
+    },
+
+    /** The signing secret of a saved rule's signed webhook action (`index`), for the receiving system's setup. */
+    async signingSecret(id: string, index: number): Promise<{ secret: string }> {
+        const row = await prisma.workflowRule.findUnique({ where: { id } });
+        if (!row) throw HttpError.notFound('Rule not found');
+        const action = toRuleDef(row as WorkflowRuleRow).actions[index];
+        if (action?.type !== 'webhook' || !action.signed || !action.signingId) throw HttpError.notFound('This action is not a signed webhook. Save the rule first.');
+        if (!secretBox.hasKey(action.signingKid)) throw new HttpError(SIGNING_KEY_MISSING, StatusCodes.CONFLICT, { code: 'SIGNING_KEY_MISSING' });
+        return { secret: webhookSigningSecret(secretBox.webhookKey(action.signingKid ?? undefined), action.signingId) };
     },
 
     /** "Test on a record": the rule (as being edited) on a saved record. Nothing is written or sent. */

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { describe, it } from 'node:test';
 import {
     chainGuard,
@@ -20,7 +21,8 @@ import {
 import { MAX_CHAIN_DEPTH } from './workflow.constants.js';
 import { activityTypesOf, triggerColumns, triggerOf } from './workflow.rules.js';
 import { actionSchema, ruleCreateSchema, triggerSchema } from './workflow.validator.js';
-import { isPublicAddress, postWebhook, webhookUrlProblem } from './workflow.webhook.js';
+import { isPublicAddress, postWebhook, signatureHeaders, webhookSigningSecret, webhookUrlProblem } from './workflow.webhook.js';
+import { createRecordPayload, createRecordProblems, createTargets } from './workflow.create.js';
 import { nextInTurn } from './workflow.actions.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 
@@ -313,7 +315,7 @@ describe('more actions (CRM-632)', () => {
         });
         assert.deepEqual(withActionDefaults({ type: 'setField', fieldKey: 'status', value: 'Hot' }), { type: 'setField', fieldKey: 'status', value: 'Hot', from: 'value', sourceField: null, days: null });
         assert.deepEqual(withActionDefaults({ type: 'assign', username: 'asha' }), { type: 'assign', mode: 'user', username: 'asha', users: [], relation: null });
-        assert.deepEqual(withActionDefaults({ type: 'webhook', url: 'https://x.example/h' }), { type: 'webhook', url: 'https://x.example/h', method: 'POST', headers: [], body: null });
+        assert.deepEqual(withActionDefaults({ type: 'webhook', url: 'https://x.example/h' }), { type: 'webhook', url: 'https://x.example/h', method: 'POST', headers: [], body: null, signed: false, signingId: null, signingKid: null });
     });
 
     it('takes turns, skipping people who are no longer active', () => {
@@ -333,10 +335,83 @@ describe('more actions (CRM-632)', () => {
         assert.equal(actionSchema.safeParse({ type: 'sendEmail', templateId: 't1', addresses: ['not an email'] }).success, false);
         assert.equal(actionSchema.safeParse({ type: 'webhook', url: 'https://x.example', headers: [{ name: 'Bad Header', value: '1' }] }).success, false);
         const hook = actionSchema.parse({ type: 'webhook', url: 'https://x.example', method: 'PATCH', headers: [{ name: 'Authorization', value: 'Bearer t' }], body: '  ' });
-        assert.deepEqual(hook, { type: 'webhook', url: 'https://x.example', method: 'PATCH', headers: [{ name: 'Authorization', value: 'Bearer t' }], body: null });
+        assert.deepEqual(hook, { type: 'webhook', url: 'https://x.example', method: 'PATCH', headers: [{ name: 'Authorization', value: 'Bearer t' }], body: null, signed: false, signingId: null, signingKid: null });
         assert.equal(actionSchema.safeParse({ type: 'addNote', text: '   ' }).success, false);
         const set = actionSchema.parse({ type: 'setField', fieldKey: 'nextFollowupDate', from: 'today', days: 7 });
         assert.equal(set.type === 'setField' && set.days, 7);
         assert.equal(actionSchema.safeParse({ type: 'setField', fieldKey: 'x', from: 'today', days: 4000 }).success, false);
+        assert.equal(actionSchema.safeParse({ type: 'createRecord', targetModule: 'opportunities', fields: [{ fieldKey: 'x', value: 'y' }] }).success, false);
+        assert.equal(actionSchema.safeParse({ type: 'createRecord', targetModule: 'tickets', fields: [] }).success, false);
+    });
+});
+
+describe('create a record and signed webhooks (CRM-635)', () => {
+    const field = (fieldKey: string, label: string, fieldType: string, extra: Record<string, unknown> = {}) => ({
+        fieldKey,
+        label,
+        fieldType,
+        isSystem: true,
+        isActive: true,
+        isVisibleInForm: true,
+        isDeleted: false,
+        isRequired: false,
+        dropdownCategoryId: null,
+        ...extra,
+    });
+    const configs = {
+        fieldsByModule: {
+            tickets: [
+                field('ticketSubject', 'Ticket Subject', 'text', { isRequired: true }),
+                field('ticketPriority', 'Ticket Priority', 'select', { dropdownCategoryId: 'prio' }),
+                field('dueDate', 'Due Date', 'datetime', { isRequired: true }),
+                field('assignedTo', 'Assigned To', 'select', { isRequired: true }),
+                field('region', 'Region', 'text', { isSystem: false }),
+            ],
+        },
+        categories: [{ id: 'prio', key: 'ticket_priority', options: [{ value: 'High', label: 'High', isActive: true }, { value: 'Low', label: 'Low', isActive: true }] }],
+    } as unknown as FormConfigsPayload;
+    const at = (...path: string[]) => ['actions', '0', ...path];
+
+    it('lists the form fields and the options of their dropdowns', () => {
+        const tickets = createTargets(configs).find((t) => t.module === 'tickets');
+        assert.equal(tickets?.label, 'Ticket');
+        assert.deepEqual(tickets?.fields.find((f) => f.key === 'ticketPriority')?.options, ['High', 'Low']);
+    });
+
+    it('asks for the required fields, except the owner when the record has one', () => {
+        const action = { targetModule: 'tickets' as const, fields: [{ fieldKey: 'ticketSubject', value: 'Renewal for {{name}}', days: null }] };
+        const withOwner = createRecordProblems(action, configs, true, at);
+        assert.equal(withOwner.length, 1);
+        assert.match(withOwner[0].message, /Due Date/);
+        assert.doesNotMatch(withOwner[0].message, /Assigned To/);
+        assert.match(createRecordProblems(action, configs, false, at)[0].message, /Assigned To/);
+        const badDays = { targetModule: 'tickets' as const, fields: [{ fieldKey: 'ticketSubject', value: '', days: 2 }] };
+        assert.deepEqual(createRecordProblems(badDays, configs, true, at)[0].path, ['actions', '0', 'fields', '0', 'days']);
+    });
+
+    it('reads the values like import cells, with today plus days and the owner', () => {
+        const action = {
+            targetModule: 'tickets' as const,
+            fields: [
+                { fieldKey: 'ticketSubject', value: 'Call {{name}}', days: null },
+                { fieldKey: 'ticketPriority', value: 'high', days: null },
+                { fieldKey: 'dueDate', value: '', days: 3 },
+                { fieldKey: 'region', value: 'North', days: null },
+            ],
+        };
+        const payload = createRecordPayload(action, configs, (t) => t.replace('{{name}}', 'ACME'), { today: '2026-12-18', now: '2026-12-18T10:20' }, 'asha');
+        assert.deepEqual(payload, { ticketSubject: 'Call ACME', ticketPriority: 'High', dueDate: '2026-12-21T11:00', assignedTo: 'asha', customFields: { region: 'North' } });
+    });
+
+    it('signs the body with a secret derived from the signing id', () => {
+        const key = Buffer.alloc(32, 7);
+        const secret = webhookSigningSecret(key, 'abc');
+        assert.equal(secret, webhookSigningSecret(key, 'abc'));
+        assert.notEqual(secret, webhookSigningSecret(key, 'abd'));
+        assert.match(secret, /^whsec_/);
+        const headers = signatureHeaders(secret, '{"a":1}', new Date(1_700_000_000_000));
+        assert.equal(headers['X-CRM-Timestamp'], '1700000000');
+        const expected = createHmac('sha256', secret).update('1700000000.{"a":1}').digest('hex');
+        assert.equal(headers['X-CRM-Signature'], `sha256=${expected}`);
     });
 });

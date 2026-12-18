@@ -1973,12 +1973,18 @@ dailyCap, createdBy, updatedBy, updatedAt }`.
   - `{ type: 'createActivity', activityType, subject (≤ 300, merge fields), dueInDays (0–365), assignTo: 'owner' |
     'user', username, remarks (long text) }`;
   - `{ type: 'addNote', text (long text, merge fields) }` (modules activities link to, with an owner);
+  - `{ type: 'createRecord', targetModule: 'leads' | 'contacts' | 'organizations' | 'tickets' | 'referrals', fields: [{
+    fieldKey, value (merge text, read like an import cell), days (date fields: today ± days, else null) }] (1–30) }`
+    (CRM-635; `400` on a field the target form lacks, one set twice, or a required field left out; Assigned To may be
+    left out when the module has an owner);
   - `{ type: 'sendEmail', templateId, customer, owner, manager, users[] (≤ 50), roleIds[] (≤ 20), addresses[] (≤ 20),
     cc[] (≤ 20), fromOwner }` (a shared customer email template of the module or `general`; `customer` only on customer
     email modules; at least one recipient; `fromOwner`: the owner's own Gmail when saved, else the CRM mailbox);
   - `{ type: 'notify', owner, manager, users[] (≤ 50), roleIds[] (≤ 20), title (≤ 200), message (long text) }`;
   - `{ type: 'webhook', url (https, port 443, a public host), method: 'POST' | 'PUT' | 'PATCH', headers: [{ name,
-    value }] (≤ 10, not reserved ones), body (JSON with merge fields, or null = the record) }`.
+    value }] (≤ 10, not reserved ones), body (JSON with merge fields, or null = the record), signed, signingId,
+    signingKid }` (CRM-635: `signed` adds `X-CRM-Timestamp` / `X-CRM-Signature`; the save keeps a valid `signingId` /
+    `signingKid` and makes them when missing; `400` on `signed` without the server's encryption key).
 - `runOnce` default `false`; `dailyCap` 1–10,000, default 500.
 
 | Method | Path | Notes |
@@ -1989,7 +1995,8 @@ dailyCap, createdBy, updatedBy, updatedAt }`.
 | PUT | `/rules/:id` | The whole rule plus `updatedAt` (`409 STALE_WRITE` when it changed since). A new trigger or "once per record" forgets what the rule already ran on |
 | PATCH | `/rules/:id/active` | `{ isActive, updatedAt }` |
 | DELETE | `/rules/:id` | `204` |
-| GET | `/options?module=` | `{ fields: ConditionField[], settableFields: MassFieldDto[], ownerLabel, activityTypes: [{ value, label }] (empty: the module's records can't have activities), emailTemplates: [{ id, name, module }] (shared templates of the module and general), customerEmail (the module can email its customer), notes (Add a note offered), roles: [{ id, name }], relations: [{ key, label, module, hasOwner, settableFields }] }` |
+| GET | `/options?module=` | `{ fields: ConditionField[], settableFields: MassFieldDto[], ownerLabel, activityTypes: [{ value, label }] (empty: the module's records can't have activities), emailTemplates: [{ id, name, module }] (shared templates of the module and general), customerEmail (the module can email its customer), notes (Add a note offered), roles: [{ id, name }], relations: [{ key, label, module, hasOwner, settableFields }], createTargets: [{ module, label, fields: [{ key, label, fieldType, isRequired, options }] }], signing (webhooks can be signed) }` |
+| GET | `/rules/:id/signing-secret?action=` | `{ secret }` of the saved rule's signed webhook at that action index (CRM-635). `404` when it isn't one; `409 SIGNING_KEY_MISSING` when the server no longer has its key |
 | POST | `/test` | `{ module, record (id or number), rule (as the editor holds it) }` → `{ record: { id, label }, matched, conditions: [{ path, field, op, matched }], actions: [{ type, status, message }] \| null }`. Nothing is written or sent; "changed" tests are false. Unknown record → `404` |
 | GET | `/runs?module=&ruleId=&outcome=&cursor=&limit=` | The run log (`RuleRun`, engine `workflow`; `detail.trigger` created \| updated \| fieldChanged \| ownerChanged \| converted \| deleted \| restored \| `date <day>` \| `schedule <day>`), newest first, keyset `cursor` (≤ 100 a page): `{ items: [{ id, at, module, entityId, ruleId, ruleName, outcome: 'done' \| 'partial' \| 'failed' \| 'capped', result, detail: { trigger, record, depth, conditions, actions, cap? } }], nextCursor }` |
 

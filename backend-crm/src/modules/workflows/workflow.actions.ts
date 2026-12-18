@@ -3,7 +3,7 @@ import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
 import { MAIL_DISABLED_MESSAGE, queueMail, type MailAttachment } from '../../services/mail.service.js';
 import { userMailboxStore } from '../user-mailbox/userMailbox.store.js';
 import { addDays } from '../../utils/zonedTime.js';
-import { businessToday } from '../../validators/notInPast.js';
+import { businessNow, businessToday } from '../../validators/notInPast.js';
 import { addressSourceOf } from '../customer-emails/customerEmail.service.js';
 import { ATTACHMENT_NAME_MAX, CUSTOMER_EMAIL_KIND, CUSTOMER_EMAIL_MODULES, type CustomerEmailModule } from '../customer-emails/customerEmail.constants.js';
 import { emailableAddresses, safeFileName, textToEmailHtml } from '../customer-emails/customerEmail.text.js';
@@ -13,7 +13,7 @@ import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { massSettableFieldDefs, massValueLabel, normalizeMassValue, sameMassValue } from '../mass-actions/massAction.fields.js';
 import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
 import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
-import { describeError } from '../mass-actions/massAction.runner.js';
+import { describeError, recordLabel } from '../mass-actions/massAction.runner.js';
 import { mergedCustomFields, withLeadStatus } from '../mass-actions/massUpdatePatch.js';
 import { fillMergeTags, formatMergeValue, mergeFieldIndex, renderMergeText, valueAtPath, type MergeCatalog, type MergeContext } from '../merge-fields/core/mergeFields.js';
 import { recordValue } from '../conditions/conditionFields.js';
@@ -22,10 +22,17 @@ import type { FormFieldDefinitionDto } from '../form-configs/formConfig.service.
 import { mergeFieldsService } from '../merge-fields/mergeFields.service.js';
 import { notify } from '../notifications/notification.producer.js';
 import { normalizeRole } from '../roles/roleDefaults.js';
-import { WORKFLOW_ACTOR, type WorkflowModule } from './workflow.constants.js';
+import { SIGNING_KEY_MISSING, WORKFLOW_ACTOR, type CreateRecordModule, type WorkflowModule } from './workflow.constants.js';
 import { conditionRelations } from './workflow.context.js';
 import type { ActionResult, EmailRecipients, NotifyAction, WorkflowAction, WorkflowRuleDef } from './workflow.core.js';
-import { postWebhook } from './workflow.webhook.js';
+import { postWebhook, webhookSigningSecret } from './workflow.webhook.js';
+import { secretBox } from '../../services/secretBox.js';
+import { createRecordPayload, type CreateService } from './workflow.create.js';
+import { contactService } from '../contacts/contact.service.js';
+import { leadService } from '../leads/lead.service.js';
+import { organizationService } from '../organizations/organization.service.js';
+import { referralService } from '../referrals/referral.service.js';
+import { ticketService } from '../tickets/ticket.service.js';
 
 /**
  * What each workflow action does (AUT-01). Every write goes through the module's own service as the user `workflow`,
@@ -428,7 +435,13 @@ async function callWebhook(run: ActionRun, action: Extract<WorkflowAction, { typ
             sentAt: new Date().toISOString(),
         };
     }
-    if (run.dryRun) return done('webhook', `Would ${action.method} ${action.body ? 'the body' : 'the record'} to ${host}`);
+    // A signed call needs the key its secret came from; without it the call isn't sent unsigned.
+    let secret: string | null = null;
+    if (action.signed) {
+        if (!action.signingId || !secretBox.hasKey(action.signingKid)) return failed('webhook', SIGNING_KEY_MISSING);
+        secret = webhookSigningSecret(secretBox.webhookKey(action.signingKid ?? undefined), action.signingId);
+    }
+    if (run.dryRun) return done('webhook', `Would ${action.method} ${action.body ? 'the body' : 'the record'} to ${host}${secret ? ', signed' : ''}`);
     const result = await postWebhook(
         action.url,
         payload,
@@ -439,15 +452,37 @@ async function callWebhook(run: ActionRun, action: Extract<WorkflowAction, { typ
             'X-CRM-Delivery': `${run.rule.id}:${run.recordId}:${run.runKey}`.slice(0, 200),
         },
         action.method,
+        secret,
     );
     return result.ok ? done('webhook', `Sent to ${host} (${result.message.toLowerCase()})`) : failed('webhook', `${host}: ${result.message}`);
+}
+
+// ── Create a record ──────────────────────────────────────────────────────────
+
+/** The services a new record is saved through (their own create: form rules, numbering, record event). */
+const CREATE_SERVICES: Readonly<Record<CreateRecordModule, CreateService>> = {
+    leads: leadService,
+    contacts: contactService,
+    organizations: organizationService,
+    tickets: ticketService,
+    referrals: referralService,
+};
+
+async function createRecord(run: ActionRun, action: Extract<WorkflowAction, { type: 'createRecord' }>, kit: MergeKit): Promise<ActionResult> {
+    const noun = MASS_MODULES[action.targetModule].singular;
+    const body = createRecordPayload(action, run.configs, (value) => fill(kit, value), { today: businessToday(), now: businessNow() }, text(run.record.assignedTo) || null);
+    if (run.dryRun) return done('createRecord', `Would create a ${noun}`);
+    const service = CREATE_SERVICES[action.targetModule];
+    // Duplicate rules apply as on the form; a warn match refuses the new record (nobody is there to confirm it).
+    const created = (await runWithDuplicatePolicy({}, () => service.create(body, WORKFLOW_ACTOR))) as { id: string };
+    return done('createRecord', `Created ${noun} ${recordLabel(MASS_MODULES[action.targetModule], created.id, created)}`);
 }
 
 // ── The run ──────────────────────────────────────────────────────────────────
 
 /** Actions that change the record itself (it is read again after them). */
 const WRITES: ReadonlySet<WorkflowAction['type']> = new Set(['setField', 'assign']);
-const USES_MERGE: ReadonlySet<WorkflowAction['type']> = new Set(['createActivity', 'addNote', 'sendEmail', 'notify']);
+const USES_MERGE: ReadonlySet<WorkflowAction['type']> = new Set(['createActivity', 'addNote', 'createRecord', 'sendEmail', 'notify']);
 
 /** The record again after an action changed it (null: it went away). */
 async function reload(run: ActionRun): Promise<Record<string, unknown> | null> {
@@ -481,6 +516,9 @@ export async function runActions(run: ActionRun): Promise<ActionResult[]> {
                     break;
                 case 'createActivity':
                     result = await createActivity(run, action, kit as MergeKit);
+                    break;
+                case 'createRecord':
+                    result = await createRecord(run, action, kit as MergeKit);
                     break;
                 case 'sendEmail':
                     result = await sendEmail(run, action, kit as MergeKit);

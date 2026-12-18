@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
@@ -34,6 +35,8 @@ import {
 import { withActionDefaults, type WorkflowAction, type WorkflowRuleDef, type WorkflowTrigger } from './workflow.core.js';
 import type { RuleCreateInput, RuleDraftInput, RuleUpdateInput } from './workflow.validator.js';
 import { webhookUrlProblem } from './workflow.webhook.js';
+import { createRecordProblems } from './workflow.create.js';
+import { secretBox } from '../../services/secretBox.js';
 import { conditionKeys, conditionRelations, isExtraField, workflowConditionFields } from './workflow.context.js';
 
 /**
@@ -224,7 +227,18 @@ function triggerErrors(trigger: WorkflowTrigger, ctx: RuleContext): ApiFieldErro
 }
 
 /** Headers a webhook action can't set (the CRM's own, and the ones the connection decides). */
-const RESERVED_HEADERS: ReadonlySet<string> = new Set(['content-type', 'content-length', 'host', 'user-agent', 'x-crm-workflow-rule', 'x-crm-delivery', 'connection', 'transfer-encoding']);
+const RESERVED_HEADERS: ReadonlySet<string> = new Set([
+    'content-type',
+    'content-length',
+    'host',
+    'user-agent',
+    'x-crm-workflow-rule',
+    'x-crm-delivery',
+    'x-crm-signature',
+    'x-crm-timestamp',
+    'connection',
+    'transfer-encoding',
+]);
 
 function mergeErrors(path: string[], text: string | null, ctx: RuleContext): ApiFieldError[] {
     const unknown = unknownMergePaths(text, ctx.mergePaths);
@@ -346,6 +360,12 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
                 out.push(action);
                 return;
             }
+            case 'createRecord': {
+                errors.push(...createRecordProblems(action, ctx.configs, info.hasOwner, at));
+                action.fields.forEach((f, j) => errors.push(...mergeErrors(at('fields', String(j), 'value'), f.value, ctx)));
+                out.push({ ...action, fields: action.fields.map((f) => (f.days === null ? { ...f } : { ...f, value: '' })) });
+                return;
+            }
             case 'createActivity': {
                 if (!(ACTIVITY_RELATED_MODULES as readonly string[]).includes(ctx.module)) {
                     errors.push({ path: at('type'), message: `Activities can't be linked to ${info.plural}.` });
@@ -399,7 +419,14 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
                 const reserved = action.headers.find((h) => RESERVED_HEADERS.has(h.name.toLowerCase()));
                 if (reserved) errors.push({ path: at('headers'), message: `The CRM sets ${reserved.name} itself.` });
                 errors.push(...mergeErrors(at('body'), action.body, ctx));
-                if (!problem) out.push({ ...action, url: new URL(action.url).toString() });
+                // A signed call keeps its secret (signing id and key) until "New secret" clears it; a new one is made here.
+                let signing = { signingId: null as string | null, signingKid: null as string | null };
+                if (action.signed) {
+                    if (action.signingId && secretBox.hasKey(action.signingKid)) signing = { signingId: action.signingId, signingKid: action.signingKid };
+                    else if (secretBox.ready()) signing = { signingId: randomBytes(12).toString('base64url'), signingKid: secretBox.activeKid() };
+                    else errors.push({ path: at('signed'), message: "Signed calls need the server's encryption key (INTEGRATIONS_ENCRYPTION_KEY)." });
+                }
+                if (!problem) out.push({ ...action, url: new URL(action.url).toString(), ...signing });
                 return;
             }
         }
