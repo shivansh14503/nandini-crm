@@ -17,12 +17,16 @@ import {
     withActionDefaults,
     waitUntil,
     branchActions,
+    copyNameOf,
+    notMetText,
+    parseRunDetail,
     type ActionResult,
     type WorkflowTrigger,
 } from './workflow.core.js';
 import { MAX_CHAIN_DEPTH } from './workflow.constants.js';
 import { activityTypesOf, triggerColumns, triggerOf } from './workflow.rules.js';
-import { actionSchema, ruleCreateSchema, triggerSchema } from './workflow.validator.js';
+import { actionSchema, ruleCreateSchema, runBodySchema, triggerSchema } from './workflow.validator.js';
+import { workflowTemplates } from './workflow.templates.js';
 import { isPublicAddress, postWebhook, signatureHeaders, webhookSigningSecret, webhookUrlProblem } from './workflow.webhook.js';
 import { createRecordPayload, createRecordProblems, createTargets } from './workflow.create.js';
 import { nextInTurn } from './workflow.actions.js';
@@ -440,5 +444,68 @@ describe('flow: waits and branches (CRM-636)', () => {
         assert.equal(ruleCreateSchema.parse({ ...base, elseActions: [{ type: 'notify', owner: true, title: 'No' }], stopLater: true }).elseActions.length, 1);
         const rule = { actions: [{ type: 'addNote' as const, text: 'a' }], elseActions: [{ type: 'addNote' as const, text: 'b' }] };
         assert.equal(branchActions(rule, 'else')[0], rule.elseActions[0]);
+    });
+});
+
+describe('workflow tools (CRM-637)', () => {
+    it('says which conditions a skipped run missed', () => {
+        const label = (k: string) => ({ rating: 'Rating', status: 'Status' })[k] ?? k;
+        const rule = (field: string, matched: boolean) => ({ path: [0], field, op: 'in' as const, matched });
+        assert.equal(notMetText([rule('rating', false), rule('status', true)], label), 'Conditions not met: Rating');
+        assert.equal(notMetText([rule('rating', false), rule('rating', false), rule('status', false)], label), 'Conditions not met: Rating, Status');
+        assert.equal(notMetText(['a', 'b', 'c', 'd', 'e'].map((f) => rule(f, false)), label), 'Conditions not met: a, b, c and 2 more');
+        assert.equal(notMetText([], label), 'Conditions not met');
+    });
+
+    it('names a copy and keeps it within the name limit', () => {
+        assert.equal(copyNameOf('Hot leads'), 'Copy of Hot leads');
+        assert.equal(copyNameOf('x'.repeat(120)).length, 120);
+    });
+
+    it('reads every part of a stored run detail, and older rows without them', () => {
+        const detail = parseRunDetail(JSON.stringify({ trigger: 'manual', record: 'LD-1', depth: 1, conditions: [], actions: [], branch: 'else', resumed: true, waitingUntil: '2026-12-19T10:00:00.000Z', startedBy: 'asha' }));
+        assert.equal(detail.branch, 'else');
+        assert.equal(detail.resumed, true);
+        assert.equal(detail.waitingUntil, '2026-12-19T10:00:00.000Z');
+        assert.equal(detail.startedBy, 'asha');
+        assert.deepEqual(parseRunDetail('{"trigger":"created"}'), { trigger: 'created', record: '', depth: 1, conditions: [], actions: [] });
+        assert.deepEqual(parseRunDetail('not json'), { trigger: '', record: '', depth: 1, conditions: [], actions: [] });
+    });
+
+    it('logs runs that don’t match only when asked', () => {
+        const base = { module: 'leads', name: 'R', trigger: { type: 'created' }, actions: [{ type: 'notify', owner: true, title: 'Hi' }] };
+        assert.equal(ruleCreateSchema.parse(base).logSkipped, false);
+        assert.equal(ruleCreateSchema.parse({ ...base, logSkipped: true }).logSkipped, true);
+    });
+
+    it('runs on a selection of distinct records', () => {
+        assert.deepEqual(runBodySchema.parse({ module: 'leads', ruleId: 'r1', ids: ['a', 'b', 'a'] }).ids, ['a', 'b']);
+        assert.equal(runBodySchema.safeParse({ module: 'leads', ruleId: 'r1', ids: [] }).success, false);
+        assert.equal(runBodySchema.safeParse({ module: 'leads', ruleId: '', ids: ['a'] }).success, false);
+    });
+
+    it('offers only the templates a module can use, each a valid rule body', () => {
+        const dateField = { key: 'endDate', label: 'Contract End Date', kind: 'date' as const };
+        const days = { key: 'unmodifiedDays', label: 'Unmodified Since (Days)', kind: 'days' as const };
+        const contracts = workflowTemplates({ module: 'contracts', noun: 'contract', plural: 'contracts', fields: [dateField, days], hasOwner: true, activityTypes: [{ value: 'Call' }] });
+        assert.deepEqual(
+            contracts.map((t) => t.key),
+            ['new-record-follow-up', 'assigned-alert', 'date-reminder', 'untouched-weekly', 'deleted-alert', 'send-to-system'],
+        );
+        const reminder = contracts.find((t) => t.key === 'date-reminder');
+        assert.deepEqual(reminder?.rule.trigger, { type: 'date', field: 'endDate', days: 30, direction: 'before', hour: 9 });
+        // No owner, no activities, no date field: only the web address template.
+        const products = workflowTemplates({ module: 'products', noun: 'product', plural: 'products', fields: [], hasOwner: false, activityTypes: [] });
+        assert.deepEqual(
+            products.map((t) => t.key),
+            ['send-to-system'],
+        );
+        assert.equal(products[0].rule.name, 'Send products to another system');
+        // Each one parses as a rule body (the web address is left for the admin to fill in).
+        for (const t of contracts.filter((x) => x.key !== 'send-to-system')) {
+            const parsed = ruleCreateSchema.safeParse({ module: 'contracts', ...t.rule });
+            assert.equal(parsed.success, true, `${t.key}: ${parsed.error?.message ?? ''}`);
+        }
+        assert.match(contracts[1].rule.actions[0].type === 'notify' ? contracts[1].rule.actions[0].message : '', /\{\{contract\.contractNumber\}\} is now yours/);
     });
 });

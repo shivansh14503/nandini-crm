@@ -14,8 +14,9 @@ import { RUN_OUTCOMES, type RunOutcome, type WorkflowModule, type WorkflowRule, 
 import { fmtInstant } from '@/utils/formats';
 import { ACTION_LABELS, OUTCOME_LABELS, OUTCOME_SX, STATUS_COLOR, STATUS_LABELS, recordNounOf, smallText } from './workflowUi';
 
-/** "created", "fieldChanged", "date 2026-12-09", "test" → words. */
-function triggerText(trigger: string): string {
+/** "created", "fieldChanged", "date 2026-12-09", "manual" (by whom) → words. */
+function triggerText(trigger: string, startedBy?: string): string {
+    if (trigger === 'manual') return `Run workflow${startedBy ? ` by ${startedBy}` : ''}`;
     if (trigger.startsWith('date')) return `Date rule${trigger.length > 5 ? ` (${trigger.slice(5)})` : ''}`;
     if (trigger.startsWith('schedule')) return `Scheduled${trigger.length > 9 ? ` (${trigger.slice(9)})` : ''}`;
     const labels: Record<string, string> = {
@@ -57,7 +58,7 @@ function RunRow({ run, module, fields }: { run: WorkflowRun; module: WorkflowMod
                         &quot;{run.ruleName ?? 'Deleted rule'}&quot;{run.result ? `: ${run.result}` : ''}
                     </Typography>
                     <Typography sx={smallText}>
-                        {fmtInstant(run.at)} · {triggerText(run.detail.trigger)}
+                        {fmtInstant(run.at)} · {triggerText(run.detail.trigger, run.detail.startedBy)}
                         {run.detail.depth > 1 ? ` · set off by another rule (step ${run.detail.depth})` : ''}
                         {run.detail.branch === 'else' ? ' · "Otherwise" actions' : ''}
                         {run.detail.resumed ? ' · after a wait' : ''}
@@ -126,7 +127,8 @@ export function WorkflowRunLog({ module, rules, fields }: { module: WorkflowModu
                     ))}
                 </TextField>
             </Box>
-            <Typography sx={smallText}>Each time a rule runs (its conditions hold, or its &quot;Otherwise&quot; actions run), or goes on after a wait, the run shows here. Entries are kept for 180 days.</Typography>
+            <Typography sx={smallText}>Each time a rule runs (its conditions hold, or its &quot;Otherwise&quot; actions run), or goes on after a wait, the run shows here. Runs where the
+                conditions didn&apos;t hold show as &quot;Didn&apos;t match&quot; for rules that log them and for every Run workflow. Entries are kept for 180 days.</Typography>
             {runs.isLoading ? (
                 <Skeleton variant="rounded" height={160} />
             ) : runs.isError ? (

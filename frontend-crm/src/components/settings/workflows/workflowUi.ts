@@ -84,7 +84,7 @@ export const ACTION_LABELS: Record<WorkflowActionType, string> = {
     wait: 'Wait',
 };
 
-export const OUTCOME_LABELS: Record<RunOutcome, string> = { done: 'Done', partial: 'Partly done', failed: 'Failed', capped: 'Daily limit reached', stopped: 'Stopped after a wait' };
+export const OUTCOME_LABELS: Record<RunOutcome, string> = { done: 'Done', partial: 'Partly done', failed: 'Failed', capped: 'Daily limit reached', stopped: 'Stopped after a wait', skipped: "Didn't match" };
 
 export const OUTCOME_SX: Record<RunOutcome, object> = {
     done: { backgroundColor: 'var(--mui-palette-success-soft)', color: 'var(--mui-palette-success-main)', borderColor: 'var(--mui-palette-success-softBorder)' },
@@ -92,6 +92,7 @@ export const OUTCOME_SX: Record<RunOutcome, object> = {
     failed: { backgroundColor: 'var(--mui-palette-error-soft)', color: 'var(--mui-palette-error-main)', borderColor: 'var(--mui-palette-error-softBorder)' },
     capped: { backgroundColor: 'var(--mui-palette-background-subtle)', color: 'var(--mui-palette-text-secondary)', borderColor: 'var(--mui-palette-border-main)' },
     stopped: { backgroundColor: 'var(--mui-palette-background-subtle)', color: 'var(--mui-palette-text-secondary)', borderColor: 'var(--mui-palette-border-main)' },
+    skipped: { backgroundColor: 'var(--mui-palette-background-subtle)', color: 'var(--mui-palette-text-secondary)', borderColor: 'var(--mui-palette-border-main)' },
 };
 
 export const STATUS_LABELS: Record<ActionStatus, string> = { done: 'Done', skipped: 'Skipped', failed: 'Failed' };

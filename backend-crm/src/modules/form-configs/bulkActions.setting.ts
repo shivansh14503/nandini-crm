@@ -7,13 +7,14 @@ import type { CrmModuleKey } from './formConfig.defaults.js';
  * `{ actions: [{ id, shown }], hiddenFields: string[] }`.
  * No row (or an action the row doesn't name, e.g. one added in a later release) means the action is shown, after the
  * named ones, in catalog order; a field the row doesn't hide is offered. A role still needs the action's permission
- * (Edit for Bulk update and Mark Active / Inactive, Delete for Delete): the setting only hides what the role allows.
+ * (Edit for Bulk update and Mark Active / Inactive, Delete for Delete, the Automation admin area for Run workflow): the
+ * setting only hides what the role allows.
  * Mirrors frontend `config/bulkActions.config.ts`.
  */
 export const BULK_ACTIONS_SETTING_KEY = 'bulkActions';
 
 /** Every bulk action of the application, in catalog order. */
-export const BULK_ACTION_IDS = ['update', 'markActive', 'markInactive', 'delete'] as const;
+export const BULK_ACTION_IDS = ['update', 'markActive', 'markInactive', 'runWorkflow', 'delete'] as const;
 export type BulkActionId = (typeof BULK_ACTION_IDS)[number];
 
 /** Forms whose records a Bulk update can change (the Mass Update modules: not Development Projects). */
@@ -36,7 +37,8 @@ export const BULK_ACTION_FORMS: readonly CrmModuleKey[] = [...BULK_UPDATE_FORMS,
 /** The bulk actions a form's list can offer, in catalog order. */
 export function bulkActionsOf(form: CrmModuleKey): BulkActionId[] {
     return BULK_ACTION_IDS.filter((id) => {
-        if (id === 'update') return BULK_UPDATE_FORMS.includes(form);
+        // Run workflow (CRM-637): the workflow modules, which are the Bulk update ones.
+        if (id === 'update' || id === 'runWorkflow') return BULK_UPDATE_FORMS.includes(form);
         if (id === 'markActive' || id === 'markInactive') return form === 'organizations';
         return true;
     });

@@ -7,15 +7,15 @@ import type { CrmModuleKey, FormConfigsPayload } from '@/types/formConfig.types'
  */
 export const BULK_ACTIONS_SETTING = 'bulkActions';
 
-export type BulkActionId = 'update' | 'markActive' | 'markInactive' | 'delete';
+export type BulkActionId = 'update' | 'markActive' | 'markInactive' | 'runWorkflow' | 'delete';
 
 export interface BulkActionDef {
     id: BulkActionId;
     label: string;
     /** What the action does, for the Form Builder tab. */
     description: string;
-    /** The role right the action needs (the menu hides it without). */
-    permission: 'edit' | 'delete';
+    /** What the action needs (the menu hides it without): the role's Edit or Delete, or the Automation admin area. */
+    permission: 'edit' | 'delete' | 'automation';
 }
 
 /** Every bulk action, in catalog order. */
@@ -23,6 +23,7 @@ export const BULK_ACTION_CATALOG: readonly BulkActionDef[] = [
     { id: 'update', label: 'Bulk update', description: "Change fields of every selected record at once, from the form's fields.", permission: 'edit' },
     { id: 'markActive', label: 'Mark as Active', description: 'Set the selected organizations to Active.', permission: 'edit' },
     { id: 'markInactive', label: 'Mark as Inactive', description: 'Set the selected organizations to Inactive.', permission: 'edit' },
+    { id: 'runWorkflow', label: 'Run workflow', description: 'Run one of the workflow rules on the selected records now. Only people with the Automation admin area see it.', permission: 'automation' },
     { id: 'delete', label: 'Delete Selected', description: 'Move the selected records to the Recycle bin.', permission: 'delete' },
 ];
 
@@ -37,7 +38,8 @@ export const isBulkActionId = (id: string): id is BulkActionId => BULK_ACTION_CA
 /** The bulk actions a form's list can offer, in catalog order. */
 export function bulkActionsOf(form: CrmModuleKey): BulkActionDef[] {
     return BULK_ACTION_CATALOG.filter((d) => {
-        if (d.id === 'update') return BULK_UPDATE_FORMS.includes(form);
+        // Run workflow (CRM-637): the workflow modules, which are the Bulk update ones.
+        if (d.id === 'update' || d.id === 'runWorkflow') return BULK_UPDATE_FORMS.includes(form);
         if (d.id === 'markActive' || d.id === 'markInactive') return form === 'organizations';
         return BULK_ACTION_FORMS.includes(form);
     });

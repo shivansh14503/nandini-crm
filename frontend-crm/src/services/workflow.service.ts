@@ -1,5 +1,17 @@
 import type { ApiResponse } from '../types/api.types';
-import type { RunBranch, RunOutcome, WorkflowModule, WorkflowOptions, WorkflowRule, WorkflowRuleInput, WorkflowRunPage, WorkflowTestResult } from '../types/workflow.types';
+import type {
+    RunBranch,
+    RunOutcome,
+    WorkflowManualRunResult,
+    WorkflowMatchingResult,
+    WorkflowModule,
+    WorkflowOptions,
+    WorkflowRule,
+    WorkflowRuleInput,
+    WorkflowRunPage,
+    WorkflowTemplate,
+    WorkflowTestResult,
+} from '../types/workflow.types';
 import { apiClient } from './apiClient';
 
 const ADMIN = '/api/admin/workflows';
@@ -48,5 +60,22 @@ export const workflowService = {
         if (q.outcome) params.set('outcome', q.outcome);
         if (q.cursor) params.set('cursor', q.cursor);
         return (await apiClient.get<ApiResponse<WorkflowRunPage>>(`${ADMIN}/runs?${params.toString()}`)).data;
+    },
+    /** A copy of the rule, turned off (CRM-637). */
+    async copy(id: string): Promise<WorkflowRule> {
+        return (await apiClient.post<ApiResponse<WorkflowRule>>(`${ADMIN}/rules/${encodeURIComponent(id)}/copy`, {})).data;
+    },
+    async templates(module: WorkflowModule): Promise<WorkflowTemplate[]> {
+        return (await apiClient.get<ApiResponse<WorkflowTemplate[]>>(`${ADMIN}/templates?module=${module}`)).data;
+    },
+    /** Run workflow: the rule now on these records (one at once, more queued). */
+    async run(module: WorkflowModule, ruleId: string, ids: string[]): Promise<WorkflowManualRunResult> {
+        return (await apiClient.post<ApiResponse<WorkflowManualRunResult>>(`${ADMIN}/run`, { module, ruleId, ids })).data;
+    },
+    async matching(id: string): Promise<WorkflowMatchingResult> {
+        return (await apiClient.get<ApiResponse<WorkflowMatchingResult>>(`${ADMIN}/rules/${encodeURIComponent(id)}/matching`)).data;
+    },
+    async runExisting(id: string): Promise<WorkflowManualRunResult> {
+        return (await apiClient.post<ApiResponse<WorkflowManualRunResult>>(`${ADMIN}/rules/${encodeURIComponent(id)}/run-existing`, {})).data;
     },
 };

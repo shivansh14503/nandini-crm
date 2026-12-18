@@ -217,9 +217,17 @@ export interface WorkflowRuleDef {
     stopLater: boolean;
     runOnce: boolean;
     dailyCap: number;
+    /** Log runs whose conditions don't hold (and that have no "Otherwise") as skipped, with why (CRM-637). */
+    logSkipped: boolean;
     /** Day (business time zone) the rule was last saved: catch-up never reaches before it. Stored rules only. */
     savedOn?: string;
 }
+
+/** Longest rule name (WorkflowRule.name). */
+const RULE_NAME_MAX = 120;
+
+/** A copied rule's name: "Copy of <name>", cut to the longest name. Pure. */
+export const copyNameOf = (name: string): string => `Copy of ${name}`.slice(0, RULE_NAME_MAX).trim();
 
 /** When a Wait action's pause ends. Pure. */
 export function waitUntil(from: Date, wait: { amount: number; unit: WaitUnit }): Date {
@@ -383,4 +391,38 @@ export interface WorkflowRunDetail {
     resumed?: boolean;
     /** The run stopped at a Wait until this time (ISO). */
     waitingUntil?: string;
+    /** A run someone started (Run workflow, CRM-637): their username. */
+    startedBy?: string;
+}
+
+/** A run log row's detail as stored (older rows lack the later keys). Pure. */
+export function parseRunDetail(json: string): WorkflowRunDetail {
+    try {
+        const raw = JSON.parse(json) as Partial<WorkflowRunDetail>;
+        return {
+            trigger: String(raw.trigger ?? ''),
+            record: String(raw.record ?? ''),
+            depth: Number(raw.depth) || 1,
+            conditions: Array.isArray(raw.conditions) ? raw.conditions : [],
+            actions: Array.isArray(raw.actions) ? raw.actions : [],
+            ...(raw.cap ? { cap: Number(raw.cap) } : {}),
+            ...(raw.branch === 'then' || raw.branch === 'else' ? { branch: raw.branch } : {}),
+            ...(raw.resumed ? { resumed: true } : {}),
+            ...(typeof raw.waitingUntil === 'string' ? { waitingUntil: raw.waitingUntil } : {}),
+            ...(typeof raw.startedBy === 'string' && raw.startedBy ? { startedBy: raw.startedBy } : {}),
+        };
+    } catch {
+        return { trigger: '', record: '', depth: 1, conditions: [], actions: [] };
+    }
+}
+
+/** Fields a skipped run names before "and N more". */
+const NOT_MET_NAMED = 3;
+
+/** Why a rule didn't run on the record: "Conditions not met: Rating, Status". Pure. */
+export function notMetText(rules: readonly RuleResult[], labelOf: (field: string) => string): string {
+    const labels = [...new Set(rules.filter((r) => !r.matched).map((r) => labelOf(r.field)))];
+    if (labels.length === 0) return 'Conditions not met';
+    const named = labels.slice(0, NOT_MET_NAMED).join(', ');
+    return `Conditions not met: ${named}${labels.length > NOT_MET_NAMED ? ` and ${labels.length - NOT_MET_NAMED} more` : ''}`;
 }

@@ -6,6 +6,10 @@ import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import type { CrmModuleKey } from '@/types/formConfig.types';
 import type { DataTableBulkActionItem } from '../DataTable/types';
 import { BulkUpdateDialog } from './BulkUpdateDialog';
+import { useAuth } from '@/context/AuthContext';
+import { hasAdminArea } from '@/utils/adminRoles';
+import { RunWorkflowDialog } from '@/components/settings/workflows/RunWorkflowDialog';
+import { isWorkflowModule } from '@/components/settings/workflows/RunWorkflowButton';
 
 export interface ListBulkActionsOptions {
     /** The list's form (Form Builder module); undefined: a list without a form keeps its own items as they are. */
@@ -21,14 +25,17 @@ export interface ListBulkActionsOptions {
 }
 
 /**
- * The list's Bulk action menu as the admin set it (Form Builder › Bulk Actions, CRM-468): Bulk update (CRM-467) added
- * where the form offers it, actions the admin switched off or the role can't use left out, the rest in the admin's
+ * The list's Bulk action menu as the admin set it (Form Builder › Bulk Actions, CRM-468): Bulk update (CRM-467) and
+ * Run workflow (CRM-637, Automation admins) added where the form offers them, actions the admin switched off or the role can't use left out, the rest in the admin's
  * order; no menu at all when the role has no Bulk action right on the module (CRM-490); the list's own items outside the catalog (e.g. Download Selected Files) stay, after them. Returns the Bulk
  * update dialog to render beside the list.
  */
 export function useListBulkActions({ form, items, selectedIds, canEdit, canDelete, canBulk }: ListBulkActionsOptions): { items: DataTableBulkActionItem[]; dialog: React.ReactNode } {
     const configs = useFormConfigs();
+    const { user } = useAuth();
+    const canRunWorkflows = hasAdminArea(user, 'automation');
     const [open, setOpen] = useState(false);
+    const [running, setRunning] = useState(false);
     const [ids, setIds] = useState<string[]>([]);
     // A new dialog (blank fields, no run) each time it opens.
     const [opening, setOpening] = useState(0);
@@ -44,7 +51,20 @@ export function useListBulkActions({ form, items, selectedIds, canEdit, canDelet
         }
         const out: DataTableBulkActionItem[] = [];
         for (const action of orderedBulkActions(form, configs)) {
-            if (!action.shown || !(action.permission === 'edit' ? canEdit : canDelete)) continue;
+            const allowed = action.permission === 'automation' ? canRunWorkflows : action.permission === 'edit' ? canEdit : canDelete;
+            if (!action.shown || !allowed) continue;
+            if (action.id === 'runWorkflow') {
+                out.push({
+                    id: 'runWorkflow',
+                    label: action.label,
+                    onClick: () => {
+                        setIds([...selectedIds]);
+                        setOpening((n) => n + 1);
+                        setRunning(true);
+                    },
+                });
+                continue;
+            }
             if (action.id === 'update') {
                 out.push({
                     id: 'update',
@@ -61,11 +81,14 @@ export function useListBulkActions({ form, items, selectedIds, canEdit, canDelet
             if (item) out.push(item);
         }
         return [...out, ...others];
-    }, [form, items, configs, canEdit, canDelete, canBulk, selectedIds]);
+    }, [form, items, configs, canEdit, canDelete, canBulk, canRunWorkflows, selectedIds]);
 
     const dialog =
         form && form !== 'development-projects' && BULK_ACTION_FORMS.includes(form) ? (
-            <BulkUpdateDialog key={opening} open={open} module={form} ids={ids} onClose={() => setOpen(false)} />
+            <>
+                <BulkUpdateDialog key={opening} open={open} module={form} ids={ids} onClose={() => setOpen(false)} />
+                {running && isWorkflowModule(form) && <RunWorkflowDialog key={`run${opening}`} open module={form} ids={ids} onClose={() => setRunning(false)} />}
+            </>
         ) : null;
     return { items: result, dialog };
 }

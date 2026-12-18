@@ -6018,8 +6018,9 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     rules, whose records are picked by their conditions; a deleted rule's take alerts and webhooks only). The cap and
     "once per record" count either branch; the run log says which ran.
   - *Wait* (an action, 1 hour to 365 days, not last and not twice in a row): the run stops there and a `WorkflowWait`
-    row keeps the rest (branch, next action, run key, trigger label, chain depth). The 15-minute sweep resumes the
-    due ones (500 at a time, each claimed by deleting its row): the rule must still be on, the record still there, and
+    row keeps the rest (branch, next action, run key, trigger label, chain depth). The record events drain (every
+    10 s, after the events; CRM-637) resumes the due ones (`runQueuedWorkflows`: 50 at a time, starting none after
+    5 s, each claimed by deleting its row): the rule must still be on, the record still there, and
     with "go on only if the conditions still hold" (default) the conditions must still choose the same branch, read
     afresh ("changed" tests false, no `run.*` change), else the log gets a `stopped` row. Paused runs are dropped
     when the rule's actions change or it is turned off (deleted: cascade); at most 10,000 per rule. Dedupe keys and
@@ -6027,6 +6028,28 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     before.
   - *Stop the rules after this one* (`stopLater`, event rules): when its conditions hold, the module's later rules
     skip that change.
+- **Tools** (CRM-637).
+  - *Run workflow*: an Automation admin runs an active rule now (not a `deleted` rule) on one record (the drawer
+    header's play button, any workflow module) or a list's selection (Bulk action › Run workflow, a Form Builder ›
+    Bulk Actions catalog entry shown only to the Automation area). It runs as its trigger would: conditions (the
+    person is `run.changedBy`, made through the form; "changed" tests false), "Otherwise", "once per record", waits.
+    It is **not held by the daily cap** and doesn't count towards it (its rows carry `RuleRun.trigger = UI` and
+    `actor` = the person; the cap counts `JOB` rows only). One record runs in the request and answers what happened;
+    more are queued as `WorkflowWait` rows with `branch = run` (`startedBy`, one run key per click, records already
+    queued for the rule skipped, within the 10,000-per-rule limit) that the drain runs within seconds.
+  - *Run on existing records* (a rule card's play button): counts, then queues the first 10,000 records that meet the
+    rule's conditions now, picked in SQL like a scheduled rule (`conditionSelection`); a rule testing related records,
+    the change or "changed" refuses (409 `WORKFLOW_CONDITIONS_NOT_LISTABLE`, use the list's selection instead).
+  - *Log runs that don't match* (`logSkipped`, owner's gap #2): a run whose conditions don't hold and that has no
+    "Otherwise" writes a `skipped` row, "Conditions not met: Rating, Status" (the failed conditions' labels, three
+    then "and N more"). Off by default (one row per non-matching event); every Run workflow logs its non-matches and
+    "already ran once" records anyway.
+  - *Copy*: a rule card's copy button saves "Copy of …", turned off, at the end, checked like a new rule (a signed
+    webhook gets its own secret), and opens it in the editor.
+  - *Templates* (`workflow.templates.ts`, pure): "From a template" lists ready-made rules the module can use (follow-up
+    activity on create, alert the new owner, a date reminder for contracts / quotations / opportunities, a weekly
+    nudge on records untouched for 30 days, alert on delete, send to another system); a pick opens in the editor
+    unsaved.
 - **Guards.** Every write of a run carries the request id `wf<depth>.<ruleId>`; the events it writes come back with
   it, so a rule never sets itself off and a chain stops after 3 steps. Daily cap per rule (default 500, business
   day); the first capped match of the day writes one `capped` run row. "Once per record" writes a `WorkflowFire`
@@ -6034,13 +6057,15 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   event, which the outbox retries; email and bell rows are deduplicated per run, so a retry doesn't send twice.
 - **Run log (F-05).** A `RuleRun` row (`engine = workflow`) per run whose conditions held: outcome done / partial /
   failed / capped / stopped (a wait whose conditions no longer held), a summary, the branch, whether it went on after
-  a wait or is waiting (until when), and the conditions and actions with their messages. Rules whose conditions don't
-  hold and that have no "Otherwise" leave no row. Kept 180 days.
+  a wait or is waiting (until when), who started it (Run workflow), and the conditions and actions with their
+  messages. Rules whose conditions don't hold and that have no "Otherwise" leave no row, unless the rule logs them or
+  someone ran it (`skipped`, "Didn't match"). Kept 180 days.
 - **Test on a record.** The rule as being edited, on a saved record by id or number: the conditions and what each
   action would do, nothing written or sent ("changed" tests are false in a test).
 
 - **The page.** A Module picker, then Rules / Run log tabs (`components/settings/workflows`). Rules are cards with
-  When / If / Then in words, an on / off switch, Edit and Delete; drag a card by its grip to change the order. The
+  When / If / Then in words, an on / off switch, Run on existing records, Copy, Edit and Delete ("Add rule" or "From
+  a template" above them); drag a card by its grip to change the order. The
   editor (full screen on phones) has Rule, When, If (the shared `ConditionBuilder`, `components/settings/conditions`,
   with the "changed" tests only for update triggers), Then (actions added from a menu, dragged into order, each with
   its own settings: Set a field reuses Mass Update's `MassValueInput`; subject, title and message have the merge field

@@ -6,6 +6,7 @@ import {
     ASSIGN_MODES,
     CREATE_RECORD_MODULES,
     RUN_BRANCHES,
+    MAX_MANUAL_RECORDS,
     MAX_WAIT_DAYS,
     MAX_WAIT_HOURS,
     WAIT_UNITS,
@@ -247,6 +248,8 @@ const ruleBody = {
     stopLater: z.boolean().default(false),
     runOnce: z.boolean().default(false),
     dailyCap: dailyCapSchema.default(DEFAULT_DAILY_CAP),
+    /** Log runs that don't match (CRM-637). */
+    logSkipped: z.boolean().default(false),
 };
 
 export const ruleModuleQuerySchema = z.object({ module: workflowModuleSchema });
@@ -284,3 +287,15 @@ export const runListQuerySchema = z.object({
 
 /** GET /rules/:id/signing-secret?action=<index of the webhook action>. */
 export const signingSecretQuerySchema = z.object({ branch: z.enum(RUN_BRANCHES).default('then'), action: z.coerce.number().int().min(0).max(MAX_ACTIONS - 1) });
+
+/** POST /run (Run workflow, CRM-637): a rule run now on records of its module (one: at once, more: queued). */
+export const runBodySchema = z.object({
+    module: workflowModuleSchema,
+    ruleId: z.string({ error: 'Pick a rule.' }).trim().min(1, { message: 'Pick a rule.' }).max(50),
+    ids: z
+        .array(z.string().trim().min(1).max(50), { error: 'Pick the records to run it on.' })
+        .min(1, { error: 'Pick the records to run it on.' })
+        .max(MAX_MANUAL_RECORDS, { error: `A rule runs on at most ${MAX_MANUAL_RECORDS.toLocaleString('en-IN')} records at once.` })
+        .transform((ids) => [...new Set(ids)]),
+});
+export type RunBodyInput = z.infer<typeof runBodySchema>;

@@ -6,19 +6,32 @@ import { secretBox } from '../../services/secretBox.js';
 import { HttpError } from '../../utils/httpError.js';
 import { ACTIVITY_RELATED_MODULES } from '../activities/activity.schedule.js';
 import type { ConditionField, RuleResult } from '../conditions/core/conditions.js';
+import { formConfigService } from '../form-configs/formConfig.service.js';
 import { CUSTOMER_EMAIL_MODULES } from '../customer-emails/customerEmail.constants.js';
 import { massSettableFields, ownerLabelOf, type MassFieldDto } from '../mass-actions/massAction.fields.js';
 import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
 import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { recordLabel } from '../mass-actions/massAction.runner.js';
-import { SIGNING_KEY_MISSING, WORKFLOW_ACTOR, WORKFLOW_ENGINE, type RunBranch, type WorkflowModule } from './workflow.constants.js';
+import {
+    MANUAL_TRIGGER,
+    MAX_MANUAL_RECORDS,
+    MAX_PENDING_WAITS,
+    QUEUED_RUN,
+    SIGNING_KEY_MISSING,
+    WORKFLOW_ACTOR,
+    WORKFLOW_ENGINE,
+    type RunBranch,
+    type RunOutcome,
+    type WorkflowModule,
+} from './workflow.constants.js';
 import { createTargets, type CreateTarget } from './workflow.create.js';
 import { webhookSigningSecret } from './workflow.webhook.js';
-import { branchActions, type ActionResult, type WorkflowRunDetail } from './workflow.core.js';
+import { branchActions, parseRunDetail, type ActionResult, type WorkflowRuleDef, type WorkflowRunDetail } from './workflow.core.js';
 import { loadWorkflowRecord, runRule } from './workflow.engine.js';
-import { conditionRelations } from './workflow.context.js';
+import { conditionKeys, conditionRelations, isExtraField, workflowConditionFields } from './workflow.context.js';
 import { activityTypesOf, checkedRule, ruleContext, toRuleDef, type WorkflowRuleRow } from './workflow.rules.js';
-import type { runListQuerySchema, testBodySchema } from './workflow.validator.js';
+import { workflowTemplates, type WorkflowTemplate } from './workflow.templates.js';
+import type { RunBodyInput, runListQuerySchema, testBodySchema } from './workflow.validator.js';
 
 /** Admin › Automation › Workflows (AUT-01): what the rule editor offers, "Test on a record" and the run log. */
 
@@ -68,20 +81,97 @@ export interface WorkflowRunDto {
     detail: WorkflowRunDetail;
 }
 
-function parseDetail(json: string): WorkflowRunDetail {
-    try {
-        const raw = JSON.parse(json) as Partial<WorkflowRunDetail>;
-        return {
-            trigger: String(raw.trigger ?? ''),
-            record: String(raw.record ?? ''),
-            depth: Number(raw.depth) || 1,
-            conditions: Array.isArray(raw.conditions) ? raw.conditions : [],
-            actions: Array.isArray(raw.actions) ? raw.actions : [],
-            ...(raw.cap ? { cap: Number(raw.cap) } : {}),
-        };
-    } catch {
-        return { trigger: '', record: '', depth: 1, conditions: [], actions: [] };
+/** Run workflow (CRM-637): one record runs at once and answers what happened; more are queued. */
+export interface WorkflowManualRunResult {
+    /** Records queued (0 when one record ran at once). */
+    queued: number;
+    /** Records of the selection already waiting for this rule, not queued again. */
+    alreadyQueued: number;
+    /** The one record's run. */
+    result: {
+        record: { id: string; label: string };
+        matched: boolean;
+        conditions: RuleResult[];
+        branch: RunBranch | null;
+        /** `once`: the rule runs once per record and already ran on it. */
+        held: 'once' | 'capped' | null;
+        outcome: RunOutcome | null;
+        actions: ActionResult[] | null;
+    } | null;
+}
+
+/** "Run on existing records": how many records meet the rule's conditions now (up to MAX_MANUAL_RECORDS). */
+export interface WorkflowMatchingResult {
+    count: number;
+    /** More than MAX_MANUAL_RECORDS meet them: only the first that many would run. */
+    more: boolean;
+}
+
+/** A new run key per manual run, so its emails and alerts are never taken for another run's. */
+const manualRunKey = () => `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** A rule someone may run now: an active rule of the module that isn't for deleted records. */
+async function runnableRule(module: WorkflowModule, ruleId: string): Promise<WorkflowRuleDef> {
+    const row = (await prisma.workflowRule.findUnique({ where: { id: ruleId } })) as WorkflowRuleRow | null;
+    if (!row || row.module !== module) throw HttpError.notFound('Rule not found');
+    if (!row.isActive) throw new HttpError('This rule is off. Turn it on to run it.', StatusCodes.CONFLICT, { code: 'WORKFLOW_RULE_OFF' });
+    const rule = toRuleDef(row);
+    if (rule.trigger.type === 'deleted') {
+        throw new HttpError('This rule runs on deleted records only, so it can’t be run on records in the list.', StatusCodes.CONFLICT, { code: 'WORKFLOW_RULE_DELETED_ONLY' });
     }
+    return rule;
+}
+
+/** The rule's records now, picked in the database from its conditions (which must be ones a list filter can test). */
+async function matchingIds(rule: WorkflowRuleDef, take: number): Promise<string[]> {
+    const keys = [...conditionKeys(rule.conditions)];
+    const problems = keys.some(isExtraField)
+        ? [{ message: 'Its conditions test related records or the change that was made, which existing records don’t have.' }]
+        : await MASS_RUNTIME[rule.module].queries.conditionProblems({ conditions: rule.conditions }, WORKFLOW_ACTOR);
+    if (problems.length) {
+        throw new HttpError(`This rule can’t pick its records: ${problems[0].message} Select the records in the list and use Bulk action › Run workflow instead.`, StatusCodes.CONFLICT, {
+            code: 'WORKFLOW_CONDITIONS_NOT_LISTABLE',
+        });
+    }
+    return MASS_RUNTIME[rule.module].queries.conditionSelection(rule.conditions, WORKFLOW_ACTOR, take);
+}
+
+/** Queues the rule on the records (skipping those already waiting for it); runs start within seconds, in turn. */
+async function queueRuns(rule: WorkflowRuleDef, ids: readonly string[], user: AuthUser): Promise<{ queued: number; alreadyQueued: number }> {
+    const waiting = new Set<string>();
+    for (let i = 0; i < ids.length; i += 1000) {
+        const rows = await prisma.workflowWait.findMany({ where: { ruleId: rule.id, branch: QUEUED_RUN, entityId: { in: ids.slice(i, i + 1000) } }, select: { entityId: true } });
+        rows.forEach((r) => waiting.add(r.entityId));
+    }
+    const fresh = ids.filter((id) => !waiting.has(id));
+    const pending = await prisma.workflowWait.count({ where: { ruleId: rule.id } });
+    if (pending + fresh.length > MAX_PENDING_WAITS) {
+        throw new HttpError(
+            `This rule already has ${pending.toLocaleString('en-IN')} runs waiting; it can hold ${MAX_PENDING_WAITS.toLocaleString('en-IN')}. Try again when they have run.`,
+            StatusCodes.CONFLICT,
+            { code: 'WORKFLOW_QUEUE_FULL' },
+        );
+    }
+    const runKey = manualRunKey();
+    const resumeAt = new Date();
+    // 10 columns a row: 200 rows stay under SQL Server's 2,100 parameters.
+    for (let i = 0; i < fresh.length; i += 200) {
+        await prisma.workflowWait.createMany({
+            data: fresh.slice(i, i + 200).map((entityId) => ({
+                ruleId: rule.id,
+                entityId,
+                branch: QUEUED_RUN,
+                nextAction: 0,
+                resumeAt,
+                recheck: false,
+                runKey,
+                trigger: MANUAL_TRIGGER,
+                depth: 1,
+                startedBy: user.username,
+            })),
+        });
+    }
+    return { queued: fresh.length, alreadyQueued: ids.length - fresh.length };
 }
 
 /** A record of the module by id or by its number (`LD-1004`); 404 when there's none. */
@@ -182,9 +272,75 @@ export const workflowService = {
                 ruleName: r.ruleName,
                 outcome: r.outcome,
                 result: r.result,
-                detail: parseDetail(r.detailJson),
+                detail: parseRunDetail(r.detailJson),
             })),
             nextCursor: rows.length > query.limit ? page[page.length - 1].id.toString() : null,
         };
+    },
+
+    /** Templates: the module's ready-made rules (CRM-637), as drafts for the editor. */
+    async templates(module: WorkflowModule): Promise<WorkflowTemplate[]> {
+        const ctx = await ruleContext(module);
+        const info = MASS_MODULES[module];
+        const activities = (ACTIVITY_RELATED_MODULES as readonly string[]).includes(module);
+        return workflowTemplates({ module, noun: info.singular, plural: info.plural, fields: ctx.fields, hasOwner: info.hasOwner, activityTypes: activities ? activityTypesOf(ctx.configs) : [] });
+    },
+
+    /**
+     * Run workflow (CRM-637): the rule now on records of its module, as a trigger would run it (conditions, "Otherwise",
+     * once per record), but not held by its daily cap. Every run is logged, also when the conditions don't hold. One
+     * record runs at once; more are queued and run within seconds, in turn (with the record events worker).
+     */
+    async run(body: RunBodyInput, user: AuthUser): Promise<WorkflowManualRunResult> {
+        const rule = await runnableRule(body.module, body.ruleId);
+        if (body.ids.length > 1) return { ...(await queueRuns(rule, body.ids, user)), result: null };
+        const id = body.ids[0];
+        const record = await loadWorkflowRecord(body.module, id);
+        if (!record) throw HttpError.notFound(`This ${MASS_MODULES[body.module].singular} no longer exists.`);
+        const [fields, configs] = await Promise.all([workflowConditionFields(body.module, MASS_MODULES[body.module].hasOwner), formConfigService.getAllConfigs(true)]);
+        const report = await runRule({
+            rule,
+            recordId: id,
+            record,
+            trigger: MANUAL_TRIGGER,
+            runKey: manualRunKey(),
+            depth: 1,
+            change: { actor: user.username, source: 'UI', requestId: null },
+            startedBy: user.username,
+            fields,
+            configs,
+        });
+        return {
+            queued: 0,
+            alreadyQueued: 0,
+            result: {
+                record: { id, label: recordLabel(MASS_MODULES[body.module], id, report.record) },
+                matched: report.matched,
+                conditions: report.conditions,
+                branch: report.branch,
+                held: report.held,
+                outcome: report.outcome,
+                actions: report.actions,
+            },
+        };
+    },
+
+    /** "Run on existing records": how many of the module's records meet the rule's conditions now. */
+    async matching(id: string): Promise<WorkflowMatchingResult> {
+        const row = (await prisma.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null;
+        if (!row) throw HttpError.notFound('Rule not found');
+        const rule = await runnableRule(row.module as WorkflowModule, id);
+        const ids = await matchingIds(rule, MAX_MANUAL_RECORDS + 1);
+        return { count: Math.min(ids.length, MAX_MANUAL_RECORDS), more: ids.length > MAX_MANUAL_RECORDS };
+    },
+
+    /** "Run on existing records": queues the rule on every record that meets its conditions now (the first MAX_MANUAL_RECORDS). */
+    async runExisting(id: string, user: AuthUser): Promise<WorkflowManualRunResult> {
+        const row = (await prisma.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null;
+        if (!row) throw HttpError.notFound('Rule not found');
+        const rule = await runnableRule(row.module as WorkflowModule, id);
+        const ids = await matchingIds(rule, MAX_MANUAL_RECORDS);
+        if (ids.length === 0) return { queued: 0, alreadyQueued: 0, result: null };
+        return { ...(await queueRuns(rule, ids, user)), result: null };
     },
 };
