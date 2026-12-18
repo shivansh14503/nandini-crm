@@ -10,7 +10,7 @@ import { fromOptionalDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { generateSubOpportunityCode } from '../document-series/documentSeries.service.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
-import { assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
+import { assertRecordAccess, buildAccessScopeWhere, canAccessRecord } from '../shared/accessControl.js';
 import { ackChanges } from '../shared/duplicateAudit.js';
 import { lineItemAmounts } from '../shared/lineItemMath.js';
 import { lockRecords, runInTransaction } from '../shared/transactions.js';
@@ -52,8 +52,9 @@ import {
 } from './subOpportunity.validator.js';
 
 /**
- * Sub-opportunities (CRM-472, plan CRM-389): invoices raised against part of an opportunity's line items. Access follows
- * the parent (the Opportunities permissions and the parent's row-level access); the parent's details are shown, never
+ * Sub-opportunities (CRM-472, plan CRM-389): invoices raised against part of an opportunity's line items. Access is the
+ * role's own Sub-opportunities permissions (CRM-639), at the parent's owner and creator (a sub-opportunity has no owner of
+ * its own), so Own / Group look at the parent; the parent's details are shown, never
  * edited; only the lines (trimmed), Invoice No and Invoice Date are the user's, and only while In Process. Status:
  * In Process → Closed Won (invoice raised); never deleted (CRM-618) or cancelled (CRM-624).
  */
@@ -110,7 +111,7 @@ function auditSnapshot(dto: SubOpportunityDto) {
     return own;
 }
 
-/** Loads a sub-opportunity for a write, with its parent locked and the caller's access to the parent checked. */
+/** Loads a sub-opportunity for a write, with its parent locked and the caller's Sub-opportunities Edit checked on it. */
 async function loadForWrite(tx: TransactionClient, id: string, user: AuthUser) {
     const found = await tx.subOpportunity.findFirst({ where: { id, isDeleted: false }, select: { opportunityId: true } });
     if (!found) throw notFound();
@@ -119,7 +120,7 @@ async function loadForWrite(tx: TransactionClient, id: string, user: AuthUser) {
     const row = await tx.subOpportunity.findFirst({ where: { id, isDeleted: false }, include: SUB_INCLUDE });
     if (!row) throw notFound();
     const parent = await loadParent(tx, row.opportunityId);
-    assertRecordAccess(user, parent, 'opportunities', 'edit');
+    assertRecordAccess(user, parent, 'sub-opportunities', 'edit');
     return { row, parent };
 }
 
@@ -129,11 +130,16 @@ function assertInProcess(status: string): void {
 }
 
 export const subOpportunityService = {
-    /** GET /opportunities/:id/billing: the parent's Billing summary, its sub-opportunities and whether one can be made. */
+    /**
+     * GET /opportunities/:id/billing: the parent's Billing summary, its sub-opportunities and whether one can be made. The
+     * summary is the opportunity's; its sub-opportunities are listed only to a role that may open them (CRM-639).
+     */
     async billing(opportunityId: string, user: AuthUser): Promise<OpportunityBillingDto> {
         const parent = await loadParent(prisma, opportunityId);
         assertRecordAccess(user, parent, 'opportunities', 'view');
-        const subs = await prisma.subOpportunity.findMany({ where: { opportunityId, isDeleted: false }, orderBy: { sequence: 'desc' } });
+        const subs = canAccessRecord(user, parent, 'sub-opportunities', 'view')
+            ? await prisma.subOpportunity.findMany({ where: { opportunityId, isDeleted: false }, orderBy: { sequence: 'desc' } })
+            : [];
         const siblings = await loadSiblings(prisma, opportunityId);
         const billingParent = await loadBillingParent(prisma, parent);
         const summary = billingSummary({ grandTotal: billingParent.grandTotal, invoiceNo: parent.invoiceNo ?? '', lines: billingParent.lines }, siblings);
@@ -149,7 +155,8 @@ export const subOpportunityService = {
     async preview(opportunityId: string, body: unknown, user: AuthUser): Promise<SubOpportunityPreviewDto> {
         const input = subOpportunityPreviewSchema.parse(body ?? {});
         const parent = await loadParent(prisma, opportunityId);
-        assertRecordAccess(user, parent, 'opportunities', 'view');
+        // The editor's preview, for making or editing one: Sub-opportunities Edit on this parent.
+        assertRecordAccess(user, parent, 'sub-opportunities', 'edit');
         const billingParent = await loadBillingParent(prisma, parent);
         const siblings = await loadSiblings(prisma, opportunityId, input.subOpportunityId);
         const billing = lineBilling(billingParent.lines, siblings);
@@ -177,8 +184,8 @@ export const subOpportunityService = {
         const id = await runInTransaction(async (tx) => {
             await lockRecords(tx, 'opportunity', [opportunityId]);
             const parent = await loadParent(tx, opportunityId);
-            // Billing a part of the opportunity is an action on it: Edit on this opportunity (CRM-489).
-            assertRecordAccess(user, parent, 'opportunities', 'edit');
+            // Create (the route) and Sub-opportunities Edit on this parent: the new one opens In Process for editing (CRM-639).
+            assertRecordAccess(user, parent, 'sub-opportunities', 'edit');
             const billingParent = await loadBillingParent(tx, parent);
             const siblings = await loadSiblings(tx, opportunityId);
             const billing = lineBilling(billingParent.lines, siblings);
@@ -227,11 +234,11 @@ export const subOpportunityService = {
         return toDto(prisma, id);
     },
 
-    /** GET /sub-opportunities: the ones whose parent the user can see. */
+    /** GET /sub-opportunities: the list, at the role's Sub-opportunities View (on the parent's owner and creator). */
     async list(query: unknown, user: AuthUser): Promise<PaginatedResult<SubOpportunityListDto>> {
         const page = parsePagination(query, SUB_OPPORTUNITY_SORT_FIELDS);
         const filters = subOpportunityListQuerySchema.parse(query ?? {});
-        const where: Prisma.SubOpportunityWhereInput = { isDeleted: false, AND: [{ opportunity: { isDeleted: false, AND: [buildAccessScopeWhere(user, 'assignedTo', 'opportunities', 'view')] } }] };
+        const where: Prisma.SubOpportunityWhereInput = { isDeleted: false, AND: [{ opportunity: { isDeleted: false, AND: [buildAccessScopeWhere(user, 'assignedTo', 'sub-opportunities', 'list')] } }] };
         if (filters.status?.length) where.status = { in: filters.status };
         if (filters.opportunityId) where.opportunityId = filters.opportunityId;
         if (page.search) {
@@ -260,7 +267,7 @@ export const subOpportunityService = {
         if (!row) throw notFound();
         const parent = await prisma.opportunity.findFirst({ where: { id: row.opportunityId, isDeleted: false }, select: PARENT_SUMMARY_SELECT });
         if (!parent) throw notFound();
-        assertRecordAccess(user, parent, 'opportunities', 'view');
+        assertRecordAccess(user, parent, 'sub-opportunities', 'view');
         return toDto(prisma, id);
     },
 

@@ -12,8 +12,8 @@ import { PARENT_SUMMARY_SELECT } from './subOpportunity.service.js';
  * Sub-opportunities on the shared list engine (Jira CRM-476): what the report builder reads (its rows, conditions,
  * groupings, totals and the paths to and from opportunities). The Sub-opportunities page keeps its own simple list.
  *
- * A row spans the SubOpportunity and its parent Opportunity: access, the live flag and the owner are the parent's
- * (as `buildAccessScopeWhere` applied inside `opportunity` in the service), so the engine reads one derived table.
+ * A row spans the SubOpportunity and its parent Opportunity: the live flag and the owner are the parent's (the role's
+ * Sub-opportunities permissions apply at it, as in the service), so the engine reads one derived table.
  * Its fields are the fixed list of form-configs/virtualForms.ts.
  */
 
@@ -72,9 +72,9 @@ export const SUB_OPPORTUNITY_SHAPE: ModuleTableShape = {
     customValueEntity: null,
 };
 
-/** The parent opportunity's access (its owner or creator) under Opportunities, never the sub-opportunity's creator. */
+/** Sub-opportunities access (CRM-639) at the parent opportunity's owner or creator, never the sub-opportunity's creator. */
 export function subOpportunityAccessSql(user: AuthUser, action: AccessAction = 'view'): Prisma.Sql {
-    const owners = ownersFor(user, accessLevel(user, 'opportunities', action));
+    const owners = ownersFor(user, accessLevel(user, 'sub-opportunities', action));
     if (owners === null) return Prisma.sql`1 = 1`;
     if (owners.length === 0) return Prisma.sql`1 = 0`;
     const owner = col(S, 'assignedTo');
@@ -113,7 +113,7 @@ export function subOpportunityRowsByIds(ids: string[]): Promise<SubOpportunityLi
 
 export const subOpportunityListQueries = createListQueries<SubOpportunityListDto>({
     formModule: 'sub-opportunities',
-    permissionModule: 'opportunities',
+    permissionModule: 'sub-opportunities',
     table: SUB_OPPORTUNITY_LIST_TABLE,
     shape: SUB_OPPORTUNITY_SHAPE,
     pills: [],

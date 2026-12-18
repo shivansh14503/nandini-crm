@@ -8,7 +8,7 @@ import { issueAck } from './duplicateAck.js';
 import { findDuplicates, MAX_HITS_PER_RULE } from './duplicate.engine.js';
 import { listMatches, matchContext } from './duplicate.errors.js';
 import { loadRecordValues } from './duplicate.fields.js';
-import { permissionModuleOf, type DuplicateMatchDto } from './duplicate.types.js';
+import type { DuplicateMatchDto } from './duplicate.types.js';
 import { runWithDuplicatePolicy } from './duplicatePolicy.js';
 import { duplicateCheckSchema, duplicateRuleFieldsQuerySchema, duplicateRulesTestSchema } from './duplicate.validator.js';
 import { loadDuplicateRules, loadRuleFieldCatalog } from './duplicateRules.setting.js';
@@ -64,14 +64,14 @@ export const duplicateService = {
     async check(body: unknown, user: AuthUser): Promise<DuplicateCheckResult> {
         const input = duplicateCheckSchema.parse(body ?? {});
         const action = input.recordId ? 'edit' : 'create';
-        if (!canDo(user, permissionModuleOf(input.module), action)) throw HttpError.forbidden(permissionDeniedMessage(permissionModuleOf(input.module), action));
+        if (!canDo(user, input.module, action)) throw HttpError.forbidden(permissionDeniedMessage(input.module, action));
         const fields = (await loadRuleFieldCatalog())[input.module];
         assertCatalogFields(fields, input.values);
         if (input.recordId) {
             // Nobody may probe a record they can't edit.
             const stored = await loadRecordValues(prisma, input.module, input.recordId);
             if (!stored || stored.isDeleted) throw HttpError.notFound('Record not found');
-            assertRecordAccess(user, stored.owner, permissionModuleOf(input.module), 'edit');
+            assertRecordAccess(user, stored.owner, input.module, 'edit');
         }
         const hits = await runWithDuplicatePolicy({ exclude: input.excludeRecords ?? [] }, () =>
             findDuplicates(prisma, { module: input.module, trigger: 'check', recordId: input.recordId, values: input.values }, user, { includeAllow: true }),
@@ -90,8 +90,8 @@ export const duplicateService = {
      */
     async ruleFields(query: unknown, user: AuthUser): Promise<{ fields: RuleFieldDto[] }> {
         const { module } = duplicateRuleFieldsQuerySchema.parse(query ?? {});
-        if (!canDo(user, permissionModuleOf(module), 'create') && !canDo(user, permissionModuleOf(module), 'edit')) {
-            throw HttpError.forbidden(permissionDeniedMessage(permissionModuleOf(module), 'edit'));
+        if (!canDo(user, module, 'create') && !canDo(user, module, 'edit')) {
+            throw HttpError.forbidden(permissionDeniedMessage(module, 'edit'));
         }
         const [rules, catalog] = await Promise.all([loadDuplicateRules(), loadRuleFieldCatalog()]);
         const keys = [...new Set(rules.modules[module].filter((rule) => rule.enabled).map((rule) => rule.field))];

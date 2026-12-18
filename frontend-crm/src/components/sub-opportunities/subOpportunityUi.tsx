@@ -4,7 +4,17 @@ import React from 'react';
 import { Box, Typography } from '@mui/material';
 import { ScorecardValueChip } from '@/components/common/scorecard/scorecardDisplay';
 import { fmtMoney } from '@/utils/formats';
-import type { BillingStatus, SubOpportunityStatus } from '@/types/subOpportunity.types';
+import type { OwnedRecord } from '@/utils/permissions';
+import type { BillingStatus, SubOpportunity, SubOpportunityStatus } from '@/types/subOpportunity.types';
+
+/**
+ * Whose a sub-opportunity is, for the role's Own / Group level on Sub-opportunities (CRM-639): its opportunity's owner
+ * and creator (it has no owner of its own), as the API checks.
+ */
+export const subOpportunityOwner = (sub: Pick<SubOpportunity, 'assignedTo' | 'opportunityCreatedBy'>): OwnedRecord => ({
+    assignedTo: sub.assignedTo,
+    createdBy: sub.opportunityCreatedBy,
+});
 
 /** Color of each sub-opportunity Status (fixed statuses, not an admin dropdown): its chip, page header and drawer badge. */
 export const SUB_OPPORTUNITY_STATUS_COLORS: Record<SubOpportunityStatus, string> = {

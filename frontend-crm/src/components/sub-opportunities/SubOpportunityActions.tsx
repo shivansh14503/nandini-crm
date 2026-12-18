@@ -9,6 +9,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { ApiClientError } from '@/services/apiClient';
 import { subOpportunityService } from '@/services/subOpportunity.service';
 import { IN_PROCESS, type SubOpportunity } from '@/types/subOpportunity.types';
+import { subOpportunityOwner } from './subOpportunityUi';
 
 const outlinedSx = {
     fontSize: '0.82rem',
@@ -126,12 +127,12 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
 
 /**
  * A sub-opportunity's status action (CRM-473, CRM-619): Mark as Closed Won while In Process. There is no Delete
- * (CRM-618) and no Cancel (CRM-624). Shown to roles that may edit the parent opportunity.
+ * (CRM-618) and no Cancel (CRM-624). Shown to roles whose Sub-opportunities Edit reaches it (CRM-639).
  */
 export function SubOpportunityActions({ record, notify }: { record: SubOpportunity; notify: Notify }) {
     const { canRecord } = usePermissions();
     const [open, setOpen] = useState(false);
-    const canEdit = canRecord('opportunities', 'edit', { assignedTo: record.assignedTo, createdBy: record.createdBy });
+    const canEdit = canRecord('sub-opportunities', 'edit', subOpportunityOwner(record));
 
     if (!canEdit || record.status !== IN_PROCESS) return null;
     return (

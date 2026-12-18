@@ -16,6 +16,7 @@ import { IN_PROCESS, type SubOpportunity, type SubOpportunityListRow } from '@/t
 import { subOpportunityLayoutRecord } from './subOpportunityLayoutRecord';
 import { withListOrigin } from '@/utils/listOrigin';
 import { SubOpportunityActions } from './SubOpportunityActions';
+import { subOpportunityOwner } from './subOpportunityUi';
 
 export interface SubOpportunityDetailDrawerProps {
     /** The row that was clicked (list row or the parent's Billing card row); the full record loads by its id. */
@@ -33,7 +34,7 @@ export interface SubOpportunityDetailDrawerProps {
  */
 export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose }: SubOpportunityDetailDrawerProps) {
     const router = useRouter();
-    const { canRecord } = usePermissions();
+    const { can, canRecord } = usePermissions();
     const { data: fresh, isError, refetch } = useSubOpportunity(open && subOpportunity?.id ? subOpportunity.id : undefined);
     const sub: SubOpportunity | SubOpportunityListRow | null = fresh ?? subOpportunity;
     const record = useMemo(() => (sub ? subOpportunityLayoutRecord(sub) : null), [sub]);
@@ -44,7 +45,7 @@ export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose }: Su
 
     if (!sub) return null;
 
-    const editable = sub.status === IN_PROCESS && canRecord('opportunities', 'edit', { assignedTo: sub.assignedTo, createdBy: sub.createdBy });
+    const editable = sub.status === IN_PROCESS && canRecord('sub-opportunities', 'edit', subOpportunityOwner(sub));
     const edit = () => router.push(ROUTES.SUB_OPPORTUNITY_EDIT(sub.id));
 
     return (
@@ -69,7 +70,8 @@ export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose }: Su
                 footerActions={
                     <>
                         {fresh && <SubOpportunityActions record={fresh} notify={notify} />}
-                        <ViewOpportunityButton opportunityId={sub.opportunityId} />
+                        {/* A role may hold Sub-opportunities without Opportunities (CRM-639). */}
+                        <ViewOpportunityButton opportunityId={can('opportunities', 'view') ? sub.opportunityId : null} />
                     </>
                 }
                 primaryAction={editable ? { label: 'Edit Sub-opportunity', onClick: edit, icon: <EditOutlinedIcon sx={{ fontSize: 16 }} /> } : undefined}

@@ -10,7 +10,8 @@
  *   - `own`  only records the user owns (`assignedTo`) or created; offered only by modules whose records have an owner
  *   - `none` not allowed
  * A module only lists the actions it has: every module exports (CSV of the list); Documents are read-only (View and
- * Export only), every other module also has Create, Edit, Delete and Import (Development Projects: no Import), and
+ * Export only), Sub-opportunities have View, Create, Edit and Export, every other module also has Create, Edit, Delete
+ * and Import (Development Projects: no Import), and
  * Bulk action (CRM-490: the list's Bulk action menu, Yes / No; its actions still need Edit or Delete, checked on each
  * record). A module may add rights of its own (MODULE_RIGHTS, allowed or not): Development Projects' Send versions and
  * Test & close.
@@ -48,6 +49,7 @@ export const PERMISSION_MODULE_KEYS = [
     'contacts',
     'organizations',
     'opportunities',
+    'sub-opportunities',
     'quotations',
     'contracts',
     'tickets',
@@ -77,6 +79,9 @@ export const PERMISSION_MODULES: readonly PermissionModuleDef[] = [
     { key: 'contacts', label: 'Contacts', owned: true, actions: ALL_ACTIONS },
     { key: 'organizations', label: 'Organizations', owned: true, actions: ALL_ACTIONS },
     { key: 'opportunities', label: 'Opportunities', owned: true, actions: ALL_ACTIONS },
+    // Parts of an opportunity billed on their own (CRM-639). Owned by their opportunity's owner and creator. No Delete,
+    // Import or Bulk action: they are made one by one from their opportunity and never deleted. Edit also marks Closed Won.
+    { key: 'sub-opportunities', label: 'Sub-opportunities', owned: true, actions: ['view', 'create', 'edit', 'export'] },
     { key: 'quotations', label: 'Quotations', owned: true, actions: ALL_ACTIONS },
     { key: 'contracts', label: 'Contracts', owned: true, actions: ALL_ACTIONS },
     { key: 'tickets', label: 'Tickets', owned: true, actions: ALL_ACTIONS },

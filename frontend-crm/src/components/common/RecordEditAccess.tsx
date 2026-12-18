@@ -5,7 +5,8 @@ import React, { createContext, useContext } from 'react';
 /**
  * Records a user can't edit are view-only (CRM-489): when the role's Edit doesn't reach the record shown (Edit None,
  * or Own / Group and it's someone else's), its drawer and page show what it holds but no action on it: no Edit, Send
- * email, PDF, Create Quote, sub-opportunity, development project or activity from it. The drawer (EntityDetailDrawer),
+ * email, PDF, Create Quote, development project or activity from it (Create Sub-opportunity follows the role's own
+ * Sub-opportunities rights, CRM-639). The drawer (EntityDetailDrawer),
  * the record page (CommonFormLayout's view) and its workspace (RecordWorkspace) say so here; the action buttons read
  * it and render nothing. The API refuses the same actions, so this only keeps buttons that would fail out of sight.
  */

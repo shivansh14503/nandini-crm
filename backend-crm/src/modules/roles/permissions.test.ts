@@ -83,8 +83,13 @@ describe('normalizePermissions', () => {
     });
 });
 
-/** Modules with no importer: Documents are read-only; development projects carry files and a version loop. */
-const NO_IMPORT_MODULES = new Set(['documents', 'development-projects']);
+/**
+ * Modules with no importer: Documents are read-only; development projects carry files and a version loop;
+ * sub-opportunities are made one by one from their opportunity.
+ */
+const NO_IMPORT_MODULES = new Set(['documents', 'development-projects', 'sub-opportunities']);
+/** Modules with no list Bulk action menu: read-only Documents and Sub-opportunities. */
+const NO_BULK_MODULES = new Set(['documents', 'sub-opportunities']);
 
 describe('PERMISSION_MODULES', () => {
     it('gives every module Export, every module but read-only Documents and Development Projects Import, in column order', () => {
@@ -98,9 +103,28 @@ describe('PERMISSION_MODULES', () => {
     });
 });
 
+describe('Sub-opportunities (CRM-639)', () => {
+    it('have their own View, Create, Edit and Export (never deleted, imported or bulk-edited), owned like other records', () => {
+        const sub = PERMISSION_MODULE_BY_KEY['sub-opportunities'];
+        assert.deepEqual(sub.actions, ['view', 'create', 'edit', 'export']);
+        assert.deepEqual(levelsFor(sub, 'view'), ['all', 'group', 'own', 'none']);
+        assert.deepEqual(levelsFor(sub, 'create'), ['all', 'none']);
+        assert.deepEqual(FULL_PERMISSIONS['sub-opportunities'], { view: 'all', create: 'all', edit: 'all', export: 'all' });
+        assert.deepEqual(OWN_RECORDS_PERMISSIONS['sub-opportunities'], { view: 'own', create: 'all', edit: 'own', export: 'all' });
+    });
+
+    it('stand apart from Opportunities: a role may hold one without the other', () => {
+        const accountant = normalizePermissions({ 'sub-opportunities': { view: 'all', edit: 'all' } });
+        assert.equal(openLevel(accountant, 'sub-opportunities'), 'all');
+        assert.equal(openLevel(accountant, 'opportunities'), 'none');
+        const sales = normalizePermissions({ opportunities: { view: 'all', create: 'all', edit: 'all' } });
+        assert.equal(openLevel(sales, 'sub-opportunities'), 'none');
+    });
+});
+
 describe('Bulk action (CRM-490)', () => {
-    it('is Yes / No on every module with a list Bulk action menu (not read-only Documents), independent of View', () => {
-        for (const m of PERMISSION_MODULES) assert.equal(m.actions.includes('bulk'), m.key !== 'documents', m.key);
+    it('is Yes / No on every module with a list Bulk action menu (not Documents or Sub-opportunities), independent of View', () => {
+        for (const m of PERMISSION_MODULES) assert.equal(m.actions.includes('bulk'), !NO_BULK_MODULES.has(m.key), m.key);
         assert.deepEqual(levelsFor(PERMISSION_MODULE_BY_KEY.leads, 'bulk'), ['all', 'none']);
         assert.equal(normalizePermissions({ leads: { bulk: 'own' } }).leads.bulk, 'all');
         assert.equal(normalizePermissions({ leads: { view: 'none', edit: 'all', bulk: 'all' } }).leads.bulk, 'all');

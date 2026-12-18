@@ -19,7 +19,6 @@ import { decide } from './match/decide.js';
 import { lockKeysFor, ruleValues, valueLockKeys, type NormalisedValue } from './match/normalise.js';
 import { MODULE_TABLES, sqlLiteral, valueKeySql, valueSourceSql } from './match/valueSql.js';
 
-import { permissionModuleOf } from './duplicate.types.js';
 export type { AckEntry, DuplicateHit } from './duplicate.types.js';
 export { DuplicateError, isDuplicateError } from './duplicate.errors.js';
 
@@ -123,7 +122,7 @@ export function plannedLockKeys(plan: readonly PlannedRule[]): string[] {
 
 /** Whether `user` may open a matched record: its module's single-record scope (`openLevel`, CRM-486). */
 function canSee(user: AuthUser, row: CandidateRow): boolean {
-    const module = permissionModuleOf(row.module);
+    const module = row.module;
     return PERMISSION_MODULE_BY_KEY[module].owned
         ? canAccessRecord(user, { assignedTo: row.assignedTo, createdBy: row.createdBy }, module, 'view')
         : canDo(user, module, 'view');

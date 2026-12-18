@@ -1,13 +1,6 @@
 import type { DupAction, DuplicateRule, DupModule, MatchMethod } from './core/rules.js';
 import type { CandidateRow } from './duplicate.candidates.js';
 import type { MatchKind } from './match/normalise.js';
-import type { PermissionModule } from '../roles/permissions.js';
-
-/**
- * The permission module of a duplicate-rule module: its own key, except a sub-opportunity (CRM-477), whose access is
- * its parent opportunity's (Opportunities permissions; owner columns are the parent's).
- */
-export const permissionModuleOf = (module: DupModule): PermissionModule => (module === 'sub-opportunities' ? 'opportunities' : module);
 
 /**
  * Duplicate rules (DAT-01): what a client sees of a match, in a 409 (`duplicates`) and from POST /api/duplicates/check.

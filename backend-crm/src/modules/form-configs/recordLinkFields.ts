@@ -48,7 +48,7 @@ export const RECORD_LINK_FIELDS: Readonly<Partial<Record<CrmModuleKey, Readonly<
 export const RECORD_LINK_TARGET_MODULES = [
     'leads',
     'opportunities',
-    // Sub-opportunities (CRM-474) have a record page of their own; their access is the parent opportunity's.
+    // Sub-opportunities (CRM-474) have a record page of their own (their own permissions since CRM-639).
     'sub-opportunities',
     'quotations',
     'organizations',

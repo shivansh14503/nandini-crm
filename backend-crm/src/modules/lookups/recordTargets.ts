@@ -65,7 +65,7 @@ const SEARCHES: Record<RecordLinkTargetModule, Search> = {
     quotations: fromActivityLoader('quotations'),
     tickets: fromActivityLoader('tickets'),
     contracts: fromActivityLoader('contracts'),
-    // A sub-opportunity is seen by whoever can view its parent opportunity (CRM-474); matched on its own number
+    // A sub-opportunity opens at the role's Sub-opportunities access on its parent's owner and creator (CRM-639); matched on its own number
     // (OPP-0042-S1), Invoice No, or the parent's number / name / organization.
     async 'sub-opportunities'(user, term, take) {
         const search = term
@@ -78,7 +78,7 @@ const SEARCHES: Record<RecordLinkTargetModule, Search> = {
               }
             : {};
         const rows = await prisma.subOpportunity.findMany({
-            where: { isDeleted: false, opportunity: { isDeleted: false, AND: [buildAccessScopeWhere(user, 'assignedTo', 'opportunities', 'view')] }, ...search },
+            where: { isDeleted: false, opportunity: { isDeleted: false, AND: [buildAccessScopeWhere(user, 'assignedTo', 'sub-opportunities', 'view')] }, ...search },
             select: {
                 id: true,
                 subOpportunityCode: true,

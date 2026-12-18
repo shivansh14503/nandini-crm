@@ -1750,6 +1750,10 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
 - [x] Opportunity drawer layout offers the sub-opportunities (CRM-633, 2026-12-18): Sub-opportunity Nos, Billing Status,
       Closed Won / In Process / Left to Bill amounts and a Sub-opportunities block; the Sub-opportunities drawer layout
       previews real sub-opportunities, not only the sample (CRM-634).
+- [x] Own Sub-opportunities row in Admin › Roles (CRM-639, 2026-12-18): View, Create, Edit (also Mark as Closed Won)
+      and Export at All / Group / Own / None, apart from Opportunities, enforced on every sub-opportunity route, the
+      list, reports, related list, record links, duplicates and audit trail; migration
+      `20270410090000_sub_opportunity_permissions` keeps each role's access as it was.
 
 ### Phase 26 — Shared fields in the Form Builder (CRM-471, 2026-12-14)
 

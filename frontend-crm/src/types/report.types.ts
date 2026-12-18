@@ -1,6 +1,6 @@
 import type { ConditionGroup } from '@/lib/conditions/conditions';
 import type { ModuleKey } from '@/theme/moduleColors';
-import { CRM_MODULE_KEYS, moduleNavLabel, type CrmModuleKey, type FormModuleKey } from './formConfig.types';
+import { CRM_MODULE_KEYS, moduleNavLabel, type FormModuleKey } from './formConfig.types';
 
 /**
  * Reports (admin plan RPT-02, Jira CRM-314). Mirrors backend-crm/src/modules/reports: report.definition.ts (the
@@ -15,8 +15,6 @@ export const isReportModule = (module: string): module is ReportModule => (REPOR
 export const reportModuleLabel = (module: ReportModule): string => (module === 'sub-opportunities' ? 'Sub-opportunities' : moduleNavLabel(module));
 /** The identity colour a report module borrows (a sub-opportunity shows its opportunity's). */
 export const reportModuleColorKey = (module: ReportModule): ModuleKey => (module === 'sub-opportunities' ? 'opportunities' : module);
-/** The module whose permissions cover a report module's records (a sub-opportunity's are its opportunity's). */
-export const reportPermissionModule = (module: ReportModule): CrmModuleKey => (module === 'sub-opportunities' ? 'opportunities' : module);
 export type ReportKind = 'table' | 'summary';
 export type DateBucket = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'due';
 export type MeasureFn = 'sum' | 'avg' | 'min' | 'max';

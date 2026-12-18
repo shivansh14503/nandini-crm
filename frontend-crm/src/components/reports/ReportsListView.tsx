@@ -16,7 +16,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useReports, useStandardReports } from '@/hooks/queries/useReports';
 import { usePermissions } from '@/hooks/usePermissions';
 import { getModuleColor } from '@/theme/moduleColors';
-import { reportModuleColorKey, reportModuleLabel, reportPermissionModule, SIGN_INS_REPORT_ID, type ReportDto, type StandardReportDto } from '@/types/report.types';
+import { reportModuleColorKey, reportModuleLabel, SIGN_INS_REPORT_ID, type ReportDto, type StandardReportDto } from '@/types/report.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtInstantDay, useDisplayFormats } from '@/utils/formats';
 import { useReportModules } from './ReportBuilder';
@@ -38,7 +38,7 @@ type PageTab = 'reports' | 'scheduled';
  */
 function WithExport({ children, ...menu }: { children: React.ReactNode } & Pick<ReportExportMenuProps, 'module' | 'name' | 'definition'>) {
     const { can } = usePermissions();
-    if (!can(reportPermissionModule(menu.module), 'export')) return <>{children}</>;
+    if (!can(menu.module, 'export')) return <>{children}</>;
     return (
         // The card (a link) fills the grid cell and leaves room at the right of its title for the button.
         <Box sx={{ position: 'relative', display: 'flex', minWidth: 0, '& > a': { flex: 1, pr: { xs: 5, sm: 5.5 } } }}>

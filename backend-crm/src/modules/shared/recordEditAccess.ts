@@ -8,8 +8,8 @@ import { canAccessRecord, canDo } from './accessControl.js';
 /**
  * Records a user can't edit are view-only (CRM-489): when the role's Edit doesn't reach a record (Edit None, or Own /
  * Group and the record is someone else's), the user may open it and read it (its history, related lists, emails and
- * files already on it) but not change it or act for it: no edit, email, PDF, approval request, quote / sub-opportunity
- * from it. The record's own update route already asks Edit; the action routes (customer email, record PDF, Send for
+ * files already on it) but not change it or act for it: no edit, email, PDF, approval request or quote from it
+ * (sub-opportunities follow their own permissions, CRM-639). The record's own update route already asks Edit; the action routes (customer email, record PDF, Send for
  * approval) ask it here, on the record they act on, scope-aware like the update.
  */
 

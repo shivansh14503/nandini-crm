@@ -76,6 +76,8 @@ export interface SubOpportunity extends SubOpportunityTotals {
     productCategory: string[];
     /** The parent's owner (a sub-opportunity has none of its own). */
     assignedTo: string;
+    /** The parent's creator: with `assignedTo`, who a role's Own / Group level on Sub-opportunities looks at (CRM-639). */
+    opportunityCreatedBy: string;
     lineItems: SubOpportunityLineItem[];
     /** The record view only (not list rows). */
     details?: SubOpportunityDetails;

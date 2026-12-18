@@ -106,10 +106,13 @@ function LevelSelect({ module, action, value, view, disabled, onChange, fullWidt
     );
 }
 
+/** A module's identity colour: Sub-opportunities show their opportunity's (as their pages do). */
+const dotColor = (module: PermissionModuleDef) => getModuleColor(module.key === 'sub-opportunities' ? 'opportunities' : module.key).main;
+
 /** A module's dot and name. In the table (`noWrap`) the name stays on one line and the column grows to fit it (CRM-491). */
 const ModuleName = ({ module, noWrap }: { module: PermissionModuleDef; noWrap?: boolean }) => (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-        <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, backgroundColor: getModuleColor(module.key).main }} />
+        <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, backgroundColor: dotColor(module) }} />
         <Typography
             component="span"
             sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-slate-900)', ...(noWrap ? { whiteSpace: 'nowrap' } : { overflowWrap: 'anywhere' }) }}
@@ -194,6 +197,8 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
             single record opens from search, links and duplicate checks (a module with every right None is off). Export needs View. <b>Bulk action</b> shows the list’s Bulk action menu (No hides it): its actions still need Edit (Bulk
             update, Mark as Active / Inactive) or Delete (Delete Selected), and each selected record is checked. Create, Export, Import and
             Bulk action are Yes or No. Products have no owner, so they are All or None. Documents are read-only: View and Export only.
+            Sub-opportunities belong to their opportunity’s owner, so Group and Own look at the opportunity; their <b>Edit</b> also marks
+            them Closed Won, and <b>Create</b> bills the opportunities the role may Edit sub-opportunities of.
             Development Projects add two rights: <b>Send versions</b> (the user can be picked as a project’s Developer) and <b>Test &amp;
             close</b> (tests versions and closes projects).
         </Typography>
