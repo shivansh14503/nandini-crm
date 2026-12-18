@@ -596,6 +596,11 @@ function BlockSettings({
                     <TextInput label="Text when there are none" placeholder="No line items yet." value={block.emptyText} max={LIMITS.emptyText} disabled={readOnly} onChange={(v) => update({ emptyText: v }, 'emptyText')} />
                 </Group>
             )}
+            {block.type === 'subOpportunities' && (
+                <Group title="Sub-opportunities" hint="The opportunity's sub-opportunities, newest first, as on its Billing card: number (opens it in a new tab), Status, Grand Total, Invoice No and Invoice Date.">
+                    <TextInput label="Text when there are none" placeholder="No sub-opportunities yet." value={block.emptyText} max={LIMITS.emptyText} disabled={readOnly} onChange={(v) => update({ emptyText: v }, 'emptyText')} />
+                </Group>
+            )}
             {block.type === 'totals' && (
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.5 }}>
                     Gross amount, line and lump sum discounts, taxable amount, GST and the grand total of the record&apos;s line items.
@@ -618,7 +623,7 @@ export function selectionTitle(selection: Selection | null, doc: DrawerLayoutDoc
     const block = findBlock(doc, selection.id)?.block;
     if (!block) return 'Settings';
     if (block.type === 'field') return fields.find((f) => f.key === block.field)?.label ?? 'Field';
-    return { heading: 'Heading', text: 'Static text', divider: 'Divider', address: 'Address', customFields: 'Other custom fields', lineItems: 'Line items', totals: 'Totals' }[block.type];
+    return { heading: 'Heading', text: 'Static text', divider: 'Divider', address: 'Address', customFields: 'Other custom fields', lineItems: 'Line items', totals: 'Totals', subOpportunities: 'Sub-opportunities' }[block.type];
 }
 
 export function BuilderSettings({

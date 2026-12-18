@@ -6641,6 +6641,19 @@ Builder / record links CRM-474.
     and totals. The built-in layout heads it with the organization, its number, Status, Grand Total and Invoice No.
     The footer has Mark as Closed Won and View Opportunity; Edit while In Process; no Changes tab (CRM-620),
     no print.
+    The builder's "Preview with" lists the 25 newest sub-opportunities and loads the picked one in full (the parent's
+    details and its lines, mapped by `subOpportunityLayoutRecord`, the drawer's own mapping); before CRM-634 it only
+    offered the made-up sample.
+  - *On the opportunity's drawer (CRM-633):* the Opportunities drawer layout can show the opportunity's Billing
+    summary: values "Set by the system" `subOpportunityNos` (Sub-opportunity Nos, the numbers as chips),
+    `billingStatus` (Billing Status; an auto badge takes the Billing card's colours), `closedWonAmount`,
+    `inProcessAmount`, `leftToBill` (`OPPORTUNITY_BILLING_FIELDS`), and the **Sub-opportunities** block
+    (`subOpportunities`, opportunities only, `SUB_OPPORTUNITY_PARENT_MODULES`): one card per sub-opportunity, newest
+    first as on the Billing card, with its number (opens its page in a new tab), Status, Grand Total, Invoice No and
+    Invoice Date ("Not set yet"). The drawer adds them from `GET /opportunities/:id/billing` (`useWithBillingValues`),
+    only while its layout uses any (`layoutUsesBilling`); the builder previews them on the sample and on real
+    opportunities. The built-in layout ends the Line Items tab with a SUB-OPPORTUNITIES section that hides while there
+    are none.
 
 ### 8.52 Shared fields (Form Builder field editor, CRM-471, CRM-531)
 

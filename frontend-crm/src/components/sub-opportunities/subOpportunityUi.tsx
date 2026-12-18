@@ -17,7 +17,8 @@ export function SubOpportunityStatusChip({ status }: { status: SubOpportunitySta
     return <ScorecardValueChip label={status} color={SUB_OPPORTUNITY_STATUS_COLORS[status] ?? 'var(--crm-slate-500)'} />;
 }
 
-const BILLING_STATUS_COLORS: Record<BillingStatus, string> = {
+/** Color of each Billing Status: its chip and the opportunity drawer's Billing Status badge (CRM-633). */
+export const BILLING_STATUS_COLORS: Record<BillingStatus, string> = {
     'Not billed': 'var(--crm-slate-500)',
     'Partly billed': 'var(--mui-palette-warning-main)',
     'Fully billed': 'var(--mui-palette-success-main)',

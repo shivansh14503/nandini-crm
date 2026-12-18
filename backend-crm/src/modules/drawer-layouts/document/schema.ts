@@ -52,7 +52,8 @@ export const SYSTEM_FIELDS: Record<DrawerLayoutModule, readonly string[]> = {
     leads: ['leadCode', 'rating'],
     contacts: ['contactCode'],
     organizations: ['accountCode', 'accountVerified', 'activeAmc', 'activeCloud'],
-    opportunities: ['opportunityCode', 'grandTotal', 'description'],
+    // Its sub-opportunities' numbers and its Billing summary (CRM-633), worked out from its sub-opportunities.
+    opportunities: ['opportunityCode', 'grandTotal', 'description', 'subOpportunityNos', 'billingStatus', 'closedWonAmount', 'inProcessAmount', 'leftToBill'],
     // Its own number, Status and totals, the parent's number and Detailed Scope / Notes (CRM-622).
     'sub-opportunities': ['subOpportunityCode', 'opportunityCode', 'status', 'grandTotal', 'description'],
     quotations: ['quotationCode', 'grandTotal'],
@@ -79,6 +80,16 @@ export const ADDRESS_PREFIXES: Record<DrawerLayoutModule, readonly string[]> = {
 
 /** Modules whose records carry line items (products and services with totals): only they may use those blocks. */
 export const LINE_ITEM_MODULES: readonly DrawerLayoutModule[] = ['opportunities', 'sub-opportunities', 'quotations'];
+
+/**
+ * An opportunity's values that come from its Billing summary (CRM-633: its sub-opportunities' numbers, Billing Status,
+ * Closed Won / In Process / Left to Bill amounts). The drawer loads that summary only when its layout shows one of them
+ * or the Sub-opportunities block.
+ */
+export const OPPORTUNITY_BILLING_FIELDS: readonly string[] = ['subOpportunityNos', 'billingStatus', 'closedWonAmount', 'inProcessAmount', 'leftToBill'];
+
+/** Modules whose records have sub-opportunities: only they may use the Sub-opportunities block (CRM-633). */
+export const SUB_OPPORTUNITY_PARENT_MODULES: readonly DrawerLayoutModule[] = ['opportunities'];
 
 /** Preset avatar icons (the frontend maps each to an icon). */
 export const AVATAR_ICONS = [
@@ -118,7 +129,7 @@ export type SectionStyle = (typeof SECTION_STYLES)[number];
 export const FIELD_DISPLAYS = ['standard', 'large', 'emphasis', 'chip', 'chips', 'quote', 'channel', 'person', 'code', 'masked'] as const;
 export type FieldDisplay = (typeof FIELD_DISPLAYS)[number];
 
-export const BLOCK_TYPES = ['field', 'heading', 'text', 'divider', 'address', 'customFields', 'lineItems', 'totals'] as const;
+export const BLOCK_TYPES = ['field', 'heading', 'text', 'divider', 'address', 'customFields', 'lineItems', 'totals', 'subOpportunities'] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 /** Blocks only a module in LINE_ITEM_MODULES may use. */
 export const LINE_ITEM_BLOCKS: readonly BlockType[] = ['lineItems', 'totals'];
@@ -222,6 +233,8 @@ export const blockSchema = z.discriminatedUnion('type', [
     z.object({ id, type: z.literal('lineItems'), emptyText: text(LIMITS.emptyText) }),
     /** Gross amount, discounts, taxable amount, GST and grand total of the line items (opportunities, quotations). */
     z.object({ id, type: z.literal('totals') }),
+    /** The opportunity's sub-opportunities, one row each: number, Status, Invoice No, Invoice Date, Grand Total (CRM-633). */
+    z.object({ id, type: z.literal('subOpportunities'), emptyText: text(LIMITS.emptyText) }),
 ]);
 export type DrawerBlock = z.infer<typeof blockSchema>;
 export type DrawerFieldBlock = z.infer<typeof fieldBlockSchema>;

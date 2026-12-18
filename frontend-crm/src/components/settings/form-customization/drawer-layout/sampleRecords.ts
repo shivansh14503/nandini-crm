@@ -131,6 +131,30 @@ const LUMP_SUM_DISCOUNT = 2000;
 const SUMMARY_OPTIONS = { lumpSumDiscount: LUMP_SUM_DISCOUNT, roundOff: true, gstType: 'IGST' } as const;
 const TOTALS = { lineItems: LINE_ITEMS, ...SUMMARY_OPTIONS, ...totalsOf(LINE_ITEMS, SUMMARY_OPTIONS) };
 
+/** Two made-up sub-opportunities and the Billing summary they give the sample opportunity (CRM-633). */
+const sampleSub = (n: number, status: string, grandTotal: number, invoiceNo: string, invoiceDate: string) => ({
+    id: `__sample-sub-${n}`,
+    subOpportunityCode: `OP-00031-S${n}`,
+    opportunityId: '__sample',
+    opportunityCode: 'OP-00031',
+    status,
+    invoiceNo,
+    invoiceDate,
+    grandTotal,
+});
+// Half the deal Closed Won, a fifth In Process, the rest left (newest first, as the Billing card lists them).
+const SAMPLE_CLOSED_WON = Math.round(TOTALS.grandTotal * 0.5);
+const SAMPLE_IN_PROCESS = Math.round(TOTALS.grandTotal * 0.2);
+const SAMPLE_SUBS = [sampleSub(2, 'In Process', SAMPLE_IN_PROCESS, '', ''), sampleSub(1, 'Closed Won', SAMPLE_CLOSED_WON, 'INV-2026-0415', '2026-11-24')];
+const SAMPLE_BILLING = {
+    subOpportunityNos: SAMPLE_SUBS.map((sub) => sub.subOpportunityCode),
+    billingStatus: 'Partly billed',
+    closedWonAmount: SAMPLE_CLOSED_WON,
+    inProcessAmount: SAMPLE_IN_PROCESS,
+    leftToBill: TOTALS.grandTotal - SAMPLE_CLOSED_WON - SAMPLE_IN_PROCESS,
+    subOpportunities: SAMPLE_SUBS,
+};
+
 const SAMPLE_OPPORTUNITY: Record<string, unknown> = {
     id: '__sample',
     opportunityCode: 'OP-00031',
@@ -170,6 +194,7 @@ const SAMPLE_OPPORTUNITY: Record<string, unknown> = {
     ...TOTALS,
     // Opportunity lines carry a Tally Serial No (CRM-390).
     lineItems: LINE_ITEMS.map((line, index) => (index === 0 ? { ...line, tallySerialNo: '780012345' } : line)),
+    ...SAMPLE_BILLING,
     customFields: {},
 };
 
@@ -284,7 +309,7 @@ const SAMPLE_CONTRACT: Record<string, unknown> = {
 
 /** A sub-opportunity billing part of the sample opportunity: its details, less the parent-only fields (CRM-617). */
 const SAMPLE_SUB_OPPORTUNITY: Record<string, unknown> = {
-    ...Object.fromEntries(Object.entries(SAMPLE_OPPORTUNITY).filter(([key]) => !(SUB_OPPORTUNITY_PARENT_ONLY_FIELDS as readonly string[]).includes(key))),
+    ...Object.fromEntries(Object.entries(SAMPLE_OPPORTUNITY).filter(([key]) => !(SUB_OPPORTUNITY_PARENT_ONLY_FIELDS as readonly string[]).includes(key) && !(key in SAMPLE_BILLING))),
     subOpportunityCode: 'OP-00031-S1',
     status: 'In Process',
     invoiceNo: 'INV-2026-0415',

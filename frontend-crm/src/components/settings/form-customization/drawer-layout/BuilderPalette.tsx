@@ -15,6 +15,7 @@ import TitleRoundedIcon from '@mui/icons-material/TitleRounded';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import CalculateOutlinedIcon from '@mui/icons-material/CalculateOutlined';
+import CallSplitOutlinedIcon from '@mui/icons-material/CallSplitOutlined';
 import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import ShortTextRoundedIcon from '@mui/icons-material/ShortTextRounded';
@@ -183,6 +184,7 @@ export function BuilderPalette({
     placed,
     customFieldsPlaced,
     lineItems = false,
+    subOpportunities = false,
     builtInPieces,
     savedPieces,
     piecesLoading,
@@ -196,6 +198,8 @@ export function BuilderPalette({
     customFieldsPlaced: boolean;
     /** The module's records have line items (opportunities, quotations): offer the line items and totals blocks. */
     lineItems?: boolean;
+    /** The module's records have sub-opportunities (opportunities, CRM-633): offer the Sub-opportunities block. */
+    subOpportunities?: boolean;
     builtInPieces: BuiltInPiece[];
     savedPieces: DrawerPiece[];
     piecesLoading: boolean;
@@ -363,6 +367,17 @@ export function BuilderPalette({
                                     readOnly={readOnly}
                                 />
                             </>
+                        )}
+                        {subOpportunities && (
+                            <PaletteItem
+                                id="palette-sub-opportunities"
+                                source={{ source: 'block', blockType: 'subOpportunities', label: 'Sub-opportunities' }}
+                                title="Sub-opportunities"
+                                subtitle="Number, Status, invoice and total of each"
+                                icon={<CallSplitOutlinedIcon sx={{ fontSize: 17 }} />}
+                                onAdd={onAdd}
+                                readOnly={readOnly}
+                            />
                         )}
                     </>
                 )}
