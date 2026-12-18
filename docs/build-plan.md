@@ -1135,6 +1135,18 @@ stays. Earlier entries below that mention partner companies are history.
       cap, run once per record, run log (`RuleRun` engine `workflow`) and "Test on a record" (api-plan §2.25,
       system-design §8.37). **PR B** (2026-12-09) the Admin › Automation › Workflows page (`/admin/workflows`): rules
       per module with drag to reorder, the rule editor with "Test on a record", and the run log. WhatsApp waits for P12.
+  - [ ] **Workflows, highly customizable** (owner's ask 2026-12-18), Jira epic CRM-629, in five phases:
+    - [x] Phase 1 (CRM-630) more "Run the rule when" options: the owner changes, a lead is converted, deleted, restored, and
+          on a schedule (every day / working day / weekday / day of the month, for each record meeting the conditions);
+          the list grouped (system-design §8.37).
+    - [ ] Phase 2 richer conditions: who made the change, how (form, import, web form, API, workflow, mass update),
+          related records' fields, business hours.
+    - [ ] Phase 3 more actions: email to anyone (owner, manager, users, roles, typed addresses, CC), set a field from
+          another field or date math, update related records, create a record, add a note, round-robin assign, a full
+          webhook (method, headers, body, signature).
+    - [ ] Phase 4 flow: wait steps, if / else branches, stop later rules.
+    - [ ] Phase 5 tools: Run workflow on a record and as a list bulk action, run on existing records, a log of runs that
+          didn't match, copy a rule, rule templates.
 - [x] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). **Leads done**, with F-05 built
       in (owner's choice 2026-12-05), Jira CRM-265: **PR A** (2026-12-05) the engine, rules API, run log and the lead
       create / import hook (`AssignmentRule`, `AssignmentCursor`, `RuleRun`, migration `20270129090000_auto_assignment`;

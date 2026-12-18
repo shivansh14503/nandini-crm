@@ -4,8 +4,11 @@ import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { runWithAuditOrigin } from '../../services/auditContext.js';
 import { HttpError } from '../../utils/httpError.js';
+import { parseCustomFields } from '../../utils/mappers.js';
 import { zonedStartOfDay } from '../../utils/zonedTime.js';
 import { businessNow } from '../../validators/notInPast.js';
+import { isBusinessDay } from '../business-hours/businessTime.js';
+import { businessCalendar } from '../business-hours/businessHours.service.js';
 import { conditionFieldsFor, conditionRecord, recordValue } from '../conditions/conditionFields.js';
 import { businessConditionContext } from '../conditions/conditions.validator.js';
 import { evaluateConditions, type ConditionField, type RuleResult } from '../conditions/core/conditions.js';
@@ -15,7 +18,7 @@ import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { recordLabel } from '../mass-actions/massAction.runner.js';
 import type { RecordEvent, RecordEventHandler } from '../record-events/recordEvents.handlers.js';
 import { runActions } from './workflow.actions.js';
-import { DATE_SWEEP_BATCH, WORKFLOW_ACTOR, WORKFLOW_ENGINE, WORKFLOW_MODULES, type RunOutcome, type WorkflowModule } from './workflow.constants.js';
+import { DATE_SWEEP_BATCH, SCHEDULE_MAX_RECORDS, WORKFLOW_ACTOR, WORKFLOW_ENGINE, WORKFLOW_MODULES, type RunOutcome, type WorkflowModule } from './workflow.constants.js';
 import {
     chainGuard,
     chainRequestId,
@@ -24,16 +27,18 @@ import {
     previousRecord,
     runOutcome,
     runSummary,
+    scheduleRuleDue,
     triggerMatches,
     triggerTypesFor,
+    WORKFLOW_EVENT_TYPES,
     type ActionResult,
     type WorkflowRuleDef,
     type WorkflowRunDetail,
 } from './workflow.core.js';
-import { activeDateRules, activeRules } from './workflow.rules.js';
+import { activeRules, activeTimedRules } from './workflow.rules.js';
 
 /**
- * The workflow engine (AUT-01): runs the rules a record event (F-03) or a date sets off. For each rule it tests the
+ * The workflow engine (AUT-01): runs the rules a record event (F-03), a date or a schedule (CRM-630) sets off. For each rule it tests the
  * conditions on the record as it is now (and, for "changed" tests, as it was before the update), checks the daily cap
  * and the once-markers, runs the actions as the user `workflow` with the chain's request id, and writes a run log row
  * (F-05 RuleRun, engine `workflow`). Rules whose conditions don't hold leave no row.
@@ -53,6 +58,31 @@ export async function loadWorkflowRecord(module: WorkflowModule, id: string): Pr
     }
 }
 
+const asStoredValue = (value: unknown): unknown => {
+    if (value instanceof Date) return value.toISOString();
+    if (typeof value === 'bigint') return Number(value);
+    // Prisma decimals.
+    if (value && typeof value === 'object' && typeof (value as { toNumber?: unknown }).toNumber === 'function') return (value as { toNumber: () => number }).toNumber();
+    return value;
+};
+
+/**
+ * A record in the recycle bin as stored (a "deleted" rule, CRM-630): its table row with the custom fields opened up,
+ * since the module's own read refuses deleted records. Null when the row is gone (purged).
+ */
+export async function loadDeletedRecord(module: WorkflowModule, id: string): Promise<Record<string, unknown> | null> {
+    const entity = MASS_MODULES[module].entityType;
+    const delegate = (prisma as unknown as Record<string, { findUnique(args: { where: { id: string } }): Promise<Record<string, unknown> | null> }>)[
+        `${entity[0].toLowerCase()}${entity.slice(1)}`
+    ];
+    const row = await delegate.findUnique({ where: { id } });
+    if (!row) return null;
+    const { customDataJson, ...fields } = row;
+    const record: Record<string, unknown> = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, asStoredValue(v)]));
+    record.customFields = parseCustomFields(typeof customDataJson === 'string' ? customDataJson : null);
+    return record;
+}
+
 export interface RuleRunInput {
     rule: WorkflowRuleDef;
     recordId: string;
@@ -63,8 +93,10 @@ export interface RuleRunInput {
     trigger: string;
     /** Tells this run from another of the same rule and record (the event id, the date). */
     runKey: string;
-    /** Date rules: the record date being handled (the once-marker's key). */
+    /** Date and scheduled rules: the day being handled (the once-marker's key). */
     day?: string;
+    /** The record is in the recycle bin (a "deleted" rule). */
+    deleted?: boolean;
     depth: number;
     dryRun?: boolean;
     fields: ConditionField[];
@@ -162,6 +194,7 @@ export async function runRule(input: RuleRunInput): Promise<RuleRunReport> {
         runKey: input.runKey,
         trigger: input.trigger,
         dryRun: Boolean(input.dryRun),
+        deleted: Boolean(input.deleted),
     };
     const actions = input.dryRun
         ? await runActions(run)
@@ -182,7 +215,8 @@ export async function handleWorkflowEvent(event: RecordEvent): Promise<void> {
         if (candidates.length > 0 && depth > 1) logger.debug({ eventId: event.id, depth }, 'Workflow chain stopped');
         return;
     }
-    let record = await loadWorkflowRecord(event.module, event.entityId);
+    const deleted = event.type === 'deleted';
+    let record = deleted ? await loadDeletedRecord(event.module, event.entityId) : await loadWorkflowRecord(event.module, event.entityId);
     if (!record) return;
     const [fields, configs] = await Promise.all([conditionFieldsFor(event.module), formConfigService.getAllConfigs(true)]);
     const previous = event.type === 'updated' ? previousRecord(record, event.changes) : undefined;
@@ -192,9 +226,10 @@ export async function handleWorkflowEvent(event: RecordEvent): Promise<void> {
             recordId: event.entityId,
             record,
             previous,
-            trigger: event.type === 'created' ? 'created' : rule.trigger.type === 'fieldChanged' ? 'fieldChanged' : 'updated',
+            trigger: event.type !== 'updated' ? event.type : rule.trigger.type === 'fieldChanged' || rule.trigger.type === 'ownerChanged' ? rule.trigger.type : 'updated',
             runKey: `e${event.id}`,
             depth,
+            deleted,
             fields,
             configs,
         });
@@ -205,11 +240,11 @@ export async function handleWorkflowEvent(event: RecordEvent): Promise<void> {
 /** The record events handler (registered by the `crm-events` worker). */
 export const workflowRecordEventHandler: RecordEventHandler = {
     name: 'workflows',
-    accepts: (event) => (event.type === 'created' || event.type === 'updated') && isWorkflowModule(event.module),
+    accepts: (event) => WORKFLOW_EVENT_TYPES.includes(event.type) && isWorkflowModule(event.module),
     handle: handleWorkflowEvent,
 };
 
-// ── Date rules ───────────────────────────────────────────────────────────────
+// ── Date and scheduled rules ─────────────────────────────────────────────────
 
 /** Ids of the module's live records whose `field` falls on `day` (through the list engine, like the Filter dialog). */
 async function recordsOnDay(module: WorkflowModule, field: string, day: string): Promise<string[] | null> {
@@ -217,35 +252,42 @@ async function recordsOnDay(module: WorkflowModule, field: string, day: string):
     return problems.length ? null : ids;
 }
 
-export interface DateSweepResult {
+export interface TimedSweepResult {
     rules: number;
     runs: number;
     failed: number;
 }
 
 /**
- * The date rules' sweep (every 15 minutes on the `crm-events` queue): each active date rule whose hour has come takes
- * the records whose date is `days` before / after today and hasn't run on them for that date. At most
- * DATE_SWEEP_BATCH records per rule and sweep; the rest follow on the next sweep.
+ * The date and scheduled rules' sweep (every 15 minutes on the `crm-events` queue). A date rule whose hour has come
+ * takes the records whose date is `days` before / after today; a scheduled rule on its day, from its hour, takes the
+ * records that meet its conditions (picked in the database). Each runs once per record and day (`WorkflowFire`), at
+ * most DATE_SWEEP_BATCH records per rule and sweep; the rest follow on the next sweep.
  */
-export async function sweepDateRules(now = new Date()): Promise<DateSweepResult> {
-    const result: DateSweepResult = { rules: 0, runs: 0, failed: 0 };
+export async function sweepTimedRules(now = new Date()): Promise<TimedSweepResult> {
+    const result: TimedSweepResult = { rules: 0, runs: 0, failed: 0 };
     const clock = businessNow();
     const today = clock.slice(0, 10);
     const hour = Number(clock.slice(11, 13));
-    const rules = (await activeDateRules(prisma)).filter((r) => isWorkflowModule(r.module) && r.trigger.type === 'date' && dateRuleDue(r.trigger, hour));
+    const timed = (await activeTimedRules(prisma)).filter((r) => isWorkflowModule(r.module));
+    const calendar = timed.some((r) => r.trigger.type === 'schedule' && r.trigger.frequency === 'workdays') ? await businessCalendar(now) : null;
+    const isWorkday = (day: string) => (calendar ? isBusinessDay(calendar, day) : true);
+    const rules = timed.filter((r) => (r.trigger.type === 'date' ? dateRuleDue(r.trigger, hour) : r.trigger.type === 'schedule' && scheduleRuleDue(r.trigger, today, hour, isWorkday)));
     if (rules.length === 0) return result;
     const configs = await formConfigService.getAllConfigs(true);
     const fieldsByModule = new Map<WorkflowModule, ConditionField[]>();
     for (const rule of rules) {
-        if (rule.trigger.type !== 'date') continue;
         result.rules++;
-        const day = dateRuleDay(rule.trigger, today);
-        const ids = await recordsOnDay(rule.module, rule.trigger.field, day);
-        if (!ids) {
-            logger.warn({ ruleId: rule.id, field: rule.trigger.field }, 'Workflow date rule: its date field can no longer be filtered');
-            continue;
+        let day = today;
+        let ids: string[] | null;
+        if (rule.trigger.type === 'date') {
+            day = dateRuleDay(rule.trigger, today);
+            ids = await recordsOnDay(rule.module, rule.trigger.field, day);
+            if (!ids) logger.warn({ ruleId: rule.id, field: rule.trigger.field }, 'Workflow date rule: its date field can no longer be filtered');
+        } else {
+            ids = await MASS_RUNTIME[rule.module].queries.conditionSelection(rule.conditions, WORKFLOW_ACTOR, SCHEDULE_MAX_RECORDS);
         }
+        if (!ids) continue;
         const key = rule.runOnce ? 'once' : day;
         const fired = new Set<string>();
         for (let i = 0; i < ids.length; i += 1000) {
@@ -259,16 +301,17 @@ export async function sweepDateRules(now = new Date()): Promise<DateSweepResult>
             fields = await conditionFieldsFor(rule.module);
             fieldsByModule.set(rule.module, fields);
         }
+        const trigger = `${rule.trigger.type} ${day}`;
         for (const id of due) {
             try {
                 const record = await loadWorkflowRecord(rule.module, id);
                 if (!record) continue;
-                const report = await runRule({ rule, recordId: id, record, trigger: `date ${day}`, runKey: `d${day}`, day, depth: 1, fields, configs, now });
+                const report = await runRule({ rule, recordId: id, record, trigger, runKey: `${rule.trigger.type === 'date' ? 'd' : 's'}${day}`, day, depth: 1, fields, configs, now });
                 if (report.held === 'capped') break;
                 if (report.actions) result.runs++;
             } catch (err) {
                 result.failed++;
-                logger.error({ ruleId: rule.id, recordId: id, err: (err as Error).message }, 'Workflow date rule failed on a record');
+                logger.error({ ruleId: rule.id, recordId: id, err: (err as Error).message }, 'Workflow timed rule failed on a record');
             }
         }
     }

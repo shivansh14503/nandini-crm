@@ -857,6 +857,16 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         },
 
         /**
+         * Scheduled workflow rules (CRM-630): the first `take` ids, by id, of the live records the user may view that
+         * meet a condition tree (a test that can't run holds for no record; `conditionProblems` names those).
+         */
+        async conditionSelection(conditions: ListConditions, user: AuthUser, take: number): Promise<string[]> {
+            const parts = await loadParts(user);
+            const { ids } = await idWindow(conditionsWhere(user, parts, { conditions }), Prisma.sql`${col(A, 'id')} ASC`, 0, take);
+            return ids;
+        },
+
+        /**
          * One page of full rows (`fullRowsByIds`) of the records the condition groups keep, sorted: the report
          * builder's table reports (RPT-02). With paths shown, one row per related record, each carrying the ids of
          * its related records (`LINKED_IDS`).

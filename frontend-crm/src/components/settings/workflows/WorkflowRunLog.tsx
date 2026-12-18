@@ -17,7 +17,19 @@ import { ACTION_LABELS, OUTCOME_LABELS, OUTCOME_SX, STATUS_COLOR, STATUS_LABELS,
 /** "created", "fieldChanged", "date 2026-12-09", "test" → words. */
 function triggerText(trigger: string): string {
     if (trigger.startsWith('date')) return `Date rule${trigger.length > 5 ? ` (${trigger.slice(5)})` : ''}`;
-    return { created: 'Created', updated: 'Updated', fieldChanged: 'Field changed', saved: 'Saved', test: 'Test' }[trigger] ?? (trigger || 'Unknown');
+    if (trigger.startsWith('schedule')) return `Scheduled${trigger.length > 9 ? ` (${trigger.slice(9)})` : ''}`;
+    const labels: Record<string, string> = {
+        created: 'Created',
+        updated: 'Updated',
+        fieldChanged: 'Field changed',
+        ownerChanged: 'Owner changed',
+        converted: 'Converted',
+        deleted: 'Deleted',
+        restored: 'Restored',
+        saved: 'Saved',
+        test: 'Test',
+    };
+    return labels[trigger] ?? (trigger || 'Unknown');
 }
 
 function RunRow({ run, module, fields }: { run: WorkflowRun; module: WorkflowModule; fields: readonly ConditionField[] }) {

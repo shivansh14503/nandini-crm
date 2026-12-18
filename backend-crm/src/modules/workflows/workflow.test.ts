@@ -10,6 +10,7 @@ import {
     previousRecord,
     runOutcome,
     runSummary,
+    scheduleRuleDue,
     triggerMatches,
     triggerTypesFor,
     type ActionResult,
@@ -48,13 +49,32 @@ describe('triggerMatches', () => {
         assert.equal(triggerMatches({ type: 'fieldChanged', fields: ['region'] }, event), false);
     });
 
-    it('never runs a date rule from an event, nor on deletes', () => {
+    it('never runs a date or scheduled rule from an event', () => {
         const date: WorkflowTrigger = { type: 'date', field: 'closeDate', days: 3, direction: 'before', hour: 9 };
-        assert.equal(triggerMatches(date, created), false);
-        assert.equal(triggerMatches(date, updated(['closeDate'])), false);
-        assert.equal(triggerMatches({ type: 'saved' }, { type: 'deleted', changedFields: [], changes: null }), false);
-        assert.deepEqual(triggerTypesFor('deleted'), []);
-        assert.deepEqual(triggerTypesFor('updated'), ['updated', 'saved', 'fieldChanged']);
+        const schedule: WorkflowTrigger = { type: 'schedule', frequency: 'daily', dayOfPeriod: null, hour: 9 };
+        for (const trigger of [date, schedule]) {
+            assert.equal(triggerMatches(trigger, created), false);
+            assert.equal(triggerMatches(trigger, updated(['closeDate'])), false);
+        }
+        assert.deepEqual(triggerTypesFor('merged'), []);
+        assert.deepEqual(triggerTypesFor('updated'), ['updated', 'saved', 'fieldChanged', 'ownerChanged']);
+    });
+
+    it('runs owner-changed rules only when Assigned To moved', () => {
+        assert.equal(triggerMatches({ type: 'ownerChanged' }, updated(['assignedTo', 'status'])), true);
+        assert.equal(triggerMatches({ type: 'ownerChanged' }, updated(['status'])), false);
+        assert.equal(triggerMatches({ type: 'ownerChanged' }, created), false);
+    });
+
+    it('runs deleted, restored and converted rules on their own events only', () => {
+        const event = (type: string) => ({ type, changedFields: [], changes: null });
+        for (const type of ['deleted', 'restored', 'converted'] as const) {
+            assert.equal(triggerMatches({ type }, event(type)), true);
+            assert.equal(triggerMatches({ type: 'saved' }, event(type)), false);
+            assert.deepEqual(triggerTypesFor(type), [type]);
+        }
+        assert.equal(triggerMatches({ type: 'deleted' }, event('restored')), false);
+        assert.equal(triggerMatches({ type: 'converted' }, updated(['status'])), false);
     });
 });
 
@@ -112,6 +132,30 @@ describe('date rules', () => {
     });
 });
 
+describe('scheduled rules', () => {
+    const always = () => true;
+
+    it('runs on its days, from its hour', () => {
+        const daily: WorkflowTrigger & { type: 'schedule' } = { type: 'schedule', frequency: 'daily', dayOfPeriod: null, hour: 9 };
+        assert.equal(scheduleRuleDue(daily, '2026-12-18', 8, always), false);
+        assert.equal(scheduleRuleDue(daily, '2026-12-18', 9, always), true);
+        // 2026-12-21 is a Monday.
+        const monday = { ...daily, frequency: 'weekly' as const, dayOfPeriod: 1 };
+        assert.equal(scheduleRuleDue(monday, '2026-12-21', 10, always), true);
+        assert.equal(scheduleRuleDue(monday, '2026-12-22', 10, always), false);
+        const lastDay = { ...daily, frequency: 'monthly' as const, dayOfPeriod: 31 };
+        assert.equal(scheduleRuleDue(lastDay, '2027-02-28', 9, always), true);
+        assert.equal(scheduleRuleDue(lastDay, '2027-02-27', 9, always), false);
+    });
+
+    it('skips days off on working days only', () => {
+        const workdays: WorkflowTrigger & { type: 'schedule' } = { type: 'schedule', frequency: 'workdays', dayOfPeriod: null, hour: 9 };
+        const weekdays = (day: string) => ![0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
+        assert.equal(scheduleRuleDue(workdays, '2026-12-19', 9, weekdays), false);
+        assert.equal(scheduleRuleDue(workdays, '2026-12-21', 9, weekdays), true);
+    });
+});
+
 describe('run outcome', () => {
     const r = (status: ActionResult['status']): ActionResult => ({ type: 'notify', status, message: '' });
 
@@ -134,7 +178,13 @@ describe('stored triggers', () => {
             { type: 'updated' },
             { type: 'saved' },
             { type: 'fieldChanged', fields: ['status', 'po_number'] },
+            { type: 'ownerChanged' },
+            { type: 'converted' },
+            { type: 'deleted' },
+            { type: 'restored' },
             { type: 'date', field: 'renewalDate', days: 30, direction: 'before', hour: 10 },
+            { type: 'schedule', frequency: 'weekly', dayOfPeriod: 5, hour: 18 },
+            { type: 'schedule', frequency: 'daily', dayOfPeriod: null, hour: 7 },
         ];
         for (const trigger of triggers) assert.deepEqual(triggerOf(triggerColumns(trigger)), trigger);
         assert.deepEqual(triggerColumns({ type: 'created' }), { trigger: 'created', triggerJson: null });
@@ -168,6 +218,16 @@ describe('request shapes', () => {
         assert.equal(triggerSchema.safeParse({ type: 'date', field: 'closeDate', days: 366, direction: 'after', hour: 9 }).success, false);
         assert.equal(triggerSchema.safeParse({ type: 'fieldChanged', fields: [] }).success, false);
         assert.deepEqual(triggerSchema.parse({ type: 'fieldChanged', fields: ['status', 'status'] }), { type: 'fieldChanged', fields: ['status'] });
+    });
+
+    it('checks scheduled triggers', () => {
+        assert.deepEqual(triggerSchema.parse({ type: 'schedule', frequency: 'daily', dayOfPeriod: 4, hour: 9 }), { type: 'schedule', frequency: 'daily', dayOfPeriod: null, hour: 9 });
+        assert.deepEqual(triggerSchema.parse({ type: 'schedule', frequency: 'monthly', dayOfPeriod: 31, hour: 18 }), { type: 'schedule', frequency: 'monthly', dayOfPeriod: 31, hour: 18 });
+        assert.equal(triggerSchema.safeParse({ type: 'schedule', frequency: 'weekly', hour: 9 }).success, false);
+        assert.equal(triggerSchema.safeParse({ type: 'schedule', frequency: 'weekly', dayOfPeriod: 8, hour: 9 }).success, false);
+        assert.equal(triggerSchema.safeParse({ type: 'schedule', frequency: 'monthly', dayOfPeriod: 29, hour: 9 }).success, false);
+        assert.equal(triggerSchema.safeParse({ type: 'schedule', frequency: 'hourly', hour: 9 }).success, false);
+        assert.deepEqual(triggerSchema.parse({ type: 'deleted' }), { type: 'deleted' });
     });
 
     it('has no limit on long texts', () => {

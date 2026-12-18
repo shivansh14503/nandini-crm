@@ -5928,12 +5928,21 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
 - **Modules.** The Mass Update modules (leads, contacts, organizations, opportunities, quotations, contracts, tickets,
   referrals, activities, products): their services make every write, with the record's own rules.
 - **Triggers.** Created; updated; created or updated (`saved`); a field changed (any of the picked Form Builder fields,
-  custom fields included: the custom field bag's diff is opened up); N days before / after a date field (Form Builder
-  date fields, Date Created, Date Modified), from an hour of the business day. Event triggers come from the record
-  events outbox (F-03), so a rule never slows a save; date rules from the 15-minute `dates` sweep, which asks the list
-  engine for the records whose date is that day (`massSelection`, the Filter dialog's `between`), at most 500 per rule
-  and sweep. A date rule runs once per record and date (`WorkflowFire` key = the day); a day the workers were down all
-  day is not caught up.
+  custom fields included: the custom field bag's diff is opened up); the owner changed (`ownerChanged`: an update that
+  moved `assignedTo`; modules with an owner); a lead converted (`converted`, leads only); deleted (moved to the recycle
+  bin) and restored (CRM-630); N days before / after a date field (Form Builder date fields, Date Created, Date
+  Modified), from an hour of the business day; on a schedule (`schedule`, CRM-630: every day, every working day, a
+  weekday or a day of the month (1–28 or the last), from an hour; the scheduled reports' timing, RPT-04, working days
+  from Admin › Business Hours and holidays). Event triggers come from the record events outbox (F-03), so a rule never
+  slows a save (a `merged` event sets nothing off: the survivor's change is an update). Date and scheduled rules come
+  from the 15-minute `dates` sweep (`sweepTimedRules`): a date rule asks the list engine for the records whose date is
+  that day (`massSelection`, the Filter dialog's `between`); a scheduled rule for the first 10,000 live records that
+  meet its conditions, compiled to SQL like a report's (`conditionSelection`, RPT-05), so its conditions must be ones
+  a report could use (checked on save, no "changed" tests). At most 500 records per rule and sweep. Both run once per
+  record and day (`WorkflowFire` key = the day); a day the workers were down from the hour on is not caught up.
+- **Deleted records.** A `deleted` rule reads the record's stored row (custom fields opened up), since the module's own
+  read refuses deleted records, and the merge fields use that row. It can only *Notify people* and *Call a webhook*
+  (checked on save): nothing writes to a record in the recycle bin or emails from it.
 - **Conditions.** The F-02 condition engine on the record as its drawer shows it (read as the user `workflow`, full
   access). On updates the record before the change (the current record with the diff's old values) feeds the
   "changed", "changed to" and "changed from" tests; a create or a date run has no previous record, so those tests are
