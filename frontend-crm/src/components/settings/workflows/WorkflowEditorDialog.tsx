@@ -180,8 +180,16 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
     const users = useMemo(() => getCrmUsers().filter((u) => u.listed !== false), []);
     const noun = recordNounOf(module);
 
-    const dateFields = useMemo(() => options.fields.filter((f) => f.kind === 'date'), [options.fields]);
+    // The record's own fields; related records' (`organization.…`) and the change's (`run.…`) have a dot (CRM-631).
+    const ownFields = useMemo(() => options.fields.filter((f) => !f.key.includes('.')), [options.fields]);
+    const dateFields = useMemo(() => ownFields.filter((f) => f.kind === 'date'), [ownFields]);
     const allowChanges = runsOnUpdate(draft.trigger);
+    const timed = draft.trigger.type === 'date' || draft.trigger.type === 'schedule';
+    // A scheduled rule picks records in the database (own fields only); date and scheduled runs have no change to test.
+    const conditionFields = useMemo(
+        () => (draft.trigger.type === 'schedule' ? ownFields : timed ? options.fields.filter((f) => !f.key.startsWith('run.')) : options.fields),
+        [draft.trigger.type, ownFields, timed, options.fields],
+    );
 
     const set = (patch: Partial<Draft>) => {
         setDraft((d) => ({ ...d, ...patch }));
@@ -201,14 +209,14 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                 : null;
     const conditionIssues = useMemo(() => {
         const out: Record<string, string> = {};
-        for (const p of validateConditions(draft.conditions, options.fields)) if (p.path.length > 0 && out[p.path[0]] === undefined) out[p.path[0]] = p.message;
+        for (const p of validateConditions(draft.conditions, conditionFields)) if (p.path.length > 0 && out[p.path[0]] === undefined) out[p.path[0]] = p.message;
         if (!allowChanges)
             draft.conditions.conditions.forEach((c, i) => {
                 if (!isConditionGroup(c) && CHANGE_OPS.has(c.op) && out[i] === undefined)
                     out[i] = `"${describeRule(c, options.fields)}" only works when the rule runs on updates.`;
             });
         return out;
-    }, [draft.conditions, options.fields, allowChanges]);
+    }, [draft.conditions, conditionFields, options.fields, allowChanges]);
     const deletedRule = draft.trigger.type === 'deleted';
     const actionIssues = useMemo(
         () =>
@@ -355,8 +363,8 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                         <Autocomplete
                             multiple
                             size="small"
-                            options={options.fields}
-                            value={trigger.fields.map((k) => options.fields.find((f) => f.key === k) ?? { key: k, label: k, kind: 'text' as const })}
+                            options={ownFields}
+                            value={trigger.fields.map((k) => ownFields.find((f) => f.key === k) ?? { key: k, label: k, kind: 'text' as const })}
                             getOptionLabel={(f) => f.label}
                             isOptionEqualToValue={(a, b) => a.key === b.key}
                             renderOption={(props, f) => keyedOption(props, f.key, f.label)}
@@ -411,7 +419,7 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                     <ConditionBuilder
                         value={draft.conditions}
                         onChange={(conditions) => set({ conditions })}
-                        fields={options.fields}
+                        fields={conditionFields}
                         issues={touched ? conditionIssues : {}}
                         allowChanges={allowChanges}
                         emptyText={
@@ -421,6 +429,13 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                         }
                     />
                     {allowChanges && <Typography sx={hintSx}>&quot;changed&quot;, &quot;changed to&quot; and &quot;changed from&quot; compare the save with the {noun} before it.</Typography>}
+                    <Typography sx={hintSx}>
+                        {draft.trigger.type === 'schedule'
+                            ? `A scheduled rule tests the ${noun}'s own fields.`
+                            : timed
+                              ? `Besides the ${noun}'s fields, you can test its related records (Organization ›, Contact ›…).`
+                              : `Besides the ${noun}'s fields, you can test its related records (Organization ›, Contact ›…) and the change itself (Change › Made by, Made through, Inside business hours…).`}
+                    </Typography>
                 </Section>
 
                 <Section title="Then">

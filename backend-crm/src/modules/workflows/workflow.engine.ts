@@ -9,7 +9,7 @@ import { zonedStartOfDay } from '../../utils/zonedTime.js';
 import { businessNow } from '../../validators/notInPast.js';
 import { isBusinessDay } from '../business-hours/businessTime.js';
 import { businessCalendar } from '../business-hours/businessHours.service.js';
-import { conditionFieldsFor, conditionRecord, recordValue } from '../conditions/conditionFields.js';
+import { conditionRecord, recordValue } from '../conditions/conditionFields.js';
 import { businessConditionContext } from '../conditions/conditions.validator.js';
 import { evaluateConditions, type ConditionField, type RuleResult } from '../conditions/core/conditions.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
@@ -35,6 +35,7 @@ import {
     type WorkflowRuleDef,
     type WorkflowRunDetail,
 } from './workflow.core.js';
+import { conditionExtras, conditionKeys, isExtraField, workflowConditionFields, type RunChange } from './workflow.context.js';
 import { activeRules, activeTimedRules } from './workflow.rules.js';
 
 /**
@@ -97,6 +98,8 @@ export interface RuleRunInput {
     day?: string;
     /** The record is in the recycle bin (a "deleted" rule). */
     deleted?: boolean;
+    /** The change behind an event run (who, how), for the `run.*` conditions; null on date and scheduled runs. */
+    change?: RunChange | null;
     depth: number;
     dryRun?: boolean;
     fields: ConditionField[];
@@ -152,8 +155,13 @@ export async function runRule(input: RuleRunInput): Promise<RuleRunReport> {
     const { rule } = input;
     const now = input.now ?? new Date();
     const creator = typeof input.record.createdBy === 'string' ? input.record.createdBy : WORKFLOW_ACTOR.username;
-    const current = conditionRecord(input.record, creator, now);
-    const before = input.previous ? conditionRecord(input.previous, creator, now) : undefined;
+    // `run.*` and related record values, read only when the conditions name them (CRM-631).
+    const keys = conditionKeys(rule.conditions);
+    const extras = [...keys].some(isExtraField)
+        ? await conditionExtras({ module: rule.module, record: input.record, keys, change: input.change ?? null, now, load: loadWorkflowRecord })
+        : {};
+    const current = { ...conditionRecord(input.record, creator, now), ...extras };
+    const before = input.previous ? { ...conditionRecord(input.previous, creator, now), ...extras } : undefined;
     const evaluation = evaluateConditions(rule.conditions, current, input.fields, businessConditionContext(recordValue, before));
     const base: RuleRunReport = { matched: evaluation.matched, conditions: evaluation.rules, actions: null, held: null, outcome: null, record: input.record };
     if (!evaluation.matched) return base;
@@ -218,7 +226,8 @@ export async function handleWorkflowEvent(event: RecordEvent): Promise<void> {
     const deleted = event.type === 'deleted';
     let record = deleted ? await loadDeletedRecord(event.module, event.entityId) : await loadWorkflowRecord(event.module, event.entityId);
     if (!record) return;
-    const [fields, configs] = await Promise.all([conditionFieldsFor(event.module), formConfigService.getAllConfigs(true)]);
+    const [fields, configs] = await Promise.all([workflowConditionFields(event.module, MASS_MODULES[event.module].hasOwner), formConfigService.getAllConfigs(true)]);
+    const change: RunChange = { actor: event.actor, source: event.source, requestId: event.requestId };
     const previous = event.type === 'updated' ? previousRecord(record, event.changes) : undefined;
     for (const rule of rules) {
         const report = await runRule({
@@ -230,6 +239,7 @@ export async function handleWorkflowEvent(event: RecordEvent): Promise<void> {
             runKey: `e${event.id}`,
             depth,
             deleted,
+            change,
             fields,
             configs,
         });
@@ -298,7 +308,7 @@ export async function sweepTimedRules(now = new Date()): Promise<TimedSweepResul
         if (due.length === 0) continue;
         let fields = fieldsByModule.get(rule.module);
         if (!fields) {
-            fields = await conditionFieldsFor(rule.module);
+            fields = await workflowConditionFields(rule.module, MASS_MODULES[rule.module].hasOwner);
             fieldsByModule.set(rule.module, fields);
         }
         const trigger = `${rule.trigger.type} ${day}`;

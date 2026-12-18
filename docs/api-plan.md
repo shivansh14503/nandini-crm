@@ -1957,7 +1957,12 @@ dailyCap, createdBy, updatedBy, updatedAt }`.
   for `ownerChanged` on a module without an owner (products) and `converted` outside leads; a `deleted` rule takes only
   `notify` and `webhook` actions (`400` on `actions.<i>.type`); a `schedule` rule's conditions must be ones a report
   can filter by (`400` under `conditions`, no "changed" tests).
-- `conditions`: an F-02 condition tree (`{ match: 'all' | 'any', conditions }`).
+- `conditions`: an F-02 condition tree (`{ match: 'all' | 'any', conditions }`). Besides the module's fields it can name
+  related records' fields (`organization.<key>`, `contact.<key>`, `opportunity.<key>`, the module's merge relations) and
+  the change (CRM-631): `run.changedBy` (usernames, `workflow`, `system`), `run.changedByRole` (role names),
+  `run.changedByOwner` / `run.businessHours` (`Yes` / `No`), `run.changedThrough` (`form` \| `import` \| `api` \|
+  `workflow` \| `background`); `GET /options` lists them in `fields`. A `schedule` rule takes only the module's own
+  fields (`400` under `conditions`).
 - `actions` (1–10): `{ type: 'setField', fieldKey, value }`, `{ type: 'assign', username }`,
   `{ type: 'createActivity', activityType, subject (≤ 300, merge fields), dueInDays (0–365), assignTo: 'owner' | 'user',
   username, remarks (long text) }`, `{ type: 'sendEmail', templateId }` (a shared customer email template of the module
