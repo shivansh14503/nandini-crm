@@ -73,9 +73,11 @@ export function scheduleSummary(trigger: Extract<WorkflowTrigger, { type: 'sched
 
 export const ACTION_LABELS: Record<WorkflowActionType, string> = {
     setField: 'Set a field',
+    updateRelated: 'Update a related record',
     assign: 'Change the owner',
     createActivity: 'Create an activity',
-    sendEmail: 'Send a customer email',
+    addNote: 'Add a note',
+    sendEmail: 'Send an email',
     notify: 'Send an alert',
     webhook: 'Call a web address',
 };
@@ -142,18 +144,44 @@ export function actionSummary(action: WorkflowAction, options: WorkflowOptions |
     switch (action.type) {
         case 'setField': {
             const label = options?.settableFields.find((f) => f.key === action.fieldKey)?.label ?? action.fieldKey;
+            if (action.from === 'field') return `Copy ${options?.fields.find((f) => f.key === action.sourceField)?.label ?? action.sourceField} into ${label}`;
+            if (action.from === 'today') {
+                const days = action.days ?? 0;
+                return `Set ${label} to ${days === 0 ? 'today' : `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'} ${days > 0 ? 'after' : 'before'} today`}`;
+            }
             return action.value === null ? `Clear ${label}` : `Set ${label} to ${valueText(action.value)}`;
         }
-        case 'assign':
-            return `Change ${options?.ownerLabel ?? 'the owner'} to ${personName(action.username)}`;
+        case 'updateRelated': {
+            const relation = options?.relations.find((r) => r.key === action.relation);
+            const label = relation?.settableFields.find((f) => f.key === action.fieldKey)?.label ?? action.fieldKey;
+            const whose = `the ${(relation?.label ?? action.relation).toLowerCase()}'s ${label}`;
+            return action.value === null ? `Clear ${whose}` : `Set ${whose} to ${valueText(action.value)}`;
+        }
+        case 'assign': {
+            const owner = options?.ownerLabel ?? 'the owner';
+            if (action.mode === 'roundRobin') return `Change ${owner} in turn between ${action.users.map(personName).join(', ')}`;
+            if (action.mode === 'relatedOwner') return `Change ${owner} to the ${(options?.relations.find((r) => r.key === action.relation)?.label ?? action.relation ?? '').toLowerCase()}'s owner`;
+            return `Change ${owner} to ${personName(action.username)}`;
+        }
+        case 'addNote':
+            return `Add a note: "${valueText(action.text)}"`;
         case 'createActivity': {
             const type = options?.activityTypes.find((t) => t.value === action.activityType)?.label ?? action.activityType;
             const due = action.dueInDays === 0 ? 'due the same day' : `due in ${action.dueInDays} day${action.dueInDays === 1 ? '' : 's'}`;
             const who = action.assignTo === 'owner' ? 'the owner' : personName(action.username);
             return `Create a ${type} "${action.subject}" for ${who}, ${due}`;
         }
-        case 'sendEmail':
-            return `Email the customer "${options?.emailTemplates?.find((t) => t.id === action.templateId)?.name ?? 'a template'}"`;
+        case 'sendEmail': {
+            const who = [
+                action.customer ? 'the customer' : '',
+                action.owner ? 'the owner' : '',
+                action.manager ? "the owner's manager" : '',
+                action.users.length ? `${action.users.length} ${action.users.length === 1 ? 'person' : 'people'}` : '',
+                action.roleIds.length ? `${action.roleIds.length} role${action.roleIds.length === 1 ? '' : 's'}` : '',
+                action.addresses.length ? `${action.addresses.length} address${action.addresses.length === 1 ? '' : 'es'}` : '',
+            ].filter(Boolean);
+            return `Email ${who.join(', ') || 'nobody'} "${options?.emailTemplates.find((t) => t.id === action.templateId)?.name ?? 'a template'}"${action.cc.length ? `, CC ${action.cc.length}` : ''}${action.fromOwner ? ", from the owner's Gmail" : ''}`;
+        }
         case 'notify': {
             const who = [
                 action.owner ? 'the owner' : '',
@@ -164,7 +192,7 @@ export function actionSummary(action: WorkflowAction, options: WorkflowOptions |
             return `Alert ${who.join(', ') || 'nobody'}: "${action.title}"`;
         }
         case 'webhook':
-            return `Send the record to ${action.url}`;
+            return `${action.method} ${action.body ? 'a custom body' : 'the record'} to ${action.url}`;
     }
 }
 

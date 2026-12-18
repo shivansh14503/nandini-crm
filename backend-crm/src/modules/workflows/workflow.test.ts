@@ -13,6 +13,7 @@ import {
     scheduleRuleDue,
     triggerMatches,
     triggerTypesFor,
+    withActionDefaults,
     type ActionResult,
     type WorkflowTrigger,
 } from './workflow.core.js';
@@ -20,6 +21,7 @@ import { MAX_CHAIN_DEPTH } from './workflow.constants.js';
 import { activityTypesOf, triggerColumns, triggerOf } from './workflow.rules.js';
 import { actionSchema, ruleCreateSchema, triggerSchema } from './workflow.validator.js';
 import { isPublicAddress, postWebhook, webhookUrlProblem } from './workflow.webhook.js';
+import { nextInTurn } from './workflow.actions.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 
 const created = { type: 'created', changedFields: [], changes: null };
@@ -292,5 +294,49 @@ describe('webhook addresses', () => {
     it('never connects to an address it refuses', async () => {
         const result = await postWebhook('https://10.0.0.1/hook', {}, {});
         assert.deepEqual(result, { ok: false, status: 0, message: 'The address must be a public one.' });
+    });
+});
+
+describe('more actions (CRM-632)', () => {
+    it('fills settings added since an action was saved with what it did then', () => {
+        assert.deepEqual(withActionDefaults({ type: 'sendEmail', templateId: 't1' }), {
+            type: 'sendEmail',
+            templateId: 't1',
+            customer: true,
+            owner: false,
+            manager: false,
+            users: [],
+            roleIds: [],
+            addresses: [],
+            cc: [],
+            fromOwner: false,
+        });
+        assert.deepEqual(withActionDefaults({ type: 'setField', fieldKey: 'status', value: 'Hot' }), { type: 'setField', fieldKey: 'status', value: 'Hot', from: 'value', sourceField: null, days: null });
+        assert.deepEqual(withActionDefaults({ type: 'assign', username: 'asha' }), { type: 'assign', mode: 'user', username: 'asha', users: [], relation: null });
+        assert.deepEqual(withActionDefaults({ type: 'webhook', url: 'https://x.example/h' }), { type: 'webhook', url: 'https://x.example/h', method: 'POST', headers: [], body: null });
+    });
+
+    it('takes turns, skipping people who are no longer active', () => {
+        const users = ['asha', 'ravi', 'meena'];
+        const all = new Set(users);
+        assert.equal(nextInTurn(users, null, all), 'asha');
+        assert.equal(nextInTurn(users, 'asha', all), 'ravi');
+        assert.equal(nextInTurn(users, 'meena', all), 'asha');
+        assert.equal(nextInTurn(users, 'asha', new Set(['asha', 'meena'])), 'meena');
+        assert.equal(nextInTurn(users, 'gone', all), 'asha');
+        assert.equal(nextInTurn(users, 'asha', new Set()), null);
+    });
+
+    it('checks the shapes of the new settings', () => {
+        const email = actionSchema.parse({ type: 'sendEmail', templateId: 't1', customer: false, addresses: ['Ops@Example.com', 'ops@example.com'], cc: ['boss@example.com'] });
+        assert.equal(email.type === 'sendEmail' && email.addresses.join(), 'ops@example.com');
+        assert.equal(actionSchema.safeParse({ type: 'sendEmail', templateId: 't1', addresses: ['not an email'] }).success, false);
+        assert.equal(actionSchema.safeParse({ type: 'webhook', url: 'https://x.example', headers: [{ name: 'Bad Header', value: '1' }] }).success, false);
+        const hook = actionSchema.parse({ type: 'webhook', url: 'https://x.example', method: 'PATCH', headers: [{ name: 'Authorization', value: 'Bearer t' }], body: '  ' });
+        assert.deepEqual(hook, { type: 'webhook', url: 'https://x.example', method: 'PATCH', headers: [{ name: 'Authorization', value: 'Bearer t' }], body: null });
+        assert.equal(actionSchema.safeParse({ type: 'addNote', text: '   ' }).success, false);
+        const set = actionSchema.parse({ type: 'setField', fieldKey: 'nextFollowupDate', from: 'today', days: 7 });
+        assert.equal(set.type === 'setField' && set.days, 7);
+        assert.equal(actionSchema.safeParse({ type: 'setField', fieldKey: 'x', from: 'today', days: 4000 }).success, false);
     });
 });

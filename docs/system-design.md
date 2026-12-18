@@ -5959,24 +5959,42 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
 - **Actions,** in order, each through the module's service as the user `workflow` (audit `changedBy = workflow`;
   `workflow` is a reserved username):
   - *Set a field*: the fields and value checks of Mass Update (`massSettableFieldDefs`, `normalizeMassValue`); an
-    unchanged value is skipped. Duplicate rules run for the changed fields only; a warn rule fails the action.
-  - *Assign*: a picked active user (modules with an owner).
+    unchanged value is skipped. Duplicate rules run for the changed fields only; a warn rule fails the action. The value
+    is typed in, **copied from another field** of the record (`from: 'field'`, dates as `YYYY-MM-DD`; a value the field
+    refuses fails the action) or, for a date field, **today ± N days** (`from: 'today'`, business time zone, up to
+    3,650 days) (CRM-632). An opportunity's Sales Stage set this way changes like a bulk update: no Customer Response,
+    no follow-up history row, the next follow-up stays (a closed stage clears it) — the workflow had no conversation to
+    report (owner's ask #7, my choice; the editor says so under the field).
+  - *Update a related record* (CRM-632): one field of the record's organization, contact or opportunity (the merge
+    relations of `workflow.context.ts`), through that module's service with its own rules; skipped when the record
+    links none.
+  - *Assign* (modules with an owner): a picked active user; **take turns** (round robin) between 2–50 people, the next
+    active one after the last given (`WorkflowCursor`, one row per rule and action, forgotten when the actions change);
+    or **the related record's owner** (its organization's / contact's / opportunity's Assigned To).
   - *Create an activity*: a type of the Followup Type dropdown (not Note), all-day, due N days after the run, for the
     record's owner or a picked user, linked to the record (modules activities can be linked to). Subject and remarks
     take merge fields.
-  - *Send an email*: a **shared** customer email template (COM-01, §8.36) to the record's (or its contact's) first
-    address that may be emailed, from the company sender with Reply-To the owner; quotations attach their PDF. Queued
-    (`queueMail`, dedupe key per rule, record and run), kept as a `RecordEmail` row (`sentBy = workflow`). No address:
-    skipped.
+  - *Add a note* (CRM-632): a Note activity on the record (modules activities link to, with an owner), filed under its
+    owner; the text takes merge fields, its first line is the subject.
+  - *Send an email*: a **shared** customer email template (COM-01, §8.36) to any of: the customer (the record's or its
+    contact's first address that may be emailed; customer email modules only), the owner, the owner's manager, picked
+    users, members of picked roles, typed addresses (≤ 20), plus CC (≤ 20) (CRM-632). From the company sender with
+    Reply-To the owner, or, with **"Send from the owner's own Gmail"**, through the owner's My Profile › Gmail sending
+    mailbox (CRM-615, `extras.senderUserId`; an owner without one: the company sender, and the run log says so).
+    Quotations attach their PDF. Queued (`queueMail`, dedupe key per rule, record and run); kept as a `RecordEmail`
+    row (`sentBy = workflow`) on modules with an Emails tab. Nobody to email: skipped.
   - *Notify people*: bell row `workflow_alert` (and its email / push per Admin › Notifications) to the owner, the
     owner's manager, picked users and members of picked roles; title and message take merge fields.
-  - *Call a webhook*: POST JSON `{ rule, module, entityType, trigger, recordId, record, sentAt }` to an https address
-    on port 443, headers `X-CRM-Workflow-Rule`, `X-CRM-Delivery`. SSRF guard: no localhost / private / link-local /
-    reserved address, checked on the connection's own DNS lookup; no redirects; 10 s timeout; one retry after 2 s on
-    no answer or a 5xx.
-  - WhatsApp waits for P12. A generic "create a related record" is not built.
+  - *Call a webhook*: POST, PUT or PATCH to an https address on port 443. Without a body: JSON `{ rule, module,
+    entityType, trigger, recordId, record, sentAt }`; with one: the admin's JSON with merge fields filled in, each value
+    escaped for a JSON string (`fillJson`) (CRM-632). Up to 10 custom headers (not Host, Content-Length, Connection,
+    Transfer-Encoding or the CRM's own), plus `X-CRM-Workflow-Rule`, `X-CRM-Delivery`. SSRF guard: no localhost /
+    private / link-local / reserved address, checked on the connection's own DNS lookup; no redirects; 10 s timeout;
+    one retry after 2 s on no answer or a 5xx.
+  - WhatsApp waits for P12. Creating a new record of another module and a signed webhook are not built yet.
   An action never throws: its error is a failed result and the next action runs. After a Set a field / Assign the
-  record is read again, so later actions see the change.
+  record is read again, so later actions see the change. Actions saved before CRM-632 are read with the new settings'
+  defaults (`withActionDefaults`: an old Send an email goes to the customer, an old webhook POSTs the record).
 - **Guards.** Every write of a run carries the request id `wf<depth>.<ruleId>`; the events it writes come back with
   it, so a rule never sets itself off and a chain stops after 3 steps. Daily cap per rule (default 500, business
   day); the first capped match of the day writes one `capped` run row. "Once per record" writes a `WorkflowFire`

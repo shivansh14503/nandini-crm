@@ -12,6 +12,7 @@ import { recordLabel } from '../mass-actions/massAction.runner.js';
 import { WORKFLOW_ACTOR, WORKFLOW_ENGINE, type WorkflowModule } from './workflow.constants.js';
 import type { ActionResult, WorkflowRunDetail } from './workflow.core.js';
 import { loadWorkflowRecord, runRule } from './workflow.engine.js';
+import { conditionRelations } from './workflow.context.js';
 import { activityTypesOf, checkedRule, ruleContext } from './workflow.rules.js';
 import type { runListQuerySchema, testBodySchema } from './workflow.validator.js';
 
@@ -26,8 +27,14 @@ export interface WorkflowOptions {
     ownerLabel: string | null;
     /** Activity types "Create an activity" offers; empty when the module's records can't have activities. */
     activityTypes: { value: string; label: string }[];
-    /** Shared customer email templates of the module (and general ones); null when the module can't send customer email. */
-    emailTemplates: { id: string; name: string; module: string }[] | null;
+    /** Shared customer email templates of the module (and general ones). */
+    emailTemplates: { id: string; name: string; module: string }[];
+    /** Whether "Send an email" can go to the record's customer (the customer email modules, COM-01). */
+    customerEmail: boolean;
+    /** Whether "Add a note" can file a note on the module's records. */
+    notes: boolean;
+    /** The record's organization / contact / opportunity: what "Update a related record" and "its owner" can reach (CRM-632). */
+    relations: { key: string; label: string; module: string; hasOwner: boolean; settableFields: MassFieldDto[] }[];
     roles: { id: number; name: string }[];
 }
 
@@ -87,17 +94,25 @@ export const workflowService = {
         const ctx = await ruleContext(module);
         const info = MASS_MODULES[module];
         const [templates, roles] = await Promise.all([
-            (CUSTOMER_EMAIL_MODULES as readonly string[]).includes(module)
-                ? prisma.customerEmailTemplate.findMany({ where: { shared: true, module: { in: ['general', module] } }, select: { id: true, name: true, module: true }, orderBy: { name: 'asc' } })
-                : Promise.resolve(null),
+            prisma.customerEmailTemplate.findMany({ where: { shared: true, module: { in: ['general', module] } }, select: { id: true, name: true, module: true }, orderBy: { name: 'asc' } }),
             prisma.role.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
         ]);
+        const activities = (ACTIVITY_RELATED_MODULES as readonly string[]).includes(module);
         return {
             fields: ctx.fields,
             settableFields: massSettableFields(module, ctx.configs),
             ownerLabel: ownerLabelOf(module, ctx.configs, info.hasOwner),
-            activityTypes: (ACTIVITY_RELATED_MODULES as readonly string[]).includes(module) ? activityTypesOf(ctx.configs) : [],
+            activityTypes: activities ? activityTypesOf(ctx.configs) : [],
             emailTemplates: templates,
+            customerEmail: (CUSTOMER_EMAIL_MODULES as readonly string[]).includes(module),
+            notes: activities,
+            relations: conditionRelations(module).map((rel) => ({
+                key: rel.key,
+                label: rel.label,
+                module: rel.module,
+                hasOwner: MASS_MODULES[rel.module as WorkflowModule].hasOwner,
+                settableFields: massSettableFields(rel.module as WorkflowModule, ctx.configs),
+            })),
             roles,
         };
     },

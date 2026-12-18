@@ -31,8 +31,24 @@ export const DELETED_RECORD_ACTIONS = ['notify', 'webhook'] as const;
 /** How often a scheduled rule runs: the scheduled reports' choices (RPT-04), with their timing rules. */
 export { LAST_DAY_OF_MONTH, MAX_MONTH_DAY, SCHEDULE_FREQUENCIES, type ScheduleFrequency, type ScheduleTiming } from '../report-schedules/schedule.core.js';
 
-export const WORKFLOW_ACTIONS = ['setField', 'assign', 'createActivity', 'sendEmail', 'notify', 'webhook'] as const;
+export const WORKFLOW_ACTIONS = ['setField', 'updateRelated', 'assign', 'createActivity', 'addNote', 'sendEmail', 'notify', 'webhook'] as const;
 export type WorkflowActionType = (typeof WORKFLOW_ACTIONS)[number];
+
+/** Where "Set a field" takes its value (CRM-632): a fixed value, another field of the record, or today plus N days. */
+export const SET_FIELD_SOURCES = ['value', 'field', 'today'] as const;
+export type SetFieldSource = (typeof SET_FIELD_SOURCES)[number];
+/** "Change the owner" to one person, to the next of several in turn, or to the related organization's / contact's owner. */
+export const ASSIGN_MODES = ['user', 'roundRobin', 'relatedOwner'] as const;
+export type AssignMode = (typeof ASSIGN_MODES)[number];
+export const WEBHOOK_METHODS = ['POST', 'PUT', 'PATCH'] as const;
+export type WebhookMethod = (typeof WEBHOOK_METHODS)[number];
+/** Typed addresses (To and CC each) a workflow email may carry. */
+export const MAX_EMAIL_ADDRESSES = 20;
+/** People a round robin takes turns between. */
+export const MAX_ROUND_ROBIN_USERS = 50;
+export const MAX_WEBHOOK_HEADERS = 10;
+/** "Today plus N days" reaches this far either way. */
+export const MAX_TODAY_OFFSET_DAYS = 3650;
 
 export const DATE_DIRECTIONS = ['before', 'after'] as const;
 export type DateDirection = (typeof DATE_DIRECTIONS)[number];

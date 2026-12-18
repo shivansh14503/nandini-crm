@@ -20,8 +20,19 @@ export const CONVERT_MODULES = ['leads'] as const;
 /** What a rule on a deleted record may do (it is in the recycle bin: nothing writes to it or emails from it). */
 export const DELETED_RECORD_ACTIONS = ['notify', 'webhook'] as const;
 
-export const WORKFLOW_ACTIONS = ['setField', 'assign', 'createActivity', 'sendEmail', 'notify', 'webhook'] as const;
+export const WORKFLOW_ACTIONS = ['setField', 'updateRelated', 'assign', 'createActivity', 'addNote', 'sendEmail', 'notify', 'webhook'] as const;
 export type WorkflowActionType = (typeof WORKFLOW_ACTIONS)[number];
+
+export const SET_FIELD_SOURCES = ['value', 'field', 'today'] as const;
+export type SetFieldSource = (typeof SET_FIELD_SOURCES)[number];
+export const ASSIGN_MODES = ['user', 'roundRobin', 'relatedOwner'] as const;
+export type AssignMode = (typeof ASSIGN_MODES)[number];
+export const WEBHOOK_METHODS = ['POST', 'PUT', 'PATCH'] as const;
+export type WebhookMethod = (typeof WEBHOOK_METHODS)[number];
+export const MAX_EMAIL_ADDRESSES = 20;
+export const MAX_ROUND_ROBIN_USERS = 50;
+export const MAX_WEBHOOK_HEADERS = 10;
+export const MAX_TODAY_OFFSET_DAYS = 3650;
 
 export type DateDirection = 'before' | 'after';
 
@@ -57,13 +68,28 @@ export interface NotifyAction {
     message: string;
 }
 
+/** Who a workflow email goes to (CRM-632). */
+export interface EmailRecipients {
+    customer: boolean;
+    owner: boolean;
+    manager: boolean;
+    users: string[];
+    roleIds: number[];
+    addresses: string[];
+    cc: string[];
+    /** From the record owner's own Gmail when they saved one; else the CRM mailbox. */
+    fromOwner: boolean;
+}
+
 export type WorkflowAction =
-    | { type: 'setField'; fieldKey: string; value: MassFieldValue }
-    | { type: 'assign'; username: string }
+    | { type: 'setField'; fieldKey: string; value: MassFieldValue; from: SetFieldSource; sourceField: string | null; days: number | null }
+    | { type: 'updateRelated'; relation: string; fieldKey: string; value: MassFieldValue }
+    | { type: 'assign'; mode: AssignMode; username: string; users: string[]; relation: string | null }
     | { type: 'createActivity'; activityType: string; subject: string; dueInDays: number; assignTo: 'owner' | 'user'; username: string | null; remarks: string | null }
-    | { type: 'sendEmail'; templateId: string }
+    | { type: 'addNote'; text: string }
+    | ({ type: 'sendEmail'; templateId: string } & EmailRecipients)
     | NotifyAction
-    | { type: 'webhook'; url: string };
+    | { type: 'webhook'; url: string; method: WebhookMethod; headers: { name: string; value: string }[]; body: string | null };
 
 /** What the editor sends (create, update and "Test on a record"). */
 export interface WorkflowRuleInput {
@@ -91,7 +117,13 @@ export interface WorkflowOptions {
     settableFields: MassFieldDto[];
     ownerLabel: string | null;
     activityTypes: { value: string; label: string }[];
-    emailTemplates: { id: string; name: string; module: string }[] | null;
+    emailTemplates: { id: string; name: string; module: string }[];
+    /** Whether an email can go to the record's customer. */
+    customerEmail: boolean;
+    /** Whether notes can be added to the module's records. */
+    notes: boolean;
+    /** The record's organization / contact / opportunity, with the fields a workflow can set on it. */
+    relations: { key: string; label: string; module: string; hasOwner: boolean; settableFields: MassFieldDto[] }[];
     roles: { id: number; name: string }[];
 }
 

@@ -31,10 +31,10 @@ import {
     type WorkflowTriggerType,
     WORKFLOW_TRIGGERS,
 } from './workflow.constants.js';
-import type { WorkflowAction, WorkflowRuleDef, WorkflowTrigger } from './workflow.core.js';
+import { withActionDefaults, type WorkflowAction, type WorkflowRuleDef, type WorkflowTrigger } from './workflow.core.js';
 import type { RuleCreateInput, RuleDraftInput, RuleUpdateInput } from './workflow.validator.js';
 import { webhookUrlProblem } from './workflow.webhook.js';
-import { conditionKeys, isExtraField, workflowConditionFields } from './workflow.context.js';
+import { conditionKeys, conditionRelations, isExtraField, workflowConditionFields } from './workflow.context.js';
 
 /**
  * Workflow rules (AUT-01): the ordered rules of a module, kept by Automation admins. A save checks the trigger's
@@ -116,7 +116,8 @@ export function triggerColumns(trigger: WorkflowTrigger): { trigger: string; tri
 
 export function toRuleDef(row: WorkflowRuleRow): WorkflowRuleDef {
     const conditions = parseJson<ConditionGroup>(row.conditionsJson, EMPTY);
-    const actions = parseJson<WorkflowAction[]>(row.actionsJson, []);
+    const stored = parseJson<unknown[]>(row.actionsJson, []);
+    const actions = Array.isArray(stored) ? stored.map(withActionDefaults) : [];
     return {
         id: row.id,
         module: row.module as WorkflowModule,
@@ -125,7 +126,7 @@ export function toRuleDef(row: WorkflowRuleRow): WorkflowRuleDef {
         isActive: row.isActive,
         trigger: triggerOf(row),
         conditions: conditions && Array.isArray(conditions.conditions) ? conditions : EMPTY,
-        actions: Array.isArray(actions) ? actions : [],
+        actions,
         runOnce: row.runOnce,
         dailyCap: row.dailyCap > 0 ? row.dailyCap : DEFAULT_DAILY_CAP,
     };
@@ -222,6 +223,9 @@ function triggerErrors(trigger: WorkflowTrigger, ctx: RuleContext): ApiFieldErro
     return [];
 }
 
+/** Headers a webhook action can't set (the CRM's own, and the ones the connection decides). */
+const RESERVED_HEADERS: ReadonlySet<string> = new Set(['content-type', 'content-length', 'host', 'user-agent', 'x-crm-workflow-rule', 'x-crm-delivery', 'connection', 'transfer-encoding']);
+
 function mergeErrors(path: string[], text: string | null, ctx: RuleContext): ApiFieldError[] {
     const unknown = unknownMergePaths(text, ctx.mergePaths);
     return unknown.length ? [{ path, message: `Unknown merge field${unknown.length > 1 ? 's' : ''}: ${unknown.map((p) => `{{${p}}}`).join(', ')}. Pick fields from the list.` }] : [];
@@ -239,9 +243,12 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
     const roleIds = new Set<number>();
     const templateIds = new Set<string>();
     for (const a of actions) {
-        if (a.type === 'assign') usernames.add(a.username);
+        if (a.type === 'assign') {
+            if (a.username) usernames.add(a.username);
+            a.users.forEach((u) => usernames.add(u));
+        }
         if (a.type === 'createActivity' && a.assignTo === 'user' && a.username) usernames.add(a.username);
-        if (a.type === 'notify') {
+        if (a.type === 'notify' || a.type === 'sendEmail') {
             a.users.forEach((u) => usernames.add(u));
             a.roleIds.forEach((r) => roleIds.add(r));
         }
@@ -271,8 +278,37 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
                     errors.push({ path: at('fieldKey'), message: `"${action.fieldKey}" can't be set by a workflow.` });
                     return;
                 }
+                if (action.from === 'field') {
+                    const source = ctx.fields.find((f) => f.key === action.sourceField && !isExtraField(f.key));
+                    if (!source) errors.push({ path: at('sourceField'), message: 'Pick the field to copy the value from.' });
+                    else out.push({ ...action, fieldKey: field.fieldKey, value: null, days: null });
+                    return;
+                }
+                if (action.from === 'today') {
+                    if (field.fieldType !== 'date') errors.push({ path: at('from'), message: `${field.label} is not a date field.` });
+                    else out.push({ ...action, fieldKey: field.fieldKey, value: null, sourceField: null, days: action.days ?? 0 });
+                    return;
+                }
                 try {
-                    out.push({ type: 'setField', fieldKey: field.fieldKey, value: normalizeMassValue(field, action.value ?? null, ctx.configs, today) });
+                    out.push({ ...action, fieldKey: field.fieldKey, value: normalizeMassValue(field, action.value ?? null, ctx.configs, today), sourceField: null, days: null });
+                } catch (err) {
+                    errors.push({ path: at('value'), message: err instanceof HttpError ? err.message : 'This value is not valid for the field.' });
+                }
+                return;
+            }
+            case 'updateRelated': {
+                const relation = conditionRelations(ctx.module).find((r) => r.key === action.relation);
+                if (!relation) {
+                    errors.push({ path: at('relation'), message: `${plural(ctx.module)} have no such related record.` });
+                    return;
+                }
+                const field = massSettableFieldDefs(relation.module as WorkflowModule, ctx.configs).find((f) => f.fieldKey === action.fieldKey);
+                if (!field) {
+                    errors.push({ path: at('fieldKey'), message: `"${action.fieldKey}" can't be set on the ${relation.label.toLowerCase()} by a workflow.` });
+                    return;
+                }
+                try {
+                    out.push({ ...action, relation: relation.key, fieldKey: field.fieldKey, value: normalizeMassValue(field, action.value ?? null, ctx.configs, today) });
                 } catch (err) {
                     errors.push({ path: at('value'), message: err instanceof HttpError ? err.message : 'This value is not valid for the field.' });
                 }
@@ -280,12 +316,34 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
             }
             case 'assign': {
                 if (!info.hasOwner) {
-                    errors.push({ path: at('type'), message: `${info.plural[0].toUpperCase()}${info.plural.slice(1)} have no owner to assign.` });
+                    errors.push({ path: at('type'), message: `${plural(ctx.module)} have no owner to assign.` });
+                    return;
+                }
+                if (action.mode === 'roundRobin') {
+                    const missing = action.users.filter((u) => !activeUser(u));
+                    if (action.users.length < 2) errors.push({ path: at('users'), message: 'Pick at least two people to take turns.' });
+                    else if (missing.length) errors.push({ path: at('users'), message: `Not active users: ${missing.slice(0, 5).join(', ')}.` });
+                    else out.push({ ...action, username: '', users: action.users.map((u) => activeUser(u) as string), relation: null });
+                    return;
+                }
+                if (action.mode === 'relatedOwner') {
+                    const relation = conditionRelations(ctx.module).find((r) => r.key === action.relation && MASS_MODULES[r.module as WorkflowModule].hasOwner);
+                    if (!relation) errors.push({ path: at('relation'), message: 'Pick whose owner gets the record.' });
+                    else out.push({ ...action, username: '', users: [], relation: relation.key });
                     return;
                 }
                 const username = activeUser(action.username);
-                if (!username) errors.push({ path: at('username'), message: `"${action.username}" is not an active user.` });
-                else out.push({ type: 'assign', username });
+                if (!username) errors.push({ path: at('username'), message: action.username ? `"${action.username}" is not an active user.` : 'Pick the person.' });
+                else out.push({ ...action, username, users: [], relation: null });
+                return;
+            }
+            case 'addNote': {
+                if (!(ACTIVITY_RELATED_MODULES as readonly string[]).includes(ctx.module)) {
+                    errors.push({ path: at('type'), message: `Notes can't be added to ${info.plural}.` });
+                    return;
+                }
+                errors.push(...mergeErrors(at('text'), action.text, ctx));
+                out.push(action);
                 return;
             }
             case 'createActivity': {
@@ -306,14 +364,22 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
                 return;
             }
             case 'sendEmail': {
-                if (!(CUSTOMER_EMAIL_MODULES as readonly string[]).includes(ctx.module)) {
-                    errors.push({ path: at('type'), message: `${info.plural[0].toUpperCase()}${info.plural.slice(1)} have no customer email to send to.` });
+                if (action.customer && !(CUSTOMER_EMAIL_MODULES as readonly string[]).includes(ctx.module)) {
+                    errors.push({ path: at('customer'), message: `${plural(ctx.module)} have no customer email to send to.` });
                     return;
                 }
                 const template = templateById.get(action.templateId);
                 if (!template || !template.shared) errors.push({ path: at('templateId'), message: 'Pick a shared email template (a workflow can’t use someone’s personal template).' });
                 else if (template.module !== 'general' && template.module !== ctx.module) errors.push({ path: at('templateId'), message: 'This template is for another module.' });
-                else out.push(action);
+                const owner = action.owner && info.hasOwner;
+                const manager = action.manager && info.hasOwner;
+                const missingUsers = action.users.filter((u) => !activeUser(u));
+                if (missingUsers.length) errors.push({ path: at('users'), message: `Not active users: ${missingUsers.slice(0, 5).join(', ')}.` });
+                if (action.roleIds.some((id) => !roleSet.has(id))) errors.push({ path: at('roleIds'), message: 'A role no longer exists. Reload and pick again.' });
+                if (!action.customer && !owner && !manager && !action.users.length && !action.roleIds.length && !action.addresses.length) {
+                    errors.push({ path: at('customer'), message: 'Pick who gets the email.' });
+                }
+                out.push({ ...action, owner, manager, fromOwner: action.fromOwner && info.hasOwner, users: action.users.map((u) => activeUser(u) ?? u) });
                 return;
             }
             case 'notify': {
@@ -330,7 +396,10 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
             case 'webhook': {
                 const problem = webhookUrlProblem(action.url);
                 if (problem) errors.push({ path: at('url'), message: problem });
-                else out.push({ type: 'webhook', url: new URL(action.url).toString() });
+                const reserved = action.headers.find((h) => RESERVED_HEADERS.has(h.name.toLowerCase()));
+                if (reserved) errors.push({ path: at('headers'), message: `The CRM sets ${reserved.name} itself.` });
+                errors.push(...mergeErrors(at('body'), action.body, ctx));
+                if (!problem) out.push({ ...action, url: new URL(action.url).toString() });
                 return;
             }
         }
@@ -456,6 +525,8 @@ export const workflowRulesService = {
             if (prev.runOnce !== next.runOnce || JSON.stringify(prev.trigger) !== JSON.stringify(next.trigger)) {
                 await tx.workflowFire.deleteMany({ where: { ruleId: before.id } });
             }
+            // A round robin starts again from its first person when the actions change.
+            if (JSON.stringify(prev.actions) !== JSON.stringify(next.actions)) await tx.workflowCursor.deleteMany({ where: { ruleId: before.id } });
             const changes = diffRecords(auditSnapshot(prev), auditSnapshot(next));
             if (Object.keys(changes).length > 0) {
                 const action = Object.keys(changes).length === 1 && changes.isActive ? 'STATUS_CHANGE' : 'UPDATE';
