@@ -5902,7 +5902,9 @@ through `sendMail` (kind `customer_email`): the HTML part is the text escaped wi
 (`customerEmail.text.ts`). Recipients, sender, Reply-To and attachments travel as `MailInput.extras` and are sealed with
 the body in `EmailLog.bodyEnc`, so a failed send is retried (and an admin can retry it) as the same email. Sender: the
 company sender with the person's name and Reply-To their address; with Gmail and the `email.customerEmails` switch,
-their own mailbox when it is on the sender's domain (the service account sends as them). Each send is a `RecordEmail`
+their own mailbox when it is on the sender's domain (the service account sends as them). A sender who connected their
+own Gmail (My Profile › Gmail sending, §8.64) sends from it instead, with no Reply-To, even while the company sender is
+off; the compose dialog says which address it goes out from. Each send is a `RecordEmail`
 row, listed under "Sent from the CRM" in the record page's Email History (Related tab) with the email log's status; it also
 shows the logged mailbox emails while email logging is on. The record drawers have no Emails tab (removed in CRM-488).
 
@@ -6977,4 +6979,33 @@ instead of the old fixed shape (company prefix / module prefix / financial year 
   and the next save makes it the series row.
 - **Search**: an all-digit number (`20261217-0001`) reads as a phone number; the lead, contact, opportunity and ticket
   list searches also match their number column then (global search already matched it through its digits term).
+
+### 8.64 Gmail sending per user (CRM-615)
+
+Each user may connect their own Gmail (or Google Workspace) mailbox, so the customer emails they write from a record
+(§8.36) go out from it instead of the company sender.
+
+- **Where.** New users get it as the optional **step 2 of 2** of setup: right after choosing their password on the
+  invite link (`SetPasswordForm` → `GmailSetupStep`, signed in by then) they enter their Gmail address (filled with their
+  CRM email) and a Google **app password**, or choose **Skip for now**; both open the dashboard. Password resets and
+  expired passwords have no step 2. The step skips itself when a Gmail is already connected or the server can't keep app
+  passwords. Later, on **My Profile › Connected accounts › Gmail sending** (`GmailSendingCard`): the same form
+  (`GmailSendingForm`), then Test connection, Change and Remove. A "How do I get an app password?" fold-out lists the
+  Google steps (2-Step Verification, myaccount.google.com/apppasswords).
+- **Storage.** `UserMailbox` (database design §4.1g): address + app password sealed with secretBox (AAD
+  `UserMailbox:<userId>:appPassword`, `INTEGRATIONS_ENCRYPTION_KEY`), never returned. Without that key the feature says
+  it isn't available (`503 MAILBOX_UNAVAILABLE`). The password check is a real sign-in to smtp.gmail.com (587,
+  STARTTLS required) before anything is saved; a refusal (535 / EAUTH) tells the user to make a new app password.
+  API: `/api/me/mailbox` (api plan, My Profile). Only addresses are audited (`gmailSending`).
+- **Sending.** `customerEmail.service` sets `MailExtras.senderUserId` when the sender has a saved Gmail; `mail.service`
+  looks the mailbox up at every attempt (`personalMailboxFor`), sends through `mailTransport.deliverPersonal` (a
+  one-off nodemailer transport as that mailbox, From = their name and address, Reply-To only for a ticket's support
+  mailbox) and logs the row with provider `user_gmail` and their address. Such emails need no company sender, don't
+  count toward or wait for the company's daily limit (Gmail keeps its own), and are retried by the queue even while the
+  company sender is off. A failed sign-in isn't retried (the Email Queue error says to enter a new app password). If the
+  mailbox was removed (or its password can't be opened) before a send or retry, the email goes out from the company
+  sender, or is logged `skipped` when that is off.
+- Not built (not asked): other providers (Outlook), OAuth sign-in instead of app passwords, workflow emails from the
+  owner's Gmail, re-sealing app passwords in `integrations:reencrypt` after a key rotation (users re-enter theirs:
+  `needsPassword`).
 

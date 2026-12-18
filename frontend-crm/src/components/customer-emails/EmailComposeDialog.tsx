@@ -151,7 +151,7 @@ export function EmailComposeDialog({ module, recordId, onClose, onSent }: { modu
             </DialogTitle>
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.75, pt: '4px !important' }}>
                 {error && <Alert severity="error">{error}</Alert>}
-                {mailOff && <Alert severity="warning">Outgoing email is not set up yet, so nothing can be sent. An admin can set it up on Admin › Email › Outbound Email.</Alert>}
+                {mailOff && <Alert severity="warning">Outgoing email is not set up yet, so nothing can be sent. An admin can set it up on Admin › Email › Outbound Email, or you can connect your own Gmail on My Profile › Connected accounts.</Alert>}
                 {!draft && draftMutation.isPending && (
                     <Box sx={{ py: 6, display: 'flex', justifyContent: 'center' }}>
                         <CircularProgress size={26} />
@@ -159,6 +159,23 @@ export function EmailComposeDialog({ module, recordId, onClose, onSent }: { modu
                 )}
                 {draft && (
                     <>
+                        {!mailOff && (
+                            <Typography sx={{ ...hintSx, overflowWrap: 'anywhere' }}>
+                                {draft.mail.ownGmail ? (
+                                    <>
+                                        Sent from your Gmail, <strong>{draft.mail.ownGmail}</strong>.
+                                    </>
+                                ) : (
+                                    <>
+                                        To send from your own Gmail,{' '}
+                                        <Box component={Link} href={ROUTES.PROFILE_CONNECTED_ACCOUNTS} target="_blank" rel="noopener noreferrer" sx={{ color: 'var(--crm-text-blue-700)', fontWeight: 600, '&:hover': { color: 'var(--crm-text-blue-600)' } }}>
+                                            connect it on My Profile
+                                        </Box>
+                                        .
+                                    </>
+                                )}
+                            </Typography>
+                        )}
                         <Box>
                             <Typography component="label" htmlFor="email-template" sx={fieldLabelSx}>
                                 Template

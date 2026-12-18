@@ -9,6 +9,8 @@ import {
     type ProfilePhotoType,
     type ProfileUpdate,
     type SessionsResponse,
+    type UserMailboxDto,
+    type UserMailboxSave,
 } from '../types/profile.types';
 import { ApiClientError, apiClient } from './apiClient';
 
@@ -81,6 +83,24 @@ export const profileService = {
     /** Saves only the keys present in `patch`; answers with every preference as saved. */
     async updatePreferences(patch: PreferencesPatch): Promise<PreferencesDto> {
         const res = await apiClient.patch<ApiResponse<PreferencesDto>>(`${BASE}/preferences`, patch);
+        return res.data;
+    },
+    /** The user's own Gmail for sending (CRM-615); `email: null` when not set up. */
+    async getMailbox(): Promise<UserMailboxDto> {
+        const res = await apiClient.get<ApiResponse<UserMailboxDto>>(`${BASE}/mailbox`);
+        return res.data;
+    },
+    /** Signs in to Gmail with it first; saved only when Gmail accepts (400 GMAIL_SIGN_IN_FAILED otherwise). */
+    async saveMailbox(payload: UserMailboxSave): Promise<{ mailbox: UserMailboxDto; message: string }> {
+        const res = await apiClient.put<ApiResponse<{ mailbox: UserMailboxDto; message: string }>>(`${BASE}/mailbox`, payload);
+        return res.data;
+    },
+    async testMailbox(): Promise<{ ok: boolean; message: string; mailbox: UserMailboxDto }> {
+        const res = await apiClient.post<ApiResponse<{ ok: boolean; message: string; mailbox: UserMailboxDto }>>(`${BASE}/mailbox/test`, {});
+        return res.data;
+    },
+    async removeMailbox(): Promise<UserMailboxDto> {
+        const res = await apiClient.delete<ApiResponse<UserMailboxDto>>(`${BASE}/mailbox`);
         return res.data;
     },
 };

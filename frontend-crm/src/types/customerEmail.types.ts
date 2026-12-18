@@ -82,7 +82,8 @@ export interface EmailDraft {
     signature: string;
     empty: string[];
     pdf: { fileName: string } | null;
-    mail: { ready: boolean };
+    /** `ownGmail`: the email goes out from the sender's own Gmail (My Profile › Gmail sending, CRM-615); null = the company address. */
+    mail: { ready: boolean; ownGmail: string | null };
 }
 
 export interface EmailFileUpload {

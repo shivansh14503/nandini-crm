@@ -8,6 +8,8 @@ import { requireUser } from '../../utils/requestContext.js';
 import type { AuthSession } from '../../types/user.types.js';
 import { preferencesService } from '../preferences/preferences.service.js';
 import { preferencesPatchSchema, type PreferencesPatch } from '../preferences/preferences.validator.js';
+import { userMailboxService } from '../user-mailbox/userMailbox.service.js';
+import { mailboxSaveSchema, type MailboxSaveInput } from '../user-mailbox/userMailbox.validator.js';
 import { profileService } from './profile.service.js';
 import { photoUploadSchema, profileUpdateSchema, sessionIdParamSchema, signatureUploadSchema, type PhotoUploadInput, type ProfileUpdateInput, type SignatureUploadInput } from './profile.validator.js';
 
@@ -35,6 +37,15 @@ import { photoUploadSchema, profileUpdateSchema, sessionIdParamSchema, signature
  *   PATCH  /preferences      { inApp?: { <kind>?: boolean }, morningSummaryEmail?, defaultReminder?: <reminder> | 'none' |
  *                              null, outOfOffice?: { from, to, message? } | null } (other keys refused) → PreferencesDto
  *                              400 VALIDATION_ERROR (path ['outOfOffice', 'from' | 'to' | 'message'] for the date rules)
+ *   GET    /mailbox          → UserMailboxDto { email | null, lastTestAt, lastTestOk, lastTestMessage, needsPassword,
+ *                              available }   (Gmail sending, CRM-615; email null = not set up or skipped)
+ *   PUT    /mailbox          { email, appPassword? } → { mailbox, message }: signs in to smtp.gmail.com first, saves only
+ *                              when Gmail accepts. appPassword (16 letters, spaces ignored) may be left out to re-check the
+ *                              saved one for the same address. 400 GMAIL_SIGN_IN_FAILED · 503 MAILBOX_UNAVAILABLE (no
+ *                              INTEGRATIONS_ENCRYPTION_KEY)
+ *   POST   /mailbox/test     → { ok, message, mailbox }   signs in again with the saved one · 404 when none
+ *   DELETE /mailbox          → UserMailboxDto (removed; emails go out from the company sender again)
+ *   (PUT and POST /mailbox…: 10 requests / 10 min per user, each signs in to Gmail)
  *
  * Changing the password is POST /api/auth/change-password; photos are served by GET /api/user-photos/:id.
  * While an admin is signed in as the user (Admin › Users › Sign in as, SEC-11c) every write here is refused with 403
@@ -50,6 +61,14 @@ const sessionRevokeLimiter = createRateLimiter({
     windowSeconds: 10 * 60,
     keyGenerator: (req: Request) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`),
     message: 'Too many sign-out requests. Please wait a few minutes.',
+});
+
+const mailboxCheckLimiter = createRateLimiter({
+    keyPrefix: 'ratelimit:mailbox-check',
+    max: 10,
+    windowSeconds: 10 * 60,
+    keyGenerator: (req: Request) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`),
+    message: 'Too many Gmail checks. Please wait a few minutes.',
 });
 
 function requireSession(req: Request): AuthSession {
@@ -87,6 +106,24 @@ router.get('/preferences', async (req: Request, res: Response) => {
 
 router.patch('/preferences', forbidWhileImpersonating, validateRequest({ body: preferencesPatchSchema }), async (req: Request, res: Response) => {
     sendSuccess(res, await preferencesService.update(requireUser(req), req.body as PreferencesPatch), 'Preferences saved');
+});
+
+router.get('/mailbox', async (req: Request, res: Response) => {
+    sendSuccess(res, await userMailboxService.get(requireUser(req)));
+});
+
+router.put('/mailbox', forbidWhileImpersonating, mailboxCheckLimiter, validateRequest({ body: mailboxSaveSchema }), async (req: Request, res: Response) => {
+    const result = await userMailboxService.save(requireUser(req), req.body as MailboxSaveInput);
+    sendSuccess(res, result, result.message);
+});
+
+router.post('/mailbox/test', forbidWhileImpersonating, mailboxCheckLimiter, async (req: Request, res: Response) => {
+    const result = await userMailboxService.test(requireUser(req));
+    sendSuccess(res, result, result.message);
+});
+
+router.delete('/mailbox', forbidWhileImpersonating, async (req: Request, res: Response) => {
+    sendSuccess(res, await userMailboxService.remove(requireUser(req)), 'Gmail sending removed');
 });
 
 router.get('/sessions', async (req: Request, res: Response) => {

@@ -18,6 +18,7 @@ import { emailableAddresses, optedOutAddresses, safeFileName, textToEmailHtml, u
 import { draftBodySchema, recordParamSchema, sendBodySchema } from './customerEmail.validator.js';
 import { withTicketNumber } from '../email-to-ticket/emailToTicket.text.js';
 import { customerEmailTemplateService } from './customerEmailTemplate.service.js';
+import { userMailboxStore } from '../user-mailbox/userMailbox.store.js';
 import { assertRecordEditable, type EditableRow } from '../shared/recordEditAccess.js';
 import { scanUpload } from '../files/uploadScan.js';
 
@@ -64,7 +65,8 @@ export interface EmailDraftDto {
     empty: string[];
     /** Quotations: the PDF that attaches itself. */
     pdf: { fileName: string } | null;
-    mail: { ready: boolean };
+    /** `ready`: the email can be sent; `ownGmail`: it goes out from the sender's own Gmail (My Profile, CRM-615). */
+    mail: { ready: boolean; ownGmail: string | null };
 }
 
 /** Where a record's email addresses are: the lead / contact itself, else the record's contact. */
@@ -206,12 +208,13 @@ export const customerEmailService = {
         const { templateId } = draftBodySchema.parse(body ?? {});
         const template = templateId ? await customerEmailTemplateService.get(templateId, user) : null;
         if (template && template.module !== 'general' && template.module !== module) throw HttpError.badRequest('This template is for another module. Pick one for this record.');
-        const [data, catalog, ctx, signature, mailConfig, canAttachPdf] = await Promise.all([
+        const [data, catalog, ctx, signature, mailConfig, ownGmail, canAttachPdf] = await Promise.all([
             mergeFieldsService.dataFor(module, recordId, user),
             mergeFieldsService.catalog(module),
             mergeFieldsService.context(),
             signatureOf(user.username),
             getMailConfig(),
+            userMailboxStore.emailOf(user.id),
             // A quotation's PDF is offered only while the module has an active template (CRM-451).
             module === 'quotations' ? pdfTemplateService.hasActiveTemplate('QUOTATION') : Promise.resolve(false),
         ]);
@@ -236,7 +239,7 @@ export const customerEmailService = {
             signature: sign?.text ?? '',
             empty: [...new Set([...(subject?.empty ?? []), ...(text?.empty ?? []), ...(sign?.empty ?? [])])],
             pdf: pdfFileName ? { fileName: safeFileName(pdfFileName, ATTACHMENT_NAME_MAX) } : null,
-            mail: { ready: readinessOf(mailConfig).ready },
+            mail: { ready: readinessOf(mailConfig).ready || ownGmail !== null, ownGmail },
         };
     },
 
@@ -257,7 +260,9 @@ export const customerEmailService = {
 
         const mailConfig = await getMailConfig();
         const readiness = readinessOf(mailConfig);
-        if (!readiness.ready) throw new HttpError(MAIL_DISABLED_MESSAGE, StatusCodes.SERVICE_UNAVAILABLE, { code: 'MAIL_DISABLED' });
+        // The sender's own Gmail (My Profile › Gmail sending, CRM-615) sends even while the company sender is off.
+        const ownGmail = await userMailboxStore.emailOf(user.id);
+        if (!readiness.ready && !ownGmail) throw new HttpError(MAIL_DISABLED_MESSAGE, StatusCodes.SERVICE_UNAVAILABLE, { code: 'MAIL_DISABLED' });
 
         const uploaded = input.files.map(decodeFile);
         const attachments = [...uploaded];
@@ -280,8 +285,12 @@ export const customerEmailService = {
         ]);
         const senderEmail = sender?.email?.trim().toLowerCase() || null;
         const fromName = sender?.fullName.trim() || user.username;
-        const ownMailbox =
-            settings.sendAsUser && readiness.provider === 'gmail' && senderEmail && domainOf(senderEmail) === domainOf(readiness.fromEmail.toLowerCase()) ? senderEmail : null;
+        // Without their own Gmail: the company's Gmail API may send as their work mailbox (`email.customerEmails`).
+        const companyAsUser =
+            !ownGmail && readiness.ready && settings.sendAsUser && readiness.provider === 'gmail' && senderEmail && domainOf(senderEmail) === domainOf(readiness.fromEmail.toLowerCase())
+                ? senderEmail
+                : null;
+        const ownMailbox = ownGmail ?? companyAsUser;
         const [first, ...moreTo] = to;
         // A ticket whose team reads its support mailbox (SVC-02): the subject carries the ticket number and replies go
         // to the support address, so the customer's answer joins the ticket.
@@ -299,8 +308,9 @@ export const customerEmailService = {
                 ...(moreTo.length ? { to: moreTo } : {}),
                 ...(cc.length ? { cc } : {}),
                 replyTo,
-                fromEmail: ownMailbox,
+                fromEmail: companyAsUser,
                 fromName,
+                ...(ownGmail ? { senderUserId: user.id } : {}),
                 ...(attachments.length ? { attachments } : {}),
             },
         });
@@ -310,7 +320,7 @@ export const customerEmailService = {
                 recordId,
                 emailLogId: result.logId ?? null,
                 sentBy: user.username,
-                fromEmail: ownMailbox ?? readiness.fromEmail,
+                fromEmail: ownMailbox ?? (readiness.ready ? readiness.fromEmail : ''),
                 fromName,
                 toJson: JSON.stringify(to),
                 ccJson: JSON.stringify(cc),

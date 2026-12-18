@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { setMailConfigForTests, type MailConfig } from '../modules/email/email.settings.js';
 import { MailSendError } from '../modules/email/gmail.sender.js';
-import { deliverDueEmails, mailTransport, MAX_SEND_ATTEMPTS, nextAttemptAfter, openBody, retryEmailNow, RETRY_DELAYS_MS, senderOf, sendMail, type EmailLogDb } from './mail.service.js';
+import { deliverDueEmails, mailTransport, personalMailboxes, MAX_SEND_ATTEMPTS, nextAttemptAfter, openBody, retryEmailNow, RETRY_DELAYS_MS, senderOf, sendMail, type EmailLogDb } from './mail.service.js';
 import { configureSecretBox, parseKeyRing } from './secretBox.js';
 
 type Row = Record<string, unknown> & { id: string; dedupeKey: string; status: string; attempts: number };
@@ -14,6 +14,7 @@ function fakeDb() {
     let ids = 1;
     const match = (row: Row, where: Record<string, unknown> = {}): boolean =>
         Object.entries(where).every(([k, v]) => {
+            if (k === 'OR') return (v as Record<string, unknown>[]).some((w) => match(row, w));
             const value = row[k];
             if (v && typeof v === 'object' && !(v instanceof Date)) {
                 const cond = v as { in?: unknown[]; lte?: Date; lt?: number | Date; gte?: Date; not?: unknown };
@@ -30,7 +31,7 @@ function fakeDb() {
         emailLog: {
             async create({ data }: { data: Row }) {
                 if (rows.some((r) => r.dedupeKey === data.dedupeKey)) throw Object.assign(new Error('Unique'), { code: 'P2002' });
-                const row = { bodyEnc: null, nextAttemptAt: null, lastAttemptAt: null, ...data, id: `r${ids++}` } as Row;
+                const row = { bodyEnc: null, nextAttemptAt: null, lastAttemptAt: null, provider: null, ...data, id: `r${ids++}` } as Row;
                 rows.push(row);
                 return { id: row.id };
             },
@@ -249,5 +250,70 @@ describe('customer email extras (COM-01)', () => {
         assert.deepEqual(senderOf(gmail, extras), { email: 'asha@nandiniinfosys.com', name: 'Asha K' });
         assert.deepEqual(senderOf({ ...gmail, provider: 'smtp' }, extras), { email: 'crm@nandiniinfosys.com', name: 'Asha K' });
         assert.deepEqual(senderOf(gmail, undefined), { email: 'crm@nandiniinfosys.com', name: 'Nandini CRM' });
+    });
+});
+
+describe("sending through the sender's own Gmail (CRM-615)", () => {
+    const own = { email: 'asha.k@gmail.com', password: 'abcdabcdabcdabcd' };
+    const customer = { ...mail, to: 'mehul@acme.in', toUsername: null, kind: 'customer_email', extras: { senderUserId: 7, fromName: 'Asha K', replyTo: null } };
+
+    it('sends through their Gmail when they saved one, even while the company sender is off', async () => {
+        setMailConfigForTests({ ...gmailConfig(), settings: { ...gmailConfig().settings, enabled: false } });
+        const { db, rows } = fakeDb();
+        mock.method(personalMailboxes, 'open', async (userId: number) => (userId === 7 ? own : null));
+        const company = mock.method(mailTransport, 'deliver', async () => ({ messageId: 'x' }));
+        const seen: unknown[] = [];
+        mock.method(mailTransport, 'deliverPersonal', async (mailbox: unknown) => {
+            seen.push(mailbox);
+            return { messageId: 'p-1' };
+        });
+        assert.equal((await sendMail(customer, db)).status, 'sent');
+        assert.equal(company.mock.callCount(), 0);
+        assert.deepEqual(seen, [own]);
+        assert.equal(rows[0].provider, 'user_gmail');
+        assert.equal(rows[0].fromEmail, 'asha.k@gmail.com');
+    });
+
+    it('uses the company sender when the user has no Gmail saved', async () => {
+        const { db, rows } = fakeDb();
+        mock.method(personalMailboxes, 'open', async () => null);
+        const personal = mock.method(mailTransport, 'deliverPersonal', async () => ({ messageId: 'p' }));
+        mock.method(mailTransport, 'deliver', async () => ({ messageId: 'c' }));
+        assert.equal((await sendMail(customer, db)).status, 'sent');
+        assert.equal(personal.mock.callCount(), 0);
+        assert.equal(rows[0].provider, 'gmail');
+    });
+
+    it("doesn't count toward or wait for the company's daily limit", async () => {
+        setMailConfigForTests(gmailConfig(1));
+        const { db, rows } = fakeDb();
+        mock.method(personalMailboxes, 'open', async () => own);
+        mock.method(mailTransport, 'deliver', async () => ({ messageId: 'c' }));
+        mock.method(mailTransport, 'deliverPersonal', async () => ({ messageId: 'p' }));
+        assert.equal((await sendMail(customer, db)).status, 'sent');
+        rows[0].sentAt = new Date();
+        assert.equal((await sendMail(mail, db)).status, 'sent');
+        rows[1].sentAt = new Date();
+        assert.equal((await sendMail({ ...mail, toUsername: 'b' }, db)).status, 'queued');
+        assert.equal((await sendMail(customer, db)).status, 'sent');
+    });
+
+    it('retries a failed send through their Gmail while the company sender is held', async () => {
+        const { db, rows } = fakeDb();
+        mock.method(personalMailboxes, 'open', async () => own);
+        mock.method(mailTransport, 'deliverPersonal', async () => {
+            throw new MailSendError('smtp', 'timeout', true);
+        });
+        assert.equal((await sendMail(customer, db)).status, 'failed');
+        assert.equal(rows[0].provider, 'user_gmail');
+
+        mock.restoreAll();
+        setMailConfigForTests({ ...gmailConfig(), settings: { ...gmailConfig().settings, enabled: false } });
+        mock.method(personalMailboxes, 'open', async () => own);
+        mock.method(mailTransport, 'deliverPersonal', async () => ({ messageId: 'p-2' }));
+        const run = await deliverDueEmails({ now: new Date(Date.now() + 2 * 60_000) }, db);
+        assert.equal(run.held, 'mail_off');
+        assert.equal(run.sent, 1);
+        assert.equal(rows[0].status, 'sent');
     });
 });

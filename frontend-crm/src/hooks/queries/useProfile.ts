@@ -6,12 +6,13 @@ import type { ChangePasswordPayload } from '@/types/auth.types';
 import { MASTER_DATA_QUERY_KEY } from './useMasterData';
 import { MORNING_SUMMARY_PREVIEW_QUERY_KEY } from './useNotifications';
 import type { PreferencesDto, PreferencesPatch } from '@/types/preferences.types';
-import type { ProfileDto, ProfileUpdate } from '@/types/profile.types';
+import type { ProfileDto, ProfileUpdate, UserMailboxDto, UserMailboxSave } from '@/types/profile.types';
 
 export const ME_QUERY_KEY = ['me'] as const;
 export const PROFILE_QUERY_KEY = [...ME_QUERY_KEY, 'profile'] as const;
 export const SESSIONS_QUERY_KEY = [...ME_QUERY_KEY, 'sessions'] as const;
 export const PREFERENCES_QUERY_KEY = [...ME_QUERY_KEY, 'preferences'] as const;
+export const MAILBOX_QUERY_KEY = [...ME_QUERY_KEY, 'mailbox'] as const;
 
 /** The signed-in user's own profile (My Profile). */
 export function useMyProfile() {
@@ -115,5 +116,35 @@ export function useChangePassword() {
             queryClient.setQueryData<ProfileDto>(PROFILE_QUERY_KEY, (prev) => (prev ? { ...prev, passwordChangedAt: result.passwordChangedAt } : prev));
             return queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
         },
+    });
+}
+
+/** The signed-in user's own Gmail for sending (My Profile › Gmail sending, CRM-615). */
+export function useMyMailbox({ enabled = true }: { enabled?: boolean } = {}) {
+    return useQuery({ queryKey: MAILBOX_QUERY_KEY, queryFn: () => profileService.getMailbox(), staleTime: 60 * 1000, enabled });
+}
+
+/** Save, test and remove put the mailbox as the server answers straight into the cache. */
+export function useSaveMailbox() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (payload: UserMailboxSave) => profileService.saveMailbox(payload),
+        onSuccess: (result) => queryClient.setQueryData<UserMailboxDto>(MAILBOX_QUERY_KEY, result.mailbox),
+    });
+}
+
+export function useTestMailbox() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: () => profileService.testMailbox(),
+        onSuccess: (result) => queryClient.setQueryData<UserMailboxDto>(MAILBOX_QUERY_KEY, result.mailbox),
+    });
+}
+
+export function useRemoveMailbox() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: () => profileService.removeMailbox(),
+        onSuccess: (mailbox) => queryClient.setQueryData<UserMailboxDto>(MAILBOX_QUERY_KEY, mailbox),
     });
 }

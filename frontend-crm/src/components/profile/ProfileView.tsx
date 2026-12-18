@@ -22,6 +22,7 @@ import { SessionsCard } from './SessionsCard';
 import { WorkDetailsCard } from './WorkDetailsCard';
 import { AccessDetailsCard } from './AccessDetailsCard';
 import { EmailSignatureCard } from './EmailSignatureCard';
+import { GmailSendingCard } from './GmailSendingCard';
 import { PdfSignatureCard } from './PdfSignatureCard';
 
 export type ToastSeverity = 'success' | 'error' | 'info' | 'warning';
@@ -63,7 +64,8 @@ function ProfileSkeleton() {
  * My Profile: header card, then the Profile, Notifications, Connected accounts and Security tabs
  * (`?tab=notifications|connected-accounts|security`).
  *
- * Connected accounts hosts the self-contained CalendarConnectionsCard. The OAuth callback lands on
+ * Connected accounts hosts Gmail sending (the user's own Gmail for record emails, CRM-615) and the self-contained
+ * CalendarConnectionsCard. The OAuth callback lands on
  * `?tab=connected-accounts&calendar=connected|error&reason=&provider=`: the card reads those params itself and drops
  * only them, so `?tab=` stays; a tab switch keeps every other param, as before.
  */
@@ -94,6 +96,7 @@ export function ProfileView() {
             case 'connected-accounts':
                 return (
                     <Box role="tabpanel" aria-label="Connected accounts" sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                        <GmailSendingCard notify={notify} readOnly={impersonating} />
                         <CalendarConnectionsCard />
                         <EmailLoggingStatusCard />
                     </Box>
