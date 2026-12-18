@@ -1,8 +1,10 @@
 import type { ConditionGroup, RuleResult } from '../conditions/core/conditions.js';
 import { addDays } from '../../utils/zonedTime.js';
+import { sendsOn } from '../report-schedules/schedule.core.js';
 import {
     MAX_CHAIN_DEPTH,
     type DateDirection,
+    type ScheduleTiming,
     type RunOutcome,
     type WorkflowActionType,
     type WorkflowModule,
@@ -20,8 +22,18 @@ export type WorkflowTrigger =
     | { type: 'saved' }
     /** An update that changed any of `fields`. */
     | { type: 'fieldChanged'; fields: string[] }
+    /** An update that changed the owner (Assigned To). */
+    | { type: 'ownerChanged' }
+    /** A lead converted (Convert Lead). */
+    | { type: 'converted' }
+    /** A record moved to the recycle bin. */
+    | { type: 'deleted' }
+    /** A record brought back from the recycle bin (or a merge undone). */
+    | { type: 'restored' }
     /** `days` before / after the record's date `field`, from `hour` (0–23, business time) that day. */
-    | { type: 'date'; field: string; days: number; direction: DateDirection; hour: number };
+    | { type: 'date'; field: string; days: number; direction: DateDirection; hour: number }
+    /** On the schedule's days, from its hour: every record that meets the conditions, once that day. */
+    | ({ type: 'schedule' } & ScheduleTiming);
 
 export interface NotifyAction {
     type: 'notify';
@@ -100,22 +112,34 @@ export function changedKeysOf(event: TriggerEvent): string[] {
     return [...keys];
 }
 
-/** Whether a record event (created / updated) sets the rule's trigger off. Date triggers never come from an event. */
+/** The owner field every module with an owner has. */
+export const OWNER_FIELD = 'assignedTo';
+
+/** Record event types a rule can react to, and the triggers each can set off. Date and schedule rules come from no event. */
+const TRIGGERS_BY_EVENT: Readonly<Record<string, readonly WorkflowTriggerType[]>> = {
+    created: ['created', 'saved'],
+    updated: ['updated', 'saved', 'fieldChanged', 'ownerChanged'],
+    converted: ['converted'],
+    deleted: ['deleted'],
+    restored: ['restored'],
+};
+
+/** Whether a record event sets the rule's trigger off. */
 export function triggerMatches(trigger: WorkflowTrigger, event: TriggerEvent): boolean {
-    if (event.type === 'created') return trigger.type === 'created' || trigger.type === 'saved';
-    if (event.type !== 'updated') return false;
-    if (trigger.type === 'updated' || trigger.type === 'saved') return true;
-    if (trigger.type !== 'fieldChanged') return false;
-    const changed = new Set(changedKeysOf(event));
-    return trigger.fields.some((f) => changed.has(f));
+    if (!(TRIGGERS_BY_EVENT[event.type] ?? []).includes(trigger.type)) return false;
+    if (trigger.type === 'fieldChanged') {
+        const changed = new Set(changedKeysOf(event));
+        return trigger.fields.some((f) => changed.has(f));
+    }
+    if (trigger.type === 'ownerChanged') return changedKeysOf(event).includes(OWNER_FIELD);
+    return true;
 }
 
 /** Trigger types an event of `type` can set off (the rules to load). */
-export function triggerTypesFor(eventType: string): WorkflowTriggerType[] {
-    if (eventType === 'created') return ['created', 'saved'];
-    if (eventType === 'updated') return ['updated', 'saved', 'fieldChanged'];
-    return [];
-}
+export const triggerTypesFor = (eventType: string): WorkflowTriggerType[] => [...(TRIGGERS_BY_EVENT[eventType] ?? [])];
+
+/** Event types the workflow engine takes from the outbox. */
+export const WORKFLOW_EVENT_TYPES: readonly string[] = Object.keys(TRIGGERS_BY_EVENT);
 
 /**
  * The record as it was before the update: the current record with each changed field's old value. The custom fields
@@ -164,6 +188,13 @@ export function dateRuleDay(trigger: Extract<WorkflowTrigger, { type: 'date' }>,
 /** Whether a date rule's hour has come today (`hour` of the business clock, 0–23). */
 export const dateRuleDue = (trigger: Extract<WorkflowTrigger, { type: 'date' }>, businessHour: number): boolean => businessHour >= trigger.hour;
 
+/**
+ * Whether a scheduled rule runs today and its hour has come. `isWorkday` answers for `workdays` (Admin › Business
+ * Hours and holidays). A day the workers were down from the hour to midnight is not caught up.
+ */
+export const scheduleRuleDue = (trigger: Extract<WorkflowTrigger, { type: 'schedule' }>, today: string, businessHour: number, isWorkday: (day: string) => boolean): boolean =>
+    businessHour >= trigger.hour && sendsOn(trigger, today, isWorkday);
+
 // ── Runs ─────────────────────────────────────────────────────────────────────
 
 export type ActionStatus = 'done' | 'skipped' | 'failed';
@@ -192,7 +223,7 @@ export function runSummary(results: readonly ActionResult[]): string {
 
 /** The run log's detail of a workflow run (RuleRun.detailJson). */
 export interface WorkflowRunDetail {
-    /** What set it off: created | updated | fieldChanged… | date (with the day) | test. */
+    /** What set it off: created | updated | fieldChanged | ownerChanged | converted | deleted | restored | date <day> | schedule <day> | test. */
     trigger: string;
     /** The record's number and name when it ran. */
     record: string;

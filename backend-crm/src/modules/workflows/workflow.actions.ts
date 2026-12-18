@@ -41,6 +41,8 @@ export interface ActionRun {
     /** What set the run off, sent to webhooks. */
     trigger: string;
     dryRun: boolean;
+    /** The record is in the recycle bin (a "deleted" rule): `record` is its stored row, and the module can't load it. */
+    deleted?: boolean;
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -58,7 +60,7 @@ interface MergeKit {
 
 async function mergeKit(run: ActionRun): Promise<MergeKit> {
     const [data, catalog, ctx] = await Promise.all([
-        mergeFieldsService.dataFor(run.module, run.recordId, WORKFLOW_ACTOR),
+        mergeFieldsService.dataFor(run.module, run.recordId, WORKFLOW_ACTOR, run.deleted ? run.record : undefined),
         mergeFieldsService.catalog(run.module),
         mergeFieldsService.context(),
     ]);

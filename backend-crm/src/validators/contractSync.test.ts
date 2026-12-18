@@ -1050,6 +1050,8 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual(frontend.WORKFLOW_MODULES, [...WF.WORKFLOW_MODULES]);
         assert.deepEqual(frontend.WORKFLOW_TRIGGERS, [...WF.WORKFLOW_TRIGGERS]);
         assert.deepEqual(frontend.WORKFLOW_ACTIONS, [...WF.WORKFLOW_ACTIONS]);
+        assert.deepEqual(frontend.CONVERT_MODULES, [...WF.CONVERT_MODULES]);
+        assert.deepEqual(frontend.DELETED_RECORD_ACTIONS, [...WF.DELETED_RECORD_ACTIONS]);
         assert.deepEqual(frontend.RUN_OUTCOMES, [...WF.RUN_OUTCOMES]);
         for (const key of ['MAX_ACTIONS', 'MAX_WATCHED_FIELDS', 'MAX_DATE_OFFSET_DAYS', 'MAX_DUE_DAYS', 'DEFAULT_DAILY_CAP', 'MAX_DAILY_CAP', 'MAX_NOTIFY_USERS', 'MAX_NOTIFY_ROLES'] as const)
             assert.equal(frontend[key], WF[key], key);

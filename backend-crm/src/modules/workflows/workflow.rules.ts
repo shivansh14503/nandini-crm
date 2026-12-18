@@ -17,7 +17,21 @@ import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
 import { mergeFieldIndex, unknownMergePaths } from '../merge-fields/core/mergeFields.js';
 import { mergeFieldsService } from '../merge-fields/mergeFields.service.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { DEFAULT_DAILY_CAP, MAX_RULES_PER_MODULE, type WorkflowModule, type WorkflowTriggerType, WORKFLOW_TRIGGERS } from './workflow.constants.js';
+import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
+import {
+    CONVERT_MODULES,
+    DEFAULT_DAILY_CAP,
+    DELETED_RECORD_ACTIONS,
+    LAST_DAY_OF_MONTH,
+    MAX_RULES_PER_MODULE,
+    SCHEDULE_FREQUENCIES,
+    TIMED_TRIGGERS,
+    WORKFLOW_ACTOR,
+    type ScheduleFrequency,
+    type WorkflowModule,
+    type WorkflowTriggerType,
+    WORKFLOW_TRIGGERS,
+} from './workflow.constants.js';
 import type { WorkflowAction, WorkflowRuleDef, WorkflowTrigger } from './workflow.core.js';
 import type { RuleCreateInput, RuleDraftInput, RuleUpdateInput } from './workflow.validator.js';
 import { webhookUrlProblem } from './workflow.webhook.js';
@@ -81,6 +95,16 @@ export function triggerOf(row: Pick<WorkflowRuleRow, 'trigger' | 'triggerJson'>)
             hour: Number.isInteger(extra.hour) ? Number(extra.hour) : 9,
         };
     }
+    if (type === 'schedule') {
+        const frequency = ((SCHEDULE_FREQUENCIES as readonly string[]).includes(String(extra.frequency)) ? extra.frequency : 'daily') as ScheduleFrequency;
+        const day = Number.isInteger(extra.dayOfPeriod) ? Number(extra.dayOfPeriod) : null;
+        return {
+            type,
+            frequency,
+            dayOfPeriod: frequency === 'weekly' ? (day ?? 1) : frequency === 'monthly' ? (day ?? LAST_DAY_OF_MONTH) : null,
+            hour: Number.isInteger(extra.hour) ? Number(extra.hour) : 9,
+        };
+    }
     return { type };
 }
 
@@ -124,9 +148,9 @@ export async function activeRules(db: Db, module: string, triggers: readonly Wor
     return rows.map(toRuleDef);
 }
 
-/** Every active date rule (any module), in order. */
-export async function activeDateRules(db: Db): Promise<WorkflowRuleDef[]> {
-    const rows = (await db.workflowRule.findMany({ where: { isActive: true, trigger: 'date' }, orderBy: [{ module: 'asc' }, ...ORDER] })) as WorkflowRuleRow[];
+/** Every active date and scheduled rule (any module), in order. */
+export async function activeTimedRules(db: Db): Promise<WorkflowRuleDef[]> {
+    const rows = (await db.workflowRule.findMany({ where: { isActive: true, trigger: { in: [...TIMED_TRIGGERS] } }, orderBy: [{ module: 'asc' }, ...ORDER] })) as WorkflowRuleRow[];
     return rows.map(toRuleDef);
 }
 
@@ -171,8 +195,19 @@ export function activityTypesOf(configs: FormConfigsPayload): { value: string; l
         .map((o) => ({ value: o.value, label: o.label || o.value }));
 }
 
+const plural = (module: WorkflowModule) => {
+    const name = MASS_MODULES[module].plural;
+    return `${name[0].toUpperCase()}${name.slice(1)}`;
+};
+
 function triggerErrors(trigger: WorkflowTrigger, ctx: RuleContext): ApiFieldError[] {
     const byKey = new Map(ctx.fields.map((f) => [f.key, f]));
+    if (trigger.type === 'ownerChanged' && !MASS_MODULES[ctx.module].hasOwner) {
+        return [{ path: ['trigger', 'type'], message: `${plural(ctx.module)} have no owner.` }];
+    }
+    if (trigger.type === 'converted' && !(CONVERT_MODULES as readonly string[]).includes(ctx.module)) {
+        return [{ path: ['trigger', 'type'], message: 'Only leads are converted.' }];
+    }
     if (trigger.type === 'fieldChanged') {
         const unknown = trigger.fields.filter((f) => !byKey.has(f) || RECORD_FIELDS.has(f));
         return unknown.length ? [{ path: ['trigger', 'fields'], message: `These fields can't be watched: ${unknown.join(', ')}.` }] : [];
@@ -300,12 +335,36 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
     return out;
 }
 
+/** Actions a deleted record can't take (it is in the recycle bin: nothing writes to it or emails from it). */
+function deletedActionErrors(trigger: WorkflowTrigger, actions: readonly WorkflowAction[]): ApiFieldError[] {
+    if (trigger.type !== 'deleted') return [];
+    return actions.flatMap((a, i) =>
+        (DELETED_RECORD_ACTIONS as readonly string[]).includes(a.type)
+            ? []
+            : [{ path: ['actions', String(i), 'type'], message: 'A deleted record can only send an alert or call a web address.' }],
+    );
+}
+
+/**
+ * A scheduled rule picks its records in the database, so its conditions must be ones a list filter can test (the
+ * report builder's rule, RPT-05). The "changed" tests never can: a schedule has no previous version.
+ */
+async function scheduleConditionErrors(trigger: WorkflowTrigger, module: WorkflowModule, conditions: ConditionGroup): Promise<ApiFieldError[]> {
+    if (trigger.type !== 'schedule' || conditions.conditions.length === 0) return [];
+    const problems = await MASS_RUNTIME[module].queries.conditionProblems({ conditions }, WORKFLOW_ACTOR);
+    return problems.map((p) => ({ path: ['conditions', ...p.path.map(String)], message: p.message }));
+}
+
 /** A rule's body checked against its module. Returns the definition as it will be stored. */
 export async function checkedRule(db: Db, module: WorkflowModule, body: RuleDraftInput, ctx?: RuleContext): Promise<Omit<WorkflowRuleDef, 'id'>> {
     const context = ctx ?? (await ruleContext(module));
     const triggerProblems = triggerErrors(body.trigger, context);
     if (triggerProblems.length) throw invalid(triggerProblems);
     assertValidConditions(body.conditions, context.fields);
+    const scheduleProblems = await scheduleConditionErrors(body.trigger, module, body.conditions);
+    if (scheduleProblems.length) throw invalid(scheduleProblems);
+    const deletedProblems = deletedActionErrors(body.trigger, body.actions as WorkflowAction[]);
+    if (deletedProblems.length) throw invalid(deletedProblems);
     const actions = await checkedActions(db, body.actions as WorkflowAction[], context);
     return {
         module,

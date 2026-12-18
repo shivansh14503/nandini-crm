@@ -4,6 +4,9 @@ import { optionalLongText } from '../../validators/common.js';
 import { conditionGroupSchema } from '../conditions/conditions.validator.js';
 import {
     DATE_DIRECTIONS,
+    LAST_DAY_OF_MONTH,
+    MAX_MONTH_DAY,
+    SCHEDULE_FREQUENCIES,
     DEFAULT_DAILY_CAP,
     MAX_ACTIONS,
     MAX_DAILY_CAP,
@@ -34,6 +37,10 @@ export const triggerSchema = z.discriminatedUnion(
         z.object({ type: z.literal('created') }),
         z.object({ type: z.literal('updated') }),
         z.object({ type: z.literal('saved') }),
+        z.object({ type: z.literal('ownerChanged') }),
+        z.object({ type: z.literal('converted') }),
+        z.object({ type: z.literal('deleted') }),
+        z.object({ type: z.literal('restored') }),
         z.object({
             type: z.literal('fieldChanged'),
             fields: z
@@ -49,6 +56,22 @@ export const triggerSchema = z.discriminatedUnion(
             direction: z.enum(DATE_DIRECTIONS),
             hour: z.number({ error: 'Pick the hour the rule runs.' }).int().min(0).max(23),
         }),
+        z
+            .object({
+                type: z.literal('schedule'),
+                frequency: z.enum(SCHEDULE_FREQUENCIES, { error: 'Pick how often the rule runs.' }),
+                dayOfPeriod: z.number().int().nullish().transform((v) => v ?? null),
+                hour: z.number({ error: 'Pick the hour the rule runs.' }).int().min(0).max(23),
+            })
+            .superRefine((t, ctx) => {
+                if (t.frequency === 'weekly' && (t.dayOfPeriod === null || t.dayOfPeriod < 1 || t.dayOfPeriod > 7)) {
+                    ctx.addIssue({ code: 'custom', path: ['dayOfPeriod'], message: 'Pick the day of the week.' });
+                }
+                if (t.frequency === 'monthly' && (t.dayOfPeriod === null || t.dayOfPeriod < 1 || (t.dayOfPeriod > MAX_MONTH_DAY && t.dayOfPeriod !== LAST_DAY_OF_MONTH))) {
+                    ctx.addIssue({ code: 'custom', path: ['dayOfPeriod'], message: `Pick a day from 1 to ${MAX_MONTH_DAY}, or the last day of the month.` });
+                }
+            })
+            .transform((t) => ({ ...t, dayOfPeriod: t.frequency === 'weekly' || t.frequency === 'monthly' ? t.dayOfPeriod : null })),
     ],
     { error: 'Pick when the rule runs.' },
 );

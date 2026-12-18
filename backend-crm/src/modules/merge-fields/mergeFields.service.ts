@@ -133,7 +133,7 @@ export const mergeFieldsService = {
      * The merge data of a record (or only the sender, company and system groups without one). Throws the record's
      * own 404 / 403 when the sender can't open it; related records the sender can't open stay empty.
      */
-    async dataFor(module: CrmModuleKey | null, recordId: string | null, sender: AuthUser): Promise<Record<string, unknown>> {
+    async dataFor(module: CrmModuleKey | null, recordId: string | null, sender: AuthUser, preloaded?: Record<string, unknown>): Promise<Record<string, unknown>> {
         const companies = await companyService.list().catch(() => []);
         const principal = companies.find((c) => c.kind === 'principal');
         const data: Record<string, unknown> = {
@@ -155,7 +155,8 @@ export const mergeFieldsService = {
         };
         let ownerName: string | null = null;
         if (module && recordId) {
-            const record = await RECORD_LOADERS[module](recordId, sender);
+            // `preloaded`: a record the module can no longer load (a workflow on a deleted record, CRM-630).
+            const record = preloaded ?? (await RECORD_LOADERS[module](recordId, sender));
             const values = recordMergeValues(module, record, ENV.MAIL.APP_PUBLIC_URL);
             data[MERGE_MODULES[module].key] = values;
             ownerName = typeof values.assignedTo === 'string' ? values.assignedTo : null;

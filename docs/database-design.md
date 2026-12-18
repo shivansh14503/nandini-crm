@@ -2184,15 +2184,15 @@ CONFIG on `WorkflowRule` (module `workflows`).
 | `description` | NVARCHAR(MAX) NULL | Long text, no limit |
 | `isActive` | BIT, default 1 | |
 | `sortOrder` | INT | Order the module's rules run in (drag to reorder) |
-| `trigger` | NVARCHAR(20) | `created` \| `updated` \| `saved` (created or updated) \| `fieldChanged` \| `date` |
-| `triggerJson` | NVARCHAR(MAX) NULL | `fieldChanged`: `{ fields }`; `date`: `{ field, days (0–365), direction: before \| after, hour (0–23) }` |
+| `trigger` | NVARCHAR(20) | `created` \| `updated` \| `saved` (created or updated) \| `fieldChanged` \| `ownerChanged` \| `converted` \| `deleted` \| `restored` \| `date` \| `schedule` (CRM-630 added the last six but `date`) |
+| `triggerJson` | NVARCHAR(MAX) NULL | `fieldChanged`: `{ fields }`; `date`: `{ field, days (0–365), direction: before \| after, hour (0–23) }`; `schedule`: `{ frequency: daily \| workdays \| weekly \| monthly, dayOfPeriod, hour (0–23) }` |
 | `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; no conditions = every record the trigger hands over |
 | `actionsJson` | NVARCHAR(MAX) | 1–10 actions in order: `setField { fieldKey, value }`, `assign { username }`, `createActivity { activityType, subject, dueInDays, assignTo: owner \| user, username, remarks }`, `sendEmail { templateId }`, `notify { owner, manager, users, roleIds, title, message }`, `webhook { url }` |
 | `runOnce` | BIT, default 0 | 1: at most once per record |
 | `dailyCap` | INT, default 500 | Most runs a business day (1–10,000) |
 | `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` guards saves (409 `STALE_WRITE`) |
 
-Indexes: `(module, isActive, sortOrder)` (an event's rules), `(trigger, isActive)` (the date sweep).
+Indexes: `(module, isActive, sortOrder)` (an event's rules), `(trigger, isActive)` (the date and schedule sweep).
 
 `WorkflowFire`: what a rule already ran on, written before its actions run (so two workers never both run it).
 
@@ -2200,7 +2200,7 @@ Indexes: `(module, isActive, sortOrder)` (an event's rules), `(trigger, isActive
 | --- | --- | --- |
 | `ruleId` | NVARCHAR(50) | FK → `WorkflowRule`, ON DELETE CASCADE |
 | `entityId` | NVARCHAR(50) | The record |
-| `key` | NVARCHAR(20) | `once` (a "once per record" rule), or the record date a date rule handled (`YYYY-MM-DD`) |
+| `key` | NVARCHAR(20) | `once` (a "once per record" rule), or the record date a date rule handled / the day a scheduled rule ran (`YYYY-MM-DD`) |
 | `firedAt` | DATETIME2 | |
 
 PK `(ruleId, entityId, key)`. A rule's markers are deleted when its trigger or "once per record" changes.

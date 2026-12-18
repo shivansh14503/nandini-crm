@@ -2,6 +2,7 @@ import { personName } from '@/components/common/AssignmentExplanation';
 import { describeRule, isConditionGroup, type ConditionField, type ConditionGroup, type ConditionNode } from '@/lib/conditions/conditions';
 import { moduleNavLabel } from '@/types/formConfig.types';
 import type { MassFieldValue } from '@/types/massActions.types';
+import { LAST_DAY_OF_MONTH, MAX_MONTH_DAY, WEEKDAY_LABELS } from '@/types/reportSchedule.types';
 import type { ActionStatus, RunOutcome, WorkflowAction, WorkflowActionType, WorkflowModule, WorkflowOptions, WorkflowTrigger, WorkflowTriggerType } from '@/types/workflow.types';
 
 export const moduleTitle = (module: WorkflowModule): string => moduleNavLabel(module);
@@ -12,13 +13,63 @@ export function recordNounOf(module: WorkflowModule): string {
     return plural.endsWith('ies') ? `${plural.slice(0, -3)}y` : plural.replace(/s$/, '');
 }
 
-export const TRIGGER_LABELS: Record<WorkflowTriggerType, string> = {
-    created: 'A record is created',
-    updated: 'A record is updated',
-    saved: 'A record is created or updated',
-    fieldChanged: 'Chosen fields change',
-    date: 'A date is coming up or has passed',
-};
+/** "a lead", "an organization". */
+export const withArticle = (noun: string): string => `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`;
+
+/** The trigger's name in the "Run the rule when" list, for the module's records ("A lead is created"). */
+export function triggerLabel(type: WorkflowTriggerType, noun: string): string {
+    const record = withArticle(noun);
+    const a = `${record[0].toUpperCase()}${record.slice(1)}`;
+    switch (type) {
+        case 'created':
+            return `${a} is created`;
+        case 'updated':
+            return `${a} is updated`;
+        case 'saved':
+            return `${a} is created or updated`;
+        case 'fieldChanged':
+            return 'Chosen fields change';
+        case 'ownerChanged':
+            return 'The owner changes (assigned to someone else)';
+        case 'converted':
+            return `${a} is converted`;
+        case 'deleted':
+            return `${a} is deleted (moved to the recycle bin)`;
+        case 'restored':
+            return `${a} is restored from the recycle bin`;
+        case 'date':
+            return 'A date is coming up or has passed';
+        case 'schedule':
+            return 'On a schedule (every day, week or month)';
+    }
+}
+
+/** The "Run the rule when" list, in groups. */
+export const TRIGGER_GROUPS: readonly { label: string; types: readonly WorkflowTriggerType[] }[] = [
+    { label: 'When a record is saved', types: ['created', 'updated', 'saved', 'fieldChanged', 'ownerChanged'] },
+    { label: 'When something else happens to it', types: ['converted', 'deleted', 'restored'] },
+    { label: 'At a time', types: ['date', 'schedule'] },
+];
+
+export const HOURS = Array.from({ length: 24 }, (_, h) => h);
+export const MONTH_DAYS = Array.from({ length: MAX_MONTH_DAY }, (_, i) => i + 1);
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+
+/** "Every Monday at 09:00", "On the last day of every month at 18:00". */
+export function scheduleSummary(trigger: Extract<WorkflowTrigger, { type: 'schedule' }>): string {
+    const at = `at ${hourLabel(trigger.hour)}`;
+    switch (trigger.frequency) {
+        case 'daily':
+            return `Every day ${at}`;
+        case 'workdays':
+            return `Every working day ${at}`;
+        case 'weekly':
+            return `Every ${WEEKDAY_LABELS[(trigger.dayOfPeriod ?? 1) - 1] ?? 'week'} ${at}`;
+        case 'monthly':
+            return trigger.dayOfPeriod === LAST_DAY_OF_MONTH ? `On the last day of every month ${at}` : `On the ${ordinal(trigger.dayOfPeriod ?? 1)} of every month ${at}`;
+    }
+}
 
 export const ACTION_LABELS: Record<WorkflowActionType, string> = {
     setField: 'Set a field',
@@ -49,13 +100,16 @@ export const STATUS_COLOR: Record<ActionStatus, string> = {
 export const hourLabel = (hour: number): string => `${String(hour).padStart(2, '0')}:00`;
 
 /** Triggers that run on an update, where "changed" conditions make sense. */
-export const runsOnUpdate = (trigger: WorkflowTrigger): boolean => trigger.type === 'updated' || trigger.type === 'saved' || trigger.type === 'fieldChanged';
+export const runsOnUpdate = (trigger: WorkflowTrigger): boolean =>
+    trigger.type === 'updated' || trigger.type === 'saved' || trigger.type === 'fieldChanged' || trigger.type === 'ownerChanged';
 
 const fieldLabel = (key: string, fields: readonly ConditionField[]) => fields.find((f) => f.key === key)?.label ?? key;
 
-/** "Status or Sales Stage changes", "3 days before Expected Close Date, from 10:00". */
-export function triggerSummary(trigger: WorkflowTrigger, fields: readonly ConditionField[]): string {
+/** "Status or Sales Stage changes", "3 days before Expected Close Date, from 10:00", "Every Monday at 09:00". */
+export function triggerSummary(trigger: WorkflowTrigger, fields: readonly ConditionField[], noun: string): string {
     switch (trigger.type) {
+        case 'schedule':
+            return `${scheduleSummary(trigger)}, for each ${noun} that meets the conditions`;
         case 'fieldChanged':
             return `${trigger.fields.map((k) => fieldLabel(k, fields)).join(' or ') || 'A field'} changes`;
         case 'date': {
@@ -64,7 +118,7 @@ export function triggerSummary(trigger: WorkflowTrigger, fields: readonly Condit
             return `${when}, from ${hourLabel(trigger.hour)}`;
         }
         default:
-            return TRIGGER_LABELS[trigger.type];
+            return triggerLabel(trigger.type, noun);
     }
 }
 

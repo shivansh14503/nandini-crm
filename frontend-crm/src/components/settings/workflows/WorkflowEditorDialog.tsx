@@ -13,6 +13,7 @@ import {
     DialogTitle,
     FormControlLabel,
     IconButton,
+    ListSubheader,
     Menu,
     MenuItem,
     TextField,
@@ -35,13 +36,16 @@ import { useMergeFieldCatalog } from '@/hooks/queries/useMergeFields';
 import { useWorkflowTest } from '@/hooks/queries/useWorkflows';
 import { describeRule, isConditionGroup, validateConditions, type ConditionGroup, type ConditionOperator } from '@/lib/conditions/conditions';
 import { getCrmUsers } from '@/services/masterData.store';
+import { FREQUENCY_LABELS, LAST_DAY_OF_MONTH, SCHEDULE_FREQUENCIES, WEEKDAY_LABELS, type ScheduleFrequency } from '@/types/reportSchedule.types';
 import {
+    CONVERT_MODULES,
     DEFAULT_DAILY_CAP,
+    DELETED_RECORD_ACTIONS,
     MAX_ACTIONS,
     MAX_DAILY_CAP,
     MAX_DATE_OFFSET_DAYS,
     MAX_WATCHED_FIELDS,
-    WORKFLOW_TRIGGERS,
+    type WorkflowActionType,
     type WorkflowModule,
     type WorkflowOptions,
     type WorkflowRule,
@@ -50,7 +54,20 @@ import {
     type WorkflowTriggerType,
 } from '@/types/workflow.types';
 import { actionForApi, actionIssue, actionTypesFor, draftKey, newDraftAction, WorkflowActionEditor, type DraftAction } from './WorkflowActionEditor';
-import { ACTION_LABELS, STATUS_COLOR, STATUS_LABELS, TRIGGER_LABELS, hintSx, hourLabel, labelSx, recordNounOf, runsOnUpdate } from './workflowUi';
+import {
+    ACTION_LABELS,
+    HOURS,
+    MONTH_DAYS,
+    STATUS_COLOR,
+    STATUS_LABELS,
+    TRIGGER_GROUPS,
+    hintSx,
+    hourLabel,
+    labelSx,
+    recordNounOf,
+    runsOnUpdate,
+    triggerLabel,
+} from './workflowUi';
 import { keyedOption } from '@/components/common/keyedOption';
 
 interface Draft {
@@ -65,14 +82,14 @@ interface Draft {
 }
 
 const CHANGE_OPS: ReadonlySet<ConditionOperator> = new Set(['changed', 'changed_to', 'changed_from']);
+/** A group title in the "Run the rule when" list. */
+const triggerGroupSx = { fontSize: '0.72rem', fontWeight: 800, lineHeight: 2.4, color: 'var(--mui-palette-text-secondary)', backgroundColor: 'var(--mui-palette-background-paper)' } as const;
 /** A titled section of the editor. */
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
     <SectionCard label={title} noGap contentSx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         {children}
     </SectionCard>
 );
-
-const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 function draftOf(rule: WorkflowRule | null): Draft {
     if (!rule) return { name: '', description: '', isActive: true, trigger: { type: 'created' }, conditions: { match: 'all', conditions: [] }, actions: [], runOnce: false, dailyCap: DEFAULT_DAILY_CAP };
@@ -95,8 +112,42 @@ function triggerOf(type: WorkflowTriggerType, current: WorkflowTrigger, dateFiel
             return { type, fields: current.type === 'fieldChanged' ? current.fields : [] };
         case 'date':
             return current.type === 'date' ? current : { type, field: dateFields[0]?.key ?? '', days: 1, direction: 'before', hour: 9 };
+        case 'schedule':
+            return current.type === 'schedule' ? current : { type, frequency: 'daily', dayOfPeriod: null, hour: 9 };
         default:
             return { type };
+    }
+}
+
+/** A schedule with a new frequency: the weekday or day of the month it needs (Monday, the 1st). */
+function withFrequency(trigger: Extract<WorkflowTrigger, { type: 'schedule' }>, frequency: ScheduleFrequency): WorkflowTrigger {
+    const dayOfPeriod = frequency === 'weekly' ? (trigger.frequency === 'weekly' ? trigger.dayOfPeriod : 1) : frequency === 'monthly' ? (trigger.frequency === 'monthly' ? trigger.dayOfPeriod : 1) : null;
+    return { ...trigger, frequency, dayOfPeriod };
+}
+
+/** Why a trigger can't be picked for this module (null: it can). */
+function triggerUnavailable(type: WorkflowTriggerType, module: WorkflowModule, options: WorkflowOptions, hasDateFields: boolean): string | null {
+    if (type === 'ownerChanged' && !options.ownerLabel) return 'no owner';
+    if (type === 'converted' && !(CONVERT_MODULES as readonly string[]).includes(module)) return 'not converted';
+    if (type === 'date' && !hasDateFields) return 'no date fields';
+    return null;
+}
+
+/** A hint under the trigger, for the ones that need one. */
+function triggerHint(trigger: WorkflowTrigger, noun: string): string | null {
+    switch (trigger.type) {
+        case 'ownerChanged':
+            return `Runs when a save gives the ${noun} to someone else (form, mass update, import, another rule).`;
+        case 'converted':
+            return `Runs once the ${noun} is converted. The new organization, contact and opportunity have rules of their own ("created").`;
+        case 'deleted':
+            return `Runs when the ${noun} is moved to the recycle bin. It can only send an alert or call a web address: there is nothing left to change or email from.`;
+        case 'restored':
+            return `Runs when the ${noun} is brought back from the recycle bin.`;
+        case 'schedule':
+            return `Within 15 minutes of the hour (company time), the rule runs once for each ${noun} that meets the conditions below, up to 500 a sweep. Working days follow Admin › Business Hours and the holidays.`;
+        default:
+            return null;
     }
 }
 
@@ -158,9 +209,18 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
             });
         return out;
     }, [draft.conditions, options.fields, allowChanges]);
+    const deletedRule = draft.trigger.type === 'deleted';
     const actionIssues = useMemo(
-        () => Object.fromEntries(draft.actions.map((a) => [a.key, actionIssue(a, options, catalog.data)])) as Record<string, string | null>,
-        [draft.actions, options, catalog.data],
+        () =>
+            Object.fromEntries(
+                draft.actions.map((a) => [
+                    a.key,
+                    deletedRule && !(DELETED_RECORD_ACTIONS as readonly WorkflowActionType[]).includes(a.type)
+                        ? `A deleted ${noun} can only send an alert or call a web address. Remove this action.`
+                        : actionIssue(a, options, catalog.data),
+                ]),
+            ) as Record<string, string | null>,
+        [draft.actions, options, catalog.data, deletedRule, noun],
     );
     const actionsIssue = draft.actions.length === 0 ? 'Add at least one action.' : null;
     const capIssue = Number.isInteger(draft.dailyCap) && draft.dailyCap >= 1 && draft.dailyCap <= MAX_DAILY_CAP ? null : `Enter 1 to ${MAX_DAILY_CAP.toLocaleString('en-IN')}.`;
@@ -208,7 +268,7 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
         },
     });
 
-    const actionTypes = actionTypesFor(options);
+    const actionTypes = actionTypesFor(options).filter((t) => !deletedRule || (DELETED_RECORD_ACTIONS as readonly WorkflowActionType[]).includes(t));
     const trigger = draft.trigger;
 
     return (
@@ -238,12 +298,59 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                         onChange={(e) => set({ trigger: triggerOf(e.target.value as WorkflowTriggerType, trigger, dateFields) })}
                         sx={{ ...inputSx, maxWidth: 420 }}
                     >
-                        {WORKFLOW_TRIGGERS.map((t) => (
-                            <MenuItem key={t} value={t} disabled={t === 'date' && dateFields.length === 0}>
-                                {TRIGGER_LABELS[t].replace('A record', `A ${noun}`)}
-                            </MenuItem>
-                        ))}
+                        {TRIGGER_GROUPS.flatMap((group) => {
+                            const types = group.types.filter((t) => t === trigger.type || triggerUnavailable(t, module, options, dateFields.length > 0) === null);
+                            if (types.length === 0) return [];
+                            return [
+                                <ListSubheader key={group.label} sx={triggerGroupSx}>
+                                    {group.label}
+                                </ListSubheader>,
+                                ...types.map((t) => (
+                                    <MenuItem key={t} value={t} sx={{ pl: 3 }}>
+                                        {triggerLabel(t, noun)}
+                                    </MenuItem>
+                                )),
+                            ];
+                        })}
                     </TextField>
+                    {triggerHint(trigger, noun) && <Typography sx={hintSx}>{triggerHint(trigger, noun)}</Typography>}
+                    {trigger.type === 'schedule' && (
+                        <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(3, minmax(0, 1fr))' } }}>
+                            <TextField select size="small" label="How often" value={trigger.frequency} onChange={(e) => set({ trigger: withFrequency(trigger, e.target.value as ScheduleFrequency) })} sx={inputSx}>
+                                {SCHEDULE_FREQUENCIES.map((f) => (
+                                    <MenuItem key={f} value={f}>
+                                        {FREQUENCY_LABELS[f]}
+                                    </MenuItem>
+                                ))}
+                            </TextField>
+                            {trigger.frequency === 'weekly' && (
+                                <TextField select size="small" label="On" value={trigger.dayOfPeriod ?? 1} onChange={(e) => set({ trigger: { ...trigger, dayOfPeriod: Number(e.target.value) } })} sx={inputSx}>
+                                    {WEEKDAY_LABELS.map((label, i) => (
+                                        <MenuItem key={label} value={i + 1}>
+                                            {label}
+                                        </MenuItem>
+                                    ))}
+                                </TextField>
+                            )}
+                            {trigger.frequency === 'monthly' && (
+                                <TextField select size="small" label="On day" value={trigger.dayOfPeriod ?? 1} onChange={(e) => set({ trigger: { ...trigger, dayOfPeriod: Number(e.target.value) } })} sx={inputSx}>
+                                    {MONTH_DAYS.map((d) => (
+                                        <MenuItem key={d} value={d}>
+                                            {d}
+                                        </MenuItem>
+                                    ))}
+                                    <MenuItem value={LAST_DAY_OF_MONTH}>Last day of the month</MenuItem>
+                                </TextField>
+                            )}
+                            <TextField select size="small" label="At" value={trigger.hour} onChange={(e) => set({ trigger: { ...trigger, hour: Number(e.target.value) } })} sx={inputSx}>
+                                {HOURS.map((h) => (
+                                    <MenuItem key={h} value={h}>
+                                        {hourLabel(h)}
+                                    </MenuItem>
+                                ))}
+                            </TextField>
+                        </Box>
+                    )}
                     {trigger.type === 'fieldChanged' && (
                         <Autocomplete
                             multiple
@@ -307,7 +414,11 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                         fields={options.fields}
                         issues={touched ? conditionIssues : {}}
                         allowChanges={allowChanges}
-                        emptyText={`No conditions: the rule runs for every ${noun} the trigger picks.`}
+                        emptyText={
+                            trigger.type === 'schedule'
+                                ? `No conditions: the rule runs for every ${noun} on each scheduled day. Add conditions to pick the ones it should act on.`
+                                : `No conditions: the rule runs for every ${noun} the trigger picks.`
+                        }
                     />
                     {allowChanges && <Typography sx={hintSx}>&quot;changed&quot;, &quot;changed to&quot; and &quot;changed from&quot; compare the save with the {noun} before it.</Typography>}
                 </Section>
@@ -386,7 +497,7 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                         label={<Typography sx={{ fontSize: '0.84rem' }}>Only once per {noun}</Typography>}
                     />
                     <Typography sx={{ ...hintSx, mt: -1 }}>
-                        Off: the rule runs on every save that matches{trigger.type === 'date' ? ', and once for each date' : ''}. Changing when it runs starts the count again.
+                        Off: the rule runs on every save that matches{trigger.type === 'date' ? ', and once for each date' : trigger.type === 'schedule' ? ', once on each scheduled day' : ''}. Changing when it runs starts the count again.
                     </Typography>
                     <TextField
                         size="small"

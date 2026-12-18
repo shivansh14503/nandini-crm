@@ -9,7 +9,7 @@ import { purgeConnectorUsage } from '../../modules/integrations/connector.store.
 import { purgeIndiamartHistory } from '../../modules/integrations/indiamart.pull.js';
 import { purgeWebFormSubmissions } from '../../modules/web-forms/webForm.service.js';
 import { registerRecordEventHandler, recordEventHandlers } from '../../modules/record-events/recordEvents.handlers.js';
-import { sweepDateRules, workflowRecordEventHandler } from '../../modules/workflows/workflow.engine.js';
+import { sweepTimedRules, workflowRecordEventHandler } from '../../modules/workflows/workflow.engine.js';
 import { approvalRecordEventHandler, sweepApprovals } from '../../modules/approvals/approval.engine.js';
 import { sweepSla } from '../../modules/sla/sla.engine.js';
 
@@ -47,7 +47,7 @@ export async function drainRecordEvents(workerId = workerIdentity()): Promise<{ 
 
 /**
  * `crm-events` worker (admin plan F-03): `drain` every 10 s hands pending record events to the rule engines (the
- * workflow rules of AUT-01, the approvals of AUT-03), `dates` every 15 minutes runs the workflow date rules, `approvals`
+ * workflow rules of AUT-01, the approvals of AUT-03), `dates` every 15 minutes runs the workflow date and scheduled rules, `approvals`
  * every 15 minutes sends approval reminders and escalations, `sla` every 15 minutes sends SLA warnings and breach
  * notices and runs breach actions, `purge` nightly deletes old events. Concurrency 1 per process; several processes are safe (claims use READPAST).
  * Without Redis nothing schedules a drain: events wait in the outbox until Redis is back.
@@ -72,7 +72,7 @@ export function startRecordEventsWorker(): Worker {
                     webFormSubmissionsPurged: await purgeWebFormSubmissions(),
                 };
             }
-            if (job.name === 'dates') return sweepDateRules();
+            if (job.name === 'dates') return sweepTimedRules();
             if (job.name === 'approvals') return sweepApprovals();
             if (job.name === 'sla') return sweepSla();
             return drainRecordEvents(workerId);

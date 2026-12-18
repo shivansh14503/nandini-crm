@@ -22,9 +22,9 @@ import type { ListQueries } from '../shared/listQuery/listEngine.js';
 import type { MassModuleKey } from './massAction.modules.js';
 import type { MassRecordService } from './massAction.runner.js';
 
-/** A module's list engine (record selection, preview rows) and its service (every write of a run). */
+/** A module's list engine (record selection, preview rows; condition trees for scheduled workflow rules) and its service (every write of a run). */
 export interface MassModuleRuntime {
-    queries: Pick<ListQueries, 'massSelection' | 'rows'>;
+    queries: Pick<ListQueries, 'massSelection' | 'rows' | 'conditionSelection' | 'conditionProblems'>;
     service: MassRecordService;
 }
 

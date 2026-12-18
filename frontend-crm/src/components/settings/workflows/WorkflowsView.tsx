@@ -168,7 +168,7 @@ export function WorkflowsView() {
                                             {rule.runOnce && <Badge tone="shared">Once per {noun}</Badge>}
                                         </Box>
                                         <Typography sx={{ ...smallText, mt: 0.5 }}>
-                                            <strong>When:</strong> {triggerSummary(rule.trigger, fields)}
+                                            <strong>When:</strong> {triggerSummary(rule.trigger, fields, noun)}
                                         </Typography>
                                         <Typography sx={smallText}>
                                             <strong>If:</strong> {conditionsSummary(rule.conditions, fields)}

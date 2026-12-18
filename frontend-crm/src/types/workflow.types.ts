@@ -1,5 +1,6 @@
 import type { ConditionField, ConditionGroup, ConditionOperator } from '@/lib/conditions/conditions';
 import type { MassFieldDto, MassFieldValue } from './massActions.types';
+import type { ScheduleFrequency } from './reportSchedule.types';
 
 /**
  * Admin › Automation › Workflows (AUT-01, Jira CRM-341). Mirrors backend modules/workflows (workflow.constants.ts,
@@ -10,8 +11,14 @@ import type { MassFieldDto, MassFieldValue } from './massActions.types';
 export const WORKFLOW_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'contracts', 'tickets', 'referrals', 'activities', 'products'] as const;
 export type WorkflowModule = (typeof WORKFLOW_MODULES)[number];
 
-export const WORKFLOW_TRIGGERS = ['created', 'updated', 'saved', 'fieldChanged', 'date'] as const;
+export const WORKFLOW_TRIGGERS = ['created', 'updated', 'saved', 'fieldChanged', 'ownerChanged', 'converted', 'deleted', 'restored', 'date', 'schedule'] as const;
 export type WorkflowTriggerType = (typeof WORKFLOW_TRIGGERS)[number];
+
+/** Modules whose records are converted (Convert Lead). */
+export const CONVERT_MODULES = ['leads'] as const;
+
+/** What a rule on a deleted record may do (it is in the recycle bin: nothing writes to it or emails from it). */
+export const DELETED_RECORD_ACTIONS = ['notify', 'webhook'] as const;
 
 export const WORKFLOW_ACTIONS = ['setField', 'assign', 'createActivity', 'sendEmail', 'notify', 'webhook'] as const;
 export type WorkflowActionType = (typeof WORKFLOW_ACTIONS)[number];
@@ -32,7 +39,13 @@ export type WorkflowTrigger =
     | { type: 'updated' }
     | { type: 'saved' }
     | { type: 'fieldChanged'; fields: string[] }
-    | { type: 'date'; field: string; days: number; direction: DateDirection; hour: number };
+    | { type: 'ownerChanged' }
+    | { type: 'converted' }
+    | { type: 'deleted' }
+    | { type: 'restored' }
+    | { type: 'date'; field: string; days: number; direction: DateDirection; hour: number }
+    /** weekly: dayOfPeriod 1 (Monday) … 7; monthly: 1–28 or 31 (the last day); null otherwise. */
+    | { type: 'schedule'; frequency: ScheduleFrequency; dayOfPeriod: number | null; hour: number };
 
 export interface NotifyAction {
     type: 'notify';

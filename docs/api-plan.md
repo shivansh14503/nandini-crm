@@ -1950,8 +1950,13 @@ opportunities, quotations, contracts, tickets, referrals, activities, products.
 
 `WorkflowRuleDto`: `{ id, module, name, description, isActive, sortOrder, trigger, conditions, actions, runOnce,
 dailyCap, createdBy, updatedBy, updatedAt }`.
-- `trigger`: `{ type: 'created' | 'updated' | 'saved' }`, `{ type: 'fieldChanged', fields: string[] (1–20) }` or
-  `{ type: 'date', field, days (0–365), direction: 'before' | 'after', hour (0–23) }`.
+- `trigger`: `{ type: 'created' | 'updated' | 'saved' | 'ownerChanged' | 'converted' | 'deleted' | 'restored' }`,
+  `{ type: 'fieldChanged', fields: string[] (1–20) }`, `{ type: 'date', field, days (0–365), direction: 'before' |
+  'after', hour (0–23) }` or `{ type: 'schedule', frequency: 'daily' | 'workdays' | 'weekly' | 'monthly', dayOfPeriod
+  (weekly 1 Monday … 7; monthly 1–28 or 31 = the last day; else null), hour (0–23) }` (CRM-630). `400` on `trigger.type`
+  for `ownerChanged` on a module without an owner (products) and `converted` outside leads; a `deleted` rule takes only
+  `notify` and `webhook` actions (`400` on `actions.<i>.type`); a `schedule` rule's conditions must be ones a report
+  can filter by (`400` under `conditions`, no "changed" tests).
 - `conditions`: an F-02 condition tree (`{ match: 'all' | 'any', conditions }`).
 - `actions` (1–10): `{ type: 'setField', fieldKey, value }`, `{ type: 'assign', username }`,
   `{ type: 'createActivity', activityType, subject (≤ 300, merge fields), dueInDays (0–365), assignTo: 'owner' | 'user',
@@ -1970,7 +1975,7 @@ dailyCap, createdBy, updatedBy, updatedAt }`.
 | DELETE | `/rules/:id` | `204` |
 | GET | `/options?module=` | `{ fields: ConditionField[], settableFields: MassFieldDto[], ownerLabel, activityTypes: [{ value, label }] (empty: the module's records can't have activities), emailTemplates: [{ id, name, module }] \| null (null: the module can't send customer email), roles: [{ id, name }] }` |
 | POST | `/test` | `{ module, record (id or number), rule (as the editor holds it) }` → `{ record: { id, label }, matched, conditions: [{ path, field, op, matched }], actions: [{ type, status, message }] \| null }`. Nothing is written or sent; "changed" tests are false. Unknown record → `404` |
-| GET | `/runs?module=&ruleId=&outcome=&cursor=&limit=` | The run log (`RuleRun`, engine `workflow`), newest first, keyset `cursor` (≤ 100 a page): `{ items: [{ id, at, module, entityId, ruleId, ruleName, outcome: 'done' \| 'partial' \| 'failed' \| 'capped', result, detail: { trigger, record, depth, conditions, actions, cap? } }], nextCursor }` |
+| GET | `/runs?module=&ruleId=&outcome=&cursor=&limit=` | The run log (`RuleRun`, engine `workflow`; `detail.trigger` created \| updated \| fieldChanged \| ownerChanged \| converted \| deleted \| restored \| `date <day>` \| `schedule <day>`), newest first, keyset `cursor` (≤ 100 a page): `{ items: [{ id, at, module, entityId, ruleId, ruleName, outcome: 'done' \| 'partial' \| 'failed' \| 'capped', result, detail: { trigger, record, depth, conditions, actions, cap? } }], nextCursor }` |
 
 ### 2.26 Scheduled reports (RPT-04, Jira CRM-343) 🔐
 
