@@ -4,6 +4,7 @@ import { sendsOn } from '../report-schedules/schedule.core.js';
 import {
     MAX_CHAIN_DEPTH,
     type AssignMode,
+    type CreateRecordModule,
     type SetFieldSource,
     type WebhookMethod,
     type DateDirection,
@@ -108,11 +109,34 @@ export type WorkflowAction =
       }
     /** A Note activity on the record (CRM-632). Merge text. */
     | { type: 'addNote'; text: string }
+    /** A new record of another module (CRM-635), from field values read like import cells. */
+    | { type: 'createRecord'; targetModule: CreateRecordModule; fields: CreateRecordField[] }
     /** A shared customer email template (COM-01) to the customer and / or people and typed addresses (CRM-632). */
     | ({ type: 'sendEmail'; templateId: string } & EmailRecipients)
     | NotifyAction
     /** The record as JSON, or `body` (merge text that must come out as JSON), with the method and headers given. */
-    | { type: 'webhook'; url: string; method: WebhookMethod; headers: { name: string; value: string }[]; body: string | null };
+    | {
+          type: 'webhook';
+          url: string;
+          method: WebhookMethod;
+          headers: { name: string; value: string }[];
+          body: string | null;
+          /** Each call carries an HMAC signature (CRM-635) with the secret derived from `signingId` and key `signingKid`. */
+          signed: boolean;
+          /** Random id the secret is derived from (no secret is stored); a new one = a new secret. Set on save. */
+          signingId: string | null;
+          signingKid: string | null;
+      };
+
+/** One value "Create a record" sets (CRM-635). */
+export interface CreateRecordField {
+    /** A field of the target module's form (custom fields by their key). */
+    fieldKey: string;
+    /** Merge text, read like an import cell (a dropdown option's value or label, a date, Yes / No…). */
+    value: string;
+    /** Date fields: today plus this many days instead of `value`. */
+    days: number | null;
+}
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 const numbers = (value: unknown): number[] => (Array.isArray(value) ? value.filter((v): v is number => Number.isInteger(v)) : []);
@@ -163,6 +187,9 @@ export function withActionDefaults(raw: unknown): WorkflowAction {
                     ? a.headers.flatMap((h) => (h && typeof h === 'object' && typeof h.name === 'string' ? [{ name: h.name, value: String(h.value ?? '') }] : []))
                     : [],
                 body: typeof a.body === 'string' && a.body.trim() ? a.body : null,
+                signed: Boolean(a.signed),
+                signingId: typeof a.signingId === 'string' ? a.signingId : null,
+                signingKid: typeof a.signingKid === 'string' ? a.signingKid : null,
             };
         default:
             return a as unknown as WorkflowAction;

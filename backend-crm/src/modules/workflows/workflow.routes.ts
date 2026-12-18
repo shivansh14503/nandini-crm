@@ -11,6 +11,7 @@ import {
     ruleModuleQuerySchema,
     ruleOrderSchema,
     ruleUpdateSchema,
+    signingSecretQuerySchema,
     runListQuerySchema,
     testBodySchema,
 } from './workflow.validator.js';
@@ -26,6 +27,7 @@ import {
  *   GET    /options?module=        → fields, settable fields, owner label, activity types, email templates, roles
  *   POST   /test                   { module, record (id or number), rule } → what the rule would do (nothing is written)
  *   GET    /runs?module=&ruleId=&outcome=&cursor=&limit= → the run log, newest first
+ *   GET    /rules/:id/signing-secret?action=  → { secret } of a saved signed webhook action (CRM-635)
  */
 export const workflowAdminRouter = Router();
 workflowAdminRouter.use(authenticate);
@@ -52,6 +54,12 @@ workflowAdminRouter.put('/rules/order', async (req: Request, res: Response) => {
 workflowAdminRouter.put('/rules/:id', async (req: Request, res: Response) => {
     const { id } = ruleIdParamSchema.parse(req.params);
     sendSuccess(res, await workflowRulesService.update(id, ruleUpdateSchema.parse(req.body), requireUser(req)), 'Rule saved');
+});
+
+workflowAdminRouter.get('/rules/:id/signing-secret', async (req: Request, res: Response) => {
+    const { id } = ruleIdParamSchema.parse(req.params);
+    const { action } = signingSecretQuerySchema.parse(req.query);
+    sendSuccess(res, await workflowService.signingSecret(id, action));
 });
 
 workflowAdminRouter.patch('/rules/:id/active', async (req: Request, res: Response) => {

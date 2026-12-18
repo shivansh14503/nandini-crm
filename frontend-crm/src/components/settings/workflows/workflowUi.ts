@@ -77,6 +77,7 @@ export const ACTION_LABELS: Record<WorkflowActionType, string> = {
     assign: 'Change the owner',
     createActivity: 'Create an activity',
     addNote: 'Add a note',
+    createRecord: 'Create a record',
     sendEmail: 'Send an email',
     notify: 'Send an alert',
     webhook: 'Call a web address',
@@ -165,6 +166,12 @@ export function actionSummary(action: WorkflowAction, options: WorkflowOptions |
         }
         case 'addNote':
             return `Add a note: "${valueText(action.text)}"`;
+        case 'createRecord': {
+            const target = options?.createTargets.find((t) => t.module === action.targetModule);
+            const subject = target?.fields.find((f) => f.isRequired && action.fields.some((v) => v.fieldKey === f.key && v.days === null));
+            const value = subject ? action.fields.find((v) => v.fieldKey === subject.key)?.value : null;
+            return `Create ${withArticle((target?.label ?? action.targetModule).toLowerCase())}${value ? `: "${valueText(value)}"` : ''}`;
+        }
         case 'createActivity': {
             const type = options?.activityTypes.find((t) => t.value === action.activityType)?.label ?? action.activityType;
             const due = action.dueInDays === 0 ? 'due the same day' : `due in ${action.dueInDays} day${action.dueInDays === 1 ? '' : 's'}`;
@@ -192,7 +199,7 @@ export function actionSummary(action: WorkflowAction, options: WorkflowOptions |
             return `Alert ${who.join(', ') || 'nobody'}: "${action.title}"`;
         }
         case 'webhook':
-            return `${action.method} ${action.body ? 'a custom body' : 'the record'} to ${action.url}`;
+            return `${action.method} ${action.body ? 'a custom body' : 'the record'} to ${action.url}${action.signed ? ', signed' : ''}`;
     }
 }
 

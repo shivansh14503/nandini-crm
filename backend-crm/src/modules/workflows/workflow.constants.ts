@@ -31,7 +31,7 @@ export const DELETED_RECORD_ACTIONS = ['notify', 'webhook'] as const;
 /** How often a scheduled rule runs: the scheduled reports' choices (RPT-04), with their timing rules. */
 export { LAST_DAY_OF_MONTH, MAX_MONTH_DAY, SCHEDULE_FREQUENCIES, type ScheduleFrequency, type ScheduleTiming } from '../report-schedules/schedule.core.js';
 
-export const WORKFLOW_ACTIONS = ['setField', 'updateRelated', 'assign', 'createActivity', 'addNote', 'sendEmail', 'notify', 'webhook'] as const;
+export const WORKFLOW_ACTIONS = ['setField', 'updateRelated', 'assign', 'createActivity', 'addNote', 'createRecord', 'sendEmail', 'notify', 'webhook'] as const;
 export type WorkflowActionType = (typeof WORKFLOW_ACTIONS)[number];
 
 /** Where "Set a field" takes its value (CRM-632): a fixed value, another field of the record, or today plus N days. */
@@ -47,8 +47,19 @@ export const MAX_EMAIL_ADDRESSES = 20;
 /** People a round robin takes turns between. */
 export const MAX_ROUND_ROBIN_USERS = 50;
 export const MAX_WEBHOOK_HEADERS = 10;
+/** A signed webhook whose key the server no longer has (or has none: INTEGRATIONS_ENCRYPTION_KEY unset). */
+export const SIGNING_KEY_MISSING = "Signed calls need the server's encryption key (INTEGRATIONS_ENCRYPTION_KEY), and this secret's key is not set. Turn on a new secret in the rule.";
 /** "Today plus N days" reaches this far either way. */
 export const MAX_TODAY_OFFSET_DAYS = 3650;
+/**
+ * Modules "Create a record" can add a record to (CRM-635): saved through their service from field values the way an
+ * import row is. Opportunities, quotations and contracts need line items, so a workflow can't create them; activities
+ * have their own actions (Create an activity, Add a note).
+ */
+export const CREATE_RECORD_MODULES = ['leads', 'contacts', 'organizations', 'tickets', 'referrals'] as const;
+export type CreateRecordModule = (typeof CREATE_RECORD_MODULES)[number];
+/** Field values one "Create a record" sets. */
+export const MAX_CREATE_FIELDS = 30;
 
 export const DATE_DIRECTIONS = ['before', 'after'] as const;
 export type DateDirection = (typeof DATE_DIRECTIONS)[number];

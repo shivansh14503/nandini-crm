@@ -2187,7 +2187,7 @@ CONFIG on `WorkflowRule` (module `workflows`).
 | `trigger` | NVARCHAR(20) | `created` \| `updated` \| `saved` (created or updated) \| `fieldChanged` \| `ownerChanged` \| `converted` \| `deleted` \| `restored` \| `date` \| `schedule` (CRM-630 added the last six but `date`) |
 | `triggerJson` | NVARCHAR(MAX) NULL | `fieldChanged`: `{ fields }`; `date`: `{ field, days (0–365), direction: before \| after, hour (0–23) }`; `schedule`: `{ frequency: daily \| workdays \| weekly \| monthly, dayOfPeriod, hour (0–23) }` |
 | `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; no conditions = every record the trigger hands over |
-| `actionsJson` | NVARCHAR(MAX) | 1–10 actions in order (shapes: api-plan §2.25): `setField`, `updateRelated`, `assign`, `createActivity`, `addNote`, `sendEmail`, `notify`, `webhook`. Settings added by CRM-632 are filled with their defaults when an older row is read |
+| `actionsJson` | NVARCHAR(MAX) | 1–10 actions in order (shapes: api-plan §2.25): `setField`, `updateRelated`, `assign`, `createActivity`, `addNote`, `createRecord`, `sendEmail`, `notify`, `webhook` (a signed webhook keeps a random `signingId` and key id, never the secret). Settings added by CRM-632 are filled with their defaults when an older row is read |
 | `runOnce` | BIT, default 0 | 1: at most once per record |
 | `dailyCap` | INT, default 500 | Most runs a business day (1–10,000) |
 | `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` guards saves (409 `STALE_WRITE`) |

@@ -35,6 +35,10 @@ export const workflowService = {
     async options(module: WorkflowModule): Promise<WorkflowOptions> {
         return (await apiClient.get<ApiResponse<WorkflowOptions>>(`${ADMIN}/options?module=${module}`)).data;
     },
+    /** The signing secret of a saved rule's signed webhook (its action index in the saved rule). */
+    async signingSecret(id: string, actionIndex: number): Promise<string> {
+        return (await apiClient.get<ApiResponse<{ secret: string }>>(`${ADMIN}/rules/${encodeURIComponent(id)}/signing-secret?action=${actionIndex}`)).data.secret;
+    },
     async test(module: WorkflowModule, record: string, rule: WorkflowRuleInput): Promise<WorkflowTestResult> {
         return (await apiClient.post<ApiResponse<WorkflowTestResult>>(`${ADMIN}/test`, { module, record, rule })).data;
     },

@@ -20,7 +20,7 @@ export const CONVERT_MODULES = ['leads'] as const;
 /** What a rule on a deleted record may do (it is in the recycle bin: nothing writes to it or emails from it). */
 export const DELETED_RECORD_ACTIONS = ['notify', 'webhook'] as const;
 
-export const WORKFLOW_ACTIONS = ['setField', 'updateRelated', 'assign', 'createActivity', 'addNote', 'sendEmail', 'notify', 'webhook'] as const;
+export const WORKFLOW_ACTIONS = ['setField', 'updateRelated', 'assign', 'createActivity', 'addNote', 'createRecord', 'sendEmail', 'notify', 'webhook'] as const;
 export type WorkflowActionType = (typeof WORKFLOW_ACTIONS)[number];
 
 export const SET_FIELD_SOURCES = ['value', 'field', 'today'] as const;
@@ -33,6 +33,10 @@ export const MAX_EMAIL_ADDRESSES = 20;
 export const MAX_ROUND_ROBIN_USERS = 50;
 export const MAX_WEBHOOK_HEADERS = 10;
 export const MAX_TODAY_OFFSET_DAYS = 3650;
+/** Modules "Create a record" can make a record in (CRM-635). */
+export const CREATE_RECORD_MODULES = ['leads', 'contacts', 'organizations', 'tickets', 'referrals'] as const;
+export type CreateRecordModule = (typeof CREATE_RECORD_MODULES)[number];
+export const MAX_CREATE_FIELDS = 30;
 
 export type DateDirection = 'before' | 'after';
 
@@ -87,9 +91,36 @@ export type WorkflowAction =
     | { type: 'assign'; mode: AssignMode; username: string; users: string[]; relation: string | null }
     | { type: 'createActivity'; activityType: string; subject: string; dueInDays: number; assignTo: 'owner' | 'user'; username: string | null; remarks: string | null }
     | { type: 'addNote'; text: string }
+    | { type: 'createRecord'; targetModule: CreateRecordModule; fields: CreateRecordField[] }
     | ({ type: 'sendEmail'; templateId: string } & EmailRecipients)
     | NotifyAction
-    | { type: 'webhook'; url: string; method: WebhookMethod; headers: { name: string; value: string }[]; body: string | null };
+    | {
+          type: 'webhook';
+          url: string;
+          method: WebhookMethod;
+          headers: { name: string; value: string }[];
+          body: string | null;
+          /** Each call carries X-CRM-Signature; the secret comes from `signingId` (set by the server on save). */
+          signed: boolean;
+          signingId: string | null;
+          signingKid: string | null;
+      };
+
+/** One value of the new record: merge text read like an import cell, or (date fields) today plus `days`. */
+export interface CreateRecordField {
+    fieldKey: string;
+    value: string;
+    days: number | null;
+}
+
+export interface CreatableField {
+    key: string;
+    label: string;
+    fieldType: string;
+    isRequired: boolean;
+    /** A dropdown's active option values (empty: free text). */
+    options: string[];
+}
 
 /** What the editor sends (create, update and "Test on a record"). */
 export interface WorkflowRuleInput {
@@ -125,6 +156,10 @@ export interface WorkflowOptions {
     /** The record's organization / contact / opportunity, with the fields a workflow can set on it. */
     relations: { key: string; label: string; module: string; hasOwner: boolean; settableFields: MassFieldDto[] }[];
     roles: { id: number; name: string }[];
+    /** What "Create a record" can make, with each module's form fields. */
+    createTargets: { module: CreateRecordModule; label: string; fields: CreatableField[] }[];
+    /** Whether webhooks can be signed (the server has its encryption key). */
+    signing: boolean;
 }
 
 export type ActionStatus = 'done' | 'skipped' | 'failed';

@@ -1143,8 +1143,8 @@ stays. Earlier entries below that mention partner companies are history.
           web form, another workflow, a background job), inside business hours, related records' fields.
     - [x] Phase 3 (CRM-632) more actions: email to anyone (customer, owner, manager, users, roles, typed addresses,
           CC) and from the owner's own Gmail, set a field from another field or today ± days, update a related record,
-          add a note, round-robin and related-owner assign, a full webhook (method, headers, JSON body). Still to come:
-          create a record of another module, signed webhooks.
+          add a note, round-robin and related-owner assign, a full webhook (method, headers, JSON body).
+    - [x] Phase 3b (CRM-635) Create a record (lead, contact, organization, ticket, referral) and signed webhooks.
     - [ ] Phase 4 flow: wait steps, if / else branches, stop later rules.
     - [ ] Phase 5 tools: Run workflow on a record and as a list bulk action, run on existing records, a log of runs that
           didn't match, copy a rule, rule templates.

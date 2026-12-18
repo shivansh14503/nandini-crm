@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { request } from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
@@ -123,18 +124,41 @@ function postOnce(url: URL, body: string, headers: Record<string, string>, metho
     });
 }
 
-/** Sends `payload` as JSON (POST, or PUT / PATCH); one more try after 2 seconds when no answer came or the server failed (5xx). */
+/** Headers of a signed call (CRM-635): the unix time it was signed at and `sha256=<hex HMAC of "<timestamp>.<body>">`. */
+export const SIGNATURE_HEADER = 'X-CRM-Signature';
+export const TIMESTAMP_HEADER = 'X-CRM-Timestamp';
+
+/**
+ * A signed webhook's secret, derived from the server's webhook key (secretBox, by key id) and the action's random
+ * signing id, so no secret is stored: the same id and key always give the same secret. Pure.
+ */
+export function webhookSigningSecret(key: Buffer, signingId: string): string {
+    return `whsec_${createHmac('sha256', key).update(`workflow-webhook:${signingId}`).digest('base64url')}`;
+}
+
+/** The signature headers of a body (the receiver recomputes the HMAC with its copy of the secret). Pure. */
+export function signatureHeaders(secret: string, body: string, at: Date = new Date()): Record<string, string> {
+    const timestamp = String(Math.floor(at.getTime() / 1000));
+    return { [TIMESTAMP_HEADER]: timestamp, [SIGNATURE_HEADER]: `sha256=${createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex')}` };
+}
+
+/**
+ * Sends `payload` as JSON (POST, or PUT / PATCH); one more try after 2 seconds when no answer came or the server failed
+ * (5xx). `secret`: the call is signed (both tries carry the same signature).
+ */
 export async function postWebhook(
     url: string,
     payload: unknown,
     headers: Record<string, string>,
     method: WebhookMethod = 'POST',
+    secret: string | null = null,
     wait = (ms: number) => new Promise((r) => setTimeout(r, ms)),
 ): Promise<WebhookResult> {
     const problem = webhookUrlProblem(url);
     if (problem) return { ok: false, status: 0, message: problem };
     const target = new URL(url);
     const body = JSON.stringify(payload);
+    if (secret) headers = { ...headers, ...signatureHeaders(secret, body) };
     const first = await postOnce(target, body, headers, method);
     if (first.ok || (first.status > 0 && first.status < 500) || first.message === 'The address is not a public one') return first;
     await wait(2_000);

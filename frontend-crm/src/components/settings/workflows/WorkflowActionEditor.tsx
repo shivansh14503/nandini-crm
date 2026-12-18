@@ -1,18 +1,21 @@
 'use client';
 
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Autocomplete, Box, Button, Checkbox, FormControlLabel, IconButton, MenuItem, Radio, RadioGroup, TextField, Tooltip, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { insertAt, MergeFieldPicker } from '@/components/customer-emails/MergeFieldPicker';
 import { isMassValueReady, MassValueInput } from '@/components/settings/mass-update/MassValueInput';
-import { inputSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { deleteIconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
 import { mergeFieldIndex, unknownMergePaths, type MergeCatalog } from '@/lib/merge-fields/mergeFields';
 import type { CrmUser } from '@/types/user.types';
 import type { MassFieldValue } from '@/types/massActions.types';
+import { workflowService } from '@/services/workflow.service';
 import {
+    MAX_CREATE_FIELDS,
     MAX_DUE_DAYS,
     MAX_EMAIL_ADDRESSES,
     MAX_NOTIFY_ROLES,
@@ -22,14 +25,17 @@ import {
     MAX_WEBHOOK_HEADERS,
     WEBHOOK_METHODS,
     type AssignMode,
+    type CreatableField,
+    type CreateRecordModule,
     type SetFieldSource,
     type WebhookMethod,
     type WorkflowAction,
     type WorkflowActionType,
     type WorkflowModule,
     type WorkflowOptions,
+    type WorkflowRule,
 } from '@/types/workflow.types';
-import { hintSx } from './workflowUi';
+import { hintSx, withArticle } from './workflowUi';
 import { keyedOption } from '@/components/common/keyedOption';
 
 /** An action whose value may not be picked yet. */
@@ -43,6 +49,14 @@ const isEmail = (text: string) => EMAIL_PATTERN.test(text.trim());
 /** The record's own fields (related records' and the change's have a dot). */
 const ownFieldsOf = (options: WorkflowOptions) => options.fields.filter((f) => !f.key.includes('.'));
 
+const DATE_TYPES = new Set(['date', 'datetime']);
+const OWNER_FIELD = 'assignedTo';
+
+/** A new "Create a record": a row for each required field (the owner comes from the record when it has one). */
+function startingFields(fields: readonly CreatableField[], hasOwner: boolean) {
+    return fields.filter((f) => f.isRequired && !(hasOwner && f.key === OWNER_FIELD)).map((f) => ({ fieldKey: f.key, value: '', days: null }));
+}
+
 let nextKey = 0;
 export const draftKey = (): string => `a${++nextKey}`;
 
@@ -54,6 +68,7 @@ export function actionTypesFor(options: WorkflowOptions): WorkflowActionType[] {
         ...(options.ownerLabel ? (['assign'] as const) : []),
         ...(options.activityTypes.length ? (['createActivity'] as const) : []),
         ...(options.notes && options.ownerLabel ? (['addNote'] as const) : []),
+        ...(options.createTargets.length ? (['createRecord'] as const) : []),
         'sendEmail',
         'notify',
         'webhook',
@@ -71,6 +86,10 @@ export function newDraftAction(type: WorkflowActionType, options: WorkflowOption
             return { key, type, mode: 'user', username: '', users: [], relation: null };
         case 'addNote':
             return { key, type, text: '' };
+        case 'createRecord': {
+            const target = options.createTargets[0];
+            return { key, type, targetModule: target.module, fields: startingFields(target.fields, Boolean(options.ownerLabel)) };
+        }
         case 'createActivity':
             return { key, type, activityType: options.activityTypes[0]?.value ?? '', subject: '', dueInDays: 0, assignTo: options.ownerLabel ? 'owner' : 'user', username: null, remarks: null };
         case 'sendEmail':
@@ -78,7 +97,7 @@ export function newDraftAction(type: WorkflowActionType, options: WorkflowOption
         case 'notify':
             return { key, type, owner: Boolean(options.ownerLabel), manager: false, users: [], roleIds: [], title: '', message: '' };
         case 'webhook':
-            return { key, type, url: '', method: 'POST', headers: [], body: null };
+            return { key, type, url: '', method: 'POST', headers: [], body: null, signed: false, signingId: null, signingKid: null };
     }
 }
 
@@ -118,6 +137,23 @@ export function actionIssue(action: DraftAction, options: WorkflowOptions, catal
             return action.username ? null : 'Pick the person.';
         case 'addNote':
             return action.text.trim() ? unknownText(action.text, known) : 'Write the note.';
+        case 'createRecord': {
+            const target = options.createTargets.find((t) => t.module === action.targetModule);
+            if (!target) return 'Pick what kind of record to create.';
+            const byKey = new Map(target.fields.map((f) => [f.key, f]));
+            const seen = new Set<string>();
+            for (const row of action.fields) {
+                const field = byKey.get(row.fieldKey);
+                if (!field) return 'Pick the field of each row.';
+                if (seen.has(row.fieldKey)) return `${field.label} is set twice.`;
+                seen.add(row.fieldKey);
+                if (row.days === null && !row.value.trim()) return `Enter the ${field.label}.`;
+                const unknown = row.days === null ? unknownText(row.value, known) : null;
+                if (unknown) return unknown;
+            }
+            const missing = target.fields.filter((f) => f.isRequired && !seen.has(f.key) && !(options.ownerLabel && f.key === OWNER_FIELD));
+            return missing.length ? `The ${target.label.toLowerCase()} form needs: ${missing.map((f) => f.label).join(', ')}.` : null;
+        }
         case 'createActivity':
             if (!action.activityType) return 'Pick the activity type.';
             if (!action.subject.trim()) return 'Write the subject.';
@@ -135,6 +171,7 @@ export function actionIssue(action: DraftAction, options: WorkflowOptions, catal
         case 'webhook':
             if (!/^https:\/\/[^\s/]+/i.test(action.url.trim())) return 'Enter an address that starts with https://';
             if (action.headers.some((h) => !/^[A-Za-z0-9-]+$/.test(h.name.trim()))) return 'A header name has letters, digits and dashes only.';
+            if (action.signed && !action.signingId && !options.signing) return "Signed calls need the server's encryption key (INTEGRATIONS_ENCRYPTION_KEY).";
             return unknownText(action.body, known);
     }
 }
@@ -163,6 +200,8 @@ export function actionForApi(a: DraftAction): WorkflowAction {
             };
         case 'addNote':
             return { type: 'addNote', text: a.text };
+        case 'createRecord':
+            return { type: 'createRecord', targetModule: a.targetModule, fields: a.fields.map((f) => ({ fieldKey: f.fieldKey, value: f.days === null ? f.value : '', days: f.days })) };
         case 'createActivity':
             return {
                 type: 'createActivity',
@@ -195,6 +234,9 @@ export function actionForApi(a: DraftAction): WorkflowAction {
                 method: a.method,
                 headers: a.headers.filter((h) => h.name.trim()).map((h) => ({ name: h.name.trim(), value: h.value.trim() })),
                 body: a.body?.trim() ? a.body : null,
+                signed: a.signed,
+                signingId: a.signed ? a.signingId : null,
+                signingKid: a.signed ? a.signingKid : null,
             };
     }
 }
@@ -207,6 +249,8 @@ interface WorkflowActionEditorProps {
     catalogLoading: boolean;
     users: readonly CrmUser[];
     issue: string | null;
+    /** The rule as saved (null: a new rule): a signed webhook's secret can be shown once the rule holds it. */
+    savedRule: WorkflowRule | null;
     onChange: (next: DraftAction) => void;
 }
 
@@ -216,12 +260,16 @@ const checkLabel = (text: string) => <Typography sx={{ fontSize: '0.84rem' }}>{t
 const userLabel = (u: CrmUser) => (u.status && u.status !== 'Active' ? `${u.name || u.username} (inactive)` : u.name || u.username);
 
 /** The settings of one action, by its type. */
-export function WorkflowActionEditor({ module, action, options, catalog, catalogLoading, users, issue, onChange }: WorkflowActionEditorProps) {
+export function WorkflowActionEditor({ module, action, options, catalog, catalogLoading, users, issue, savedRule, onChange }: WorkflowActionEditorProps) {
     const activeUsers = useMemo(() => users.filter((u) => u.status === 'Active'), [users]);
     const findUser = (username: string | null) => users.find((u) => u.username.toLowerCase() === (username ?? '').toLowerCase()) ?? null;
     const shortRef = useRef<HTMLInputElement | null>(null);
     const longRef = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
     const lastFocus = useRef<'short' | 'long'>('short');
+    /** "Create a record": the value inputs, and the row "Insert field" puts a tag in. */
+    const rowRefs = useRef<(HTMLInputElement | null)[]>([]);
+    const lastRow = useRef(0);
+    const [secret, setSecret] = useState<{ value: string | null; loading: boolean; error: string | null }>({ value: null, loading: false, error: null });
     const set = (patch: Partial<DraftAction>) => onChange({ ...action, ...patch } as DraftAction);
 
     /** Merge text actions: "Insert field" puts a tag where the cursor was, in the short (subject / title) or long text. */
@@ -473,6 +521,141 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                 </>
             );
             break;
+        case 'createRecord': {
+            const target = options.createTargets.find((t) => t.module === action.targetModule) ?? null;
+            const byKey = new Map((target?.fields ?? []).map((f) => [f.key, f]));
+            const setRow = (index: number, patch: Partial<(typeof action.fields)[number]>) => set({ fields: action.fields.map((f, i) => (i === index ? { ...f, ...patch } : f)) });
+            const insertTag = (tag: string) => {
+                const index = Math.min(lastRow.current, action.fields.length - 1);
+                const row = action.fields[index];
+                if (!row || row.days !== null) return;
+                const el = rowRefs.current[index] ?? null;
+                const { value, caret } = insertAt(row.value, tag, el);
+                setRow(index, { value });
+                requestAnimationFrame(() => {
+                    el?.focus();
+                    el?.setSelectionRange(caret, caret);
+                });
+            };
+            const valueInput = (row: (typeof action.fields)[number], index: number, field: CreatableField | undefined) => {
+                const common = {
+                    inputRef: (el: HTMLInputElement | null) => {
+                        rowRefs.current[index] = el;
+                    },
+                    onFocus: () => (lastRow.current = index),
+                };
+                if (field && DATE_TYPES.has(field.fieldType) && row.days !== null) {
+                    return (
+                        <TextField
+                            size="small"
+                            type="number"
+                            label="Days from today"
+                            value={row.days}
+                            onChange={(e) => setRow(index, { days: e.target.value === '' ? 0 : Math.trunc(Number(e.target.value)) })}
+                            slotProps={{ htmlInput: { min: -MAX_TODAY_OFFSET_DAYS, max: MAX_TODAY_OFFSET_DAYS } }}
+                            sx={inputSx}
+                        />
+                    );
+                }
+                if (field?.options.length) {
+                    return (
+                        <Autocomplete<string, false, false, true>
+                            freeSolo
+                            size="small"
+                            options={field.options}
+                            value={row.value}
+                            inputValue={row.value}
+                            onInputChange={(_, value) => setRow(index, { value })}
+                            renderInput={(params) => (
+                                <TextField {...params} label="Value" inputRef={common.inputRef} onFocus={common.onFocus} placeholder={field.fieldType === 'multiselect' ? 'Options, separated by commas' : 'Pick or type'} sx={inputSx} />
+                            )}
+                        />
+                    );
+                }
+                return (
+                    <TextField
+                        size="small"
+                        label="Value"
+                        value={row.value}
+                        inputRef={common.inputRef}
+                        onFocus={common.onFocus}
+                        onChange={(e) => setRow(index, { value: e.target.value })}
+                        placeholder={field && DATE_TYPES.has(field.fieldType) ? 'DD-MM-YYYY, or a date field' : field?.fieldType === 'checkbox' ? 'Yes or No' : ''}
+                        sx={inputSx}
+                    />
+                );
+            };
+            body = (
+                <>
+                    <TextField
+                        select
+                        size="small"
+                        label="New record"
+                        value={action.targetModule}
+                        onChange={(e) => {
+                            const next = options.createTargets.find((t) => t.module === e.target.value);
+                            if (next) set({ targetModule: next.module as CreateRecordModule, fields: startingFields(next.fields, Boolean(options.ownerLabel)) });
+                        }}
+                        sx={{ ...inputSx, maxWidth: 320 }}
+                    >
+                        {options.createTargets.map((t) => (
+                            <MenuItem key={t.module} value={t.module}>
+                                {withArticle(t.label.toLowerCase()).replace(/^./, (c) => c.toUpperCase())}
+                            </MenuItem>
+                        ))}
+                    </TextField>
+                    <Box sx={{ display: 'flex', alignItems: { xs: 'stretch', sm: 'center' }, gap: 1, flexDirection: { xs: 'column', sm: 'row' } }}>
+                        <MergeFieldPicker catalog={catalog} loading={catalogLoading} onInsert={insertTag} />
+                        <Typography sx={hintSx}>Puts a field of this record (its name, organization, contact…) in the value you were typing.</Typography>
+                    </Box>
+                    {action.fields.map((row, index) => {
+                        const field = byKey.get(row.fieldKey);
+                        const used = new Set(action.fields.filter((_, j) => j !== index).map((f) => f.fieldKey));
+                        return (
+                            <Box key={index} sx={{ display: 'grid', gap: 1, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', sm: 'minmax(0, 0.8fr) minmax(0, 1fr) auto' } }}>
+                                <Autocomplete
+                                    size="small"
+                                    options={(target?.fields ?? []).filter((f) => !used.has(f.key))}
+                                    value={field ?? null}
+                                    getOptionLabel={(f) => `${f.label}${f.isRequired ? ' *' : ''}`}
+                                    isOptionEqualToValue={(a, b) => a.key === b.key}
+                                    renderOption={(props, f) => keyedOption(props, f.key, `${f.label}${f.isRequired ? ' *' : ''}`)}
+                                    onChange={(_, f) => setRow(index, { fieldKey: f?.key ?? '', value: '', days: null })}
+                                    renderInput={(params) => <TextField {...params} label="Field" sx={inputSx} />}
+                                />
+                                <Box sx={{ gridColumn: { xs: '1 / 2', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' }, minWidth: 0 }}>
+                                    {valueInput(row, index, field)}
+                                    {field && DATE_TYPES.has(field.fieldType) && (
+                                        <FormControlLabel
+                                            control={<Checkbox size="small" checked={row.days !== null} onChange={(e) => setRow(index, { days: e.target.checked ? 0 : null, value: '' })} />}
+                                            label={checkLabel('Today plus or minus days')}
+                                        />
+                                    )}
+                                </Box>
+                                <Tooltip title="Remove field">
+                                    <IconButton size="small" aria-label="Remove field" onClick={() => set({ fields: action.fields.filter((_, j) => j !== index) })} sx={{ ...deleteIconButtonSx, gridRow: { xs: '1 / 3', sm: 'auto' } }}>
+                                        <CloseRoundedIcon fontSize="small" />
+                                    </IconButton>
+                                </Tooltip>
+                            </Box>
+                        );
+                    })}
+                    {action.fields.length < MAX_CREATE_FIELDS && (
+                        <Box>
+                            <Button size="small" startIcon={<AddRoundedIcon />} onClick={() => set({ fields: [...action.fields, { fieldKey: '', value: '', days: null }] })} sx={secondaryButtonSx}>
+                                Add field
+                            </Button>
+                        </Box>
+                    )}
+                    <Typography sx={hintSx}>
+                        Saved like a record added on its form, with its required fields (marked *) and rules; values are read as in an import (a list option by its name, dates as DD-MM-YYYY, Yes / No).
+                        {options.ownerLabel ? ` Without an Assigned To row it goes to this record's ${options.ownerLabel}.` : ''} When a value is refused, the action fails and the run log
+                        says why.
+                    </Typography>
+                </>
+            );
+            break;
+        }
         case 'createActivity':
             body = (
                 <>
@@ -616,6 +799,81 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
             break;
         }
         case 'webhook': {
+            // The secret can be shown once the saved rule holds this action's signing id (at its saved place).
+            const savedIndex = savedRule && action.signingId ? savedRule.actions.findIndex((a) => a.type === 'webhook' && a.signed && a.signingId === action.signingId) : -1;
+            const showSecret = async () => {
+                if (!savedRule || savedIndex < 0) return;
+                setSecret({ value: null, loading: true, error: null });
+                try {
+                    setSecret({ value: await workflowService.signingSecret(savedRule.id, savedIndex), loading: false, error: null });
+                } catch (err) {
+                    setSecret({ value: null, loading: false, error: errorMessage(err) });
+                }
+            };
+            const signingBlock = (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <FormControlLabel
+                        control={<Checkbox size="small" checked={action.signed} disabled={!action.signed && !options.signing} onChange={(e) => set({ signed: e.target.checked })} />}
+                        label={checkLabel('Sign each call')}
+                    />
+                    {!options.signing && !action.signed && <Typography sx={hintSx}>Signing needs the server&apos;s encryption key (INTEGRATIONS_ENCRYPTION_KEY).</Typography>}
+                    {action.signed && (
+                        <>
+                            <Typography sx={hintSx}>
+                                Each call carries X-CRM-Timestamp (unix seconds) and X-CRM-Signature: sha256= and the HMAC-SHA256 of &quot;timestamp.body&quot; with the rule&apos;s secret, so the
+                                receiving system can check the call came from the CRM.
+                            </Typography>
+                            {savedIndex >= 0 ? (
+                                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+                                    {secret.value ? (
+                                        <TextField
+                                            size="small"
+                                            label="Signing secret"
+                                            value={secret.value}
+                                            slotProps={{
+                                                htmlInput: { readOnly: true },
+                                                input: {
+                                                    endAdornment: (
+                                                        <Tooltip title="Copy">
+                                                            <IconButton size="small" aria-label="Copy the secret" onClick={() => void navigator.clipboard?.writeText(secret.value ?? '')}>
+                                                                <ContentCopyRoundedIcon fontSize="small" />
+                                                            </IconButton>
+                                                        </Tooltip>
+                                                    ),
+                                                },
+                                            }}
+                                            sx={{ ...inputSx, flex: '1 1 260px', minWidth: 0 }}
+                                        />
+                                    ) : (
+                                        <Button size="small" onClick={() => void showSecret()} disabled={secret.loading} sx={secondaryButtonSx}>
+                                            {secret.loading ? 'Opening…' : 'Show secret'}
+                                        </Button>
+                                    )}
+                                    <Button
+                                        size="small"
+                                        onClick={() => {
+                                            setSecret({ value: null, loading: false, error: null });
+                                            set({ signingId: null, signingKid: null });
+                                        }}
+                                        sx={secondaryButtonSx}
+                                    >
+                                        New secret
+                                    </Button>
+                                </Box>
+                            ) : (
+                                <Typography sx={hintSx}>
+                                    {action.signingId ? 'Save the rule to show the secret here.' : 'A new secret is made when you save the rule; open the rule again to copy it. The old secret stops working then.'}
+                                </Typography>
+                            )}
+                            {secret.error && (
+                                <Typography role="alert" sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-error-main)' }}>
+                                    {secret.error}
+                                </Typography>
+                            )}
+                        </>
+                    )}
+                </Box>
+            );
             const setHeader = (index: number, patch: Partial<{ name: string; value: string }>) => set({ headers: action.headers.map((h, i) => (i === index ? { ...h, ...patch } : h)) });
             body = (
                 <>
@@ -662,11 +920,12 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                             </Button>
                         </Box>
                     )}
+                    {signingBlock}
                     {mergePicker(null, 'body')}
                     <LongTextInput label="Body (JSON)" inputLabel="Body (JSON)" value={action.body ?? ''} inputRef={longRef} onChange={(text) => set({ body: text })} size="small" />
                     <Typography sx={hintSx}>
                         Empty body: the CRM sends the record as JSON. A body you write is sent as typed, with fields filled in (made safe inside JSON strings). The address must be https on a
-                        public server; put a secret token in a header.
+                        public server.
                     </Typography>
                 </>
             );

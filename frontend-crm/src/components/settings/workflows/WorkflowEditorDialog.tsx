@@ -471,6 +471,7 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                                         catalogLoading={catalog.isLoading}
                                         users={users}
                                         issue={touched ? actionIssues[action.key] : null}
+                                        savedRule={rule}
                                         onChange={(next) => setAction(action.key, next)}
                                     />
                                 </Box>
