@@ -9,7 +9,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import EmojiEventsRoundedIcon from '@mui/icons-material/EmojiEventsRounded';
 import { hintSx } from '@/components/reports/reportUi';
 import { fmtCount, fmtMoney } from '@/utils/formats';
-import { riseSx, useMotion } from '../../motion/motion';
+import { riseSx, useMotion } from '@/components/common/motion/motion';
 import { dismissCelebration, type Celebration } from './winCelebration';
 
 /**

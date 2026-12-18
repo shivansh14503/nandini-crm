@@ -7,7 +7,7 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import type { SvgIconComponent } from '@mui/icons-material';
 import { surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { hintSx } from '@/components/reports/reportUi';
-import { liftSx, riseSx, useMotion } from './motion/motion';
+import { liftSx, riseSx, useMotion } from '@/components/common/motion/motion';
 
 /**
  * The card every dashboard widget sits in (CRM-594): a coloured dot and title, the widget's own actions on the right

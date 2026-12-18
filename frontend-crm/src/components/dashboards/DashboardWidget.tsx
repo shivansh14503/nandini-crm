@@ -19,8 +19,7 @@ import { reportModuleColorKey, reportModuleLabel, type ReportResult } from '@/ty
 import { fmtCount, fmtNumber, useDisplayFormats } from '@/utils/formats';
 import { BUILT_IN_RENDERERS } from './builtins/registry';
 import { periodLabel, rangeText, useDashboardFilters } from './filters/dashboardFilters';
-import { CountUp } from './motion/CountUp';
-import { chartMotionSx, useMotion } from './motion/motion';
+import { CountUp } from '@/components/common/motion/CountUp';
 import { WidgetCard, WidgetLoading, WidgetOpenLink } from './WidgetCard';
 
 /**
@@ -118,7 +117,6 @@ function NumberView({ result, previous }: { result: ReportResult; previous?: Wid
 }
 
 function ReportBody({ widget, source, run }: { widget: WidgetDto; source: ReportWidgetSource; run: WidgetRunDto }) {
-    const motion = useMotion();
     const { result } = run;
     if (widget.view === 'number') return <NumberView result={result} previous={run.previous} />;
     if (result.kind === 'table') {
@@ -140,9 +138,7 @@ function ReportBody({ widget, source, run }: { widget: WidgetDto; source: Report
         const chart = widget.report?.chart ?? 'bar';
         if (chartDrawn(chart, chartShape(result)) === 'number') return <NumberView result={result} />;
         return (
-            <Box sx={{ minWidth: 0, ...chartMotionSx(motion) }}>
-                <SummaryChart result={result} chart={chart} caption={false} />
-            </Box>
+            <SummaryChart result={result} chart={chart} caption={false} />
         );
     }
     return (

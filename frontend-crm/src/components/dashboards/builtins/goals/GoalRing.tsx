@@ -4,8 +4,8 @@ import React from 'react';
 import { Box, Typography } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
-import { CountUp } from '../../motion/CountUp';
-import { useMotion } from '../../motion/motion';
+import { CountUp } from '@/components/common/motion/CountUp';
+import { useMotion } from '@/components/common/motion/motion';
 
 /**
  * A goal as a ring (CRM-606): how much of it is reached, filled clockwise from the top, with the share in the middle

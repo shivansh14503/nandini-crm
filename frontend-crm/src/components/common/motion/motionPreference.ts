@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * Whether the dashboard moves (CRM-594). It follows the device's "reduce motion" setting until the user picks for
- * themselves with the dashboard's Reduce motion switch; that pick stays on this device, like the light / dark mode.
+ * Whether the dashboard and the Reports page charts move (CRM-594, CRM-610). It follows the device's "reduce motion"
+ * setting until the user picks for themselves with the dashboard's Reduce motion switch; that pick stays on this
+ * device, like the light / dark mode, and stills the report charts too.
  */
 
 const STORAGE_KEY = 'crm:dashboard:motion';
@@ -38,7 +39,7 @@ function subscribe(listener: () => void): () => void {
     };
 }
 
-/** True when the dashboard should stay still. The server render, and the first paint, never move. */
+/** True when the page should stay still. The server render, and the first paint, never move. */
 export function useReducedMotion(): boolean {
     return useSyncExternalStore(subscribe, reducedNow, () => true);
 }

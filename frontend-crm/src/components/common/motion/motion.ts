@@ -2,13 +2,13 @@ import { createContext, useContext } from 'react';
 import { keyframes } from '@mui/material/styles';
 
 /**
- * The dashboard's motion (CRM-594): cards rise in one after another, numbers count up, chart marks draw in, and a
- * number that changed on a refresh glows once. Everything here is CSS on `transform`, `opacity` and `clip-path`
+ * The CRM's motion (dashboard CRM-594, Reports page charts CRM-610): cards rise in one after another, numbers count
+ * up, chart marks draw in, and a number that changed on a refresh glows once. Everything here is CSS on `transform`, `opacity` and `clip-path`
  * (no layout work, no library), and every helper returns nothing while motion is off, so a still dashboard carries
  * no animation at all.
  */
 
-/** Whether the dashboard under it moves; off outside a dashboard. */
+/** Whether the page under it moves (the dashboard, a report's page); off everywhere else. */
 export const MotionContext = createContext(false);
 export const useMotion = (): boolean => useContext(MotionContext);
 
@@ -69,8 +69,8 @@ export const spinSx = (motion: boolean, active: boolean) => (motion && active ? 
 export const beatSx = (motion: boolean) => (motion ? ({ animation: `${beat} 2.4s ease-in-out infinite` } as const) : null);
 
 /**
- * Around a report chart: its marks (`data-mark` in ReportChart) draw in when the chart appears and glide to their new
- * size when the numbers change.
+ * Around chart marks (`data-mark`): they draw in when the chart appears and glide to their new size when the numbers
+ * change. `ReportChart` wears it itself, so every report chart moves wherever motion is on.
  */
 export const chartMotionSx = (motion: boolean) =>
     motion

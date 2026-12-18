@@ -10,8 +10,8 @@ import { useMyDay } from '@/hooks/queries/useDashboards';
 import { getModuleColor } from '@/theme/moduleColors';
 import type { MyDayKey, MyDaySection } from '@/types/dashboard.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
-import { CountUp } from '../motion/CountUp';
-import { glowSx, liftSx, riseSx, useMotion } from '../motion/motion';
+import { CountUp } from '@/components/common/motion/CountUp';
+import { glowSx, liftSx, riseSx, useMotion } from '@/components/common/motion/motion';
 import { MyDayDrawer } from './MyDayDrawer';
 import { MY_DAY_META, tileHint } from './myDayUi';
 

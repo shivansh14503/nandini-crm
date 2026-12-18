@@ -12,6 +12,7 @@ import FunctionsRoundedIcon from '@mui/icons-material/FunctionsRounded';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { ClampedText } from '@/components/common/ClampedText';
+import { PageMotion } from '@/components/common/motion/PageMotion';
 import { SectionCard } from '@/components/forms';
 import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, PillTabs, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { countConditions, type ConditionBuilderField } from '@/components/settings/conditions/ConditionBuilder';
@@ -98,7 +99,12 @@ export function ReportBuilder({ report, initialModule }: { report?: ReportDto; i
         );
     }
     // Keyed by module: another module starts afresh (its own filter, columns and totals).
-    return <ReportEditor key={module} module={module} modules={modules} onModuleChange={setModule} report={report} />;
+    // Its chart draws in and follows new numbers like the dashboard's, unless motion is reduced.
+    return (
+        <PageMotion>
+            <ReportEditor key={module} module={module} modules={modules} onModuleChange={setModule} report={report} />
+        </PageMotion>
+    );
 }
 
 function ReportEditor({ module, modules, onModuleChange, report }: { module: ReportModule; modules: ReportModule[]; onModuleChange: (m: ReportModule) => void; report?: ReportDto }) {

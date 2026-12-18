@@ -12,8 +12,8 @@ import { ROUTES } from '@/config/constants';
 import { DASHBOARD_REFRESH_MS } from '@/hooks/queries/useDashboards';
 import { useAdminSessions } from '@/hooks/queries/useSessionsAdmin';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
-import { CountUp } from '../motion/CountUp';
-import { beatSx, useMotion } from '../motion/motion';
+import { CountUp } from '@/components/common/motion/CountUp';
+import { beatSx, useMotion } from '@/components/common/motion/motion';
 import { oneLineSx, WidgetLoading, widgetMoreLinkSx, WidgetOpenLink } from '../WidgetCard';
 
 /**
