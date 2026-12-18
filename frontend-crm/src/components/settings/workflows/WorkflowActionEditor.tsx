@@ -17,6 +17,9 @@ import { workflowService } from '@/services/workflow.service';
 import {
     MAX_CREATE_FIELDS,
     MAX_DUE_DAYS,
+    MAX_WAIT_DAYS,
+    MAX_WAIT_HOURS,
+    WAIT_UNITS,
     MAX_EMAIL_ADDRESSES,
     MAX_NOTIFY_ROLES,
     MAX_NOTIFY_USERS,
@@ -27,6 +30,8 @@ import {
     type AssignMode,
     type CreatableField,
     type CreateRecordModule,
+    type RunBranch,
+    type WaitUnit,
     type SetFieldSource,
     type WebhookMethod,
     type WorkflowAction,
@@ -72,6 +77,7 @@ export function actionTypesFor(options: WorkflowOptions): WorkflowActionType[] {
         'sendEmail',
         'notify',
         'webhook',
+        'wait',
     ];
 }
 
@@ -86,6 +92,8 @@ export function newDraftAction(type: WorkflowActionType, options: WorkflowOption
             return { key, type, mode: 'user', username: '', users: [], relation: null };
         case 'addNote':
             return { key, type, text: '' };
+        case 'wait':
+            return { key, type, amount: 1, unit: 'days', recheck: true };
         case 'createRecord': {
             const target = options.createTargets[0];
             return { key, type, targetModule: target.module, fields: startingFields(target.fields, Boolean(options.ownerLabel)) };
@@ -137,6 +145,10 @@ export function actionIssue(action: DraftAction, options: WorkflowOptions, catal
             return action.username ? null : 'Pick the person.';
         case 'addNote':
             return action.text.trim() ? unknownText(action.text, known) : 'Write the note.';
+        case 'wait': {
+            const max = action.unit === 'hours' ? MAX_WAIT_HOURS : MAX_WAIT_DAYS;
+            return Number.isInteger(action.amount) && action.amount >= 1 && action.amount <= max ? null : `Wait 1 to ${max} ${action.unit}.`;
+        }
         case 'createRecord': {
             const target = options.createTargets.find((t) => t.module === action.targetModule);
             if (!target) return 'Pick what kind of record to create.';
@@ -200,6 +212,8 @@ export function actionForApi(a: DraftAction): WorkflowAction {
             };
         case 'addNote':
             return { type: 'addNote', text: a.text };
+        case 'wait':
+            return { type: 'wait', amount: a.amount, unit: a.unit, recheck: a.recheck };
         case 'createRecord':
             return { type: 'createRecord', targetModule: a.targetModule, fields: a.fields.map((f) => ({ fieldKey: f.fieldKey, value: f.days === null ? f.value : '', days: f.days })) };
         case 'createActivity':
@@ -251,6 +265,8 @@ interface WorkflowActionEditorProps {
     issue: string | null;
     /** The rule as saved (null: a new rule): a signed webhook's secret can be shown once the rule holds it. */
     savedRule: WorkflowRule | null;
+    /** The list the action is in: the rule's actions or "Otherwise". */
+    branch: RunBranch;
     onChange: (next: DraftAction) => void;
 }
 
@@ -260,7 +276,7 @@ const checkLabel = (text: string) => <Typography sx={{ fontSize: '0.84rem' }}>{t
 const userLabel = (u: CrmUser) => (u.status && u.status !== 'Active' ? `${u.name || u.username} (inactive)` : u.name || u.username);
 
 /** The settings of one action, by its type. */
-export function WorkflowActionEditor({ module, action, options, catalog, catalogLoading, users, issue, savedRule, onChange }: WorkflowActionEditorProps) {
+export function WorkflowActionEditor({ module, action, options, catalog, catalogLoading, users, issue, savedRule, branch, onChange }: WorkflowActionEditorProps) {
     const activeUsers = useMemo(() => users.filter((u) => u.status === 'Active'), [users]);
     const findUser = (username: string | null) => users.find((u) => u.username.toLowerCase() === (username ?? '').toLowerCase()) ?? null;
     const shortRef = useRef<HTMLInputElement | null>(null);
@@ -521,6 +537,40 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                 </>
             );
             break;
+        case 'wait': {
+            const max = action.unit === 'hours' ? MAX_WAIT_HOURS : MAX_WAIT_DAYS;
+            body = (
+                <>
+                    <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap' }}>
+                        <TextField
+                            size="small"
+                            type="number"
+                            label="Wait"
+                            value={Number.isFinite(action.amount) ? action.amount : ''}
+                            onChange={(e) => set({ amount: e.target.value === '' ? Number.NaN : Math.trunc(Number(e.target.value)) })}
+                            slotProps={{ htmlInput: { min: 1, max } }}
+                            sx={{ ...inputSx, width: 140 }}
+                        />
+                        <TextField select size="small" label="Unit" value={action.unit} onChange={(e) => set({ unit: e.target.value as WaitUnit })} sx={{ ...inputSx, width: 140 }}>
+                            {WAIT_UNITS.map((u) => (
+                                <MenuItem key={u} value={u}>
+                                    {u === 'hours' ? 'Hours' : 'Days'}
+                                </MenuItem>
+                            ))}
+                        </TextField>
+                    </Box>
+                    <FormControlLabel
+                        control={<Checkbox size="small" checked={action.recheck} onChange={(e) => set({ recheck: e.target.checked })} />}
+                        label={checkLabel(branch === 'else' ? "Then go on only if the conditions still don't hold" : 'Then go on only if the conditions still hold')}
+                    />
+                    <Typography sx={hintSx}>
+                        The actions below this one run after the wait (checked every 15 minutes). The wait is dropped when the rule&apos;s actions change, the rule is turned off or the record is
+                        deleted. &quot;Changed&quot; conditions count as not met when checked again.
+                    </Typography>
+                </>
+            );
+            break;
+        }
         case 'createRecord': {
             const target = options.createTargets.find((t) => t.module === action.targetModule) ?? null;
             const byKey = new Map((target?.fields ?? []).map((f) => [f.key, f]));
@@ -800,12 +850,13 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
         }
         case 'webhook': {
             // The secret can be shown once the saved rule holds this action's signing id (at its saved place).
-            const savedIndex = savedRule && action.signingId ? savedRule.actions.findIndex((a) => a.type === 'webhook' && a.signed && a.signingId === action.signingId) : -1;
+            const savedList = savedRule ? (branch === 'else' ? savedRule.elseActions : savedRule.actions) : [];
+            const savedIndex = action.signingId ? savedList.findIndex((a) => a.type === 'webhook' && a.signed && a.signingId === action.signingId) : -1;
             const showSecret = async () => {
                 if (!savedRule || savedIndex < 0) return;
                 setSecret({ value: null, loading: true, error: null });
                 try {
-                    setSecret({ value: await workflowService.signingSecret(savedRule.id, savedIndex), loading: false, error: null });
+                    setSecret({ value: await workflowService.signingSecret(savedRule.id, branch, savedIndex), loading: false, error: null });
                 } catch (err) {
                     setSecret({ value: null, loading: false, error: errorMessage(err) });
                 }

@@ -5,6 +5,8 @@ import { auditService, diffRecords } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
 import { businessToday } from '../../validators/notInPast.js';
+import { ENV } from '../../config/env.js';
+import { zonedDayOf } from '../../utils/zonedTime.js';
 import { ACTIVITY_RELATED_MODULES } from '../activities/activity.schedule.js';
 import { NOTE_TYPE } from '../activities/activity.schedule.js';
 import { assertValidConditions } from '../conditions/conditions.validator.js';
@@ -60,6 +62,8 @@ export interface WorkflowRuleRow {
     actionsJson: string;
     runOnce: boolean;
     dailyCap: number;
+    elseActionsJson: string | null;
+    stopLater: boolean;
     createdBy: string;
     updatedBy: string | null;
     createdAt: Date;
@@ -121,6 +125,8 @@ export function toRuleDef(row: WorkflowRuleRow): WorkflowRuleDef {
     const conditions = parseJson<ConditionGroup>(row.conditionsJson, EMPTY);
     const stored = parseJson<unknown[]>(row.actionsJson, []);
     const actions = Array.isArray(stored) ? stored.map(withActionDefaults) : [];
+    const storedElse = parseJson<unknown[]>(row.elseActionsJson, []);
+    const elseActions = Array.isArray(storedElse) ? storedElse.map(withActionDefaults) : [];
     return {
         id: row.id,
         module: row.module as WorkflowModule,
@@ -130,18 +136,26 @@ export function toRuleDef(row: WorkflowRuleRow): WorkflowRuleDef {
         trigger: triggerOf(row),
         conditions: conditions && Array.isArray(conditions.conditions) ? conditions : EMPTY,
         actions,
+        elseActions,
+        stopLater: row.stopLater,
         runOnce: row.runOnce,
         dailyCap: row.dailyCap > 0 ? row.dailyCap : DEFAULT_DAILY_CAP,
+        savedOn: zonedDayOf(row.updatedAt, ENV.BUSINESS_TIMEZONE),
     };
 }
 
 export const toRuleDto = (row: WorkflowRuleRow): WorkflowRuleDto => ({
-    ...toRuleDef(row),
+    ...withoutSavedOn(toRuleDef(row)),
     sortOrder: row.sortOrder,
     createdBy: row.createdBy,
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt.toISOString(),
 });
+
+function withoutSavedOn(def: WorkflowRuleDef): WorkflowRuleDef {
+    const { savedOn: _savedOn, ...rest } = def;
+    return rest;
+}
 
 const ORDER = [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }];
 
@@ -165,6 +179,8 @@ const auditSnapshot = (def: WorkflowRuleDef) => ({
     trigger: def.trigger,
     conditions: def.conditions,
     actions: def.actions,
+    elseActions: def.elseActions,
+    stopLater: def.stopLater,
     runOnce: def.runOnce,
     dailyCap: def.dailyCap,
 });
@@ -249,7 +265,9 @@ function mergeErrors(path: string[], text: string | null, ctx: RuleContext): Api
  * Checks each action against the module and returns the actions as stored (a "Set a field" value normalized like a
  * Mass Update's). Throws 400 VALIDATION_ERROR with a path per problem.
  */
-async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContext): Promise<WorkflowAction[]> {
+type ActionList = 'actions' | 'elseActions';
+
+async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContext, list: ActionList): Promise<WorkflowAction[]> {
     const errors: ApiFieldError[] = [];
     const out: WorkflowAction[] = [];
     const info = MASS_MODULES[ctx.module];
@@ -284,7 +302,7 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
     const today = businessToday();
 
     actions.forEach((action, i) => {
-        const at = (...rest: string[]) => ['actions', String(i), ...rest];
+        const at = (...rest: string[]) => [list, String(i), ...rest];
         switch (action.type) {
             case 'setField': {
                 const field = massSettableFieldDefs(ctx.module, ctx.configs).find((f) => f.fieldKey === action.fieldKey);
@@ -360,6 +378,9 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
                 out.push(action);
                 return;
             }
+            case 'wait':
+                out.push(action);
+                return;
             case 'createRecord': {
                 errors.push(...createRecordProblems(action, ctx.configs, info.hasOwner, at));
                 action.fields.forEach((f, j) => errors.push(...mergeErrors(at('fields', String(j), 'value'), f.value, ctx)));
@@ -429,6 +450,10 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
                 if (!problem) out.push({ ...action, url: new URL(action.url).toString(), ...signing });
                 return;
             }
+            default: {
+                const unknown: never = action;
+                errors.push({ path: at('type'), message: `Unknown action: ${(unknown as { type: string }).type}.` });
+            }
         }
     });
     if (errors.length) throw invalid(errors);
@@ -436,13 +461,23 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
 }
 
 /** Actions a deleted record can't take (it is in the recycle bin: nothing writes to it or emails from it). */
-function deletedActionErrors(trigger: WorkflowTrigger, actions: readonly WorkflowAction[]): ApiFieldError[] {
+function deletedActionErrors(trigger: WorkflowTrigger, actions: readonly WorkflowAction[], list: ActionList): ApiFieldError[] {
     if (trigger.type !== 'deleted') return [];
     return actions.flatMap((a, i) =>
         (DELETED_RECORD_ACTIONS as readonly string[]).includes(a.type)
             ? []
-            : [{ path: ['actions', String(i), 'type'], message: 'A deleted record can only send an alert or call a web address.' }],
+            : [{ path: [list, String(i), 'type'], message: 'A deleted record can only send an alert or call a web address.' }],
     );
+}
+
+/** A Wait needs an action after it, and two Waits in a row are one longer Wait. */
+function waitErrors(actions: readonly WorkflowAction[], list: ActionList): ApiFieldError[] {
+    return actions.flatMap((a, i) => {
+        if (a.type !== 'wait') return [];
+        if (i === actions.length - 1) return [{ path: [list, String(i), 'type'], message: 'Add the actions to run after the wait.' }];
+        if (actions[i + 1].type === 'wait') return [{ path: [list, String(i + 1), 'type'], message: 'Two waits in a row: make the first one longer instead.' }];
+        return [];
+    });
 }
 
 /**
@@ -467,9 +502,19 @@ export async function checkedRule(db: Db, module: WorkflowModule, body: RuleDraf
     assertValidConditions(body.conditions, context.fields);
     const scheduleProblems = await scheduleConditionErrors(body.trigger, module, body.conditions);
     if (scheduleProblems.length) throw invalid(scheduleProblems);
-    const deletedProblems = deletedActionErrors(body.trigger, body.actions as WorkflowAction[]);
-    if (deletedProblems.length) throw invalid(deletedProblems);
-    const actions = await checkedActions(db, body.actions as WorkflowAction[], context);
+    const elseList = body.elseActions as WorkflowAction[];
+    const flowProblems = [
+        ...deletedActionErrors(body.trigger, body.actions as WorkflowAction[], 'actions'),
+        ...deletedActionErrors(body.trigger, elseList, 'elseActions'),
+        ...waitErrors(body.actions as WorkflowAction[], 'actions'),
+        ...waitErrors(elseList, 'elseActions'),
+        ...(body.trigger.type === 'schedule' && elseList.length
+            ? [{ path: ['elseActions'], message: 'A scheduled rule only runs on records that meet its conditions, so it has no "Otherwise".' }]
+            : []),
+    ];
+    if (flowProblems.length) throw invalid(flowProblems);
+    const actions = await checkedActions(db, body.actions as WorkflowAction[], context, 'actions');
+    const elseActions = elseList.length ? await checkedActions(db, elseList, context, 'elseActions') : [];
     return {
         module,
         name: body.name,
@@ -478,6 +523,8 @@ export async function checkedRule(db: Db, module: WorkflowModule, body: RuleDraf
         trigger: body.trigger,
         conditions: body.conditions,
         actions,
+        elseActions,
+        stopLater: body.stopLater,
         // A date rule runs once per record and date anyway; "once" then means once per record ever.
         runOnce: body.runOnce,
         dailyCap: body.dailyCap,
@@ -491,6 +538,8 @@ const ruleData = (def: Omit<WorkflowRuleDef, 'id'>) => ({
     ...triggerColumns(def.trigger),
     conditionsJson: JSON.stringify(def.conditions),
     actionsJson: JSON.stringify(def.actions),
+    elseActionsJson: def.elseActions.length ? JSON.stringify(def.elseActions) : null,
+    stopLater: def.stopLater,
     runOnce: def.runOnce,
     dailyCap: def.dailyCap,
 });
@@ -552,8 +601,14 @@ export const workflowRulesService = {
             if (prev.runOnce !== next.runOnce || JSON.stringify(prev.trigger) !== JSON.stringify(next.trigger)) {
                 await tx.workflowFire.deleteMany({ where: { ruleId: before.id } });
             }
-            // A round robin starts again from its first person when the actions change.
-            if (JSON.stringify(prev.actions) !== JSON.stringify(next.actions)) await tx.workflowCursor.deleteMany({ where: { ruleId: before.id } });
+            // A round robin starts again from its first person, and paused runs are dropped (their next action may be
+            // another one now), when the actions change; paused runs also go when the rule is turned off.
+            if (JSON.stringify([prev.actions, prev.elseActions]) !== JSON.stringify([next.actions, next.elseActions])) {
+                await tx.workflowCursor.deleteMany({ where: { ruleId: before.id } });
+                await tx.workflowWait.deleteMany({ where: { ruleId: before.id } });
+            } else if (!next.isActive) {
+                await tx.workflowWait.deleteMany({ where: { ruleId: before.id } });
+            }
             const changes = diffRecords(auditSnapshot(prev), auditSnapshot(next));
             if (Object.keys(changes).length > 0) {
                 const action = Object.keys(changes).length === 1 && changes.isActive ? 'STATUS_CHANGE' : 'UPDATE';

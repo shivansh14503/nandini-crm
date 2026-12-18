@@ -20,7 +20,7 @@ export const CONVERT_MODULES = ['leads'] as const;
 /** What a rule on a deleted record may do (it is in the recycle bin: nothing writes to it or emails from it). */
 export const DELETED_RECORD_ACTIONS = ['notify', 'webhook'] as const;
 
-export const WORKFLOW_ACTIONS = ['setField', 'updateRelated', 'assign', 'createActivity', 'addNote', 'createRecord', 'sendEmail', 'notify', 'webhook'] as const;
+export const WORKFLOW_ACTIONS = ['setField', 'updateRelated', 'assign', 'createActivity', 'addNote', 'createRecord', 'sendEmail', 'notify', 'webhook', 'wait'] as const;
 export type WorkflowActionType = (typeof WORKFLOW_ACTIONS)[number];
 
 export const SET_FIELD_SOURCES = ['value', 'field', 'today'] as const;
@@ -37,6 +37,14 @@ export const MAX_TODAY_OFFSET_DAYS = 3650;
 export const CREATE_RECORD_MODULES = ['leads', 'contacts', 'organizations', 'tickets', 'referrals'] as const;
 export type CreateRecordModule = (typeof CREATE_RECORD_MODULES)[number];
 export const MAX_CREATE_FIELDS = 30;
+/** A Wait pauses the rest of its branch (CRM-636). */
+export const WAIT_UNITS = ['hours', 'days'] as const;
+export type WaitUnit = (typeof WAIT_UNITS)[number];
+export const MAX_WAIT_HOURS = 8760;
+export const MAX_WAIT_DAYS = 365;
+/** The rule's actions (`then`) and its "Otherwise" actions (`else`). */
+export const RUN_BRANCHES = ['then', 'else'] as const;
+export type RunBranch = (typeof RUN_BRANCHES)[number];
 
 export type DateDirection = 'before' | 'after';
 
@@ -91,6 +99,7 @@ export type WorkflowAction =
     | { type: 'assign'; mode: AssignMode; username: string; users: string[]; relation: string | null }
     | { type: 'createActivity'; activityType: string; subject: string; dueInDays: number; assignTo: 'owner' | 'user'; username: string | null; remarks: string | null }
     | { type: 'addNote'; text: string }
+    | { type: 'wait'; amount: number; unit: WaitUnit; recheck: boolean }
     | { type: 'createRecord'; targetModule: CreateRecordModule; fields: CreateRecordField[] }
     | ({ type: 'sendEmail'; templateId: string } & EmailRecipients)
     | NotifyAction
@@ -130,6 +139,10 @@ export interface WorkflowRuleInput {
     trigger: WorkflowTrigger;
     conditions: ConditionGroup;
     actions: WorkflowAction[];
+    /** "Otherwise": run when the conditions don't hold. */
+    elseActions: WorkflowAction[];
+    /** When the conditions hold, the module's later rules skip the change. */
+    stopLater: boolean;
     runOnce: boolean;
     dailyCap: number;
 }
@@ -181,10 +194,12 @@ export interface WorkflowTestResult {
     record: { id: string; label: string };
     matched: boolean;
     conditions: ConditionRuleResult[];
+    /** The branch that would run (null: none). */
+    branch: RunBranch | null;
     actions: ActionResult[] | null;
 }
 
-export const RUN_OUTCOMES = ['done', 'partial', 'failed', 'capped'] as const;
+export const RUN_OUTCOMES = ['done', 'partial', 'failed', 'capped', 'stopped'] as const;
 export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 
 export interface WorkflowRunDetail {
@@ -194,6 +209,12 @@ export interface WorkflowRunDetail {
     conditions: ConditionRuleResult[];
     actions: ActionResult[];
     cap?: number;
+    /** Absent on older rows: the rule's actions. */
+    branch?: RunBranch;
+    /** The run went on after a Wait. */
+    resumed?: boolean;
+    /** The run paused at a Wait until then (ISO). */
+    waitingUntil?: string;
 }
 
 export interface WorkflowRun {

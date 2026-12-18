@@ -15,6 +15,8 @@ import {
     triggerMatches,
     triggerTypesFor,
     withActionDefaults,
+    waitUntil,
+    branchActions,
     type ActionResult,
     type WorkflowTrigger,
 } from './workflow.core.js';
@@ -413,5 +415,30 @@ describe('create a record and signed webhooks (CRM-635)', () => {
         assert.equal(headers['X-CRM-Timestamp'], '1700000000');
         const expected = createHmac('sha256', secret).update('1700000000.{"a":1}').digest('hex');
         assert.equal(headers['X-CRM-Signature'], `sha256=${expected}`);
+    });
+});
+
+describe('flow: waits and branches (CRM-636)', () => {
+    it('reads a stored wait and works out when it ends', () => {
+        assert.deepEqual(withActionDefaults({ type: 'wait', amount: 3, unit: 'days' }), { type: 'wait', amount: 3, unit: 'days', recheck: true });
+        const from = new Date('2026-12-18T10:00:00Z');
+        assert.equal(waitUntil(from, { amount: 3, unit: 'days' }).toISOString(), '2026-12-21T10:00:00.000Z');
+        assert.equal(waitUntil(from, { amount: 5, unit: 'hours' }).toISOString(), '2026-12-18T15:00:00.000Z');
+    });
+
+    it('checks how long a wait may be', () => {
+        assert.equal(actionSchema.safeParse({ type: 'wait', amount: 400, unit: 'days' }).success, false);
+        assert.equal(actionSchema.safeParse({ type: 'wait', amount: 400, unit: 'hours' }).success, true);
+        assert.equal(actionSchema.safeParse({ type: 'wait', amount: 0, unit: 'hours' }).success, false);
+    });
+
+    it('takes "Otherwise" actions and the stop switch, empty and off by default', () => {
+        const base = { module: 'leads', name: 'R', trigger: { type: 'created' }, actions: [{ type: 'notify', owner: true, title: 'Hi' }] };
+        const parsed = ruleCreateSchema.parse(base);
+        assert.deepEqual(parsed.elseActions, []);
+        assert.equal(parsed.stopLater, false);
+        assert.equal(ruleCreateSchema.parse({ ...base, elseActions: [{ type: 'notify', owner: true, title: 'No' }], stopLater: true }).elseActions.length, 1);
+        const rule = { actions: [{ type: 'addNote' as const, text: 'a' }], elseActions: [{ type: 'addNote' as const, text: 'b' }] };
+        assert.equal(branchActions(rule, 'else')[0], rule.elseActions[0]);
     });
 });

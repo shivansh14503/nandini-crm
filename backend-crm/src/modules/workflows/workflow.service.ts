@@ -11,10 +11,10 @@ import { massSettableFields, ownerLabelOf, type MassFieldDto } from '../mass-act
 import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
 import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { recordLabel } from '../mass-actions/massAction.runner.js';
-import { SIGNING_KEY_MISSING, WORKFLOW_ACTOR, WORKFLOW_ENGINE, type WorkflowModule } from './workflow.constants.js';
+import { SIGNING_KEY_MISSING, WORKFLOW_ACTOR, WORKFLOW_ENGINE, type RunBranch, type WorkflowModule } from './workflow.constants.js';
 import { createTargets, type CreateTarget } from './workflow.create.js';
 import { webhookSigningSecret } from './workflow.webhook.js';
-import type { ActionResult, WorkflowRunDetail } from './workflow.core.js';
+import { branchActions, type ActionResult, type WorkflowRunDetail } from './workflow.core.js';
 import { loadWorkflowRecord, runRule } from './workflow.engine.js';
 import { conditionRelations } from './workflow.context.js';
 import { activityTypesOf, checkedRule, ruleContext, toRuleDef, type WorkflowRuleRow } from './workflow.rules.js';
@@ -50,7 +50,9 @@ export interface WorkflowTestResult {
     record: { id: string; label: string };
     matched: boolean;
     conditions: RuleResult[];
-    /** What each action would do (null: the conditions didn't hold). */
+    /** The branch that would run: the actions, "Otherwise", or none. */
+    branch: RunBranch | null;
+    /** What each action of that branch would do (null: none would run). */
     actions: ActionResult[] | null;
 }
 
@@ -128,10 +130,10 @@ export const workflowService = {
     },
 
     /** The signing secret of a saved rule's signed webhook action (`index`), for the receiving system's setup. */
-    async signingSecret(id: string, index: number): Promise<{ secret: string }> {
+    async signingSecret(id: string, branch: RunBranch, index: number): Promise<{ secret: string }> {
         const row = await prisma.workflowRule.findUnique({ where: { id } });
         if (!row) throw HttpError.notFound('Rule not found');
-        const action = toRuleDef(row as WorkflowRuleRow).actions[index];
+        const action = branchActions(toRuleDef(row as WorkflowRuleRow), branch)[index];
         if (action?.type !== 'webhook' || !action.signed || !action.signingId) throw HttpError.notFound('This action is not a signed webhook. Save the rule first.');
         if (!secretBox.hasKey(action.signingKid)) throw new HttpError(SIGNING_KEY_MISSING, StatusCodes.CONFLICT, { code: 'SIGNING_KEY_MISSING' });
         return { secret: webhookSigningSecret(secretBox.webhookKey(action.signingKid ?? undefined), action.signingId) };
@@ -153,7 +155,7 @@ export const workflowService = {
             fields: ctx.fields,
             configs: ctx.configs,
         });
-        return { record: { id, label: recordLabel(MASS_MODULES[body.module], id, record) }, matched: report.matched, conditions: report.conditions, actions: report.actions };
+        return { record: { id, label: recordLabel(MASS_MODULES[body.module], id, record) }, matched: report.matched, conditions: report.conditions, branch: report.branch, actions: report.actions };
     },
 
     /** The run log of a module (one rule's with `ruleId`), newest first. */

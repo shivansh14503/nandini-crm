@@ -166,6 +166,7 @@ export function WorkflowsView() {
                                             </Typography>
                                             {!rule.isActive && <Badge tone="neutral">Off</Badge>}
                                             {rule.runOnce && <Badge tone="shared">Once per {noun}</Badge>}
+                                            {rule.stopLater && <Badge tone="shared">Stops later rules</Badge>}
                                         </Box>
                                         <Typography sx={{ ...smallText, mt: 0.5 }}>
                                             <strong>When:</strong> {triggerSummary(rule.trigger, fields, noun)}
@@ -185,6 +186,20 @@ export function WorkflowsView() {
                                                 </Box>
                                             )}
                                         </Typography>
+                                        {rule.elseActions.length > 0 && (
+                                            <Typography component="div" sx={smallText}>
+                                                <strong>Otherwise:</strong>{' '}
+                                                {rule.elseActions.length === 1 ? (
+                                                    actionSummary(rule.elseActions[0], options.data)
+                                                ) : (
+                                                    <Box component="ol" sx={{ m: 0, pl: 2.5 }}>
+                                                        {rule.elseActions.map((a, j) => (
+                                                            <li key={j}>{actionSummary(a, options.data)}</li>
+                                                        ))}
+                                                    </Box>
+                                                )}
+                                            </Typography>
+                                        )}
                                     </Box>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', ml: 'auto' }}>
                                         <Tooltip title={rule.isActive ? 'Turn off' : 'Turn on'}>

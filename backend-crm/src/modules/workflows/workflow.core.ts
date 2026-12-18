@@ -5,6 +5,8 @@ import {
     MAX_CHAIN_DEPTH,
     type AssignMode,
     type CreateRecordModule,
+    type RunBranch,
+    type WaitUnit,
     type SetFieldSource,
     type WebhookMethod,
     type DateDirection,
@@ -109,6 +111,8 @@ export type WorkflowAction =
       }
     /** A Note activity on the record (CRM-632). Merge text. */
     | { type: 'addNote'; text: string }
+    /** The rest of the branch runs this long after (CRM-636); `recheck`: only while the conditions still say this branch. */
+    | { type: 'wait'; amount: number; unit: WaitUnit; recheck: boolean }
     /** A new record of another module (CRM-635), from field values read like import cells. */
     | { type: 'createRecord'; targetModule: CreateRecordModule; fields: CreateRecordField[] }
     /** A shared customer email template (COM-01) to the customer and / or people and typed addresses (CRM-632). */
@@ -178,6 +182,8 @@ export function withActionDefaults(raw: unknown): WorkflowAction {
                 cc: strings(a.cc),
                 fromOwner: Boolean(a.fromOwner),
             };
+        case 'wait':
+            return { type: 'wait', amount: Number.isInteger(a.amount) ? Number(a.amount) : 1, unit: a.unit === 'hours' ? 'hours' : 'days', recheck: a.recheck !== false };
         case 'webhook':
             return {
                 type: 'webhook',
@@ -205,9 +211,23 @@ export interface WorkflowRuleDef {
     trigger: WorkflowTrigger;
     conditions: ConditionGroup;
     actions: WorkflowAction[];
+    /** "Otherwise": run when the conditions don't hold (CRM-636). */
+    elseActions: WorkflowAction[];
+    /** When this rule runs on a change, the module's later rules skip it (CRM-636). */
+    stopLater: boolean;
     runOnce: boolean;
     dailyCap: number;
+    /** Day (business time zone) the rule was last saved: catch-up never reaches before it. Stored rules only. */
+    savedOn?: string;
 }
+
+/** When a Wait action's pause ends. Pure. */
+export function waitUntil(from: Date, wait: { amount: number; unit: WaitUnit }): Date {
+    return new Date(from.getTime() + wait.amount * (wait.unit === 'hours' ? 3_600_000 : 86_400_000));
+}
+
+/** The actions of a branch. Pure. */
+export const branchActions = (rule: Pick<WorkflowRuleDef, 'actions' | 'elseActions'>, branch: RunBranch): WorkflowAction[] => (branch === 'then' ? rule.actions : rule.elseActions);
 
 /** The parts of a record event (F-03) a trigger looks at. */
 export interface TriggerEvent {
@@ -357,4 +377,10 @@ export interface WorkflowRunDetail {
     actions: ActionResult[];
     /** Capped runs: the cap that was reached. */
     cap?: number;
+    /** Which actions ran: the rule's (`then`) or its "Otherwise" ones (`else`); absent on older rows = then. */
+    branch?: RunBranch;
+    /** A paused run going on after its Wait (the actions listed are the ones after it). */
+    resumed?: boolean;
+    /** The run stopped at a Wait until this time (ISO). */
+    waitingUntil?: string;
 }

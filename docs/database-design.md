@@ -2188,6 +2188,8 @@ CONFIG on `WorkflowRule` (module `workflows`).
 | `triggerJson` | NVARCHAR(MAX) NULL | `fieldChanged`: `{ fields }`; `date`: `{ field, days (0–365), direction: before \| after, hour (0–23) }`; `schedule`: `{ frequency: daily \| workdays \| weekly \| monthly, dayOfPeriod, hour (0–23) }` |
 | `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; no conditions = every record the trigger hands over |
 | `actionsJson` | NVARCHAR(MAX) | 1–10 actions in order (shapes: api-plan §2.25): `setField`, `updateRelated`, `assign`, `createActivity`, `addNote`, `createRecord`, `sendEmail`, `notify`, `webhook` (a signed webhook keeps a random `signingId` and key id, never the secret). Settings added by CRM-632 are filled with their defaults when an older row is read |
+| `elseActionsJson` | NVARCHAR(MAX) NULL | "Otherwise" actions, same shapes (CRM-636, migration `20270408090000_workflow_flow`); null = none |
+| `stopLater` | BIT, default 0 | 1: when the conditions hold, the module's later rules skip the change (CRM-636) |
 | `runOnce` | BIT, default 0 | 1: at most once per record |
 | `dailyCap` | INT, default 500 | Most runs a business day (1–10,000) |
 | `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` guards saves (409 `STALE_WRITE`) |
@@ -2203,7 +2205,27 @@ Indexes: `(module, isActive, sortOrder)` (an event's rules), `(trigger, isActive
 | `key` | NVARCHAR(20) | `once` (a "once per record" rule), or the record date a date rule handled / the day a scheduled rule ran (`YYYY-MM-DD`) |
 | `firedAt` | DATETIME2 | |
 
-PK `(ruleId, entityId, key)`. A rule's markers are deleted when its trigger or "once per record" changes.
+PK `(ruleId, entityId, key)`. A rule's markers are deleted when its trigger or "once per record" changes. Entity `*`
+(CRM-636): the rule's own marker for a sweep day it handled in full (key = that day), which the catch-up of missed days
+reads.
+
+`WorkflowWait` (migration `20270408090000_workflow_flow`, CRM-636): a run paused by a Wait action.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | NVARCHAR(50) PK | uuid |
+| `ruleId` | NVARCHAR(50) | FK → `WorkflowRule`, ON DELETE CASCADE |
+| `entityId` | NVARCHAR(50) | The record |
+| `branch` | NVARCHAR(4) | `then` \| `else` |
+| `nextAction` | INT | Index in the branch of the first action still to run |
+| `resumeAt` | DATETIME2 | When it goes on (the 15-minute sweep claims it by deleting the row) |
+| `recheck` | BIT, default 1 | Go on only while the conditions still choose the branch |
+| `runKey` | NVARCHAR(100) | The run it continues (dedupe keys) |
+| `trigger` | NVARCHAR(60) | The run's trigger label, for the log |
+| `depth` | INT | Its chain step |
+| `createdAt` | DATETIME2 | |
+
+Indexes: `(resumeAt)`, `(ruleId)`. A rule's rows are deleted when its actions change or it is turned off.
 
 `WorkflowCursor` (migration `20270407090000_workflow_cursor`, CRM-632): whose turn is next for a round-robin Assign.
 

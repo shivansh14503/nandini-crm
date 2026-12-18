@@ -1950,8 +1950,10 @@ Reply-To their address.
 cached. Rule changes are audited as Configuration (`WorkflowRule`). Modules (`module`): leads, contacts, organizations,
 opportunities, quotations, contracts, tickets, referrals, activities, products.
 
-`WorkflowRuleDto`: `{ id, module, name, description, isActive, sortOrder, trigger, conditions, actions, runOnce,
-dailyCap, createdBy, updatedBy, updatedAt }`.
+`WorkflowRuleDto`: `{ id, module, name, description, isActive, sortOrder, trigger, conditions, actions, elseActions,
+stopLater, runOnce, dailyCap, createdBy, updatedBy, updatedAt }`. `elseActions` (0–10, CRM-636): run when the conditions
+don't hold (`400` under `elseActions` on a `schedule` rule); `stopLater`: when the conditions hold, later rules skip the
+change. A `wait` may not be the last action of its list nor follow another `wait` (`400`).
 - `trigger`: `{ type: 'created' | 'updated' | 'saved' | 'ownerChanged' | 'converted' | 'deleted' | 'restored' }`,
   `{ type: 'fieldChanged', fields: string[] (1–20) }`, `{ type: 'date', field, days (0–365), direction: 'before' |
   'after', hour (0–23) }` or `{ type: 'schedule', frequency: 'daily' | 'workdays' | 'weekly' | 'monthly', dayOfPeriod
@@ -1982,6 +1984,8 @@ dailyCap, createdBy, updatedBy, updatedAt }`.
   - `{ type: 'sendEmail', templateId, customer, owner, manager, users[] (≤ 50), roleIds[] (≤ 20), addresses[] (≤ 20),
     cc[] (≤ 20), fromOwner }` (a shared customer email template of the module or `general`; `customer` only on customer
     email modules; at least one recipient; `fromOwner`: the owner's own Gmail when saved, else the CRM mailbox);
+  - `{ type: 'wait', amount (1–8,760 hours or 1–365 days), unit: 'hours' | 'days', recheck (default true) }`
+    (CRM-636): the actions after it run then; `recheck`: only while the conditions still choose the same branch;
   - `{ type: 'notify', owner, manager, users[] (≤ 50), roleIds[] (≤ 20), title (≤ 200), message (long text) }`;
   - `{ type: 'webhook', url (https, port 443, a public host), method: 'POST' | 'PUT' | 'PATCH', headers: [{ name,
     value }] (≤ 10, not reserved ones), body (JSON with merge fields, or null = the record), signed, signingId,
@@ -1998,9 +2002,9 @@ dailyCap, createdBy, updatedBy, updatedAt }`.
 | PATCH | `/rules/:id/active` | `{ isActive, updatedAt }` |
 | DELETE | `/rules/:id` | `204` |
 | GET | `/options?module=` | `{ fields: ConditionField[], settableFields: MassFieldDto[], ownerLabel, activityTypes: [{ value, label }] (empty: the module's records can't have activities), emailTemplates: [{ id, name, module }] (shared templates of the module and general), customerEmail (the module can email its customer), notes (Add a note offered), roles: [{ id, name }], relations: [{ key, label, module, hasOwner, settableFields }], createTargets: [{ module, label, fields: [{ key, label, fieldType, isRequired, options }] }], signing (webhooks can be signed) }` |
-| GET | `/rules/:id/signing-secret?action=` | `{ secret }` of the saved rule's signed webhook at that action index (CRM-635). `404` when it isn't one; `409 SIGNING_KEY_MISSING` when the server no longer has its key |
-| POST | `/test` | `{ module, record (id or number), rule (as the editor holds it) }` → `{ record: { id, label }, matched, conditions: [{ path, field, op, matched }], actions: [{ type, status, message }] \| null }`. Nothing is written or sent; "changed" tests are false. Unknown record → `404` |
-| GET | `/runs?module=&ruleId=&outcome=&cursor=&limit=` | The run log (`RuleRun`, engine `workflow`; `detail.trigger` created \| updated \| fieldChanged \| ownerChanged \| converted \| deleted \| restored \| `date <day>` \| `schedule <day>`), newest first, keyset `cursor` (≤ 100 a page): `{ items: [{ id, at, module, entityId, ruleId, ruleName, outcome: 'done' \| 'partial' \| 'failed' \| 'capped', result, detail: { trigger, record, depth, conditions, actions, cap? } }], nextCursor }` |
+| GET | `/rules/:id/signing-secret?branch=&action=` | `{ secret }` of the saved rule's signed webhook at that action index of `branch` (`then` default, or `else`) (CRM-635). `404` when it isn't one; `409 SIGNING_KEY_MISSING` when the server no longer has its key |
+| POST | `/test` | `{ module, record (id or number), rule (as the editor holds it) }` → `{ record: { id, label }, matched, conditions: [{ path, field, op, matched }], branch: 'then' \| 'else' \| null, actions: [{ type, status, message }] \| null }` (a Wait says how long, and the actions after it are shown too). Nothing is written or sent; "changed" tests are false. Unknown record → `404` |
+| GET | `/runs?module=&ruleId=&outcome=&cursor=&limit=` | The run log (`RuleRun`, engine `workflow`; `detail.trigger` created \| updated \| fieldChanged \| ownerChanged \| converted \| deleted \| restored \| `date <day>` \| `schedule <day>`), newest first, keyset `cursor` (≤ 100 a page): `{ items: [{ id, at, module, entityId, ruleId, ruleName, outcome: 'done' \| 'partial' \| 'failed' \| 'capped' \| 'stopped', result, detail: { trigger, record, depth, conditions, actions, cap?, branch?, resumed?, waitingUntil? } }], nextCursor }` |
 
 ### 2.26 Scheduled reports (RPT-04, Jira CRM-343) 🔐
 

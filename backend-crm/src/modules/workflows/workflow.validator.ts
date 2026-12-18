@@ -5,6 +5,10 @@ import { conditionGroupSchema } from '../conditions/conditions.validator.js';
 import {
     ASSIGN_MODES,
     CREATE_RECORD_MODULES,
+    RUN_BRANCHES,
+    MAX_WAIT_DAYS,
+    MAX_WAIT_HOURS,
+    WAIT_UNITS,
     MAX_CREATE_FIELDS,
     MAX_EMAIL_ADDRESSES,
     MAX_ROUND_ROBIN_USERS,
@@ -131,6 +135,17 @@ export const actionSchema = z.discriminatedUnion(
             users: people(MAX_ROUND_ROBIN_USERS, `Pick at most ${MAX_ROUND_ROBIN_USERS} people.`),
             relation: z.string().trim().max(40).nullish().transform((v) => v || null),
         }),
+        z
+            .object({
+                type: z.literal('wait'),
+                amount: z.number({ error: 'Enter how long to wait.' }).int().min(1, { message: 'Wait at least 1 hour or day.' }),
+                unit: z.enum(WAIT_UNITS).default('days'),
+                recheck: z.boolean().default(true),
+            })
+            .superRefine((w, ctx) => {
+                const max = w.unit === 'hours' ? MAX_WAIT_HOURS : MAX_WAIT_DAYS;
+                if (w.amount > max) ctx.addIssue({ code: 'custom', path: ['amount'], message: `Wait at most ${max} ${w.unit}.` });
+            }),
         z.object({
             type: z.literal('createRecord'),
             targetModule: z.enum(CREATE_RECORD_MODULES, { error: 'Pick what kind of record to create.' }),
@@ -227,6 +242,9 @@ const ruleBody = {
     trigger: triggerSchema,
     conditions: conditionGroupSchema.default({ match: 'all', conditions: [] }),
     actions: actionsSchema,
+    /** "Otherwise" (CRM-636): run when the conditions don't hold. */
+    elseActions: z.array(actionSchema).max(MAX_ACTIONS, { message: `"Otherwise" can have at most ${MAX_ACTIONS} actions.` }).default([]),
+    stopLater: z.boolean().default(false),
     runOnce: z.boolean().default(false),
     dailyCap: dailyCapSchema.default(DEFAULT_DAILY_CAP),
 };
@@ -265,4 +283,4 @@ export const runListQuerySchema = z.object({
 });
 
 /** GET /rules/:id/signing-secret?action=<index of the webhook action>. */
-export const signingSecretQuerySchema = z.object({ action: z.coerce.number().int().min(0).max(MAX_ACTIONS - 1) });
+export const signingSecretQuerySchema = z.object({ branch: z.enum(RUN_BRANCHES).default('then'), action: z.coerce.number().int().min(0).max(MAX_ACTIONS - 1) });

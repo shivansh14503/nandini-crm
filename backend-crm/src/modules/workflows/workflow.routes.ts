@@ -27,7 +27,7 @@ import {
  *   GET    /options?module=        → fields, settable fields, owner label, activity types, email templates, roles
  *   POST   /test                   { module, record (id or number), rule } → what the rule would do (nothing is written)
  *   GET    /runs?module=&ruleId=&outcome=&cursor=&limit= → the run log, newest first
- *   GET    /rules/:id/signing-secret?action=  → { secret } of a saved signed webhook action (CRM-635)
+ *   GET    /rules/:id/signing-secret?branch=&action=  → { secret } of a saved signed webhook action (CRM-635)
  */
 export const workflowAdminRouter = Router();
 workflowAdminRouter.use(authenticate);
@@ -58,8 +58,8 @@ workflowAdminRouter.put('/rules/:id', async (req: Request, res: Response) => {
 
 workflowAdminRouter.get('/rules/:id/signing-secret', async (req: Request, res: Response) => {
     const { id } = ruleIdParamSchema.parse(req.params);
-    const { action } = signingSecretQuerySchema.parse(req.query);
-    sendSuccess(res, await workflowService.signingSecret(id, action));
+    const { branch, action } = signingSecretQuerySchema.parse(req.query);
+    sendSuccess(res, await workflowService.signingSecret(id, branch, action));
 });
 
 workflowAdminRouter.patch('/rules/:id/active', async (req: Request, res: Response) => {
