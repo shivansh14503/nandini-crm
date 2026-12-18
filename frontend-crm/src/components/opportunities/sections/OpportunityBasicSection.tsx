@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { Box, TextField, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import { useFormContext, useWatch, type Path } from 'react-hook-form';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
@@ -24,6 +24,7 @@ import {
     RhfPhoneField,
     RhfSelect,
     RhfTextField,
+    ReadOnlyField,
     RhfUppercaseField,
     LockedInputs,
     PICKED_CONTACT_HINT,
@@ -55,6 +56,9 @@ import {
 } from '@/types/lead.types';
 import { useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { useFormMode } from '@/context/FormModeContext';
+import { useFieldOverride } from '@/context/FormConfigContext';
+import { RecordLink } from '@/components/common/RecordLink';
+import { ROUTES } from '@/config/constants';
 import { useOpportunityBilling } from '@/hooks/queries/useSubOpportunities';
 import type { SubOpportunityListRow } from '@/types/subOpportunity.types';
 import { LINE_ITEM_TOTAL_LABELS } from '@/lib/line-items';
@@ -100,41 +104,61 @@ function SubOpportunityInvoiceField({ name, label }: { name: 'invoiceNo' | 'invo
     );
 }
 
-/**
- * Invoice No / Invoice Date of a deal billed in parts (CRM-616): its live sub-opportunities' own, one per line with the
- * sub-opportunity's number (oldest first), read only: the deal's own fields stay empty while it is billed in parts.
- */
-function PartInvoicesField({ name, label, subs }: { name: 'invoiceNo' | 'invoiceDate'; label: string; subs: readonly SubOpportunityListRow[] }) {
-    const { mode } = useFormMode();
-    const valueOf = (sub: SubOpportunityListRow) => (name === 'invoiceNo' ? sub.invoiceNo || NOT_SET : sub.invoiceDate ? fmtDayOrRaw(sub.invoiceDate) : NOT_SET);
-    if (mode === 'view') {
-        return (
-            <FormField
-                name={name}
-                label={label}
-                viewValue={
-                    <Box component="span" sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-                        {subs.map((sub) => (
-                            <span key={sub.id}>
-                                {valueOf(sub)}
-                                <Box component="span" sx={{ color: 'var(--mui-palette-text-muted)', fontWeight: 500 }}>
-                                    {` · ${sub.subOpportunityCode}`}
-                                </Box>
-                            </span>
-                        ))}
-                    </Box>
-                }
-            >
-                {null}
-            </FormField>
-        );
-    }
+/** One Invoice No / Invoice Date of a part: the field's admin label, "Not set yet" (muted) until it is filled in. */
+function PartInvoiceValue({ name, label, value }: { name: 'invoiceNo' | 'invoiceDate'; label: string; value: string }) {
+    const override = useFieldOverride(name, { label });
+    if (override?.hidden) return null;
     return (
-        <FormField name={name} label={label} hint={BILLED_IN_PARTS_HINT} size="sm">
-            <LockedInputs locked>
-                <TextField size="small" fullWidth multiline value={subs.map((sub) => `${valueOf(sub)} · ${sub.subOpportunityCode}`).join('\n')} slotProps={{ htmlInput: { 'aria-label': label } }} />
-            </LockedInputs>
-        </FormField>
+        <ReadOnlyField
+            label={override?.label ?? label}
+            clamp={false}
+            value={value || <Box component="span" sx={{ color: 'var(--mui-palette-text-muted)', fontWeight: 500 }}>{NOT_SET}</Box>}
+            sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
+        />
+    );
+}
+
+/**
+ * Invoice No / Invoice Date of a deal billed in parts (CRM-616), grouped by sub-opportunity (CRM-628): one small block
+ * per live sub-opportunity (oldest first), its number once as the heading (a link to it), then its own Invoice No and
+ * Invoice Date. Read only in the view and the edit form: the deal's own fields stay empty while it is billed in parts.
+ */
+function PartInvoices({ subs }: { subs: readonly SubOpportunityListRow[] }) {
+    const { mode } = useFormMode();
+    const editing = mode !== 'view';
+    return (
+        <FormGridItem span="full">
+            {editing && (
+                <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', mb: 1 }}>{BILLED_IN_PARTS_HINT}</Typography>
+            )}
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 1.5 }}>
+                {subs.map((sub) => (
+                    <Box
+                        key={sub.id}
+                        sx={{
+                            minWidth: 0,
+                            p: 1.5,
+                            borderRadius: '10px',
+                            border: '1px solid var(--mui-palette-border-main)',
+                            backgroundColor: 'var(--mui-palette-background-subtle)',
+                        }}
+                    >
+                        {/* The edit form opens it in a new tab so the changes being made aren't lost. */}
+                        <RecordLink
+                            href={ROUTES.SUB_OPPORTUNITY_DETAIL(sub.id)}
+                            newTab={editing}
+                            sx={{ display: 'inline-block', mb: 1, fontSize: '0.86rem', fontWeight: 700, color: 'var(--crm-text-blue-700)', overflowWrap: 'anywhere' }}
+                        >
+                            {sub.subOpportunityCode}
+                        </RecordLink>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 2, rowGap: 1 }}>
+                            <PartInvoiceValue name="invoiceNo" label="Invoice No" value={sub.invoiceNo ?? ''} />
+                            <PartInvoiceValue name="invoiceDate" label="Invoice Date" value={sub.invoiceDate ? fmtDayOrRaw(sub.invoiceDate) : ''} />
+                        </Box>
+                    </Box>
+                ))}
+            </Box>
+        </FormGridItem>
     );
 }
 
@@ -517,10 +541,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
                             {subOpportunityBilling}
                         </>
                     ) : billedInParts ? (
-                        <>
-                            <PartInvoicesField name="invoiceNo" label="Invoice No" subs={partInvoices} />
-                            <PartInvoicesField name="invoiceDate" label="Invoice Date" subs={partInvoices} />
-                        </>
+                        <PartInvoices subs={partInvoices} />
                     ) : (
                         <>
                             <RhfTextField<F>

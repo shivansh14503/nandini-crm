@@ -6554,9 +6554,11 @@ Builder / record links CRM-474.
     numbers (`OPP-0042-S1`) and Invoice Nos; the result is the parent opportunity, with a match chip naming the
     sub-opportunity.
   - *Parent form (CRM-616).* While an opportunity is billed in parts (an In Process or Closed Won sub-opportunity),
-    its Billing Details' Invoice No and Invoice Date show the parts' own, one per line with the part's number (oldest
-    first; "Not set yet" for a part without one): read only in the record view, locked in the edit form with the hint
-    "Billed in parts: each sub-opportunity has its own invoice" (the server refuses the deal's own).
+    its Billing Details show the parts' own Invoice No and Invoice Date grouped by sub-opportunity (CRM-628): one small
+    block per part (oldest first, side by side, wrapping to one column on phones), its number once as the heading (a
+    link to it; a new tab from the edit form), then its Invoice No and Invoice Date under their (admin) labels, "Not set
+    yet" where empty. Read only in the record view and the edit form, where the hint "Billed in parts: each
+    sub-opportunity has its own invoice" sits above the blocks (the server refuses the deal's own).
   - *Submodule (CRM-621).* Form Builder › Opportunities › Submodules offers **Sub-opportunities** (built-in, shown;
     only on the Opportunity form). It lists the opportunity's sub-opportunities, any status, through
     `GET /api/related/opportunity/:id/sub_opportunities` (the list engine of `subOpportunity.listQuery.ts`), with the
