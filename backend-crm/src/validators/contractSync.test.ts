@@ -1070,6 +1070,7 @@ describe('backend ↔ frontend contract', { skip }, () => {
             'MAX_CREATE_FIELDS',
             'MAX_WAIT_HOURS',
             'MAX_WAIT_DAYS',
+            'MAX_MANUAL_RECORDS',
         ] as const)
             assert.equal(frontend[key], WF[key], key);
     });

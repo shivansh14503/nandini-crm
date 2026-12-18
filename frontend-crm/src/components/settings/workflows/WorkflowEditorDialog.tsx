@@ -47,12 +47,10 @@ import {
 } from '@/types/workflow.types';
 import { actionForApi, actionIssue, actionTypesFor, draftKey, type DraftAction } from './WorkflowActionEditor';
 import { WorkflowActionList } from './WorkflowActionList';
+import { WorkflowRunResult } from './WorkflowRunResult';
 import {
-    ACTION_LABELS,
     HOURS,
     MONTH_DAYS,
-    STATUS_COLOR,
-    STATUS_LABELS,
     TRIGGER_GROUPS,
     hintSx,
     hourLabel,
@@ -74,6 +72,7 @@ interface Draft {
     stopLater: boolean;
     runOnce: boolean;
     dailyCap: number;
+    logSkipped: boolean;
 }
 
 const CHANGE_OPS: ReadonlySet<ConditionOperator> = new Set(['changed', 'changed_to', 'changed_from']);
@@ -86,8 +85,23 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
     </SectionCard>
 );
 
-function draftOf(rule: WorkflowRule | null): Draft {
-    if (!rule) return { name: '', description: '', isActive: true, trigger: { type: 'created' }, conditions: { match: 'all', conditions: [] }, actions: [], elseActions: [], stopLater: false, runOnce: false, dailyCap: DEFAULT_DAILY_CAP };
+/** The editor's draft of a saved rule or a template (CRM-637), or a blank one. */
+function draftOf(rule: WorkflowRuleInput | null): Draft {
+    if (!rule) {
+        return {
+            name: '',
+            description: '',
+            isActive: true,
+            trigger: { type: 'created' },
+            conditions: { match: 'all', conditions: [] },
+            actions: [],
+            elseActions: [],
+            stopLater: false,
+            runOnce: false,
+            dailyCap: DEFAULT_DAILY_CAP,
+            logSkipped: false,
+        };
+    }
     return {
         name: rule.name,
         description: rule.description ?? '',
@@ -99,6 +113,7 @@ function draftOf(rule: WorkflowRule | null): Draft {
         stopLater: rule.stopLater,
         runOnce: rule.runOnce,
         dailyCap: rule.dailyCap,
+        logSkipped: rule.logSkipped,
     };
 }
 
@@ -152,6 +167,8 @@ interface WorkflowEditorDialogProps {
     module: WorkflowModule;
     /** The rule being edited; null adds one. */
     rule: WorkflowRule | null;
+    /** A new rule started from a template (CRM-637). */
+    template?: WorkflowRuleInput | null;
     options: WorkflowOptions;
     saving: boolean;
     onSave: (input: WorkflowRuleInput) => Promise<void>;
@@ -164,10 +181,10 @@ interface WorkflowEditorDialogProps {
  * limit, and "Test on a record": what the rule as on screen would do with a saved record, without changing anything.
  * Full screen on phones.
  */
-export function WorkflowEditorDialog({ module, rule, options, saving, onSave, onClose }: WorkflowEditorDialogProps) {
+export function WorkflowEditorDialog({ module, rule, template = null, options, saving, onSave, onClose }: WorkflowEditorDialogProps) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
-    const [draft, setDraft] = useState<Draft>(() => draftOf(rule));
+    const [draft, setDraft] = useState<Draft>(() => draftOf(rule ?? template));
     const [touched, setTouched] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [testRef, setTestRef] = useState('');
@@ -248,6 +265,7 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
         stopLater: draft.stopLater,
         runOnce: draft.runOnce,
         dailyCap: draft.dailyCap,
+        logSkipped: draft.logSkipped,
     });
 
     const submit = async () => {
@@ -494,6 +512,18 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                     <Typography sx={{ ...hintSx, mt: -1 }}>
                         Off: the rule runs on every save that matches{trigger.type === 'date' ? ', and once for each date' : trigger.type === 'schedule' ? ', once on each scheduled day' : ''}. Changing when it runs starts the count again.
                     </Typography>
+                    {trigger.type !== 'schedule' && (
+                        <>
+                            <FormControlLabel
+                                control={<Checkbox size="small" checked={draft.logSkipped} onChange={(e) => set({ logSkipped: e.target.checked })} />}
+                                label={<Typography sx={{ fontSize: '0.84rem' }}>Log runs that don&apos;t match</Typography>}
+                            />
+                            <Typography sx={{ ...hintSx, mt: -1 }}>
+                                The run log also shows each time the conditions didn&apos;t hold and nothing ran, with the conditions that failed. Handy while setting a rule
+                                up; it can add many entries.
+                            </Typography>
+                        </>
+                    )}
                     <TextField
                         size="small"
                         type="number"
@@ -501,7 +531,7 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                         value={Number.isFinite(draft.dailyCap) ? draft.dailyCap : ''}
                         onChange={(e) => set({ dailyCap: e.target.value === '' ? Number.NaN : Math.trunc(Number(e.target.value)) })}
                         error={touched && Boolean(capIssue)}
-                        helperText={touched && capIssue ? capIssue : 'A safety limit: past it, the rule waits for the next day.'}
+                        helperText={touched && capIssue ? capIssue : 'A safety limit: past it, the rule waits for the next day. Runs someone starts with Run workflow don’t count.'}
                         slotProps={{ htmlInput: { min: 1, max: MAX_DAILY_CAP } }}
                         sx={{ ...inputSx, maxWidth: 240 }}
                     />
@@ -537,28 +567,17 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                         </Alert>
                     )}
                     {test.data && (
-                        <Box sx={{ mt: 1.25, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                            <Typography sx={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
-                                {test.data.record.label}:{' '}
-                                {test.data.matched
-                                    ? 'the conditions hold'
-                                    : test.data.branch === 'else'
-                                      ? 'the conditions don\'t hold, so the "Otherwise" actions would run'
-                                      : "the conditions don't hold, so nothing would happen"}
-                            </Typography>
-                            {test.data.conditions.map((c, i) => (
-                                <Typography key={i} sx={{ fontSize: '0.8rem', color: c.matched ? 'var(--mui-palette-success-main)' : 'var(--mui-palette-error-main)' }}>
-                                    {c.matched ? '✓' : '✗'} {options.fields.find((f) => f.key === c.field)?.label ?? c.field}
-                                </Typography>
-                            ))}
-                            {(test.data.actions ?? []).map((a, i) => (
-                                <Typography key={i} sx={{ fontSize: '0.8rem', color: 'var(--crm-slate-700)', overflowWrap: 'anywhere' }}>
-                                    <Box component="span" sx={{ fontWeight: 700, color: STATUS_COLOR[a.status] }}>
-                                        {i + 1}. {ACTION_LABELS[a.type]} ({STATUS_LABELS[a.status].toLowerCase()}):
-                                    </Box>{' '}
-                                    {a.message}
-                                </Typography>
-                            ))}
+                        <Box sx={{ mt: 1.25 }}>
+                            <WorkflowRunResult
+                                label={test.data.record.label}
+                                matched={test.data.matched}
+                                branch={test.data.branch}
+                                conditions={test.data.conditions}
+                                actions={test.data.actions}
+                                fields={options.fields}
+                                mode="test"
+                                noun={noun}
+                            />
                         </Box>
                     )}
                 </Box>

@@ -1951,7 +1951,7 @@ cached. Rule changes are audited as Configuration (`WorkflowRule`). Modules (`mo
 opportunities, quotations, contracts, tickets, referrals, activities, products.
 
 `WorkflowRuleDto`: `{ id, module, name, description, isActive, sortOrder, trigger, conditions, actions, elseActions,
-stopLater, runOnce, dailyCap, createdBy, updatedBy, updatedAt }`. `elseActions` (0–10, CRM-636): run when the conditions
+stopLater, runOnce, dailyCap, logSkipped, createdBy, updatedBy, updatedAt }`. `elseActions` (0–10, CRM-636): run when the conditions
 don't hold (`400` under `elseActions` on a `schedule` rule); `stopLater`: when the conditions hold, later rules skip the
 change. A `wait` may not be the last action of its list nor follow another `wait` (`400`).
 - `trigger`: `{ type: 'created' | 'updated' | 'saved' | 'ownerChanged' | 'converted' | 'deleted' | 'restored' }`,
@@ -1991,7 +1991,8 @@ change. A `wait` may not be the last action of its list nor follow another `wait
     value }] (≤ 10, not reserved ones), body (JSON with merge fields, or null = the record), signed, signingId,
     signingKid }` (CRM-635: `signed` adds `X-CRM-Timestamp` / `X-CRM-Signature`; the save keeps a valid `signingId` /
     `signingKid` and makes them when missing; `400` on `signed` without the server's encryption key).
-- `runOnce` default `false`; `dailyCap` 1–10,000, default 500.
+- `runOnce` default `false`; `dailyCap` 1–10,000, default 500; `logSkipped` default `false` (CRM-637: a run whose
+  conditions don't hold and that has no "Otherwise" writes a `skipped` run log row with the failed conditions).
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -2004,7 +2005,12 @@ change. A `wait` may not be the last action of its list nor follow another `wait
 | GET | `/options?module=` | `{ fields: ConditionField[], settableFields: MassFieldDto[], ownerLabel, activityTypes: [{ value, label }] (empty: the module's records can't have activities), emailTemplates: [{ id, name, module }] (shared templates of the module and general), customerEmail (the module can email its customer), notes (Add a note offered), roles: [{ id, name }], relations: [{ key, label, module, hasOwner, settableFields }], createTargets: [{ module, label, fields: [{ key, label, fieldType, isRequired, options }] }], signing (webhooks can be signed) }` |
 | GET | `/rules/:id/signing-secret?branch=&action=` | `{ secret }` of the saved rule's signed webhook at that action index of `branch` (`then` default, or `else`) (CRM-635). `404` when it isn't one; `409 SIGNING_KEY_MISSING` when the server no longer has its key |
 | POST | `/test` | `{ module, record (id or number), rule (as the editor holds it) }` → `{ record: { id, label }, matched, conditions: [{ path, field, op, matched }], branch: 'then' \| 'else' \| null, actions: [{ type, status, message }] \| null }` (a Wait says how long, and the actions after it are shown too). Nothing is written or sent; "changed" tests are false. Unknown record → `404` |
-| GET | `/runs?module=&ruleId=&outcome=&cursor=&limit=` | The run log (`RuleRun`, engine `workflow`; `detail.trigger` created \| updated \| fieldChanged \| ownerChanged \| converted \| deleted \| restored \| `date <day>` \| `schedule <day>`), newest first, keyset `cursor` (≤ 100 a page): `{ items: [{ id, at, module, entityId, ruleId, ruleName, outcome: 'done' \| 'partial' \| 'failed' \| 'capped' \| 'stopped', result, detail: { trigger, record, depth, conditions, actions, cap?, branch?, resumed?, waitingUntil? } }], nextCursor }` |
+| GET | `/runs?module=&ruleId=&outcome=&cursor=&limit=` | The run log (`RuleRun`, engine `workflow`; `detail.trigger` created \| updated \| fieldChanged \| ownerChanged \| converted \| deleted \| restored \| `date <day>` \| `schedule <day>`), newest first, keyset `cursor` (≤ 100 a page): `{ items: [{ id, at, module, entityId, ruleId, ruleName, outcome: 'done' \| 'partial' \| 'failed' \| 'capped' \| 'stopped' \| 'skipped', result, detail: { trigger, record, depth, conditions, actions, cap?, branch?, resumed?, waitingUntil?, startedBy? } }], nextCursor }`; `detail.trigger` `manual` = Run workflow, by `startedBy` |
+| POST | `/rules/:id/copy` | `201` the new rule (CRM-637): "Copy of …", turned off, last; checked like `POST /rules` (`400` on what no longer exists, `409 WORKFLOW_RULE_LIMIT`); a signed webhook gets a new secret |
+| GET | `/templates?module=` | `[{ key, name, description, rule }]`: ready-made rules the module can use (`rule` as `POST /rules` takes it, unsaved) |
+| POST | `/run` | `{ module, ruleId, ids (1–10,000, distinct) }` (Run workflow, CRM-637): the active rule now, as its trigger would, not held by its daily cap, every run logged. One id → `{ queued: 0, alreadyQueued: 0, result: { record: { id, label }, matched, conditions, branch, held: 'once' \| null, outcome, actions } }`; more → `{ queued, alreadyQueued, result: null }` (run within seconds by the record events worker; ids already queued for the rule are skipped). `404` rule or record; `409 WORKFLOW_RULE_OFF`, `WORKFLOW_RULE_DELETED_ONLY` (a `deleted` rule), `WORKFLOW_QUEUE_FULL` (over 10,000 waiting for the rule) |
+| GET | `/rules/:id/matching` | `{ count (≤ 10,000), more }`: records meeting the rule's conditions now (picked like a scheduled rule's). `409 WORKFLOW_CONDITIONS_NOT_LISTABLE` when they test related records, the change or "changed"; `WORKFLOW_RULE_OFF` / `WORKFLOW_RULE_DELETED_ONLY` as above |
+| POST | `/rules/:id/run-existing` | Queues the rule on those records (the first 10,000): `{ queued, alreadyQueued, result: null }`, same `409`s |
 
 ### 2.26 Scheduled reports (RPT-04, Jira CRM-343) 🔐
 

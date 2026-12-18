@@ -1908,10 +1908,10 @@ the nightly `crm-events` purge. No foreign keys: the log outlives a deleted rule
 | `engine`, `module` | NVARCHAR(30) | `assignment`, `leads` |
 | `entityType`, `entityId` | NVARCHAR(50) | `Lead` and the lead's id |
 | `ruleId`, `ruleName` | NVARCHAR(50) / (120) NULL | The rule that decided (null: none did) |
-| `outcome` | NVARCHAR(20) | Assignment: `rule` \| `fallback` \| `creator`. Workflow: `done` \| `partial` \| `failed` \| `capped` (over the rule's daily cap; one row a day). Schedule: `done` \| `partial` \| `failed` \| `skipped` |
+| `outcome` | NVARCHAR(20) | Assignment: `rule` \| `fallback` \| `creator`. Workflow: `done` \| `partial` \| `failed` \| `capped` (over the rule's daily cap; one row a day) \| `stopped` (after a wait) \| `skipped` (conditions not met or already ran once, CRM-637). Schedule: `done` \| `partial` \| `failed` \| `skipped` |
 | `result` | NVARCHAR(200) NULL | Assignment: the username picked. Workflow: `2 of 3 actions done, 1 failed`. Schedule: `3 of 4 people emailed, 1 failed` |
-| `detailJson` | NVARCHAR(MAX) | Assignment: `{ trials: [{ ruleId, name, outcome, conditions: [{ text, matched }], matchesAll, method, pool, passedOver, picked }], businessOpen, fallback }`. Workflow: `{ trigger, record (number · name), depth, conditions: [{ path, field, op, matched }], actions: [{ type, status: done \| skipped \| failed, message }], cap? }`. Schedule (entity and rule = the `ReportSchedule`, module = the report's or `dashboards`): `{ trigger: JOB, dueAt, target, results: [{ username, status: sent \| skipped \| failed, message }], left, problem }` |
-| `trigger` | NVARCHAR(10) NULL | Audit source of the write: `UI` \| `API` \| `IMPORT` \| `JOB` (workflows: `JOB`) |
+| `detailJson` | NVARCHAR(MAX) | Assignment: `{ trials: [{ ruleId, name, outcome, conditions: [{ text, matched }], matchesAll, method, pool, passedOver, picked }], businessOpen, fallback }`. Workflow: `{ trigger, record (number · name), depth, conditions: [{ path, field, op, matched }], actions: [{ type, status: done \| skipped \| failed, message }], cap?, branch?, resumed?, waitingUntil?, startedBy? }`. Schedule (entity and rule = the `ReportSchedule`, module = the report's or `dashboards`): `{ trigger: JOB, dueAt, target, results: [{ username, status: sent \| skipped \| failed, message }], left, problem }` |
+| `trigger` | NVARCHAR(10) NULL | Audit source of the write: `UI` \| `API` \| `IMPORT` \| `JOB` (workflows: `JOB`; a run someone started with Run workflow: `UI`, `actor` = that person) |
 | `actor` | NVARCHAR(50) | Who created the record (workflows: `workflow`) |
 | `createdAt` | DATETIME2 | |
 
@@ -2191,7 +2191,8 @@ CONFIG on `WorkflowRule` (module `workflows`).
 | `elseActionsJson` | NVARCHAR(MAX) NULL | "Otherwise" actions, same shapes (CRM-636, migration `20270408090000_workflow_flow`); null = none |
 | `stopLater` | BIT, default 0 | 1: when the conditions hold, the module's later rules skip the change (CRM-636) |
 | `runOnce` | BIT, default 0 | 1: at most once per record |
-| `dailyCap` | INT, default 500 | Most runs a business day (1–10,000) |
+| `dailyCap` | INT, default 500 | Most runs a business day (1–10,000); runs someone started (Run workflow) don't count |
+| `logSkipped` | BIT, default 0 | 1: a run whose conditions don't hold (no "Otherwise") is logged as `skipped` (CRM-637, migration `20270409090000_workflow_tools`) |
 | `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` guards saves (409 `STALE_WRITE`) |
 
 Indexes: `(module, isActive, sortOrder)` (an event's rules), `(trigger, isActive)` (the date and schedule sweep).
@@ -2209,20 +2210,22 @@ PK `(ruleId, entityId, key)`. A rule's markers are deleted when its trigger or "
 (CRM-636): the rule's own marker for a sweep day it handled in full (key = that day), which the catch-up of missed days
 reads.
 
-`WorkflowWait` (migration `20270408090000_workflow_flow`, CRM-636): a run paused by a Wait action.
+`WorkflowWait` (migration `20270408090000_workflow_flow`, CRM-636): a run paused by a Wait action, or (CRM-637) a
+queued manual run (Run workflow on several records, Run on existing records).
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | NVARCHAR(50) PK | uuid |
 | `ruleId` | NVARCHAR(50) | FK → `WorkflowRule`, ON DELETE CASCADE |
 | `entityId` | NVARCHAR(50) | The record |
-| `branch` | NVARCHAR(4) | `then` \| `else` |
+| `branch` | NVARCHAR(4) | `then` \| `else` (a paused run) \| `run` (a queued manual run of the whole rule, `nextAction` 0) |
 | `nextAction` | INT | Index in the branch of the first action still to run |
-| `resumeAt` | DATETIME2 | When it goes on (the 15-minute sweep claims it by deleting the row) |
+| `resumeAt` | DATETIME2 | When it goes on (the record events drain, every 10 s, claims it by deleting the row) |
 | `recheck` | BIT, default 1 | Go on only while the conditions still choose the branch |
 | `runKey` | NVARCHAR(100) | The run it continues (dedupe keys) |
 | `trigger` | NVARCHAR(60) | The run's trigger label, for the log |
 | `depth` | INT | Its chain step |
+| `startedBy` | NVARCHAR(50) NULL | Who started a manual run (CRM-637, migration `20270409090000_workflow_tools`); null for a trigger's run |
 | `createdAt` | DATETIME2 | |
 
 Indexes: `(resumeAt)`, `(ruleId)`. A rule's rows are deleted when its actions change or it is turned off.

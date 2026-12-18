@@ -3688,6 +3688,8 @@ model WorkflowRule {
   elseActionsJson String? @db.NVarChar(Max)
   /// True: when this rule runs on a change, the module's later rules skip that change (CRM-636).
   stopLater      Boolean  @default(false)
+  /// True: a run whose conditions don't hold (and that has no "Otherwise") is logged as skipped, with why (CRM-637).
+  logSkipped     Boolean  @default(false)
   createdBy      String   @db.NVarChar(50)
   updatedBy      String?  @db.NVarChar(50)
   createdAt      DateTime @default(now())
@@ -3734,7 +3736,7 @@ model WorkflowWait {
   id         String   @id @default(uuid()) @db.NVarChar(50)
   ruleId     String   @db.NVarChar(50)
   entityId   String   @db.NVarChar(50)
-  /// then | else
+  /// then | else (a paused run) | run (a queued manual run of the whole rule, CRM-637: nextAction 0)
   branch     String   @db.NVarChar(4)
   /// Index in the branch's actions of the first action still to run.
   nextAction Int
@@ -3745,6 +3747,8 @@ model WorkflowWait {
   runKey     String   @db.NVarChar(100)
   trigger    String   @db.NVarChar(60)
   depth      Int
+  /// The person who started a manual run (Run workflow, CRM-637); null for a run a trigger started.
+  startedBy  String?  @db.NVarChar(50)
   createdAt  DateTime @default(now())
 
   rule WorkflowRule @relation(fields: [ruleId], references: [id], onDelete: Cascade, onUpdate: NoAction)

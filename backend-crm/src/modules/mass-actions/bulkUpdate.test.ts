@@ -245,7 +245,7 @@ describe('bulk update: the run', () => {
 
 describe('Form Builder › Bulk Actions setting', () => {
     it('offers each form its own actions, shown until an admin hides one', () => {
-        assert.deepEqual(bulkActionsOf('organizations'), ['update', 'markActive', 'markInactive', 'delete']);
+        assert.deepEqual(bulkActionsOf('organizations'), ['update', 'markActive', 'markInactive', 'runWorkflow', 'delete']);
         assert.deepEqual(bulkActionsOf('development-projects'), ['delete']);
         assert.equal(bulkActionShown({}, 'leads', 'update'), true);
         assert.equal(bulkActionShown({}, 'leads', 'markActive'), false);

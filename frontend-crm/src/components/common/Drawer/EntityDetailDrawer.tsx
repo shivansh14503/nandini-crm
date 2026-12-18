@@ -46,6 +46,7 @@ import { RecordEditableProvider } from '../RecordEditAccess';
 const CHANGES_TAB_ID = 'changes-tab';
 
 // Send email (COM-01): the compose dialog loads with the button.
+const RunWorkflowButton = dynamic(() => import('@/components/settings/workflows/RunWorkflowButton').then((m) => m.RunWorkflowButton), { ssr: false });
 const SendEmailButton = dynamic(() => import('@/components/customer-emails/SendEmailButton').then((m) => m.SendEmailButton), { ssr: false });
 
 interface FooterButtonProps {
@@ -455,6 +456,9 @@ export function EntityDetailDrawer({
                         )}
 
                         {customerEmail && editAllowed && <SendEmailButton module={customerEmail.module} recordId={customerEmail.id} />}
+
+                        {/* Run workflow (CRM-637): Automation admins, on the workflow modules' records. */}
+                        {auditEntity && <RunWorkflowButton module={auditEntity.type} recordId={auditEntity.id} />}
 
                         {headerActions?.custom}
 

@@ -65,11 +65,19 @@ export const MAX_WAIT_HOURS = 24 * 365;
 export const MAX_WAIT_DAYS = 365;
 /** Paused runs one rule may hold; past it a run that reaches a Wait fails there. */
 export const MAX_PENDING_WAITS = 10_000;
-/** Paused runs the sweep resumes at a time. */
-export const WAIT_RESUME_BATCH = 500;
+/** Paused (and queued) runs one pass takes up (every 10 seconds, with the record events drain). */
+export const WAIT_RESUME_BATCH = 50;
+/** A pass starts no new run after this long, so the record events behind it never wait long. */
+export const RESUME_MAX_MS = 5_000;
 /** The branches of a rule: its actions when the conditions hold, and "Otherwise" (CRM-636). */
 export const RUN_BRANCHES = ['then', 'else'] as const;
 export type RunBranch = (typeof RUN_BRANCHES)[number];
+/** `WorkflowWait.branch` of a queued manual run (CRM-637): the whole rule, run on the record when its turn comes. */
+export const QUEUED_RUN = 'run';
+/** Records one "Run workflow" (a list's selection, or "Run on existing records") queues at most. */
+export const MAX_MANUAL_RECORDS = 10_000;
+/** The log's trigger label of a run someone started (Run workflow, CRM-637). */
+export const MANUAL_TRIGGER = 'manual';
 /** Days back a date or scheduled rule catches up after the workers were down (#6), never before its last save. */
 export const CATCH_UP_DAYS = 3;
 /** Field values one "Create a record" sets. */
@@ -106,5 +114,9 @@ export const WORKFLOW_ACTOR: AuthUser = { id: 0, username: WORKFLOW_USER, role: 
 /** The run log engine name (RuleRun.engine). */
 export const WORKFLOW_ENGINE = 'workflow';
 
-export const RUN_OUTCOMES = ['done', 'partial', 'failed', 'capped', 'stopped'] as const;
+/**
+ * `skipped`: the rule didn't run on the record (its conditions didn't hold, or it runs once and already ran), logged
+ * for a rule with "Log runs that don't match" and for every run someone started (CRM-637).
+ */
+export const RUN_OUTCOMES = ['done', 'partial', 'failed', 'capped', 'stopped', 'skipped'] as const;
 export type RunOutcome = (typeof RUN_OUTCOMES)[number];

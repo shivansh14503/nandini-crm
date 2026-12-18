@@ -45,6 +45,8 @@ export const MAX_WAIT_DAYS = 365;
 /** The rule's actions (`then`) and its "Otherwise" actions (`else`). */
 export const RUN_BRANCHES = ['then', 'else'] as const;
 export type RunBranch = (typeof RUN_BRANCHES)[number];
+/** Records one Run workflow queues at most (CRM-637). */
+export const MAX_MANUAL_RECORDS = 10000;
 
 export type DateDirection = 'before' | 'after';
 
@@ -145,6 +147,8 @@ export interface WorkflowRuleInput {
     stopLater: boolean;
     runOnce: boolean;
     dailyCap: number;
+    /** Log runs whose conditions don't hold (CRM-637). */
+    logSkipped: boolean;
 }
 
 export interface WorkflowRule extends WorkflowRuleInput {
@@ -199,7 +203,7 @@ export interface WorkflowTestResult {
     actions: ActionResult[] | null;
 }
 
-export const RUN_OUTCOMES = ['done', 'partial', 'failed', 'capped', 'stopped'] as const;
+export const RUN_OUTCOMES = ['done', 'partial', 'failed', 'capped', 'stopped', 'skipped'] as const;
 export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 
 export interface WorkflowRunDetail {
@@ -215,6 +219,8 @@ export interface WorkflowRunDetail {
     resumed?: boolean;
     /** The run paused at a Wait until then (ISO). */
     waitingUntil?: string;
+    /** A run someone started (Run workflow): their username. */
+    startedBy?: string;
 }
 
 export interface WorkflowRun {
@@ -232,4 +238,33 @@ export interface WorkflowRun {
 export interface WorkflowRunPage {
     items: WorkflowRun[];
     nextCursor: string | null;
+}
+
+/** A ready-made rule to start from (CRM-637): opens in the editor unsaved. */
+export interface WorkflowTemplate {
+    key: string;
+    name: string;
+    description: string;
+    rule: WorkflowRuleInput;
+}
+
+/** Run workflow (CRM-637): one record runs at once; more are queued. */
+export interface WorkflowManualRunResult {
+    queued: number;
+    alreadyQueued: number;
+    result: {
+        record: { id: string; label: string };
+        matched: boolean;
+        conditions: ConditionRuleResult[];
+        branch: RunBranch | null;
+        held: 'once' | 'capped' | null;
+        outcome: RunOutcome | null;
+        actions: ActionResult[] | null;
+    } | null;
+}
+
+/** "Run on existing records": the records that meet the rule's conditions now. */
+export interface WorkflowMatchingResult {
+    count: number;
+    more: boolean;
 }

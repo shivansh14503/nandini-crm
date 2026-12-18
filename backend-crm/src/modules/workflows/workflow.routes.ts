@@ -11,6 +11,7 @@ import {
     ruleModuleQuerySchema,
     ruleOrderSchema,
     ruleUpdateSchema,
+    runBodySchema,
     signingSecretQuerySchema,
     runListQuerySchema,
     testBodySchema,
@@ -28,6 +29,11 @@ import {
  *   POST   /test                   { module, record (id or number), rule } → what the rule would do (nothing is written)
  *   GET    /runs?module=&ruleId=&outcome=&cursor=&limit= → the run log, newest first
  *   GET    /rules/:id/signing-secret?branch=&action=  → { secret } of a saved signed webhook action (CRM-635)
+ *   POST   /rules/:id/copy         → the new rule (turned off, "Copy of …"; CRM-637)
+ *   GET    /templates?module=      → ready-made rules to start from (drafts, not saved)
+ *   POST   /run                    { module, ruleId, ids } → one record: what the run did; more: { queued } (409 WORKFLOW_RULE_OFF, WORKFLOW_QUEUE_FULL)
+ *   GET    /rules/:id/matching     → { count, more } records that meet its conditions now (409 WORKFLOW_CONDITIONS_NOT_LISTABLE)
+ *   POST   /rules/:id/run-existing → { queued, alreadyQueued }: the rule queued on those records
  */
 export const workflowAdminRouter = Router();
 workflowAdminRouter.use(authenticate);
@@ -85,4 +91,28 @@ workflowAdminRouter.post('/test', async (req: Request, res: Response) => {
 
 workflowAdminRouter.get('/runs', async (req: Request, res: Response) => {
     sendSuccess(res, await workflowService.runs(runListQuerySchema.parse(req.query)));
+});
+
+workflowAdminRouter.post('/rules/:id/copy', async (req: Request, res: Response) => {
+    const { id } = ruleIdParamSchema.parse(req.params);
+    sendSuccess(res, await workflowRulesService.copy(id, requireUser(req)), 'Rule copied', 201);
+});
+
+workflowAdminRouter.get('/templates', async (req: Request, res: Response) => {
+    const { module } = ruleModuleQuerySchema.parse(req.query);
+    sendSuccess(res, await workflowService.templates(module));
+});
+
+workflowAdminRouter.post('/run', async (req: Request, res: Response) => {
+    sendSuccess(res, await workflowService.run(runBodySchema.parse(req.body), requireUser(req)));
+});
+
+workflowAdminRouter.get('/rules/:id/matching', async (req: Request, res: Response) => {
+    const { id } = ruleIdParamSchema.parse(req.params);
+    sendSuccess(res, await workflowService.matching(id));
+});
+
+workflowAdminRouter.post('/rules/:id/run-existing', async (req: Request, res: Response) => {
+    const { id } = ruleIdParamSchema.parse(req.params);
+    sendSuccess(res, await workflowService.runExisting(id, requireUser(req)));
 });

@@ -34,7 +34,7 @@ import {
     type WorkflowTriggerType,
     WORKFLOW_TRIGGERS,
 } from './workflow.constants.js';
-import { withActionDefaults, type WorkflowAction, type WorkflowRuleDef, type WorkflowTrigger } from './workflow.core.js';
+import { copyNameOf, withActionDefaults, type WorkflowAction, type WorkflowRuleDef, type WorkflowTrigger } from './workflow.core.js';
 import type { RuleCreateInput, RuleDraftInput, RuleUpdateInput } from './workflow.validator.js';
 import { webhookUrlProblem } from './workflow.webhook.js';
 import { createRecordProblems } from './workflow.create.js';
@@ -64,6 +64,7 @@ export interface WorkflowRuleRow {
     dailyCap: number;
     elseActionsJson: string | null;
     stopLater: boolean;
+    logSkipped: boolean;
     createdBy: string;
     updatedBy: string | null;
     createdAt: Date;
@@ -140,6 +141,7 @@ export function toRuleDef(row: WorkflowRuleRow): WorkflowRuleDef {
         stopLater: row.stopLater,
         runOnce: row.runOnce,
         dailyCap: row.dailyCap > 0 ? row.dailyCap : DEFAULT_DAILY_CAP,
+        logSkipped: row.logSkipped,
         savedOn: zonedDayOf(row.updatedAt, ENV.BUSINESS_TIMEZONE),
     };
 }
@@ -183,6 +185,7 @@ const auditSnapshot = (def: WorkflowRuleDef) => ({
     stopLater: def.stopLater,
     runOnce: def.runOnce,
     dailyCap: def.dailyCap,
+    logSkipped: def.logSkipped,
 });
 
 const stale = () => new HttpError('This rule was changed by someone else. Reopen it and try again.', StatusCodes.CONFLICT, { code: 'STALE_WRITE' });
@@ -528,6 +531,7 @@ export async function checkedRule(db: Db, module: WorkflowModule, body: RuleDraf
         // A date rule runs once per record and date anyway; "once" then means once per record ever.
         runOnce: body.runOnce,
         dailyCap: body.dailyCap,
+        logSkipped: body.logSkipped,
     };
 }
 
@@ -542,6 +546,7 @@ const ruleData = (def: Omit<WorkflowRuleDef, 'id'>) => ({
     stopLater: def.stopLater,
     runOnce: def.runOnce,
     dailyCap: def.dailyCap,
+    logSkipped: def.logSkipped,
 });
 
 export const workflowRulesService = {
@@ -580,6 +585,34 @@ export const workflowRulesService = {
         if (before.updatedAt.getTime() !== new Date(body.updatedAt).getTime()) throw stale();
         const def = await checkedRule(prisma, before.module as WorkflowModule, body);
         return this.write(before, ruleData(def), user);
+    },
+
+    /**
+     * "Copy" (CRM-637): a new rule like this one, turned off, at the end, named "Copy of …". It is checked like a new
+     * rule (what no longer exists is reported), and a signed webhook gets a secret of its own.
+     */
+    async copy(id: string, user: AuthUser): Promise<WorkflowRuleDto> {
+        const row = (await prisma.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null;
+        if (!row) throw HttpError.notFound('Rule not found');
+        const def = toRuleDef(row);
+        const ownSecret = (a: WorkflowAction): WorkflowAction => (a.type === 'webhook' ? { ...a, signingId: null, signingKid: null } : a);
+        return this.create(
+            {
+                module: def.module,
+                name: copyNameOf(def.name),
+                description: def.description,
+                isActive: false,
+                trigger: def.trigger,
+                conditions: def.conditions,
+                actions: def.actions.map(ownSecret),
+                elseActions: def.elseActions.map(ownSecret),
+                stopLater: def.stopLater,
+                runOnce: def.runOnce,
+                dailyCap: def.dailyCap,
+                logSkipped: def.logSkipped,
+            } as RuleCreateInput,
+            user,
+        );
     },
 
     /** The list's on / off switch: no other check (a rule that was valid when saved stays so). */

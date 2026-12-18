@@ -3,18 +3,23 @@
 import React, { useState } from 'react';
 import { Alert, Box, Button, IconButton, MenuItem, Skeleton, Switch, TextField, Tooltip, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
+import PlayCircleOutlineRoundedIcon from '@mui/icons-material/PlayCircleOutlineRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import RuleRoundedIcon from '@mui/icons-material/RuleRounded';
 import { AppToast } from '@/components/common/AppToast';
 import { deleteIconButtonSx, iconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
-import { Badge, ConfirmDeleteDialog, DragHandle, EmptyState, PillTabs, errorMessage, inputSx, primaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { Badge, ConfirmDeleteDialog, DragHandle, EmptyState, PillTabs, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
 import { useWorkflowOptions, useWorkflowRuleMutations, useWorkflowRules } from '@/hooks/queries/useWorkflows';
-import { WORKFLOW_MODULES, type WorkflowModule, type WorkflowRule, type WorkflowRuleInput } from '@/types/workflow.types';
+import { WORKFLOW_MODULES, type WorkflowModule, type WorkflowRule, type WorkflowRuleInput, type WorkflowTemplate } from '@/types/workflow.types';
+import { RunExistingDialog } from './RunExistingDialog';
 import { WorkflowEditorDialog } from './WorkflowEditorDialog';
+import { WorkflowTemplatesDialog } from './WorkflowTemplatesDialog';
 import { WorkflowRunLog } from './WorkflowRunLog';
 import { actionSummary, conditionsSummary, moduleTitle, recordNounOf, smallText, triggerSummary } from './workflowUi';
 
@@ -33,6 +38,10 @@ export function WorkflowsView() {
     const mutations = useWorkflowRuleMutations(module);
     const [editing, setEditing] = useState<WorkflowRule | 'new' | null>(null);
     const [deleting, setDeleting] = useState<WorkflowRule | null>(null);
+    // A new rule started from a template (CRM-637), the template picker, and "Run on existing records".
+    const [template, setTemplate] = useState<WorkflowTemplate | null>(null);
+    const [pickingTemplate, setPickingTemplate] = useState(false);
+    const [runningOn, setRunningOn] = useState<WorkflowRule | null>(null);
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
     const notify = (message: string, severity: 'success' | 'error' = 'success') => setToast({ open: true, message, severity });
 
@@ -40,7 +49,7 @@ export function WorkflowsView() {
     const activeCount = list.filter((r) => r.isActive).length;
     const fields = options.data?.fields ?? [];
     const noun = recordNounOf(module);
-    const busy = mutations.reorder.isPending || mutations.setActive.isPending || mutations.remove.isPending;
+    const busy = mutations.reorder.isPending || mutations.setActive.isPending || mutations.remove.isPending || mutations.copy.isPending;
 
     const { orderedItems, getRowDragProps } = useDragReorder({
         items: list,
@@ -58,8 +67,23 @@ export function WorkflowsView() {
         if (editing && editing !== 'new') await mutations.update.mutateAsync({ rule: editing, input });
         else await mutations.create.mutateAsync(input);
         notify(editing === 'new' ? 'Rule added.' : 'Rule saved.');
-        setEditing(null);
+        closeEditor();
     };
+
+    const closeEditor = () => {
+        setEditing(null);
+        setTemplate(null);
+    };
+
+    // The copy opens in the editor, turned off, to change and turn on.
+    const copyRule = (rule: WorkflowRule) =>
+        mutations.copy.mutate(rule.id, {
+            onSuccess: (created) => {
+                notify(`"${created.name}" added, turned off.`);
+                setEditing(created);
+            },
+            onError: (err) => notify(errorMessage(err, 'Could not copy the rule.'), 'error'),
+        });
 
     const confirmDelete = () => {
         if (!deleting) return;
@@ -81,7 +105,8 @@ export function WorkflowsView() {
                     <Typography sx={{ mt: 0.5, fontSize: '0.85rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 820 }}>
                         Rules that act on their own when a record is created or changed, or when one of its dates comes up: set a field, change the owner, create a
                         follow-up, email the customer, alert people or call another system. Every rule that holds runs, from the top; changes they make are in the
-                        audit log as the user &quot;workflow&quot;.
+                        audit log as the user &quot;workflow&quot;. Run a rule yourself on existing records here, or on chosen ones from a record or the list&apos;s
+                        Bulk action menu (Run workflow).
                     </Typography>
                 </Box>
                 <TextField
@@ -91,7 +116,7 @@ export function WorkflowsView() {
                     value={module}
                     onChange={(e) => {
                         setModule(e.target.value as WorkflowModule);
-                        setEditing(null);
+                        closeEditor();
                     }}
                     sx={{ ...inputSx, width: { xs: '100%', md: 240 }, flexShrink: 0 }}
                 >
@@ -121,6 +146,9 @@ export function WorkflowsView() {
                             </Typography>
                             {list.length > 1 && <Typography sx={smallText}>Drag a rule by its grip to change the order they run in.</Typography>}
                         </Box>
+                        <Button variant="outlined" startIcon={<AutoAwesomeOutlinedIcon />} sx={{ ...secondaryButtonSx, minHeight: 40 }} onClick={() => setPickingTemplate(true)} disabled={!options.data}>
+                            From a template
+                        </Button>
                         <Button variant="contained" startIcon={<AddRoundedIcon />} sx={{ ...primaryButtonSx, minHeight: 40 }} onClick={() => setEditing('new')} disabled={!options.data}>
                             Add rule
                         </Button>
@@ -167,6 +195,7 @@ export function WorkflowsView() {
                                             {!rule.isActive && <Badge tone="neutral">Off</Badge>}
                                             {rule.runOnce && <Badge tone="shared">Once per {noun}</Badge>}
                                             {rule.stopLater && <Badge tone="shared">Stops later rules</Badge>}
+                                            {rule.logSkipped && <Badge tone="shared">Logs runs that don&apos;t match</Badge>}
                                         </Box>
                                         <Typography sx={{ ...smallText, mt: 0.5 }}>
                                             <strong>When:</strong> {triggerSummary(rule.trigger, fields, noun)}
@@ -205,6 +234,25 @@ export function WorkflowsView() {
                                         <Tooltip title={rule.isActive ? 'Turn off' : 'Turn on'}>
                                             <Switch size="small" checked={rule.isActive} disabled={busy} onChange={(e) => toggle(rule, e.target.checked)} slotProps={{ input: { 'aria-label': `${rule.name} on` } }} />
                                         </Tooltip>
+                                        <Tooltip title={!rule.isActive ? 'Turn the rule on to run it' : rule.trigger.type === 'deleted' ? 'Runs on deleted records only' : 'Run on existing records'}>
+                                            <span>
+                                                <IconButton
+                                                    aria-label={`Run ${rule.name} on existing records`}
+                                                    sx={iconButtonSx}
+                                                    disabled={busy || !rule.isActive || rule.trigger.type === 'deleted'}
+                                                    onClick={() => setRunningOn(rule)}
+                                                >
+                                                    <PlayCircleOutlineRoundedIcon fontSize="small" />
+                                                </IconButton>
+                                            </span>
+                                        </Tooltip>
+                                        <Tooltip title="Copy">
+                                            <span>
+                                                <IconButton aria-label={`Copy ${rule.name}`} sx={iconButtonSx} disabled={busy} onClick={() => copyRule(rule)}>
+                                                    <ContentCopyRoundedIcon fontSize="small" />
+                                                </IconButton>
+                                            </span>
+                                        </Tooltip>
                                         <Tooltip title="Edit">
                                             <span>
                                                 <IconButton aria-label={`Edit ${rule.name}`} sx={iconButtonSx} disabled={!options.data} onClick={() => setEditing(rule)}>
@@ -229,13 +277,36 @@ export function WorkflowsView() {
 
             {editing && options.data && (
                 <WorkflowEditorDialog
-                    key={`${module}:${editing === 'new' ? 'new' : editing.id}`}
+                    key={`${module}:${editing === 'new' ? `new:${template?.key ?? ''}` : editing.id}`}
                     module={module}
                     rule={editing === 'new' ? null : editing}
+                    template={editing === 'new' ? (template?.rule ?? null) : null}
                     options={options.data}
                     saving={mutations.create.isPending || mutations.update.isPending}
                     onSave={saveRule}
-                    onClose={() => setEditing(null)}
+                    onClose={closeEditor}
+                />
+            )}
+            {pickingTemplate && (
+                <WorkflowTemplatesDialog
+                    module={module}
+                    onPick={(t) => {
+                        setPickingTemplate(false);
+                        setTemplate(t);
+                        setEditing('new');
+                    }}
+                    onClose={() => setPickingTemplate(false)}
+                />
+            )}
+            {runningOn && (
+                <RunExistingDialog
+                    module={module}
+                    rule={runningOn}
+                    onClose={() => setRunningOn(null)}
+                    onQueued={(message) => {
+                        setRunningOn(null);
+                        notify(message);
+                    }}
                 />
             )}
             <ConfirmDeleteDialog open={Boolean(deleting)} title="Delete this rule?" onConfirm={confirmDelete} onClose={() => setDeleting(null)}>
