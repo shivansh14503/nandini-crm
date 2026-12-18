@@ -1,10 +1,10 @@
+import { WORKFLOW_MODULE_INFO } from './workflow.modules.js';
 import type { AuthUser } from '../../types/user.types.js';
 import type { ApiFieldError } from '../../utils/httpError.js';
 import { addDays } from '../../utils/zonedTime.js';
 import { buildModuleFieldConfig, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { buildImportPayload, CUSTOM_FIELD_PREFIX, importableFields } from '../imports/importValues.js';
-import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
 import { CREATE_RECORD_MODULES, type CreateRecordModule } from './workflow.constants.js';
 import type { CreateRecordField } from './workflow.core.js';
 
@@ -38,7 +38,7 @@ export interface CreateTarget {
 }
 
 const singular = (module: CreateRecordModule) => {
-    const name = MASS_MODULES[module].singular;
+    const name = WORKFLOW_MODULE_INFO[module].singular;
     return `${name[0].toUpperCase()}${name.slice(1)}`;
 };
 

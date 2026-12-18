@@ -1149,6 +1149,8 @@ stays. Earlier entries below that mention partner companies are history.
           actions, stop the rules after this one, catch-up of missed date / scheduled runs (3 days back).
     - [x] Phase 5 (CRM-637) tools: Run workflow on a record and as a list bulk action, run on existing records, a log of
           runs that didn't match (per rule, and every manual run), copy a rule, rule templates.
+    - [x] Phase 6 (CRM-638) workflows on Development Projects (Status testable; Run workflow in their list and drawer).
+          Sub-opportunities left out (no record events, form or merge fields of their own).
 - [x] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). **Leads done**, with F-05 built
       in (owner's choice 2026-12-05), Jira CRM-265: **PR A** (2026-12-05) the engine, rules API, run log and the lead
       create / import hook (`AssignmentRule`, `AssignmentCursor`, `RuleRun`, migration `20270129090000_auto_assignment`;

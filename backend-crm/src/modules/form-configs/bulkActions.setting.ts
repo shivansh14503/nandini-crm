@@ -37,9 +37,9 @@ export const BULK_ACTION_FORMS: readonly CrmModuleKey[] = [...BULK_UPDATE_FORMS,
 /** The bulk actions a form's list can offer, in catalog order. */
 export function bulkActionsOf(form: CrmModuleKey): BulkActionId[] {
     return BULK_ACTION_IDS.filter((id) => {
-        // Run workflow (CRM-637): the workflow modules, which are the Bulk update ones.
-        if (id === 'update' || id === 'runWorkflow') return BULK_UPDATE_FORMS.includes(form);
+        if (id === 'update') return BULK_UPDATE_FORMS.includes(form);
         if (id === 'markActive' || id === 'markInactive') return form === 'organizations';
+        // Delete, and Run workflow (CRM-637): every form's list, each a workflow module (development projects since CRM-638).
         return true;
     });
 }

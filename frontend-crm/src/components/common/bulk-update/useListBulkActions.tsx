@@ -84,9 +84,9 @@ export function useListBulkActions({ form, items, selectedIds, canEdit, canDelet
     }, [form, items, configs, canEdit, canDelete, canBulk, canRunWorkflows, selectedIds]);
 
     const dialog =
-        form && form !== 'development-projects' && BULK_ACTION_FORMS.includes(form) ? (
+        form && BULK_ACTION_FORMS.includes(form) ? (
             <>
-                <BulkUpdateDialog key={opening} open={open} module={form} ids={ids} onClose={() => setOpen(false)} />
+                {form !== 'development-projects' && <BulkUpdateDialog key={opening} open={open} module={form} ids={ids} onClose={() => setOpen(false)} />}
                 {running && isWorkflowModule(form) && <RunWorkflowDialog key={`run${opening}`} open module={form} ids={ids} onClose={() => setRunning(false)} />}
             </>
         ) : null;

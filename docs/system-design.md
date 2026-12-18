@@ -5926,7 +5926,12 @@ record, and these conditions hold, do these actions". Code: `backend-crm/src/mod
 actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.53. API: api-plan §2.25.
 
 - **Modules.** The Mass Update modules (leads, contacts, organizations, opportunities, quotations, contracts, tickets,
-  referrals, activities, products): their services make every write, with the record's own rules.
+  referrals, activities, products) and development projects (CRM-638, owner's gap #4; `workflow.modules.ts` adds them
+  to the Mass Update registry for workflows only): their services make every write, with the record's own rules. A
+  development project's conditions can also test its **Status** (no form field: its own steps move it), on the record
+  only, so a scheduled rule or Run on existing records can't pick by it; "Set a field" leaves out the checklist, the
+  files and the advance pair. Sub-opportunities are not offered: no record events, form fields or merge fields of
+  their own; rules on the parent opportunity cover them.
 - **Triggers.** Created; updated; created or updated (`saved`); a field changed (any of the picked Form Builder fields,
   custom fields included: the custom field bag's diff is opened up); the owner changed (`ownerChanged`: an update that
   moved `assignedTo`; modules with an owner); a lead converted (`converted`, leads only); deleted (moved to the recycle

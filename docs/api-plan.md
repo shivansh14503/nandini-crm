@@ -1948,7 +1948,8 @@ Reply-To their address.
 
 `/api/admin/workflows`, Automation admin area (`modules/workflows/workflow.routes.ts` is the source of truth). Nothing
 cached. Rule changes are audited as Configuration (`WorkflowRule`). Modules (`module`): leads, contacts, organizations,
-opportunities, quotations, contracts, tickets, referrals, activities, products.
+opportunities, quotations, contracts, tickets, referrals, activities, products, development-projects (CRM-638; its
+conditions can test `status`, not on `schedule` rules).
 
 `WorkflowRuleDto`: `{ id, module, name, description, isActive, sortOrder, trigger, conditions, actions, elseActions,
 stopLater, runOnce, dailyCap, logSkipped, createdBy, updatedBy, updatedAt }`. `elseActions` (0–10, CRM-636): run when the conditions

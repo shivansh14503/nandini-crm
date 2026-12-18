@@ -4,6 +4,7 @@ import { isOpenAt } from '../business-hours/businessTime.js';
 import { businessCalendar } from '../business-hours/businessHours.service.js';
 import { conditionFieldsFor, conditionRecord } from '../conditions/conditionFields.js';
 import { isConditionGroup, type ConditionField, type ConditionGroup } from '../conditions/core/conditions.js';
+import { DEV_PROJECT_STATUSES } from '../development-projects/devProject.constants.js';
 import { MERGE_RELATIONS } from '../merge-fields/core/mergeFields.js';
 import { normalizeRole } from '../roles/roleDefaults.js';
 import { WORKFLOW_MODULES, type WorkflowModule } from './workflow.constants.js';
@@ -66,6 +67,15 @@ export function runConditionFields(users: readonly { value: string; label: strin
 export const relatedConditionFields = (relationKey: string, relationLabel: string, fields: readonly ConditionField[]): ConditionField[] =>
     fields.map((f) => ({ ...f, key: `${relationKey}.${f.key}`, label: `${relationLabel} › ${f.label}` }));
 
+/**
+ * Fields a module's records carry besides its Form Builder fields: a development project's Status (CRM-638), which its
+ * own steps move (not the form). Tested on the record (event and date rules), not by the list engine. Pure.
+ */
+export function moduleOwnExtraFields(module: WorkflowModule): ConditionField[] {
+    if (module !== 'development-projects') return [];
+    return [{ key: 'status', label: 'Status', kind: 'options', options: DEV_PROJECT_STATUSES.map((s) => ({ value: s, label: s })) }];
+}
+
 /** Every field a module's workflow conditions can test: its own, its related records', then the change's. */
 export async function workflowConditionFields(module: WorkflowModule, hasOwner: boolean): Promise<ConditionField[]> {
     const relations = conditionRelations(module);
@@ -77,6 +87,7 @@ export async function workflowConditionFields(module: WorkflowModule, hasOwner: 
     ]);
     return [
         ...own,
+        ...moduleOwnExtraFields(module).filter((f) => !own.some((o) => o.key === f.key)),
         ...relations.flatMap((rel, i) => relatedConditionFields(rel.key, rel.label, related[i])),
         ...runConditionFields(
             users.map((u) => ({ value: u.username, label: u.fullName.trim() || u.username })),

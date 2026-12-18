@@ -283,7 +283,7 @@ export function describeError(err: unknown): string {
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
 
 /** `LD-0012 · Asha Traders` (record number and name, whichever it has), else the id. */
-export function recordLabel(info: MassModuleInfo, id: string, record: object | null): string {
+export function recordLabel(info: Pick<MassModuleInfo, 'codeKey' | 'entityType'>, id: string, record: object | null): string {
     if (!record) return id;
     const row = record as Record<string, unknown>;
     const code = info.codeKey ? text(row[info.codeKey]) : undefined;

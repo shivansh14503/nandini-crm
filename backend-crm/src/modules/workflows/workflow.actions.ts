@@ -1,3 +1,4 @@
+import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
 import { prisma } from '../../config/prisma.js';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
 import { MAIL_DISABLED_MESSAGE, queueMail, type MailAttachment } from '../../services/mail.service.js';
@@ -11,8 +12,6 @@ import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
 import { getMailConfig, readinessOf } from '../email/email.settings.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { massSettableFieldDefs, massValueLabel, normalizeMassValue, sameMassValue } from '../mass-actions/massAction.fields.js';
-import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
-import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { describeError, recordLabel } from '../mass-actions/massAction.runner.js';
 import { mergedCustomFields, withLeadStatus } from '../mass-actions/massUpdatePatch.js';
 import { fillMergeTags, formatMergeValue, mergeFieldIndex, renderMergeText, valueAtPath, type MergeCatalog, type MergeContext } from '../merge-fields/core/mergeFields.js';
@@ -98,7 +97,7 @@ async function namesOf(usernames: string[]): Promise<Map<string, string>> {
 
 /** Saves a patch through the module's service as the user `workflow`. */
 async function writePatch(module: WorkflowModule, id: string, record: Record<string, unknown>, patch: Record<string, unknown>): Promise<void> {
-    const service = MASS_RUNTIME[module].service;
+    const service = WORKFLOW_RUNTIME[module].service;
     // Duplicate rules (DAT-01) run only for the fields the patch changes; a warn rule fails the action with its message.
     await runWithDuplicatePolicy({ updateMode: 'changedOnly' }, () => service.update(id, withLeadStatus(module, record, patch), WORKFLOW_ACTOR));
 }
@@ -434,7 +433,7 @@ async function callWebhook(run: ActionRun, action: Extract<WorkflowAction, { typ
         payload = {
             rule: { id: run.rule.id, name: run.rule.name },
             module: run.module,
-            entityType: MASS_MODULES[run.module].entityType,
+            entityType: WORKFLOW_MODULE_INFO[run.module].entityType,
             trigger: run.trigger,
             recordId: run.recordId,
             record: run.record,
@@ -475,13 +474,13 @@ const CREATE_SERVICES: Readonly<Record<CreateRecordModule, CreateService>> = {
 };
 
 async function createRecord(run: ActionRun, action: Extract<WorkflowAction, { type: 'createRecord' }>, kit: MergeKit): Promise<ActionResult> {
-    const noun = MASS_MODULES[action.targetModule].singular;
+    const noun = WORKFLOW_MODULE_INFO[action.targetModule].singular;
     const body = createRecordPayload(action, run.configs, (value) => fill(kit, value), { today: businessToday(), now: businessNow() }, text(run.record.assignedTo) || null);
     if (run.dryRun) return done('createRecord', `Would create a ${noun}`);
     const service = CREATE_SERVICES[action.targetModule];
     // Duplicate rules apply as on the form; a warn match refuses the new record (nobody is there to confirm it).
     const created = (await runWithDuplicatePolicy({}, () => service.create(body, WORKFLOW_ACTOR))) as { id: string };
-    return done('createRecord', `Created ${noun} ${recordLabel(MASS_MODULES[action.targetModule], created.id, created)}`);
+    return done('createRecord', `Created ${noun} ${recordLabel(WORKFLOW_MODULE_INFO[action.targetModule], created.id, created)}`);
 }
 
 // ── The run ──────────────────────────────────────────────────────────────────
@@ -493,7 +492,7 @@ const USES_MERGE: ReadonlySet<WorkflowAction['type']> = new Set(['createActivity
 /** The record again after an action changed it (null: it went away). */
 async function reload(run: ActionRun): Promise<Record<string, unknown> | null> {
     try {
-        return (await MASS_RUNTIME[run.module].service.getById(run.recordId, WORKFLOW_ACTOR)) as Record<string, unknown>;
+        return (await WORKFLOW_RUNTIME[run.module].service.getById(run.recordId, WORKFLOW_ACTOR)) as Record<string, unknown>;
     } catch {
         return null;
     }

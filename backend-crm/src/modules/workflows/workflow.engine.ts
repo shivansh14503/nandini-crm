@@ -1,3 +1,4 @@
+import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
 import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
@@ -13,8 +14,6 @@ import { conditionRecord, recordValue } from '../conditions/conditionFields.js';
 import { businessConditionContext } from '../conditions/conditions.validator.js';
 import { evaluateConditions, type ConditionField, type RuleResult } from '../conditions/core/conditions.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
-import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
-import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { recordLabel } from '../mass-actions/massAction.runner.js';
 import type { RecordEvent, RecordEventHandler } from '../record-events/recordEvents.handlers.js';
 import { runActions, waitText } from './workflow.actions.js';
@@ -73,7 +72,7 @@ const isStatus = (err: unknown, status: number) => err instanceof HttpError && e
 /** The record as its drawer shows it, with full access; null when it is gone. */
 export async function loadWorkflowRecord(module: WorkflowModule, id: string): Promise<Record<string, unknown> | null> {
     try {
-        return (await MASS_RUNTIME[module].service.getById(id, WORKFLOW_ACTOR)) as Record<string, unknown>;
+        return (await WORKFLOW_RUNTIME[module].service.getById(id, WORKFLOW_ACTOR)) as Record<string, unknown>;
     } catch (err) {
         if (isStatus(err, 404)) return null;
         throw err;
@@ -93,7 +92,7 @@ const asStoredValue = (value: unknown): unknown => {
  * since the module's own read refuses deleted records. Null when the row is gone (purged).
  */
 export async function loadDeletedRecord(module: WorkflowModule, id: string): Promise<Record<string, unknown> | null> {
-    const entity = MASS_MODULES[module].entityType;
+    const entity = WORKFLOW_MODULE_INFO[module].entityType;
     const delegate = (prisma as unknown as Record<string, { findUnique(args: { where: { id: string } }): Promise<Record<string, unknown> | null> }>)[
         `${entity[0].toLowerCase()}${entity.slice(1)}`
     ];
@@ -166,7 +165,7 @@ async function writeRun(rule: WorkflowRuleDef, recordId: string, outcome: RunOut
         data: {
             engine: WORKFLOW_ENGINE,
             module: rule.module,
-            entityType: MASS_MODULES[rule.module].entityType,
+            entityType: WORKFLOW_MODULE_INFO[rule.module].entityType,
             entityId: recordId,
             ruleId: rule.id,
             ruleName: rule.name.slice(0, 120),
@@ -295,7 +294,7 @@ export async function runRule(input: RuleRunInput): Promise<RuleRunReport> {
     const startedBy = input.startedBy;
     const detail: Omit<WorkflowRunDetail, 'actions'> = {
         trigger: input.trigger,
-        record: recordLabel(MASS_MODULES[rule.module], input.recordId, input.record),
+        record: recordLabel(WORKFLOW_MODULE_INFO[rule.module], input.recordId, input.record),
         depth: input.depth,
         conditions: evaluation.rules,
         ...(branch ? { branch } : {}),
@@ -323,7 +322,7 @@ export async function runRule(input: RuleRunInput): Promise<RuleRunReport> {
                 await prisma.workflowFire.create({ data: { ruleId: rule.id, entityId: input.recordId, key } });
             } catch (err) {
                 if (!isUniqueViolation(err)) throw err;
-                if (startedBy) await writeRun(rule, input.recordId, 'skipped', `Already ran on this ${MASS_MODULES[rule.module].singular} (runs once per ${MASS_MODULES[rule.module].singular})`, { ...detail, actions: [] });
+                if (startedBy) await writeRun(rule, input.recordId, 'skipped', `Already ran on this ${WORKFLOW_MODULE_INFO[rule.module].singular} (runs once per ${WORKFLOW_MODULE_INFO[rule.module].singular})`, { ...detail, actions: [] });
                 return { ...base, held: 'once' };
             }
         }
@@ -361,7 +360,7 @@ export async function handleWorkflowEvent(event: RecordEvent): Promise<void> {
     const deleted = event.type === 'deleted';
     let record = deleted ? await loadDeletedRecord(event.module, event.entityId) : await loadWorkflowRecord(event.module, event.entityId);
     if (!record) return;
-    const [fields, configs] = await Promise.all([workflowConditionFields(event.module, MASS_MODULES[event.module].hasOwner), formConfigService.getAllConfigs(true)]);
+    const [fields, configs] = await Promise.all([workflowConditionFields(event.module, WORKFLOW_MODULE_INFO[event.module].hasOwner), formConfigService.getAllConfigs(true)]);
     const change: RunChange = { actor: event.actor, source: event.source, requestId: event.requestId };
     const previous = event.type === 'updated' ? previousRecord(record, event.changes) : undefined;
     for (const rule of rules) {
@@ -394,7 +393,7 @@ export const workflowRecordEventHandler: RecordEventHandler = {
 
 /** Ids of the module's live records whose `field` falls between `from` and `to` (through the list engine, like the Filter dialog). */
 async function recordsBetween(module: WorkflowModule, field: string, from: string, to: string): Promise<string[] | null> {
-    const { problems, ids } = await MASS_RUNTIME[module].queries.massSelection({ conditions: { [field]: { op: 'between', value: from, value2: to } } }, WORKFLOW_ACTOR, 10_000);
+    const { problems, ids } = await WORKFLOW_RUNTIME[module].queries.massSelection({ conditions: { [field]: { op: 'between', value: from, value2: to } } }, WORKFLOW_ACTOR, 10_000);
     return problems.length ? null : ids;
 }
 
@@ -468,7 +467,7 @@ export async function sweepTimedRules(now = new Date()): Promise<TimedSweepResul
             // One catch-up: the latest missed run, when today's isn't due yet.
             const missed = dueToday ? [] : (await missedDays(rule, today, (day) => scheduleRuleDue(trigger, day, 23, isWorkday))).slice(-1);
             for (const sweepDay of [...missed, ...(dueToday ? [today] : [])]) {
-                const ids = await MASS_RUNTIME[rule.module].queries.conditionSelection(rule.conditions, WORKFLOW_ACTOR, SCHEDULE_MAX_RECORDS);
+                const ids = await WORKFLOW_RUNTIME[rule.module].queries.conditionSelection(rule.conditions, WORKFLOW_ACTOR, SCHEDULE_MAX_RECORDS);
                 tasks.push({ sweepDay, day: sweepDay, ids, caughtUp: sweepDay !== today });
             }
         }
@@ -524,7 +523,7 @@ function fieldsCache(): (module: WorkflowModule) => Promise<ConditionField[]> {
     return async (module) => {
         let fields = byModule.get(module);
         if (!fields) {
-            fields = await workflowConditionFields(module, MASS_MODULES[module].hasOwner);
+            fields = await workflowConditionFields(module, WORKFLOW_MODULE_INFO[module].hasOwner);
             byModule.set(module, fields);
         }
         return fields;
@@ -589,7 +588,7 @@ export async function runQueuedWorkflows(now = new Date()): Promise<QueuedRunsRe
             const evaluation = await checkConditions({ rule, record, fields, now });
             const detail: Omit<WorkflowRunDetail, 'actions'> = {
                 trigger: wait.trigger,
-                record: recordLabel(MASS_MODULES[rule.module], wait.entityId, record),
+                record: recordLabel(WORKFLOW_MODULE_INFO[rule.module], wait.entityId, record),
                 depth: wait.depth,
                 conditions: evaluation.rules,
                 branch,
