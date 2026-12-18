@@ -66,3 +66,25 @@ export type ProfilePhotoType = (typeof PROFILE_PHOTO_TYPES)[number];
 export const PROFILE_PHOTO_MAX_BYTES = 512 * 1024;
 /** Largest picture the crop dialog accepts as input (it is resized before upload). */
 export const PROFILE_PHOTO_INPUT_MAX_BYTES = 10 * 1024 * 1024;
+
+/** My Profile › Gmail sending (CRM-615): the user's own Gmail for the emails they send from records. */
+export interface UserMailboxDto {
+    /** The saved Gmail address; null = not set up (or skipped during setup). */
+    email: string | null;
+    lastTestAt: string | null;
+    lastTestOk: boolean | null;
+    lastTestMessage: string | null;
+    /** The saved app password can't be read any more on the server: it must be entered again. */
+    needsPassword: boolean;
+    /** The server can keep app passwords (false until an admin sets its encryption key). */
+    available: boolean;
+}
+
+/** PUT /api/me/mailbox. Leave `appPassword` out to check the saved one again for the same address. */
+export interface UserMailboxSave {
+    email: string;
+    appPassword?: string;
+}
+
+/** Where to create a Google app password (2-Step Verification must be on). */
+export const GOOGLE_APP_PASSWORDS_URL = 'https://myaccount.google.com/apppasswords';

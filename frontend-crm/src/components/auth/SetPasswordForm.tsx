@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
@@ -14,6 +14,7 @@ import { ApiClientError } from '@/services/apiClient';
 import { authService } from '@/services/auth.service';
 import type { SetPasswordLinkInfo } from '@/types/auth.types';
 import { formatDateTime } from '@/utils/date';
+import { GmailSetupStep, SetupStepLabel } from './GmailSetupStep';
 import { linkPasswordIssue } from '@/utils/passwordPolicy';
 
 /** The API's answer for a link that can't be used (unknown, expired or replaced before use, account deactivated). */
@@ -28,6 +29,8 @@ const USED_LINK_TEXT =
 type LinkState =
     | { kind: 'checking' }
     | { kind: 'ready'; info: SetPasswordLinkInfo }
+    /** A new user's password is set (signed in): the optional Gmail step (CRM-615). */
+    | { kind: 'gmail' }
     | { kind: 'used'; message: string }
     | { kind: 'invalid'; message: string }
     | { kind: 'error'; message: string };
@@ -72,7 +75,8 @@ const outlinedSx = {
 /**
  * The page a set-password link opens (`/set-password?token=…`): a new user's invite, a password reset, or the short
  * link sign-in hands out when the password has expired (SEC-01). Checks the link, asks for the new password twice (the app's password rules, live), then sets it,
- * which also signs the user in, and opens the dashboard. No current password and no prior sign-in. The token is read
+ * which also signs the user in, and opens the dashboard. A new user's invite (step 1 of 2) goes on to step 2, connecting
+ * their Gmail for the emails they send (optional, "Skip for now"; CRM-615). No current password and no prior sign-in. The token is read
  * once and dropped from the address bar, so it doesn't linger in the history or on a shared screen.
  */
 export function SetPasswordForm() {
@@ -92,6 +96,7 @@ export function SetPasswordForm() {
     const [saving, setSaving] = useState(false);
     const checklistId = useId();
     const policy = usePasswordPolicy();
+    const openCrm = useCallback(() => router.replace(ROUTES.DASHBOARD), [router]);
 
     useEffect(() => {
         if (window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname);
@@ -112,6 +117,8 @@ export function SetPasswordForm() {
             active = false;
         };
     }, [token, attempt]);
+
+    if (link.kind === 'gmail') return <GmailSetupStep onDone={openCrm} />;
 
     if (link.kind === 'checking') {
         return (
@@ -225,7 +232,10 @@ export function SetPasswordForm() {
         setFieldError(null);
         try {
             await setPasswordFromLink({ token, newPassword });
-            router.replace(ROUTES.DASHBOARD);
+            if (isInvite) {
+                setSaving(false);
+                setLink({ kind: 'gmail' });
+            } else openCrm();
         } catch (err) {
             const code = codeOf(err);
             const refused = refusedLink(err, '');
@@ -239,12 +249,13 @@ export function SetPasswordForm() {
     return (
         <Box component="form" noValidate onSubmit={submit} sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             <Box>
+                {isInvite && <SetupStepLabel step={1} of={2} />}
                 <Typography component="h1" sx={{ fontSize: '22px', fontWeight: 700, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
                     {isInvite ? `Welcome, ${info.name}` : isExpired ? 'Your password has expired' : 'Choose a new password'}
                 </Typography>
                 <Typography sx={{ fontSize: '14px', color: 'var(--mui-palette-text-secondary)', mt: 0.5, lineHeight: 1.6 }}>
                     {isInvite
-                        ? 'Set a password to finish setting up your Nandini CRM account. You’ll be signed in straight away.'
+                        ? 'Set a password to finish setting up your Nandini CRM account. Next, you can connect your Gmail for sending emails.'
                         : isExpired
                           ? 'Your company asks for a new password every so often. Choose one now to carry on; you’ll be signed in straight away.'
                           : 'Choose a new password for your Nandini CRM account. Your other sessions are signed out.'}
@@ -320,7 +331,7 @@ export function SetPasswordForm() {
                 startIcon={saving ? <CircularProgress size={16} color="inherit" /> : undefined}
                 sx={solidSx}
             >
-                {saving ? 'Setting your password…' : 'Set password and sign in'}
+                {saving ? 'Setting your password…' : isInvite ? 'Set password and continue' : 'Set password and sign in'}
             </Button>
 
             <Typography sx={{ fontSize: '12px', color: 'var(--mui-palette-text-muted)', textAlign: 'center', lineHeight: 1.5 }}>

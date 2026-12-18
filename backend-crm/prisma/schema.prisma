@@ -86,6 +86,7 @@ model User {
 
   photo         UserPhoto?
   preference    UserPreference?
+  mailbox       UserMailbox?
   goals         UserGoal[]
   pushSubscriptions PushSubscription[]
   invites       UserInvite[]
@@ -288,6 +289,24 @@ model UserPreference {
   emailSignature        String?   @db.NVarChar(Max)
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @default(now()) @updatedAt
+}
+
+/// The user's own Gmail for sending (CRM-615: My Profile › Gmail sending, and the optional step of new-user setup).
+/// Customer emails the user sends from a record go out from this mailbox through smtp.gmail.com (587, STARTTLS) when a
+/// row exists; otherwise from the company sender. No row = not set up (or skipped).
+model UserMailbox {
+  userId          Int       @id
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  /// The Gmail / Google Workspace address, lower case. It is also the SMTP username.
+  email           String    @db.NVarChar(120)
+  /// Google app password sealed with secretBox (AAD `UserMailbox:<userId>:appPassword`). Never returned, logged or audited.
+  appPasswordEnc  String    @db.NVarChar(Max)
+  /// Last sign-in check against smtp.gmail.com (on save and on Test).
+  lastTestAt      DateTime?
+  lastTestOk      Boolean?
+  lastTestMessage String?   @db.NVarChar(300)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
 }
 
 /// Atomic counters behind document numbers (see src/modules/document-series/documentSeries.sequence.ts).

@@ -246,7 +246,7 @@ export function EmailQueuePanel() {
                                 {open.attempts} of {open.maxAttempts}
                             </Fact>
                             <Fact label="Next attempt">{open.nextAttemptAt ? fmtInstant(open.nextAttemptAt) : '—'}</Fact>
-                            <Fact label="Sent with">{open.provider === 'gmail' ? 'Gmail API' : open.provider === 'smtp' ? 'SMTP' : '—'}</Fact>
+                            <Fact label="Sent with">{open.provider === 'gmail' ? 'Gmail API' : open.provider === 'smtp' ? 'SMTP' : open.provider === 'user_gmail' ? 'Sender’s own Gmail' : '—'}</Fact>
                             <Fact label="Template">{open.templateKey ?? '—'}</Fact>
                             {open.error && (
                                 <Box sx={{ gridColumn: '1 / -1' }}>

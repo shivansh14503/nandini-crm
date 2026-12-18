@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270403090000_field_rules_from_code` (Jira CRM-607: the opportunities, development-projects, products, contracts and
+> `20270404090000_user_mailbox` (Jira CRM-615: the new `UserMailbox`, a user's own Gmail for sending, §4.1g), as of
+> 2026-12-18. Before it `20270403090000_field_rules_from_code` (Jira CRM-607: the opportunities, development-projects, products, contracts and
 > quotations `fieldRules` settings get the rules that replace the last coded conditional fields; no schema change), as of
 > 2026-12-17. Before it `20270402090000_user_goals` (Jira CRM-606: the new `UserGoal`, a person's monthly goals on the
 > dashboard, §4.50), as of 2026-12-17. Before it `20270401090000_custom_fields_built_in` (Jira CRM-603) and
@@ -80,7 +81,7 @@
 | --- | --- |
 | Engine | Microsoft SQL Server (schema `dbo`) |
 | Access | Prisma 7 ORM through `@prisma/adapter-mssql`; a few raw SQL statements (`MERGE` for counters, `sp_getapplock` for locks, `OPENJSON`) |
-| Tables | **59** application tables + Prisma's `_prisma_migrations` |
+| Tables | **60** application tables + Prisma's `_prisma_migrations` |
 | Owned child tables ("sub tables") | 7: `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem`, `DropdownOption`, `ActivityAttendee`, `UserPhoto`, `UserPreference` |
 | Migrations | `backend-crm/prisma/migrations/` (`npm run db:migrate` in dev, `npm run db:deploy` in prod) |
 | Seed | `backend-crm/prisma/seed.ts` (`npm run seed`) |
@@ -89,7 +90,7 @@
 
 | Domain | Tables |
 | --- | --- |
-| Identity | `Users` (model `User`), `Roles` (Admin › Roles), `SecurityGroups` / `SecurityGroupMembers` (Admin › Security Groups), `UserPhoto` (profile photos), `UserPreference` (My Profile › Notifications), `PushSubscription` (browser notifications), `UserInvites` (set-password links), `PasswordHistory` (replaced password hashes), `UserImportRows` (the user each Bulk add row added) |
+| Identity | `Users` (model `User`), `Roles` (Admin › Roles), `SecurityGroups` / `SecurityGroupMembers` (Admin › Security Groups), `UserPhoto` (profile photos), `UserPreference` (My Profile › Notifications), `UserMailbox` (a user's own Gmail for sending), `PushSubscription` (browser notifications), `UserInvites` (set-password links), `PasswordHistory` (replaced password hashes), `UserImportRows` (the user each Bulk add row added) |
 | CRM core | `Organization`, `Contact`, `Lead`, `Opportunity`, `Quotation`, `Ticket`, `Contract`, `DevelopmentProject` (with `DevelopmentProjectRequirement`, `DevelopmentProjectFile`, §4.48), `Document`, `Product` |
 | Activities & calendar | `Activity`, `ActivityAttendee`, `ActivityExternalLink` (an activity's copy in a connected calendar + push outbox, P2-3b), `ActivitySeries` (a recurring activity's rule; its occurrences are `Activity` rows, Calendar Phase 4) |
 | Owned children | `EntityEmail`, `OpportunityLineItem`, `QuotationLineItem` |
@@ -202,6 +203,7 @@ erDiagram
     DropdownCategory ||--o{ SharedField : "feeds shared select fields"
     SharedField ||--o{ FormFieldDefinition : "placed on forms"
     Users ||--o| UserPhoto : "profile photo"
+    Users ||--o| UserMailbox : "own Gmail for sending"
     Users ||--o| UserPreference : "notification preferences"
     Users ||--o{ Users : "reports to (reportsToId)"
     Dashboard ||--o{ DashboardPersonalLayout : "arranged by a user as"
@@ -413,6 +415,20 @@ old row and inserts a new one with a **new id** (one transaction, serialized per
 (`UPDATE`, `changes.photo: { from: oldId, to: newId }`). User queries never load the bytes (the profile selects only
 `photo.id`).
 
+
+### 4.1g `UserMailbox` (a user's own Gmail for sending, CRM-615)
+
+One row per user who connected their Gmail, on My Profile › Connected accounts › Gmail sending or in the optional
+second step of new-user setup (system design §8.64). No row = not set up (or skipped). Rows go with their user
+(`ON DELETE CASCADE`). Migration `20270404090000_user_mailbox`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `userId` | INT PK, FK → `Users.Id` | Cascade delete |
+| `email` | NVARCHAR(120) | Gmail / Google Workspace address, lower case; also the SMTP username (smtp.gmail.com, 587, STARTTLS) |
+| `appPasswordEnc` | NVARCHAR(MAX) | Google app password sealed with secretBox (`INTEGRATIONS_ENCRYPTION_KEY`, AAD `UserMailbox:<userId>:appPassword`). Never returned, logged or audited |
+| `lastTestAt` / `lastTestOk` / `lastTestMessage` | DATETIME2 NULL / BIT NULL / NVARCHAR(300) NULL | Last sign-in check (on save and on Test connection) |
+| `createdAt` / `updatedAt` | DATETIME2 | |
 ### 4.2 `Organization` (customer accounts)
 
 | Group | Columns |

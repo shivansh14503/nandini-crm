@@ -6,6 +6,7 @@ import { prisma, type TransactionClient } from '../config/prisma.js';
 import { mailQueue, tryEnqueue } from '../jobs/queues.js';
 import { currentMailConfig, getMailConfig, maskSecret, readinessOf, smtpSettingsOf, type MailConfig, type MailReadiness, type SmtpSettings } from '../modules/email/email.settings.js';
 import { MailSendError, mimeAttachment, sendViaGmail, type OutgoingMessage } from '../modules/email/gmail.sender.js';
+import { gmailSmtpSettings, PERSONAL_MAIL_PROVIDER, userMailboxStore, type PersonalMailbox } from '../modules/user-mailbox/userMailbox.store.js';
 import { isUniqueViolation } from '../utils/prismaErrors.js';
 import { zonedDayOf, zonedStartOfDay, addDays } from '../utils/zonedTime.js';
 import { secretBox } from './secretBox.js';
@@ -24,7 +25,10 @@ import { secretBox } from './secretBox.js';
  *     retry it from Admin › Email › Email Queue. Set-password links are never kept (`retainBody: false`);
  *   - holds to the daily send limit: past it, non-essential emails wait in the queue for the next business day;
  *     essential ones (set-password links, test emails, security notices) still go out.
- * While mail is off (switched off, no sender, no key, or SMTP off) nothing is sent and nothing throws: the email is
+ * An email that names its sender (`extras.senderUserId`, customer emails) goes out through that user's own Gmail when
+ * they saved one (My Profile › Gmail sending, CRM-615): it needs no company sender and doesn't count toward the
+ * company's daily limit (Gmail keeps its own). Logged with provider `user_gmail`.
+ * While mail is off (switched off, no sender, no key, or SMTP off) nothing else is sent and nothing throws: the email is
  * logged as `skipped` with the reason. Logs name the kind, the recipient's username / domain and the outcome, never
  * credentials, links or message bodies.
  */
@@ -146,6 +150,11 @@ export interface MailExtras {
     fromEmail?: string | null;
     /** The sender's display name (default: the company sender's name). */
     fromName?: string | null;
+    /**
+     * The CRM user sending it (customer emails): it goes out through their own Gmail when they saved one (My Profile ›
+     * Gmail sending, CRM-615), else as above. Looked up again at every attempt, so a retry follows their current setting.
+     */
+    senderUserId?: number | null;
     attachments?: MailAttachment[];
 }
 
@@ -172,6 +181,8 @@ export type EmailLogDb = Pick<TransactionClient, 'emailLog'>;
 
 export interface EmailLogRow {
     kind: string;
+    /** Set up front only for an email going out through the sender's own Gmail (`user_gmail`). */
+    provider?: string | null;
     toUsername: string | null;
     toEmail: string;
     subject: string;
@@ -347,17 +358,60 @@ export const mailTransport = {
             throw new MailSendError('smtp', maskSecret(errorText(err), smtp?.SMTP_PASS), smtpRetryable(err));
         }
     },
+    /** The send through the sender's own Gmail (CRM-615). Throws MailSendError. */
+    deliverPersonal,
 };
+
+/** A refused Gmail sign-in, worded for the Email Queue and the sender. */
+const PERSONAL_SIGN_IN_HINT = ' Gmail did not accept the sender\'s address and app password: they can enter a new app password on My Profile › Gmail sending.';
+
+/** The sender's own Gmail for this message (`extras.senderUserId`), when they saved one; else null. */
+export async function personalMailboxFor(extras: MailExtras | undefined): Promise<PersonalMailbox | null> {
+    const userId = extras?.senderUserId;
+    return userId ? personalMailboxes.open(userId) : null;
+}
+
+/** Reads a user's saved Gmail (behind an object so tests can stand in for the table). */
+export const personalMailboxes = {
+    open: (userId: number): Promise<PersonalMailbox | null> => userMailboxStore.openForSending(userId),
+};
+
+/** Sends through the sender's own Gmail (smtp.gmail.com as them). Throws MailSendError. */
+async function deliverPersonal(mailbox: PersonalMailbox, message: { to: string; subject: string; html: string; text: string; extras?: MailExtras }): Promise<{ messageId: string | null }> {
+    const { extras } = message;
+    const replyTo = extras?.replyTo?.trim();
+    const name = extras?.fromName?.trim();
+    const probe = nodemailer.createTransport(smtpTransportOptions(gmailSmtpSettings(mailbox)));
+    try {
+        const info = await probe.sendMail({
+            from: name ? { name, address: mailbox.email } : mailbox.email,
+            ...(replyTo ? { replyTo } : {}),
+            to: extras?.to?.length ? [message.to, ...extras.to] : message.to,
+            ...(extras?.cc?.length ? { cc: extras.cc } : {}),
+            subject: message.subject,
+            html: message.html,
+            text: message.text,
+            ...(extras?.attachments?.length ? { attachments: extras.attachments.map(mimeAttachment) } : {}),
+        });
+        return { messageId: typeof info.messageId === 'string' ? info.messageId : null };
+    } catch (err) {
+        const code = (err as { responseCode?: unknown; code?: unknown })?.responseCode;
+        const refused = code === 535 || code === 534 || (err as { code?: unknown })?.code === 'EAUTH';
+        throw new MailSendError('smtp', maskSecret(errorText(err), mailbox.password) + (refused ? PERSONAL_SIGN_IN_HINT : ''), !refused && smtpRetryable(err));
+    } finally {
+        probe.close();
+    }
+}
 
 /** Start of the next business day (when a daily limit resets). */
 export function nextBusinessDayStart(now: Date, timeZone = ENV.BUSINESS_TIMEZONE): Date {
     return zonedStartOfDay(addDays(zonedDayOf(now, timeZone), 1), timeZone);
 }
 
-/** Emails sent since the start of the business day. */
+/** Emails the company sender sent since the start of the business day (not those sent through a user's own Gmail). */
 export async function countSentToday(db: EmailLogDb = prisma, now = new Date()): Promise<number> {
     const since = zonedStartOfDay(zonedDayOf(now, ENV.BUSINESS_TIMEZONE), ENV.BUSINESS_TIMEZONE);
-    return db.emailLog.count({ where: { status: 'sent', sentAt: { gte: since } } });
+    return db.emailLog.count({ where: { status: 'sent', sentAt: { gte: since }, OR: [{ provider: null }, { provider: { not: PERSONAL_MAIL_PROVIDER } }] } });
 }
 
 interface Attempt {
@@ -369,36 +423,49 @@ interface Attempt {
     extras?: MailExtras;
     /** The message is kept, so a failure can be retried later. */
     kept: boolean;
+    /** The sender's own Gmail, when already looked up (undefined = look it up from `extras`). */
+    personal?: PersonalMailbox | null;
 }
 
 /** Sends a claimed row and records the outcome. Never throws. */
-async function attemptSend(db: EmailLogDb, attempt: Attempt, readiness: Extract<MailReadiness, { ready: true }>, config: MailConfig): Promise<MailResult> {
+async function attemptSend(db: EmailLogDb, attempt: Attempt, readiness: MailReadiness, config: MailConfig): Promise<MailResult> {
     const who = recipientForLog(attempt.row.toEmail, attempt.row.toUsername);
+    const personal = attempt.personal !== undefined ? attempt.personal : await personalMailboxFor(attempt.extras).catch(() => null);
+    if (!personal && !readiness.ready) {
+        // Meant for the sender's own Gmail, which is gone now, and the company sender is off: kept for when mail is on.
+        await db.emailLog
+            .update({ where: { id: attempt.id }, data: { status: 'skipped', error: readiness.reason.slice(0, ERROR_MAX), nextAttemptAt: null } })
+            .catch((err: Error) => logger.warn({ err: err.message, kind: attempt.row.kind, ...who }, 'Email log row could not be updated'));
+        return { status: 'skipped', logId: attempt.id, error: readiness.reason };
+    }
+    const provider = personal ? PERSONAL_MAIL_PROVIDER : readiness.provider;
+    const fromEmail = personal ? personal.email : senderOf(readiness as Extract<MailReadiness, { ready: true }>, attempt.extras).email;
+    const message = {
+        to: attempt.row.toEmail,
+        subject: attempt.row.subject,
+        html: attempt.html,
+        text: attempt.text,
+        ...(attempt.extras ? { extras: attempt.extras } : {}),
+    };
     try {
-        const info = await mailTransport.deliver(readiness, config, {
-            to: attempt.row.toEmail,
-            subject: attempt.row.subject,
-            html: attempt.html,
-            text: attempt.text,
-            ...(attempt.extras ? { extras: attempt.extras } : {}),
-        });
+        const info = personal ? await mailTransport.deliverPersonal(personal, message) : await mailTransport.deliver(readiness as Extract<MailReadiness, { ready: true }>, config, message);
         const messageId = info.messageId ? info.messageId.slice(0, MESSAGE_ID_MAX) : null;
         await db.emailLog
             .update({
                 where: { id: attempt.id },
-                data: { status: 'sent', messageId, sentAt: new Date(), error: null, bodyEnc: null, nextAttemptAt: null, provider: readiness.provider, fromEmail: senderOf(readiness, attempt.extras).email },
+                data: { status: 'sent', messageId, sentAt: new Date(), error: null, bodyEnc: null, nextAttemptAt: null, provider, fromEmail },
             })
             .catch((err: Error) => logger.warn({ err: err.message, kind: attempt.row.kind, ...who }, 'Email sent but its log row could not be updated'));
-        logger.info({ kind: attempt.row.kind, ...who, attempt: attempt.attempts, provider: readiness.provider }, 'Email sent');
+        logger.info({ kind: attempt.row.kind, ...who, attempt: attempt.attempts, provider }, 'Email sent');
         return { status: 'sent', logId: attempt.id, ...(messageId ? { messageId } : {}) };
     } catch (err) {
         const error = errorText(err);
         const retryable = err instanceof MailSendError ? err.retryable : true;
         const nextAttemptAt = attempt.kept && retryable ? nextAttemptAfter(attempt.attempts, new Date()) : null;
         await db.emailLog
-            .update({ where: { id: attempt.id }, data: { status: 'failed', error, nextAttemptAt, provider: readiness.provider, fromEmail: senderOf(readiness, attempt.extras).email } })
+            .update({ where: { id: attempt.id }, data: { status: 'failed', error, nextAttemptAt, provider, fromEmail } })
             .catch((updateErr: Error) => logger.warn({ err: updateErr.message, kind: attempt.row.kind, ...who }, 'Email log row could not be updated'));
-        logger.warn({ kind: attempt.row.kind, ...who, attempt: attempt.attempts, provider: readiness.provider, err: error, retryAt: nextAttemptAt?.toISOString() }, 'Email could not be sent');
+        logger.warn({ kind: attempt.row.kind, ...who, attempt: attempt.attempts, provider, err: error, retryAt: nextAttemptAt?.toISOString() }, 'Email could not be sent');
         return { status: 'failed', logId: attempt.id, error };
     }
 }
@@ -442,8 +509,10 @@ async function dispatch(input: MailInput, db: EmailLogDb, mode: 'now' | 'queue')
     const who = recipientForLog(row.toEmail, row.toUsername);
     const config = await getMailConfig();
     const readiness = readinessOf(config);
+    const personal = await personalMailboxFor(input.extras).catch(() => null);
+    if (personal) row.provider = PERSONAL_MAIL_PROVIDER;
 
-    if (!readiness.ready) {
+    if (!readiness.ready && !personal) {
         if (!loggedDisabled) {
             loggedDisabled = true;
             logger.warn({ reason: readiness.reason }, 'Outgoing email is turned off: emails are recorded as skipped, not sent');
@@ -456,7 +525,8 @@ async function dispatch(input: MailInput, db: EmailLogDb, mode: 'now' | 'queue')
     const bodyEnc = sealBody(row.dedupeKey, input.html, input.text, input.retainBody !== false, input.extras);
     const kept = bodyEnc !== null;
 
-    if (!input.essential && kept) {
+    // The company's daily limit is for the company sender; the sender's own Gmail keeps its own limit.
+    if (!input.essential && kept && !personal) {
         const sent = await countSentToday(db, now).catch(() => 0);
         if (sent >= config.settings.dailyLimit) {
             const logId = await recordQueued(db, { ...row, bodyEnc }, now, nextBusinessDayStart(now), `Daily send limit (${config.settings.dailyLimit}) reached: waiting for tomorrow.`);
@@ -478,7 +548,7 @@ async function dispatch(input: MailInput, db: EmailLogDb, mode: 'now' | 'queue')
         logger.debug({ kind: row.kind, ...who, reason: claim.reason }, 'Email already sent or being sent');
         return { status: 'duplicate' };
     }
-    return attemptSend(db, { id: claim.id, attempts: claim.attempts, row, html: input.html, text: input.text, ...(input.extras ? { extras: input.extras } : {}), kept }, readiness, config);
+    return attemptSend(db, { id: claim.id, attempts: claim.attempts, row, html: input.html, text: input.text, ...(input.extras ? { extras: input.extras } : {}), kept, personal }, readiness, config);
 }
 
 export interface QueueRunResult {
@@ -490,9 +560,9 @@ export interface QueueRunResult {
     held: 'mail_off' | 'daily_limit' | null;
 }
 
-type QueueRow = { id: string; kind: string; templateKey: string | null; toUsername: string | null; toEmail: string; subject: string; dedupeKey: string; status: string; attempts: number; bodyEnc: string | null };
+type QueueRow = { id: string; kind: string; templateKey: string | null; toUsername: string | null; toEmail: string; subject: string; dedupeKey: string; status: string; attempts: number; bodyEnc: string | null; provider: string | null };
 
-const QUEUE_SELECT = { id: true, kind: true, templateKey: true, toUsername: true, toEmail: true, subject: true, dedupeKey: true, status: true, attempts: true, bodyEnc: true } as const;
+const QUEUE_SELECT = { id: true, kind: true, templateKey: true, toUsername: true, toEmail: true, subject: true, dedupeKey: true, status: true, attempts: true, bodyEnc: true, provider: true } as const;
 
 /** Takes a queued / failed row by a conditional update on the status and attempts read. */
 async function claimRow(db: EmailLogDb, row: Pick<QueueRow, 'id' | 'status' | 'attempts'>, now: Date): Promise<number | null> {
@@ -504,7 +574,7 @@ async function claimRow(db: EmailLogDb, row: Pick<QueueRow, 'id' | 'status' | 'a
     return count === 1 ? attempts : null;
 }
 
-async function sendQueuedRow(db: EmailLogDb, row: QueueRow, attempts: number, readiness: Extract<MailReadiness, { ready: true }>, config: MailConfig): Promise<MailResult> {
+async function sendQueuedRow(db: EmailLogDb, row: QueueRow, attempts: number, readiness: MailReadiness, config: MailConfig): Promise<MailResult> {
     let body: MailBody;
     try {
         body = openBody(row.dedupeKey, row.bodyEnc ?? '');
@@ -542,19 +612,19 @@ export async function deliverDueEmails(options: { batch?: number; now?: Date } =
 
         const config = await getMailConfig();
         const readiness = readinessOf(config);
-        if (!readiness.ready) {
-            result.held = 'mail_off';
-            return result;
-        }
-        const room = config.settings.dailyLimit - (await countSentToday(db, now));
-        if (room <= 0) {
-            result.held = 'daily_limit';
-            return result;
-        }
+        const room = readiness.ready ? config.settings.dailyLimit - (await countSentToday(db, now)) : 0;
+        result.held = !readiness.ready ? 'mail_off' : room <= 0 ? 'daily_limit' : null;
+        // While the company sender is held, emails going out through their sender's own Gmail still go.
         const due = (await db.emailLog.findMany({
-            where: { status: { in: ['queued', 'failed'] }, nextAttemptAt: { lte: now }, bodyEnc: { not: null }, attempts: { lt: MAX_SEND_ATTEMPTS } },
+            where: {
+                status: { in: ['queued', 'failed'] },
+                nextAttemptAt: { lte: now },
+                bodyEnc: { not: null },
+                attempts: { lt: MAX_SEND_ATTEMPTS },
+                ...(result.held ? { provider: PERSONAL_MAIL_PROVIDER } : {}),
+            },
             orderBy: { nextAttemptAt: 'asc' },
-            take: Math.min(options.batch ?? 25, room),
+            take: result.held ? (options.batch ?? 25) : Math.min(options.batch ?? 25, room),
             select: QUEUE_SELECT,
         })) as QueueRow[];
         for (const row of due) {
@@ -562,7 +632,7 @@ export async function deliverDueEmails(options: { batch?: number; now?: Date } =
             if (attempts === null) continue;
             const sent = await sendQueuedRow(db, row, attempts, readiness, config);
             if (sent.status === 'sent') result.sent++;
-            else result.failed++;
+            else if (sent.status === 'failed') result.failed++;
         }
         if (result.sent || result.failed || result.interrupted) logger.info(result, 'Email queue run finished');
         return result;
@@ -584,11 +654,11 @@ export async function retryEmailNow(id: string, db: EmailLogDb = prisma): Promis
     if (!row.bodyEnc) throw new MailRetryError('not_kept');
     const config = await getMailConfig();
     const readiness = readinessOf(config);
-    if (!readiness.ready) return { status: 'skipped', logId: row.id, error: readiness.reason };
+    if (!readiness.ready && row.provider !== PERSONAL_MAIL_PROVIDER) return { status: 'skipped', logId: row.id, error: readiness.reason };
     const attempts = await claimRow(db, row, new Date());
     if (attempts === null) throw new MailRetryError('busy');
     const sent = await sendQueuedRow(db, row, attempts, readiness, config);
-    return sent.status === 'sent' ? { ...sent, status: 'sent' } : { ...sent, status: 'failed' };
+    return sent.status === 'sent' || sent.status === 'skipped' ? { ...sent, status: sent.status } : { ...sent, status: 'failed' };
 }
 
 export class MailRetryError extends Error {
