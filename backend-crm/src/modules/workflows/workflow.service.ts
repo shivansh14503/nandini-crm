@@ -1,3 +1,4 @@
+import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
@@ -9,8 +10,6 @@ import type { ConditionField, RuleResult } from '../conditions/core/conditions.j
 import { formConfigService } from '../form-configs/formConfig.service.js';
 import { CUSTOMER_EMAIL_MODULES } from '../customer-emails/customerEmail.constants.js';
 import { massSettableFields, ownerLabelOf, type MassFieldDto } from '../mass-actions/massAction.fields.js';
-import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
-import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { recordLabel } from '../mass-actions/massAction.runner.js';
 import {
     MANUAL_TRIGGER,
@@ -127,13 +126,13 @@ async function matchingIds(rule: WorkflowRuleDef, take: number): Promise<string[
     const keys = [...conditionKeys(rule.conditions)];
     const problems = keys.some(isExtraField)
         ? [{ message: 'Its conditions test related records or the change that was made, which existing records don’t have.' }]
-        : await MASS_RUNTIME[rule.module].queries.conditionProblems({ conditions: rule.conditions }, WORKFLOW_ACTOR);
+        : await WORKFLOW_RUNTIME[rule.module].queries.conditionProblems({ conditions: rule.conditions }, WORKFLOW_ACTOR);
     if (problems.length) {
         throw new HttpError(`This rule can’t pick its records: ${problems[0].message} Select the records in the list and use Bulk action › Run workflow instead.`, StatusCodes.CONFLICT, {
             code: 'WORKFLOW_CONDITIONS_NOT_LISTABLE',
         });
     }
-    return MASS_RUNTIME[rule.module].queries.conditionSelection(rule.conditions, WORKFLOW_ACTOR, take);
+    return WORKFLOW_RUNTIME[rule.module].queries.conditionSelection(rule.conditions, WORKFLOW_ACTOR, take);
 }
 
 /** Queues the rule on the records (skipping those already waiting for it); runs start within seconds, in turn. */
@@ -178,9 +177,9 @@ async function queueRuns(rule: WorkflowRuleDef, ids: readonly string[], user: Au
 async function findRecord(module: WorkflowModule, ref: string): Promise<{ id: string; record: Record<string, unknown> }> {
     const byId = await loadWorkflowRecord(module, ref);
     if (byId) return { id: ref, record: byId };
-    const info = MASS_MODULES[module];
+    const info = WORKFLOW_MODULE_INFO[module];
     if (info.codeKey) {
-        const { problems, ids } = await MASS_RUNTIME[module].queries.massSelection({ conditions: { [info.codeKey]: { op: 'equals', value: ref } } }, WORKFLOW_ACTOR, 2);
+        const { problems, ids } = await WORKFLOW_RUNTIME[module].queries.massSelection({ conditions: { [info.codeKey]: { op: 'equals', value: ref } } }, WORKFLOW_ACTOR, 2);
         if (!problems.length && ids.length === 1) {
             const record = await loadWorkflowRecord(module, ids[0]);
             if (record) return { id: ids[0], record };
@@ -192,7 +191,7 @@ async function findRecord(module: WorkflowModule, ref: string): Promise<{ id: st
 export const workflowService = {
     async options(module: WorkflowModule): Promise<WorkflowOptions> {
         const ctx = await ruleContext(module);
-        const info = MASS_MODULES[module];
+        const info = WORKFLOW_MODULE_INFO[module];
         const [templates, roles] = await Promise.all([
             prisma.customerEmailTemplate.findMany({ where: { shared: true, module: { in: ['general', module] } }, select: { id: true, name: true, module: true }, orderBy: { name: 'asc' } }),
             prisma.role.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
@@ -210,7 +209,7 @@ export const workflowService = {
                 key: rel.key,
                 label: rel.label,
                 module: rel.module,
-                hasOwner: MASS_MODULES[rel.module as WorkflowModule].hasOwner,
+                hasOwner: WORKFLOW_MODULE_INFO[rel.module as WorkflowModule].hasOwner,
                 settableFields: massSettableFields(rel.module as WorkflowModule, ctx.configs),
             })),
             roles,
@@ -245,7 +244,7 @@ export const workflowService = {
             fields: ctx.fields,
             configs: ctx.configs,
         });
-        return { record: { id, label: recordLabel(MASS_MODULES[body.module], id, record) }, matched: report.matched, conditions: report.conditions, branch: report.branch, actions: report.actions };
+        return { record: { id, label: recordLabel(WORKFLOW_MODULE_INFO[body.module], id, record) }, matched: report.matched, conditions: report.conditions, branch: report.branch, actions: report.actions };
     },
 
     /** The run log of a module (one rule's with `ruleId`), newest first. */
@@ -281,7 +280,7 @@ export const workflowService = {
     /** Templates: the module's ready-made rules (CRM-637), as drafts for the editor. */
     async templates(module: WorkflowModule): Promise<WorkflowTemplate[]> {
         const ctx = await ruleContext(module);
-        const info = MASS_MODULES[module];
+        const info = WORKFLOW_MODULE_INFO[module];
         const activities = (ACTIVITY_RELATED_MODULES as readonly string[]).includes(module);
         return workflowTemplates({ module, noun: info.singular, plural: info.plural, fields: ctx.fields, hasOwner: info.hasOwner, activityTypes: activities ? activityTypesOf(ctx.configs) : [] });
     },
@@ -296,8 +295,8 @@ export const workflowService = {
         if (body.ids.length > 1) return { ...(await queueRuns(rule, body.ids, user)), result: null };
         const id = body.ids[0];
         const record = await loadWorkflowRecord(body.module, id);
-        if (!record) throw HttpError.notFound(`This ${MASS_MODULES[body.module].singular} no longer exists.`);
-        const [fields, configs] = await Promise.all([workflowConditionFields(body.module, MASS_MODULES[body.module].hasOwner), formConfigService.getAllConfigs(true)]);
+        if (!record) throw HttpError.notFound(`This ${WORKFLOW_MODULE_INFO[body.module].singular} no longer exists.`);
+        const [fields, configs] = await Promise.all([workflowConditionFields(body.module, WORKFLOW_MODULE_INFO[body.module].hasOwner), formConfigService.getAllConfigs(true)]);
         const report = await runRule({
             rule,
             recordId: id,
@@ -314,7 +313,7 @@ export const workflowService = {
             queued: 0,
             alreadyQueued: 0,
             result: {
-                record: { id, label: recordLabel(MASS_MODULES[body.module], id, report.record) },
+                record: { id, label: recordLabel(WORKFLOW_MODULE_INFO[body.module], id, report.record) },
                 matched: report.matched,
                 conditions: report.conditions,
                 branch: report.branch,

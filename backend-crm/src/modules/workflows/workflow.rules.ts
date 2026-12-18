@@ -1,3 +1,4 @@
+import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
 import { randomBytes } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
@@ -15,11 +16,9 @@ import { CUSTOMER_EMAIL_MODULES } from '../customer-emails/customerEmail.constan
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { formConfigService } from '../form-configs/formConfig.service.js';
 import { massSettableFieldDefs, normalizeMassValue } from '../mass-actions/massAction.fields.js';
-import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
 import { mergeFieldIndex, unknownMergePaths } from '../merge-fields/core/mergeFields.js';
 import { mergeFieldsService } from '../merge-fields/mergeFields.service.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import {
     CONVERT_MODULES,
     DEFAULT_DAILY_CAP,
@@ -206,7 +205,7 @@ export interface RuleContext {
 
 export async function ruleContext(module: WorkflowModule): Promise<RuleContext> {
     const [fields, configs, catalog] = await Promise.all([
-        workflowConditionFields(module, MASS_MODULES[module].hasOwner),
+        workflowConditionFields(module, WORKFLOW_MODULE_INFO[module].hasOwner),
         formConfigService.getAllConfigs(true),
         mergeFieldsService.catalog(module),
     ]);
@@ -223,13 +222,13 @@ export function activityTypesOf(configs: FormConfigsPayload): { value: string; l
 }
 
 const plural = (module: WorkflowModule) => {
-    const name = MASS_MODULES[module].plural;
+    const name = WORKFLOW_MODULE_INFO[module].plural;
     return `${name[0].toUpperCase()}${name.slice(1)}`;
 };
 
 function triggerErrors(trigger: WorkflowTrigger, ctx: RuleContext): ApiFieldError[] {
     const byKey = new Map(ctx.fields.map((f) => [f.key, f]));
-    if (trigger.type === 'ownerChanged' && !MASS_MODULES[ctx.module].hasOwner) {
+    if (trigger.type === 'ownerChanged' && !WORKFLOW_MODULE_INFO[ctx.module].hasOwner) {
         return [{ path: ['trigger', 'type'], message: `${plural(ctx.module)} have no owner.` }];
     }
     if (trigger.type === 'converted' && !(CONVERT_MODULES as readonly string[]).includes(ctx.module)) {
@@ -273,7 +272,7 @@ type ActionList = 'actions' | 'elseActions';
 async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContext, list: ActionList): Promise<WorkflowAction[]> {
     const errors: ApiFieldError[] = [];
     const out: WorkflowAction[] = [];
-    const info = MASS_MODULES[ctx.module];
+    const info = WORKFLOW_MODULE_INFO[ctx.module];
     const usernames = new Set<string>();
     const roleIds = new Set<number>();
     const templateIds = new Set<string>();
@@ -362,7 +361,7 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
                     return;
                 }
                 if (action.mode === 'relatedOwner') {
-                    const relation = conditionRelations(ctx.module).find((r) => r.key === action.relation && MASS_MODULES[r.module as WorkflowModule].hasOwner);
+                    const relation = conditionRelations(ctx.module).find((r) => r.key === action.relation && WORKFLOW_MODULE_INFO[r.module as WorkflowModule].hasOwner);
                     if (!relation) errors.push({ path: at('relation'), message: 'Pick whose owner gets the record.' });
                     else out.push({ ...action, username: '', users: [], relation: relation.key });
                     return;
@@ -493,7 +492,7 @@ async function scheduleConditionErrors(trigger: WorkflowTrigger, module: Workflo
     if (extra.length) {
         return [{ path: ['conditions'], message: 'A scheduled rule can only test the record’s own fields, not related records or the change that was made.' }];
     }
-    const problems = await MASS_RUNTIME[module].queries.conditionProblems({ conditions }, WORKFLOW_ACTOR);
+    const problems = await WORKFLOW_RUNTIME[module].queries.conditionProblems({ conditions }, WORKFLOW_ACTOR);
     return problems.map((p) => ({ path: ['conditions', ...p.path.map(String)], message: p.message }));
 }
 

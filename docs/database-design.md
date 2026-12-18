@@ -2179,7 +2179,7 @@ CONFIG on `WorkflowRule` (module `workflows`).
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | NVARCHAR(50) PK | uuid |
-| `module` | NVARCHAR(30) | A Mass Update module: leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, products |
+| `module` | NVARCHAR(30) | A Mass Update module: leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, products; or development-projects (CRM-638) |
 | `name` | NVARCHAR(120) | |
 | `description` | NVARCHAR(MAX) NULL | Long text, no limit |
 | `isActive` | BIT, default 1 | |

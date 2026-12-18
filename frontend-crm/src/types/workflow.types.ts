@@ -7,8 +7,8 @@ import type { ScheduleFrequency } from './reportSchedule.types';
  * workflow.core.ts, workflow.service.ts).
  */
 
-/** The modules a workflow can watch (the Mass Update modules: development projects and documents are not offered). */
-export const WORKFLOW_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'contracts', 'tickets', 'referrals', 'activities', 'products'] as const;
+/** The modules a workflow can watch: the Mass Update modules and development projects (CRM-638); not documents. */
+export const WORKFLOW_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'contracts', 'tickets', 'referrals', 'activities', 'products', 'development-projects'] as const;
 export type WorkflowModule = (typeof WORKFLOW_MODULES)[number];
 
 export const WORKFLOW_TRIGGERS = ['created', 'updated', 'saved', 'fieldChanged', 'ownerChanged', 'converted', 'deleted', 'restored', 'date', 'schedule'] as const;

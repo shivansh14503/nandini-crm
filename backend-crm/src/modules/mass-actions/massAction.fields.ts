@@ -82,11 +82,14 @@ const COMMON_DENYLIST = [
     'accountAddress',
 ] as const;
 
+/** Modules whose fields "Set a field" may set: the Mass Update modules, and development projects for workflows (CRM-638). */
+export type SettableModuleKey = MassModuleKey | 'development-projects';
+
 /**
  * Built-in fields with side effects or system meaning, per module. Extend a list (with the reason) when a field
  * turns out to need its own write path.
  */
-export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string[]>> = {
+export const MASS_FIELD_DENYLIST: Readonly<Record<SettableModuleKey, readonly string[]>> = {
     leads: [
         ...COMMON_DENYLIST,
         // Status closes leads and drives the follow-up; Rating is system-set; a Customer Response records a follow-up
@@ -192,6 +195,18 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<MassModuleKey, readonly string
         // Making a product Inactive needs a reason (and the Sales admin area), which "Set a field" can't send.
         'status',
     ],
+    // Workflows only (CRM-638): Mass Update doesn't offer development projects.
+    'development-projects': [
+        ...COMMON_DENYLIST,
+        // The checklist lines and the files have their own write paths; Advance Amount goes with Advance Received
+        // (Field Rules, CRM-607).
+        'requirements',
+        'advanceReceived',
+        'advanceAmount',
+        'sampleDataFiles',
+        'lastRunningTdlFiles',
+        'excelTemplateFiles',
+    ],
 };
 
 /** One field "Set a field" offers (GET /api/admin/mass-actions/fields). */
@@ -205,7 +220,7 @@ export interface MassFieldDto {
 }
 
 /** The module's form fields a mass update may set: active and on the form, of a settable type, not denylisted. */
-export function massSettableFieldDefs(module: MassModuleKey, configs: FormConfigsPayload): FormFieldDefinitionDto[] {
+export function massSettableFieldDefs(module: SettableModuleKey, configs: FormConfigsPayload): FormFieldDefinitionDto[] {
     const denied = new Set(MASS_FIELD_DENYLIST[module]);
     return (configs.fieldsByModule[module] ?? [])
         .filter((f) => !f.isDeleted && f.isActive && f.isVisibleInForm && MASS_FIELD_TYPES.has(f.fieldType))
@@ -213,7 +228,7 @@ export function massSettableFieldDefs(module: MassModuleKey, configs: FormConfig
         .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-export function massSettableFields(module: MassModuleKey, configs: FormConfigsPayload): MassFieldDto[] {
+export function massSettableFields(module: SettableModuleKey, configs: FormConfigsPayload): MassFieldDto[] {
     const defs = massSettableFieldDefs(module, configs);
     // Two fields named alike (billing and shipping Country) carry their section.
     const labels = distinctFieldLabels(defs);
@@ -230,7 +245,7 @@ export function massSettableFields(module: MassModuleKey, configs: FormConfigsPa
 }
 
 /** The label of the module's owner field ("Assigned To", "Contract Manager"); null when it has none (products). */
-export function ownerLabelOf(module: MassModuleKey, configs: FormConfigsPayload, hasOwner: boolean): string | null {
+export function ownerLabelOf(module: SettableModuleKey, configs: FormConfigsPayload, hasOwner: boolean): string | null {
     if (!hasOwner) return null;
     const field = (configs.fieldsByModule[module] ?? []).find((f) => f.fieldKey === 'assignedTo' && !f.isDeleted);
     return field?.label?.trim() || 'Assigned To';

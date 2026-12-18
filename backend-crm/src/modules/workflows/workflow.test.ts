@@ -501,6 +501,16 @@ describe('workflow tools (CRM-637)', () => {
             ['send-to-system'],
         );
         assert.equal(products[0].rule.name, 'Send products to another system');
+        // Development projects (CRM-638): a reminder before the Expected Close Date.
+        const projects = workflowTemplates({
+            module: 'development-projects',
+            noun: 'development project',
+            plural: 'development projects',
+            fields: [{ key: 'expectedCloseDate', label: 'Expected Close Date', kind: 'date' }],
+            hasOwner: true,
+            activityTypes: [],
+        });
+        assert.equal(projects.find((t) => t.key === 'date-reminder')?.rule.name, 'Project due soon');
         // Each one parses as a rule body (the web address is left for the admin to fill in).
         for (const t of contracts.filter((x) => x.key !== 'send-to-system')) {
             const parsed = ruleCreateSchema.safeParse({ module: 'contracts', ...t.rule });

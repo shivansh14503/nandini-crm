@@ -36,6 +36,7 @@ const DATE_REMINDERS: Partial<Record<WorkflowModule, { field: string; days: numb
     contracts: { field: 'endDate', days: 30, name: 'Contract renewal reminder', title: 'A contract ends in 30 days' },
     quotations: { field: 'validUntil', days: 2, name: 'Quotation about to expire', title: 'A quotation expires in 2 days' },
     opportunities: { field: 'expectedCloseDate', days: 7, name: 'Deal closing soon', title: 'An opportunity is due to close in 7 days' },
+    'development-projects': { field: 'expectedCloseDate', days: 3, name: 'Project due soon', title: 'A development project is due in 3 days' },
 };
 
 /** Days without a change after which the weekly nudge names a record. */

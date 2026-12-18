@@ -1,6 +1,6 @@
 import { SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
 import { WORKFLOW_USER } from '../audit/auditUsers.js';
-import { MASS_MODULE_KEYS, type MassModuleKey } from '../mass-actions/massAction.modules.js';
+import { MASS_MODULE_KEYS } from '../mass-actions/massAction.modules.js';
 import type { AuthUser } from '../../types/user.types.js';
 
 /**
@@ -8,9 +8,12 @@ import type { AuthUser } from '../../types/user.types.js';
  * imports, so the pure core and its tests can read it.
  */
 
-/** Modules a workflow can watch: the Mass Update modules (their services make every write, with the record's rules). */
-export const WORKFLOW_MODULES = MASS_MODULE_KEYS;
-export type WorkflowModule = MassModuleKey;
+/**
+ * Modules a workflow can watch: the Mass Update modules and development projects (CRM-638); their services make
+ * every write, with the record's rules.
+ */
+export const WORKFLOW_MODULES = [...MASS_MODULE_KEYS, 'development-projects'] as const;
+export type WorkflowModule = (typeof WORKFLOW_MODULES)[number];
 
 /**
  * What can set a rule off (CRM-630 added owner changes, lead converted, deleted, restored and the schedule). Record

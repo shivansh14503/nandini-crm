@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { changeChannelOf, conditionKeys, flattenRelated, isExtraField, relatedConditionFields, runConditionFields, RUN_FIELDS } from './workflow.context.js';
+import { changeChannelOf, conditionKeys, flattenRelated, isExtraField, moduleOwnExtraFields, relatedConditionFields, runConditionFields, RUN_FIELDS } from './workflow.context.js';
 
 describe('workflow condition extras (CRM-631)', () => {
     it('tells how a change was made', () => {
@@ -39,3 +39,15 @@ describe('workflow condition extras (CRM-631)', () => {
         assert.deepEqual(by?.options?.map((o) => o.value), ['asha', 'workflow', 'system']);
     });
 });
+
+describe('development project workflows (CRM-638)', () => {
+    it('lets a development project rule test its Status, which no form field holds', () => {
+        const [status] = moduleOwnExtraFields('development-projects');
+        assert.equal(status.key, 'status');
+        assert.equal(status.kind, 'options');
+        assert.ok(status.options?.some((o) => o.value === 'On Hold'));
+        assert.equal(isExtraField('status'), false);
+        assert.deepEqual(moduleOwnExtraFields('leads'), []);
+    });
+});
+
