@@ -1,7 +1,7 @@
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { request } from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
-import { WEBHOOK_TIMEOUT_MS } from './workflow.constants.js';
+import { WEBHOOK_TIMEOUT_MS, type WebhookMethod } from './workflow.constants.js';
 
 /**
  * The "Call a webhook" action of workflow rules (AUT-01): a POST of JSON to an https address an admin entered. Guarded
@@ -96,12 +96,12 @@ export interface WebhookResult {
     message: string;
 }
 
-function postOnce(url: URL, body: string, headers: Record<string, string>): Promise<WebhookResult> {
+function postOnce(url: URL, body: string, headers: Record<string, string>, method: WebhookMethod): Promise<WebhookResult> {
     return new Promise((resolve) => {
         const req = request(
             url,
             {
-                method: 'POST',
+                method,
                 lookup: publicLookup,
                 timeout: WEBHOOK_TIMEOUT_MS,
                 headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': String(Buffer.byteLength(body)) },
@@ -123,14 +123,20 @@ function postOnce(url: URL, body: string, headers: Record<string, string>): Prom
     });
 }
 
-/** POSTs `payload` as JSON; one more try after 2 seconds when no answer came or the server failed (5xx). */
-export async function postWebhook(url: string, payload: unknown, headers: Record<string, string>, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<WebhookResult> {
+/** Sends `payload` as JSON (POST, or PUT / PATCH); one more try after 2 seconds when no answer came or the server failed (5xx). */
+export async function postWebhook(
+    url: string,
+    payload: unknown,
+    headers: Record<string, string>,
+    method: WebhookMethod = 'POST',
+    wait = (ms: number) => new Promise((r) => setTimeout(r, ms)),
+): Promise<WebhookResult> {
     const problem = webhookUrlProblem(url);
     if (problem) return { ok: false, status: 0, message: problem };
     const target = new URL(url);
     const body = JSON.stringify(payload);
-    const first = await postOnce(target, body, headers);
+    const first = await postOnce(target, body, headers, method);
     if (first.ok || (first.status > 0 && first.status < 500) || first.message === 'The address is not a public one') return first;
     await wait(2_000);
-    return postOnce(target, body, headers);
+    return postOnce(target, body, headers, method);
 }

@@ -3,6 +3,13 @@ import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
 import { optionalLongText } from '../../validators/common.js';
 import { conditionGroupSchema } from '../conditions/conditions.validator.js';
 import {
+    ASSIGN_MODES,
+    MAX_EMAIL_ADDRESSES,
+    MAX_ROUND_ROBIN_USERS,
+    MAX_TODAY_OFFSET_DAYS,
+    MAX_WEBHOOK_HEADERS,
+    SET_FIELD_SOURCES,
+    WEBHOOK_METHODS,
     DATE_DIRECTIONS,
     LAST_DAY_OF_MONTH,
     MAX_MONTH_DAY,
@@ -79,6 +86,25 @@ export const triggerSchema = z.discriminatedUnion(
 const mergeTitle = (label: string, max: number) =>
     z.string({ error: `${label} is required.` }).trim().min(1, { message: `${label} is required.` }).max(max, { message: `${label} cannot exceed ${max} characters.` });
 
+const people = (max: number, message: string) =>
+    z
+        .array(username)
+        .max(max, { message })
+        .default([])
+        .transform((users) => [...new Map(users.map((u) => [u.toLowerCase(), u])).values()]);
+const roleIdList = z
+    .array(z.number().int().positive())
+    .max(MAX_NOTIFY_ROLES, { message: `Pick at most ${MAX_NOTIFY_ROLES} roles.` })
+    .default([])
+    .transform((ids) => [...new Set(ids)]);
+const addressList = (label: string) =>
+    z
+        .array(z.email({ error: `${label}: enter valid email addresses.` }).trim().toLowerCase().max(L.email))
+        .max(MAX_EMAIL_ADDRESSES, { message: `${label}: at most ${MAX_EMAIL_ADDRESSES} addresses.` })
+        .default([])
+        .transform((list) => [...new Set(list)]);
+const relationKey = z.string({ error: 'Pick the related record.' }).trim().min(1, { message: 'Pick the related record.' }).max(40);
+
 export const actionSchema = z.discriminatedUnion(
     'type',
     [
@@ -86,8 +112,24 @@ export const actionSchema = z.discriminatedUnion(
             type: z.literal('setField'),
             fieldKey: z.string({ error: 'Pick the field to set.' }).trim().min(1, { message: 'Pick the field to set.' }).max(100),
             value: z.unknown().optional(),
+            from: z.enum(SET_FIELD_SOURCES).default('value'),
+            sourceField: z.string().trim().max(100).nullish().transform((v) => v || null),
+            days: z.number().int().min(-MAX_TODAY_OFFSET_DAYS).max(MAX_TODAY_OFFSET_DAYS).nullish().transform((v) => v ?? null),
         }),
-        z.object({ type: z.literal('assign'), username: z.string({ error: 'Pick the person.' }).trim().min(1, { message: 'Pick the person.' }).max(L.username) }),
+        z.object({
+            type: z.literal('updateRelated'),
+            relation: relationKey,
+            fieldKey: z.string({ error: 'Pick the field to set.' }).trim().min(1, { message: 'Pick the field to set.' }).max(100),
+            value: z.unknown().optional(),
+        }),
+        z.object({
+            type: z.literal('assign'),
+            mode: z.enum(ASSIGN_MODES).default('user'),
+            username: z.string().trim().max(L.username).default(''),
+            users: people(MAX_ROUND_ROBIN_USERS, `Pick at most ${MAX_ROUND_ROBIN_USERS} people.`),
+            relation: z.string().trim().max(40).nullish().transform((v) => v || null),
+        }),
+        z.object({ type: z.literal('addNote'), text: z.string({ error: 'Write the note.' }).trim().min(1, { message: 'Write the note.' }) }),
         z.object({
             type: z.literal('createActivity'),
             activityType: z.string({ error: 'Pick the activity type.' }).trim().min(1, { message: 'Pick the activity type.' }).max(30),
@@ -97,7 +139,18 @@ export const actionSchema = z.discriminatedUnion(
             username: username.nullish().transform((v) => v ?? null),
             remarks: optionalLongText().transform((v) => v ?? null),
         }),
-        z.object({ type: z.literal('sendEmail'), templateId: z.string({ error: 'Pick the email template.' }).trim().min(1, { message: 'Pick the email template.' }).max(50) }),
+        z.object({
+            type: z.literal('sendEmail'),
+            templateId: z.string({ error: 'Pick the email template.' }).trim().min(1, { message: 'Pick the email template.' }).max(50),
+            customer: z.boolean().default(true),
+            owner: z.boolean().default(false),
+            manager: z.boolean().default(false),
+            users: people(MAX_NOTIFY_USERS, `Name at most ${MAX_NOTIFY_USERS} people.`),
+            roleIds: roleIdList,
+            addresses: addressList('To'),
+            cc: addressList('CC'),
+            fromOwner: z.boolean().default(false),
+        }),
         z.object({
             type: z.literal('notify'),
             owner: z.boolean().default(false),
@@ -122,6 +175,23 @@ export const actionSchema = z.discriminatedUnion(
                 .trim()
                 .min(1, { message: 'Enter the address to call.' })
                 .max(WEBHOOK_URL_MAX, { message: `The address cannot exceed ${WEBHOOK_URL_MAX} characters.` }),
+            method: z.enum(WEBHOOK_METHODS).default('POST'),
+            headers: z
+                .array(
+                    z.object({
+                        name: z
+                            .string()
+                            .trim()
+                            .min(1, { message: 'Name the header.' })
+                            .max(100)
+                            .regex(/^[A-Za-z0-9-]+$/, { message: 'A header name has letters, digits and dashes only.' }),
+                        value: z.string().trim().max(1000, { message: 'A header value cannot exceed 1,000 characters.' }),
+                    }),
+                )
+                .max(MAX_WEBHOOK_HEADERS, { message: `At most ${MAX_WEBHOOK_HEADERS} headers.` })
+                .default([]),
+            /** Merge text that must come out as JSON; empty = the record. */
+            body: optionalLongText().transform((v) => (v && v.trim() ? v : null)),
         }),
     ],
     { error: 'Pick what the action does.' },

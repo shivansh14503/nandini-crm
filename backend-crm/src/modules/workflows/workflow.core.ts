@@ -3,6 +3,9 @@ import { addDays } from '../../utils/zonedTime.js';
 import { sendsOn } from '../report-schedules/schedule.core.js';
 import {
     MAX_CHAIN_DEPTH,
+    type AssignMode,
+    type SetFieldSource,
+    type WebhookMethod,
     type DateDirection,
     type ScheduleTiming,
     type RunOutcome,
@@ -48,9 +51,47 @@ export interface NotifyAction {
     message: string;
 }
 
+/** Who a workflow email goes to besides the typed addresses (CRM-632). */
+export interface EmailRecipients {
+    /** The record's (or its contact's) first address that may be emailed. */
+    customer: boolean;
+    owner: boolean;
+    manager: boolean;
+    users: string[];
+    roleIds: number[];
+    /** Typed addresses. */
+    addresses: string[];
+    cc: string[];
+    /** Send from the record owner's own Gmail (My Profile › Gmail sending, CRM-615) when they saved one; else the CRM mailbox. */
+    fromOwner: boolean;
+}
+
 export type WorkflowAction =
-    | { type: 'setField'; fieldKey: string; value: unknown }
-    | { type: 'assign'; username: string }
+    | {
+          type: 'setField';
+          fieldKey: string;
+          /** `from` value: the value to write (normalized like a Mass Update's). */
+          value: unknown;
+          /** Where the value comes from (CRM-632); default `value`. */
+          from: SetFieldSource;
+          /** `from` field: the record's field to copy. */
+          sourceField: string | null;
+          /** `from` today: days after (negative: before) today. */
+          days: number | null;
+      }
+    /** A field of the record's organization, contact or opportunity (CRM-632). */
+    | { type: 'updateRelated'; relation: string; fieldKey: string; value: unknown }
+    | {
+          type: 'assign';
+          /** Default `user`. */
+          mode: AssignMode;
+          /** `user`: the new owner. */
+          username: string;
+          /** `roundRobin`: the people who take turns. */
+          users: string[];
+          /** `relatedOwner`: whose owner (organization, contact). */
+          relation: string | null;
+      }
     | {
           type: 'createActivity';
           /** Followup Type (dropdown option; not Note). */
@@ -65,11 +106,68 @@ export type WorkflowAction =
           /** Merge text. */
           remarks: string | null;
       }
-    /** A shared customer email template (COM-01) to the record's (or its contact's) email. */
-    | { type: 'sendEmail'; templateId: string }
+    /** A Note activity on the record (CRM-632). Merge text. */
+    | { type: 'addNote'; text: string }
+    /** A shared customer email template (COM-01) to the customer and / or people and typed addresses (CRM-632). */
+    | ({ type: 'sendEmail'; templateId: string } & EmailRecipients)
     | NotifyAction
-    /** POST of the record as JSON. */
-    | { type: 'webhook'; url: string };
+    /** The record as JSON, or `body` (merge text that must come out as JSON), with the method and headers given. */
+    | { type: 'webhook'; url: string; method: WebhookMethod; headers: { name: string; value: string }[]; body: string | null };
+
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+const numbers = (value: unknown): number[] => (Array.isArray(value) ? value.filter((v): v is number => Number.isInteger(v)) : []);
+
+/**
+ * An action as stored, with the settings added since it was saved filled with what it did then (CRM-632: an older
+ * "Send an email" went to the customer only, "Set a field" wrote its value, a webhook was a POST of the record). Pure.
+ */
+export function withActionDefaults(raw: unknown): WorkflowAction {
+    const a = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown> & { type: WorkflowActionType };
+    switch (a.type) {
+        case 'setField':
+            return {
+                type: 'setField',
+                fieldKey: String(a.fieldKey ?? ''),
+                value: a.value ?? null,
+                from: a.from === 'field' || a.from === 'today' ? a.from : 'value',
+                sourceField: typeof a.sourceField === 'string' ? a.sourceField : null,
+                days: Number.isInteger(a.days) ? Number(a.days) : null,
+            };
+        case 'assign':
+            return {
+                type: 'assign',
+                mode: a.mode === 'roundRobin' || a.mode === 'relatedOwner' ? a.mode : 'user',
+                username: String(a.username ?? ''),
+                users: strings(a.users),
+                relation: typeof a.relation === 'string' ? a.relation : null,
+            };
+        case 'sendEmail':
+            return {
+                type: 'sendEmail',
+                templateId: String(a.templateId ?? ''),
+                customer: a.customer === undefined ? true : Boolean(a.customer),
+                owner: Boolean(a.owner),
+                manager: Boolean(a.manager),
+                users: strings(a.users),
+                roleIds: numbers(a.roleIds),
+                addresses: strings(a.addresses),
+                cc: strings(a.cc),
+                fromOwner: Boolean(a.fromOwner),
+            };
+        case 'webhook':
+            return {
+                type: 'webhook',
+                url: String(a.url ?? ''),
+                method: a.method === 'PUT' || a.method === 'PATCH' ? a.method : 'POST',
+                headers: Array.isArray(a.headers)
+                    ? a.headers.flatMap((h) => (h && typeof h === 'object' && typeof h.name === 'string' ? [{ name: h.name, value: String(h.value ?? '') }] : []))
+                    : [],
+                body: typeof a.body === 'string' && a.body.trim() ? a.body : null,
+            };
+        default:
+            return a as unknown as WorkflowAction;
+    }
+}
 
 export interface WorkflowRuleDef {
     id: string;

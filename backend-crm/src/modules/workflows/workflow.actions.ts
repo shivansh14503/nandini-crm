@@ -1,25 +1,30 @@
 import { prisma } from '../../config/prisma.js';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
 import { MAIL_DISABLED_MESSAGE, queueMail, type MailAttachment } from '../../services/mail.service.js';
+import { userMailboxStore } from '../user-mailbox/userMailbox.store.js';
 import { addDays } from '../../utils/zonedTime.js';
 import { businessToday } from '../../validators/notInPast.js';
 import { addressSourceOf } from '../customer-emails/customerEmail.service.js';
-import { ATTACHMENT_NAME_MAX, CUSTOMER_EMAIL_KIND, type CustomerEmailModule } from '../customer-emails/customerEmail.constants.js';
+import { ATTACHMENT_NAME_MAX, CUSTOMER_EMAIL_KIND, CUSTOMER_EMAIL_MODULES, type CustomerEmailModule } from '../customer-emails/customerEmail.constants.js';
 import { emailableAddresses, safeFileName, textToEmailHtml } from '../customer-emails/customerEmail.text.js';
 import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
 import { getMailConfig, readinessOf } from '../email/email.settings.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
-import { massSettableFieldDefs, massValueLabel, sameMassValue } from '../mass-actions/massAction.fields.js';
+import { massSettableFieldDefs, massValueLabel, normalizeMassValue, sameMassValue } from '../mass-actions/massAction.fields.js';
 import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
 import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { describeError } from '../mass-actions/massAction.runner.js';
 import { mergedCustomFields, withLeadStatus } from '../mass-actions/massUpdatePatch.js';
-import { renderMergeText, type MergeCatalog, type MergeContext } from '../merge-fields/core/mergeFields.js';
+import { fillMergeTags, formatMergeValue, mergeFieldIndex, renderMergeText, valueAtPath, type MergeCatalog, type MergeContext } from '../merge-fields/core/mergeFields.js';
+import { recordValue } from '../conditions/conditionFields.js';
+import { NOTE_TYPE } from '../activities/activity.schedule.js';
+import type { FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
 import { mergeFieldsService } from '../merge-fields/mergeFields.service.js';
 import { notify } from '../notifications/notification.producer.js';
 import { normalizeRole } from '../roles/roleDefaults.js';
 import { WORKFLOW_ACTOR, type WorkflowModule } from './workflow.constants.js';
-import type { ActionResult, NotifyAction, WorkflowAction, WorkflowRuleDef } from './workflow.core.js';
+import { conditionRelations } from './workflow.context.js';
+import type { ActionResult, EmailRecipients, NotifyAction, WorkflowAction, WorkflowRuleDef } from './workflow.core.js';
 import { postWebhook } from './workflow.webhook.js';
 
 /**
@@ -78,32 +83,125 @@ async function namesOf(usernames: string[]): Promise<Map<string, string>> {
 
 // ── Set a field / Assign ─────────────────────────────────────────────────────
 
-async function writePatch(run: ActionRun, patch: Record<string, unknown>): Promise<void> {
-    const service = MASS_RUNTIME[run.module].service;
+/** Saves a patch through the module's service as the user `workflow`. */
+async function writePatch(module: WorkflowModule, id: string, record: Record<string, unknown>, patch: Record<string, unknown>): Promise<void> {
+    const service = MASS_RUNTIME[module].service;
     // Duplicate rules (DAT-01) run only for the fields the patch changes; a warn rule fails the action with its message.
-    await runWithDuplicatePolicy({ updateMode: 'changedOnly' }, () => service.update(run.recordId, withLeadStatus(run.module, run.record, patch), WORKFLOW_ACTOR));
+    await runWithDuplicatePolicy({ updateMode: 'changedOnly' }, () => service.update(id, withLeadStatus(module, record, patch), WORKFLOW_ACTOR));
+}
+
+type SetOutcome = { status: 'done' | 'skipped'; message: string };
+
+/** Sets `field` of a record to `value` (already normalized): skipped when it already holds it. */
+async function setValue(
+    module: WorkflowModule,
+    id: string,
+    record: Record<string, unknown>,
+    field: FormFieldDefinitionDto,
+    value: unknown,
+    configs: FormConfigsPayload,
+    dryRun: boolean,
+    where = '',
+): Promise<SetOutcome> {
+    const isCustom = !field.isSystem;
+    const current = isCustom ? mergedCustomFields(record, {})[field.fieldKey] : record[field.fieldKey];
+    const label = massValueLabel(field, value, configs) || 'blank';
+    if (sameMassValue(field.fieldType, current, value)) return { status: 'skipped', message: `${field.label}${where} is already ${label}` };
+    if (dryRun) return { status: 'done', message: `Would set ${field.label}${where} to ${label}` };
+    await writePatch(module, id, record, isCustom ? { customFields: mergedCustomFields(record, { [field.fieldKey]: value }) } : { [field.fieldKey]: value });
+    return { status: 'done', message: `${field.label}${where} set to ${label}` };
+}
+
+/** The value "Set a field" writes this run: its own, another field's (CRM-632), or today plus N days. */
+function valueToSet(run: ActionRun, action: Extract<WorkflowAction, { type: 'setField' }>, field: FormFieldDefinitionDto): unknown {
+    if (action.from === 'today') return addDays(businessToday(), action.days ?? 0);
+    if (action.from !== 'field' || !action.sourceField) return action.value;
+    let raw = recordValue(run.record, action.sourceField);
+    // Dates come as instants on some records: the day is what a date field takes.
+    if (field.fieldType === 'date' && typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(raw)) raw = raw.slice(0, 10);
+    try {
+        return normalizeMassValue(field, raw ?? null, run.configs, businessToday());
+    } catch (err) {
+        throw new Error(`The value of ${action.sourceField} can't go into ${field.label}: ${describeError(err)}`);
+    }
 }
 
 async function setField(run: ActionRun, action: Extract<WorkflowAction, { type: 'setField' }>): Promise<ActionResult> {
     const field = massSettableFieldDefs(run.module, run.configs).find((f) => f.fieldKey === action.fieldKey);
     if (!field) return failed('setField', `The field "${action.fieldKey}" can no longer be set (removed from the form or turned off).`);
-    const isCustom = !field.isSystem;
-    const current = isCustom ? mergedCustomFields(run.record, {})[field.fieldKey] : run.record[field.fieldKey];
-    const label = massValueLabel(field, action.value, run.configs) || 'blank';
-    if (sameMassValue(field.fieldType, current, action.value)) return skipped('setField', `${field.label} is already ${label}`);
-    if (run.dryRun) return done('setField', `Would set ${field.label} to ${label}`);
-    await writePatch(run, isCustom ? { customFields: mergedCustomFields(run.record, { [field.fieldKey]: action.value }) } : { [field.fieldKey]: action.value });
-    return done('setField', `${field.label} set to ${label}`);
+    const outcome = await setValue(run.module, run.recordId, run.record, field, valueToSet(run, action, field), run.configs, run.dryRun);
+    return { type: 'setField', ...outcome };
 }
 
-async function assign(run: ActionRun, action: Extract<WorkflowAction, { type: 'assign' }>): Promise<ActionResult> {
-    const names = await namesOf([action.username]);
-    const name = names.get(action.username.toLowerCase()) ?? action.username;
-    if (text(run.record.assignedTo).toLowerCase() === action.username.toLowerCase()) return skipped('assign', `Already assigned to ${name}`);
-    const user = await prisma.user.findUnique({ where: { username: action.username }, select: { isActive: true } });
+// ── Update a related record ──────────────────────────────────────────────────
+
+async function updateRelated(run: ActionRun, action: Extract<WorkflowAction, { type: 'updateRelated' }>): Promise<ActionResult> {
+    const relation = conditionRelations(run.module).find((r) => r.key === action.relation);
+    if (!relation) return failed('updateRelated', `This record has no ${action.relation}.`);
+    const module = relation.module as WorkflowModule;
+    const id = text(run.record[relation.idField]);
+    if (!id) return skipped('updateRelated', `No ${relation.label.toLowerCase()} on this record`);
+    const field = massSettableFieldDefs(module, run.configs).find((f) => f.fieldKey === action.fieldKey);
+    if (!field) return failed('updateRelated', `The ${relation.label.toLowerCase()} field "${action.fieldKey}" can no longer be set.`);
+    const { loadWorkflowRecord } = await import('./workflow.engine.js');
+    const related = await loadWorkflowRecord(module, id);
+    if (!related) return skipped('updateRelated', `The ${relation.label.toLowerCase()} was deleted`);
+    const outcome = await setValue(module, id, related, field, action.value, run.configs, run.dryRun, ` of the ${relation.label.toLowerCase()}`);
+    return { type: 'updateRelated', ...outcome };
+}
+
+// ── Change the owner ─────────────────────────────────────────────────────────
+
+/** The next of `users` after `last` (the first when `last` isn't one of them), skipping inactive people. Pure. */
+export function nextInTurn(users: readonly string[], last: string | null, active: ReadonlySet<string>): string | null {
+    const live = users.filter((u) => active.has(u.toLowerCase()));
+    if (live.length === 0) return null;
+    const at = last ? users.findIndex((u) => u.toLowerCase() === last.toLowerCase()) : -1;
+    for (let i = 1; i <= users.length; i++) {
+        const candidate = users[(at + i + users.length) % users.length];
+        if (active.has(candidate.toLowerCase())) return candidate;
+    }
+    return live[0];
+}
+
+/** Who "Change the owner" picks this run (null with the reason it can't). */
+async function newOwner(run: ActionRun, action: Extract<WorkflowAction, { type: 'assign' }>, index: number): Promise<{ username: string | null; why: string }> {
+    if (action.mode === 'relatedOwner') {
+        const relation = conditionRelations(run.module).find((r) => r.key === action.relation);
+        const id = relation ? text(run.record[relation.idField]) : '';
+        if (!relation || !id) return { username: null, why: `No ${relation?.label.toLowerCase() ?? action.relation} on this record` };
+        const { loadWorkflowRecord } = await import('./workflow.engine.js');
+        const related = await loadWorkflowRecord(relation.module as WorkflowModule, id);
+        const owner = text(related?.assignedTo);
+        return { username: owner || null, why: `The ${relation.label.toLowerCase()} has no owner` };
+    }
+    if (action.mode !== 'roundRobin') return { username: action.username, why: '' };
+    const slot = `assign:${index}`;
+    const [cursor, active] = await Promise.all([
+        prisma.workflowCursor.findUnique({ where: { ruleId_slot: { ruleId: run.rule.id, slot } } }),
+        prisma.user.findMany({ where: { username: { in: action.users }, isActive: true, isGroupUser: false }, select: { username: true } }),
+    ]);
+    const next = nextInTurn(action.users, cursor?.lastUsername ?? null, new Set(active.map((u) => u.username.toLowerCase())));
+    if (next && !run.dryRun) {
+        await prisma.workflowCursor.upsert({
+            where: { ruleId_slot: { ruleId: run.rule.id, slot } },
+            create: { ruleId: run.rule.id, slot, lastUsername: next },
+            update: { lastUsername: next, updatedAt: new Date() },
+        });
+    }
+    return { username: next, why: 'None of the people taking turns is active' };
+}
+
+async function assign(run: ActionRun, action: Extract<WorkflowAction, { type: 'assign' }>, index: number): Promise<ActionResult> {
+    const pick = await newOwner(run, action, index);
+    if (!pick.username) return skipped('assign', pick.why);
+    const names = await namesOf([pick.username]);
+    const name = names.get(pick.username.toLowerCase()) ?? pick.username;
+    if (text(run.record.assignedTo).toLowerCase() === pick.username.toLowerCase()) return skipped('assign', `Already assigned to ${name}`);
+    const user = await prisma.user.findUnique({ where: { username: pick.username }, select: { isActive: true } });
     if (!user?.isActive) return failed('assign', `${name} is no longer an active user.`);
     if (run.dryRun) return done('assign', `Would assign to ${name}`);
-    await writePatch(run, { assignedTo: action.username });
+    await writePatch(run.module, run.recordId, run.record, { assignedTo: pick.username });
     return done('assign', `Assigned to ${name}`);
 }
 
@@ -137,57 +235,116 @@ async function createActivity(run: ActionRun, action: Extract<WorkflowAction, { 
     return done('createActivity', `Created ${action.activityType} “${subject}” on ${day} for ${who}`);
 }
 
+// ── Add a note ───────────────────────────────────────────────────────────────
+
+async function addNote(run: ActionRun, action: Extract<WorkflowAction, { type: 'addNote' }>, kit: MergeKit): Promise<ActionResult> {
+    const body = fill(kit, action.text).trim();
+    if (!body) return failed('addNote', 'The note came out empty for this record.');
+    const owner = text(run.record.assignedTo);
+    if (!owner) return failed('addNote', 'The record has no owner to file the note under.');
+    const subject = (body.split('\n')[0] ?? '').replace(/\s+/g, ' ').trim().slice(0, L.title) || run.rule.name;
+    if (run.dryRun) return done('addNote', `Would add the note “${subject}”`);
+    const { activityService } = await import('../activities/activity.service.js');
+    await activityService.create({ followupType: NOTE_TYPE, subject, assignedTo: owner, relatedModule: run.module, relatedId: run.recordId, remarks: body }, WORKFLOW_ACTOR);
+    return done('addNote', `Added the note “${subject}”`);
+}
+
 // ── Send an email ────────────────────────────────────────────────────────────
 
+/** The addresses of CRM people (active, with an email). */
+async function peopleEmails(usernames: readonly string[]): Promise<string[]> {
+    if (usernames.length === 0) return [];
+    const rows = await prisma.user.findMany({ where: { username: { in: [...usernames] }, isActive: true }, select: { email: true } });
+    return rows.map((r) => text(r.email).toLowerCase()).filter(Boolean);
+}
+
+/** Who a workflow email goes to: the customer's address (when asked and allowed), people's and the typed ones, each once. */
+async function emailTargets(run: ActionRun, action: EmailRecipients, kit: MergeKit): Promise<{ to: string[]; cc: string[]; noCustomer: boolean }> {
+    const to: string[] = [];
+    let noCustomer = false;
+    if (action.customer) {
+        const { addresses, name } = addressSourceOf(run.module as CustomerEmailModule, kit.data);
+        const customer = emailableAddresses(addresses, name)[0]?.email;
+        if (customer) to.push(customer.toLowerCase());
+        else noCustomer = true;
+    }
+    const people = action.owner || action.manager || action.users.length || action.roleIds.length ? await notifyRecipients({ ...action, type: 'notify', title: '', message: '' }, text(run.record.assignedTo)) : [];
+    to.push(...(await peopleEmails(people)), ...action.addresses);
+    const unique = [...new Set(to)];
+    return { to: unique, cc: action.cc.filter((a) => !unique.includes(a)), noCustomer };
+}
+
+/** The owner's own Gmail (My Profile › Gmail sending), when they are active and saved one. */
+async function ownerMailbox(username: string): Promise<{ userId: number; email: string; name: string } | null> {
+    const owner = await prisma.user.findFirst({ where: { username, isActive: true }, select: { id: true, fullName: true } });
+    if (!owner) return null;
+    const email = await userMailboxStore.emailOf(owner.id);
+    return email ? { userId: owner.id, email, name: owner.fullName.trim() || username } : null;
+}
+
 async function sendEmail(run: ActionRun, action: Extract<WorkflowAction, { type: 'sendEmail' }>, kit: MergeKit): Promise<ActionResult> {
-    const module = run.module as CustomerEmailModule;
     const template = await prisma.customerEmailTemplate.findUnique({ where: { id: action.templateId } });
     if (!template || !template.shared) return failed('sendEmail', 'The email template was deleted or is no longer shared.');
-    const { addresses, name } = addressSourceOf(module, kit.data);
-    const to = emailableAddresses(addresses, name)[0]?.email;
-    if (!to) return skipped('sendEmail', 'No email address to send to (none, or all opted out or invalid)');
+    const { to, cc, noCustomer } = await emailTargets(run, action, kit);
+    if (to.length === 0) return skipped('sendEmail', noCustomer ? 'No email address to send to (none, or all opted out or invalid)' : 'Nobody to email');
     const subject = fill(kit, template.subject).replace(/\s+/g, ' ').trim().slice(0, 200);
     const body = fill(kit, template.body);
-    if (run.dryRun) return done('sendEmail', `Would email ${to}: “${subject}”`);
+    const list = to.length > 3 ? `${to.slice(0, 3).join(', ')} and ${to.length - 3} more` : to.join(', ');
+    const note = noCustomer ? ' (the customer has no address that may be emailed)' : '';
+    if (run.dryRun) return done('sendEmail', `Would email ${list}: “${subject}”${note}`);
 
+    // From the owner's own Gmail when the rule asks and they saved one (CRM-615); else from the CRM mailbox.
+    const ownerName = text(run.record.assignedTo);
+    const sender = action.fromOwner && ownerName ? await ownerMailbox(ownerName) : null;
+    const viaCompany = action.fromOwner && !sender ? ' from the CRM mailbox (the owner has no Gmail set up)' : '';
     const readiness = readinessOf(await getMailConfig());
-    if (!readiness.ready) return failed('sendEmail', MAIL_DISABLED_MESSAGE);
+    if (!readiness.ready && !sender) return failed('sendEmail', MAIL_DISABLED_MESSAGE);
     const attachments: MailAttachment[] = [];
     // The quotation's PDF goes along while the module has an active template (CRM-451: none = no Print / PDF either).
-    if (module === 'quotations' && (await import('../pdf/pdfTemplate.service.js').then((m) => m.pdfTemplateService.hasActiveTemplate('QUOTATION')))) {
+    if (run.module === 'quotations' && (await import('../pdf/pdfTemplate.service.js').then((m) => m.pdfTemplateService.hasActiveTemplate('QUOTATION')))) {
         const { pdfRenderService } = await import('../pdf/pdfRender.service.js');
         const pdf = await pdfRenderService.renderRecordPdf({ module: 'QUOTATION', recordId: run.recordId, user: WORKFLOW_ACTOR });
         attachments.push({ fileName: safeFileName(pdf.fileName, ATTACHMENT_NAME_MAX), contentType: 'application/pdf', content: pdf.buffer });
     }
-    // Replies go to the record's owner.
-    const ownerEmail = text(asObject(kit.data.owner).email).toLowerCase() || null;
+    // Replies go to the record's owner (to their Gmail itself when it sends).
+    const ownerEmail = sender ? null : text(asObject(kit.data.owner).email).toLowerCase() || null;
     const result = await queueMail({
-        to,
+        to: to[0],
         subject,
         html: textToEmailHtml(body),
         text: body,
         kind: CUSTOMER_EMAIL_KIND,
         // One email per rule, record and run, however often the run is retried.
         dedupeKey: `${CUSTOMER_EMAIL_KIND}:wf:${run.rule.id}:${run.recordId}:${run.runKey}`.slice(0, 200),
-        extras: { replyTo: ownerEmail, ...(attachments.length ? { attachments } : {}) },
-    });
-    await prisma.recordEmail.create({
-        data: {
-            module,
-            recordId: run.recordId,
-            emailLogId: result.logId ?? null,
-            sentBy: WORKFLOW_ACTOR.username,
-            fromEmail: readiness.fromEmail,
-            fromName: null,
-            toJson: JSON.stringify([to]),
-            ccJson: '[]',
-            subject,
-            body,
-            attachmentsJson: attachments.length ? JSON.stringify(attachments.map((a) => ({ fileName: a.fileName, size: a.content.length }))) : null,
-            templateId: template.id,
+        extras: {
+            to: to.slice(1),
+            cc,
+            replyTo: ownerEmail,
+            ...(sender ? { senderUserId: sender.userId, fromName: sender.name } : {}),
+            ...(attachments.length ? { attachments } : {}),
         },
     });
-    return result.status === 'failed' ? failed('sendEmail', `The email to ${to} could not be queued.`) : done('sendEmail', `Emailed ${to}: “${subject}”`);
+    // Kept on the record's Emails tab when the module has one (customer email modules).
+    if ((CUSTOMER_EMAIL_MODULES as readonly string[]).includes(run.module)) {
+        await prisma.recordEmail.create({
+            data: {
+                module: run.module,
+                recordId: run.recordId,
+                emailLogId: result.logId ?? null,
+                sentBy: WORKFLOW_ACTOR.username,
+                fromEmail: sender?.email ?? (readiness.ready ? readiness.fromEmail : ''),
+                fromName: sender?.name ?? null,
+                toJson: JSON.stringify(to),
+                ccJson: JSON.stringify(cc),
+                subject,
+                body,
+                attachmentsJson: attachments.length ? JSON.stringify(attachments.map((a) => ({ fileName: a.fileName, size: a.content.length }))) : null,
+                templateId: template.id,
+            },
+        });
+    }
+    const from = sender ? ` from ${sender.email}` : viaCompany;
+    return result.status === 'failed' ? failed('sendEmail', `The email to ${list} could not be queued.`) : done('sendEmail', `Emailed ${list}${from}: “${subject}”${note}`);
 }
 
 // ── Notify people ────────────────────────────────────────────────────────────
@@ -241,31 +398,56 @@ async function notifyPeople(run: ActionRun, action: NotifyAction, kit: MergeKit,
 
 // ── Webhook ──────────────────────────────────────────────────────────────────
 
-async function callWebhook(run: ActionRun, action: Extract<WorkflowAction, { type: 'webhook' }>): Promise<ActionResult> {
-    const host = new URL(action.url).host;
-    if (run.dryRun) return done('webhook', `Would send the record to ${host}`);
-    const info = MASS_MODULES[run.module];
-    const payload = {
-        rule: { id: run.rule.id, name: run.rule.name },
-        module: run.module,
-        entityType: info.entityType,
-        trigger: run.trigger,
-        recordId: run.recordId,
-        record: run.record,
-        sentAt: new Date().toISOString(),
-    };
-    const result = await postWebhook(action.url, payload, {
-        'User-Agent': 'Nandini-CRM-Workflow/1',
-        'X-CRM-Workflow-Rule': run.rule.id,
-        'X-CRM-Delivery': `${run.rule.id}:${run.recordId}:${run.runKey}`.slice(0, 200),
+/** Merge text filled for a JSON body: each value escaped as the inside of a JSON string. */
+function fillJson(kit: MergeKit, template: string): string {
+    const fields = mergeFieldIndex(kit.catalog);
+    return fillMergeTags(template, (path) => {
+        const field = fields.get(path);
+        return field ? JSON.stringify(formatMergeValue(field, valueAtPath(kit.data, path), kit.ctx)).slice(1, -1) : undefined;
     });
+}
+
+async function callWebhook(run: ActionRun, action: Extract<WorkflowAction, { type: 'webhook' }>, kit: MergeKit | null): Promise<ActionResult> {
+    const host = new URL(action.url).host;
+    let payload: unknown;
+    if (action.body) {
+        const filled = fillJson(kit ?? (await mergeKit(run)), action.body);
+        try {
+            payload = JSON.parse(filled);
+        } catch {
+            return failed('webhook', 'The body is not valid JSON once the fields are filled in. Put each {{field}} inside quotes.');
+        }
+    } else {
+        payload = {
+            rule: { id: run.rule.id, name: run.rule.name },
+            module: run.module,
+            entityType: MASS_MODULES[run.module].entityType,
+            trigger: run.trigger,
+            recordId: run.recordId,
+            record: run.record,
+            sentAt: new Date().toISOString(),
+        };
+    }
+    if (run.dryRun) return done('webhook', `Would ${action.method} ${action.body ? 'the body' : 'the record'} to ${host}`);
+    const result = await postWebhook(
+        action.url,
+        payload,
+        {
+            ...Object.fromEntries(action.headers.map((h) => [h.name, h.value])),
+            'User-Agent': 'Nandini-CRM-Workflow/1',
+            'X-CRM-Workflow-Rule': run.rule.id,
+            'X-CRM-Delivery': `${run.rule.id}:${run.recordId}:${run.runKey}`.slice(0, 200),
+        },
+        action.method,
+    );
     return result.ok ? done('webhook', `Sent to ${host} (${result.message.toLowerCase()})`) : failed('webhook', `${host}: ${result.message}`);
 }
 
 // ── The run ──────────────────────────────────────────────────────────────────
 
+/** Actions that change the record itself (it is read again after them). */
 const WRITES: ReadonlySet<WorkflowAction['type']> = new Set(['setField', 'assign']);
-const USES_MERGE: ReadonlySet<WorkflowAction['type']> = new Set(['createActivity', 'sendEmail', 'notify']);
+const USES_MERGE: ReadonlySet<WorkflowAction['type']> = new Set(['createActivity', 'addNote', 'sendEmail', 'notify']);
 
 /** The record again after an action changed it (null: it went away). */
 async function reload(run: ActionRun): Promise<Record<string, unknown> | null> {
@@ -288,8 +470,14 @@ export async function runActions(run: ActionRun): Promise<ActionResult[]> {
                 case 'setField':
                     result = await setField(run, action);
                     break;
+                case 'updateRelated':
+                    result = await updateRelated(run, action);
+                    break;
                 case 'assign':
-                    result = await assign(run, action);
+                    result = await assign(run, action, index);
+                    break;
+                case 'addNote':
+                    result = await addNote(run, action, kit as MergeKit);
                     break;
                 case 'createActivity':
                     result = await createActivity(run, action, kit as MergeKit);
@@ -301,7 +489,7 @@ export async function runActions(run: ActionRun): Promise<ActionResult[]> {
                     result = await notifyPeople(run, action, kit as MergeKit, index);
                     break;
                 case 'webhook':
-                    result = await callWebhook(run, action);
+                    result = await callWebhook(run, action, kit);
                     break;
                 default:
                     result = failed((action as WorkflowAction).type, 'Unknown action');

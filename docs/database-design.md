@@ -2187,7 +2187,7 @@ CONFIG on `WorkflowRule` (module `workflows`).
 | `trigger` | NVARCHAR(20) | `created` \| `updated` \| `saved` (created or updated) \| `fieldChanged` \| `ownerChanged` \| `converted` \| `deleted` \| `restored` \| `date` \| `schedule` (CRM-630 added the last six but `date`) |
 | `triggerJson` | NVARCHAR(MAX) NULL | `fieldChanged`: `{ fields }`; `date`: `{ field, days (0–365), direction: before \| after, hour (0–23) }`; `schedule`: `{ frequency: daily \| workdays \| weekly \| monthly, dayOfPeriod, hour (0–23) }` |
 | `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; no conditions = every record the trigger hands over |
-| `actionsJson` | NVARCHAR(MAX) | 1–10 actions in order: `setField { fieldKey, value }`, `assign { username }`, `createActivity { activityType, subject, dueInDays, assignTo: owner \| user, username, remarks }`, `sendEmail { templateId }`, `notify { owner, manager, users, roleIds, title, message }`, `webhook { url }` |
+| `actionsJson` | NVARCHAR(MAX) | 1–10 actions in order (shapes: api-plan §2.25): `setField`, `updateRelated`, `assign`, `createActivity`, `addNote`, `sendEmail`, `notify`, `webhook`. Settings added by CRM-632 are filled with their defaults when an older row is read |
 | `runOnce` | BIT, default 0 | 1: at most once per record |
 | `dailyCap` | INT, default 500 | Most runs a business day (1–10,000) |
 | `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` guards saves (409 `STALE_WRITE`) |
@@ -2204,6 +2204,17 @@ Indexes: `(module, isActive, sortOrder)` (an event's rules), `(trigger, isActive
 | `firedAt` | DATETIME2 | |
 
 PK `(ruleId, entityId, key)`. A rule's markers are deleted when its trigger or "once per record" changes.
+
+`WorkflowCursor` (migration `20270407090000_workflow_cursor`, CRM-632): whose turn is next for a round-robin Assign.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `ruleId` | NVARCHAR(50) | FK → `WorkflowRule`, ON DELETE CASCADE |
+| `slot` | NVARCHAR(30) | `assign:<action index>` |
+| `lastUsername` | NVARCHAR(50) | The person given the last record |
+| `updatedAt` | DATETIME2 | |
+
+PK `(ruleId, slot)`. A rule's cursors are deleted when its actions change (the turns start again from the first).
 
 ### 4.54 `ReportSchedule` (scheduled reports, RPT-04)
 

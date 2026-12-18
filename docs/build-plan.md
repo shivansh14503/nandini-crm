@@ -1141,9 +1141,10 @@ stays. Earlier entries below that mention partner companies are history.
           the list grouped (system-design §8.37).
     - [x] Phase 2 (CRM-631) richer conditions: who made the change (user, role, the owner), how (form, import, API or
           web form, another workflow, a background job), inside business hours, related records' fields.
-    - [ ] Phase 3 more actions: email to anyone (owner, manager, users, roles, typed addresses, CC), set a field from
-          another field or date math, update related records, create a record, add a note, round-robin assign, a full
-          webhook (method, headers, body, signature).
+    - [x] Phase 3 (CRM-632) more actions: email to anyone (customer, owner, manager, users, roles, typed addresses,
+          CC) and from the owner's own Gmail, set a field from another field or today ± days, update a related record,
+          add a note, round-robin and related-owner assign, a full webhook (method, headers, JSON body). Still to come:
+          create a record of another module, signed webhooks.
     - [ ] Phase 4 flow: wait steps, if / else branches, stop later rules.
     - [ ] Phase 5 tools: Run workflow on a record and as a list bulk action, run on existing records, a log of runs that
           didn't match, copy a rule, rule templates.
