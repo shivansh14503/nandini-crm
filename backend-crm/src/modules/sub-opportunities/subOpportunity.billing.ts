@@ -6,41 +6,36 @@ import { lineItemTotals, roundMoney, type GstType, type LineItemDiscountType, ty
  * of a sub-opportunity built from the parent's, and its totals.
  *
  * - A sub-opportunity bills part of its parent's lines: a line can be left out or billed in part, never above what is
- *   left (the parent line's share minus what its other live sub-opportunities bill). How a line is split (CRM-614)
+ *   left (the parent line's share minus what its other sub-opportunities bill). How a line is split (CRM-614)
  *   follows its product's Product Type: a Service line by amount (part of its Gross Amount, billed as one line of that
  *   amount), any other line (software, hardware) by quantity. Product, Rate, Discount and GST come from the parent line;
  *   a percentage discount stays the same percentage and an amount discount is shared out by the part billed (the part
  *   that bills the last of the line takes what is left of it).
- * - "Live" = In Process or Closed Won: an In Process one holds its part too, so two can't take the same line. Cancelled
- *   frees it.
+ * - Every sub-opportunity holds its part, In Process ones too, so two can't take the same line (there is no Cancel,
+ *   CRM-624: a part, once made, stays billed).
  * - The parent's Lump Sum Discount is shared out in proportion to the Total Taxable Amount. The sub-opportunity that
  *   bills the last of the parent takes what is left of it, and its Round Off takes the paisa rounding left over, so the
  *   parts add up to the parent's Grand Total exactly. No part, and no set of parts, may go over it.
  * - Tally serials: a line keeps the parent line's serial when it has one. A parent line with several (Multiple Tally
- *   Serials) shares them out: the user picks which go on this invoice, from those no other live part carries.
+ *   Serials) shares them out: the user picks which go on this invoice, from those no other part carries.
  */
 
 /**
  * A sub-opportunity's Status (CRM-619): In Process while its lines and invoice are being settled, Closed Won once its
- * invoice is raised (lines and details fixed), Cancelled when undone (its lines can be billed again). Fixed values,
- * not the Sales Stage dropdown: a sub-opportunity never counts in the pipeline or the opportunity totals.
+ * invoice is raised (lines and details fixed); no Cancelled (CRM-624). Fixed values, not the Sales Stage dropdown: a
+ * sub-opportunity never counts in the pipeline or the opportunity totals.
  */
-export const SUB_OPPORTUNITY_STATUSES = ['In Process', 'Closed Won', 'Cancelled'] as const;
+export const SUB_OPPORTUNITY_STATUSES = ['In Process', 'Closed Won'] as const;
 export type SubOpportunityStatus = (typeof SUB_OPPORTUNITY_STATUSES)[number];
 export const IN_PROCESS: SubOpportunityStatus = 'In Process';
 export const CLOSED_WON: SubOpportunityStatus = 'Closed Won';
-export const CANCELLED: SubOpportunityStatus = 'Cancelled';
 
-export const toSubOpportunityStatus = (value: string | null | undefined): SubOpportunityStatus =>
-    value === CLOSED_WON || value === CANCELLED ? value : IN_PROCESS;
-
-/** An In Process or Closed Won sub-opportunity holds its lines; a Cancelled one doesn't. */
-export const isLiveStatus = (status: string | null | undefined): boolean => toSubOpportunityStatus(status) !== CANCELLED;
+export const toSubOpportunityStatus = (value: string | null | undefined): SubOpportunityStatus => (value === CLOSED_WON ? CLOSED_WON : IN_PROCESS);
 
 /**
  * Sales Stages at which an opportunity can be billed in parts (system values of the Sales Stage dropdown); never a
  * closed deal (Closed Won / Closed Lost, CRM-585). The parent may move on afterwards (its In Process ones can still be Closed Won);
- * only Closed Lost is refused while it has a live sub-opportunity.
+ * only Closed Lost is refused while it has a sub-opportunity.
  */
 export const BILLABLE_SALES_STAGES: readonly string[] = ['PO', 'Advance Received'];
 export const CLOSED_LOST_STAGE = 'Closed Lost';
@@ -107,14 +102,14 @@ export interface LineBilling {
     /** The parent line's (or, once a part holds it, the way its parts were billed: it never changes under them). */
     billBy: LineBillBy;
     ordered: number;
-    /** Held by live sub-opportunities (In Process + Closed Won). */
+    /** Held by its sub-opportunities (In Process + Closed Won). */
     billed: number;
     /** Held by Closed Won sub-opportunities. */
     closedWon: number;
     left: number;
-    /** Amount discount of the line already shared out to live sub-opportunities. */
+    /** Amount discount of the line already shared out to sub-opportunities. */
     billedDiscount: number;
-    /** The parent line's serials no live sub-opportunity carries (a line with several serials only). */
+    /** The parent line's serials no sub-opportunity carries (a line with several serials only). */
     serialsLeft: string[];
 }
 
@@ -129,11 +124,10 @@ export const billedShare = (line: { billBy: LineBillBy; quantity: number; grossA
 
 /** What each parent line has ordered, billed and left, given its other sub-opportunities (any status). */
 export function lineBilling(parentLines: readonly ParentLine[], siblings: readonly SiblingSubOpportunity[]): Map<string, LineBilling> {
-    const live = siblings.filter((s) => isLiveStatus(s.status));
-    const closedWon = live.filter((s) => toSubOpportunityStatus(s.status) === CLOSED_WON);
+    const closedWon = siblings.filter((s) => toSubOpportunityStatus(s.status) === CLOSED_WON);
     return new Map(
         parentLines.map((line) => {
-            const held = live.flatMap((s) => s.lines.filter((l) => l.parentLineItemId === line.id));
+            const held = siblings.flatMap((s) => s.lines.filter((l) => l.parentLineItemId === line.id));
             // Parts already billed keep the line's split, even if its product's type changed since.
             const billBy = held[0]?.billBy ?? line.billBy;
             const ordered = orderedShare(line, billBy);
@@ -357,9 +351,8 @@ export function subOpportunityTotals(
     siblings: readonly SiblingSubOpportunity[],
     billsRest: boolean,
 ): { totals: SubTotals; overBy: number } {
-    const live = siblings.filter((s) => isLiveStatus(s.status));
-    const othersLumpSum = sum(live.map((s) => s.lumpSumDiscount));
-    const othersGrand = sum(live.map((s) => s.grandTotal));
+    const othersLumpSum = sum(siblings.map((s) => s.lumpSumDiscount));
+    const othersGrand = sum(siblings.map((s) => s.grandTotal));
     const subtotal = lineItemTotals(lines).subtotal;
     const share = billsRest
         ? roundMoney(parent.lumpSumDiscount - othersLumpSum)
@@ -396,7 +389,7 @@ export interface EditedParentLine {
 }
 
 export const billedLineRemovedMessage = (productName: string) =>
-    `${productName} is billed on a sub-opportunity, so it can't be removed. Cancel that sub-opportunity first.`;
+    `${productName} is billed on a sub-opportunity, so it can't be removed.`;
 export const billedQuantityMessage = (productName: string, billed: number) =>
     `${productName}: ${billed} is already billed on sub-opportunities, so the quantity can't go below that.`;
 export const billedAmountMessage = (productName: string, billed: number) =>
@@ -407,7 +400,7 @@ export const billedSerialMessage = (productName: string, serial: string) =>
     `${serial} of ${productName} is on a sub-opportunity's invoice, so it can't be taken off this line.`;
 
 /**
- * What an opportunity save may not do to lines its live sub-opportunities bill (CRM-472): drop the line, lower its
+ * What an opportunity save may not do to lines its sub-opportunities bill (CRM-472): drop the line, lower its
  * quantity below what is billed (for a line split by amount: its Gross Amount below the amount billed), change its
  * product, Rate, Discount or GST, or take off a serial a sub-opportunity carries. Lines nothing bills change freely.
  */
@@ -418,7 +411,6 @@ export function billedLineIssues(
     sent: readonly EditedParentLine[],
 ): LineIssue[] {
     const issues: LineIssue[] = [];
-    const live = siblings.filter((s) => isLiveStatus(s.status));
     for (const before of saved) {
         const held = billing.get(before.id);
         const billed = held?.billed ?? 0;
@@ -441,7 +433,7 @@ export function billedLineIssues(
             line.taxRate.trim() !== before.taxRate.trim();
         if (changed) issues.push({ path: path('productName'), message: billedLineLockedMessage(before.productName) });
         const kept = new Set(splitSerials(line.tallySerialNo));
-        const carried = live.flatMap((s) => s.lines.filter((l) => l.parentLineItemId === before.id)).flatMap((l) => splitSerials(l.tallySerialNo));
+        const carried = siblings.flatMap((s) => s.lines.filter((l) => l.parentLineItemId === before.id)).flatMap((l) => splitSerials(l.tallySerialNo));
         const dropped = carried.find((serial) => !kept.has(serial));
         if (dropped) issues.push({ path: path('tallySerialNo'), message: billedSerialMessage(before.productName, dropped) });
     }

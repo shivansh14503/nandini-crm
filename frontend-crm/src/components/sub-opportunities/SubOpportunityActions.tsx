@@ -1,16 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material';
+import { Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
-import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
 
-import { CommonActionModal } from '@/components/common/CommonActionModal';
 import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { usePermissions } from '@/hooks/usePermissions';
 import { ApiClientError } from '@/services/apiClient';
 import { subOpportunityService } from '@/services/subOpportunity.service';
-import { CANCELLED, CLOSED_WON, IN_PROCESS, type SubOpportunity } from '@/types/subOpportunity.types';
+import { IN_PROCESS, type SubOpportunity } from '@/types/subOpportunity.types';
 
 const outlinedSx = {
     fontSize: '0.82rem',
@@ -24,11 +22,6 @@ const outlinedSx = {
     backgroundColor: 'var(--mui-palette-background-paper)',
     transition: 'all 0.15s ease',
     '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
-} as const;
-
-const dangerSx = {
-    ...outlinedSx,
-    '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' },
 } as const;
 
 const primarySx = {
@@ -91,7 +84,7 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
                 <Typography sx={{ fontSize: '0.84rem', color: 'var(--mui-palette-text-secondary)' }}>
                     Its lines and totals are fixed from now on, and the opportunity&apos;s details are kept as they are today. A Closed Won
-                    sub-opportunity can only be cancelled.
+                    sub-opportunity can&apos;t be changed or undone.
                 </Typography>
                 <TextField
                     size="small"
@@ -132,62 +125,21 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
 }
 
 /**
- * A sub-opportunity's status actions (CRM-473, CRM-618/619): Mark as Closed Won while In Process, and Cancel (with a
- * reason; its lines can then be billed again) while In Process or Closed Won. There is no Delete: a wrong one is
- * cancelled and stays on record. Shown to roles that may edit the parent opportunity.
+ * A sub-opportunity's status action (CRM-473, CRM-619): Mark as Closed Won while In Process. There is no Delete
+ * (CRM-618) and no Cancel (CRM-624). Shown to roles that may edit the parent opportunity.
  */
 export function SubOpportunityActions({ record, notify }: { record: SubOpportunity; notify: Notify }) {
     const { canRecord } = usePermissions();
-    const [dialog, setDialog] = useState<'close-won' | 'cancel' | null>(null);
-    const [busy, setBusy] = useState(false);
+    const [open, setOpen] = useState(false);
     const canEdit = canRecord('opportunities', 'edit', { assignedTo: record.assignedTo, createdBy: record.createdBy });
-    const close = () => setDialog(null);
-    const closedWon = record.status === CLOSED_WON;
 
-    const cancel = async (reason: string) => {
-        setBusy(true);
-        try {
-            await subOpportunityService.cancel(record.id, reason);
-            notify(`${record.subOpportunityCode} is cancelled. Its lines can be billed again.`, 'success');
-            close();
-        } catch (err) {
-            notify(err instanceof Error ? err.message : 'It could not be cancelled.');
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    if (!canEdit || record.status === CANCELLED) return null;
+    if (!canEdit || record.status !== IN_PROCESS) return null;
     return (
-        <Box sx={{ display: 'contents' }}>
-            {/* Destructive first, away from the primary Edit at the end of the row (as on the other record pages). */}
-            <Button startIcon={<BlockOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('cancel')} sx={dangerSx}>
-                Cancel Sub-opportunity
+        <>
+            <Button startIcon={<TaskAltOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setOpen(true)} sx={closeWonSx}>
+                Mark as Closed Won
             </Button>
-            {record.status === IN_PROCESS && (
-                <Button startIcon={<TaskAltOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('close-won')} sx={closeWonSx}>
-                    Mark as Closed Won
-                </Button>
-            )}
-
-            {dialog === 'close-won' && <MarkClosedWonDialog record={record} open onClose={close} notify={notify} />}
-            <CommonActionModal
-                open={dialog === 'cancel'}
-                title={`Cancel ${record.subOpportunityCode}?`}
-                description={
-                    closedWon
-                        ? 'It stays on record as Cancelled, with its invoice, and its lines can be billed again on another sub-opportunity.'
-                        : 'It stays on record as Cancelled, and its lines can be billed again on another sub-opportunity.'
-                }
-                reasonLabel="Cancellation Reason"
-                reasonPlaceholder="Why is this sub-opportunity cancelled?"
-                confirmLabel="Cancel Sub-opportunity"
-                cancelLabel="Keep it"
-                confirmColor="error"
-                loading={busy}
-                onConfirm={cancel}
-                onClose={close}
-            />
-        </Box>
+            {open && <MarkClosedWonDialog record={record} open onClose={() => setOpen(false)} notify={notify} />}
+        </>
     );
 }

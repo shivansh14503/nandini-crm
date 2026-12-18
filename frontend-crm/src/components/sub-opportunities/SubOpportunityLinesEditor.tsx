@@ -7,6 +7,7 @@ import { fieldSx } from '@/components/forms/FormField';
 import { LockedInputs } from '@/components/forms/LockedInputs';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { SUMMARY_LINE_COLORS } from '@/components/forms/rhf/CrmLineItemsReadOnly';
+import { useLineProducts } from '@/components/forms/rhf/lineItemCategories';
 import { useDropdownOptionLabel } from '@/hooks/queries/useFormConfigs';
 import { LINE_ITEM_LABELS as LABELS, LINE_ITEM_TAX_RATE_CATEGORY, lineItemSummaryLines, summaryLineText } from '@/lib/line-items';
 import type { LineItem } from '@/types/lineItem.types';
@@ -46,13 +47,17 @@ const labelSx = { fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)
 /**
  * A line's Tally Serial No, laid out as on the opportunity's lines (CRM-613): its label with the ⓘ tooltip in place of
  * a hint line, one line tall beside the Description. A line with several serials picks the ones this invoice covers
- * (chips that scroll inside the box); a single serial goes on every part, so it shows locked.
+ * (chips that scroll inside the box); a single serial goes on every part, so it shows locked. A line of a product that
+ * shows the field (Show Tally Serial No) but has no serial on the opportunity yet shows it locked and empty: the serial
+ * is put on the opportunity's line.
  */
 function SubLineSerialField({ line, draft, onChange }: { line: BillableParentLine; draft: SubLineDraft; onChange: (serials: string[]) => void }) {
     const multi = isMultiSerial(line);
     const hint = multi
         ? 'Pick the serials of this line this invoice covers. Serials on other sub-opportunities are not offered.'
-        : 'The line’s serial goes on every invoice that bills part of it.';
+        : line.tallySerialNo.trim()
+          ? 'The line’s serial goes on every invoice that bills part of it.'
+          : 'No serial on the opportunity’s line yet. Add it there and it shows here.';
     return (
         <Box sx={{ minWidth: 0 }}>
             <Typography sx={{ ...labelSx, display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -114,6 +119,10 @@ export interface SubOpportunityLinesEditorProps {
  */
 export function SubOpportunityLinesEditor({ lines, drafts, onChange, preview, lineIssues, issues }: SubOpportunityLinesEditorProps) {
     const taxLabel = useDropdownOptionLabel(LINE_ITEM_TAX_RATE_CATEGORY);
+    // Tally Serial No shows as on the opportunity's lines (CRM-625): for a product with Show Tally Serial No = Yes, or a
+    // line that already holds a serial.
+    const { products } = useLineProducts(lines.map((line) => ({ productId: line.productId ?? '' })));
+    const serialShownFor = new Set(products.filter((p) => p.showTallySerial === 'Yes').map((p) => p.id));
     const amountOf = (lineId: string) => preview?.lineItems.find((l) => l.parentLineItemId === lineId);
     const summary = preview
         ? lineItemSummaryLines({ ...preview, lineItems: preview.lineItems.map((l, i) => ({ ...l, id: String(i) }) as LineItem) }, preview.gstType)
@@ -136,7 +145,7 @@ export function SubOpportunityLinesEditor({ lines, drafts, onChange, preview, li
                 const computed = draft.included ? amountOf(line.id) : undefined;
                 const issue = draft.included ? lineIssues[line.id] : undefined;
                 const byAmount = line.billBy === 'amount';
-                const hasSerial = line.tallySerialNo.trim() !== '';
+                const hasSerial = line.tallySerialNo.trim() !== '' || Boolean(line.productId && serialShownFor.has(line.productId));
                 return (
                     <Paper
                         key={line.id}

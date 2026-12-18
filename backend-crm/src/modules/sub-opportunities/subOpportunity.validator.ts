@@ -62,11 +62,6 @@ export const subOpportunityCloseWonSchema = z.object({
     invoiceDate: optionalDate('Invoice Date'),
 });
 
-/** POST /sub-opportunities/:id/cancel: a reason is required (long text, no limit). */
-export const subOpportunityCancelSchema = z.object({
-    cancellationReason: requiredLongText('Cancellation Reason'),
-});
-
 export const SUB_OPPORTUNITY_SORT_FIELDS = ['createdAt', 'updatedAt', 'subOpportunityCode', 'status', 'invoiceNo', 'invoiceDate', 'grandTotal'] as const;
 
 const csv = (value: unknown) => (typeof value === 'string' ? value.split(',').map((s) => s.trim()).filter(Boolean) : value);

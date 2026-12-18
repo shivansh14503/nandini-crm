@@ -54,11 +54,10 @@ const sibling = (status: string, lines: readonly HeldLine[], grandTotal = 0, lum
 });
 
 describe('lineBilling', () => {
-    it('counts In Process and Closed Won parts as billed, not Cancelled ones', () => {
+    it('counts In Process and Closed Won parts as billed', () => {
         const billing = lineBilling(parentLines, [
             sibling('Closed Won', [{ parentLineItemId: 'lic', quantity: 1, discount: 100, tallySerialNo: '711111111' }]),
             sibling('In Process', [{ parentLineItemId: 'lic', quantity: 1, discount: 100, tallySerialNo: '722222222' }]),
-            sibling('Cancelled', [{ parentLineItemId: 'cus', quantity: 1, discount: 0, tallySerialNo: '' }]),
         ]);
         const lic = billing.get('lic');
         assert.equal(lic?.billed, 2);
@@ -236,7 +235,7 @@ describe('lines split by amount (services, CRM-614)', () => {
     it('keeps the way a line was split once a part holds it, even if its product changes type', () => {
         const nowSoftware = { ...service, billBy: 'quantity' as const };
         assert.equal(lineBilling([nowSoftware], [sibling('Closed Won', [amountPart(30000, 3000)])]).get('svc')?.billBy, 'amount');
-        assert.equal(lineBilling([nowSoftware], [sibling('Cancelled', [amountPart(30000, 3000)])]).get('svc')?.billBy, 'quantity');
+        assert.equal(lineBilling([nowSoftware], []).get('svc')?.billBy, 'quantity');
     });
 
     it("refuses a parent save that takes the line's Gross Amount below what is billed", () => {

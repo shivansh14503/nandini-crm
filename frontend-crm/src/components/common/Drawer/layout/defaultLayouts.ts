@@ -431,7 +431,6 @@ function subOpportunitiesLayout(): DrawerLayoutDocument {
                     f('b-status', 'status', 'chip'),
                     f('b-invoice', 'invoiceNo', 'standard', { copy: true }),
                     f('b-invdate', 'invoiceDate', 'standard'),
-                    f('b-cancel-reason', 'cancellationReason', 'standard', full),
                 ]),
                 sec('s-client', 'CLIENT ORGANIZATION', 'subtle', 2, [
                     f('b-org', 'organizationName', 'emphasis', { ...full, ...bare, copy: true }),
@@ -713,7 +712,7 @@ const PIECE_DESCRIPTIONS: Record<string, string> = {
     'Prospective Organization': 'Organization name in brand colour, mailing name below',
     'Next Followup card': 'Follow-up type, date and time, and the last remark',
     'Products of Interest': 'Product categories as chips',
-    Invoice: 'Sub-opportunity number, Status, Invoice No and Date, and why it was cancelled',
+    Invoice: 'Sub-opportunity number, Status, Invoice No and Date',
     'Direct Phone & Email': 'Every number and address with call / mail buttons',
     'Key Facts grid': 'Designation, department, turnover and staff in two columns',
     'Source & Owner': 'Lead source, owner and referrer',

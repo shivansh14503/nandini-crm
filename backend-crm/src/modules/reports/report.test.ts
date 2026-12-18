@@ -112,7 +112,8 @@ describe('reportCatalog', () => {
         assert.equal(subs.columns.find((c) => c.key === 'record.number')?.label, 'Sub-opportunity No.');
         for (const key of ['status', 'invoiceNo', 'invoiceDate', 'grandTotal']) assert.ok(columns.includes(key), key);
         assert.ok(subs.groupBy.some((g) => g.key === 'status'));
-        assert.ok(!subs.groupBy.some((g) => g.key === 'cancellationReason'));
+        // No Cancel since CRM-624: none of its fields are offered.
+        for (const key of ['cancellationReason', 'cancelledAt', 'cancelledBy']) assert.ok(!columns.includes(key), key);
         assert.deepEqual(
             subs.measures.filter((m) => m.key === 'grandTotal').map((m) => [m.label, m.money]),
             [['Grand Total', true]],

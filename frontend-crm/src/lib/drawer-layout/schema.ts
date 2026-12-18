@@ -55,7 +55,7 @@ export const SYSTEM_FIELDS: Record<DrawerLayoutModule, readonly string[]> = {
     organizations: ['accountCode', 'accountVerified', 'activeAmc', 'activeCloud'],
     opportunities: ['opportunityCode', 'grandTotal', 'description'],
     // Its own number, Status and totals, the parent's number and Detailed Scope / Notes (CRM-622).
-    'sub-opportunities': ['subOpportunityCode', 'opportunityCode', 'status', 'grandTotal', 'description', 'cancellationReason'],
+    'sub-opportunities': ['subOpportunityCode', 'opportunityCode', 'status', 'grandTotal', 'description'],
     quotations: ['quotationCode', 'grandTotal'],
     // Set while a product is Inactive (Status): when, why and by whom.
     products: ['productCode', 'inactiveSince', 'inactivityReason', 'inactivatedBy'],

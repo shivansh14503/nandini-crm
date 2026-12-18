@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import EditNoteOutlinedIcon from '@mui/icons-material/EditNoteOutlined';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
-import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
 
 import { CommonMasterView } from '@/components/common/CommonMasterView';
 import { MasterHeaderActions, type MasterExportConfig } from '@/components/common/MasterHeaderActions';
@@ -19,7 +18,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { subOpportunityService } from '@/services/subOpportunity.service';
 import { moduleTableTintVars } from '@/theme/moduleColors';
 import type { PaginationParams } from '@/types/api.types';
-import { CANCELLED, CLOSED_WON, IN_PROCESS, type SubOpportunityListRow, type SubOpportunityStatus } from '@/types/subOpportunity.types';
+import { CLOSED_WON, IN_PROCESS, type SubOpportunityListRow, type SubOpportunityStatus } from '@/types/subOpportunity.types';
 import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
 import { SUB_OPPORTUNITY_CSV_COLUMNS, useSubOpportunityColumns } from './subOpportunityColumns';
 
@@ -52,7 +51,7 @@ function useStatusCount(search: string, status?: SubOpportunityStatus) {
  * The Sub-opportunities list (CRM-473), under Opportunities in the menu: every invoice raised against part of an
  * opportunity the user can see (never in the Opportunities list itself). Built on the shared list engine
  * (`CommonMasterView` + `DataTable`, CRM-560) so its cards, toolbar, table, pagination and drawer look and work like
- * every other list. Status cards (All / In Process / Closed Won / Cancelled); search by its number, Invoice No, or the
+ * every other list. Status cards (All / In Process / Closed Won); search by its number, Invoice No, or the
  * opportunity's number, name and organization. Sub-opportunities are made from an opportunity, so there is no New.
  */
 export function SubOpportunitiesListView() {
@@ -66,16 +65,17 @@ export function SubOpportunitiesListView() {
     const [sortField, setSortField] = useState('createdAt');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
-    // The row whose drawer is open (kept while it closes, so it slides out with its content).
-    const [drawer, setDrawer] = useState<{ row: SubOpportunityListRow; open: boolean } | null>(null);
+    // The row whose drawer is open. Cleared on close, as on the other lists: the list's docked (persistent) drawer
+    // closes by leaving the page, it doesn't slide out on `open={false}` (CRM-626).
+    const [drawerRow, setDrawerRow] = useState<SubOpportunityListRow | null>(null);
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({
         open: false,
         message: '',
         severity: 'success',
     });
 
-    const openDrawer = useCallback((row: SubOpportunityListRow) => setDrawer({ row, open: true }), []);
-    const closeDrawer = useCallback(() => setDrawer((d) => (d ? { ...d, open: false } : null)), []);
+    const openDrawer = useCallback((row: SubOpportunityListRow) => setDrawerRow(row), []);
+    const closeDrawer = useCallback(() => setDrawerRow(null), []);
     const columns = useSubOpportunityColumns(openDrawer);
 
     /** The list's view without paging: what the page, the export and "Select all matching" ask for. */
@@ -100,15 +100,13 @@ export function SubOpportunitiesListView() {
     const allCount = useStatusCount(search);
     const inProcessCount = useStatusCount(search, IN_PROCESS);
     const closedWonCount = useStatusCount(search, CLOSED_WON);
-    const cancelledCount = useStatusCount(search, CANCELLED);
     const cards = useMemo<StatusSummaryItem<StatusCard>[]>(
         () => [
             { id: 'all', label: 'All Sub-opportunities', count: allCount ?? 0, tone: 'brand', icon: <ReceiptLongOutlinedIcon />, hint: 'Every status' },
             { id: IN_PROCESS, label: IN_PROCESS, count: inProcessCount ?? 0, tone: 'warning', icon: <EditNoteOutlinedIcon />, hint: 'Not Closed Won yet' },
             { id: CLOSED_WON, label: CLOSED_WON, count: closedWonCount ?? 0, tone: 'success', icon: <TaskAltOutlinedIcon />, hint: 'Invoice raised' },
-            { id: CANCELLED, label: CANCELLED, count: cancelledCount ?? 0, tone: 'neutral', icon: <BlockOutlinedIcon />, hint: 'Lines free to bill again' },
         ],
-        [allCount, inProcessCount, closedWonCount, cancelledCount]
+        [allCount, inProcessCount, closedWonCount]
     );
 
     // ── Export ────────────────────────────────────────────────────────────────
@@ -205,7 +203,7 @@ export function SubOpportunitiesListView() {
             }
             getRowHref={(r) => ROUTES.SUB_OPPORTUNITY_DETAIL(r.id)}
             onRowClick={openDrawer}
-            activeRowId={drawer?.open ? drawer.row.id : null}
+            activeRowId={drawerRow?.id ?? null}
             viewTooltip="View Sub-opportunity"
             editTooltip="Edit Sub-opportunity"
             emptyTitle={search || status !== 'all' ? 'No sub-opportunities match' : 'No sub-opportunities yet'}
@@ -223,8 +221,8 @@ export function SubOpportunitiesListView() {
                     setPage(0);
                 },
             }}
-            drawer={<SubOpportunityDetailDrawer subOpportunity={drawer?.row ?? null} open={Boolean(drawer?.open)} onClose={closeDrawer} />}
-            isDrawerOpen={Boolean(drawer?.open)}
+            drawer={<SubOpportunityDetailDrawer subOpportunity={drawerRow} open={Boolean(drawerRow)} onClose={closeDrawer} />}
+            isDrawerOpen={Boolean(drawerRow)}
             toast={
                 <AppToast
                     open={toast.open}

@@ -11,16 +11,16 @@ import { apiClient } from './apiClient';
 import { createCrudService, type WriteOptions } from './base.service';
 import { notifyCrmUpdate } from './crmSync';
 
-/** `/api/sub-opportunities` (CRM-472): list, record, In Process edit, Mark as Closed Won, Cancel. */
+/** `/api/sub-opportunities` (CRM-472): list, record, In Process edit, Mark as Closed Won (no Cancel, CRM-624). */
 export const SUB_OPPORTUNITY_ENDPOINT = '/api/sub-opportunities';
 const OPPORTUNITY_ENDPOINT = '/api/opportunities';
 
 const base = createCrudService<SubOpportunity, SubOpportunityInput, SubOpportunityInput>(SUB_OPPORTUNITY_ENDPOINT);
 const opportunityPath = (opportunityId: string, path: string) => `${OPPORTUNITY_ENDPOINT}/${encodeURIComponent(opportunityId)}/${path}`;
 
-/** A status change: the saved record goes into this tab's caches, as a save does. */
-async function action(id: string, path: 'close-won' | 'cancel', body: object, options?: WriteOptions): Promise<SubOpportunity> {
-    const saved = (await apiClient.post<ApiResponse<SubOpportunity>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/${path}`, body, { duplicateAck: options?.duplicateAck }))
+/** Mark as Closed Won: the saved record goes into this tab's caches, as a save does. */
+async function markClosedWon(id: string, body: { invoiceNo?: string; invoiceDate?: string }, options?: WriteOptions): Promise<SubOpportunity> {
+    const saved = (await apiClient.post<ApiResponse<SubOpportunity>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/close-won`, body, { duplicateAck: options?.duplicateAck }))
         .data;
     notifyCrmUpdate(SUB_OPPORTUNITY_ENDPOINT, id, saved);
     return saved;
@@ -34,9 +34,7 @@ export const subOpportunityService = {
     /** In Process only: its lines, Invoice No and Invoice Date. */
     update: (id: string, data: SubOpportunityInput, options?: WriteOptions) => base.update(id, data, options),
     /** In Process → Closed Won (Invoice No and Date needed by then); the parent's details are frozen. */
-    markClosedWon: (id: string, body: { invoiceNo?: string; invoiceDate?: string }, options?: WriteOptions) => action(id, 'close-won', body, options),
-    /** In Process or Closed Won → Cancelled, with a reason: its lines can be billed again (there is no Delete, CRM-618). */
-    cancel: (id: string, cancellationReason: string) => action(id, 'cancel', { cancellationReason }),
+    markClosedWon,
 
     /** A new In Process one billing part of opportunity `opportunityId` (POST /api/opportunities/:id/sub-opportunities). */
     create: async (opportunityId: string, data: SubOpportunityInput, options?: WriteOptions): Promise<SubOpportunity> => {

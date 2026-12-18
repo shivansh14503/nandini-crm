@@ -15,8 +15,7 @@ import { subOpportunityService } from './subOpportunity.service.js';
  *                         invoiceNo?, invoiceDate? } In Process only (PATCH alias). 400 line problems · 409 OVER_BILLED ·
  *                         409 NOT_IN_PROCESS
  *   POST   /:id/close-won  { invoiceNo?, invoiceDate? } In Process → Closed Won (both needed by then; details frozen)
- *   POST   /:id/cancel   { cancellationReason } In Process or Closed Won → Cancelled (its lines can be billed again)
- * No delete and no print (CRM-618): a wrong one is cancelled.
+ * * No delete and no print (CRM-618), no cancel (CRM-624).
  * Made from the parent: POST /api/opportunities/:id/sub-opportunities; the parent's Billing summary:
  * GET /api/opportunities/:id/billing (opportunity.routes.ts).
  */
@@ -39,9 +38,6 @@ router.patch('/:id', requirePermission('opportunities', 'edit'), withId, update)
 router.post('/:id/close-won', requirePermission('opportunities', 'edit'), withId, async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     sendSuccess(res, await subOpportunityService.markClosedWon(String(req.params.id), body, requireUser(req)), 'Sub-opportunity marked as Closed Won');
-});
-router.post('/:id/cancel', requirePermission('opportunities', 'edit'), withId, async (req, res) => {
-    sendSuccess(res, await subOpportunityService.cancel(String(req.params.id), req.body, requireUser(req)), 'Sub-opportunity cancelled');
 });
 
 export default router;
