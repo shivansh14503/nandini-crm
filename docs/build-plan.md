@@ -1150,7 +1150,9 @@ stays. Earlier entries below that mention partner companies are history.
     - [x] Phase 5 (CRM-637) tools: Run workflow on a record and as a list bulk action, run on existing records, a log of
           runs that didn't match (per rule, and every manual run), copy a rule, rule templates.
     - [x] Phase 6 (CRM-638) workflows on Development Projects (Status testable; Run workflow in their list and drawer).
-          Sub-opportunities left out (no record events, form or merge fields of their own).
+    - [x] Phase 6b (CRM-640) workflows on Sub-opportunities (owner's pick "Both modules"): record events, their own,
+          the opportunity's, organization's and contact's fields in conditions, merge fields, Invoice No / Date settable,
+          Run workflow in their drawer, "invoice raised" template. Owner is the opportunity's (no owner change).
 - [x] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). **Leads done**, with F-05 built
       in (owner's choice 2026-12-05), Jira CRM-265: **PR A** (2026-12-05) the engine, rules API, run log and the lead
       create / import hook (`AssignmentRule`, `AssignmentCursor`, `RuleRun`, migration `20270129090000_auto_assignment`;

@@ -1,4 +1,4 @@
-import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
+import { ownerSettable, recordsDeletable, WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
@@ -41,6 +41,10 @@ export interface WorkflowOptions {
     settableFields: MassFieldDto[];
     /** The owner field's label ("Assigned To"), null when the module has none (products). */
     ownerLabel: string | null;
+    /** Whether a rule may change the owner ("Owner changed", "Change the owner"): not a sub-opportunity's (CRM-640). */
+    ownerSettable: boolean;
+    /** Whether its records can be deleted ("Deleted", "Restored"): sub-opportunities never are. */
+    deletable: boolean;
     /** Activity types "Create an activity" offers; empty when the module's records can't have activities. */
     activityTypes: { value: string; label: string }[];
     /** Shared customer email templates of the module (and general ones). */
@@ -178,7 +182,12 @@ async function findRecord(module: WorkflowModule, ref: string): Promise<{ id: st
     const byId = await loadWorkflowRecord(module, ref);
     if (byId) return { id: ref, record: byId };
     const info = WORKFLOW_MODULE_INFO[module];
-    if (info.codeKey) {
+    const byCode = WORKFLOW_RUNTIME[module].idByCode;
+    if (byCode) {
+        const id = await byCode(ref);
+        const record = id ? await loadWorkflowRecord(module, id) : null;
+        if (id && record) return { id, record };
+    } else if (info.codeKey) {
         const { problems, ids } = await WORKFLOW_RUNTIME[module].queries.massSelection({ conditions: { [info.codeKey]: { op: 'equals', value: ref } } }, WORKFLOW_ACTOR, 2);
         if (!problems.length && ids.length === 1) {
             const record = await loadWorkflowRecord(module, ids[0]);
@@ -201,6 +210,8 @@ export const workflowService = {
             fields: ctx.fields,
             settableFields: massSettableFields(module, ctx.configs),
             ownerLabel: ownerLabelOf(module, ctx.configs, info.hasOwner),
+            ownerSettable: ownerSettable(module),
+            deletable: recordsDeletable(module),
             activityTypes: activities ? activityTypesOf(ctx.configs) : [],
             emailTemplates: templates,
             customerEmail: (CUSTOMER_EMAIL_MODULES as readonly string[]).includes(module),
@@ -282,7 +293,16 @@ export const workflowService = {
         const ctx = await ruleContext(module);
         const info = WORKFLOW_MODULE_INFO[module];
         const activities = (ACTIVITY_RELATED_MODULES as readonly string[]).includes(module);
-        return workflowTemplates({ module, noun: info.singular, plural: info.plural, fields: ctx.fields, hasOwner: info.hasOwner, activityTypes: activities ? activityTypesOf(ctx.configs) : [] });
+        return workflowTemplates({
+            module,
+            noun: info.singular,
+            plural: info.plural,
+            fields: ctx.fields,
+            hasOwner: info.hasOwner,
+            ownerSettable: ownerSettable(module),
+            deletable: recordsDeletable(module),
+            activityTypes: activities ? activityTypesOf(ctx.configs) : [],
+        });
     },
 
     /**

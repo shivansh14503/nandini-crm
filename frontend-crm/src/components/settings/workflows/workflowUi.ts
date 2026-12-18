@@ -1,15 +1,18 @@
 import { personName } from '@/components/common/AssignmentExplanation';
 import { describeRule, isConditionGroup, type ConditionField, type ConditionGroup, type ConditionNode } from '@/lib/conditions/conditions';
-import { moduleNavLabel } from '@/types/formConfig.types';
+import { moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
 import type { MassFieldValue } from '@/types/massActions.types';
 import { LAST_DAY_OF_MONTH, MAX_MONTH_DAY, WEEKDAY_LABELS } from '@/types/reportSchedule.types';
 import type { ActionStatus, RunOutcome, WorkflowAction, WorkflowActionType, WorkflowModule, WorkflowOptions, WorkflowTrigger, WorkflowTriggerType } from '@/types/workflow.types';
 
-export const moduleTitle = (module: WorkflowModule): string => moduleNavLabel(module);
+/** The module's form (sub-opportunities have none: their fields are a fixed list). */
+export const formModuleOf = (module: WorkflowModule): CrmModuleKey | undefined => (module === 'sub-opportunities' ? undefined : module);
+
+export const moduleTitle = (module: WorkflowModule): string => (module === 'sub-opportunities' ? 'Sub-opportunities' : moduleNavLabel(module));
 
 /** "lead" from "Leads", "activity" from "Activities". */
 export function recordNounOf(module: WorkflowModule): string {
-    const plural = moduleNavLabel(module).toLowerCase();
+    const plural = moduleTitle(module).toLowerCase();
     return plural.endsWith('ies') ? `${plural.slice(0, -3)}y` : plural.replace(/s$/, '');
 }
 

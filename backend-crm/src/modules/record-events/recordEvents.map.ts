@@ -16,6 +16,7 @@ export const RECORD_EVENT_ENTITIES: ReadonlySet<string> = new Set([
     'Contact',
     'Lead',
     'Opportunity',
+    'SubOpportunity',
     'Quotation',
     'Product',
     'Ticket',
@@ -24,6 +25,12 @@ export const RECORD_EVENT_ENTITIES: ReadonlySet<string> = new Set([
     'Activity',
     'Referral',
 ]);
+
+/**
+ * The module an event names when it isn't the audit row's: a sub-opportunity's audit rows sit under Opportunities (its
+ * trail is read with the deal's), but rules on it are rules on sub-opportunities (CRM-640).
+ */
+const EVENT_MODULE_BY_ENTITY: Readonly<Record<string, string>> = { SubOpportunity: 'sub-opportunities' };
 
 /**
  * Audit action → event type. Status changes, follow-ups and undo are updates of the record (their changed fields say
@@ -64,7 +71,7 @@ export function recordEventsFromAuditRows(rows: readonly AuditRowLike[]): Prisma
         const isUpdate = type === 'updated';
         events.push({
             type,
-            module: row.module,
+            module: EVENT_MODULE_BY_ENTITY[row.entityType] ?? row.module,
             entityType: row.entityType,
             entityId: row.entityId,
             auditAction: row.action,

@@ -37,7 +37,7 @@ describe('record events from audit rows', () => {
         assert.equal(recordEventTypeOf(row({ entityType: 'User' })), undefined);
         assert.equal(recordEventTypeOf(row({ entityType: 'Import', action: 'IMPORT' })), undefined);
         assert.equal(recordEventTypeOf(row({ category: 'SECURITY', action: 'ACCESS_DENIED' })), undefined);
-        for (const entityType of ['Organization', 'Contact', 'Opportunity', 'Quotation', 'Product', 'Ticket', 'Contract', 'Activity', 'Referral']) {
+        for (const entityType of ['Organization', 'Contact', 'Opportunity', 'SubOpportunity', 'Quotation', 'Product', 'Ticket', 'Contract', 'Activity', 'Referral']) {
             assert.equal(recordEventTypeOf(row({ entityType })), 'updated', entityType);
         }
     });
@@ -61,6 +61,16 @@ describe('record events from audit rows', () => {
             { module: events[1].module, entityType: events[1].entityType, entityId: events[1].entityId, actor: events[1].actor, source: events[1].source, requestId: events[1].requestId, auditAction: events[1].auditAction },
             { module: 'leads', entityType: 'Lead', entityId: '42', actor: 'palak', source: 'UI', requestId: 'req-1', auditAction: 'UPDATE' },
         );
+    });
+});
+
+describe('sub-opportunity events (CRM-640)', () => {
+    it('names the sub-opportunities module, while the audit row stays under Opportunities', () => {
+        const [event] = recordEventsFromAuditRows([row({ module: 'opportunities', entityType: 'SubOpportunity', changedFields: '|invoiceNo|', changesJson: '{"invoiceNo":{"from":"","to":"INV-1"}}' })]);
+        assert.equal(event.module, 'sub-opportunities');
+        assert.equal(event.type, 'updated');
+        const [deal] = recordEventsFromAuditRows([row({ module: 'opportunities', entityType: 'Opportunity' })]);
+        assert.equal(deal.module, 'opportunities');
     });
 });
 

@@ -40,7 +40,7 @@ import {
     type WorkflowOptions,
     type WorkflowRule,
 } from '@/types/workflow.types';
-import { hintSx, withArticle } from './workflowUi';
+import { formModuleOf, hintSx, withArticle } from './workflowUi';
 import { keyedOption } from '@/components/common/keyedOption';
 
 /** An action whose value may not be picked yet. */
@@ -65,12 +65,12 @@ function startingFields(fields: readonly CreatableField[], hasOwner: boolean) {
 let nextKey = 0;
 export const draftKey = (): string => `a${++nextKey}`;
 
-/** The action types a module offers: no owner change without an owner field, no activity or email where records can't have one. */
+/** The action types a module offers: no owner change without an owner field of its own, no activity or email where records can't have one. */
 export function actionTypesFor(options: WorkflowOptions): WorkflowActionType[] {
     return [
         'setField',
         ...(options.relations.some((r) => r.settableFields.length) ? (['updateRelated'] as const) : []),
-        ...(options.ownerLabel ? (['assign'] as const) : []),
+        ...(options.ownerSettable ? (['assign'] as const) : []),
         ...(options.activityTypes.length ? (['createActivity'] as const) : []),
         ...(options.notes && options.ownerLabel ? (['addNote'] as const) : []),
         ...(options.createTargets.length ? (['createRecord'] as const) : []),
@@ -389,7 +389,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                             )}
                             {action.from === 'value' && (
                                 <>
-                                    {action.value !== null && <MassValueInput key={field.key} module={module} field={field} value={action.value} onChange={(value) => set({ value })} />}
+                                    {action.value !== null && <MassValueInput key={field.key} module={formModuleOf(module)} field={field} value={action.value} onChange={(value) => set({ value })} />}
                                     {!field.isRequired && (
                                         <FormControlLabel
                                             control={<Checkbox size="small" checked={action.value === null} onChange={(e) => set({ value: e.target.checked ? null : undefined })} />}
@@ -462,7 +462,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                     {relation && field && (
                         <>
                             {action.value !== null && (
-                                <MassValueInput key={`${relation.key}.${field.key}`} module={relation.module as WorkflowModule} field={field} value={action.value} onChange={(value) => set({ value })} />
+                                <MassValueInput key={`${relation.key}.${field.key}`} module={formModuleOf(relation.module as WorkflowModule)} field={field} value={action.value} onChange={(value) => set({ value })} />
                             )}
                             {!field.isRequired && (
                                 <FormControlLabel

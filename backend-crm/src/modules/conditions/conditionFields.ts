@@ -1,6 +1,6 @@
 import { prisma } from '../../config/prisma.js';
-import type { CrmModuleKey } from '../form-configs/formConfig.defaults.js';
 import { formConfigService } from '../form-configs/formConfig.service.js';
+import { formFieldsOf, type FormModuleKey } from '../form-configs/virtualForms.js';
 import { conditionFieldsFromForm, type ConditionField } from './core/conditions.js';
 
 /**
@@ -8,14 +8,17 @@ import { conditionFieldsFromForm, type ConditionField } from './core/conditions.
  * the fields a module's rules can test, and a record as the conditions read it.
  */
 
-/** Fields a module's rules can test (Form Builder fields, record fields; active users as options of user fields). */
-export async function conditionFieldsFor(module: CrmModuleKey): Promise<ConditionField[]> {
+/**
+ * Fields a module's rules can test (Form Builder fields, or a virtual module's fixed list; record fields; active users
+ * as options of user fields).
+ */
+export async function conditionFieldsFor(module: FormModuleKey): Promise<ConditionField[]> {
     const [configs, users] = await Promise.all([
         formConfigService.getAllConfigs(true),
         prisma.user.findMany({ where: { isActive: true }, select: { username: true, fullName: true }, orderBy: { fullName: 'asc' } }),
     ]);
     return conditionFieldsFromForm(
-        configs.fieldsByModule[module] ?? [],
+        formFieldsOf(configs, module),
         configs.categories.map((c) => ({ key: c.key, options: c.options })),
         users.map((u) => ({ value: u.username, label: u.fullName.trim() || u.username })),
     );

@@ -127,6 +127,19 @@ describe('massSettableFields', () => {
     });
 });
 
+describe('sub-opportunity fields a workflow sets (CRM-640)', () => {
+    it('offers only Invoice No and Invoice Date, from its fixed list (it has no form)', () => {
+        assert.deepEqual(
+            massSettableFields('sub-opportunities', configsOf({})).map((f) => [f.key, f.fieldType]),
+            [
+                ['invoiceDate', 'date'],
+                ['invoiceNo', 'text'],
+            ],
+        );
+        assert.equal(ownerLabelOf('sub-opportunities', configsOf({}), true), 'Assigned To');
+    });
+});
+
 describe('ownerLabelOf', () => {
     it('uses the form label of Assigned To, and has none for products', () => {
         const configs = configsOf({ contracts: [field({ module: 'contracts', fieldKey: 'assignedTo', fieldType: 'lookup', label: 'Contract Manager' })], leads: [] });

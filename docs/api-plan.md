@@ -696,7 +696,7 @@ aren't about a record; anything else is a `404`.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/admin/merge-fields/:module` | `MergeCatalog` `{ module, groups: [{ key, label, fields: [{ key, label, kind, options? }] }] }`: the record's Form Builder fields (custom included), related records, `owner`, `sender`, `company`, `system`. `kind` is text, longText, number, money, percent, date, datetime, boolean, options or user |
+| GET | `/admin/merge-fields/:module` | `MergeCatalog` `{ module, groups: [{ key, label, fields: [{ key, label, kind, options? }] }] }`: the record's Form Builder fields (custom included; `sub-opportunities`: its fixed fields, CRM-640), related records, `owner`, `sender`, `company`, `system`. `kind` is text, longText, number, money, percent, date, datetime, boolean, options or user |
 | POST | `/admin/merge-fields/:module/preview` | `{ text, recordId? }` → `{ text, unknown: string[], empty: string[] }`. With `recordId` the text is filled from that record as the signed-in admin (its `404` / `403` like opening it; `400` with module `general`); without, from sample values. `text` has no length limit |
 
 **Email** — `/admin/email` (admins only; Admin › Email, CRM-121; system-design §5.2a). Nothing returns a credential:
@@ -1949,7 +1949,9 @@ Reply-To their address.
 `/api/admin/workflows`, Automation admin area (`modules/workflows/workflow.routes.ts` is the source of truth). Nothing
 cached. Rule changes are audited as Configuration (`WorkflowRule`). Modules (`module`): leads, contacts, organizations,
 opportunities, quotations, contracts, tickets, referrals, activities, products, development-projects (CRM-638; its
-conditions can test `status`, not on `schedule` rules).
+conditions can test `status`, not on `schedule` rules), sub-opportunities (CRM-640: `ownerChanged`, `deleted`,
+`restored` and `assign` are refused with `400`; "Test on a record" takes its number `OPP-0042-S1`). `GET /options`
+answers `ownerSettable` and `deletable` too.
 
 `WorkflowRuleDto`: `{ id, module, name, description, isActive, sortOrder, trigger, conditions, actions, elseActions,
 stopLater, runOnce, dailyCap, logSkipped, createdBy, updatedBy, updatedAt }`. `elseActions` (0–10, CRM-636): run when the conditions

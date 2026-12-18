@@ -7,8 +7,24 @@ import type { ScheduleFrequency } from './reportSchedule.types';
  * workflow.core.ts, workflow.service.ts).
  */
 
-/** The modules a workflow can watch: the Mass Update modules and development projects (CRM-638); not documents. */
-export const WORKFLOW_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'contracts', 'tickets', 'referrals', 'activities', 'products', 'development-projects'] as const;
+/**
+ * The modules a workflow can watch: the Mass Update modules, development projects (CRM-638) and sub-opportunities
+ * (CRM-640); not documents.
+ */
+export const WORKFLOW_MODULES = [
+    'leads',
+    'contacts',
+    'organizations',
+    'opportunities',
+    'quotations',
+    'contracts',
+    'tickets',
+    'referrals',
+    'activities',
+    'products',
+    'development-projects',
+    'sub-opportunities',
+] as const;
 export type WorkflowModule = (typeof WORKFLOW_MODULES)[number];
 
 export const WORKFLOW_TRIGGERS = ['created', 'updated', 'saved', 'fieldChanged', 'ownerChanged', 'converted', 'deleted', 'restored', 'date', 'schedule'] as const;
@@ -164,6 +180,10 @@ export interface WorkflowOptions {
     fields: ConditionField[];
     settableFields: MassFieldDto[];
     ownerLabel: string | null;
+    /** Whether a rule may change the owner ("Owner changed", "Change the owner"): not a sub-opportunity's, which is its opportunity's. */
+    ownerSettable: boolean;
+    /** Whether its records can be deleted ("Deleted", "Restored"): sub-opportunities never are. */
+    deletable: boolean;
     activityTypes: { value: string; label: string }[];
     emailTemplates: { id: string; name: string; module: string }[];
     /** Whether an email can go to the record's customer. */

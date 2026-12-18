@@ -65,6 +65,8 @@ export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose }: Su
                 formTabs={view.formTabs}
                 tabContents={view.tabContents}
                 recordAudit={sub}
+                // Its own changes are on its record page; the record lets automation admins run a workflow on it (CRM-640).
+                auditEntity={{ type: 'sub-opportunities', id: sub.id }}
                 includeChangesTab={false}
                 footerActions={
                     <>

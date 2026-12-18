@@ -63,6 +63,8 @@ export const MERGE_MODULES: Readonly<Record<string, { key: string; label: string
     'development-projects': { key: 'developmentProject', label: 'Development Project', codeField: 'projectNumber' },
     activities: { key: 'activity', label: 'Activity' },
     referrals: { key: 'referral', label: 'Referral' },
+    // Workflow texts only (CRM-640): its own fields are the fixed list of a sub-opportunity (no Form Builder form).
+    'sub-opportunities': { key: 'subOpportunity', label: 'Sub-opportunity', codeField: 'subOpportunityCode' },
 };
 
 export interface MergeRelation {
@@ -101,6 +103,12 @@ export const MERGE_RELATIONS: Readonly<Record<string, readonly MergeRelation[]>>
         { key: 'contact', label: 'Contact', module: 'contacts', idField: 'contactId' },
     ],
     activities: [
+        { key: 'organization', label: 'Organization', module: 'organizations', idField: 'organizationId' },
+        { key: 'contact', label: 'Contact', module: 'contacts', idField: 'contactId' },
+    ],
+    // The parent opportunity, and its organization and contact (the record carries their ids, CRM-640).
+    'sub-opportunities': [
+        { key: 'opportunity', label: 'Opportunity', module: 'opportunities', idField: 'opportunityId' },
         { key: 'organization', label: 'Organization', module: 'organizations', idField: 'organizationId' },
         { key: 'contact', label: 'Contact', module: 'contacts', idField: 'contactId' },
     ],

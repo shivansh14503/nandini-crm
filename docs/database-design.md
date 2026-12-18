@@ -1547,7 +1547,8 @@ One row per change to a CRM record, written by `audit.service` in the same trans
 
 - `id` is a BIGINT identity, so id order is commit order.
 - `type` is `created`, `updated`, `deleted`, `restored` or `converted`.
-- `module`, `entityType`, `entityId` and `auditAction` identify the change.
+- `module`, `entityType`, `entityId` and `auditAction` identify the change. `module` is the audit row's, except a
+  sub-opportunity's (`sub-opportunities`, while its audit row says `opportunities`; CRM-640).
 - `changedFields` is `|field|field|` and `changesJson` is the redacted diff. Both are set on updates only.
 - `actor`, `source` and `requestId` record who made the change and from where.
 - `createdAt`.
@@ -2179,7 +2180,7 @@ CONFIG on `WorkflowRule` (module `workflows`).
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | NVARCHAR(50) PK | uuid |
-| `module` | NVARCHAR(30) | A Mass Update module: leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, products; or development-projects (CRM-638) |
+| `module` | NVARCHAR(30) | A Mass Update module: leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities, products; or development-projects (CRM-638), sub-opportunities (CRM-640) |
 | `name` | NVARCHAR(120) | |
 | `description` | NVARCHAR(MAX) NULL | Long text, no limit |
 | `isActive` | BIT, default 1 | |
