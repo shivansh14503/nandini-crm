@@ -17,7 +17,7 @@
 // ─── Documents and fields ───────────────────────────────────────────────────────
 
 /** Every kind of record file the CRM makes, in the order the admin page lists them. */
-export const FILE_NAME_DOCUMENTS = ['QUOTATION', 'OPPORTUNITY', 'SUB_OPPORTUNITY', 'LEAD', 'ORGANIZATION', 'CONTACT', 'TICKET', 'CONTRACT', 'DEVELOPMENT_PROJECT'] as const;
+export const FILE_NAME_DOCUMENTS = ['QUOTATION', 'OPPORTUNITY', 'LEAD', 'ORGANIZATION', 'CONTACT', 'TICKET', 'CONTRACT', 'DEVELOPMENT_PROJECT'] as const;
 export type FileNameDocument = (typeof FILE_NAME_DOCUMENTS)[number];
 
 /** Fields a pattern can use (`{key}`); each document offers some of them (FILE_NAME_FIELDS). */
@@ -115,19 +115,6 @@ export const FILE_NAME_DOCUMENT_INFO: Readonly<Record<FileNameDocument, FileName
             ORGANIZATION,
             CONTACT,
             ...COMMON_FIELDS('opportunity'),
-        ],
-    },
-    SUB_OPPORTUNITY: {
-        label: 'Sub-opportunity',
-        fallback: 'sub-opportunity',
-        defaultPattern: '{number}_{customer}',
-        fields: [
-            field('number', 'Sub-opportunity No', 'Sub-opportunity number: its own series, or the opportunity’s number + -S1'),
-            field('opportunityNumber', 'Opportunity No', 'Number of its opportunity'),
-            CUSTOMER,
-            ORGANIZATION,
-            CONTACT,
-            ...COMMON_FIELDS('sub-opportunity'),
         ],
     },
     LEAD: {

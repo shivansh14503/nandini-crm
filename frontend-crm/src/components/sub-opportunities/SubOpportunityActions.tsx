@@ -1,21 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 
 import { CommonActionModal } from '@/components/common/CommonActionModal';
 import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
-import { ConfirmDeleteDialog } from '@/components/settings/form-customization/builderUi';
-import { ROUTES } from '@/config/constants';
 import { usePermissions } from '@/hooks/usePermissions';
 import { ApiClientError } from '@/services/apiClient';
 import { subOpportunityService } from '@/services/subOpportunity.service';
-import type { SubOpportunity } from '@/types/subOpportunity.types';
-import { setSaveFlash } from '@/utils/saveFlash';
+import { CANCELLED, CLOSED_WON, IN_PROCESS, type SubOpportunity } from '@/types/subOpportunity.types';
 
 const outlinedSx = {
     fontSize: '0.82rem',
@@ -49,8 +44,8 @@ const primarySx = {
     '&:hover': { background: 'linear-gradient(135deg, var(--crm-fill-blue-800) 0%, var(--crm-fill-blue-700) 100%)', boxShadow: 'none' },
 } as const;
 
-/** Mark as Invoiced: a soft green step-forward action (like View Quote), so Edit stays the row's one primary button. */
-const invoiceSx = {
+/** Mark as Closed Won: a soft green step-forward action (like View Quote), so Edit stays the row's one primary button. */
+const closeWonSx = {
     ...outlinedSx,
     color: 'var(--crm-emerald-700)',
     borderColor: 'var(--mui-palette-success-softBorder)',
@@ -60,8 +55,8 @@ const invoiceSx = {
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
-/** Mark as Invoiced: Invoice No and Invoice Date are needed by then (filled from the Draft, editable here). */
-function MarkInvoicedDialog({ record, open, onClose, notify }: { record: SubOpportunity; open: boolean; onClose: () => void; notify: Notify }) {
+/** Mark as Closed Won: Invoice No and Invoice Date are needed by then (filled from the sub-opportunity, editable here). */
+function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpportunity; open: boolean; onClose: () => void; notify: Notify }) {
     const [invoiceNo, setInvoiceNo] = useState(record.invoiceNo);
     const [invoiceDate, setInvoiceDate] = useState(record.invoiceDate);
     const [submitted, setSubmitted] = useState(false);
@@ -77,14 +72,14 @@ function MarkInvoicedDialog({ record, open, onClose, notify }: { record: SubOppo
         if (missingNo || missingDate) return;
         setBusy(true);
         try {
-            const saved = await saveWithDuplicateConfirm((duplicateAck) => subOpportunityService.markInvoiced(record.id, { invoiceNo: invoiceNo.trim(), invoiceDate }, { duplicateAck }));
+            const saved = await saveWithDuplicateConfirm((duplicateAck) => subOpportunityService.markClosedWon(record.id, { invoiceNo: invoiceNo.trim(), invoiceDate }, { duplicateAck }));
             if (saved === undefined) return;
-            notify(`${record.subOpportunityCode} is marked as invoiced.`, 'success');
+            notify(`${record.subOpportunityCode} is marked as Closed Won.`, 'success');
             onClose();
         } catch (err) {
             const invoiceError = err instanceof ApiClientError ? (err.details?.errors ?? []).find((e) => e.path?.[0] === 'invoiceNo') : undefined;
             if (invoiceError) setInvoiceNoError(invoiceError.message);
-            notify(err instanceof Error ? err.message : 'It could not be marked as invoiced.');
+            notify(err instanceof Error ? err.message : 'It could not be marked as Closed Won.');
         } finally {
             setBusy(false);
         }
@@ -92,10 +87,10 @@ function MarkInvoicedDialog({ record, open, onClose, notify }: { record: SubOppo
 
     return (
         <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
-            <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>Mark as Invoiced</DialogTitle>
+            <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>Mark as Closed Won</DialogTitle>
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
                 <Typography sx={{ fontSize: '0.84rem', color: 'var(--mui-palette-text-secondary)' }}>
-                    Its lines and totals are fixed from now on, and the opportunity&apos;s details are kept as they are today. An invoiced
+                    Its lines and totals are fixed from now on, and the opportunity&apos;s details are kept as they are today. A Closed Won
                     sub-opportunity can only be cancelled.
                 </Typography>
                 <TextField
@@ -128,7 +123,7 @@ function MarkInvoicedDialog({ record, open, onClose, notify }: { record: SubOppo
                     Cancel
                 </Button>
                 <Button onClick={() => void confirm()} disabled={busy} startIcon={busy ? <CircularProgress size={14} color="inherit" /> : undefined} sx={primarySx}>
-                    Mark as Invoiced
+                    Mark as Closed Won
                 </Button>
             </DialogActions>
             {duplicateDialog}
@@ -137,19 +132,17 @@ function MarkInvoicedDialog({ record, open, onClose, notify }: { record: SubOppo
 }
 
 /**
- * A sub-opportunity's status actions (CRM-473): Mark as Invoiced and Delete while Draft, Cancel once Invoiced (with a
- * reason; its lines can then be billed again). Shown to roles that may edit (delete) the parent opportunity.
- * In a drawer, `onDeleted` runs after a delete instead of going to the parent's page.
+ * A sub-opportunity's status actions (CRM-473, CRM-618/619): Mark as Closed Won while In Process, and Cancel (with a
+ * reason; its lines can then be billed again) while In Process or Closed Won. There is no Delete: a wrong one is
+ * cancelled and stays on record. Shown to roles that may edit the parent opportunity.
  */
-export function SubOpportunityActions({ record, notify, onDeleted }: { record: SubOpportunity; notify: Notify; onDeleted?: () => void }) {
-    const router = useRouter();
+export function SubOpportunityActions({ record, notify }: { record: SubOpportunity; notify: Notify }) {
     const { canRecord } = usePermissions();
-    const [dialog, setDialog] = useState<'invoice' | 'cancel' | 'delete' | null>(null);
+    const [dialog, setDialog] = useState<'close-won' | 'cancel' | null>(null);
     const [busy, setBusy] = useState(false);
-    const owned = { assignedTo: record.assignedTo, createdBy: record.createdBy };
-    const canEdit = canRecord('opportunities', 'edit', owned);
-    const canDelete = canRecord('opportunities', 'delete', owned);
+    const canEdit = canRecord('opportunities', 'edit', { assignedTo: record.assignedTo, createdBy: record.createdBy });
     const close = () => setDialog(null);
+    const closedWon = record.status === CLOSED_WON;
 
     const cancel = async (reason: string) => {
         setBusy(true);
@@ -164,61 +157,37 @@ export function SubOpportunityActions({ record, notify, onDeleted }: { record: S
         }
     };
 
-    const remove = async () => {
-        setBusy(true);
-        try {
-            await subOpportunityService.delete(record.id);
-            if (onDeleted) {
-                close();
-                setBusy(false);
-                onDeleted();
-                return;
-            }
-            setSaveFlash({ listPath: ROUTES.OPPORTUNITY_DETAIL(record.opportunityId), message: `${record.subOpportunityCode} was deleted.` });
-            router.push(ROUTES.OPPORTUNITY_DETAIL(record.opportunityId));
-        } catch (err) {
-            notify(err instanceof Error ? err.message : 'It could not be deleted.');
-            setBusy(false);
-            close();
-        }
-    };
-
+    if (!canEdit || record.status === CANCELLED) return null;
     return (
         <Box sx={{ display: 'contents' }}>
             {/* Destructive first, away from the primary Edit at the end of the row (as on the other record pages). */}
-            {record.status === 'Draft' && canDelete && (
-                <Button startIcon={<DeleteOutlineIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('delete')} sx={dangerSx}>
-                    Delete
-                </Button>
-            )}
-            {record.status === 'Draft' && canEdit && (
-                <Button startIcon={<TaskAltOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('invoice')} sx={invoiceSx}>
-                    Mark as Invoiced
-                </Button>
-            )}
-            {record.status === 'Invoiced' && canEdit && (
-                <Button startIcon={<BlockOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('cancel')} sx={dangerSx}>
-                    Cancel Invoice
+            <Button startIcon={<BlockOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('cancel')} sx={dangerSx}>
+                Cancel Sub-opportunity
+            </Button>
+            {record.status === IN_PROCESS && (
+                <Button startIcon={<TaskAltOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setDialog('close-won')} sx={closeWonSx}>
+                    Mark as Closed Won
                 </Button>
             )}
 
-            {dialog === 'invoice' && <MarkInvoicedDialog record={record} open onClose={close} notify={notify} />}
+            {dialog === 'close-won' && <MarkClosedWonDialog record={record} open onClose={close} notify={notify} />}
             <CommonActionModal
                 open={dialog === 'cancel'}
                 title={`Cancel ${record.subOpportunityCode}?`}
-                description="The invoice stays on record as Cancelled, and its lines can be billed again on another sub-opportunity."
+                description={
+                    closedWon
+                        ? 'It stays on record as Cancelled, with its invoice, and its lines can be billed again on another sub-opportunity.'
+                        : 'It stays on record as Cancelled, and its lines can be billed again on another sub-opportunity.'
+                }
                 reasonLabel="Cancellation Reason"
-                reasonPlaceholder="Why is this invoice cancelled?"
-                confirmLabel="Cancel Invoice"
+                reasonPlaceholder="Why is this sub-opportunity cancelled?"
+                confirmLabel="Cancel Sub-opportunity"
                 cancelLabel="Keep it"
                 confirmColor="error"
                 loading={busy}
                 onConfirm={cancel}
                 onClose={close}
             />
-            <ConfirmDeleteDialog open={dialog === 'delete'} title={`Delete ${record.subOpportunityCode}?`} confirmDisabled={busy} onConfirm={() => void remove()} onClose={close}>
-                This Draft is deleted and its lines are free to bill again. Its number is not used again.
-            </ConfirmDeleteDialog>
         </Box>
     );
 }

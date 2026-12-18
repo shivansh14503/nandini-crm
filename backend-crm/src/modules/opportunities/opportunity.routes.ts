@@ -30,12 +30,12 @@ import { requireUser } from '../../utils/requestContext.js';
  *                         30 renders/min/user; CRM-442)
  *   GET    /:id/quote-readiness  { ready, missing[] }: what the opportunity still needs before Create Quote (address,
  *                         a line item, required fields; opportunity.quoteReadiness.ts, CRM-279)
- *   GET    /:id/billing  Billing summary (CRM-472): deal value, invoiced, in draft, left to bill, per line ordered / billed /
+ *   GET    /:id/billing  Billing summary (CRM-472): deal value, closed won, in process, left to bill, per line ordered / billed /
  *                         left, Billing Status, its sub-opportunities, and whether one can be made (canCreate, reason)
- *   POST   /:id/sub-opportunities  { lineItems?, invoiceNo?, invoiceDate? } → a Draft sub-opportunity (Create permission;
+ *   POST   /:id/sub-opportunities  { lineItems?, invoiceNo?, invoiceDate? } → an In Process sub-opportunity (Edit access;
  *                         no lineItems = everything left). 409 NOT_BILLABLE · 409 OVER_BILLED (sub-opportunities/)
- *   POST   /:id/sub-opportunities/preview  { lineItems, subOpportunityId? } → the parent's lines with what is left, and
- *                         the lines, totals and issues a sub-opportunity with those lines would have (nothing saved)
+ *   POST   /:id/sub-opportunities/preview  { lineItems, subOpportunityId? } → the parent's lines with what is left and how
+ *                         each is split (billBy), and the lines, totals and issues a sub-opportunity with those lines would have (nothing saved)
  *   POST   /             (line-item totals are computed server-side)
  *   PUT    /:id          (partial; PATCH is an alias; line items replaced only when sent)
  *   DELETE /:id          (soft delete)

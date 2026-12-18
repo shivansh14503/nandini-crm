@@ -2,15 +2,12 @@
 
 import React, { useState } from 'react';
 import { Alert, Box } from '@mui/material';
-import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 
 import { CommonRecordDetailView } from '@/components/common/CommonRecordDetailView';
 import { AppToast } from '@/components/common/AppToast';
-import { AuditTrailTimeline } from '@/components/common/Drawer';
 import { FormGrid, ReadOnlyField, SectionCard } from '@/components/forms';
 import { CrmLineItemsReadOnly } from '@/components/forms/rhf/CrmLineItemsReadOnly';
-import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { ROUTES } from '@/config/constants';
 import { useSubOpportunity } from '@/hooks/queries/useSubOpportunities';
@@ -20,16 +17,13 @@ import { useSaveFlash } from '@/utils/saveFlash';
 import { SUB_OPPORTUNITY_TABS } from './SubOpportunityEditor';
 import { SubOpportunityActions } from './SubOpportunityActions';
 import { SubOpportunityParentDetails } from './SubOpportunityParentDetails';
-import { SubOpportunityStatusChip } from './subOpportunityUi';
-import { RecordEditableProvider } from '@/components/common/RecordEditAccess';
-
-const TABS = [...SUB_OPPORTUNITY_TABS, { id: 'changes', label: 'Changes', icon: <HistoryOutlinedIcon sx={{ fontSize: 18 }} /> }];
-
-const STATUS_COLORS = { Draft: 'var(--mui-palette-warning-main)', Invoiced: 'var(--mui-palette-success-main)', Cancelled: 'var(--crm-slate-500)' } as const;
+import { SUB_OPPORTUNITY_STATUS_COLORS, SubOpportunityStatusChip } from './subOpportunityUi';
+import { IN_PROCESS } from '@/types/subOpportunity.types';
 
 /**
  * A sub-opportunity's record page (CRM-473): the parent's details read only (BASIC), its invoice and lines (Line
- * Items), its revision trail (Changes), with View Opportunity, Edit (Draft), Mark as Invoiced, Cancel and Delete.
+ * Items), with Cancel, Mark as Closed Won, View Opportunity and Edit (In Process). No Changes tab (CRM-620), no
+ * print and no Delete (CRM-618).
  */
 export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: string }) {
     const { data: record, isLoading } = useSubOpportunity(subOpportunityId);
@@ -39,7 +33,7 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
     const notify = (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'error') => setToast({ open: true, message, severity });
     useSaveFlash(ROUTES.SUB_OPPORTUNITY_DETAIL(subOpportunityId), (flash) => notify(flash.message, flash.severity));
 
-    const editable = record?.status === 'Draft' && canRecord('opportunities', 'edit', record);
+    const editable = record?.status === IN_PROCESS && canRecord('opportunities', 'edit', record);
     const breadcrumbs = [
         { label: 'Sales' },
         { label: 'Sub-opportunities', href: ROUTES.SUB_OPPORTUNITIES },
@@ -55,26 +49,22 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
             subtitle={record ? `Bills part of ${record.opportunityCode}` : undefined}
             avatarIcon={<ReceiptLongOutlinedIcon />}
             statusLabel={record?.status}
-            statusColor={record ? STATUS_COLORS[record.status] : undefined}
+            statusColor={record ? SUB_OPPORTUNITY_STATUS_COLORS[record.status] : undefined}
             editHref={editable ? ROUTES.SUB_OPPORTUNITY_EDIT(subOpportunityId) : undefined}
             editLabel="Edit Sub-opportunity"
             backHref={ROUTES.SUB_OPPORTUNITIES}
             actions={
                 record ? (
                     <>
-                        {/* Same order as the other record pages (CRM-555): Delete / Cancel Invoice, Mark as Invoiced,
-                            Print / PDF, View Opportunity, then Edit last as the one primary button; Back to List on the left (CRM-561). */}
+                        {/* Same order as the other record pages (CRM-555): Cancel, Mark as Closed Won, View Opportunity,
+                            then Edit last as the one primary button; Back to List on the left (CRM-561). */}
                         <SubOpportunityActions record={record} notify={notify} />
-                        {/* Printed only by someone who may edit it (CRM-489). */}
-                        <RecordEditableProvider editable={canRecord('opportunities', 'edit', record)}>
-                            <PdfActionsButton module="OPPORTUNITY" recordKind="SUB_OPPORTUNITY" recordId={record.id} />
-                        </RecordEditableProvider>
                         <ViewOpportunityButton opportunityId={record.opportunityId} />
                     </>
                 ) : undefined
             }
             audit={record ? { createdAt: record.createdAt, createdBy: record.createdBy, updatedAt: record.updatedAt, updatedBy: record.updatedBy, assignedTo: record.assignedTo } : undefined}
-            tabs={TABS}
+            tabs={SUB_OPPORTUNITY_TABS}
             activeTab={activeTab}
             onTabChange={setActiveTab}
             banner={
@@ -112,7 +102,7 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
                                 <ReadOnlyField label="Status" value={<SubOpportunityStatusChip status={record.status} />} />
                                 <ReadOnlyField label="Invoice No" value={record.invoiceNo || '—'} copyable={Boolean(record.invoiceNo)} />
                                 <ReadOnlyField label="Invoice Date" value={record.invoiceDate ? fmtDayOrRaw(record.invoiceDate) : '—'} />
-                                {record.invoicedAt && <ReadOnlyField label="Invoiced" value={`${fmtInstant(record.invoicedAt)} by ${record.invoicedBy}`} />}
+                                {record.closedWonAt && <ReadOnlyField label="Closed Won" value={`${fmtInstant(record.closedWonAt)} by ${record.closedWonBy}`} />}
                                 {record.cancelledAt && <ReadOnlyField label="Cancelled" value={`${fmtInstant(record.cancelledAt)} by ${record.cancelledBy}`} />}
                             </FormGrid>
                             {record.cancellationReason && (
@@ -124,9 +114,6 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
                         <SectionCard label="Line Items" contentSx={{ p: 0 }}>
                             <CrmLineItemsReadOnly value={record} gstType={record.gstType} />
                         </SectionCard>
-                    </div>
-                    <div hidden={activeTab !== 'changes'}>
-                        <Box sx={{ p: { xs: 2, md: 3 } }}>{activeTab === 'changes' && <AuditTrailTimeline entityType="sub-opportunities" entityId={record.id} />}</Box>
                     </div>
                 </>
             )}

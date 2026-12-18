@@ -24,7 +24,7 @@ import {
     useSaveDrawerPiece,
 } from '@/hooks/queries/useDrawerLayouts';
 import { auditLogKeys } from '@/hooks/queries/useAuditLogs';
-import { LIMITS, LINE_ITEM_MODULES, cloneSection, pruneLayout, type DrawerBadge, type DrawerBlock, type DrawerLayoutDocument, type DrawerLayoutModule, type DrawerSection } from '@/lib/drawer-layout';
+import { LIMITS, LINE_ITEM_MODULES, cloneSection, drawerFormModule, pruneLayout, type DrawerBadge, type DrawerBlock, type DrawerLayoutDocument, type DrawerLayoutModule, type DrawerSection } from '@/lib/drawer-layout';
 import type { FormConfigsPayload } from '@/types/formConfig.types';
 import type { DrawerLayoutConfig, DrawerPiece } from '@/types/drawerLayout.types';
 import { activeOptionValues, findCategory } from '@/utils/formConfig';
@@ -68,6 +68,7 @@ const MODULE_NOUN: Record<DrawerLayoutModule, { one: string; many: string }> = {
     contacts: { one: 'contact', many: 'contacts' },
     organizations: { one: 'organization', many: 'organizations' },
     opportunities: { one: 'opportunity', many: 'opportunities' },
+    'sub-opportunities': { one: 'sub-opportunity', many: 'sub-opportunities' },
     quotations: { one: 'quotation', many: 'quotations' },
     products: { one: 'product', many: 'products' },
     tickets: { one: 'ticket', many: 'tickets' },
@@ -309,7 +310,7 @@ function LayoutBuilder({
 
     const tabs: CanvasTab[] = useMemo(
         () =>
-            (configs.moduleTabs?.[module]?.length ? configs.moduleTabs[module] : [{ key: 'overview', label: 'Overview' }]).map((t) => ({
+            (configs.moduleTabs?.[drawerFormModule(module)]?.length ? configs.moduleTabs[drawerFormModule(module)] : [{ key: 'overview', label: 'Overview' }]).map((t) => ({
                 key: t.key,
                 label: t.label,
                 icon: TAB_ICONS[t.key] ?? <ArticleOutlinedIcon sx={{ fontSize: 17 }} />,
@@ -690,9 +691,10 @@ function LayoutBuilder({
                         You have unsaved form changes. New or renamed fields show up here once those changes are saved.
                     </Alert>
                 )}
-                {module === 'opportunities' && (
+                {module === 'sub-opportunities' && (
                     <Alert severity="info" sx={{ borderRadius: '8px' }}>
-                        Sub-opportunity drawers use this layout too: they show the opportunity&apos;s details with their own Invoice No, Invoice Date, line items and totals.
+                        A sub-opportunity shows its opportunity&apos;s details (without Commission and Documentation) with its own number, Status, Invoice No, Invoice Date, line
+                        items and totals. The fields are the Opportunity form&apos;s.
                     </Alert>
                 )}
                 {readOnly && (

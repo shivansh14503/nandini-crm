@@ -13,7 +13,7 @@ import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { assertRecordAccess, buildAccessScopeWhere } from '../shared/accessControl.js';
 import { ackChanges } from '../shared/duplicateAudit.js';
 import { lineItemAmounts } from '../shared/lineItemMath.js';
-import { lockRecords, runInTransaction, softDeleteData } from '../shared/transactions.js';
+import { lockRecords, runInTransaction } from '../shared/transactions.js';
 import { opportunityInclude } from '../opportunities/opportunity.service.js';
 import { toOpportunityDto } from '../opportunities/opportunity.mapper.js';
 import {
@@ -21,8 +21,8 @@ import {
     billsRestOfParent,
     buildSubLines,
     CANCELLED,
-    DRAFT,
-    INVOICED,
+    CLOSED_WON,
+    IN_PROCESS,
     isBillableStage,
     lineBilling,
     overParentMessage,
@@ -31,7 +31,7 @@ import {
     type LineBilling,
     type RequestedLine,
 } from './subOpportunity.billing.js';
-import { asRequested, computedData, computeSubOpportunity, loadSiblings, toBillingParent, writeSubLines } from './subOpportunity.core.js';
+import { asRequested, computedData, computeSubOpportunity, loadBillingParent, loadSiblings, writeSubLines } from './subOpportunity.core.js';
 import {
     detailsOf,
     parseFrozenDetails,
@@ -47,7 +47,7 @@ import {
     SUB_OPPORTUNITY_SORT_FIELDS,
     subOpportunityCancelSchema,
     subOpportunityCreateSchema,
-    subOpportunityInvoiceSchema,
+    subOpportunityCloseWonSchema,
     subOpportunityListQuerySchema,
     subOpportunityPreviewSchema,
     subOpportunityUpdateSchema,
@@ -56,7 +56,9 @@ import {
 /**
  * Sub-opportunities (CRM-472, plan CRM-389): invoices raised against part of an opportunity's line items. Access follows
  * the parent (the Opportunities permissions and the parent's row-level access); the parent's details are shown, never
- * edited; only the lines (trimmed), Invoice No and Invoice Date are the user's, and only while Draft.
+ * edited; only the lines (trimmed), Invoice No and Invoice Date are the user's, and only while In Process. Status:
+ * In Process → Closed Won (invoice raised), or → Cancelled (CRM-619); never deleted (CRM-618), so cancelling is how a
+ * wrong one is undone.
  */
 
 const notFound = () => HttpError.notFound('Sub-opportunity not found');
@@ -66,12 +68,12 @@ export const PARENT_SUMMARY_SELECT = { id: true, opportunityCode: true, organiza
 const SUB_INCLUDE = { lineItems: { orderBy: { sortOrder: 'asc' as const } } } as const;
 
 export const NOT_BILLABLE = 'NOT_BILLABLE';
-export const NOT_DRAFT = 'NOT_DRAFT';
+export const NOT_IN_PROCESS = 'NOT_IN_PROCESS';
 
 export const billedInFullMessage = 'This opportunity is billed in full with its own Invoice No, so it has no sub-opportunities.';
 export const stageNotBillableMessage = 'Sub-opportunities can be made only while the opportunity is at Sales Stage PO or Advance Received.';
 export const nothingLeftMessage = 'Everything on this opportunity is already billed.';
-const notDraftMessage = (status: string) => `This sub-opportunity is ${status}, so it can't be changed.`;
+const notInProcessMessage = (status: string) => `This sub-opportunity is ${status}, so it can't be changed.`;
 
 type ParentRow = Prisma.OpportunityGetPayload<{ include: typeof opportunityInclude }>;
 
@@ -89,7 +91,7 @@ function whyNotBillable(parent: ParentRow, leftOnAnyLine: boolean): string {
     return '';
 }
 
-/** A Draft's own fields a request may set: Invoice No / Date ('' or null clears them). */
+/** An In Process one's own fields a request may set: Invoice No / Date ('' or null clears them). */
 function invoiceFields(body: Record<string, unknown>, input: { invoiceNo?: string; invoiceDate?: string }) {
     return {
         ...('invoiceNo' in body ? { invoiceNo: input.invoiceNo ?? null } : {}),
@@ -97,7 +99,7 @@ function invoiceFields(body: Record<string, unknown>, input: { invoiceNo?: strin
     };
 }
 
-/** The record with the parent's details: live while Draft (or cancelled before being invoiced), frozen once invoiced. */
+/** The record with the parent's details: live while In Process (or cancelled before Closed Won), frozen once Closed Won. */
 async function toDto(tx: TransactionClient | typeof prisma, id: string): Promise<SubOpportunityDto> {
     const row = await tx.subOpportunity.findUniqueOrThrow({ where: { id }, include: SUB_INCLUDE });
     const parent = await tx.opportunity.findUniqueOrThrow({ where: { id: row.opportunityId }, include: opportunityInclude });
@@ -112,7 +114,7 @@ function auditSnapshot(dto: SubOpportunityDto) {
 }
 
 /** Loads a sub-opportunity for a write, with its parent locked and the caller's access to the parent checked. */
-async function loadForWrite(tx: TransactionClient, id: string, user: AuthUser, action: 'edit' | 'delete') {
+async function loadForWrite(tx: TransactionClient, id: string, user: AuthUser) {
     const found = await tx.subOpportunity.findFirst({ where: { id, isDeleted: false }, select: { opportunityId: true } });
     if (!found) throw notFound();
     // The parent's lock serialises every write that bills its lines (other sub-opportunities, the parent's own save).
@@ -120,13 +122,13 @@ async function loadForWrite(tx: TransactionClient, id: string, user: AuthUser, a
     const row = await tx.subOpportunity.findFirst({ where: { id, isDeleted: false }, include: SUB_INCLUDE });
     if (!row) throw notFound();
     const parent = await loadParent(tx, row.opportunityId);
-    assertRecordAccess(user, parent, 'opportunities', action);
+    assertRecordAccess(user, parent, 'opportunities', 'edit');
     return { row, parent };
 }
 
-function assertDraft(status: string): void {
+function assertInProcess(status: string): void {
     const current = toSubOpportunityStatus(status);
-    if (current !== DRAFT) throw new HttpError(notDraftMessage(current), StatusCodes.CONFLICT, { code: NOT_DRAFT });
+    if (current !== IN_PROCESS) throw new HttpError(notInProcessMessage(current), StatusCodes.CONFLICT, { code: NOT_IN_PROCESS });
 }
 
 export const subOpportunityService = {
@@ -136,7 +138,7 @@ export const subOpportunityService = {
         assertRecordAccess(user, parent, 'opportunities', 'view');
         const subs = await prisma.subOpportunity.findMany({ where: { opportunityId, isDeleted: false }, orderBy: { sequence: 'desc' } });
         const siblings = await loadSiblings(prisma, opportunityId);
-        const billingParent = toBillingParent(parent);
+        const billingParent = await loadBillingParent(prisma, parent);
         const summary = billingSummary({ grandTotal: billingParent.grandTotal, invoiceNo: parent.invoiceNo ?? '', lines: billingParent.lines }, siblings);
         const reason = whyNotBillable(parent, summary.lines.some((line) => line.left > 0));
         return { ...summary, canCreate: reason === '', reason, subOpportunities: subs.map((row) => toSubOpportunityListDto(row, parent)) };
@@ -151,7 +153,7 @@ export const subOpportunityService = {
         const input = subOpportunityPreviewSchema.parse(body ?? {});
         const parent = await loadParent(prisma, opportunityId);
         assertRecordAccess(user, parent, 'opportunities', 'view');
-        const billingParent = toBillingParent(parent);
+        const billingParent = await loadBillingParent(prisma, parent);
         const siblings = await loadSiblings(prisma, opportunityId, input.subOpportunityId);
         const billing = lineBilling(billingParent.lines, siblings);
         const { lines, issues } = buildSubLines(billingParent.lines, billing, input.lineItems);
@@ -159,7 +161,7 @@ export const subOpportunityService = {
         return {
             parentLines: billingParent.lines.map((line) => {
                 const left = billing.get(line.id) as LineBilling;
-                return { ...line, ordered: left.ordered, billed: left.billed, left: left.left, serialsLeft: left.serialsLeft };
+                return { ...line, billBy: left.billBy, ordered: left.ordered, billed: left.billed, left: left.left, serialsLeft: left.serialsLeft };
             }),
             lineItems: lines.map((line) => ({ ...line, productId: line.productId ?? '', ...lineItemAmounts(line) })),
             ...totals,
@@ -170,8 +172,8 @@ export const subOpportunityService = {
     },
 
     /**
-     * POST /opportunities/:id/sub-opportunities: a Draft billing the lines sent (every line still left, at what is left,
-     * when none are sent). 409 NOT_BILLABLE when the parent is billed in full, not at a billable stage, or fully billed.
+     * POST /opportunities/:id/sub-opportunities: an In Process one billing the lines sent (every line still left, at what
+     * is left, when none are sent). 409 NOT_BILLABLE when the parent is billed in full, not at a billable stage, or fully billed.
      */
     async create(opportunityId: string, body: unknown, user: AuthUser): Promise<SubOpportunityDto> {
         const input = subOpportunityCreateSchema.parse(body ?? {});
@@ -180,7 +182,7 @@ export const subOpportunityService = {
             const parent = await loadParent(tx, opportunityId);
             // Billing a part of the opportunity is an action on it: Edit on this opportunity (CRM-489).
             assertRecordAccess(user, parent, 'opportunities', 'edit');
-            const billingParent = toBillingParent(parent);
+            const billingParent = await loadBillingParent(tx, parent);
             const siblings = await loadSiblings(tx, opportunityId);
             const billing = lineBilling(billingParent.lines, siblings);
             const reason = whyNotBillable(parent, [...billing.values()].some((line) => line.left > 0));
@@ -188,9 +190,10 @@ export const subOpportunityService = {
 
             const requested: RequestedLine[] =
                 input.lineItems ??
-                billingParent.lines.flatMap((line) => {
-                    const left = billing.get(line.id)?.left ?? 0;
-                    return left > 0 ? [{ parentLineItemId: line.id, quantity: left }] : [];
+                billingParent.lines.flatMap((line): RequestedLine[] => {
+                    const left = billing.get(line.id);
+                    if (!left || left.left <= 0) return [];
+                    return [left.billBy === 'amount' ? { parentLineItemId: line.id, amount: left.left } : { parentLineItemId: line.id, quantity: left.left }];
                 });
             const computed = await computeSubOpportunity(tx, billingParent, siblings, requested);
             // Duplicate rules (CRM-477): an Invoice No is used once across opportunities and sub-opportunities.
@@ -202,7 +205,7 @@ export const subOpportunityService = {
                     subOpportunityCode: await generateSubOpportunityCode(tx, parent.opportunityCode, sequence),
                     opportunityId,
                     sequence,
-                    status: DRAFT,
+                    status: IN_PROCESS,
                     invoiceNo: input.invoiceNo ?? null,
                     invoiceDate: fromOptionalDateOnly(input.invoiceDate),
                     roundOff: billingParent.roundOff,
@@ -264,14 +267,14 @@ export const subOpportunityService = {
         return toDto(prisma, id);
     },
 
-    /** PATCH /sub-opportunities/:id (Draft only): its lines, Invoice No and Invoice Date. */
+    /** PATCH /sub-opportunities/:id (In Process only): its lines, Invoice No and Invoice Date. */
     async update(id: string, body: Record<string, unknown>, user: AuthUser): Promise<SubOpportunityDto> {
         const input = subOpportunityUpdateSchema.parse(body ?? {});
         await runInTransaction(async (tx) => {
-            const { row, parent } = await loadForWrite(tx, id, user, 'edit');
-            assertDraft(row.status);
+            const { row, parent } = await loadForWrite(tx, id, user);
+            assertInProcess(row.status);
             const before = await toDto(tx, id);
-            const billingParent = toBillingParent(parent);
+            const billingParent = await loadBillingParent(tx, parent);
             const requested = input.lineItems ?? asRequested(row.lineItems);
             const computed = await computeSubOpportunity(tx, billingParent, await loadSiblings(tx, parent.id, id), requested);
             const invoice = invoiceFields(body, input);
@@ -298,25 +301,25 @@ export const subOpportunityService = {
     },
 
     /**
-     * POST /sub-opportunities/:id/invoice: Draft → Invoiced. Needs Invoice No and Invoice Date (sent, or already saved).
-     * The lines and totals are worked out once more against the parent as it is now, and the parent's details are
-     * frozen as they are printed.
+     * POST /sub-opportunities/:id/close-won: In Process → Closed Won (its invoice is raised). Needs Invoice No and Invoice
+     * Date (sent, or already saved). The lines and totals are worked out once more against the parent as it is now, and
+     * the parent's details are frozen as they are.
      */
-    async markInvoiced(id: string, body: Record<string, unknown>, user: AuthUser): Promise<SubOpportunityDto> {
-        const input = subOpportunityInvoiceSchema.parse(body ?? {});
+    async markClosedWon(id: string, body: Record<string, unknown>, user: AuthUser): Promise<SubOpportunityDto> {
+        const input = subOpportunityCloseWonSchema.parse(body ?? {});
         await runInTransaction(async (tx) => {
-            const { row, parent } = await loadForWrite(tx, id, user, 'edit');
-            assertDraft(row.status);
+            const { row, parent } = await loadForWrite(tx, id, user);
+            assertInProcess(row.status);
             const before = await toDto(tx, id);
             const invoiceNo = 'invoiceNo' in body ? input.invoiceNo : (row.invoiceNo ?? undefined);
             const invoiceDate = 'invoiceDate' in body ? input.invoiceDate : before.invoiceDate || undefined;
             const issues = [
-                ...(invoiceNo ? [] : [{ path: ['invoiceNo'], message: 'Invoice No is required to mark it as invoiced.' }]),
-                ...(invoiceDate ? [] : [{ path: ['invoiceDate'], message: 'Invoice Date is required to mark it as invoiced.' }]),
+                ...(invoiceNo ? [] : [{ path: ['invoiceNo'], message: 'Invoice No is required to mark it as Closed Won.' }]),
+                ...(invoiceDate ? [] : [{ path: ['invoiceDate'], message: 'Invoice Date is required to mark it as Closed Won.' }]),
             ];
             if (issues.length > 0) throw HttpError.badRequest(issues[0].message, issues);
             const { acknowledged } = await enforceDuplicateRules(tx, { module: 'sub-opportunities', trigger: 'update', recordId: id, values: { invoiceNo }, previous: { invoiceNo: row.invoiceNo } }, user);
-            const billingParent = toBillingParent(parent);
+            const billingParent = await loadBillingParent(tx, parent);
             const computed = await computeSubOpportunity(tx, billingParent, await loadSiblings(tx, parent.id, id), asRequested(row.lineItems));
             await tx.subOpportunity.update({
                 where: { id },
@@ -324,11 +327,11 @@ export const subOpportunityService = {
                     ...computedData(computed),
                     roundOff: billingParent.roundOff,
                     gstType: billingParent.gstType,
-                    status: INVOICED,
+                    status: CLOSED_WON,
                     invoiceNo: invoiceNo ?? null,
                     invoiceDate: fromOptionalDateOnly(invoiceDate),
-                    invoicedAt: new Date(),
-                    invoicedBy: user.username,
+                    closedWonAt: new Date(),
+                    closedWonBy: user.username,
                     frozenDetailsJson: JSON.stringify(detailsOf(toOpportunityDto(parent))),
                     updatedBy: user.username,
                 },
@@ -341,16 +344,16 @@ export const subOpportunityService = {
         return toDto(prisma, id);
     },
 
-    /** POST /sub-opportunities/:id/cancel: Invoiced → Cancelled, with a reason; its lines can be billed again. */
+    /**
+     * POST /sub-opportunities/:id/cancel: In Process or Closed Won → Cancelled, with a reason; its lines can be billed
+     * again. The way to undo a wrong one (there is no delete, CRM-618); its number isn't used again.
+     */
     async cancel(id: string, body: unknown, user: AuthUser): Promise<SubOpportunityDto> {
         const input = subOpportunityCancelSchema.parse(body ?? {});
         await runInTransaction(async (tx) => {
-            const { row, parent } = await loadForWrite(tx, id, user, 'edit');
+            const { row, parent } = await loadForWrite(tx, id, user);
             const status = toSubOpportunityStatus(row.status);
-            if (status !== INVOICED) {
-                const message = status === DRAFT ? "A Draft isn't cancelled: delete it instead." : 'This sub-opportunity is already cancelled.';
-                throw new HttpError(message, StatusCodes.CONFLICT, { code: NOT_DRAFT });
-            }
+            if (status === CANCELLED) throw new HttpError('This sub-opportunity is already cancelled.', StatusCodes.CONFLICT, { code: NOT_IN_PROCESS });
             await tx.subOpportunity.update({
                 where: { id },
                 data: { status: CANCELLED, cancellationReason: input.cancellationReason, cancelledAt: new Date(), cancelledBy: user.username, updatedBy: user.username },
@@ -360,7 +363,7 @@ export const subOpportunityService = {
                 entityId: id,
                 action: 'UPDATE',
                 changedBy: user.username,
-                changes: { status: { from: INVOICED, to: CANCELLED }, cancellationReason: { from: null, to: input.cancellationReason } },
+                changes: { status: { from: status, to: CANCELLED }, cancellationReason: { from: null, to: input.cancellationReason } },
             });
             await auditService.record(tx, {
                 entityType: 'Opportunity',
@@ -372,21 +375,5 @@ export const subOpportunityService = {
         });
         await cacheService.invalidateEntityCaches('opportunities');
         return toDto(prisma, id);
-    },
-
-    /** DELETE /sub-opportunities/:id: a Draft only (soft delete; its lines are free again). */
-    async remove(id: string, user: AuthUser): Promise<void> {
-        await runInTransaction(async (tx) => {
-            const { row } = await loadForWrite(tx, id, user, 'delete');
-            const status = toSubOpportunityStatus(row.status);
-            if (status !== DRAFT) {
-                throw new HttpError(`This sub-opportunity is ${status}, so it can't be deleted.${status === INVOICED ? ' Cancel it instead.' : ''}`, StatusCodes.CONFLICT, {
-                    code: NOT_DRAFT,
-                });
-            }
-            await tx.subOpportunity.update({ where: { id }, data: softDeleteData(user) });
-            await auditService.record(tx, { entityType: 'SubOpportunity', entityId: id, action: 'DELETE', changedBy: user.username });
-        });
-        await cacheService.invalidateEntityCaches('opportunities');
     },
 };

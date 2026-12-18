@@ -6,6 +6,7 @@ import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined';
 import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
+import CallSplitOutlinedIcon from '@mui/icons-material/CallSplitOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
@@ -68,6 +69,7 @@ export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
     { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
     { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
     { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
+    { id: 'sub-opportunities', label: 'Sub-opportunities', icon: <CallSplitOutlinedIcon /> },
     { id: 'quotations', label: 'Quotations', icon: <QuotationIcon /> },
     { id: 'products', label: 'Products', icon: <Inventory2OutlinedIcon /> },
     { id: 'contracts', label: 'Contracts', icon: <HistoryEduOutlinedIcon /> },
@@ -82,7 +84,8 @@ export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
     contact: ['activities', 'tickets', 'contracts', 'organizations', 'opportunities', 'leads', 'quotations', 'history', 'changes'],
     // Organizations, Contacts and Opportunities list what Convert Lead created or linked (CRM-386).
     lead: ['activities', 'notes', 'history', 'changes', 'organizations', 'contacts', 'opportunities'],
-    opportunity: ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'leads', 'products', 'history', 'changes'],
+    // Sub-opportunities: the parts the deal is billed in (CRM-621).
+    opportunity: ['activities', 'quotations', 'sub-opportunities', 'contracts', 'contacts', 'organizations', 'leads', 'products', 'history', 'changes'],
     quotation: ['activities', 'products', 'opportunities', 'organizations', 'contacts', 'history', 'changes'],
     ticket: ['activities', 'organizations', 'contacts', 'history', 'changes'],
     contract: ['activities', 'organizations', 'contacts', 'opportunities', 'changes'],
@@ -113,9 +116,13 @@ export const EMAIL_HISTORY_OF: Partial<Record<CrmEntityType, { sent: CustomerEma
     ticket: { sent: 'tickets' },
 };
 
-/** Whether a detail view can list the submodule at all: never its own module, and Email History only where emails exist. */
+/**
+ * Whether a detail view can list the submodule at all: never its own module, Email History only where emails exist,
+ * and Sub-opportunities only on an opportunity (the parts it is billed in, CRM-621).
+ */
 export function submoduleFits(entityType: CrmEntityType, id: string): boolean {
     if (id === OWN_SUBMODULE[entityType]) return false;
+    if (id === 'sub-opportunities') return entityType === 'opportunity';
     if (id === 'history') return Boolean(EMAIL_HISTORY_OF[entityType]);
     return true;
 }

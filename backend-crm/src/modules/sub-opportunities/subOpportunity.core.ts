@@ -6,18 +6,22 @@ import { decimalToNumber, parseStringArray, stringifyStringArray } from '../../u
 import { lineItemAmounts, roundMoney, toGstType } from '../shared/lineItemMath.js';
 import { unusedProductCategories } from '../shared/lineItems.js';
 import {
+    billByForProductType,
     billedLineIssues,
     billsRestOfParent,
     buildSubLines,
+    CANCELLED,
     CLOSED_LOST_STAGE,
-    DRAFT,
-    INVOICED,
+    CLOSED_WON,
+    IN_PROCESS,
     isLiveStatus,
     lineBilling,
     overParentMessage,
     subOpportunityTotals,
+    toLineBillBy,
     toSubOpportunityStatus,
     type EditedParentLine,
+    type LineBillBy,
     type ParentTotals,
     type RequestedLine,
     type SiblingSubOpportunity,
@@ -39,7 +43,8 @@ export interface BillingParent extends ParentTotals {
     lines: ReturnType<typeof toParentLine>[];
 }
 
-export function toBillingParent(row: {
+/** The opportunity columns billing reads. */
+export interface BillingParentRow {
     id: string;
     productCategoryJson: string | null;
     lumpSumDiscount: unknown;
@@ -48,7 +53,10 @@ export function toBillingParent(row: {
     roundOff: boolean;
     gstType: string | null;
     lineItems?: OpportunityLineItem[];
-}): BillingParent {
+}
+
+/** `row` in the shape billing reads; `billByOf` says how each line's product is split (by its Product Type). */
+function toBillingParent(row: BillingParentRow, billByOf: (productId: string | null) => LineBillBy): BillingParent {
     const money = (value: unknown) => decimalToNumber(value as Parameters<typeof decimalToNumber>[0]);
     return {
         id: row.id,
@@ -58,8 +66,19 @@ export function toBillingParent(row: {
         grandTotal: money(row.grandTotal),
         roundOff: row.roundOff,
         gstType: toGstType(row.gstType),
-        lines: [...(row.lineItems ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).map(toParentLine),
+        lines: [...(row.lineItems ?? [])].sort((a, b) => a.sortOrder - b.sortOrder).map((line) => toParentLine(line, billByOf(line.productId))),
     };
+}
+
+/**
+ * The parent as billing reads it, each line split by its product's Product Type (CRM-614): a Service by amount, any
+ * other product (or a typed one with no catalogue product) by quantity.
+ */
+export async function loadBillingParent(tx: TransactionClient | typeof prisma, row: BillingParentRow): Promise<BillingParent> {
+    const ids = [...new Set((row.lineItems ?? []).map((line) => line.productId).filter((id): id is string => Boolean(id)))];
+    const products = ids.length > 0 ? await tx.product.findMany({ where: { id: { in: ids } }, select: { id: true, type: true } }) : [];
+    const types = new Map(products.map((p) => [p.id, p.type]));
+    return toBillingParent(row, (productId) => billByForProductType(productId ? types.get(productId) : null));
 }
 
 /** The parent's sub-opportunities (any status, not deleted), but `exceptId`. */
@@ -123,6 +142,7 @@ export async function writeSubLines(tx: TransactionClient, subOpportunityId: str
         data: lines.map((line, index) => ({
             subOpportunityId,
             parentLineItemId: line.parentLineItemId,
+            billBy: line.billBy,
             productId: line.productId,
             productName: line.productName,
             quantity: line.quantity,
@@ -139,11 +159,23 @@ export async function writeSubLines(tx: TransactionClient, subOpportunityId: str
     });
 }
 
+type StoredSubLine = {
+    parentLineItemId: string;
+    billBy: string;
+    quantity: unknown;
+    grossAmount: unknown;
+    tallySerialNo: string | null;
+    description: string | null;
+    note: string | null;
+};
+
 /** A sub-opportunity's own lines as a request (to recompute it against the parent as it is now). */
-export const asRequested = (lines: readonly { parentLineItemId: string; quantity: unknown; tallySerialNo: string | null; description: string | null; note: string | null }[]): RequestedLine[] =>
+export const asRequested = (lines: readonly StoredSubLine[]): RequestedLine[] =>
     lines.map((line) => ({
         parentLineItemId: line.parentLineItemId,
-        quantity: decimalToNumber(line.quantity as Parameters<typeof decimalToNumber>[0]),
+        ...(toLineBillBy(line.billBy) === 'amount'
+            ? { amount: decimalToNumber(line.grossAmount as Parameters<typeof decimalToNumber>[0]) }
+            : { quantity: decimalToNumber(line.quantity as Parameters<typeof decimalToNumber>[0]) }),
         tallySerialNo: line.tallySerialNo ?? '',
         description: line.description ?? '',
         note: line.note ?? '',
@@ -153,11 +185,11 @@ export const asRequested = (lines: readonly { parentLineItemId: string; quantity
 
 export const HAS_SUB_OPPORTUNITIES = 'HAS_SUB_OPPORTUNITIES';
 
-/** Codes of the opportunities among `ids` that have a live (Draft or Invoiced) sub-opportunity. */
+/** Codes of the opportunities among `ids` that have a live (In Process or Closed Won) sub-opportunity. */
 export async function opportunitiesWithLiveSubOpportunities(tx: TransactionClient, ids: readonly string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
     const rows = await tx.subOpportunity.findMany({
-        where: { opportunityId: { in: [...ids] }, isDeleted: false, status: { not: 'Cancelled' } },
+        where: { opportunityId: { in: [...ids] }, isDeleted: false, status: { not: CANCELLED } },
         select: { opportunityId: true, subOpportunityCode: true },
         orderBy: { sequence: 'asc' },
     });
@@ -171,14 +203,14 @@ export async function assertNoLiveSubOpportunities(tx: TransactionClient, ids: r
     const codes = [...held.values()];
     const message =
         ids.length === 1
-            ? `This opportunity has sub-opportunity ${codes[0]}, so it can't be deleted. Cancel or delete its sub-opportunities first.`
-            : `${held.size} of these opportunities have sub-opportunities (${codes.slice(0, 3).join(', ')}${codes.length > 3 ? '…' : ''}), so they can't be deleted. Cancel or delete their sub-opportunities first.`;
+            ? `This opportunity has sub-opportunity ${codes[0]}, so it can't be deleted. Cancel its sub-opportunities first.`
+            : `${held.size} of these opportunities have sub-opportunities (${codes.slice(0, 3).join(', ')}${codes.length > 3 ? '…' : ''}), so they can't be deleted. Cancel their sub-opportunities first.`;
     throw new HttpError(message, StatusCodes.CONFLICT, { code: HAS_SUB_OPPORTUNITIES });
 }
 
-export const closedLostMessage = 'This opportunity has sub-opportunities, so it can\'t be Closed Lost. Cancel or delete them first.';
+export const closedLostMessage = 'This opportunity has sub-opportunities, so it can\'t be Closed Lost. Cancel them first.';
 export const invoiceLockedMessage = (label: string) => `${label} is locked: this opportunity is billed in parts through its sub-opportunities.`;
-export const lumpSumLockedMessage = 'Lump Sum Discount and Round Off are locked: a sub-opportunity of this opportunity is already invoiced.';
+export const lumpSumLockedMessage = 'Lump Sum Discount and Round Off are locked: a sub-opportunity of this opportunity is already Closed Won.';
 
 /** What an opportunity save is about to store, for the guards. */
 export interface ParentSave {
@@ -194,24 +226,20 @@ export interface ParentSave {
 /**
  * The guards of an opportunity save while it has live sub-opportunities (CRM-472): no Closed Lost; its own Invoice No
  * and Invoice Date stay empty (billed in parts); lines they bill keep their product, Rate, Discount, GST, serials and
- * at least the quantity billed; once one is Invoiced, Lump Sum Discount and Round Off stay as they are. Throws 400
+ * at least the part billed; once one is Closed Won, Lump Sum Discount and Round Off stay as they are. Throws 400
  * with every problem.
  */
-export async function assertParentSaveAllowed(
-    tx: TransactionClient,
-    parent: Parameters<typeof toBillingParent>[0],
-    save: ParentSave,
-): Promise<void> {
+export async function assertParentSaveAllowed(tx: TransactionClient, parent: BillingParentRow, save: ParentSave): Promise<void> {
     const siblings = await loadSiblings(tx, parent.id);
     const live = siblings.filter((s) => isLiveStatus(s.status));
     if (live.length === 0) return;
-    const before = toBillingParent(parent);
+    const before = await loadBillingParent(tx, parent);
     const issues: ApiFieldError[] = [];
     if (save.salesStage.trim() === CLOSED_LOST_STAGE) issues.push({ path: ['salesStage'], message: closedLostMessage });
     if ((save.invoiceNo ?? '').trim() !== '') issues.push({ path: ['invoiceNo'], message: invoiceLockedMessage('Invoice No') });
     if ((save.invoiceDate ?? '').trim() !== '') issues.push({ path: ['invoiceDate'], message: invoiceLockedMessage('Invoice Date') });
-    const anyInvoiced = live.some((s) => toSubOpportunityStatus(s.status) === INVOICED);
-    if (anyInvoiced && (roundMoney(save.lumpSumDiscount) !== before.lumpSumDiscount || save.roundOff !== before.roundOff)) {
+    const anyClosedWon = live.some((s) => toSubOpportunityStatus(s.status) === CLOSED_WON);
+    if (anyClosedWon && (roundMoney(save.lumpSumDiscount) !== before.lumpSumDiscount || save.roundOff !== before.roundOff)) {
         issues.push({ path: ['lumpSumDiscount'], message: lumpSumLockedMessage });
     }
     if (save.lineItems) issues.push(...billedLineIssues(before.lines, lineBilling(before.lines, siblings), siblings, save.lineItems));
@@ -219,31 +247,31 @@ export async function assertParentSaveAllowed(
 }
 
 /**
- * After an opportunity save: its Draft sub-opportunities take the parent's new Lump Sum Discount share, Round Off and
- * GST split (their lines' product, Rate, Discount and GST can't have changed: the guards keep billed lines as they are).
- * A Draft that no longer fits is left as it was; its own next save or Mark as Invoiced says what is wrong.
+ * After an opportunity save: its In Process sub-opportunities take the parent's new Lump Sum Discount share, Round Off
+ * and GST split (their lines' product, Rate, Discount and GST can't have changed: the guards keep billed lines as they
+ * are). One that no longer fits is left as it was; its own next save or Mark as Closed Won says what is wrong.
  */
-export async function refreshDraftSubOpportunities(tx: TransactionClient, parentRow: Parameters<typeof toBillingParent>[0], username: string): Promise<void> {
-    const drafts = await tx.subOpportunity.findMany({
-        where: { opportunityId: parentRow.id, isDeleted: false, status: DRAFT },
+export async function refreshInProcessSubOpportunities(tx: TransactionClient, parentRow: BillingParentRow, username: string): Promise<void> {
+    const open = await tx.subOpportunity.findMany({
+        where: { opportunityId: parentRow.id, isDeleted: false, status: IN_PROCESS },
         select: { id: true, lineItems: { orderBy: { sortOrder: 'asc' } } },
         orderBy: { sequence: 'asc' },
     });
-    if (drafts.length === 0) return;
-    const parent = toBillingParent(parentRow);
-    for (const draft of drafts) {
-        const siblings = await loadSiblings(tx, parent.id, draft.id);
+    if (open.length === 0) return;
+    const parent = await loadBillingParent(tx, parentRow);
+    for (const sub of open) {
+        const siblings = await loadSiblings(tx, parent.id, sub.id);
         let computed: ComputedSubOpportunity;
         try {
-            computed = await computeSubOpportunity(tx, parent, siblings, asRequested(draft.lineItems));
+            computed = await computeSubOpportunity(tx, parent, siblings, asRequested(sub.lineItems));
         } catch (err) {
             if (err instanceof HttpError) continue;
             throw err;
         }
         await tx.subOpportunity.update({
-            where: { id: draft.id },
+            where: { id: sub.id },
             data: { ...computedData(computed), roundOff: parent.roundOff, gstType: parent.gstType, updatedBy: username },
         });
-        await writeSubLines(tx, draft.id, computed.lines);
+        await writeSubLines(tx, sub.id, computed.lines);
     }
 }

@@ -114,6 +114,11 @@ describe('relatedWhere', () => {
         const opp = relatedContextOf('opportunity', { id: 'p1', organizationId: 'o1' });
         assert.equal(relatedWhere('quotations', opp, admin)!.sql, '[q].[opportunityId] = ?');
         assert.equal(relatedWhere('contracts', opp, admin)!.sql, '[ct].[opportunityId] = ?');
+        // Its sub-opportunities, any status (CRM-621).
+        const subs = relatedWhere('sub_opportunities', opp, admin)!;
+        assert.equal(subs.sql, '[so].[opportunityId] = ?');
+        assert.deepEqual(subs.values, ['p1']);
+        assert.equal(relatedWhere('sub_opportunities', relatedContextOf('organization', { id: 'o1' }), admin), null);
         const leads = relatedWhere('leads', relatedContextOf('organization', { id: 'o1', organizationName: 'ACME ' }), admin)!;
         assert.equal(leads.sql, '[l].[convertedOrganizationId] = ?');
         assert.deepEqual(leads.values, ['o1']);

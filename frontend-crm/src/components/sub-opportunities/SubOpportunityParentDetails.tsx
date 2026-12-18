@@ -11,7 +11,7 @@ import type { OpportunityFormData } from '@/types/opportunity.types';
 import type { SubOpportunityDetails, SubOpportunityLineItem, SubOpportunityTotals } from '@/types/subOpportunity.types';
 
 export interface SubOpportunityParentDetailsProps {
-    /** The parent's details: live while Draft, as they were at Mark as Invoiced once Invoiced. */
+    /** The parent's details: live while In Process, as they were at Mark as Closed Won once Closed Won. */
     details: SubOpportunityDetails;
     /** The sub-opportunity's own Invoice No / Date, Product Category, lines and totals (shown where the form has them). */
     own: Partial<SubOpportunityTotals> & {
@@ -25,7 +25,8 @@ export interface SubOpportunityParentDetailsProps {
 /**
  * The BASIC tab of a sub-opportunity: the parent opportunity's own form (Form Builder layout, custom fields) in view
  * mode, so every detail reads exactly as on the opportunity and nothing can be edited (CRM-473). Invoice No, Invoice
- * Date, Product Category and Actual (Before Tax) are the sub-opportunity's own.
+ * Date, Product Category and Actual (Before Tax) are the sub-opportunity's own; the parent's Commission and
+ * Documentation are not shown (CRM-617).
  */
 export function SubOpportunityParentDetails({ details, own }: SubOpportunityParentDetailsProps) {
     const values = useMemo(
@@ -47,7 +48,7 @@ export function SubOpportunityParentDetails({ details, own }: SubOpportunityPare
         <FormProvider {...methods}>
             <FormConfigProvider module="opportunities">
                 <FormModeProvider mode="view">
-                    <OpportunityBasicSection />
+                    <OpportunityBasicSection asSubOpportunity />
                     <DynamicModuleCustomFields module="opportunities" tabKey="basic" />
                     <DynamicModuleCustomFields module="opportunities" tabKey="line_items" />
                     <TallySerialNosSection serials={lineItemSerials(own.lineItems ?? [])} />

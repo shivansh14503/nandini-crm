@@ -18,7 +18,7 @@ import type { LineItemsValues } from '@/types/lineItem.types';
 import { SUMMARY_LINE_COLORS } from '@/components/forms/rhf/CrmLineItemsReadOnly';
 import type { LineItem } from '@/types/lineItem.types';
 import { useDrawerLayouts } from '@/hooks/queries/useDrawerLayouts';
-import { LINE_ITEM_MODULES, pruneLayout, type DrawerBadge, type DrawerBlock, type DrawerLayoutDocument, type DrawerLayoutModule, type DrawerSection, type SectionStyle } from '@/lib/drawer-layout';
+import { LINE_ITEM_MODULES, drawerFormModule, pruneLayout, type DrawerBadge, type DrawerBlock, type DrawerLayoutDocument, type DrawerLayoutModule, type DrawerSection, type SectionStyle } from '@/lib/drawer-layout';
 import type { FormConfigsPayload } from '@/types/formConfig.types';
 import { ReadOnlyField } from '@/components/forms/ReadOnlyField';
 import { EmailActions, PhoneActions } from '@/components/common/ContactActions';
@@ -29,6 +29,8 @@ import { scorecardPaletteHex, scorecardTextColor } from '@/components/common/sco
 import { findCrmUser } from '@/services/masterData.store';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { TICKET_PRIORITY_COLORS, TICKET_STATUS_COLORS } from '@/components/tickets/TicketBadges';
+import { SUB_OPPORTUNITY_STATUS_COLORS } from '@/components/sub-opportunities/subOpportunityUi';
+import type { SubOpportunityStatus } from '@/types/subOpportunity.types';
 import type { TicketPriority, TicketStatus } from '@/types/ticket.types';
 import { DrawerChannelRow, DrawerCopyButton, DrawerSectionCard } from '../DrawerPrimitives';
 import { PrimaryTag } from '@/components/common/PrimaryTag';
@@ -97,7 +99,7 @@ export function useLayoutCtx(
     const addresses = useMemo(() => drawerAddressesFor(configs, module), [configs, module]);
     const placed = useMemo(() => placedFieldsOf(layout), [layout]);
     // Form Builder › Field Rules (CRM-407): a field the rules hide for this record is hidden here too.
-    const ruleHidden = useMemo(() => formRuleEffects(configs, module, record).hidden, [configs, module, record]);
+    const ruleHidden = useMemo(() => formRuleEffects(configs, drawerFormModule(module), record).hidden, [configs, module, record]);
     const allHidden = useMemo(() => (ruleHidden.size ? new Set([...hidden, ...ruleHidden]) : hidden), [hidden, ruleHidden]);
     return { module, record: (record as AnyRecord | null) ?? null, configs, fields, addresses, placed, hidden: allHidden };
 }
@@ -390,8 +392,9 @@ function FieldBlockBody({ block, ctx, sectionStyle }: { block: Extract<DrawerBlo
                 </Box>
             );
         default:
-            // An opportunity's Sales Stage reads as a pill in its stage color, as in the header and the detail view.
-            if (ctx.module === 'opportunities' && block.field === SALES_STAGE_FIELD) {
+            // An opportunity's Sales Stage (a sub-opportunity's parent's too) reads as a pill in its stage color, as in the
+            // header and the detail view.
+            if (drawerFormModule(ctx.module) === 'opportunities' && block.field === SALES_STAGE_FIELD) {
                 const stored = rawList(ctx, block.field)[0] ?? '';
                 return (
                     <Box>
@@ -814,13 +817,20 @@ function autoTone(module: DrawerLayoutModule, field: string, value: string, sale
     }
     // A referral's Active / Inactive reads like an organization's Account Status.
     if (module === 'referrals' && field === 'status') return value === 'Inactive' ? BADGE_TONES.warning : BADGE_TONES.success;
+    // A sub-opportunity's In Process / Closed Won / Cancelled, as on its chip (CRM-622).
+    if (module === 'sub-opportunities' && field === 'status') {
+        const color = SUB_OPPORTUNITY_STATUS_COLORS[value as SubOpportunityStatus];
+        return color
+            ? { color, backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)`, borderColor: `color-mix(in srgb, ${color} 30%, transparent)` }
+            : BADGE_TONES.neutral;
+    }
     switch (field) {
         case 'status':
         case 'grandTotal':
             return BADGE_TONES.success;
         case 'salesStage': {
             // The stage's score card color, as in the list and the detail view (Jira CRM-240).
-            const color = module === 'opportunities' ? salesStageColor?.(value) : undefined;
+            const color = drawerFormModule(module) === 'opportunities' ? salesStageColor?.(value) : undefined;
             if (color) return paletteTone(color);
             if (value === 'Closed Won') return BADGE_TONES.success;
             if (value === 'Closed Lost') return BADGE_TONES.danger;
@@ -865,7 +875,7 @@ export const isRatingBadge = (badge: DrawerBadge) => badge.field === 'rating';
 
 /** Header of a drawer from its layout. `showEmptyBadges` (builder) keeps empty badges, labelled with the field name. */
 export function useLayoutHeader(layout: DrawerLayoutDocument, ctx: LayoutCtx, showEmptyBadges = false): LayoutHeader {
-    const scorecardBadge = useScorecardBadge(ctx.module, ctx.record);
+    const scorecardBadge = useScorecardBadge(drawerFormModule(ctx.module), ctx.record);
     const salesStageColor = useSalesStageColor();
     const { header } = layout;
     const first = (key: string) => fieldValues(ctx, key).join(', ');

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { Box, Typography } from '@mui/material';
+import { Box, TextField, Typography } from '@mui/material';
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import { useFormContext, useWatch, type Path } from 'react-hook-form';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
@@ -56,8 +56,9 @@ import {
 import { useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { useFormMode } from '@/context/FormModeContext';
 import { useOpportunityBilling } from '@/hooks/queries/useSubOpportunities';
+import { CANCELLED, type SubOpportunityListRow } from '@/types/subOpportunity.types';
 import { LINE_ITEM_TOTAL_LABELS } from '@/lib/line-items';
-import { fmtMoney } from '@/utils/formats';
+import { fmtDayOrRaw, fmtMoney } from '@/utils/formats';
 import { LINE_ITEM_CARD_AMOUNTS } from '@/components/common/scorecard/stageScorecard';
 import { CUSTOMER_RESPONSES, FieldGlow, useFollowUpDecision } from '@/components/forms/FollowUpDecision';
 import { CLOSED_STAGES, useOpportunityResponseConfig } from '@/utils/opportunityResponseRules';
@@ -66,6 +67,7 @@ import { FOLLOW_UP_ACTIVITY_HINT, FOLLOW_UP_ACTIVITY_SHORT_HINT, useFollowUpActi
 type F = OpportunityFormData;
 
 const BILLED_IN_PARTS_HINT = 'Billed in parts: each sub-opportunity has its own invoice';
+const NOT_SET = 'Not set yet';
 
 export interface OpportunityBasicSectionProps {
     /** Top-right toast of the form (e.g. "previous follow-up has expired"). */
@@ -74,6 +76,49 @@ export interface OpportunityBasicSectionProps {
     onDecisionPendingChange?: (pending: boolean) => void;
     /** The saved Sales Stage (edit): changing it needs a Customer Response (CRM-608). */
     savedStage?: string;
+    /**
+     * The BASIC tab of a sub-opportunity (view only): its Invoice No / Date are its own, and the parent's Commission and
+     * Documentation sections are left out (CRM-617; they stay on the opportunity).
+     */
+    asSubOpportunity?: boolean;
+}
+
+/**
+ * Invoice No / Invoice Date of a deal billed in parts (CRM-616): its live sub-opportunities' own, one per line with the
+ * sub-opportunity's number (oldest first), read only: the deal's own fields stay empty while it is billed in parts.
+ */
+function PartInvoicesField({ name, label, subs }: { name: 'invoiceNo' | 'invoiceDate'; label: string; subs: readonly SubOpportunityListRow[] }) {
+    const { mode } = useFormMode();
+    const valueOf = (sub: SubOpportunityListRow) => (name === 'invoiceNo' ? sub.invoiceNo || NOT_SET : sub.invoiceDate ? fmtDayOrRaw(sub.invoiceDate) : NOT_SET);
+    if (mode === 'view') {
+        return (
+            <FormField
+                name={name}
+                label={label}
+                viewValue={
+                    <Box component="span" sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+                        {subs.map((sub) => (
+                            <span key={sub.id}>
+                                {valueOf(sub)}
+                                <Box component="span" sx={{ color: 'var(--mui-palette-text-muted)', fontWeight: 500 }}>
+                                    {` · ${sub.subOpportunityCode}`}
+                                </Box>
+                            </span>
+                        ))}
+                    </Box>
+                }
+            >
+                {null}
+            </FormField>
+        );
+    }
+    return (
+        <FormField name={name} label={label} hint={BILLED_IN_PARTS_HINT} size="sm">
+            <LockedInputs locked>
+                <TextField size="small" fullWidth multiline value={subs.map((sub) => `${valueOf(sub)} · ${sub.subOpportunityCode}`).join('\n')} slotProps={{ htmlInput: { 'aria-label': label } }} />
+            </LockedInputs>
+        </FormField>
+    );
 }
 
 // Stable fallbacks while the lists load, so memoized suggestions don't recompute every render.
@@ -104,16 +149,18 @@ function ActualBeforeTaxField({ name }: { name: 'actualBeforeTax' }) {
     );
 }
 
-export function OpportunityBasicSection({ notify, onDecisionPendingChange, savedStage = '' }: OpportunityBasicSectionProps) {
+export function OpportunityBasicSection({ notify, onDecisionPendingChange, savedStage = '', asSubOpportunity = false }: OpportunityBasicSectionProps) {
     const getOptions = useDropdownOptionsGetter('opportunities');
     const { control, getValues, setValue, formState } = useFormContext<F>();
     const { mode } = useFormMode();
     const isEdit = mode === 'edit';
     const editable = mode !== 'view';
-    // Billed in parts: a Draft or Invoiced sub-opportunity holds the invoice, so the deal's own Invoice No / Date lock.
+    // Billed in parts: each live (In Process / Closed Won) sub-opportunity holds an invoice, so the deal's own Invoice No
+    // / Date stay empty and show the parts' instead (CRM-616). A sub-opportunity's own BASIC tab shows its own.
     const recordId = useWatch({ control, name: 'id' as Path<F> }) as string | undefined;
-    const { data: billing } = useOpportunityBilling(isEdit ? recordId : undefined);
-    const billedInParts = (billing?.subOpportunities ?? []).some((sub) => sub.status !== 'Cancelled');
+    const { data: billing } = useOpportunityBilling(mode !== 'create' && !asSubOpportunity ? recordId : undefined);
+    const partInvoices = (billing?.subOpportunities ?? []).filter((sub) => sub.status !== CANCELLED).reverse();
+    const billedInParts = partInvoices.length > 0;
 
     // Sales Stage → the Customer Responses that fit it → keep or reschedule the next follow-up (FollowUpDecision).
     // Closed Won / Lost take neither a response nor a follow-up; a "no follow-up" response (Do Not Contact) clears the
@@ -446,117 +493,120 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
             {/* ══════════════════════════════════════════════════════════════════════ */}
             <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing Details">
                 <FormGrid columns={3}>
-                    {/* Billed in parts (a live sub-opportunity, CRM-474): each part has its own invoice, so these stay empty. */}
-                    <LockedInputs locked={billedInParts}>
-                        <RhfTextField<F>
-                            name="invoiceNo"
-                            label="Invoice No"
-                            hint={billedInParts ? BILLED_IN_PARTS_HINT : 'Reference number'}
-                            placeholder="e.g. INV-2026-0982"
-                            fieldSize="sm"
-                            maxLength={FIELD_MAX_LENGTH.shortCode}
-                        />
+                    {billedInParts ? (
+                        <>
+                            <PartInvoicesField name="invoiceNo" label="Invoice No" subs={partInvoices} />
+                            <PartInvoicesField name="invoiceDate" label="Invoice Date" subs={partInvoices} />
+                        </>
+                    ) : (
+                        <>
+                            <RhfTextField<F>
+                                name="invoiceNo"
+                                label="Invoice No"
+                                hint="Reference number"
+                                placeholder="e.g. INV-2026-0982"
+                                fieldSize="sm"
+                                maxLength={FIELD_MAX_LENGTH.shortCode}
+                            />
 
-                        <RhfTextField<F>
-                            name="invoiceDate"
-                            label="Invoice Date"
-                            hint={billedInParts ? BILLED_IN_PARTS_HINT : 'Billing issue date'}
-                            type="date"
-                            fieldSize="sm"
-                            allowPastDates
-                        />
-                    </LockedInputs>
+                            <RhfTextField<F> name="invoiceDate" label="Invoice Date" hint="Billing issue date" type="date" fieldSize="sm" allowPastDates />
+                        </>
+                    )}
                 </FormGrid>
             </FormSection>
 
-            {/* ══════════════════════════════════════════════════════════════════════ */}
-            {/* COMMISSION                                                            */}
-            {/* ══════════════════════════════════════════════════════════════════════ */}
-            <FormSection icon={<MonetizationOnOutlinedIcon sx={{ fontSize: 18 }} />} label="Commission">
-                <FormGrid columns={3}>
-                    <RhfSelect<F>
-                        name="commission"
-                        label="Commission"
-                        required
-                        hint="Sales / partner commission"
-                        options={getOptions('opportunity_commission', OPPORTUNITY_COMMISSIONS)}
-                        placeholder="Select Commission"
-                        fieldSize="sm"
-                    />
+            {asSubOpportunity ? null : (
+                <>
+                    {/* ══════════════════════════════════════════════════════════════════════ */}
+                    {/* COMMISSION                                                            */}
+                    {/* ══════════════════════════════════════════════════════════════════════ */}
+                    <FormSection icon={<MonetizationOnOutlinedIcon sx={{ fontSize: 18 }} />} label="Commission">
+                        <FormGrid columns={3}>
+                            <RhfSelect<F>
+                                name="commission"
+                                label="Commission"
+                                required
+                                hint="Sales / partner commission"
+                                options={getOptions('opportunity_commission', OPPORTUNITY_COMMISSIONS)}
+                                placeholder="Select Commission"
+                                fieldSize="sm"
+                            />
 
-                    <RhfAmountField<F> name="commissionAmount" label="Commission Amount" hint="Commission payable on this deal (₹)" fieldSize="sm" />
+                            <RhfAmountField<F> name="commissionAmount" label="Commission Amount" hint="Commission payable on this deal (₹)" fieldSize="sm" />
 
-                    {/* Filled in and locked from the Commission Amount by the Field Rules (Self up to ₹1,000, Other above by default). */}
-                    <RhfSelect<F>
-                        name="commissionType"
-                        label="Commission Type"
-                        hint="Filled in from the Commission Amount"
-                        options={getOptions('opportunity_commission_type', OPPORTUNITY_COMMISSION_TYPES)}
-                        placeholder="Select Commission Type"
-                        fieldSize="sm"
-                    />
+                            {/* Filled in and locked from the Commission Amount by the Field Rules (Self up to ₹1,000, Other above by default). */}
+                            <RhfSelect<F>
+                                name="commissionType"
+                                label="Commission Type"
+                                hint="Filled in from the Commission Amount"
+                                options={getOptions('opportunity_commission_type', OPPORTUNITY_COMMISSION_TYPES)}
+                                placeholder="Select Commission Type"
+                                fieldSize="sm"
+                            />
 
-                    {/* The commission payee's bank details (shown for Commission Type Other by the Field Rules). Same fields as on the Organization form. */}
-                    <RhfTextField<F>
-                        name="accountName"
-                        label="Account Name"
-                        hint="Payee's account holder name"
-                        placeholder="e.g. Rohit Verma"
-                        maxLength={FIELD_MAX_LENGTH.organizationName}
-                    />
-                    <RhfTextField<F>
-                        name="accountNo"
-                        label="Account No"
-                        placeholder="e.g. 50200012345678"
-                        numericOnly
-                        maxLength={FIELD_MAX_LENGTH.bankAccount}
-                    />
-                    <RhfTextField<F>
-                        name="bankName"
-                        label="Bank Name"
-                        placeholder="e.g. HDFC Bank, ICICI Bank, SBI"
-                        maxLength={FIELD_MAX_LENGTH.personName}
-                    />
-                    <RhfUppercaseField<F> name="ifscCode" label="IFSC Code" placeholder="e.g. HDFC0001234" maxLength={FIELD_MAX_LENGTH.ifsc} />
-                    <RhfUppercaseField<F>
-                        name="panNumber"
-                        label="PAN Number"
-                        hint="10-character PAN"
-                        placeholder="e.g. ABCDE1234F"
-                        maxLength={FIELD_MAX_LENGTH.pan}
-                    />
-                </FormGrid>
-            </FormSection>
+                            {/* The commission payee's bank details (shown for Commission Type Other by the Field Rules). Same fields as on the Organization form. */}
+                            <RhfTextField<F>
+                                name="accountName"
+                                label="Account Name"
+                                hint="Payee's account holder name"
+                                placeholder="e.g. Rohit Verma"
+                                maxLength={FIELD_MAX_LENGTH.organizationName}
+                            />
+                            <RhfTextField<F>
+                                name="accountNo"
+                                label="Account No"
+                                placeholder="e.g. 50200012345678"
+                                numericOnly
+                                maxLength={FIELD_MAX_LENGTH.bankAccount}
+                            />
+                            <RhfTextField<F>
+                                name="bankName"
+                                label="Bank Name"
+                                placeholder="e.g. HDFC Bank, ICICI Bank, SBI"
+                                maxLength={FIELD_MAX_LENGTH.personName}
+                            />
+                            <RhfUppercaseField<F> name="ifscCode" label="IFSC Code" placeholder="e.g. HDFC0001234" maxLength={FIELD_MAX_LENGTH.ifsc} />
+                            <RhfUppercaseField<F>
+                                name="panNumber"
+                                label="PAN Number"
+                                hint="10-character PAN"
+                                placeholder="e.g. ABCDE1234F"
+                                maxLength={FIELD_MAX_LENGTH.pan}
+                            />
+                        </FormGrid>
+                    </FormSection>
 
-            {/* ══════════════════════════════════════════════════════════════════════ */}
-            {/* DOCUMENTATION                                                         */}
-            {/* ══════════════════════════════════════════════════════════════════════ */}
-            <FormSection icon={<FolderOutlinedIcon sx={{ fontSize: 18 }} />} label="Documentation">
-                <FormGrid columns={3}>
-                    {/* Set to Yes and locked at Sales Stage PO by the Field Rules; its fields show while it is Yes. */}
-                    <RhfSelect<F>
-                        name="addDocument"
-                        label="Add Document"
-                        hint="Documents / PO attached"
-                        options={getOptions('opportunity_add_document', OPPORTUNITY_DOCUMENT_OPTIONS)}
-                        placeholder="Select"
-                        fieldSize="sm"
-                    />
+                    {/* ══════════════════════════════════════════════════════════════════════ */}
+                    {/* DOCUMENTATION                                                         */}
+                    {/* ══════════════════════════════════════════════════════════════════════ */}
+                    <FormSection icon={<FolderOutlinedIcon sx={{ fontSize: 18 }} />} label="Documentation">
+                        <FormGrid columns={3}>
+                            {/* Set to Yes and locked at Sales Stage PO by the Field Rules; its fields show while it is Yes. */}
+                            <RhfSelect<F>
+                                name="addDocument"
+                                label="Add Document"
+                                hint="Documents / PO attached"
+                                options={getOptions('opportunity_add_document', OPPORTUNITY_DOCUMENT_OPTIONS)}
+                                placeholder="Select"
+                                fieldSize="sm"
+                            />
 
-                    <RhfTextField<F>
-                        name="documentNo"
-                        label="Document No"
-                        hint="PO / document reference"
-                        placeholder="e.g. PO-2026-0188"
-                        fieldSize="sm"
-                        maxLength={FIELD_MAX_LENGTH.shortCode}
-                    />
+                            <RhfTextField<F>
+                                name="documentNo"
+                                label="Document No"
+                                hint="PO / document reference"
+                                placeholder="e.g. PO-2026-0188"
+                                fieldSize="sm"
+                                maxLength={FIELD_MAX_LENGTH.shortCode}
+                            />
 
-                    <RhfTextField<F> name="documentDate" label="Document Date" hint="Date on the document" type="date" fieldSize="sm" allowPastDates />
+                            <RhfTextField<F> name="documentDate" label="Document Date" hint="Date on the document" type="date" fieldSize="sm" allowPastDates />
 
-                    <RhfFileUpload<F> name="documentFile" label="Upload Doc" module="opportunities" hint="PDF, image, Word or Excel" />
-                </FormGrid>
-            </FormSection>
+                            <RhfFileUpload<F> name="documentFile" label="Upload Doc" module="opportunities" hint="PDF, image, Word or Excel" />
+                        </FormGrid>
+                    </FormSection>
+                </>
+            )}
         </Box>
     );
 }

@@ -12,6 +12,9 @@ import { usePaginatedTickets } from '@/hooks/queries/useTickets';
 
 type AnyRecord = Record<string, unknown>;
 
+/** Sub-opportunity list rows carry neither the opportunity's details nor lines: their drawer previews the sample only. */
+const NO_PREVIEW_LIST = {};
+
 /** The 25 most recent records of the module, to preview the drawer with (one page; only the module's list loads). */
 export function usePreviewRecords(module: DrawerLayoutModule): AnyRecord[] {
     const page = { page: 1, limit: 25 };
@@ -23,6 +26,7 @@ export function usePreviewRecords(module: DrawerLayoutModule): AnyRecord[] {
         contacts: usePaginatedContacts(page, on('contacts')),
         organizations: usePaginatedOrganizations(page, on('organizations')),
         opportunities: usePaginatedOpportunities(withLines, on('opportunities')),
+        'sub-opportunities': NO_PREVIEW_LIST,
         quotations: usePaginatedQuotations(withLines, on('quotations')),
         products: usePaginatedProducts(page, on('products')),
         tickets: usePaginatedTickets(page, on('tickets')),
@@ -39,6 +43,7 @@ const NUMBER_FIELD: Partial<Record<DrawerLayoutModule, string>> = {
     contacts: 'contactCode',
     organizations: 'accountCode',
     opportunities: 'opportunityCode',
+    'sub-opportunities': 'subOpportunityCode',
     quotations: 'quotationCode',
     products: 'productCode',
     tickets: 'ticketNumber',

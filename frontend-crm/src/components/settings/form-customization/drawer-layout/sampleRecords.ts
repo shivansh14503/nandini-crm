@@ -1,4 +1,4 @@
-import type { DrawerLayoutModule } from '@/lib/drawer-layout';
+import { SUB_OPPORTUNITY_PARENT_ONLY_FIELDS, type DrawerLayoutModule } from '@/lib/drawer-layout';
 import { DEFAULT_CURRENCY, toLineItem, totalsOf } from '@/lib/line-items';
 
 /**
@@ -282,6 +282,15 @@ const SAMPLE_CONTRACT: Record<string, unknown> = {
     customFields: {},
 };
 
+/** A sub-opportunity billing part of the sample opportunity: its details, less the parent-only fields (CRM-617). */
+const SAMPLE_SUB_OPPORTUNITY: Record<string, unknown> = {
+    ...Object.fromEntries(Object.entries(SAMPLE_OPPORTUNITY).filter(([key]) => !(SUB_OPPORTUNITY_PARENT_ONLY_FIELDS as readonly string[]).includes(key))),
+    subOpportunityCode: 'OP-00031-S1',
+    status: 'In Process',
+    invoiceNo: 'INV-2026-0415',
+    invoiceDate: '2026-11-24',
+};
+
 const SAMPLE_REFERRAL: Record<string, unknown> = {
     id: '__sample',
     name: 'Rajesh Khanna',
@@ -301,6 +310,7 @@ export const SAMPLE_RECORDS: Record<DrawerLayoutModule, Record<string, unknown>>
     contacts: SAMPLE_CONTACT,
     organizations: SAMPLE_ORGANIZATION,
     opportunities: SAMPLE_OPPORTUNITY,
+    'sub-opportunities': SAMPLE_SUB_OPPORTUNITY,
     quotations: SAMPLE_QUOTATION,
     products: SAMPLE_PRODUCT,
     tickets: SAMPLE_TICKET,

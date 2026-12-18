@@ -10,6 +10,8 @@ import {
     LINE_ITEM_MODULES,
     SYSTEM_FIELDS,
     documentSchema,
+    drawerExcludedFormFields,
+    drawerFormModule,
     layoutAddressPrefixes,
     layoutFieldRefs,
     layoutUsesLineItems,
@@ -80,10 +82,14 @@ function toPieceDto(row: DrawerPiece): DrawerPieceDto | null {
     }
 }
 
-/** Field keys a layout of the module may show: its active form fields plus the module's system values. */
+/**
+ * Field keys a layout of the module may show: the active fields of its form (a sub-opportunity's: its opportunity's,
+ * less the parent-only ones) plus the module's system values.
+ */
 async function allowedFields(tx: TransactionClient | typeof prisma, module: DrawerLayoutModule): Promise<Set<string>> {
-    const rows = await tx.formFieldDefinition.findMany({ where: { module, isActive: true }, select: { fieldKey: true } });
-    return new Set([...rows.map((r) => r.fieldKey), ...SYSTEM_FIELDS[module]]);
+    const rows = await tx.formFieldDefinition.findMany({ where: { module: drawerFormModule(module), isActive: true }, select: { fieldKey: true } });
+    const excluded = new Set(drawerExcludedFormFields(module));
+    return new Set([...rows.map((r) => r.fieldKey).filter((key) => !excluded.has(key)), ...SYSTEM_FIELDS[module]]);
 }
 
 /** 400 naming the first field the form doesn't have (with every unknown one in `errors`). */
@@ -105,7 +111,7 @@ function assertKnownAddresses(prefixes: string[], module: DrawerLayoutModule) {
 
 /** Line items / totals blocks only on modules whose records have line items. */
 function assertLineItemsAllowed(uses: boolean, module: DrawerLayoutModule) {
-    if (uses && !LINE_ITEM_MODULES.includes(module)) throw HttpError.badRequest('Line items and totals can only be shown on Opportunities and Quotations drawers.');
+    if (uses && !LINE_ITEM_MODULES.includes(module)) throw HttpError.badRequest('Line items and totals can only be shown on Opportunities, Sub-opportunities and Quotations drawers.');
 }
 
 export const drawerLayoutService = {

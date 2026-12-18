@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError, assertSessionNotOnHold } from '@/services/apiClient';
 import { pdfTemplateService } from '@/services/pdfTemplate.service';
-import type { PdfModule, PdfRecordKind } from '@/types/pdfTemplate.types';
+import type { PdfModule } from '@/types/pdfTemplate.types';
 
 const STORAGE_PREFIX = 'pdf-template:';
 
@@ -72,7 +72,7 @@ export function saveBlob(blob: Blob, fileName: string): void {
  * download and print fetch the PDF as a blob. Errors are reported through the returned `toast` (render it with
  * AppToast); a PDF that can't be made shows its reason in the new tab.
  */
-export function usePdfActions({ module, recordId }: { module: PdfRecordKind; recordId: string | undefined }) {
+export function usePdfActions({ module, recordId }: { module: PdfModule; recordId: string | undefined }) {
     const [busy, setBusy] = useState<PdfBusyAction>(null);
     const [toast, setToast] = useState<PdfToastState>({ open: false, message: '', severity: 'error' });
     const printFrameRef = useRef<HTMLIFrameElement | null>(null);

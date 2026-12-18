@@ -1318,8 +1318,8 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   Invoice No only (`FIXED_FIELDS_ONLY`: no "Same value" rules on other opportunity fields; a sub-opportunity has no
   form). A sub-opportunity match takes its organization and owner columns from its parent (`PARENT_SELECT`), and its
   access is the parent's Opportunities access (`permissionModuleOf`). Checked on opportunity create (form, Convert
-  Lead, import), update (form, mass update), restore, and on sub-opportunity create, Draft edit and Mark as Invoiced;
-  the opportunity form, the sub-opportunity editor (live note under Invoice No) and the Mark as Invoiced dialog show
+  Lead, import), update (form, mass update), restore, and on sub-opportunity create, In Process edit and Mark as Closed
+  Won; the opportunity form, the sub-opportunity editor (live note under Invoice No) and the Mark as Closed Won dialog show
   the matched bill with a View link (`DuplicateWarningDialog`). The duplicate finder doesn't group them. Floors can't be disabled, lowered or
   re-targeted; built-ins can't be deleted. Two **enabled** rules on the same field and method that both compare with
   one column of one module contradict each other and can't be saved (`validateModuleRules` strict, the admin page and
@@ -5219,7 +5219,9 @@ is hidden. Edits go into the Form Builder draft and are saved with Save Changes,
   (`useRelatedModulesForEntity`) and the tab. One id per submodule everywhere, and one label (Quotations, Products /
   Line Items) except where `labelOn` renames it for one view: an organization's is **Products** (CRM-303). The backend
   mirror (`SUBMODULE_IDS`, `OWN_SUBMODULE`, `EMAIL_HISTORY_FORMS` in `modules/form-configs/submodules.setting.ts`)
-  validates the ids per form: a form's own module, and Email History on a form without emails, are refused.
+  validates the ids per form: a form's own module, Email History on a form without emails, and Sub-opportunities
+  anywhere but the Opportunity form (CRM-621: an opportunity's sub-opportunities, `sub_opportunities` in
+  `RELATED_MODULES_OF`, built-in and shown) are refused.
 - Counts come from `GET /api/related` (`RELATED_MODULES_OF`), the record's activities, its emails and its audit trail.
   A submodule with no link to the record's type there (e.g. Tickets on a lead) shows 0 and an empty table.
 - **Email History and Changes** (CRM-299). `history` is **Email History**: the record's emails, drawn by the Emails
@@ -6476,29 +6478,43 @@ Builder / record links CRM-474.
 - **One way of billing per opportunity.** Billed in full = the parent's own Invoice No / Date (then no
   sub-opportunities); billed in parts = sub-opportunities (then the parent's Invoice No / Date stay empty, the last
   part is one more sub-opportunity). Made only at Sales Stage PO or Advance Received (`BILLABLE_SALES_STAGES`):
-  never on a closed deal (Closed Won / Closed Lost, CRM-585); Drafts made earlier can still be invoiced after it closes.
-- **Lines** (`subOpportunity.billing.ts`, pure): a copy of parent lines, which can only be left out or have their
-  quantity lowered, never above what is left (parent quantity − Draft and Invoiced parts; Cancelled frees it). Product,
-  Rate, Discount and GST are the parent line's; an amount discount is shared by quantity, the part billing the rest of
-  the line taking what is left of it. Product Category follows the lines (CRM-177). A parent line with several Tally
-  serials shares them out: each part picks from those no other live part carries.
+  never on a closed deal (Closed Won / Closed Lost, CRM-585); In Process ones made earlier can still be marked Closed
+  Won after it closes.
+- **Lines** (`subOpportunity.billing.ts`, pure): a copy of parent lines, which can only be left out or billed in
+  part, never above what is left (the parent line − In Process and Closed Won parts; Cancelled frees it). **How a line
+  is split (CRM-614)** comes from its product's Product Type (`product_type`, product catalog): the system option
+  **Service** is split **by amount** (each part bills rupees of the line's Gross Amount), every other type (Software,
+  Product…) **by quantity**. An amount part is stored as Quantity 1 × Rate = the amount billed, so the shared line
+  math, views, reports and exports read it unchanged; `SubOpportunityLineItem.billBy` (`quantity` / `amount`) records
+  the split, and a line keeps the split its live parts were made with even if its product's type changes later
+  (`lineBilling`). Product, Rate, Discount and GST are the parent line's; an amount discount is shared in proportion
+  (quantity, or amount), the part billing the rest of the line taking what is left of it. Product Category follows the
+  lines (CRM-177). A parent line with several Tally serials shares them out: each part picks from those no other live
+  part carries; a single serial goes on every part.
 - **Totals:** the shared line math (`lineItemTotals`); the parent's Lump Sum Discount shared by Total Taxable Amount;
   Round Off and GST split the parent's. The part that bills the last of the parent takes what is left of the Lump Sum
   Discount, and its Round Off the paisa rounding left (≤ ₹1), so the parts add up to the parent's Grand Total exactly;
   no part may go over what is left (`409 OVER_BILLED`).
-- **Status:** Draft (lines, Invoice No, Invoice Date editable; the parent's details shown live) → Invoiced (Invoice No
-  and Date needed; lines and totals worked out once more, the parent's details frozen in `frozenDetailsJson`) →
-  Cancelled (with a reason; frees its lines). A Draft is deleted, not cancelled. Numbers are never reused.
+- **Status (CRM-619):** In Process (lines, Invoice No, Invoice Date editable; the parent's details shown live) →
+  Closed Won (Invoice No and Date needed; lines and totals worked out once more, the parent's details frozen in
+  `frozenDetailsJson`; `closedWonAt` / `closedWonBy`) → Cancelled (with a reason; frees its lines). Both In Process and
+  Closed Won can be cancelled; there is **no delete** (CRM-618): a wrong one is cancelled and stays on record. Numbers
+  are never reused. Migration `20270405090000_sub_opportunity_status_bill_by` renamed the stored statuses (Draft → In
+  Process, Invoiced → Closed Won), the `invoicedAt` / `invoicedBy` columns and the saved reports' keys and values.
+- **Not the parent's (CRM-617):** a sub-opportunity has none of the deal's Commission (and payee bank details) or
+  Documentation fields (`SUB_OPPORTUNITY_PARENT_ONLY_FIELDS`, drawer-layouts document): its details, record page,
+  drawer and drawer layout leave them out, also from details frozen before.
 - **Numbers** (CRM-592): Admin › Document Series lists Sub-opportunities like any module. Without a series a part is
   numbered `<parent>-S<n>` (`OPP-0042-S1`, `generateSubOpportunityCode`) and that number shows while opportunity
   numbers do (`shownModulesOf`); with one it takes the series' next number (`NIPL/SO/26-27/0001`, counter `SOPP@<FY>`)
   and shows. Existing parts keep their numbers. PDFs, file names (`{number}`), duplicate notes, audit entries and the
   global search's Sub-opportunity No. field follow the `subOpportunity` series, not the opportunity's.
 - **Guards on the parent** (`subOpportunity.core.ts`, called by `opportunityService.update` / `remove` /
-  `bulkRemove`, so the form, mass update, bulk update and workflows all meet them): while it has a Draft or Invoiced
-  part, no Closed Lost, no own Invoice No / Date, billed lines keep product, Rate, Discount, GST, the serials parts
-  carry and at least the billed quantity, no delete; once a part is Invoiced, Lump Sum Discount and Round Off are
-  locked. A parent save re-works its Drafts' totals. Every sub-opportunity write locks the parent row
+  `bulkRemove`, so the form, mass update, bulk update and workflows all meet them): while it has an In Process or
+  Closed Won part, no Closed Lost, no own Invoice No / Date, billed lines keep product, Rate, Discount, GST, the serials
+  parts carry and at least the billed quantity (an amount line: a Gross Amount at least the amount billed), no delete;
+  once a part is Closed Won, Lump Sum Discount and Round Off are locked. A parent save re-works its In Process parts'
+  totals. Every sub-opportunity write locks the parent row
   (`lockRecords('opportunity')`), so two parts can't bill the same quantity at once.
 - **Line ids are stable:** an opportunity save updates the lines it still sends (by id), creates new ones and deletes
   the rest (`writeLineItems`), so `parentLineItemId` stays valid. The forms already send each saved line's id.
@@ -6507,44 +6523,47 @@ Builder / record links CRM-474.
   the parent.
 - **Screens (CRM-473, `frontend-crm/src/components/sub-opportunities/`):** **Create Sub-opportunity** on the parent's
   record page and drawer footer (PO / Advance Received / Closed Won, Opportunities Create; disabled with the reason
-  when billed in full or nothing is left) opens `/opportunities/:id/sub-opportunity`; a Draft is edited at
+  when billed in full or nothing is left) opens `/opportunities/:id/sub-opportunity`; an In Process one is edited at
   `/sub-opportunities/:id/edit` and viewed at `/sub-opportunities/:id`. The BASIC tab is the parent's own form
   (Form Builder layout, custom fields) in view mode with the sub-opportunity's Invoice No / Date, Product Category and
-  Actual (Before Tax); the Line Items tab ticks parent lines, lowers quantities (up to what is left), picks serials
-  and edits Description / Note, with amounts and the Summary Breakdown from
+  Actual (Before Tax), without the Commission and Documentation sections (`OpportunityBasicSection asSubOpportunity`);
+  the Line Items tab ticks parent lines, lowers quantities or, for a service, the amount (up to what is left), picks
+  serials and edits Description / Note, laid out as the opportunity's lines (CRM-613: Description two units tall on the
+  left, Tally Serial No over Note on the right, help in the label's ⓘ tooltip), with amounts and the Summary Breakdown from
   `POST /opportunities/:id/sub-opportunities/preview` (the server's own math, so the editor shows what the save
-  stores; nothing is saved or locked). The record page has Mark as Invoiced (asks for Invoice No / Date), Cancel
-  Invoice (reason), Delete (Draft), View Opportunity and a Changes tab. The parent's Line Items tab (view) shows a
-  **Billing** card (Billing Status, deal value / invoiced / in draft / left, per line ordered / invoiced / in draft /
-  left, its sub-opportunities). The list is `/sub-opportunities`, under Opportunities in the menu, built on the
+  stores; nothing is saved or locked). The record page has Cancel Sub-opportunity (reason; In Process or Closed Won),
+  Mark as Closed Won (asks for Invoice No / Date) and View Opportunity; no Changes tab (CRM-620), no print, no Delete.
+  The parent's Line Items tab (view) shows a **Billing** card (Billing Status, deal value / Closed Won / In Process /
+  left, per line ordered / Closed Won / In Process / left, in rupees for a line split by amount, its
+  sub-opportunities with their Invoice No and Date). The list is `/sub-opportunities`, under Opportunities in the menu, built on the
   shared list engine (`CommonMasterView` + `DataTable`, CRM-560) so it looks like every other list: Status cards
-  (All / Draft / Invoiced / Cancelled, counts from the list API), search, sort, column manager, selection, row View /
-  Edit (Draft), side drawer, Opportunities permissions and table tint; columns in `subOpportunityColumns.tsx`. Query keys: `subOpportunities`, `opportunities.billing(id)`; a sub-opportunity write refreshes the
+  (All / In Process / Closed Won / Cancelled, counts from the list API), search, sort, column manager, selection, row
+  View / Edit (In Process), side drawer, Opportunities permissions and table tint; columns in `subOpportunityColumns.tsx`. Query keys: `subOpportunities`, `opportunities.billing(id)`; a sub-opportunity write refreshes the
   parents' Billing cards, a parent write the sub-opportunities.
 - **Connections (CRM-474):**
-  - *Printing.* A sub-opportunity prints with the **Opportunity** PDF templates (no templates of its own):
-    `pdf/contexts/subOpportunityContext.ts` builds the parent's PDF values (`opportunitySourceOf`) and swaps in the
-    sub-opportunity's lines, totals, Product Category, Actual (Before Tax) and Invoice No / Date, plus
-    `subOpportunityCode` (field "Sub-opportunity No.", blank on an opportunity). Routes `/sub-opportunities/:id/pdf`
-    (`registerRecordPdfRoute` with an adapter; access through the parent) and
-    the record page's PDF button (`PdfActionsButton recordKind="SUB_OPPORTUNITY"`). The render cache key carries the
-    adapter's entity type, so an opportunity and its sub-opportunity never share a cached file.
+  - *No printing (CRM-618).* A sub-opportunity has no PDF, print route or file name; Opportunity templates that used
+    the old "Sub-opportunity No." field drop it (`RETIRED_FIELD_PATHS`).
   - *Global search.* The Opportunities searcher also matches the opportunity's own Invoice No, its sub-opportunities'
     numbers (`OPP-0042-S1`) and Invoice Nos; the result is the parent opportunity, with a match chip naming the
     sub-opportunity.
-  - *Parent form.* While an opportunity is billed in parts (a Draft or Invoiced sub-opportunity), its Invoice No /
-    Invoice Date show locked in the edit form with the hint "Billed in parts: each sub-opportunity has its own
-    invoice" (the server already refuses them).
+  - *Parent form (CRM-616).* While an opportunity is billed in parts (an In Process or Closed Won sub-opportunity),
+    its Billing Details' Invoice No and Invoice Date show the parts' own, one per line with the part's number (oldest
+    first; "Not set yet" for a part without one): read only in the record view, locked in the edit form with the hint
+    "Billed in parts: each sub-opportunity has its own invoice" (the server refuses the deal's own).
+  - *Submodule (CRM-621).* Form Builder › Opportunities › Submodules offers **Sub-opportunities** (built-in, shown;
+    only on the Opportunity form). It lists the opportunity's sub-opportunities, any status, through
+    `GET /api/related/opportunity/:id/sub_opportunities` (the list engine of `subOpportunity.listQuery.ts`), with the
+    Sub-opportunities list's columns; a row opens the sub-opportunity drawer.
   - *Record links.* `sub-opportunities` is a Record Link target module (custom "Record link" fields can point to a
     sub-opportunity; picker matches its number, Invoice No or the parent's name / organization, access through the
     parent). Audit Log entries of a sub-opportunity are filed under Opportunities and link to its own page.
   - *CSV export.* The Sub-opportunities list exports the selected rows, else the rows of the current card and search
     (client side through `MasterHeaderActions`, from the list API, up to 10,000 rows).
-  - *Not in the Recycle Bin.* Only a Draft can be deleted, and bringing one back could bill lines that later parts
-    have billed since, so deleted Drafts aren't offered for restore; make a new one instead.
+  - *Not in the Recycle Bin.* Sub-opportunities are never deleted (CRM-618); one deleted before that isn't offered
+    for restore, since bringing it back could bill lines that later parts have billed since.
   - *Invoice No unique (CRM-477):* duplicate rules `opportunities.invoiceNo` / `sub-opportunities.invoiceNo` (§8.17).
   - *Reports (CRM-476):* Sub-opportunities is a report module (§8.32), listed after Opportunities. It has no Form
-    Builder form, so its fields are a fixed list (`form-configs/virtualForms.ts`: Status, Invoice No / Date, Invoiced /
+    Builder form, so its fields are a fixed list (`form-configs/virtualForms.ts`: Status, Invoice No / Date, Closed Won /
     Cancelled On and By, Cancellation Reason, and the totals Gross Amount … Grand Total) that every report piece reads
     through `formFieldsOf` / `formTabsOf` (export columns, filter fields, groupings, totals, sort). The form-configs
     payload carries them as `virtualFieldsByModule` for the builder's condition fields. Rows come from the list engine
@@ -6553,14 +6572,15 @@ Builder / record links CRM-474.
     parent opportunity, and back from an opportunity to its "Sub-opportunities" (related fields and child totals:
     how many parts, the sum of their Grand Totals). Rights: View / Export on Opportunities. A sub-opportunity's
     lines are not a report module.
-  - *Drawer (CRM-478):* rows of the Sub-opportunities list and of the parent's Billing card open a side drawer
-    (`SubOpportunityDetailDrawer`; the number link opens it too, Ctrl / middle click opens the record page). It is
-    drawn from the **Opportunities drawer layout** (Form Builder › Opportunities › Drawer Layout, which says so), like
-    the record page shows the opportunity form and printing uses the opportunity templates: the parent's details read
-    only, with the sub-opportunity's own Invoice No / Date, Product Category, lines and totals in their place. The
-    header adds the sub-opportunity number, its Status and its invoice; the footer has Mark as Invoiced, Cancel
-    Invoice, Delete (closes the drawer) and View Opportunity; Edit while Draft; Changes is its own audit trail.
-    Sub-opportunities have no drawer layout of their own.
+  - *Drawer (CRM-478, CRM-622):* rows of the Sub-opportunities list, of the parent's Billing card and of its
+    Sub-opportunities submodule open a side drawer (`SubOpportunityDetailDrawer`; the number link opens it too, Ctrl /
+    middle click opens the record page). It is drawn from its own **Sub-opportunities drawer layout** (Form Builder ›
+    Opportunities › Drawer Layout, "Drawer of" Sub-opportunities; drawer-layout module `sub-opportunities`): its
+    fields are the Opportunity form's (`drawerFormModule`) less the parent-only ones (`drawerExcludedFormFields`), plus
+    its own Sub-opportunity No, Status, Grand Total, Cancellation Reason and the parent's number; it may show line items
+    and totals. The built-in layout heads it with the organization, its number, Status, Grand Total and Invoice No.
+    The footer has Cancel, Mark as Closed Won and View Opportunity; Edit while In Process; no Changes tab (CRM-620),
+    no print.
 
 ### 8.52 Shared fields (Form Builder field editor, CRM-471, CRM-531)
 

@@ -48,7 +48,7 @@ import { syncQuotationsToSalesStage } from '../quotations/quotation.stageRules.j
 import { moveQuotationsWithOpportunityOwner } from '../quotations/quotation.ownerFollow.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
-import { assertNoLiveSubOpportunities, assertParentSaveAllowed, refreshDraftSubOpportunities } from '../sub-opportunities/subOpportunity.core.js';
+import { assertNoLiveSubOpportunities, assertParentSaveAllowed, refreshInProcessSubOpportunities } from '../sub-opportunities/subOpportunity.core.js';
 import { recentViewsService } from '../../services/recentViews.service.js';
 import {
     OPPORTUNITY_SORT_FIELDS,
@@ -495,8 +495,8 @@ export const opportunityService = {
             await syncOpportunityTallySerials(tx, [id], user.username);
 
             const saved = await tx.opportunity.findUniqueOrThrow({ where: { id }, include });
-            // Its Draft sub-opportunities take the new Lump Sum Discount share, Round Off and GST split.
-            await refreshDraftSubOpportunities(tx, saved, user.username);
+            // Its In Process sub-opportunities take the new Lump Sum Discount share, Round Off and GST split.
+            await refreshInProcessSubOpportunities(tx, saved, user.username);
             const after = toOpportunityDto(saved);
             const changes = { ...diffRecords(before, after), ...ackChanges(acknowledged) };
             if (followUp) {

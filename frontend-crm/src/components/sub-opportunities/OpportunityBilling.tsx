@@ -77,7 +77,8 @@ export function CreateSubOpportunityButton({ opportunityId, salesStage }: { oppo
 }
 
 function BillingLines({ billing }: { billing: OpportunityBilling }) {
-    const qty = (n: number) => fmtNumber(n, { maxDecimals: 2 });
+    // A service line is split by amount (CRM-614): its figures are rupees of its Gross Amount.
+    const shown = (line: OpportunityBilling['lines'][number], n: number) => (line.billBy === 'amount' ? money(n) : fmtNumber(n, { maxDecimals: 2 }));
     return (
         <Paper variant="outlined" sx={{ borderRadius: '10px', borderColor: 'var(--mui-palette-border-main)', overflowX: 'auto' }}>
             <Table size="small">
@@ -85,8 +86,8 @@ function BillingLines({ billing }: { billing: OpportunityBilling }) {
                     <TableRow>
                         <TableCell sx={headCellSx}>Product</TableCell>
                         <TableCell align="right" sx={headCellSx}>Ordered</TableCell>
-                        <TableCell align="right" sx={headCellSx}>Invoiced</TableCell>
-                        <TableCell align="right" sx={headCellSx}>In draft</TableCell>
+                        <TableCell align="right" sx={headCellSx}>Closed Won</TableCell>
+                        <TableCell align="right" sx={headCellSx}>In Process</TableCell>
                         <TableCell align="right" sx={headCellSx}>Left</TableCell>
                     </TableRow>
                 </TableHead>
@@ -94,10 +95,10 @@ function BillingLines({ billing }: { billing: OpportunityBilling }) {
                     {billing.lines.map((line) => (
                         <TableRow key={line.parentLineItemId}>
                             <TableCell sx={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--crm-slate-900)', minWidth: 180 }}>{line.productName || '—'}</TableCell>
-                            <TableCell align="right" sx={cellSx}>{qty(line.ordered)}</TableCell>
-                            <TableCell align="right" sx={cellSx}>{qty(line.invoiced)}</TableCell>
-                            <TableCell align="right" sx={cellSx}>{qty(line.billed - line.invoiced)}</TableCell>
-                            <TableCell align="right" sx={{ ...cellSx, fontWeight: 700 }}>{qty(line.left)}</TableCell>
+                            <TableCell align="right" sx={cellSx}>{shown(line, line.ordered)}</TableCell>
+                            <TableCell align="right" sx={cellSx}>{shown(line, line.closedWon)}</TableCell>
+                            <TableCell align="right" sx={cellSx}>{shown(line, line.billed - line.closedWon)}</TableCell>
+                            <TableCell align="right" sx={{ ...cellSx, fontWeight: 700 }}>{shown(line, line.left)}</TableCell>
                         </TableRow>
                     ))}
                 </TableBody>
@@ -107,8 +108,8 @@ function BillingLines({ billing }: { billing: OpportunityBilling }) {
 }
 
 /**
- * The Billing card of an opportunity's Line Items tab (view only, CRM-473): what the deal is worth, what is invoiced,
- * in draft and left to bill, its Billing Status, each line's ordered / billed / left, and its sub-opportunities.
+ * The Billing card of an opportunity's Line Items tab (view only, CRM-473): what the deal is worth, what is Closed
+ * Won, In Process and left to bill, its Billing Status, each line's ordered / billed / left, and its sub-opportunities.
  * Shown once the opportunity can be billed in parts or has sub-opportunities.
  */
 export function OpportunityBillingSection({ opportunityId, salesStage }: { opportunityId: string; salesStage?: string | null }) {
@@ -144,8 +145,8 @@ export function OpportunityBillingSection({ opportunityId, salesStage }: { oppor
                 )}
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' }, gap: 1.5 }}>
                     <AmountTile label="Deal value" value={money(billing.dealValue)} />
-                    <AmountTile label="Invoiced" value={money(billing.invoiced)} tone="success" />
-                    <AmountTile label="In draft" value={money(billing.inDraft)} tone="warning" />
+                    <AmountTile label="Closed Won" value={money(billing.closedWon)} tone="success" />
+                    <AmountTile label="In Process" value={money(billing.inProcess)} tone="warning" />
                     <AmountTile label="Left to bill" value={money(billing.leftToBill)} tone="brand" />
                 </Box>
                 {!billing.billedInFull && billing.lines.length > 0 && <BillingLines billing={billing} />}

@@ -6,7 +6,6 @@ import type {
     PdfDisposition,
     PdfFieldRegistry,
     PdfModule,
-    PdfRecordKind,
     PdfSampleKey,
     PdfTemplate,
     PdfTemplateCreateInput,
@@ -33,8 +32,8 @@ const ENDPOINT = '/api/pdf-templates';
 const ASSET_ENDPOINT = '/api/pdf-assets';
 const SAVED_ENDPOINT = '/api/pdf-saved-items';
 
-/** Record endpoints per kind of record printed (`GET <endpoint>/:id/pdf`). */
-const RECORD_ENDPOINTS: Record<PdfRecordKind, string> = {
+/** Record endpoints per module printed (`GET <endpoint>/:id/pdf`). */
+const RECORD_ENDPOINTS: Record<PdfModule, string> = {
     QUOTATION: '/api/quotations',
     CONTRACT: '/api/contracts',
     OPPORTUNITY: '/api/opportunities',
@@ -43,11 +42,10 @@ const RECORD_ENDPOINTS: Record<PdfRecordKind, string> = {
     CONTACT: '/api/contacts',
     TICKET: '/api/tickets',
     DEVELOPMENT_PROJECT: '/api/development-projects',
-    SUB_OPPORTUNITY: '/api/sub-opportunities',
 };
 
 /** `GET <endpoint>/:id/pdf?disposition=…&templateId=…` (no template: the server picks the record's). */
-function recordPdfPath(module: PdfRecordKind, id: string, templateId: string | undefined, disposition: PdfDisposition): string {
+function recordPdfPath(module: PdfModule, id: string, templateId: string | undefined, disposition: PdfDisposition): string {
     const qs = new URLSearchParams({ disposition });
     if (templateId) qs.set('templateId', templateId);
     return `${RECORD_ENDPOINTS[module]}/${encodeURIComponent(id)}/pdf?${qs.toString()}`;
@@ -181,7 +179,7 @@ export const pdfTemplateService = {
     },
 
     /** A record's PDF as a Blob plus the server's file name. */
-    fetchRecordPdf: async (module: PdfRecordKind, id: string, templateId?: string, disposition: PdfDisposition = 'inline', signal?: AbortSignal): Promise<PdfBlobResult> => {
+    fetchRecordPdf: async (module: PdfModule, id: string, templateId?: string, disposition: PdfDisposition = 'inline', signal?: AbortSignal): Promise<PdfBlobResult> => {
         const res = await fetchBinary(recordPdfPath(module, id, templateId, disposition), { method: 'GET', accept: 'application/pdf' }, signal);
         const blob = await res.blob();
         return { blob, fileName: parseContentDispositionFileName(res.headers.get('Content-Disposition'), `${id}.pdf`) };
@@ -191,7 +189,7 @@ export const pdfTemplateService = {
      * Address of a record's PDF to open in the browser's own PDF viewer (Preview, CRM-578): the session cookie signs the
      * request in, the viewer's title is the PDF's title and its Download saves under the server's file name.
      */
-    recordPdfUrl: (module: PdfRecordKind, id: string, templateId?: string): string => `${ENV.API_URL}${recordPdfPath(module, id, templateId, 'inline')}`,
+    recordPdfUrl: (module: PdfModule, id: string, templateId?: string): string => `${ENV.API_URL}${recordPdfPath(module, id, templateId, 'inline')}`,
 
     /** Uploads an image to the PDF image store. `endpoint`: another door to the same store (a company's logo / seal). */
     uploadAsset: async (file: File, endpoint: string = ASSET_ENDPOINT): Promise<PdfAsset> => {

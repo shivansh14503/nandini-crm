@@ -95,6 +95,11 @@ describe('module setting <form>:submodules (Form Builder › Submodules)', () =>
             assert.equal(MODULE_SETTING_SCHEMAS[`${m}:submodules`].safeParse([{ id: 'history', shown: true }]).success, EMAIL_HISTORY_FORMS.includes(m), m);
         }
     });
+    it('offers Sub-opportunities only on the Opportunity form (CRM-621)', () => {
+        for (const m of SUBMODULE_FORMS) {
+            assert.equal(MODULE_SETTING_SCHEMAS[`${m}:submodules`].safeParse([{ id: 'sub-opportunities', shown: true }]).success, m === 'opportunities', m);
+        }
+    });
     it('no longer takes Security Groups or Conversion Audit (CRM-299, CRM-303)', () => {
         assert.equal(schema.safeParse([{ id: 'security-groups', shown: false }]).success, false);
         assert.equal(schema.safeParse([{ id: 'conversion-audit', shown: true }]).success, false);

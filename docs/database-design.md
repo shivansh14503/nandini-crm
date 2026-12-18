@@ -548,21 +548,28 @@ never count in opportunity totals, scorecards, dashboards or the pipeline.
 
 `SubOpportunity`: `subOpportunityCode` (UNIQUE, NVARCHAR(60): the next number of the Sub-opportunities document series
 (CRM-592), or without one the parent's number + `-S<sequence>`, e.g. `OPP-0042-S1`; a
-cancelled or deleted one keeps it, numbers aren't reused), `opportunityId` → `Opportunity` (NO ACTION), `sequence` (INT,
-UNIQUE with `opportunityId`), `status` (NVARCHAR(20): `Draft` / `Invoiced` / `Cancelled`), `invoiceNo` (NVARCHAR(30)),
-`invoiceDate` (DATE), `invoicedAt` / `invoicedBy`, `cancellationReason` (NVARCHAR(MAX), long text) / `cancelledAt` /
+cancelled one keeps it, numbers aren't reused), `opportunityId` → `Opportunity` (NO ACTION), `sequence` (INT,
+UNIQUE with `opportunityId`), `status` (NVARCHAR(20): `In Process` (default) / `Closed Won` / `Cancelled`, CRM-619), `invoiceNo` (NVARCHAR(30)),
+`invoiceDate` (DATE), `closedWonAt` / `closedWonBy`, `cancellationReason` (NVARCHAR(MAX), long text) / `cancelledAt` /
 `cancelledBy`, `productCategoryJson` (the parent's Product Category values its lines still hold), `frozenDetailsJson`
-(NVARCHAR(MAX): the parent's details (organization, contact, addresses, owner…) as they were at Mark as Invoiced; NULL
-while Draft, which shows the parent's current details), the opportunity's totals columns (`lumpSumDiscount` (its share of
+(NVARCHAR(MAX): the parent's details (organization, contact, addresses, owner…) as they were at Mark as Closed Won; NULL
+while In Process, which shows the parent's current details), the opportunity's totals columns (`lumpSumDiscount` (its share of
 the parent's), `totalAmount`, `totalDiscount`, `subtotal`, `actualBeforeTax`, `gstType` and `roundOff` (the parent's),
-`totalTax`, `roundOffAmount`, `grandTotal`), audit columns and soft delete. No owner column: its owner is the parent's.
+`totalTax`, `roundOffAmount`, `grandTotal`), audit columns and soft delete (never set since CRM-618: a sub-opportunity
+is cancelled, not deleted). No owner column: its owner is the parent's.
 Indexes: (`isDeleted`, `status`, `createdAt`), `invoiceNo`.
 
 `SubOpportunityLineItem` (cascades from `SubOpportunity`): `parentLineItemId` (the `OpportunityLineItem` it bills; no
-foreign key, so a cancelled record's lines don't hold the parent line), then the `OpportunityLineItem` columns
+foreign key, so a cancelled record's lines don't hold the parent line), `billBy` (NVARCHAR(10), default `quantity`;
+`amount` for a line split by amount, CRM-614: the parent line's product has Product Type Service; such a line is
+Quantity 1 × Rate = the amount billed), then the `OpportunityLineItem` columns
 (`productId`, `productName`, `quantity` (> 0, at most what is left on the parent line), `rate`, `grossAmount`,
 `discount`, `discountType`, `discountAmount`, `taxRate`, `taxableAmount`, `description`, `note`, `tallySerialNo`,
 `sortOrder`). Indexes: `subOpportunityId`, `parentLineItemId`.
+
+Migration `20270405090000_sub_opportunity_status_bill_by` (CRM-619 / CRM-614) renamed the statuses (Draft → In Process,
+Invoiced → Closed Won) and `invoicedAt` / `invoicedBy` → `closedWonAt` / `closedWonBy` (also in saved Sub-opportunities
+reports), added `billBy`, and made Product Type option **Service** a system option (kept, active, can't be removed).
 
 Since CRM-472 an opportunity save keeps its line items' ids (lines it still sends are updated, new ones created, the
 rest deleted) instead of deleting and re-creating them all, so `parentLineItemId` stays valid.
@@ -872,7 +879,7 @@ Record side drawer layouts (Form Customization › Drawer Layout, migration `202
 
 | Table | Purpose | Key rules |
 | --- | --- | --- |
-| `DrawerLayout` | The admin's layout of one module's record drawer | PK `module` (any CRM module key: `leads`, `contacts`, `organizations`, `opportunities`, `quotations`, `products`, `tickets`, `contracts`, `referrals`); `layoutJson` = the layout document (header: title / subtitle fields, avatar, badges; per form tab key: sections → blocks), validated by `modules/drawer-layouts/document/schema.ts` on save; `version` (default 1, +1 per save, optimistic concurrency: a stale save is a 409); `updatedBy`, timestamps. No row = the built-in layout (`frontend-crm/src/components/common/Drawer/layout/defaultLayouts.ts`); Reset deletes the row |
+| `DrawerLayout` | The admin's layout of one module's record drawer | PK `module` (any CRM module key: `leads`, `contacts`, `organizations`, `opportunities`, `sub-opportunities` (CRM-622: drawn from the Opportunity form's fields), `quotations`, `products`, `tickets`, `contracts`, `referrals`); `layoutJson` = the layout document (header: title / subtitle fields, avatar, badges; per form tab key: sections → blocks), validated by `modules/drawer-layouts/document/schema.ts` on save; `version` (default 1, +1 per save, optimistic concurrency: a stale save is a 409); `updatedBy`, timestamps. No row = the built-in layout (`frontend-crm/src/components/common/Drawer/layout/defaultLayouts.ts`); Reset deletes the row |
 | `DrawerPiece` | A section saved to the builder's Pieces library | `id` (uuid), `module`, `name`, `sectionJson` (one layout section), `createdBy`, `createdAt`; index `(module)`; at most 100 per module; deletes are permanent |
 
 Layouts and pieces reference fields by `fieldKey` (plus the module's system values, e.g. `leadCode`, `rating`) and

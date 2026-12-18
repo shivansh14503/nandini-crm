@@ -148,6 +148,8 @@ export const APP_REQUIRED_CATEGORY_KEYS: ReadonlySet<string> = new Set([
     'product_status',
     // The product form offers its options as Manufacturer suggestions; saving a product adds a new manufacturer to it.
     'product_manufacturer',
+    // Its Service option decides how a line is billed on sub-opportunities (by amount, CRM-614).
+    'product_type',
     // The Development Projects list cards and status chips read it by key.
     'dev_project_status',
 ]);
@@ -714,7 +716,13 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         description: 'Fixed options: Yes / No. Yes: an opportunity line item with the product may hold several Tally Serial Nos.',
         options: yesNo('Yes'),
     },
-    { key: 'product_type', label: 'Product Type', module: 'products', options: ['Product', 'Software', 'Service', 'Bundle', 'Subscription', 'License', 'Other'] },
+    {
+        key: 'product_type',
+        label: 'Product Type',
+        module: 'products',
+        // System: a Service product's opportunity lines are billed on sub-opportunities by amount, others by quantity (CRM-614).
+        options: withSystem(['Product', 'Software', 'Service', 'Bundle', 'Subscription', 'License', 'Other'], ['Service']),
+    },
     {
         key: 'product_manufacturer',
         label: 'Manufacturer',

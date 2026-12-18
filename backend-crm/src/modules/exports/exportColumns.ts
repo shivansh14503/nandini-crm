@@ -176,7 +176,7 @@ export function optionLabelsOf(configs: FormConfigsPayload): Map<string, Map<str
 }
 
 /** Fields that hold usernames. */
-const USER_FIELD_KEYS = new Set(['assignedTo', 'createdBy', 'updatedBy', 'convertedBy', 'completedBy', 'invoicedBy', 'cancelledBy']);
+const USER_FIELD_KEYS = new Set(['assignedTo', 'createdBy', 'updatedBy', 'convertedBy', 'completedBy', 'closedWonBy', 'cancelledBy']);
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;

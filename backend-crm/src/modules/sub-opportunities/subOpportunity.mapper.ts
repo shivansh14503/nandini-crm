@@ -2,14 +2,28 @@ import type { OpportunityLineItem, Prisma, SubOpportunity, SubOpportunityLineIte
 import { decimalToNumber, parseStringArray, text, toDateOnly, toIso } from '../../utils/mappers.js';
 import { toDiscountType, toGstType, type GstType, type LineItemDiscountType } from '../shared/lineItemMath.js';
 import type { OpportunityDto } from '../opportunities/opportunity.mapper.js';
-import { toSubOpportunityStatus, type BillingSummary, type BilledLine, type ParentLine, type SiblingSubOpportunity, type SubOpportunityStatus } from './subOpportunity.billing.js';
+import { SUB_OPPORTUNITY_PARENT_ONLY_FIELDS } from '../drawer-layouts/document/index.js';
+import {
+    toLineBillBy,
+    toSubOpportunityStatus,
+    type BillingSummary,
+    type BilledLine,
+    type LineBillBy,
+    type ParentLine,
+    type SiblingSubOpportunity,
+    type SubOpportunityStatus,
+} from './subOpportunity.billing.js';
 
 export type SubOpportunityRow = SubOpportunity & { lineItems?: SubOpportunityLineItem[] };
 
-/** A sub-opportunity line (frontend `SubOpportunityLineItem`): the shared line item shape plus the parent line it bills. */
+/**
+ * A sub-opportunity line (frontend `SubOpportunityLineItem`): the shared line item shape plus the parent line it bills
+ * and how (a line split by amount is Quantity 1 × the amount billed, CRM-614).
+ */
 export interface SubOpportunityLineDto {
     id: string;
     parentLineItemId: string;
+    billBy: LineBillBy;
     productId: string;
     productName: string;
     quantity: number;
@@ -26,11 +40,19 @@ export interface SubOpportunityLineDto {
 }
 
 /**
- * The parent's details a sub-opportunity shows read-only: the opportunity as it is now while Draft, or as it was at
- * Mark as Invoiced (`frozenDetailsJson`). Its own lines and totals are not part of them.
+ * The parent's Commission and Documentation fields (CRM-617): they belong to the deal, so a sub-opportunity never
+ * shows them (they stay on the opportunity). One list with the drawer layouts', which leave them out too.
+ */
+type ParentOnlyField = (typeof SUB_OPPORTUNITY_PARENT_ONLY_FIELDS)[number] & keyof OpportunityDto;
+
+/**
+ * The parent's details a sub-opportunity shows read-only: the opportunity as it is now while In Process, or as it was
+ * at Mark as Closed Won (`frozenDetailsJson`). Its own lines and totals, and the deal's Commission and Documentation
+ * (SUB_OPPORTUNITY_PARENT_ONLY_FIELDS), are not part of them.
  */
 export type SubOpportunityDetails = Omit<
     OpportunityDto,
+    | ParentOnlyField
     | 'lineItems'
     | 'removedProductCategories'
     | 'lumpSumDiscount'
@@ -54,8 +76,8 @@ export interface SubOpportunityDto {
     status: SubOpportunityStatus;
     invoiceNo: string;
     invoiceDate: string;
-    invoicedAt: string | null;
-    invoicedBy: string;
+    closedWonAt: string | null;
+    closedWonBy: string;
     cancellationReason: string;
     cancelledAt: string | null;
     cancelledBy: string;
@@ -103,6 +125,7 @@ export function toSubOpportunityLineDtos(rows: readonly SubOpportunityLineItem[]
         .map((row) => ({
             id: row.id,
             parentLineItemId: row.parentLineItemId,
+            billBy: toLineBillBy(row.billBy),
             productId: row.productId ?? '',
             productName: row.productName,
             quantity: money(row.quantity),
@@ -128,8 +151,8 @@ function baseDto(row: SubOpportunityRow, parent: Pick<ParentSummaryRow, 'opportu
         status: toSubOpportunityStatus(row.status),
         invoiceNo: text(row.invoiceNo),
         invoiceDate: toDateOnly(row.invoiceDate),
-        invoicedAt: row.invoicedAt ? toIso(row.invoicedAt) : null,
-        invoicedBy: text(row.invoicedBy),
+        closedWonAt: row.closedWonAt ? toIso(row.closedWonAt) : null,
+        closedWonBy: text(row.closedWonBy),
         cancellationReason: text(row.cancellationReason),
         cancelledAt: row.cancelledAt ? toIso(row.cancelledAt) : null,
         cancelledBy: text(row.cancelledBy),
@@ -164,8 +187,20 @@ export function toSubOpportunityListDto(row: SubOpportunityRow, parent: ParentSu
     };
 }
 
-/** The parent opportunity's details without its lines and totals (what a sub-opportunity shows, and freezes). */
+/** The parent opportunity's details without its lines, totals, Commission and Documentation (what a sub-opportunity shows, and freezes). */
 export function detailsOf(parent: OpportunityDto): SubOpportunityDetails {
+    return withoutParentOnlyFields(detailsWithTotalsOff(parent));
+}
+
+/** Details without the deal's Commission and Documentation (also details frozen before CRM-617 kept them). */
+function withoutParentOnlyFields<T extends object>(details: T): Omit<T, ParentOnlyField> {
+    const copy = { ...details } as Record<string, unknown>;
+    for (const key of SUB_OPPORTUNITY_PARENT_ONLY_FIELDS) delete copy[key];
+    return copy as Omit<T, ParentOnlyField>;
+}
+
+/** The opportunity without its lines and totals (the sub-opportunity has its own). */
+function detailsWithTotalsOff(parent: OpportunityDto) {
     const {
         lineItems: _lines,
         removedProductCategories: _removed,
@@ -188,16 +223,17 @@ export function parseFrozenDetails(json: string | null | undefined): SubOpportun
     if (!json) return undefined;
     try {
         const value: unknown = JSON.parse(json);
-        return value && typeof value === 'object' && !Array.isArray(value) ? (value as SubOpportunityDetails) : undefined;
+        return value && typeof value === 'object' && !Array.isArray(value) ? (withoutParentOnlyFields(value) as SubOpportunityDetails) : undefined;
     } catch {
         return undefined;
     }
 }
 
-/** A saved parent line in the shape billing reads. */
-export function toParentLine(row: OpportunityLineItem): ParentLine {
+/** A saved parent line in the shape billing reads; `billBy` follows its product's Product Type. */
+export function toParentLine(row: OpportunityLineItem, billBy: LineBillBy): ParentLine {
     return {
         id: row.id,
+        billBy,
         productId: row.productId,
         productName: row.productName,
         quantity: money(row.quantity),
@@ -216,7 +252,7 @@ export const SIBLING_SELECT = {
     status: true,
     lumpSumDiscount: true,
     grandTotal: true,
-    lineItems: { select: { parentLineItemId: true, quantity: true, discount: true, tallySerialNo: true } },
+    lineItems: { select: { parentLineItemId: true, billBy: true, quantity: true, grossAmount: true, discount: true, tallySerialNo: true } },
 } as const;
 export type SiblingRow = Prisma.SubOpportunityGetPayload<{ select: typeof SIBLING_SELECT }>;
 
@@ -228,7 +264,9 @@ export function toSibling(row: SiblingRow): SiblingSubOpportunity {
         lines: row.lineItems.map(
             (line): BilledLine => ({
                 parentLineItemId: line.parentLineItemId,
+                billBy: toLineBillBy(line.billBy),
                 quantity: money(line.quantity),
+                grossAmount: money(line.grossAmount),
                 discount: money(line.discount),
                 tallySerialNo: line.tallySerialNo ?? '',
             }),
@@ -256,7 +294,7 @@ export interface BillableParentLineDto extends ParentLine {
 
 /** POST /opportunities/:id/sub-opportunities/preview (the editor's live totals; nothing is saved). */
 export interface SubOpportunityPreviewDto {
-    /** Every line of the parent, with what is left (this Draft's own lines not counted). */
+    /** Every line of the parent, with what is left (this In Process one's own lines not counted). */
     parentLines: BillableParentLineDto[];
     /** The lines as they would be saved (amounts worked out). */
     lineItems: Omit<SubOpportunityLineDto, 'id'>[];

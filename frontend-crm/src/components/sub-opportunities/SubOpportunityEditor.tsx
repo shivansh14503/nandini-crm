@@ -21,7 +21,7 @@ import { useOpportunityBilling, useSubOpportunity, useSubOpportunityPreview } fr
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { ApiClientError } from '@/services/apiClient';
 import { subOpportunityService } from '@/services/subOpportunity.service';
-import type { BillableParentLine, SubOpportunity, SubOpportunityDetails, SubOpportunityLineInput } from '@/types/subOpportunity.types';
+import { IN_PROCESS, type BillableParentLine, type SubOpportunity, type SubOpportunityDetails, type SubOpportunityLineInput } from '@/types/subOpportunity.types';
 import { setSaveFlash } from '@/utils/saveFlash';
 import { joinSerials, splitSerials } from '@/utils/tallySerial';
 import { SubOpportunityLinesEditor, draftOf, isMultiSerial, type SubLineDraft } from './SubOpportunityLinesEditor';
@@ -40,7 +40,7 @@ interface InvoiceValues {
     invoiceDate: string;
 }
 
-/** Each parent line's starting draft: the Draft's own lines as saved, every other line with something left. */
+/** Each parent line's starting draft: the sub-opportunity's own lines as saved, every other line with something left. */
 function startingDrafts(parentLines: readonly BillableParentLine[], saved: SubOpportunity | null | undefined, create: boolean): Record<string, SubLineDraft> {
     const drafts: Record<string, SubLineDraft> = {};
     for (const line of parentLines) {
@@ -48,7 +48,8 @@ function startingDrafts(parentLines: readonly BillableParentLine[], saved: SubOp
         if (mine) {
             drafts[line.id] = {
                 included: true,
-                quantity: String(mine.quantity),
+                // A line split by amount is stored as 1 × the amount billed (CRM-614).
+                share: String(mine.billBy === 'amount' ? mine.grossAmount : mine.quantity),
                 serials: isMultiSerial(line) ? splitSerials(mine.tallySerialNo) : [],
                 description: mine.description ?? '',
                 note: mine.note ?? '',
@@ -65,11 +66,12 @@ function requestOf(parentLines: readonly BillableParentLine[], drafts: Readonly<
     return parentLines.flatMap((line) => {
         const draft = drafts[line.id];
         if (!draft?.included) return [];
-        const quantity = Number(draft.quantity);
+        const typed = Number(draft.share);
+        const share = Number.isFinite(typed) ? typed : 0;
         return [
             {
                 parentLineItemId: line.id,
-                quantity: Number.isFinite(quantity) ? quantity : 0,
+                ...(line.billBy === 'amount' ? { amount: share } : { quantity: share }),
                 ...(isMultiSerial(line) ? { tallySerialNo: joinSerials(draft.serials) } : {}),
                 description: draft.description,
                 note: draft.note,
@@ -83,7 +85,7 @@ const NO_LINES: SubOpportunityLineInput[] = [];
 const INVOICE_DUPLICATE_FIELDS = ['invoiceNo'] as const;
 const NO_PARENT_LINES: BillableParentLine[] = [];
 
-/** The parent's lines with what is left of each (this Draft's own lines not counted): a preview with no lines. */
+/** The parent's lines with what is left of each (this sub-opportunity's own lines not counted): a preview with no lines. */
 function usePreviewParentLines(opportunityId: string | undefined, subOpportunityId: string | undefined): BillableParentLine[] {
     const body = useMemo(() => ({ lineItems: NO_LINES, ...(subOpportunityId ? { subOpportunityId } : {}) }), [subOpportunityId]);
     return useSubOpportunityPreview(opportunityId, body).data?.parentLines ?? NO_PARENT_LINES;
@@ -93,13 +95,13 @@ export interface SubOpportunityEditorProps {
     mode: 'create' | 'edit';
     /** Create: the opportunity it bills. */
     opportunityId?: string;
-    /** Edit: the Draft. */
+    /** Edit: the In Process sub-opportunity. */
     subOpportunityId?: string;
 }
 
 /**
  * Create / edit a sub-opportunity (CRM-473): the parent's details are shown read only (BASIC tab); the user picks the
- * lines this invoice covers and how much of each (Line Items tab) and may fill in Invoice No and Invoice Date. Totals
+ * lines this invoice covers and how much of each, a quantity or for a service an amount (Line Items tab) and may fill in Invoice No and Invoice Date. Totals
  * come live from the server, so they are what the save stores.
  */
 export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpportunityId }: SubOpportunityEditorProps) {
@@ -167,7 +169,7 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
         ? billingQuery.data && !billingQuery.data.canCreate
             ? billingQuery.data.reason
             : ''
-        : saved && saved.status !== 'Draft'
+        : saved && saved.status !== IN_PROCESS
           ? `This sub-opportunity is ${saved.status}, so it can't be changed.`
           : '';
     const notFound = create ? parentQuery.data === null : saved === null;
@@ -212,7 +214,7 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
             invoiceForm.reset(values);
             setSaveFlash({
                 listPath: ROUTES.SUB_OPPORTUNITY_DETAIL(result.id),
-                message: create ? `Sub-opportunity ${result.subOpportunityCode} created as a Draft.` : 'Sub-opportunity updated successfully!',
+                message: create ? `Sub-opportunity ${result.subOpportunityCode} created as In Process.` : 'Sub-opportunity updated successfully!',
             });
             router.push(ROUTES.SUB_OPPORTUNITY_DETAIL(result.id));
         } catch (err) {
@@ -256,7 +258,7 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
                             </Alert>
                         ) : (
                             <Alert severity="info" sx={{ borderRadius: '10px' }}>
-                                An invoice for part of {details?.opportunityCode || 'the opportunity'}: pick the lines and quantities it covers. The
+                                An invoice for part of {details?.opportunityCode || 'the opportunity'}: pick the lines it covers and how much of each. The
                                 opportunity&apos;s details are copied as they are and can&apos;t be changed here.
                             </Alert>
                         )
@@ -281,7 +283,7 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
                                     <RhfTextField<InvoiceValues>
                                         name="invoiceNo"
                                         label="Invoice No"
-                                        hint="Needed to mark it as invoiced"
+                                        hint="Needed to mark it as Closed Won"
                                         placeholder="e.g. INV-2026-0982"
                                         fieldSize="sm"
                                         maxLength={FIELD_MAX_LENGTH.shortCode}

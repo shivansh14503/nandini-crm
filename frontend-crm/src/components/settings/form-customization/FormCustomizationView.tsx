@@ -50,7 +50,7 @@ import { hasAdminArea } from '@/utils/adminRoles';
 import { CodedFieldDefaultsProvider, type CodedFieldDefaultsMap } from '@/context/CodedFieldDefaultsContext';
 import { CodedDefaultsHarvester } from './CodedDefaultsHarvester';
 import { DrawerLayoutPanel } from './drawer-layout/DrawerLayoutPanel';
-import { DRAWER_LAYOUT_MODULES, type DrawerLayoutModule } from '@/lib/drawer-layout';
+import { DRAWER_LAYOUT_MODULES, type DrawerFormModule } from '@/lib/drawer-layout';
 import { useLeaveGuard } from '../useLeaveGuard';
 import { CONTRACT_RENEWAL_SETTING } from '@/utils/contractRenewal';
 
@@ -84,7 +84,7 @@ function initialSelection(params: URLSearchParams | null, rulesOnly = false): { 
 export const RULES_MODULES: readonly CrmModuleKey[] = ['leads', 'opportunities', 'contracts'];
 
 /** Forms whose record side drawer an admin can lay out (Drawer Layout tab). */
-const isDrawerLayoutModule = (m: CrmModuleKey | null): m is DrawerLayoutModule => Boolean(m && (DRAWER_LAYOUT_MODULES as readonly string[]).includes(m));
+const isDrawerLayoutModule = (m: CrmModuleKey | null): m is DrawerFormModule => Boolean(m && (DRAWER_LAYOUT_MODULES as readonly string[]).includes(m));
 
 const LEAVE_DRAWER_MESSAGE = 'You have unsaved drawer layout changes. Leave without saving them?';
 
@@ -125,6 +125,8 @@ export function FormCustomizationView() {
     const [discardOpen, setDiscardOpen] = useState(false);
     /** The Drawer Layout builder has unsaved edits (they are saved separately from the form draft). */
     const [drawerDirty, setDrawerDirty] = useState(false);
+    /** On the Opportunities form, whose drawer the Drawer Layout tab designs: the opportunity's or a sub-opportunity's (CRM-622). */
+    const [opportunityDrawer, setOpportunityDrawer] = useState<'opportunities' | 'sub-opportunities'>('opportunities');
     useLeaveGuard(dirty || drawerDirty, 'You have unsaved form customization changes. Leave without saving?');
 
     // Reads useSearchParams: the page renders this view inside a Suspense boundary.
@@ -550,9 +552,24 @@ export function FormCustomizationView() {
                                             <RenewalRulesPanel configs={configs} canEdit={canEditRules && !saving} notify={notify} />
                                         )}
                                         {view === 'preview' && <FormLivePreviewPanel module={module} configs={configs} unsavedCount={ops.length} unsavedTabs={unsavedTabs} />}
+                                        {view === 'drawer' && module === 'opportunities' && savedConfigs && (
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                                                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>Drawer of</Typography>
+                                                <PillTabs
+                                                    items={[
+                                                        { key: 'opportunities' as const, label: 'Opportunities' },
+                                                        { key: 'sub-opportunities' as const, label: 'Sub-opportunities' },
+                                                    ]}
+                                                    value={opportunityDrawer}
+                                                    onChange={(next) => {
+                                                        if (next !== opportunityDrawer && leaveDrawerOk()) setOpportunityDrawer(next);
+                                                    }}
+                                                />
+                                            </Box>
+                                        )}
                                         {view === 'drawer' && isDrawerLayoutModule(module) && savedConfigs && (
                                             <DrawerLayoutPanel
-                                                module={module}
+                                                module={module === 'opportunities' ? opportunityDrawer : module}
                                                 configs={savedConfigs}
                                                 canEdit={canEdit}
                                                 notify={notify}

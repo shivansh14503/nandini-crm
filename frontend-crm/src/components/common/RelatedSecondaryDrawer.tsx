@@ -20,6 +20,8 @@ import { OrganizationDetailDrawer } from '@/components/organizations/Organizatio
 import { TicketDetailDrawer } from '@/components/tickets/TicketDetailDrawer';
 import type { Ticket } from '@/types/ticket.types';
 import { ContractDetailDrawer } from '@/components/contracts/ContractDetailDrawer';
+import { SubOpportunityDetailDrawer } from '@/components/sub-opportunities/SubOpportunityDetailDrawer';
+import type { SubOpportunityListRow } from '@/types/subOpportunity.types';
 import type { Contract } from '@/types/contract.types';
 import type { Activity } from '@/types/activity.types';
 import { ActivityDetailDrawer } from '@/components/activities/ActivityDetailDrawer';
@@ -131,6 +133,9 @@ export function RelatedSecondaryDrawer({
                     onEdit={(id) => router.push(ROUTES.OPPORTUNITY_EDIT(id))}
                 />
             );
+
+        case 'sub_opportunities':
+            return <SubOpportunityDetailDrawer subOpportunity={data as unknown as SubOpportunityListRow} open onClose={onClose} />;
 
         case 'quotations':
             return (

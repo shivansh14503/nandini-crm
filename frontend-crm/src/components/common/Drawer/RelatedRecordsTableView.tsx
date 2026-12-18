@@ -16,6 +16,7 @@ import {
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CloseIcon from '@mui/icons-material/Close';
 import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
+import CallSplitOutlinedIcon from '@mui/icons-material/CallSplitOutlined';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import SearchIcon from '@mui/icons-material/Search';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
@@ -50,6 +51,7 @@ import { useOrganizationColumns } from '@/components/organizations/organizationC
 import { useContactColumns } from '@/components/contacts/master/contactColumns';
 import { useTicketColumns } from '@/components/tickets/master/ticketColumns';
 import { useContractColumns } from '@/components/contracts/contractColumns';
+import { useSubOpportunityColumns } from '@/components/sub-opportunities/subOpportunityColumns';
 import { useProductColumns } from '@/components/products/master/productColumns';
 import { useActivityColumns } from '@/components/activities/activityColumns';
 import { RecordEmailsTab } from '@/components/customer-emails/RecordEmailsTab';
@@ -132,6 +134,8 @@ function relatedRecordHref(moduleKey: string, row: RelatedRow): string | undefin
             return id ? ROUTES.TICKET_DETAIL(id) : undefined;
         case 'contracts':
             return id ? ROUTES.CONTRACT_DETAIL(id) : undefined;
+        case 'sub_opportunities':
+            return id ? ROUTES.SUB_OPPORTUNITY_DETAIL(id) : undefined;
         case 'activities':
             return id ? ROUTES.ACTIVITY_DETAIL(id) : undefined;
         case 'products':
@@ -167,6 +171,8 @@ function getModuleIcon(moduleKey: string): React.ReactNode {
             return <AccountTreeOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'opportunities':
             return <TrendingUpOutlinedIcon sx={{ fontSize: 17 }} />;
+        case 'sub_opportunities':
+            return <CallSplitOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'member_organizations':
             return <AccountTreeOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'documents':
@@ -372,6 +378,8 @@ export function RelatedRecordsTableView({
         contacts: useContactColumns(openRecord),
         tickets: useTicketColumns(openRecord, now),
         contracts: useContractColumns(openRecord),
+        // An opportunity's sub-opportunities (CRM-621): the Sub-opportunities list's columns.
+        sub_opportunities: useSubOpportunityColumns(openRecord),
         // Products: the catalogue products the record's line items carry, one row each (CRM-446).
         products: useProductColumns(openRecord),
         activities: useActivityColumns(openRecord),
@@ -414,8 +422,8 @@ export function RelatedRecordsTableView({
     } = useColumnVisibility<RelatedRow>(allColumns, `related_${moduleKey}`);
     const [columnAnchorEl, setColumnAnchorEl] = useState<HTMLElement | null>(null);
 
-    // Contacts, opportunities, quotations, leads, organizations, member organizations, products, tickets
-    // and contracts are matched, searched, sorted and paged on the server (GET /api/related/:entityType/:id/:module,
+    // Contacts, opportunities, sub-opportunities, quotations, leads, organizations, member organizations, products,
+    // tickets and contracts are matched, searched, sorted and paged on the server (GET /api/related/:entityType/:id/:module,
     // CRM-153); only the record's own activities and changes are filled here.
     const serverModule = relatedServerModule(entityType, moduleKey);
     const recordId = relatedRecordId(entityData, parentRecordId);

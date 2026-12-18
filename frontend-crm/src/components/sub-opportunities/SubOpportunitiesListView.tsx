@@ -19,7 +19,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { subOpportunityService } from '@/services/subOpportunity.service';
 import { moduleTableTintVars } from '@/theme/moduleColors';
 import type { PaginationParams } from '@/types/api.types';
-import type { SubOpportunityListRow, SubOpportunityStatus } from '@/types/subOpportunity.types';
+import { CANCELLED, CLOSED_WON, IN_PROCESS, type SubOpportunityListRow, type SubOpportunityStatus } from '@/types/subOpportunity.types';
 import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
 import { SUB_OPPORTUNITY_CSV_COLUMNS, useSubOpportunityColumns } from './subOpportunityColumns';
 
@@ -52,7 +52,7 @@ function useStatusCount(search: string, status?: SubOpportunityStatus) {
  * The Sub-opportunities list (CRM-473), under Opportunities in the menu: every invoice raised against part of an
  * opportunity the user can see (never in the Opportunities list itself). Built on the shared list engine
  * (`CommonMasterView` + `DataTable`, CRM-560) so its cards, toolbar, table, pagination and drawer look and work like
- * every other list. Status cards (All / Draft / Invoiced / Cancelled); search by its number, Invoice No, or the
+ * every other list. Status cards (All / In Process / Closed Won / Cancelled); search by its number, Invoice No, or the
  * opportunity's number, name and organization. Sub-opportunities are made from an opportunity, so there is no New.
  */
 export function SubOpportunitiesListView() {
@@ -98,17 +98,17 @@ export function SubOpportunitiesListView() {
 
     // ── Status cards ──────────────────────────────────────────────────────────
     const allCount = useStatusCount(search);
-    const draftCount = useStatusCount(search, 'Draft');
-    const invoicedCount = useStatusCount(search, 'Invoiced');
-    const cancelledCount = useStatusCount(search, 'Cancelled');
+    const inProcessCount = useStatusCount(search, IN_PROCESS);
+    const closedWonCount = useStatusCount(search, CLOSED_WON);
+    const cancelledCount = useStatusCount(search, CANCELLED);
     const cards = useMemo<StatusSummaryItem<StatusCard>[]>(
         () => [
             { id: 'all', label: 'All Sub-opportunities', count: allCount ?? 0, tone: 'brand', icon: <ReceiptLongOutlinedIcon />, hint: 'Every status' },
-            { id: 'Draft', label: 'Draft', count: draftCount ?? 0, tone: 'warning', icon: <EditNoteOutlinedIcon />, hint: 'Not invoiced yet' },
-            { id: 'Invoiced', label: 'Invoiced', count: invoicedCount ?? 0, tone: 'success', icon: <TaskAltOutlinedIcon />, hint: 'Invoice raised' },
-            { id: 'Cancelled', label: 'Cancelled', count: cancelledCount ?? 0, tone: 'neutral', icon: <BlockOutlinedIcon />, hint: 'Lines free to bill again' },
+            { id: IN_PROCESS, label: IN_PROCESS, count: inProcessCount ?? 0, tone: 'warning', icon: <EditNoteOutlinedIcon />, hint: 'Not Closed Won yet' },
+            { id: CLOSED_WON, label: CLOSED_WON, count: closedWonCount ?? 0, tone: 'success', icon: <TaskAltOutlinedIcon />, hint: 'Invoice raised' },
+            { id: CANCELLED, label: CANCELLED, count: cancelledCount ?? 0, tone: 'neutral', icon: <BlockOutlinedIcon />, hint: 'Lines free to bill again' },
         ],
-        [allCount, draftCount, invoicedCount, cancelledCount]
+        [allCount, inProcessCount, closedWonCount, cancelledCount]
     );
 
     // ── Export ────────────────────────────────────────────────────────────────
@@ -197,9 +197,9 @@ export function SubOpportunitiesListView() {
             sortOrder={sortOrder}
             onSort={handleSort}
             onView={(r) => router.push(ROUTES.SUB_OPPORTUNITY_DETAIL(r.id))}
-            // Only a Draft can be edited, by a role that may edit its parent opportunity.
+            // Only an In Process one can be edited, by a role that may edit its parent opportunity.
             getEditHref={(r) =>
-                r.status === 'Draft' && canRecord('opportunities', 'edit', { assignedTo: r.assignedTo, createdBy: r.createdBy })
+                r.status === IN_PROCESS && canRecord('opportunities', 'edit', { assignedTo: r.assignedTo, createdBy: r.createdBy })
                     ? ROUTES.SUB_OPPORTUNITY_EDIT(r.id)
                     : undefined
             }

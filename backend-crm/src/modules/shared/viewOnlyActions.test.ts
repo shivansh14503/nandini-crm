@@ -6,7 +6,8 @@ import { approvalService } from '../approvals/approval.service.js';
 import { customerEmailService } from '../customer-emails/customerEmail.service.js';
 import { leadService } from '../leads/lead.service.js';
 import { mergeFieldsService } from '../merge-fields/mergeFields.service.js';
-import type { PdfModuleAdapter, PdfRecordAccess } from '../pdf/contexts/contextTypes.js';
+import type { PdfRecordAccess } from '../pdf/contexts/contextTypes.js';
+import { PDF_MODULE_ADAPTERS } from '../pdf/moduleAdapters.js';
 import { pdfRenderService } from '../pdf/pdfRender.service.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { VIEW_ONLY_RECORD_MESSAGE } from './recordEditAccess.js';
@@ -44,16 +45,11 @@ describe('view-only records refuse their actions (CRM-489)', () => {
 
     it('prints a record only with Edit on it (the adapter is asked for `edit`)', async () => {
         const asked: (PdfRecordAccess | undefined)[] = [];
-        const adapter = {
-            auditEntityType: 'Lead',
-            loadRecordMeta: async (_id: string, _user: AuthUser, access?: PdfRecordAccess) => {
-                asked.push(access);
-                throw HttpError.forbidden('no');
-            },
-            buildContext: async () => ({}),
-            buildSampleContext: () => ({}),
-        } as unknown as PdfModuleAdapter;
-        await assert.rejects(pdfRenderService.renderRecordPdf({ module: 'LEAD', recordId: 'l1', user: READER, adapter }), (err: unknown) => err instanceof HttpError && err.statusCode === 403);
+        mock.method(PDF_MODULE_ADAPTERS.LEAD, 'loadRecordMeta', async (_id: string, _user: AuthUser, access?: PdfRecordAccess) => {
+            asked.push(access);
+            throw HttpError.forbidden('no');
+        });
+        await assert.rejects(pdfRenderService.renderRecordPdf({ module: 'LEAD', recordId: 'l1', user: READER }), (err: unknown) => err instanceof HttpError && err.statusCode === 403);
         assert.deepEqual(asked, ['edit']);
     });
 });
