@@ -5,7 +5,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { runWithAuditOrigin } from '../../services/auditContext.js';
 import { HttpError } from '../../utils/httpError.js';
 import { parseCustomFields } from '../../utils/mappers.js';
-import { zonedStartOfDay } from '../../utils/zonedTime.js';
+import { addDays, instantToZonedWallClock, zonedStartOfDay } from '../../utils/zonedTime.js';
 import { businessNow } from '../../validators/notInPast.js';
 import { isBusinessDay } from '../business-hours/businessTime.js';
 import { businessCalendar } from '../business-hours/businessHours.service.js';
@@ -17,8 +17,20 @@ import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
 import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { recordLabel } from '../mass-actions/massAction.runner.js';
 import type { RecordEvent, RecordEventHandler } from '../record-events/recordEvents.handlers.js';
-import { runActions } from './workflow.actions.js';
-import { DATE_SWEEP_BATCH, SCHEDULE_MAX_RECORDS, WORKFLOW_ACTOR, WORKFLOW_ENGINE, WORKFLOW_MODULES, type RunOutcome, type WorkflowModule } from './workflow.constants.js';
+import { runActions, waitText } from './workflow.actions.js';
+import {
+    CATCH_UP_DAYS,
+    DATE_SWEEP_BATCH,
+    MAX_PENDING_WAITS,
+    SCHEDULE_MAX_RECORDS,
+    WAIT_RESUME_BATCH,
+    WORKFLOW_ACTOR,
+    WORKFLOW_ENGINE,
+    WORKFLOW_MODULES,
+    type RunBranch,
+    type RunOutcome,
+    type WorkflowModule,
+} from './workflow.constants.js';
 import {
     chainGuard,
     chainRequestId,
@@ -31,18 +43,21 @@ import {
     triggerMatches,
     triggerTypesFor,
     WORKFLOW_EVENT_TYPES,
+    branchActions,
+    waitUntil,
     type ActionResult,
+    type WorkflowAction,
     type WorkflowRuleDef,
     type WorkflowRunDetail,
 } from './workflow.core.js';
 import { conditionExtras, conditionKeys, isExtraField, workflowConditionFields, type RunChange } from './workflow.context.js';
-import { activeRules, activeTimedRules } from './workflow.rules.js';
+import { activeRules, activeTimedRules, toRuleDef, type WorkflowRuleRow } from './workflow.rules.js';
 
 /**
  * The workflow engine (AUT-01): runs the rules a record event (F-03), a date or a schedule (CRM-630) sets off. For each rule it tests the
  * conditions on the record as it is now (and, for "changed" tests, as it was before the update), checks the daily cap
  * and the once-markers, runs the actions as the user `workflow` with the chain's request id, and writes a run log row
- * (F-05 RuleRun, engine `workflow`). Rules whose conditions don't hold leave no row.
+ * (F-05 RuleRun, engine `workflow`). Rules whose conditions don't hold (and that have no "Otherwise") leave no row.
  */
 
 const isWorkflowModule = (module: string): module is WorkflowModule => (WORKFLOW_MODULES as readonly string[]).includes(module);
@@ -110,9 +125,11 @@ export interface RuleRunInput {
 export interface RuleRunReport {
     matched: boolean;
     conditions: RuleResult[];
+    /** The branch that ran (or would run): the actions (`then`), "Otherwise" (`else`), or none. */
+    branch: RunBranch | null;
     /** Set when the rule ran (or would run, in a test). */
     actions: ActionResult[] | null;
-    /** Why it didn't run although it matched: `once` (already ran on the record), `capped`. */
+    /** Why it didn't run although a branch applied: `once` (already ran on the record), `capped`. */
     held: 'once' | 'capped' | null;
     outcome: RunOutcome | null;
     /** The record after the actions (changed when an action wrote to it). */
@@ -121,24 +138,23 @@ export interface RuleRunReport {
 
 const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 
-/** Runs of the rule since the start of today's business day (capped rows not counted). */
+/** Runs of the rule since the start of today's business day (capped and stopped rows not counted). */
 async function runsToday(ruleId: string, now: Date): Promise<{ runs: number; capped: boolean }> {
     const since = zonedStartOfDay(businessNow().slice(0, 10), ENV.BUSINESS_TIMEZONE);
     const [runs, capped] = await Promise.all([
-        prisma.ruleRun.count({ where: { engine: WORKFLOW_ENGINE, ruleId, createdAt: { gte: since, lte: now }, outcome: { not: 'capped' } } }),
+        prisma.ruleRun.count({ where: { engine: WORKFLOW_ENGINE, ruleId, createdAt: { gte: since, lte: now }, outcome: { notIn: ['capped', 'stopped'] } } }),
         prisma.ruleRun.count({ where: { engine: WORKFLOW_ENGINE, ruleId, createdAt: { gte: since }, outcome: 'capped' } }),
     ]);
     return { runs, capped: capped > 0 };
 }
 
-async function writeRun(input: RuleRunInput, outcome: RunOutcome, result: string, detail: WorkflowRunDetail): Promise<void> {
-    const { rule } = input;
+async function writeRun(rule: WorkflowRuleDef, recordId: string, outcome: RunOutcome, result: string, detail: WorkflowRunDetail): Promise<void> {
     await prisma.ruleRun.create({
         data: {
             engine: WORKFLOW_ENGINE,
             module: rule.module,
             entityType: MASS_MODULES[rule.module].entityType,
-            entityId: input.recordId,
+            entityId: recordId,
             ruleId: rule.id,
             ruleName: rule.name.slice(0, 120),
             outcome,
@@ -150,36 +166,132 @@ async function writeRun(input: RuleRunInput, outcome: RunOutcome, result: string
     });
 }
 
-/** Tests one rule on one record and, when it holds, runs its actions (or, in a test, says what they would do). */
+interface ConditionCheck {
+    rule: WorkflowRuleDef;
+    record: Record<string, unknown>;
+    previous?: Record<string, unknown>;
+    change?: RunChange | null;
+    fields: ConditionField[];
+    now: Date;
+}
+
+/** The rule's conditions on the record (and, for "changed" tests, on the record before the update). */
+async function checkConditions({ rule, record, previous, change, fields, now }: ConditionCheck): Promise<{ matched: boolean; rules: RuleResult[] }> {
+    const creator = typeof record.createdBy === 'string' ? record.createdBy : WORKFLOW_ACTOR.username;
+    // `run.*` and related record values, read only when the conditions name them (CRM-631).
+    const keys = conditionKeys(rule.conditions);
+    const extras = [...keys].some(isExtraField) ? await conditionExtras({ module: rule.module, record, keys, change: change ?? null, now, load: loadWorkflowRecord }) : {};
+    const current = { ...conditionRecord(record, creator, now), ...extras };
+    const before = previous ? { ...conditionRecord(previous, creator, now), ...extras } : undefined;
+    return evaluateConditions(rule.conditions, current, fields, businessConditionContext(recordValue, before));
+}
+
+interface BranchRun {
+    rule: WorkflowRuleDef;
+    branch: RunBranch;
+    startAt: number;
+    recordId: string;
+    record: Record<string, unknown>;
+    configs: FormConfigsPayload;
+    runKey: string;
+    trigger: string;
+    depth: number;
+    deleted: boolean;
+    dryRun: boolean;
+    now: Date;
+    /** The log row's detail besides the actions. */
+    detail: Omit<WorkflowRunDetail, 'actions'>;
+}
+
+/**
+ * Runs a branch's actions from `startAt` as the user `workflow` (with the chain's request id) and logs the run. A Wait
+ * pauses it: the rest is kept in `WorkflowWait` for the sweep, and the log row says until when.
+ */
+async function runBranch(input: BranchRun): Promise<{ actions: ActionResult[]; outcome: RunOutcome; record: Record<string, unknown> }> {
+    const { rule } = input;
+    const actions = branchActions(rule, input.branch);
+    const run = {
+        rule,
+        module: rule.module,
+        recordId: input.recordId,
+        record: { ...input.record },
+        configs: input.configs,
+        runKey: input.runKey,
+        trigger: input.trigger,
+        dryRun: input.dryRun,
+        deleted: input.deleted,
+        branch: input.branch,
+        actions,
+        startAt: input.startAt,
+    };
+    const { results, pausedAt } = input.dryRun
+        ? await runActions(run)
+        : await runWithAuditOrigin({ source: 'JOB', route: 'job:workflow', requestId: chainRequestId(input.depth, rule.id) }, () => runActions(run));
+    const outcome = runOutcome(results);
+    if (input.dryRun) return { actions: results, outcome, record: run.record };
+
+    let summary = runSummary(results);
+    let waitingUntil: string | undefined;
+    if (pausedAt !== null) {
+        const wait = actions[pausedAt] as Extract<WorkflowAction, { type: 'wait' }>;
+        const pending = await prisma.workflowWait.count({ where: { ruleId: rule.id } });
+        if (pending >= MAX_PENDING_WAITS) {
+            results.push({ type: 'wait', status: 'failed', message: `The rule already has ${MAX_PENDING_WAITS.toLocaleString('en-IN')} runs waiting; the rest of this one was dropped.` });
+        } else {
+            const resumeAt = waitUntil(input.now, wait);
+            await prisma.workflowWait.create({
+                data: {
+                    ruleId: rule.id,
+                    entityId: input.recordId,
+                    branch: input.branch,
+                    nextAction: pausedAt + 1,
+                    resumeAt,
+                    recheck: wait.recheck,
+                    runKey: input.runKey.slice(0, 100),
+                    trigger: input.trigger.slice(0, 60),
+                    depth: input.depth,
+                },
+            });
+            waitingUntil = resumeAt.toISOString();
+            results.push({ type: 'wait', status: 'done', message: `Waiting ${waitText(wait)}, until ${businessWallClock(resumeAt)}` });
+            summary = `${summary}; waiting ${waitText(wait)}`;
+        }
+    }
+    const final = pausedAt !== null ? runOutcome(results) : outcome;
+    await writeRun(rule, input.recordId, final, summary, { ...input.detail, actions: results, ...(waitingUntil ? { waitingUntil } : {}) });
+    return { actions: results, outcome: final, record: run.record };
+}
+
+/** "18-12-2026 14:30" in the business time zone, for the run log. */
+const businessWallClock = (at: Date) => {
+    const wall = instantToZonedWallClock(at, ENV.BUSINESS_TIMEZONE);
+    return `${wall.slice(8, 10)}-${wall.slice(5, 7)}-${wall.slice(0, 4)} ${wall.slice(11, 16)}`;
+};
+
+/**
+ * Tests one rule on one record and runs the branch that applies: its actions when the conditions hold, else its
+ * "Otherwise" actions (or, in a test, says what they would do).
+ */
 export async function runRule(input: RuleRunInput): Promise<RuleRunReport> {
     const { rule } = input;
     const now = input.now ?? new Date();
-    const creator = typeof input.record.createdBy === 'string' ? input.record.createdBy : WORKFLOW_ACTOR.username;
-    // `run.*` and related record values, read only when the conditions name them (CRM-631).
-    const keys = conditionKeys(rule.conditions);
-    const extras = [...keys].some(isExtraField)
-        ? await conditionExtras({ module: rule.module, record: input.record, keys, change: input.change ?? null, now, load: loadWorkflowRecord })
-        : {};
-    const current = { ...conditionRecord(input.record, creator, now), ...extras };
-    const before = input.previous ? { ...conditionRecord(input.previous, creator, now), ...extras } : undefined;
-    const evaluation = evaluateConditions(rule.conditions, current, input.fields, businessConditionContext(recordValue, before));
-    const base: RuleRunReport = { matched: evaluation.matched, conditions: evaluation.rules, actions: null, held: null, outcome: null, record: input.record };
-    if (!evaluation.matched) return base;
-    const label = recordLabel(MASS_MODULES[rule.module], input.recordId, input.record);
-    const detail = (actions: ActionResult[], extra: Partial<WorkflowRunDetail> = {}): WorkflowRunDetail => ({
+    const evaluation = await checkConditions({ rule, record: input.record, previous: input.previous, change: input.change, fields: input.fields, now });
+    const branch: RunBranch | null = evaluation.matched ? 'then' : rule.elseActions.length ? 'else' : null;
+    const base: RuleRunReport = { matched: evaluation.matched, conditions: evaluation.rules, branch, actions: null, held: null, outcome: null, record: input.record };
+    if (!branch) return base;
+    const detail: Omit<WorkflowRunDetail, 'actions'> = {
         trigger: input.trigger,
-        record: label,
+        record: recordLabel(MASS_MODULES[rule.module], input.recordId, input.record),
         depth: input.depth,
         conditions: evaluation.rules,
-        actions,
-        ...extra,
-    });
+        branch,
+    };
 
     if (!input.dryRun) {
         const today = await runsToday(rule.id, now);
         if (today.runs >= rule.dailyCap) {
             // One row a day says the cap was reached; later matches that day leave none.
-            if (!today.capped) await writeRun(input, 'capped', `Daily limit of ${rule.dailyCap} runs reached`, detail([], { cap: rule.dailyCap }));
+            if (!today.capped) await writeRun(rule, input.recordId, 'capped', `Daily limit of ${rule.dailyCap} runs reached`, { ...detail, actions: [], cap: rule.dailyCap });
             return { ...base, held: 'capped' };
         }
         const key = rule.runOnce ? 'once' : input.day;
@@ -193,28 +305,27 @@ export async function runRule(input: RuleRunInput): Promise<RuleRunReport> {
         }
     }
 
-    const run = {
+    const ran = await runBranch({
         rule,
-        module: rule.module,
+        branch,
+        startAt: 0,
         recordId: input.recordId,
-        record: { ...input.record },
+        record: input.record,
         configs: input.configs,
         runKey: input.runKey,
         trigger: input.trigger,
-        dryRun: Boolean(input.dryRun),
+        depth: input.depth,
         deleted: Boolean(input.deleted),
-    };
-    const actions = input.dryRun
-        ? await runActions(run)
-        : await runWithAuditOrigin({ source: 'JOB', route: 'job:workflow', requestId: chainRequestId(input.depth, rule.id) }, () => runActions(run));
-    const outcome = runOutcome(actions);
-    if (!input.dryRun) await writeRun(input, outcome, runSummary(actions), detail(actions));
-    return { ...base, actions, outcome, record: run.record };
+        dryRun: Boolean(input.dryRun),
+        now,
+        detail,
+    });
+    return { ...base, actions: ran.actions, outcome: ran.outcome, record: ran.record };
 }
 
 // ── Record events ────────────────────────────────────────────────────────────
 
-/** The rules a record event sets off, run in order on the record. */
+/** The rules a record event sets off, run in order on the record; a "stop later rules" rule whose conditions hold ends it. */
 export async function handleWorkflowEvent(event: RecordEvent): Promise<void> {
     if (!isWorkflowModule(event.module)) return;
     const candidates = (await activeRules(prisma, event.module, triggerTypesFor(event.type))).filter((rule) => triggerMatches(rule.trigger, event));
@@ -244,6 +355,7 @@ export async function handleWorkflowEvent(event: RecordEvent): Promise<void> {
             configs,
         });
         record = report.record;
+        if (rule.stopLater && report.matched) break;
     }
 }
 
@@ -256,9 +368,9 @@ export const workflowRecordEventHandler: RecordEventHandler = {
 
 // ── Date and scheduled rules ─────────────────────────────────────────────────
 
-/** Ids of the module's live records whose `field` falls on `day` (through the list engine, like the Filter dialog). */
-async function recordsOnDay(module: WorkflowModule, field: string, day: string): Promise<string[] | null> {
-    const { problems, ids } = await MASS_RUNTIME[module].queries.massSelection({ conditions: { [field]: { op: 'between', value: day, value2: day } } }, WORKFLOW_ACTOR, 10_000);
+/** Ids of the module's live records whose `field` falls between `from` and `to` (through the list engine, like the Filter dialog). */
+async function recordsBetween(module: WorkflowModule, field: string, from: string, to: string): Promise<string[] | null> {
+    const { problems, ids } = await MASS_RUNTIME[module].queries.massSelection({ conditions: { [field]: { op: 'between', value: from, value2: to } } }, WORKFLOW_ACTOR, 10_000);
     return problems.length ? null : ids;
 }
 
@@ -266,64 +378,189 @@ export interface TimedSweepResult {
     rules: number;
     runs: number;
     failed: number;
+    /** Paused runs (Wait) that went on or stopped. */
+    resumed: number;
+}
+
+/** A rule's own marker for a sweep day it handled in full (`WorkflowFire` with this entity id, key = the day). */
+const SWEPT = '*';
+
+/** Sweep days within the catch-up window the rule was due on but never handled in full (oldest first). */
+async function missedDays(rule: WorkflowRuleDef, today: string, due: (day: string) => boolean): Promise<string[]> {
+    const days: string[] = [];
+    for (let back = CATCH_UP_DAYS; back >= 1; back--) {
+        const day = addDays(today, -back);
+        if ((!rule.savedOn || day > rule.savedOn) && due(day)) days.push(day);
+    }
+    if (days.length === 0) return [];
+    const swept = await prisma.workflowFire.findMany({ where: { ruleId: rule.id, entityId: SWEPT, key: { in: days } }, select: { key: true } });
+    const done = new Set(swept.map((r) => r.key));
+    return days.filter((d) => !done.has(d));
+}
+
+interface SweepTask {
+    /** The sweep day handled (its `*` marker once every record is done). */
+    sweepDay: string;
+    /** The once-marker key and run key day: a date rule's record date, a scheduled rule's day. */
+    day: string;
+    ids: string[];
+    caughtUp: boolean;
 }
 
 /**
  * The date and scheduled rules' sweep (every 15 minutes on the `crm-events` queue). A date rule whose hour has come
  * takes the records whose date is `days` before / after today; a scheduled rule on its day, from its hour, takes the
  * records that meet its conditions (picked in the database). Each runs once per record and day (`WorkflowFire`), at
- * most DATE_SWEEP_BATCH records per rule and sweep; the rest follow on the next sweep.
+ * most DATE_SWEEP_BATCH records per rule and sweep; the rest follow on the next sweep. Days the workers missed are
+ * caught up (#6): a date rule's missed sweep days within CATCH_UP_DAYS, a scheduled rule's latest missed run, never
+ * from before the rule was last saved. Then the paused runs whose wait is over go on.
  */
 export async function sweepTimedRules(now = new Date()): Promise<TimedSweepResult> {
-    const result: TimedSweepResult = { rules: 0, runs: 0, failed: 0 };
+    const result: TimedSweepResult = { rules: 0, runs: 0, failed: 0, resumed: 0 };
     const clock = businessNow();
     const today = clock.slice(0, 10);
     const hour = Number(clock.slice(11, 13));
     const timed = (await activeTimedRules(prisma)).filter((r) => isWorkflowModule(r.module));
     const calendar = timed.some((r) => r.trigger.type === 'schedule' && r.trigger.frequency === 'workdays') ? await businessCalendar(now) : null;
     const isWorkday = (day: string) => (calendar ? isBusinessDay(calendar, day) : true);
-    const rules = timed.filter((r) => (r.trigger.type === 'date' ? dateRuleDue(r.trigger, hour) : r.trigger.type === 'schedule' && scheduleRuleDue(r.trigger, today, hour, isWorkday)));
-    if (rules.length === 0) return result;
     const configs = await formConfigService.getAllConfigs(true);
     const fieldsByModule = new Map<WorkflowModule, ConditionField[]>();
-    for (const rule of rules) {
-        result.rules++;
-        let day = today;
-        let ids: string[] | null;
-        if (rule.trigger.type === 'date') {
-            day = dateRuleDay(rule.trigger, today);
-            ids = await recordsOnDay(rule.module, rule.trigger.field, day);
-            if (!ids) logger.warn({ ruleId: rule.id, field: rule.trigger.field }, 'Workflow date rule: its date field can no longer be filtered');
-        } else {
-            ids = await MASS_RUNTIME[rule.module].queries.conditionSelection(rule.conditions, WORKFLOW_ACTOR, SCHEDULE_MAX_RECORDS);
-        }
-        if (!ids) continue;
-        const key = rule.runOnce ? 'once' : day;
-        const fired = new Set<string>();
-        for (let i = 0; i < ids.length; i += 1000) {
-            const rows = await prisma.workflowFire.findMany({ where: { ruleId: rule.id, key, entityId: { in: ids.slice(i, i + 1000) } }, select: { entityId: true } });
-            rows.forEach((r) => fired.add(r.entityId));
-        }
-        const due = ids.filter((id) => !fired.has(id)).slice(0, DATE_SWEEP_BATCH);
-        if (due.length === 0) continue;
-        let fields = fieldsByModule.get(rule.module);
+    const fieldsOf = async (module: WorkflowModule) => {
+        let fields = fieldsByModule.get(module);
         if (!fields) {
-            fields = await workflowConditionFields(rule.module, MASS_MODULES[rule.module].hasOwner);
-            fieldsByModule.set(rule.module, fields);
+            fields = await workflowConditionFields(module, MASS_MODULES[module].hasOwner);
+            fieldsByModule.set(module, fields);
         }
-        const trigger = `${rule.trigger.type} ${day}`;
-        for (const id of due) {
-            try {
-                const record = await loadWorkflowRecord(rule.module, id);
-                if (!record) continue;
-                const report = await runRule({ rule, recordId: id, record, trigger, runKey: `${rule.trigger.type === 'date' ? 'd' : 's'}${day}`, day, depth: 1, fields, configs, now });
-                if (report.held === 'capped') break;
-                if (report.actions) result.runs++;
-            } catch (err) {
-                result.failed++;
-                logger.error({ ruleId: rule.id, recordId: id, err: (err as Error).message }, 'Workflow timed rule failed on a record');
+        return fields;
+    };
+
+    for (const rule of timed) {
+        const trigger = rule.trigger;
+        const tasks: SweepTask[] = [];
+        if (trigger.type === 'date') {
+            const dueToday = dateRuleDue(trigger, hour);
+            const missed = await missedDays(rule, today, () => true);
+            for (const sweepDay of [...missed, ...(dueToday ? [today] : [])]) {
+                const day = dateRuleDay(trigger, sweepDay);
+                const ids = await recordsBetween(rule.module, trigger.field, day, day);
+                if (!ids) {
+                    logger.warn({ ruleId: rule.id, field: trigger.field }, 'Workflow date rule: its date field can no longer be filtered');
+                    break;
+                }
+                tasks.push({ sweepDay, day, ids, caughtUp: sweepDay !== today });
+            }
+        } else if (trigger.type === 'schedule') {
+            const dueToday = scheduleRuleDue(trigger, today, hour, isWorkday);
+            // One catch-up: the latest missed run, when today's isn't due yet.
+            const missed = dueToday ? [] : (await missedDays(rule, today, (day) => scheduleRuleDue(trigger, day, 23, isWorkday))).slice(-1);
+            for (const sweepDay of [...missed, ...(dueToday ? [today] : [])]) {
+                const ids = await MASS_RUNTIME[rule.module].queries.conditionSelection(rule.conditions, WORKFLOW_ACTOR, SCHEDULE_MAX_RECORDS);
+                tasks.push({ sweepDay, day: sweepDay, ids, caughtUp: sweepDay !== today });
+            }
+        }
+        if (tasks.length === 0) continue;
+        result.rules++;
+        let budget = DATE_SWEEP_BATCH;
+        for (const task of tasks) {
+            if (budget <= 0) break;
+            const key = rule.runOnce ? 'once' : task.day;
+            const fired = new Set<string>();
+            for (let i = 0; i < task.ids.length; i += 1000) {
+                const rows = await prisma.workflowFire.findMany({ where: { ruleId: rule.id, key, entityId: { in: task.ids.slice(i, i + 1000) } }, select: { entityId: true } });
+                rows.forEach((r) => fired.add(r.entityId));
+            }
+            const pending = task.ids.filter((id) => !fired.has(id));
+            const due = pending.slice(0, budget);
+            budget -= due.length;
+            const fields = await fieldsOf(rule.module);
+            const label = `${trigger.type} ${task.day}${task.caughtUp ? ' (caught up)' : ''}`;
+            let capped = false;
+            for (const id of due) {
+                try {
+                    const record = await loadWorkflowRecord(rule.module, id);
+                    if (!record) continue;
+                    const report = await runRule({ rule, recordId: id, record, trigger: label, runKey: `${trigger.type === 'date' ? 'd' : 's'}${task.day}`, day: task.day, depth: 1, fields, configs, now });
+                    if (report.held === 'capped') {
+                        capped = true;
+                        break;
+                    }
+                    if (report.actions) result.runs++;
+                } catch (err) {
+                    result.failed++;
+                    logger.error({ ruleId: rule.id, recordId: id, err: (err as Error).message }, 'Workflow timed rule failed on a record');
+                }
+            }
+            if (capped) break;
+            // Every record of the day handled: the day needs no catch-up.
+            if (due.length === pending.length) {
+                await prisma.workflowFire.create({ data: { ruleId: rule.id, entityId: SWEPT, key: task.sweepDay } }).catch((err: unknown) => {
+                    if (!isUniqueViolation(err)) throw err;
+                });
             }
         }
     }
+    result.resumed = await resumeWaits(now, configs, fieldsOf);
     return result;
+}
+
+// ── Paused runs (Wait) ───────────────────────────────────────────────────────
+
+/**
+ * Paused runs whose wait is over go on from the action after their Wait (WAIT_RESUME_BATCH at a time). Each is claimed
+ * by deleting its row, so two workers never both run it. A rule turned off or deleted, or a record gone, drops it; with
+ * `recheck` the rule's conditions must still choose the same branch, else the log says it stopped.
+ */
+async function resumeWaits(now: Date, configs: FormConfigsPayload, fieldsOf: (module: WorkflowModule) => Promise<ConditionField[]>): Promise<number> {
+    const due = await prisma.workflowWait.findMany({ where: { resumeAt: { lte: now } }, orderBy: { resumeAt: 'asc' }, take: WAIT_RESUME_BATCH });
+    let resumed = 0;
+    const rules = new Map<string, WorkflowRuleDef | null>();
+    for (const wait of due) {
+        const claimed = await prisma.workflowWait.deleteMany({ where: { id: wait.id } });
+        if (claimed.count === 0) continue;
+        try {
+            if (!rules.has(wait.ruleId)) {
+                const row = (await prisma.workflowRule.findUnique({ where: { id: wait.ruleId } })) as WorkflowRuleRow | null;
+                rules.set(wait.ruleId, row && row.isActive && isWorkflowModule(row.module) ? toRuleDef(row) : null);
+            }
+            const rule = rules.get(wait.ruleId);
+            if (!rule) continue;
+            const record = await loadWorkflowRecord(rule.module, wait.entityId);
+            if (!record) continue;
+            const branch: RunBranch = wait.branch === 'else' ? 'else' : 'then';
+            const fields = await fieldsOf(rule.module);
+            const evaluation = await checkConditions({ rule, record, fields, now });
+            const detail: Omit<WorkflowRunDetail, 'actions'> = {
+                trigger: wait.trigger,
+                record: recordLabel(MASS_MODULES[rule.module], wait.entityId, record),
+                depth: wait.depth,
+                conditions: evaluation.rules,
+                branch,
+                resumed: true,
+            };
+            resumed++;
+            if (wait.recheck && evaluation.matched !== (branch === 'then')) {
+                const why = branch === 'then' ? 'the conditions no longer hold' : 'the conditions hold now';
+                await writeRun(rule, wait.entityId, 'stopped', `Stopped after the wait: ${why}`, { ...detail, actions: [] });
+                continue;
+            }
+            await runBranch({
+                rule,
+                branch,
+                startAt: wait.nextAction,
+                recordId: wait.entityId,
+                record,
+                configs,
+                runKey: wait.runKey,
+                trigger: wait.trigger,
+                depth: wait.depth,
+                deleted: false,
+                dryRun: false,
+                now,
+                detail,
+            });
+        } catch (err) {
+            logger.error({ ruleId: wait.ruleId, recordId: wait.entityId, err: (err as Error).message }, 'Workflow paused run failed to go on');
+        }
+    }
+    return resumed;
 }

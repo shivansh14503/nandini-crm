@@ -31,7 +31,7 @@ export const DELETED_RECORD_ACTIONS = ['notify', 'webhook'] as const;
 /** How often a scheduled rule runs: the scheduled reports' choices (RPT-04), with their timing rules. */
 export { LAST_DAY_OF_MONTH, MAX_MONTH_DAY, SCHEDULE_FREQUENCIES, type ScheduleFrequency, type ScheduleTiming } from '../report-schedules/schedule.core.js';
 
-export const WORKFLOW_ACTIONS = ['setField', 'updateRelated', 'assign', 'createActivity', 'addNote', 'createRecord', 'sendEmail', 'notify', 'webhook'] as const;
+export const WORKFLOW_ACTIONS = ['setField', 'updateRelated', 'assign', 'createActivity', 'addNote', 'createRecord', 'sendEmail', 'notify', 'webhook', 'wait'] as const;
 export type WorkflowActionType = (typeof WORKFLOW_ACTIONS)[number];
 
 /** Where "Set a field" takes its value (CRM-632): a fixed value, another field of the record, or today plus N days. */
@@ -58,6 +58,20 @@ export const MAX_TODAY_OFFSET_DAYS = 3650;
  */
 export const CREATE_RECORD_MODULES = ['leads', 'contacts', 'organizations', 'tickets', 'referrals'] as const;
 export type CreateRecordModule = (typeof CREATE_RECORD_MODULES)[number];
+/** A Wait action (CRM-636) pauses the rest of its branch this many hours or days (up to a year). */
+export const WAIT_UNITS = ['hours', 'days'] as const;
+export type WaitUnit = (typeof WAIT_UNITS)[number];
+export const MAX_WAIT_HOURS = 24 * 365;
+export const MAX_WAIT_DAYS = 365;
+/** Paused runs one rule may hold; past it a run that reaches a Wait fails there. */
+export const MAX_PENDING_WAITS = 10_000;
+/** Paused runs the sweep resumes at a time. */
+export const WAIT_RESUME_BATCH = 500;
+/** The branches of a rule: its actions when the conditions hold, and "Otherwise" (CRM-636). */
+export const RUN_BRANCHES = ['then', 'else'] as const;
+export type RunBranch = (typeof RUN_BRANCHES)[number];
+/** Days back a date or scheduled rule catches up after the workers were down (#6), never before its last save. */
+export const CATCH_UP_DAYS = 3;
 /** Field values one "Create a record" sets. */
 export const MAX_CREATE_FIELDS = 30;
 
@@ -92,5 +106,5 @@ export const WORKFLOW_ACTOR: AuthUser = { id: 0, username: WORKFLOW_USER, role: 
 /** The run log engine name (RuleRun.engine). */
 export const WORKFLOW_ENGINE = 'workflow';
 
-export const RUN_OUTCOMES = ['done', 'partial', 'failed', 'capped'] as const;
+export const RUN_OUTCOMES = ['done', 'partial', 'failed', 'capped', 'stopped'] as const;
 export type RunOutcome = (typeof RUN_OUTCOMES)[number];

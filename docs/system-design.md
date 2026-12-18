@@ -5939,7 +5939,11 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   that day (`massSelection`, the Filter dialog's `between`); a scheduled rule for the first 10,000 live records that
   meet its conditions, compiled to SQL like a report's (`conditionSelection`, RPT-05), so its conditions must be ones
   a report could use (checked on save, no "changed" tests). At most 500 records per rule and sweep. Both run once per
-  record and day (`WorkflowFire` key = the day); a day the workers were down from the hour on is not caught up.
+  record and day (`WorkflowFire` key = the day). **Catch-up** (CRM-636, owner's gap #6): a rule marks a sweep day it
+  handled in full (`WorkflowFire` entity `*`, key = that day); days within the last 3 the rule was due on but never
+  marked (the workers were down) are swept late: every missed day of a date rule, and the latest missed run of a
+  scheduled rule (one catch-up, like scheduled reports), never a day before the rule was last saved. Their run log
+  trigger reads "… (caught up)".
 - **Deleted records.** A `deleted` rule reads the record's stored row (custom fields opened up), since the module's own
   read refuses deleted records, and the merge fields use that row. It can only *Notify people* and *Call a webhook*
   (checked on save): nothing writes to a record in the recycle bin or emails from it.
@@ -6009,14 +6013,29 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   An action never throws: its error is a failed result and the next action runs. After a Set a field / Assign the
   record is read again, so later actions see the change. Actions saved before CRM-632 are read with the new settings'
   defaults (`withActionDefaults`: an old Send an email goes to the customer, an old webhook POSTs the record).
+- **Flow** (CRM-636).
+  - *Otherwise*: a rule may have a second action list that runs when its conditions don't hold (not on scheduled
+    rules, whose records are picked by their conditions; a deleted rule's take alerts and webhooks only). The cap and
+    "once per record" count either branch; the run log says which ran.
+  - *Wait* (an action, 1 hour to 365 days, not last and not twice in a row): the run stops there and a `WorkflowWait`
+    row keeps the rest (branch, next action, run key, trigger label, chain depth). The 15-minute sweep resumes the
+    due ones (500 at a time, each claimed by deleting its row): the rule must still be on, the record still there, and
+    with "go on only if the conditions still hold" (default) the conditions must still choose the same branch, read
+    afresh ("changed" tests false, no `run.*` change), else the log gets a `stopped` row. Paused runs are dropped
+    when the rule's actions change or it is turned off (deleted: cascade); at most 10,000 per rule. Dedupe keys and
+    round-robin turns name the action's branch and place, so the actions after a wait don't clash with the ones
+    before.
+  - *Stop the rules after this one* (`stopLater`, event rules): when its conditions hold, the module's later rules
+    skip that change.
 - **Guards.** Every write of a run carries the request id `wf<depth>.<ruleId>`; the events it writes come back with
   it, so a rule never sets itself off and a chain stops after 3 steps. Daily cap per rule (default 500, business
   day); the first capped match of the day writes one `capped` run row. "Once per record" writes a `WorkflowFire`
   marker before the actions (two workers never both run it). An infrastructure error (database down) fails the
   event, which the outbox retries; email and bell rows are deduplicated per run, so a retry doesn't send twice.
 - **Run log (F-05).** A `RuleRun` row (`engine = workflow`) per run whose conditions held: outcome done / partial /
-  failed / capped, a summary, and the conditions and actions with their messages. Rules whose conditions don't hold
-  leave no row. Kept 180 days.
+  failed / capped / stopped (a wait whose conditions no longer held), a summary, the branch, whether it went on after
+  a wait or is waiting (until when), and the conditions and actions with their messages. Rules whose conditions don't
+  hold and that have no "Otherwise" leave no row. Kept 180 days.
 - **Test on a record.** The rule as being edited, on a saved record by id or number: the conditions and what each
   action would do, nothing written or sent ("changed" tests are false in a test).
 

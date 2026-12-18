@@ -22,7 +22,7 @@ import type { FormFieldDefinitionDto } from '../form-configs/formConfig.service.
 import { mergeFieldsService } from '../merge-fields/mergeFields.service.js';
 import { notify } from '../notifications/notification.producer.js';
 import { normalizeRole } from '../roles/roleDefaults.js';
-import { SIGNING_KEY_MISSING, WORKFLOW_ACTOR, type CreateRecordModule, type WorkflowModule } from './workflow.constants.js';
+import { SIGNING_KEY_MISSING, WORKFLOW_ACTOR, type CreateRecordModule, type RunBranch, type WorkflowModule } from './workflow.constants.js';
 import { conditionRelations } from './workflow.context.js';
 import type { ActionResult, EmailRecipients, NotifyAction, WorkflowAction, WorkflowRuleDef } from './workflow.core.js';
 import { postWebhook, webhookSigningSecret } from './workflow.webhook.js';
@@ -53,6 +53,10 @@ export interface ActionRun {
     /** What set the run off, sent to webhooks. */
     trigger: string;
     dryRun: boolean;
+    /** Which branch runs (CRM-636), its actions and the first one to run (after a Wait: the one after it). */
+    branch: RunBranch;
+    actions: WorkflowAction[];
+    startAt: number;
     /** The record is in the recycle bin (a "deleted" rule): `record` is its stored row, and the module can't load it. */
     deleted?: boolean;
 }
@@ -61,6 +65,8 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 const asObject = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const done = (type: WorkflowAction['type'], message: string): ActionResult => ({ type, status: 'done', message });
 const skipped = (type: WorkflowAction['type'], message: string): ActionResult => ({ type, status: 'skipped', message });
+/** An action's place in the rule, for round robin turns and dedupe keys (`e` before the index: "Otherwise"). */
+const slotOf = (run: Pick<ActionRun, 'branch'>, index: number) => `${run.branch === 'else' ? 'e' : ''}${index}`;
 const failed = (type: WorkflowAction['type'], message: string): ActionResult => ({ type, status: 'failed', message: message.slice(0, 500) });
 
 /** Merge data of the run's record, read once and again after a change (F-04). */
@@ -183,7 +189,7 @@ async function newOwner(run: ActionRun, action: Extract<WorkflowAction, { type: 
         return { username: owner || null, why: `The ${relation.label.toLowerCase()} has no owner` };
     }
     if (action.mode !== 'roundRobin') return { username: action.username, why: '' };
-    const slot = `assign:${index}`;
+    const slot = `assign:${slotOf(run, index)}`;
     const [cursor, active] = await Promise.all([
         prisma.workflowCursor.findUnique({ where: { ruleId_slot: { ruleId: run.rule.id, slot } } }),
         prisma.user.findMany({ where: { username: { in: action.users }, isActive: true, isGroupUser: false }, select: { username: true } }),
@@ -289,7 +295,7 @@ async function ownerMailbox(username: string): Promise<{ userId: number; email: 
     return email ? { userId: owner.id, email, name: owner.fullName.trim() || username } : null;
 }
 
-async function sendEmail(run: ActionRun, action: Extract<WorkflowAction, { type: 'sendEmail' }>, kit: MergeKit): Promise<ActionResult> {
+async function sendEmail(run: ActionRun, action: Extract<WorkflowAction, { type: 'sendEmail' }>, kit: MergeKit, index: number): Promise<ActionResult> {
     const template = await prisma.customerEmailTemplate.findUnique({ where: { id: action.templateId } });
     if (!template || !template.shared) return failed('sendEmail', 'The email template was deleted or is no longer shared.');
     const { to, cc, noCustomer } = await emailTargets(run, action, kit);
@@ -322,7 +328,7 @@ async function sendEmail(run: ActionRun, action: Extract<WorkflowAction, { type:
         text: body,
         kind: CUSTOMER_EMAIL_KIND,
         // One email per rule, record and run, however often the run is retried.
-        dedupeKey: `${CUSTOMER_EMAIL_KIND}:wf:${run.rule.id}:${run.recordId}:${run.runKey}`.slice(0, 200),
+        dedupeKey: `${CUSTOMER_EMAIL_KIND}:wf:${run.rule.id}:${run.recordId}:${run.runKey}:${slotOf(run, index)}`.slice(0, 200),
         extras: {
             to: to.slice(1),
             cc,
@@ -397,7 +403,7 @@ async function notifyPeople(run: ActionRun, action: NotifyAction, kit: MergeKit,
             entityModule: run.module,
             entityId: run.recordId,
             actor: WORKFLOW_ACTOR.username,
-            dedupeKey: `workflow:${run.rule.id}:${run.recordId}:${run.runKey}:${index}:${username.toLowerCase()}`,
+            dedupeKey: `workflow:${run.rule.id}:${run.recordId}:${run.runKey}:${slotOf(run, index)}:${username.toLowerCase()}`,
         })),
     );
     return done('notify', `Notified ${list}: “${title}”`);
@@ -493,11 +499,26 @@ async function reload(run: ActionRun): Promise<Record<string, unknown> | null> {
     }
 }
 
-/** Runs the rule's actions in order on the record. Each action's error is its own failed result. */
-export async function runActions(run: ActionRun): Promise<ActionResult[]> {
+/** "3 days", "1 hour". */
+export const waitText = (wait: { amount: number; unit: 'hours' | 'days' }) => `${wait.amount} ${wait.amount === 1 ? wait.unit.slice(0, -1) : wait.unit}`;
+
+export interface ActionsOutcome {
+    results: ActionResult[];
+    /** The run reached a Wait at this index (not in a test): the actions after it run later. */
+    pausedAt: number | null;
+}
+
+/** Runs the branch's actions in order on the record, up to a Wait. Each action's error is its own failed result. */
+export async function runActions(run: ActionRun): Promise<ActionsOutcome> {
     const results: ActionResult[] = [];
     let kit: MergeKit | null = null;
-    for (const [index, action] of run.rule.actions.entries()) {
+    for (let index = run.startAt; index < run.actions.length; index++) {
+        const action = run.actions[index];
+        if (action.type === 'wait') {
+            if (!run.dryRun) return { results, pausedAt: index };
+            results.push(done('wait', `Would wait ${waitText(action)}, then go on${action.recheck ? ' if the conditions still say so' : ''}`));
+            continue;
+        }
         try {
             if (USES_MERGE.has(action.type)) kit ??= await mergeKit(run);
             let result: ActionResult;
@@ -521,7 +542,7 @@ export async function runActions(run: ActionRun): Promise<ActionResult[]> {
                     result = await createRecord(run, action, kit as MergeKit);
                     break;
                 case 'sendEmail':
-                    result = await sendEmail(run, action, kit as MergeKit);
+                    result = await sendEmail(run, action, kit as MergeKit, index);
                     break;
                 case 'notify':
                     result = await notifyPeople(run, action, kit as MergeKit, index);
@@ -543,5 +564,5 @@ export async function runActions(run: ActionRun): Promise<ActionResult[]> {
             results.push(failed(action.type, describeError(err)));
         }
     }
-    return results;
+    return { results, pausedAt: null };
 }

@@ -12,26 +12,19 @@ import {
     DialogContent,
     DialogTitle,
     FormControlLabel,
-    IconButton,
     ListSubheader,
-    Menu,
     MenuItem,
     TextField,
-    Tooltip,
     Typography,
     useMediaQuery,
     useTheme,
 } from '@mui/material';
-import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { SectionCard } from '@/components/forms/SectionCard';
 import { phoneDialogPaperSx } from '@/components/profile/profileUi';
 import { ConditionBuilder } from '@/components/settings/conditions/ConditionBuilder';
-import { deleteIconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
-import { DragHandle, errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
-import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
+import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useMergeFieldCatalog } from '@/hooks/queries/useMergeFields';
 import { useWorkflowTest } from '@/hooks/queries/useWorkflows';
 import { describeRule, isConditionGroup, validateConditions, type ConditionGroup, type ConditionOperator } from '@/lib/conditions/conditions';
@@ -41,7 +34,6 @@ import {
     CONVERT_MODULES,
     DEFAULT_DAILY_CAP,
     DELETED_RECORD_ACTIONS,
-    MAX_ACTIONS,
     MAX_DAILY_CAP,
     MAX_DATE_OFFSET_DAYS,
     MAX_WATCHED_FIELDS,
@@ -53,7 +45,8 @@ import {
     type WorkflowTrigger,
     type WorkflowTriggerType,
 } from '@/types/workflow.types';
-import { actionForApi, actionIssue, actionTypesFor, draftKey, newDraftAction, WorkflowActionEditor, type DraftAction } from './WorkflowActionEditor';
+import { actionForApi, actionIssue, actionTypesFor, draftKey, type DraftAction } from './WorkflowActionEditor';
+import { WorkflowActionList } from './WorkflowActionList';
 import {
     ACTION_LABELS,
     HOURS,
@@ -77,6 +70,8 @@ interface Draft {
     trigger: WorkflowTrigger;
     conditions: ConditionGroup;
     actions: DraftAction[];
+    elseActions: DraftAction[];
+    stopLater: boolean;
     runOnce: boolean;
     dailyCap: number;
 }
@@ -92,7 +87,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 );
 
 function draftOf(rule: WorkflowRule | null): Draft {
-    if (!rule) return { name: '', description: '', isActive: true, trigger: { type: 'created' }, conditions: { match: 'all', conditions: [] }, actions: [], runOnce: false, dailyCap: DEFAULT_DAILY_CAP };
+    if (!rule) return { name: '', description: '', isActive: true, trigger: { type: 'created' }, conditions: { match: 'all', conditions: [] }, actions: [], elseActions: [], stopLater: false, runOnce: false, dailyCap: DEFAULT_DAILY_CAP };
     return {
         name: rule.name,
         description: rule.description ?? '',
@@ -100,6 +95,8 @@ function draftOf(rule: WorkflowRule | null): Draft {
         trigger: rule.trigger,
         conditions: rule.conditions,
         actions: rule.actions.map((a) => ({ ...a, key: draftKey() }) as DraftAction),
+        elseActions: rule.elseActions.map((a) => ({ ...a, key: draftKey() }) as DraftAction),
+        stopLater: rule.stopLater,
         runOnce: rule.runOnce,
         dailyCap: rule.dailyCap,
     };
@@ -174,7 +171,6 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
     const [touched, setTouched] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [testRef, setTestRef] = useState('');
-    const [addAnchor, setAddAnchor] = useState<HTMLElement | null>(null);
     const test = useWorkflowTest();
     const catalog = useMergeFieldCatalog(module);
     const users = useMemo(() => getCrmUsers().filter((u) => u.listed !== false), []);
@@ -195,7 +191,6 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
         setDraft((d) => ({ ...d, ...patch }));
         test.reset();
     };
-    const setAction = (key: string, next: DraftAction) => set({ actions: draft.actions.map((a) => (a.key === key ? next : a)) });
 
     // ── Checks ──
     const nameIssue = draft.name.trim() ? null : 'Give the rule a name.';
@@ -218,18 +213,25 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
         return out;
     }, [draft.conditions, conditionFields, options.fields, allowChanges]);
     const deletedRule = draft.trigger.type === 'deleted';
-    const actionIssues = useMemo(
-        () =>
-            Object.fromEntries(
-                draft.actions.map((a) => [
-                    a.key,
+    // A scheduled rule only runs on records that meet its conditions: no "Otherwise".
+    const elseAllowed = draft.trigger.type !== 'schedule';
+    const elseActions = useMemo(() => (elseAllowed ? draft.elseActions : []), [elseAllowed, draft.elseActions]);
+    const actionIssues = useMemo(() => {
+        const out: Record<string, string | null> = {};
+        for (const list of [draft.actions, elseActions]) {
+            list.forEach((a, i) => {
+                out[a.key] =
                     deletedRule && !(DELETED_RECORD_ACTIONS as readonly WorkflowActionType[]).includes(a.type)
                         ? `A deleted ${noun} can only send an alert or call a web address. Remove this action.`
-                        : actionIssue(a, options, catalog.data),
-                ]),
-            ) as Record<string, string | null>,
-        [draft.actions, options, catalog.data, deletedRule, noun],
-    );
+                        : a.type === 'wait' && i === list.length - 1
+                          ? 'Add the actions to run after the wait below it.'
+                          : a.type === 'wait' && list[i + 1]?.type === 'wait'
+                            ? 'Two waits in a row: make this one longer instead.'
+                            : actionIssue(a, options, catalog.data);
+            });
+        }
+        return out;
+    }, [draft.actions, elseActions, options, catalog.data, deletedRule, noun]);
     const actionsIssue = draft.actions.length === 0 ? 'Add at least one action.' : null;
     const capIssue = Number.isInteger(draft.dailyCap) && draft.dailyCap >= 1 && draft.dailyCap <= MAX_DAILY_CAP ? null : `Enter 1 to ${MAX_DAILY_CAP.toLocaleString('en-IN')}.`;
     const valid =
@@ -242,6 +244,8 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
         trigger: draft.trigger.type === 'fieldChanged' ? { type: 'fieldChanged', fields: draft.trigger.fields.slice(0, MAX_WATCHED_FIELDS) } : draft.trigger,
         conditions: draft.conditions,
         actions: draft.actions.map(actionForApi),
+        elseActions: elseActions.map(actionForApi),
+        stopLater: draft.stopLater,
         runOnce: draft.runOnce,
         dailyCap: draft.dailyCap,
     });
@@ -265,16 +269,6 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
         }
         test.mutate({ module, record: testRef.trim(), rule: input() });
     };
-
-    const rows = useMemo(() => draft.actions.map((a) => ({ id: a.key, action: a })), [draft.actions]);
-    const { orderedItems, getRowDragProps } = useDragReorder({
-        items: rows,
-        canDrag: !saving,
-        onReorder: (ids) => {
-            const byKey = new Map(draft.actions.map((a) => [a.key, a]));
-            set({ actions: ids.map((id) => byKey.get(id)).filter((a): a is DraftAction => Boolean(a)) });
-        },
-    });
 
     const actionTypes = actionTypesFor(options).filter((t) => !deletedRule || (DELETED_RECORD_ACTIONS as readonly WorkflowActionType[]).includes(t));
     const trigger = draft.trigger;
@@ -439,75 +433,60 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                 </Section>
 
                 <Section title="Then">
-                    {orderedItems.length === 0 ? (
-                        <Typography sx={{ fontSize: '0.82rem', color: touched ? 'var(--mui-palette-error-main)' : 'var(--mui-palette-text-secondary)' }}>
-                            {touched ? actionsIssue : 'No actions yet. Add what the rule should do.'}
-                        </Typography>
-                    ) : (
-                        <Box component="ol" sx={{ m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                            {orderedItems.map(({ action }, i) => (
-                                <Box
-                                    component="li"
-                                    key={action.key}
-                                    {...getRowDragProps({ id: action.key, action })}
-                                    sx={{ listStyle: 'none', p: 1.25, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-paper)', minWidth: 0 }}
-                                >
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                        <DragHandle title="Drag to change the order" />
-                                        <Typography sx={{ flex: 1, minWidth: 0, fontSize: '0.86rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
-                                            {i + 1}. {ACTION_LABELS[action.type]}
-                                        </Typography>
-                                        <Tooltip title="Remove action">
-                                            <IconButton aria-label={`Remove action ${i + 1}`} sx={deleteIconButtonSx} onClick={() => set({ actions: draft.actions.filter((a) => a.key !== action.key) })}>
-                                                <DeleteOutlineRoundedIcon fontSize="small" />
-                                            </IconButton>
-                                        </Tooltip>
-                                    </Box>
-                                    <WorkflowActionEditor
-                                        module={module}
-                                        action={action}
-                                        options={options}
-                                        catalog={catalog.data}
-                                        catalogLoading={catalog.isLoading}
-                                        users={users}
-                                        issue={touched ? actionIssues[action.key] : null}
-                                        savedRule={rule}
-                                        onChange={(next) => setAction(action.key, next)}
-                                    />
-                                </Box>
-                            ))}
-                        </Box>
-                    )}
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                        <Button
-                            variant="outlined"
-                            startIcon={<AddRoundedIcon />}
-                            onClick={(e) => setAddAnchor(e.currentTarget)}
-                            disabled={draft.actions.length >= MAX_ACTIONS}
-                            aria-haspopup="menu"
-                            sx={{ ...secondaryButtonSx, minHeight: 40 }}
-                        >
-                            Add action
-                        </Button>
-                        <Typography sx={hintSx}>Actions run from the top. Drag one by its grip to change the order. A failed action doesn&apos;t stop the next.</Typography>
-                    </Box>
-                    <Menu anchorEl={addAnchor} open={Boolean(addAnchor)} onClose={() => setAddAnchor(null)}>
-                        {actionTypes.map((type) => (
-                            <MenuItem
-                                key={type}
-                                onClick={() => {
-                                    set({ actions: [...draft.actions, newDraftAction(type, options)] });
-                                    setAddAnchor(null);
-                                }}
-                                sx={{ fontSize: '0.86rem' }}
-                            >
-                                {ACTION_LABELS[type]}
-                            </MenuItem>
-                        ))}
-                    </Menu>
+                    <WorkflowActionList
+                        module={module}
+                        branch="then"
+                        actions={draft.actions}
+                        onChange={(actions) => set({ actions })}
+                        types={actionTypes}
+                        options={options}
+                        catalog={catalog.data}
+                        catalogLoading={catalog.isLoading}
+                        users={users}
+                        issues={actionIssues}
+                        showIssues={touched}
+                        savedRule={rule}
+                        disabled={saving}
+                        emptyText={touched && actionsIssue ? actionsIssue : 'No actions yet. Add what the rule should do.'}
+                        emptyIsError={touched && Boolean(actionsIssue)}
+                    />
                 </Section>
 
+                {elseAllowed && (
+                    <Section title="Otherwise">
+                        <Typography sx={hintSx}>
+                            Optional: what to do when the {trigger.type === 'date' ? 'date comes but the ' : ''}conditions above don&apos;t hold. With no conditions this never runs.
+                        </Typography>
+                        <WorkflowActionList
+                            module={module}
+                            branch="else"
+                            actions={draft.elseActions}
+                            onChange={(next) => set({ elseActions: next })}
+                            types={actionTypes}
+                            options={options}
+                            catalog={catalog.data}
+                            catalogLoading={catalog.isLoading}
+                            users={users}
+                            issues={actionIssues}
+                            showIssues={touched}
+                            savedRule={rule}
+                            disabled={saving}
+                            emptyText="Nothing happens when the conditions don't hold."
+                            emptyIsError={false}
+                        />
+                    </Section>
+                )}
+
                 <Section title="Limits">
+                    {!timed && (
+                        <>
+                            <FormControlLabel
+                                control={<Checkbox size="small" checked={draft.stopLater} onChange={(e) => set({ stopLater: e.target.checked })} />}
+                                label={<Typography sx={{ fontSize: '0.84rem' }}>Stop the rules after this one</Typography>}
+                            />
+                            <Typography sx={{ ...hintSx, mt: -1 }}>When this rule&apos;s conditions hold, the rules below it in the list skip that change.</Typography>
+                        </>
+                    )}
                     <FormControlLabel
                         control={<Checkbox size="small" checked={draft.runOnce} onChange={(e) => set({ runOnce: e.target.checked })} />}
                         label={<Typography sx={{ fontSize: '0.84rem' }}>Only once per {noun}</Typography>}
@@ -560,7 +539,12 @@ export function WorkflowEditorDialog({ module, rule, options, saving, onSave, on
                     {test.data && (
                         <Box sx={{ mt: 1.25, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                             <Typography sx={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
-                                {test.data.record.label}: {test.data.matched ? 'the conditions hold' : "the conditions don't hold, so nothing would happen"}
+                                {test.data.record.label}:{' '}
+                                {test.data.matched
+                                    ? 'the conditions hold'
+                                    : test.data.branch === 'else'
+                                      ? 'the conditions don\'t hold, so the "Otherwise" actions would run'
+                                      : "the conditions don't hold, so nothing would happen"}
                             </Typography>
                             {test.data.conditions.map((c, i) => (
                                 <Typography key={i} sx={{ fontSize: '0.8rem', color: c.matched ? 'var(--mui-palette-success-main)' : 'var(--mui-palette-error-main)' }}>

@@ -3684,6 +3684,10 @@ model WorkflowRule {
   runOnce        Boolean  @default(false)
   /// Most runs a day (business day); further matches are logged as capped.
   dailyCap       Int      @default(500)
+  /// "Otherwise": actions run when the conditions don't hold (CRM-636); null = none.
+  elseActionsJson String? @db.NVarChar(Max)
+  /// True: when this rule runs on a change, the module's later rules skip that change (CRM-636).
+  stopLater      Boolean  @default(false)
   createdBy      String   @db.NVarChar(50)
   updatedBy      String?  @db.NVarChar(50)
   createdAt      DateTime @default(now())
@@ -3691,6 +3695,7 @@ model WorkflowRule {
 
   fires   WorkflowFire[]
   cursors WorkflowCursor[]
+  waits   WorkflowWait[]
 
   @@index([module, isActive, sortOrder])
   @@index([trigger, isActive])
@@ -3721,6 +3726,31 @@ model WorkflowCursor {
   rule WorkflowRule @relation(fields: [ruleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([ruleId, slot])
+}
+
+/// A workflow run paused by a Wait action (CRM-636): the rest of its branch runs on the record from `nextAction` once
+/// `resumeAt` has come (the 15-minute sweep claims the row by deleting it). Dropped when the rule's actions change.
+model WorkflowWait {
+  id         String   @id @default(uuid()) @db.NVarChar(50)
+  ruleId     String   @db.NVarChar(50)
+  entityId   String   @db.NVarChar(50)
+  /// then | else
+  branch     String   @db.NVarChar(4)
+  /// Index in the branch's actions of the first action still to run.
+  nextAction Int
+  resumeAt   DateTime
+  /// Go on only while the rule's conditions still say the same branch.
+  recheck    Boolean  @default(true)
+  /// The run it continues: its run key, trigger label and chain depth.
+  runKey     String   @db.NVarChar(100)
+  trigger    String   @db.NVarChar(60)
+  depth      Int
+  createdAt  DateTime @default(now())
+
+  rule WorkflowRule @relation(fields: [ruleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([resumeAt])
+  @@index([ruleId])
 }
 
 /// Approval process (admin plan AUT-03, Jira CRM-419; Admin › Automation › Approvals): a record of `module` that meets

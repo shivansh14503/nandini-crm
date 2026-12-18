@@ -1,5 +1,5 @@
 import type { ApiResponse } from '../types/api.types';
-import type { RunOutcome, WorkflowModule, WorkflowOptions, WorkflowRule, WorkflowRuleInput, WorkflowRunPage, WorkflowTestResult } from '../types/workflow.types';
+import type { RunBranch, RunOutcome, WorkflowModule, WorkflowOptions, WorkflowRule, WorkflowRuleInput, WorkflowRunPage, WorkflowTestResult } from '../types/workflow.types';
 import { apiClient } from './apiClient';
 
 const ADMIN = '/api/admin/workflows';
@@ -36,8 +36,8 @@ export const workflowService = {
         return (await apiClient.get<ApiResponse<WorkflowOptions>>(`${ADMIN}/options?module=${module}`)).data;
     },
     /** The signing secret of a saved rule's signed webhook (its action index in the saved rule). */
-    async signingSecret(id: string, actionIndex: number): Promise<string> {
-        return (await apiClient.get<ApiResponse<{ secret: string }>>(`${ADMIN}/rules/${encodeURIComponent(id)}/signing-secret?action=${actionIndex}`)).data.secret;
+    async signingSecret(id: string, branch: RunBranch, actionIndex: number): Promise<string> {
+        return (await apiClient.get<ApiResponse<{ secret: string }>>(`${ADMIN}/rules/${encodeURIComponent(id)}/signing-secret?branch=${branch}&action=${actionIndex}`)).data.secret;
     },
     async test(module: WorkflowModule, record: string, rule: WorkflowRuleInput): Promise<WorkflowTestResult> {
         return (await apiClient.post<ApiResponse<WorkflowTestResult>>(`${ADMIN}/test`, { module, record, rule })).data;

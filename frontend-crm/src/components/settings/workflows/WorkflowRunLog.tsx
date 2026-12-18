@@ -59,6 +59,9 @@ function RunRow({ run, module, fields }: { run: WorkflowRun; module: WorkflowMod
                     <Typography sx={smallText}>
                         {fmtInstant(run.at)} · {triggerText(run.detail.trigger)}
                         {run.detail.depth > 1 ? ` · set off by another rule (step ${run.detail.depth})` : ''}
+                        {run.detail.branch === 'else' ? ' · "Otherwise" actions' : ''}
+                        {run.detail.resumed ? ' · after a wait' : ''}
+                        {run.detail.waitingUntil ? ` · waiting until ${fmtInstant(run.detail.waitingUntil)}` : ''}
                     </Typography>
                 </Box>
                 {(run.detail.actions.length > 0 || run.detail.conditions.length > 0) && (
@@ -123,7 +126,7 @@ export function WorkflowRunLog({ module, rules, fields }: { module: WorkflowModu
                     ))}
                 </TextField>
             </Box>
-            <Typography sx={smallText}>Each time a rule&apos;s conditions hold, its run shows here. Entries are kept for 180 days.</Typography>
+            <Typography sx={smallText}>Each time a rule runs (its conditions hold, or its &quot;Otherwise&quot; actions run), or goes on after a wait, the run shows here. Entries are kept for 180 days.</Typography>
             {runs.isLoading ? (
                 <Skeleton variant="rounded" height={160} />
             ) : runs.isError ? (

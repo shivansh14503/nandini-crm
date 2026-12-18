@@ -1145,7 +1145,8 @@ stays. Earlier entries below that mention partner companies are history.
           CC) and from the owner's own Gmail, set a field from another field or today ± days, update a related record,
           add a note, round-robin and related-owner assign, a full webhook (method, headers, JSON body).
     - [x] Phase 3b (CRM-635) Create a record (lead, contact, organization, ticket, referral) and signed webhooks.
-    - [ ] Phase 4 flow: wait steps, if / else branches, stop later rules.
+    - [x] Phase 4 (CRM-636) flow: Wait actions (hours / days, go on only if the conditions still hold), "Otherwise"
+          actions, stop the rules after this one, catch-up of missed date / scheduled runs (3 days back).
     - [ ] Phase 5 tools: Run workflow on a record and as a list bulk action, run on existing records, a log of runs that
           didn't match, copy a rule, rule templates.
 - [x] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). **Leads done**, with F-05 built

@@ -81,15 +81,17 @@ export const ACTION_LABELS: Record<WorkflowActionType, string> = {
     sendEmail: 'Send an email',
     notify: 'Send an alert',
     webhook: 'Call a web address',
+    wait: 'Wait',
 };
 
-export const OUTCOME_LABELS: Record<RunOutcome, string> = { done: 'Done', partial: 'Partly done', failed: 'Failed', capped: 'Daily limit reached' };
+export const OUTCOME_LABELS: Record<RunOutcome, string> = { done: 'Done', partial: 'Partly done', failed: 'Failed', capped: 'Daily limit reached', stopped: 'Stopped after a wait' };
 
 export const OUTCOME_SX: Record<RunOutcome, object> = {
     done: { backgroundColor: 'var(--mui-palette-success-soft)', color: 'var(--mui-palette-success-main)', borderColor: 'var(--mui-palette-success-softBorder)' },
     partial: { backgroundColor: 'var(--mui-palette-warning-soft)', color: 'var(--crm-amber-700)', borderColor: 'var(--mui-palette-warning-softBorder)' },
     failed: { backgroundColor: 'var(--mui-palette-error-soft)', color: 'var(--mui-palette-error-main)', borderColor: 'var(--mui-palette-error-softBorder)' },
     capped: { backgroundColor: 'var(--mui-palette-background-subtle)', color: 'var(--mui-palette-text-secondary)', borderColor: 'var(--mui-palette-border-main)' },
+    stopped: { backgroundColor: 'var(--mui-palette-background-subtle)', color: 'var(--mui-palette-text-secondary)', borderColor: 'var(--mui-palette-border-main)' },
 };
 
 export const STATUS_LABELS: Record<ActionStatus, string> = { done: 'Done', skipped: 'Skipped', failed: 'Failed' };
@@ -166,6 +168,8 @@ export function actionSummary(action: WorkflowAction, options: WorkflowOptions |
         }
         case 'addNote':
             return `Add a note: "${valueText(action.text)}"`;
+        case 'wait':
+            return `Wait ${action.amount} ${action.amount === 1 ? action.unit.slice(0, -1) : action.unit}${action.recheck ? ', then go on if the conditions still say so' : ''}`;
         case 'createRecord': {
             const target = options?.createTargets.find((t) => t.module === action.targetModule);
             const subject = target?.fields.find((f) => f.isRequired && action.fields.some((v) => v.fieldKey === f.key && v.days === null));
