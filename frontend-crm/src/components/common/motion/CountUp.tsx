@@ -26,7 +26,8 @@ function Counting({ value, format, decimals = 0 }: CountUpProps) {
         const began = performance.now();
         const factor = 10 ** decimals;
         let frame = requestAnimationFrame(function step(now: number) {
-            const t = Math.min(1, (now - began) / DURATION_MS);
+            // A frame stamped just before the effect ran would count backwards first.
+            const t = Math.min(1, Math.max(0, (now - began) / DURATION_MS));
             const next = t === 1 ? value : Math.round((start + (value - start) * easeOutCubic(t)) * factor) / factor;
             at.current = next;
             setShown(next);

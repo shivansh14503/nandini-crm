@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
+import { CountUp } from '@/components/common/motion/CountUp';
+import { chartMotionSx, useMotion } from '@/components/common/motion/motion';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
 import type { ReportChart as ReportChartType } from '@/types/report.types';
 import { MAX_CHART_SERIES, OTHER_SERIES_KEY, type StackedSeries } from './reportChart';
@@ -12,8 +14,9 @@ import { CHART_OTHER, CHART_SERIES, compactNumber, hintSx, niceTicks } from './r
  * as sideways bars, upright columns (stacked by a second grouping), a line or an area, a pie or a donut of the six
  * largest parts and Other, a funnel, or one figure. Marks wear chart tokens, text stays in text tokens, and every
  * mark has a tooltip; the table holds every figure, so the chart labels only what it must. With `onSelect` a mark
- * opens the records behind it. Marks carry `data-mark` (bar, column, line, area, slice) so a page that moves, like
- * the dashboard (`chartMotionSx`), can draw them in; on their own they change nothing.
+ * opens the records behind it. Marks carry `data-mark` (bar, column, line, area, slice): on a page that moves (the
+ * dashboard, a report's page; `MotionContext`) they draw in and glide to new sizes (`chartMotionSx`) and a Number
+ * counts up, and they stay still under reduced motion.
  */
 
 export interface ChartPoint {
@@ -354,11 +357,12 @@ function Funnel({ points, valueLabel, onSelect }: { points: ChartPoint[]; valueL
 }
 
 /** One figure: the total of every matching record. */
-function BigNumber({ point, valueLabel }: { point: ChartPoint; valueLabel: string }) {
+/** One figure; it counts up when the value reads the same as its steps would (not a blank total shown as a dash). */
+function BigNumber({ point, valueLabel, formatValue }: { point: ChartPoint; valueLabel: string; formatValue: (value: number) => string }) {
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0, py: 1 }}>
             <Typography sx={{ fontSize: { xs: '1.9rem', sm: '2.4rem' }, fontWeight: 700, lineHeight: 1.1, color: 'var(--crm-slate-900)', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
-                {point.display}
+                {point.display === formatValue(point.value) ? <CountUp value={point.value} format={formatValue} decimals={Number.isInteger(point.value) ? 0 : 2} /> : point.display}
             </Typography>
             <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>{valueLabel}</Typography>
         </Box>
@@ -582,10 +586,19 @@ export interface ReportChartProps {
 /** Shares of a whole (and a funnel's bands) can't show a value below zero. */
 const WHOLE_NAMES: Partial<Record<ReportChartType, string>> = { pie: 'A pie', donut: 'A donut', funnel: 'A funnel', stacked: 'A stacked column' };
 
-export function ReportChart({ chart, points, valueLabel, formatValue, stack, onSelect }: ReportChartProps) {
+export function ReportChart(props: ReportChartProps) {
+    const motion = useMotion();
+    return (
+        <Box sx={{ minWidth: 0, ...chartMotionSx(motion) }}>
+            <ChartMarks {...props} />
+        </Box>
+    );
+}
+
+function ChartMarks({ chart, points, valueLabel, formatValue, stack, onSelect }: ReportChartProps) {
     useDisplayFormats(); // values follow an admin's number format change
     if (points.length === 0) return <Typography sx={hintSx}>No records match, so there is nothing to chart.</Typography>;
-    if (chart === 'number') return <BigNumber point={points[0]} valueLabel={valueLabel} />;
+    if (chart === 'number') return <BigNumber point={points[0]} valueLabel={valueLabel} formatValue={formatValue} />;
     const whole = WHOLE_NAMES[chart];
     if (whole && points.some((p) => p.value < 0)) return <Typography sx={hintSx}>{whole} can&apos;t show negative values. Pick a bar chart instead.</Typography>;
     switch (chart) {

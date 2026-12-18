@@ -12,8 +12,8 @@ import { moduleMarkColor } from '@/theme/moduleColors';
 import type { DashboardFilters, TeamBoard, TeamBoardDto, TeamColumn, TeamPerson } from '@/types/dashboard.types';
 import { fmtCount, fmtMoney, useDisplayFormats } from '@/utils/formats';
 import { ALL_TIME, periodLabel, rangeText, useDashboardFilters } from '../filters/dashboardFilters';
-import { CountUp } from '../motion/CountUp';
-import { chartMotionSx, useMotion } from '../motion/motion';
+import { CountUp } from '@/components/common/motion/CountUp';
+import { chartMotionSx, useMotion } from '@/components/common/motion/motion';
 import { oneLineSx, WidgetEmpty, WidgetLoading } from '../WidgetCard';
 
 /**

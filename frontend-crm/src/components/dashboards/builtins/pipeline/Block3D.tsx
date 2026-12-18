@@ -3,7 +3,7 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
-import { useMotion } from '../../motion/motion';
+import { useMotion } from '@/components/common/motion/motion';
 
 /**
  * One block of the 3D pipeline (CRM-599): a box drawn with CSS 3D transforms alone (a front, a top and a side face, no

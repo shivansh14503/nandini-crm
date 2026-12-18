@@ -13,7 +13,7 @@ import type { DashboardDto, DashboardFilters, DashboardPeople } from '@/types/da
 import { businessWallClock, fmtLongDay, fmtTime } from '@/utils/formats';
 import { DashboardGrid } from '../DashboardGrid';
 import { periodLabel, rangeText } from '../filters/dashboardFilters';
-import { beatSx, useMotion } from '../motion/motion';
+import { beatSx, useMotion } from '@/components/common/motion/motion';
 import { WidgetEmpty } from '../WidgetCard';
 import { enterFullscreen, leaveFullscreen, useFullscreen, useScreenAwake, useTvScale } from './tvScreen';
 import { useTvPages } from './useTvPages';

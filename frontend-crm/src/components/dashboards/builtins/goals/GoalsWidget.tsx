@@ -12,7 +12,7 @@ import { moduleMarkColor } from '@/theme/moduleColors';
 import type { GoalCell, GoalMetric, GoalMonth, GoalPerson, GoalProgressInput } from '@/types/dashboard.types';
 import { fmtCount, fmtMoney, useDisplayFormats } from '@/utils/formats';
 import { useDashboardFilters } from '../../filters/dashboardFilters';
-import { chartMotionSx, useMotion } from '../../motion/motion';
+import { chartMotionSx, useMotion } from '@/components/common/motion/motion';
 import { oneLineSx, WidgetEmpty, WidgetLoading } from '../../WidgetCard';
 import { monthName } from './goalMonth';
 import { GoalRing } from './GoalRing';

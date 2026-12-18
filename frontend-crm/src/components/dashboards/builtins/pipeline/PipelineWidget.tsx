@@ -14,7 +14,7 @@ import { usePipeline } from '@/hooks/queries/useDashboards';
 import type { DashboardFilters, PipelineDto, PipelineFigure, PipelineWin } from '@/types/dashboard.types';
 import { fmtCount, fmtMoney, useDisplayFormats } from '@/utils/formats';
 import { periodLabel, rangeText, useDashboardFilters } from '../../filters/dashboardFilters';
-import { CountUp } from '../../motion/CountUp';
+import { CountUp } from '@/components/common/motion/CountUp';
 import { oneLineSx, WidgetLoading, WidgetOpenLink, widgetRowLinkSx } from '../../WidgetCard';
 import { Block3D } from './Block3D';
 import { WinCelebration } from './WinCelebration';

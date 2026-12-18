@@ -5754,13 +5754,15 @@ dashboard. The dashboard keeps its id, so home, the picker and scheduled files a
 **Motion and refresh.** Everything on the page is read again every two minutes while the tab is in front
 (`DASHBOARD_REFRESH_MS`, react-query `refetchInterval`; the Refresh button reads it now, the admin widgets' reads
 included). The page moves through
-`components/dashboards/motion`: cards rise in one after another, numbers count up (`CountUp`), a tile whose number
+`components/common/motion`: cards rise in one after another, numbers count up (`CountUp`), a tile whose number
 changed on a refresh glows once, and chart marks draw in and glide to new sizes (`chartMotionSx` over the `data-mark`
-attributes `ReportChart` puts on its bars, columns, lines and slices; the Reports page itself does not animate). It is
+attributes `ReportChart` puts on its bars, columns, lines and slices). The Reports page charts move the same way
+(CRM-610): `ReportChart` wears `chartMotionSx` itself and its Number counts up, so a report's page (`ReportBuilder`,
+the Sign-ins by user report) only puts its chart under `PageMotion`, which turns motion on unless it is reduced. It is
 CSS on `transform`, `opacity` and `clip-path` only, no animation library; the Pipeline's 3D blocks and the confetti
 of a won deal (CRM-599, above) follow the same switch. Motion is off under the device's "reduce
 motion" setting and with the menu's **Reduce motion** switch (kept on the device in `localStorage`
-`crm:dashboard:motion`), and while the dashboard is being customized.
+`crm:dashboard:motion`; it stills the Reports page charts too), and while the dashboard is being customized.
 
 **TV mode (CRM-609).** The TV button beside Refresh shows the dashboard alone on the whole screen, for an office
 display (`components/dashboards/tv`). The address keeps it (`/dashboard?id=<dashboard>&tv=1`), so a wall screen's

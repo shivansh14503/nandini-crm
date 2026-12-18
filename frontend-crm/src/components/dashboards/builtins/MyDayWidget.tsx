@@ -7,7 +7,7 @@ import { hintSx } from '@/components/reports/reportUi';
 import { useMyDay } from '@/hooks/queries/useDashboards';
 import type { MyDayKey } from '@/types/dashboard.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
-import { CountUp } from '../motion/CountUp';
+import { CountUp } from '@/components/common/motion/CountUp';
 import { MyDayRows } from '../myday/MyDayRows';
 import { MY_DAY_META, tileHint } from '../myday/myDayUi';
 import { WidgetLoading, WidgetOpenLink } from '../WidgetCard';

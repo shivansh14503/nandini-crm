@@ -26,8 +26,8 @@ import { DashboardDetailsDialog, type DashboardDetailsValues } from './Dashboard
 import { DashboardGrid, DashboardGridEditor } from './DashboardGrid';
 import { DashboardFilterBar } from './filters/DashboardFilterBar';
 import { DashboardFiltersContext, setStoredFilters, usableFilters, useStoredFilters } from './filters/dashboardFilters';
-import { beatSx, MotionContext, spinSx } from './motion/motion';
-import { setReducedMotion, useReducedMotion } from './motion/motionPreference';
+import { beatSx, MotionContext, spinSx } from '@/components/common/motion/motion';
+import { setReducedMotion, useReducedMotion } from '@/components/common/motion/motionPreference';
 import { MyDayStrip } from './myday/MyDayStrip';
 import { DashboardTv } from './tv/DashboardTv';
 import { enterFullscreen, leaveFullscreen } from './tv/tvScreen';

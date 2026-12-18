@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, CircularProgress, Menu, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
 import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import { PageMotion } from '@/components/common/motion/PageMotion';
 import { SectionCard } from '@/components/forms';
 import { Badge, errorMessage, inputSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { AUDIT_LOG_KEY } from '@/components/settings/audit-log/auditLogUi';
@@ -178,7 +179,9 @@ export function SignInsReport() {
                             <Typography component="figcaption" sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
                                 Sign-ins by user
                             </Typography>
-                            <ReportChart chart="bar" points={points} valueLabel="Sign-ins" formatValue={fmtCount} />
+                            <PageMotion>
+                                <ReportChart chart="bar" points={points} valueLabel="Sign-ins" formatValue={fmtCount} />
+                            </PageMotion>
                         </Box>
                         <TableContainer sx={{ overflowX: 'auto', border: '1px solid var(--mui-palette-border-main)', borderRadius: '10px' }}>
                             <Table size="small" aria-label="Sign-ins by user">
