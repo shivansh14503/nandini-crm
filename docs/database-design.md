@@ -547,20 +547,21 @@ An invoice raised against part of an opportunity's line items (e.g. the finished
 never count in opportunity totals, scorecards, dashboards or the pipeline.
 
 `SubOpportunity`: `subOpportunityCode` (UNIQUE, NVARCHAR(60): the next number of the Sub-opportunities document series
-(CRM-592), or without one the parent's number + `-S<sequence>`, e.g. `OPP-0042-S1`; a
-cancelled one keeps it, numbers aren't reused), `opportunityId` → `Opportunity` (NO ACTION), `sequence` (INT,
-UNIQUE with `opportunityId`), `status` (NVARCHAR(20): `In Process` (default) / `Closed Won` / `Cancelled`, CRM-619), `invoiceNo` (NVARCHAR(30)),
-`invoiceDate` (DATE), `closedWonAt` / `closedWonBy`, `cancellationReason` (NVARCHAR(MAX), long text) / `cancelledAt` /
-`cancelledBy`, `productCategoryJson` (the parent's Product Category values its lines still hold), `frozenDetailsJson`
+(CRM-592), or without one the parent's number + `-S<sequence>`, e.g. `OPP-0042-S1`;
+numbers aren't reused), `opportunityId` → `Opportunity` (NO ACTION), `sequence` (INT,
+UNIQUE with `opportunityId`), `status` (NVARCHAR(20): `In Process` (default) / `Closed Won`, CRM-619), `invoiceNo` (NVARCHAR(30)),
+`invoiceDate` (DATE), `closedWonAt` / `closedWonBy`, `productCategoryJson` (the parent's Product Category values its lines still hold), `frozenDetailsJson`
 (NVARCHAR(MAX): the parent's details (organization, contact, addresses, owner…) as they were at Mark as Closed Won; NULL
 while In Process, which shows the parent's current details), the opportunity's totals columns (`lumpSumDiscount` (its share of
 the parent's), `totalAmount`, `totalDiscount`, `subtotal`, `actualBeforeTax`, `gstType` and `roundOff` (the parent's),
-`totalTax`, `roundOffAmount`, `grandTotal`), audit columns and soft delete (never set since CRM-618: a sub-opportunity
-is cancelled, not deleted). No owner column: its owner is the parent's.
+`totalTax`, `roundOffAmount`, `grandTotal`), audit columns and soft delete (a sub-opportunity can't be deleted, CRM-618, or
+cancelled, CRM-624; `isDeleted` is set only on the rows that were Cancelled before migration
+`20270406090000_remove_sub_opportunity_cancel`, which gave each a DELETE audit entry with its cancellation details and
+dropped `cancellationReason` / `cancelledAt` / `cancelledBy`). No owner column: its owner is the parent's.
 Indexes: (`isDeleted`, `status`, `createdAt`), `invoiceNo`.
 
 `SubOpportunityLineItem` (cascades from `SubOpportunity`): `parentLineItemId` (the `OpportunityLineItem` it bills; no
-foreign key, so a cancelled record's lines don't hold the parent line), `billBy` (NVARCHAR(10), default `quantity`;
+foreign key, so a deleted record's lines don't hold the parent line), `billBy` (NVARCHAR(10), default `quantity`;
 `amount` for a line split by amount, CRM-614: the parent line's product has Product Type Service; such a line is
 Quantity 1 × Rate = the amount billed), then the `OpportunityLineItem` columns
 (`productId`, `productName`, `quantity` (> 0, at most what is left on the parent line), `rate`, `grossAmount`,

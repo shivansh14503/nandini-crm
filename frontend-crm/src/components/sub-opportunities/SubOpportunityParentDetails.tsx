@@ -6,7 +6,6 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { FormModeProvider } from '@/context/FormModeContext';
 import { OpportunityBasicSection } from '@/components/opportunities/sections';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
-import { lineItemSerials, TallySerialNosSection } from '@/components/common/TallySerialNosSection';
 import type { OpportunityFormData } from '@/types/opportunity.types';
 import type { SubOpportunityDetails, SubOpportunityLineItem, SubOpportunityTotals } from '@/types/subOpportunity.types';
 
@@ -20,15 +19,17 @@ export interface SubOpportunityParentDetailsProps {
         productCategory?: string[];
         lineItems?: readonly Omit<SubOpportunityLineItem, 'id'>[];
     };
+    /** Read-only values added to Billing Details after Invoice No / Date (the record page's Closed Won stamp, CRM-623). */
+    billing?: React.ReactNode;
 }
 
 /**
  * The BASIC tab of a sub-opportunity: the parent opportunity's own form (Form Builder layout, custom fields) in view
  * mode, so every detail reads exactly as on the opportunity and nothing can be edited (CRM-473). Invoice No, Invoice
- * Date, Product Category and Actual (Before Tax) are the sub-opportunity's own; the parent's Commission and
- * Documentation are not shown (CRM-617).
+ * Date (in Billing Details, CRM-623), Product Category and Actual (Before Tax) are the sub-opportunity's own; the
+ * parent's Commission and Documentation are not shown (CRM-617), nor a Tally Serial Number card (the lines show theirs).
  */
-export function SubOpportunityParentDetails({ details, own }: SubOpportunityParentDetailsProps) {
+export function SubOpportunityParentDetails({ details, own, billing }: SubOpportunityParentDetailsProps) {
     const values = useMemo(
         () =>
             ({
@@ -48,10 +49,9 @@ export function SubOpportunityParentDetails({ details, own }: SubOpportunityPare
         <FormProvider {...methods}>
             <FormConfigProvider module="opportunities">
                 <FormModeProvider mode="view">
-                    <OpportunityBasicSection asSubOpportunity />
+                    <OpportunityBasicSection asSubOpportunity subOpportunityBilling={billing} />
                     <DynamicModuleCustomFields module="opportunities" tabKey="basic" />
                     <DynamicModuleCustomFields module="opportunities" tabKey="line_items" />
-                    <TallySerialNosSection serials={lineItemSerials(own.lineItems ?? [])} />
                 </FormModeProvider>
             </FormConfigProvider>
         </FormProvider>

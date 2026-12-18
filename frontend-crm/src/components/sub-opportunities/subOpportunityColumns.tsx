@@ -127,5 +127,4 @@ export const SUB_OPPORTUNITY_CSV_COLUMNS: CsvColumn<SubOpportunityListRow>[] = [
     { header: 'Lump Sum Discount', value: (r) => exportMoney(r.lumpSumDiscount) },
     { header: 'Actual (Before Tax)', value: (r) => exportMoney(r.actualBeforeTax) },
     { header: 'GST', value: (r) => exportMoney(r.totalTax) },
-    { header: 'Cancellation Reason', value: (r) => r.cancellationReason },
 ];

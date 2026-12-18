@@ -56,7 +56,7 @@ import {
 import { useDropdownOptionsGetter } from '@/hooks/queries/useFormConfigs';
 import { useFormMode } from '@/context/FormModeContext';
 import { useOpportunityBilling } from '@/hooks/queries/useSubOpportunities';
-import { CANCELLED, type SubOpportunityListRow } from '@/types/subOpportunity.types';
+import type { SubOpportunityListRow } from '@/types/subOpportunity.types';
 import { LINE_ITEM_TOTAL_LABELS } from '@/lib/line-items';
 import { fmtDayOrRaw, fmtMoney } from '@/utils/formats';
 import { LINE_ITEM_CARD_AMOUNTS } from '@/components/common/scorecard/stageScorecard';
@@ -81,6 +81,23 @@ export interface OpportunityBasicSectionProps {
      * Documentation sections are left out (CRM-617; they stay on the opportunity).
      */
     asSubOpportunity?: boolean;
+    /** A sub-opportunity's own read-only values after its Invoice No / Date in Billing Details (its Closed Won stamp, CRM-623). */
+    subOpportunityBilling?: React.ReactNode;
+}
+
+/**
+ * A sub-opportunity's own Invoice No / Invoice Date on its BASIC tab (view only, CRM-623): the label always shows, with
+ * a dash until the invoice is filled in, so the Billing Details card reads the same before and after billing.
+ */
+function SubOpportunityInvoiceField({ name, label }: { name: 'invoiceNo' | 'invoiceDate'; label: string }) {
+    const { control } = useFormContext<F>();
+    const value = (useWatch({ control, name }) as string | undefined)?.trim() ?? '';
+    const shown = name === 'invoiceDate' && value ? fmtDayOrRaw(value) : value;
+    return (
+        <FormField name={name} label={label} viewValue={shown || '—'}>
+            {null}
+        </FormField>
+    );
 }
 
 /**
@@ -149,17 +166,17 @@ function ActualBeforeTaxField({ name }: { name: 'actualBeforeTax' }) {
     );
 }
 
-export function OpportunityBasicSection({ notify, onDecisionPendingChange, savedStage = '', asSubOpportunity = false }: OpportunityBasicSectionProps) {
+export function OpportunityBasicSection({ notify, onDecisionPendingChange, savedStage = '', asSubOpportunity = false, subOpportunityBilling }: OpportunityBasicSectionProps) {
     const getOptions = useDropdownOptionsGetter('opportunities');
     const { control, getValues, setValue, formState } = useFormContext<F>();
     const { mode } = useFormMode();
     const isEdit = mode === 'edit';
     const editable = mode !== 'view';
-    // Billed in parts: each live (In Process / Closed Won) sub-opportunity holds an invoice, so the deal's own Invoice No
+    // Billed in parts: each sub-opportunity (In Process / Closed Won) holds an invoice, so the deal's own Invoice No
     // / Date stay empty and show the parts' instead (CRM-616). A sub-opportunity's own BASIC tab shows its own.
     const recordId = useWatch({ control, name: 'id' as Path<F> }) as string | undefined;
     const { data: billing } = useOpportunityBilling(mode !== 'create' && !asSubOpportunity ? recordId : undefined);
-    const partInvoices = (billing?.subOpportunities ?? []).filter((sub) => sub.status !== CANCELLED).reverse();
+    const partInvoices = [...(billing?.subOpportunities ?? [])].reverse();
     const billedInParts = partInvoices.length > 0;
 
     // Sales Stage → the Customer Responses that fit it → keep or reschedule the next follow-up (FollowUpDecision).
@@ -493,7 +510,13 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
             {/* ══════════════════════════════════════════════════════════════════════ */}
             <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing Details">
                 <FormGrid columns={3}>
-                    {billedInParts ? (
+                    {asSubOpportunity ? (
+                        <>
+                            <SubOpportunityInvoiceField name="invoiceNo" label="Invoice No" />
+                            <SubOpportunityInvoiceField name="invoiceDate" label="Invoice Date" />
+                            {subOpportunityBilling}
+                        </>
+                    ) : billedInParts ? (
                         <>
                             <PartInvoicesField name="invoiceNo" label="Invoice No" subs={partInvoices} />
                             <PartInvoicesField name="invoiceDate" label="Invoice Date" subs={partInvoices} />

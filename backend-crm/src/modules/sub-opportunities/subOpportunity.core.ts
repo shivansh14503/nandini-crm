@@ -10,11 +10,9 @@ import {
     billedLineIssues,
     billsRestOfParent,
     buildSubLines,
-    CANCELLED,
     CLOSED_LOST_STAGE,
     CLOSED_WON,
     IN_PROCESS,
-    isLiveStatus,
     lineBilling,
     overParentMessage,
     subOpportunityTotals,
@@ -32,7 +30,7 @@ import { SIBLING_SELECT, toParentLine, toSibling } from './subOpportunity.mapper
 
 /**
  * What sub-opportunity writes and opportunity saves share (CRM-472): building a sub-opportunity's lines and totals from
- * its parent, writing them, and the guards an opportunity save meets while it has live sub-opportunities. Kept apart
+ * its parent, writing them, and the guards an opportunity save meets while it has sub-opportunities. Kept apart
  * from the services so opportunity.service.ts can use it without importing the sub-opportunity service.
  */
 
@@ -185,30 +183,30 @@ export const asRequested = (lines: readonly StoredSubLine[]): RequestedLine[] =>
 
 export const HAS_SUB_OPPORTUNITIES = 'HAS_SUB_OPPORTUNITIES';
 
-/** Codes of the opportunities among `ids` that have a live (In Process or Closed Won) sub-opportunity. */
-export async function opportunitiesWithLiveSubOpportunities(tx: TransactionClient, ids: readonly string[]): Promise<Map<string, string>> {
+/** Codes of the opportunities among `ids` that have a sub-opportunity. */
+async function opportunitiesWithSubOpportunities(tx: TransactionClient, ids: readonly string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
     const rows = await tx.subOpportunity.findMany({
-        where: { opportunityId: { in: [...ids] }, isDeleted: false, status: { not: CANCELLED } },
+        where: { opportunityId: { in: [...ids] }, isDeleted: false },
         select: { opportunityId: true, subOpportunityCode: true },
         orderBy: { sequence: 'asc' },
     });
     return new Map(rows.map((row) => [row.opportunityId, row.subOpportunityCode]));
 }
 
-/** 409 when any of `ids` still has a live sub-opportunity: it can't be deleted until they are cancelled. */
-export async function assertNoLiveSubOpportunities(tx: TransactionClient, ids: readonly string[]): Promise<void> {
-    const held = await opportunitiesWithLiveSubOpportunities(tx, ids);
+/** 409 when any of `ids` has a sub-opportunity: an opportunity billed in parts can't be deleted (no Cancel, CRM-624). */
+export async function assertNoSubOpportunities(tx: TransactionClient, ids: readonly string[]): Promise<void> {
+    const held = await opportunitiesWithSubOpportunities(tx, ids);
     if (held.size === 0) return;
     const codes = [...held.values()];
     const message =
         ids.length === 1
-            ? `This opportunity has sub-opportunity ${codes[0]}, so it can't be deleted. Cancel its sub-opportunities first.`
-            : `${held.size} of these opportunities have sub-opportunities (${codes.slice(0, 3).join(', ')}${codes.length > 3 ? '…' : ''}), so they can't be deleted. Cancel their sub-opportunities first.`;
+            ? `This opportunity has sub-opportunity ${codes[0]}, so it can't be deleted.`
+            : `${held.size} of these opportunities have sub-opportunities (${codes.slice(0, 3).join(', ')}${codes.length > 3 ? '…' : ''}), so they can't be deleted.`;
     throw new HttpError(message, StatusCodes.CONFLICT, { code: HAS_SUB_OPPORTUNITIES });
 }
 
-export const closedLostMessage = 'This opportunity has sub-opportunities, so it can\'t be Closed Lost. Cancel them first.';
+export const closedLostMessage = 'This opportunity has sub-opportunities, so it can\'t be Closed Lost.';
 export const invoiceLockedMessage = (label: string) => `${label} is locked: this opportunity is billed in parts through its sub-opportunities.`;
 export const lumpSumLockedMessage = 'Lump Sum Discount and Round Off are locked: a sub-opportunity of this opportunity is already Closed Won.';
 
@@ -224,21 +222,20 @@ export interface ParentSave {
 }
 
 /**
- * The guards of an opportunity save while it has live sub-opportunities (CRM-472): no Closed Lost; its own Invoice No
+ * The guards of an opportunity save while it has sub-opportunities (CRM-472): no Closed Lost; its own Invoice No
  * and Invoice Date stay empty (billed in parts); lines they bill keep their product, Rate, Discount, GST, serials and
  * at least the part billed; once one is Closed Won, Lump Sum Discount and Round Off stay as they are. Throws 400
  * with every problem.
  */
 export async function assertParentSaveAllowed(tx: TransactionClient, parent: BillingParentRow, save: ParentSave): Promise<void> {
     const siblings = await loadSiblings(tx, parent.id);
-    const live = siblings.filter((s) => isLiveStatus(s.status));
-    if (live.length === 0) return;
+    if (siblings.length === 0) return;
     const before = await loadBillingParent(tx, parent);
     const issues: ApiFieldError[] = [];
     if (save.salesStage.trim() === CLOSED_LOST_STAGE) issues.push({ path: ['salesStage'], message: closedLostMessage });
     if ((save.invoiceNo ?? '').trim() !== '') issues.push({ path: ['invoiceNo'], message: invoiceLockedMessage('Invoice No') });
     if ((save.invoiceDate ?? '').trim() !== '') issues.push({ path: ['invoiceDate'], message: invoiceLockedMessage('Invoice Date') });
-    const anyClosedWon = live.some((s) => toSubOpportunityStatus(s.status) === CLOSED_WON);
+    const anyClosedWon = siblings.some((s) => toSubOpportunityStatus(s.status) === CLOSED_WON);
     if (anyClosedWon && (roundMoney(save.lumpSumDiscount) !== before.lumpSumDiscount || save.roundOff !== before.roundOff)) {
         issues.push({ path: ['lumpSumDiscount'], message: lumpSumLockedMessage });
     }

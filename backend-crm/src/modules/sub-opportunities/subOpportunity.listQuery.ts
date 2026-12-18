@@ -22,7 +22,7 @@ const S = 'so';
 /** One row per sub-opportunity with its parent's owner columns; deleted when it or its parent is. */
 export const SUB_OPPORTUNITY_LIST_TABLE = `(SELECT
     s.id, s.subOpportunityCode, s.opportunityId, s.sequence, s.status, s.invoiceNo, s.invoiceDate, s.closedWonAt, s.closedWonBy,
-    s.cancellationReason, s.cancelledAt, s.cancelledBy, s.productCategoryJson, s.lumpSumDiscount, s.totalAmount, s.totalDiscount,
+    s.productCategoryJson, s.lumpSumDiscount, s.totalAmount, s.totalDiscount,
     s.subtotal, s.actualBeforeTax, s.gstType, s.totalTax, s.roundOff, s.roundOffAmount, s.grandTotal,
     s.createdBy, s.updatedBy, s.createdAt, s.updatedAt,
     CAST(CASE WHEN s.isDeleted = 1 OR o.isDeleted = 1 THEN 1 ELSE 0 END AS BIT) AS isDeleted,
@@ -43,9 +43,6 @@ export const SUB_OPPORTUNITY_SHAPE: ModuleTableShape = {
         'invoiceDate',
         'closedWonAt',
         'closedWonBy',
-        'cancellationReason',
-        'cancelledAt',
-        'cancelledBy',
         'productCategoryJson',
         'lumpSumDiscount',
         'totalAmount',

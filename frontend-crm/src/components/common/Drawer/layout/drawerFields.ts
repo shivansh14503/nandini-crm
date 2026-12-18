@@ -51,7 +51,6 @@ const SYSTEM_FIELD_DEFS: Record<string, { label: string; type: FieldType }> = {
     description: { label: 'Detailed Scope / Notes', type: 'textarea' },
     subOpportunityCode: { label: 'Sub-opportunity No', type: 'text' },
     status: { label: 'Status', type: 'text' },
-    cancellationReason: { label: 'Cancellation Reason', type: 'textarea' },
 };
 
 export const CUSTOM_GROUP = 'Custom fields';

@@ -28,7 +28,6 @@ function layoutRecordOf(sub: SubOpportunity | SubOpportunityListRow): Record<str
         subOpportunityCode: sub.subOpportunityCode,
         opportunityCode: sub.opportunityCode,
         status: sub.status,
-        cancellationReason: sub.cancellationReason,
         invoiceNo: sub.invoiceNo,
         invoiceDate: sub.invoiceDate,
         productCategory: sub.productCategory,
@@ -64,8 +63,8 @@ export interface SubOpportunityDetailDrawerProps {
  * A sub-opportunity's drawer (CRM-478), opened from the Sub-opportunities list and the parent's Billing card. It is
  * drawn from its own **Sub-opportunities drawer layout** (Form Builder › Opportunities › Drawer Layout › Sub-opportunities,
  * CRM-622): the parent's details read only (no Commission or Documentation, CRM-617), its own number, Status, Invoice
- * No / Date, lines and totals. No Changes tab (CRM-620) and no print (CRM-618). The footer has Cancel and Mark as
- * Closed Won (as on its page) and View Opportunity.
+ * No / Date, lines and totals. No Changes tab (CRM-620), no print (CRM-618), no Cancel (CRM-624). The footer has Mark
+ * as Closed Won (as on its page) and View Opportunity.
  */
 export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose }: SubOpportunityDetailDrawerProps) {
     const router = useRouter();

@@ -1,29 +1,29 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Alert, Box } from '@mui/material';
+import { Alert } from '@mui/material';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 
 import { CommonRecordDetailView } from '@/components/common/CommonRecordDetailView';
 import { AppToast } from '@/components/common/AppToast';
-import { FormGrid, ReadOnlyField, SectionCard } from '@/components/forms';
+import { ReadOnlyField, SectionCard } from '@/components/forms';
 import { CrmLineItemsReadOnly } from '@/components/forms/rhf/CrmLineItemsReadOnly';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { ROUTES } from '@/config/constants';
 import { useSubOpportunity } from '@/hooks/queries/useSubOpportunities';
 import { usePermissions } from '@/hooks/usePermissions';
-import { fmtDayOrRaw, fmtInstant } from '@/utils/formats';
+import { fmtInstant } from '@/utils/formats';
 import { useSaveFlash } from '@/utils/saveFlash';
 import { SUB_OPPORTUNITY_TABS } from './SubOpportunityEditor';
 import { SubOpportunityActions } from './SubOpportunityActions';
 import { SubOpportunityParentDetails } from './SubOpportunityParentDetails';
-import { SUB_OPPORTUNITY_STATUS_COLORS, SubOpportunityStatusChip } from './subOpportunityUi';
+import { SUB_OPPORTUNITY_STATUS_COLORS } from './subOpportunityUi';
 import { IN_PROCESS } from '@/types/subOpportunity.types';
 
 /**
- * A sub-opportunity's record page (CRM-473): the parent's details read only (BASIC), its invoice and lines (Line
- * Items), with Cancel, Mark as Closed Won, View Opportunity and Edit (In Process). No Changes tab (CRM-620), no
- * print and no Delete (CRM-618).
+ * A sub-opportunity's record page (CRM-473): the parent's details read only with its own Invoice No / Date in Billing
+ * Details (BASIC, CRM-623; Status in the header chip) and its lines (Line Items), with Mark as Closed Won, View
+ * Opportunity and Edit (In Process). No Changes tab (CRM-620), no print, no Delete (CRM-618) and no Cancel (CRM-624).
  */
 export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: string }) {
     const { data: record, isLoading } = useSubOpportunity(subOpportunityId);
@@ -56,7 +56,7 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
             actions={
                 record ? (
                     <>
-                        {/* Same order as the other record pages (CRM-555): Cancel, Mark as Closed Won, View Opportunity,
+                        {/* Same order as the other record pages (CRM-555): Mark as Closed Won, View Opportunity,
                             then Edit last as the one primary button; Back to List on the left (CRM-561). */}
                         <SubOpportunityActions record={record} notify={notify} />
                         <ViewOpportunityButton opportunityId={record.opportunityId} />
@@ -93,24 +93,11 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
                                     actualBeforeTax: record.actualBeforeTax,
                                     grandTotal: record.grandTotal,
                                 }}
+                                billing={record.closedWonAt && <ReadOnlyField label="Closed Won" value={`${fmtInstant(record.closedWonAt)} by ${record.closedWonBy}`} sx={{ mb: 2 }} />}
                             />
                         )}
                     </div>
                     <div hidden={activeTab !== 'line_items'}>
-                        <SectionCard label="Invoice" icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />}>
-                            <FormGrid columns={3}>
-                                <ReadOnlyField label="Status" value={<SubOpportunityStatusChip status={record.status} />} />
-                                <ReadOnlyField label="Invoice No" value={record.invoiceNo || '—'} copyable={Boolean(record.invoiceNo)} />
-                                <ReadOnlyField label="Invoice Date" value={record.invoiceDate ? fmtDayOrRaw(record.invoiceDate) : '—'} />
-                                {record.closedWonAt && <ReadOnlyField label="Closed Won" value={`${fmtInstant(record.closedWonAt)} by ${record.closedWonBy}`} />}
-                                {record.cancelledAt && <ReadOnlyField label="Cancelled" value={`${fmtInstant(record.cancelledAt)} by ${record.cancelledBy}`} />}
-                            </FormGrid>
-                            {record.cancellationReason && (
-                                <Box sx={{ mt: 2 }}>
-                                    <ReadOnlyField label="Cancellation Reason" value={record.cancellationReason} />
-                                </Box>
-                            )}
-                        </SectionCard>
                         <SectionCard label="Line Items" contentSx={{ p: 0 }}>
                             <CrmLineItemsReadOnly value={record} gstType={record.gstType} />
                         </SectionCard>

@@ -20,7 +20,6 @@ import {
     billingSummary,
     billsRestOfParent,
     buildSubLines,
-    CANCELLED,
     CLOSED_WON,
     IN_PROCESS,
     isBillableStage,
@@ -45,7 +44,6 @@ import {
 } from './subOpportunity.mapper.js';
 import {
     SUB_OPPORTUNITY_SORT_FIELDS,
-    subOpportunityCancelSchema,
     subOpportunityCreateSchema,
     subOpportunityCloseWonSchema,
     subOpportunityListQuerySchema,
@@ -57,8 +55,7 @@ import {
  * Sub-opportunities (CRM-472, plan CRM-389): invoices raised against part of an opportunity's line items. Access follows
  * the parent (the Opportunities permissions and the parent's row-level access); the parent's details are shown, never
  * edited; only the lines (trimmed), Invoice No and Invoice Date are the user's, and only while In Process. Status:
- * In Process → Closed Won (invoice raised), or → Cancelled (CRM-619); never deleted (CRM-618), so cancelling is how a
- * wrong one is undone.
+ * In Process → Closed Won (invoice raised); never deleted (CRM-618) or cancelled (CRM-624).
  */
 
 const notFound = () => HttpError.notFound('Sub-opportunity not found');
@@ -339,39 +336,6 @@ export const subOpportunityService = {
             await writeSubLines(tx, id, computed.lines);
             const changes = { ...diffRecords(auditSnapshot(before), auditSnapshot(await toDto(tx, id))), ...ackChanges(acknowledged) };
             await auditService.record(tx, { entityType: 'SubOpportunity', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
-        });
-        await cacheService.invalidateEntityCaches('opportunities');
-        return toDto(prisma, id);
-    },
-
-    /**
-     * POST /sub-opportunities/:id/cancel: In Process or Closed Won → Cancelled, with a reason; its lines can be billed
-     * again. The way to undo a wrong one (there is no delete, CRM-618); its number isn't used again.
-     */
-    async cancel(id: string, body: unknown, user: AuthUser): Promise<SubOpportunityDto> {
-        const input = subOpportunityCancelSchema.parse(body ?? {});
-        await runInTransaction(async (tx) => {
-            const { row, parent } = await loadForWrite(tx, id, user);
-            const status = toSubOpportunityStatus(row.status);
-            if (status === CANCELLED) throw new HttpError('This sub-opportunity is already cancelled.', StatusCodes.CONFLICT, { code: NOT_IN_PROCESS });
-            await tx.subOpportunity.update({
-                where: { id },
-                data: { status: CANCELLED, cancellationReason: input.cancellationReason, cancelledAt: new Date(), cancelledBy: user.username, updatedBy: user.username },
-            });
-            await auditService.record(tx, {
-                entityType: 'SubOpportunity',
-                entityId: id,
-                action: 'UPDATE',
-                changedBy: user.username,
-                changes: { status: { from: status, to: CANCELLED }, cancellationReason: { from: null, to: input.cancellationReason } },
-            });
-            await auditService.record(tx, {
-                entityType: 'Opportunity',
-                entityId: parent.id,
-                action: 'UPDATE',
-                changedBy: user.username,
-                changes: { subOpportunityCancelled: { from: null, to: row.subOpportunityCode } },
-            });
         });
         await cacheService.invalidateEntityCaches('opportunities');
         return toDto(prisma, id);

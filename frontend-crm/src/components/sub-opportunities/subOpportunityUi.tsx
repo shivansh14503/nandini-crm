@@ -10,10 +10,9 @@ import type { BillingStatus, SubOpportunityStatus } from '@/types/subOpportunity
 export const SUB_OPPORTUNITY_STATUS_COLORS: Record<SubOpportunityStatus, string> = {
     'In Process': 'var(--mui-palette-warning-main)',
     'Closed Won': 'var(--mui-palette-success-main)',
-    Cancelled: 'var(--crm-slate-500)',
 };
 
-/** A sub-opportunity's Status (In Process / Closed Won / Cancelled) as a colored pill. */
+/** A sub-opportunity's Status (In Process / Closed Won) as a colored pill. */
 export function SubOpportunityStatusChip({ status }: { status: SubOpportunityStatus }) {
     return <ScorecardValueChip label={status} color={SUB_OPPORTUNITY_STATUS_COLORS[status] ?? 'var(--crm-slate-500)'} />;
 }

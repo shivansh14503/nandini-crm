@@ -48,7 +48,7 @@ import { syncQuotationsToSalesStage } from '../quotations/quotation.stageRules.j
 import { moveQuotationsWithOpportunityOwner } from '../quotations/quotation.ownerFollow.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
-import { assertNoLiveSubOpportunities, assertParentSaveAllowed, refreshInProcessSubOpportunities } from '../sub-opportunities/subOpportunity.core.js';
+import { assertNoSubOpportunities, assertParentSaveAllowed, refreshInProcessSubOpportunities } from '../sub-opportunities/subOpportunity.core.js';
 import { recentViewsService } from '../../services/recentViews.service.js';
 import {
     OPPORTUNITY_SORT_FIELDS,
@@ -537,7 +537,7 @@ export const opportunityService = {
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'opportunities', 'delete');
             await assertNotAwaitingApproval(tx, 'opportunities', [id]);
-            await assertNoLiveSubOpportunities(tx, [id]);
+            await assertNoSubOpportunities(tx, [id]);
             await tx.opportunity.update({ where: { id }, data: softDeleteData(user) });
             await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'DELETE', changedBy: user.username });
             // Its serials leave the organization (unless another Closed Won opportunity carries them).
@@ -580,7 +580,7 @@ export const opportunityService = {
             for (const row of live) assertRecordAccess(user, row, 'opportunities', 'delete');
             await assertNotAwaitingApproval(tx, 'opportunities', live.map((row) => row.id));
             const liveIds = live.map((row) => row.id);
-            await assertNoLiveSubOpportunities(tx, liveIds);
+            await assertNoSubOpportunities(tx, liveIds);
             if (liveIds.length > 0) {
                 await tx.opportunity.updateMany({ where: { id: { in: liveIds } }, data: softDeleteData(user) });
                 await syncOpportunityTallySerials(tx, liveIds, user.username);

@@ -7,11 +7,10 @@ import type { Opportunity } from './opportunity.types';
  * details are copied and never edited; only the lines (removed, lowered or, for a service, a smaller amount), Invoice
  * No and Invoice Date are the user's, and only while In Process (CRM-619). Same shapes as backend-crm/src/modules/sub-opportunities/subOpportunity.mapper.ts.
  */
-export const SUB_OPPORTUNITY_STATUSES = ['In Process', 'Closed Won', 'Cancelled'] as const;
+export const SUB_OPPORTUNITY_STATUSES = ['In Process', 'Closed Won'] as const;
 export type SubOpportunityStatus = (typeof SUB_OPPORTUNITY_STATUSES)[number];
 export const IN_PROCESS: SubOpportunityStatus = 'In Process';
 export const CLOSED_WON: SubOpportunityStatus = 'Closed Won';
-export const CANCELLED: SubOpportunityStatus = 'Cancelled';
 
 /**
  * How a parent line is split into parts (CRM-614): by quantity, or by amount for a product whose Product Type is the
@@ -74,9 +73,6 @@ export interface SubOpportunity extends SubOpportunityTotals {
     invoiceDate: string;
     closedWonAt: string | null;
     closedWonBy: string;
-    cancellationReason: string;
-    cancelledAt: string | null;
-    cancelledBy: string;
     productCategory: string[];
     /** The parent's owner (a sub-opportunity has none of its own). */
     assignedTo: string;

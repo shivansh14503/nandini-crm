@@ -78,9 +78,6 @@ export interface SubOpportunityDto {
     invoiceDate: string;
     closedWonAt: string | null;
     closedWonBy: string;
-    cancellationReason: string;
-    cancelledAt: string | null;
-    cancelledBy: string;
     productCategory: string[];
     /** The parent's owner (a sub-opportunity has none of its own). */
     assignedTo: string;
@@ -153,9 +150,6 @@ function baseDto(row: SubOpportunityRow, parent: Pick<ParentSummaryRow, 'opportu
         invoiceDate: toDateOnly(row.invoiceDate),
         closedWonAt: row.closedWonAt ? toIso(row.closedWonAt) : null,
         closedWonBy: text(row.closedWonBy),
-        cancellationReason: text(row.cancellationReason),
-        cancelledAt: row.cancelledAt ? toIso(row.cancelledAt) : null,
-        cancelledBy: text(row.cancelledBy),
         productCategory: parseStringArray(row.productCategoryJson),
         assignedTo: parent.assignedTo,
         lumpSumDiscount: money(row.lumpSumDiscount),
