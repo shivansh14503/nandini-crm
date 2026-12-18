@@ -6,7 +6,6 @@ import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
 import { businessToday } from '../../validators/notInPast.js';
 import { ACTIVITY_RELATED_MODULES } from '../activities/activity.schedule.js';
 import { NOTE_TYPE } from '../activities/activity.schedule.js';
-import { conditionFieldsFor } from '../conditions/conditionFields.js';
 import { assertValidConditions } from '../conditions/conditions.validator.js';
 import type { ConditionField, ConditionGroup } from '../conditions/core/conditions.js';
 import { CUSTOMER_EMAIL_MODULES } from '../customer-emails/customerEmail.constants.js';
@@ -35,6 +34,7 @@ import {
 import type { WorkflowAction, WorkflowRuleDef, WorkflowTrigger } from './workflow.core.js';
 import type { RuleCreateInput, RuleDraftInput, RuleUpdateInput } from './workflow.validator.js';
 import { webhookUrlProblem } from './workflow.webhook.js';
+import { conditionKeys, isExtraField, workflowConditionFields } from './workflow.context.js';
 
 /**
  * Workflow rules (AUT-01): the ordered rules of a module, kept by Automation admins. A save checks the trigger's
@@ -182,7 +182,11 @@ export interface RuleContext {
 }
 
 export async function ruleContext(module: WorkflowModule): Promise<RuleContext> {
-    const [fields, configs, catalog] = await Promise.all([conditionFieldsFor(module), formConfigService.getAllConfigs(true), mergeFieldsService.catalog(module)]);
+    const [fields, configs, catalog] = await Promise.all([
+        workflowConditionFields(module, MASS_MODULES[module].hasOwner),
+        formConfigService.getAllConfigs(true),
+        mergeFieldsService.catalog(module),
+    ]);
     return { module, fields, configs, mergePaths: new Set(mergeFieldIndex(catalog).keys()) };
 }
 
@@ -209,10 +213,10 @@ function triggerErrors(trigger: WorkflowTrigger, ctx: RuleContext): ApiFieldErro
         return [{ path: ['trigger', 'type'], message: 'Only leads are converted.' }];
     }
     if (trigger.type === 'fieldChanged') {
-        const unknown = trigger.fields.filter((f) => !byKey.has(f) || RECORD_FIELDS.has(f));
+        const unknown = trigger.fields.filter((f) => !byKey.has(f) || RECORD_FIELDS.has(f) || isExtraField(f));
         return unknown.length ? [{ path: ['trigger', 'fields'], message: `These fields can't be watched: ${unknown.join(', ')}.` }] : [];
     }
-    if (trigger.type === 'date' && byKey.get(trigger.field)?.kind !== 'date') {
+    if (trigger.type === 'date' && (byKey.get(trigger.field)?.kind !== 'date' || isExtraField(trigger.field))) {
         return [{ path: ['trigger', 'field'], message: 'Pick a date field of this module.' }];
     }
     return [];
@@ -351,6 +355,10 @@ function deletedActionErrors(trigger: WorkflowTrigger, actions: readonly Workflo
  */
 async function scheduleConditionErrors(trigger: WorkflowTrigger, module: WorkflowModule, conditions: ConditionGroup): Promise<ApiFieldError[]> {
     if (trigger.type !== 'schedule' || conditions.conditions.length === 0) return [];
+    const extra = [...conditionKeys(conditions)].filter(isExtraField);
+    if (extra.length) {
+        return [{ path: ['conditions'], message: 'A scheduled rule can only test the record’s own fields, not related records or the change that was made.' }];
+    }
     const problems = await MASS_RUNTIME[module].queries.conditionProblems({ conditions }, WORKFLOW_ACTOR);
     return problems.map((p) => ({ path: ['conditions', ...p.path.map(String)], message: p.message }));
 }

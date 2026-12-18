@@ -5947,6 +5947,15 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   access). On updates the record before the change (the current record with the diff's old values) feeds the
   "changed", "changed to" and "changed from" tests; a create or a date run has no previous record, so those tests are
   false there.
+  Besides its own fields (CRM-631, `workflow.context.ts`) a condition can test **related records** — the fields of the
+  record's organization, contact or opportunity (the merge fields' relations), keyed `<relation>.<field>` and labelled
+  "Organization › Industry" — and **the change** (`run.*`): Made by (the event's actor, or Workflows / System), Made by
+  role, Made by the owner (actor = Assigned To), Made through (form = audit source UI, import, API or web form,
+  another workflow = a `wf…` request id, background job = any other JOB such as mass update, IndiaMART, email to
+  ticket, SLA) and Inside business hours (Admin › Business Hours at the run). They are read only when a rule's
+  conditions name them. Date and scheduled runs and "Test on a record" have no change (`run.*` empty, business hours
+  still known); a scheduled rule may only test the record's own fields (its records are picked in SQL), and neither
+  kind can be watched by "field changed" or used as a date rule's date.
 - **Actions,** in order, each through the module's service as the user `workflow` (audit `changedBy = workflow`;
   `workflow` is a reserved username):
   - *Set a field*: the fields and value checks of Mass Update (`massSettableFieldDefs`, `normalizeMassValue`); an

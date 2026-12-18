@@ -1139,8 +1139,8 @@ stays. Earlier entries below that mention partner companies are history.
     - [x] Phase 1 (CRM-630) more "Run the rule when" options: the owner changes, a lead is converted, deleted, restored, and
           on a schedule (every day / working day / weekday / day of the month, for each record meeting the conditions);
           the list grouped (system-design §8.37).
-    - [ ] Phase 2 richer conditions: who made the change, how (form, import, web form, API, workflow, mass update),
-          related records' fields, business hours.
+    - [x] Phase 2 (CRM-631) richer conditions: who made the change (user, role, the owner), how (form, import, API or
+          web form, another workflow, a background job), inside business hours, related records' fields.
     - [ ] Phase 3 more actions: email to anyone (owner, manager, users, roles, typed addresses, CC), set a field from
           another field or date math, update related records, create a record, add a note, round-robin assign, a full
           webhook (method, headers, body, signature).
