@@ -50,6 +50,12 @@ const SYSTEM_FIELD_DEFS: Record<string, { label: string; type: FieldType }> = {
     cloudFlag: { label: 'Cloud', type: 'checkbox' },
     description: { label: 'Detailed Scope / Notes', type: 'textarea' },
     subOpportunityCode: { label: 'Sub-opportunity No', type: 'text' },
+    // An opportunity's Billing summary (CRM-633).
+    subOpportunityNos: { label: 'Sub-opportunity Nos', type: 'text' },
+    billingStatus: { label: 'Billing Status', type: 'text' },
+    closedWonAmount: { label: 'Closed Won Amount', type: 'amount' },
+    inProcessAmount: { label: 'In Process Amount', type: 'amount' },
+    leftToBill: { label: 'Left to Bill', type: 'amount' },
     status: { label: 'Status', type: 'text' },
 };
 

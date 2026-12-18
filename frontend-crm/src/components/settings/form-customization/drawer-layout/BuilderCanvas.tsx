@@ -70,6 +70,7 @@ function blockLabel(block: DrawerBlock, ctx: LayoutCtx): string {
     if (block.type === 'customFields') return 'Other custom fields';
     if (block.type === 'lineItems') return 'Line items';
     if (block.type === 'totals') return 'Totals';
+    if (block.type === 'subOpportunities') return 'Sub-opportunities';
     if (block.type === 'heading') return block.text || 'Heading';
     return block.type === 'text' ? 'Static text' : 'Divider';
 }

@@ -14,11 +14,12 @@ export function useSubOpportunity(id: string | undefined) {
 }
 
 /** One page of the Sub-opportunities list (search, Status, sort on the server); keeps the last page while the next loads. */
-export function useSubOpportunityList(params: PaginationParams) {
+export function useSubOpportunityList(params: PaginationParams, options: { enabled?: boolean } = {}) {
     return useQuery({
         queryKey: queryKeys.subOpportunities.list(params),
         queryFn: () => subOpportunityService.list(params),
         placeholderData: keepPreviousData,
+        enabled: options.enabled ?? true,
     });
 }
 

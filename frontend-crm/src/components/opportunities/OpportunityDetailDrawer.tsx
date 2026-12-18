@@ -11,7 +11,9 @@ import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { withListOrigin } from '@/utils/listOrigin';
 import type { Opportunity } from '@/types/opportunity.types';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
-import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
+import { useDrawerLayout, useLayoutDrawerProps } from '@/components/common/Drawer/layout';
+import { layoutUsesBilling } from '@/lib/drawer-layout';
+import { useWithBillingValues } from '@/components/sub-opportunities/opportunityBillingValues';
 import { AppToast } from '@/components/common/AppToast';
 import { useOpportunity } from '@/hooks/queries';
 import { OPPORTUNITY_FORM_TABS } from './OpportunityForm';
@@ -38,7 +40,10 @@ export function OpportunityDetailDrawer({
     const router = useRouter();
 
     const { data: freshOpp, isError, refetch } = useOpportunity(open && opportunity?.id ? opportunity.id : undefined);
-    const opp = freshOpp ?? opportunity;
+    // Its Billing summary (sub-opportunity numbers, Billing Status, amounts, the Sub-opportunities block, CRM-633) loads
+    // only while its drawer layout shows any of it.
+    const { layout } = useDrawerLayout('opportunities');
+    const opp = useWithBillingValues(freshOpp ?? opportunity, open && layoutUsesBilling(layout));
 
     // Header, badges and tabs come from the Opportunities drawer layout (Admin › Form Customization › Drawer Layout).
     // A list row has no line items (CRM-159): if the record's load fails (or it is gone), its Line items say so instead of loading.

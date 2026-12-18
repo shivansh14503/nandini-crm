@@ -18,7 +18,7 @@ import type { LineItemsValues } from '@/types/lineItem.types';
 import { SUMMARY_LINE_COLORS } from '@/components/forms/rhf/CrmLineItemsReadOnly';
 import type { LineItem } from '@/types/lineItem.types';
 import { useDrawerLayouts } from '@/hooks/queries/useDrawerLayouts';
-import { LINE_ITEM_MODULES, drawerFormModule, pruneLayout, type DrawerBadge, type DrawerBlock, type DrawerLayoutDocument, type DrawerLayoutModule, type DrawerSection, type SectionStyle } from '@/lib/drawer-layout';
+import { LINE_ITEM_MODULES, SUB_OPPORTUNITY_PARENT_MODULES, drawerFormModule, pruneLayout, type DrawerBadge, type DrawerBlock, type DrawerLayoutDocument, type DrawerLayoutModule, type DrawerSection, type SectionStyle } from '@/lib/drawer-layout';
 import type { FormConfigsPayload } from '@/types/formConfig.types';
 import { ReadOnlyField } from '@/components/forms/ReadOnlyField';
 import { EmailActions, PhoneActions } from '@/components/common/ContactActions';
@@ -29,8 +29,9 @@ import { scorecardPaletteHex, scorecardTextColor } from '@/components/common/sco
 import { findCrmUser } from '@/services/masterData.store';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { TICKET_PRIORITY_COLORS, TICKET_STATUS_COLORS } from '@/components/tickets/TicketBadges';
-import { SUB_OPPORTUNITY_STATUS_COLORS } from '@/components/sub-opportunities/subOpportunityUi';
-import type { SubOpportunityStatus } from '@/types/subOpportunity.types';
+import { BILLING_STATUS_COLORS, SUB_OPPORTUNITY_STATUS_COLORS, SubOpportunityStatusChip, money as rupees } from '@/components/sub-opportunities/subOpportunityUi';
+import type { BillingStatus, SubOpportunityListRow, SubOpportunityStatus } from '@/types/subOpportunity.types';
+import { ROUTES } from '@/config/constants';
 import type { TicketPriority, TicketStatus } from '@/types/ticket.types';
 import { DrawerChannelRow, DrawerCopyButton, DrawerSectionCard } from '../DrawerPrimitives';
 import { PrimaryTag } from '@/components/common/PrimaryTag';
@@ -38,7 +39,7 @@ import { ClampedText } from '@/components/common/ClampedText';
 import { linkedRecordHref } from '@/components/common/LinkedRecordField';
 import { RecordLink } from '@/components/common/RecordLink';
 import { formatAddressLine } from '@/utils/address';
-import { fmtMoney, fmtNumber, getDisplayFormats, useDisplayFormats } from '@/utils/formats';
+import { fmtDayOrRaw, fmtMoney, fmtNumber, getDisplayFormats, useDisplayFormats } from '@/utils/formats';
 import type { DrawerBadgeItem } from '../types';
 import { avatarBackground, avatarContent } from './avatar';
 import { defaultLayoutFor } from './defaultLayouts';
@@ -68,6 +69,8 @@ export interface LayoutCtx {
      * failed load turns the Line items / Totals "Loading line items…" into an error with a retry.
      */
     fullRecord?: FullRecordLoad;
+    /** Drawn in the Drawer Layout builder: links don't open records. */
+    builder?: boolean;
 }
 
 /** How the drawer's `GET /:id` of the record went (see `LayoutCtx.fullRecord`). */
@@ -164,6 +167,8 @@ export function blockHasContent(block: DrawerBlock, ctx: LayoutCtx): boolean {
             return lineItemsOf(ctx).length > 0;
         case 'totals':
             return lineItemsOf(ctx).length > 0 || num(ctx.record?.grandTotal) > 0;
+        case 'subOpportunities':
+            return subOpportunitiesOf(ctx).length > 0;
         default:
             // Headings, text and dividers don't count: a section of only those is "empty".
             return false;
@@ -725,6 +730,73 @@ function TotalsBody({ ctx }: { ctx: LayoutCtx }) {
     );
 }
 
+// ─── Sub-opportunities (opportunities, CRM-633) ─────────────────────────────────
+
+/** The opportunity's sub-opportunities (added to the record from its Billing summary, see `useWithBillingValues`). */
+function subOpportunitiesOf(ctx: LayoutCtx): SubOpportunityListRow[] {
+    if (!SUB_OPPORTUNITY_PARENT_MODULES.includes(ctx.module)) return [];
+    const rows = ctx.record?.subOpportunities;
+    return Array.isArray(rows) ? (rows as SubOpportunityListRow[]) : [];
+}
+
+/** The Billing summary is still loading (its rows aren't known yet, which is not the same as having none). */
+function subOpportunitiesPending(ctx: LayoutCtx): boolean {
+    return SUB_OPPORTUNITY_PARENT_MODULES.includes(ctx.module) && Boolean(ctx.record) && !Array.isArray(ctx.record?.subOpportunities);
+}
+
+/**
+ * One card per sub-opportunity: its number (opens its page in a new tab, so the drawer stays), Status and Grand Total,
+ * then its Invoice No and Invoice Date. Cards stack, so it fits a phone-width drawer.
+ */
+function SubOpportunitiesBody({ block, ctx }: { block: Extract<DrawerBlock, { type: 'subOpportunities' }>; ctx: LayoutCtx }) {
+    const rows = subOpportunitiesOf(ctx);
+    if (subOpportunitiesPending(ctx)) {
+        const failed = ctx.record?.subOpportunitiesFailed === true;
+        return (
+            <Typography role={failed ? 'alert' : undefined} sx={{ fontSize: '0.82rem', color: failed ? 'var(--mui-palette-error-main)' : 'var(--mui-palette-text-secondary)' }}>
+                {failed ? "Couldn't load the sub-opportunities." : 'Loading sub-opportunities…'}
+            </Typography>
+        );
+    }
+    if (rows.length === 0) {
+        return (
+            <Box sx={{ p: 2.5, textAlign: 'center', backgroundColor: 'var(--mui-palette-background-subtle)', borderRadius: '8px', border: '1px dashed var(--mui-palette-border-main)' }}>
+                <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>{block.emptyText || 'No sub-opportunities yet.'}</Typography>
+            </Box>
+        );
+    }
+    const detail = (label: string, value: string) => (
+        <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', minWidth: 0, overflowWrap: 'anywhere' }}>
+            {label}: <Box component="span" sx={{ fontWeight: 600, color: 'var(--crm-slate-900)', fontVariantNumeric: 'tabular-nums' }}>{value}</Box>
+        </Typography>
+    );
+    return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            {rows.map((sub) => (
+                <Box key={sub.id} sx={{ p: 1.5, borderRadius: '8px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-paper)', minWidth: 0 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 0.75 }}>
+                        {ctx.builder ? (
+                            <Typography sx={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--crm-text-blue-700)' }}>{sub.subOpportunityCode}</Typography>
+                        ) : (
+                            <RecordLink href={ROUTES.SUB_OPPORTUNITY_DETAIL(sub.id)} newTab sx={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--crm-text-blue-700)' }}>
+                                {sub.subOpportunityCode}
+                            </RecordLink>
+                        )}
+                        <SubOpportunityStatusChip status={sub.status} />
+                        <Typography sx={{ ml: 'auto', fontSize: '0.92rem', fontWeight: 800, color: 'var(--crm-green-700)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                            {rupees(sub.grandTotal)}
+                        </Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.25, pt: 0.75, borderTop: '1px dashed var(--mui-palette-border-main)' }}>
+                        {detail('Invoice No', sub.invoiceNo || 'Not set yet')}
+                        {detail('Invoice Date', sub.invoiceDate ? fmtDayOrRaw(sub.invoiceDate) : 'Not set yet')}
+                    </Box>
+                </Box>
+            ))}
+        </Box>
+    );
+}
+
 /**
  * One block's content. `placeholder` (builder only) is shown inside the "Other custom fields" block so it can be
  * found and moved even when the sample record has no custom values.
@@ -747,6 +819,8 @@ export function BlockBody({ block, ctx, section, placeholder }: { block: DrawerB
             return <LineItemsBody block={block} ctx={ctx} />;
         case 'totals':
             return <TotalsBody ctx={ctx} />;
+        case 'subOpportunities':
+            return <SubOpportunitiesBody block={block} ctx={ctx} />;
         default:
             return null;
     }
@@ -820,6 +894,13 @@ function autoTone(module: DrawerLayoutModule, field: string, value: string, sale
     // A sub-opportunity's In Process / Closed Won / Cancelled, as on its chip (CRM-622).
     if (module === 'sub-opportunities' && field === 'status') {
         const color = SUB_OPPORTUNITY_STATUS_COLORS[value as SubOpportunityStatus];
+        return color
+            ? { color, backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)`, borderColor: `color-mix(in srgb, ${color} 30%, transparent)` }
+            : BADGE_TONES.neutral;
+    }
+    // An opportunity's Billing Status, as on its Billing card (CRM-633).
+    if (field === 'billingStatus') {
+        const color = BILLING_STATUS_COLORS[value as BillingStatus];
         return color
             ? { color, backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)`, borderColor: `color-mix(in srgb, ${color} 30%, transparent)` }
             : BADGE_TONES.neutral;

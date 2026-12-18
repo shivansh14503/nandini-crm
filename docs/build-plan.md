@@ -1745,6 +1745,9 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       (CRM-618); no Commission / Documentation (CRM-617) and no Changes tab (CRM-620); serial laid out as on the
       opportunity's lines (CRM-613); the parent's Billing Details show the parts' Invoice Nos and Dates (CRM-616);
       Sub-opportunities submodule on the Opportunity form (CRM-621); its own drawer layout (CRM-622).
+- [x] Opportunity drawer layout offers the sub-opportunities (CRM-633, 2026-12-18): Sub-opportunity Nos, Billing Status,
+      Closed Won / In Process / Left to Bill amounts and a Sub-opportunities block; the Sub-opportunities drawer layout
+      previews real sub-opportunities, not only the sample (CRM-634).
 
 ### Phase 26 — Shared fields in the Form Builder (CRM-471, 2026-12-14)
 

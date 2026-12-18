@@ -617,13 +617,15 @@ Saves and resets are audited as entity type `Scorecard` with `entityId` = module
 `/drawer-layouts` (`GET /` any signed-in user; changes admin only) and `/drawer-pieces` (admin only). The layout
 document schema is `backend-crm/src/modules/drawer-layouts/document/schema.ts` (copied to the frontend by
 `npm run sync:drawer-layout`). Modules: `leads`, `contacts`, `organizations`, `opportunities`, `quotations`, `products`,
-`tickets`, `contracts`, `referrals`. The `lineItems` and `totals` blocks are allowed only on `opportunities` and
-`quotations` (**400** elsewhere, also for pieces).
+`tickets`, `contracts`, `referrals`, `sub-opportunities`. The `lineItems` and `totals` blocks are allowed only on
+`opportunities`, `sub-opportunities` and `quotations`, the `subOpportunities` block only on `opportunities` (CRM-633)
+(**400** elsewhere, also for pieces). The Opportunities layout may also show `subOpportunityNos`, `billingStatus`,
+`closedWonAmount`, `inProcessAmount` and `leftToBill` (system values the drawer reads from `GET /opportunities/:id/billing`).
 
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/drawer-layouts` | `{ [module]: { module, layout, version, updatedBy, updatedAt } }` for modules with a saved layout (missing = built-in layout) |
-| PUT | `/drawer-layouts/:module` | Admin only. `{ layout, version }` (`version` = the one edited, `null` when there was none). Goes live straight away; audited (`DrawerLayout`, readable per-part diff). **400** for an invalid document or a field / address the module's form doesn't have (inactive fields count as missing; `sub-opportunities`, CRM-622, takes the Opportunity form's fields less Commission and Documentation, plus `subOpportunityCode`, `opportunityCode`, `status`, `grandTotal`, `description`; line items / totals blocks only on opportunities, sub-opportunities and quotations); **409** when another admin saved or reset it since `version` |
+| PUT | `/drawer-layouts/:module` | Admin only. `{ layout, version }` (`version` = the one edited, `null` when there was none). Goes live straight away; audited (`DrawerLayout`, readable per-part diff). **400** for an invalid document or a field / address the module's form doesn't have (inactive fields count as missing; `sub-opportunities`, CRM-622, takes the Opportunity form's fields less Commission and Documentation, plus `subOpportunityCode`, `opportunityCode`, `status`, `grandTotal`, `description`; line items / totals blocks only on opportunities, sub-opportunities and quotations; the Sub-opportunities block only on opportunities, CRM-633); **409** when another admin saved or reset it since `version` |
 | DELETE | `/drawer-layouts/:module` | Admin only. Back to the built-in layout (audited) |
 | GET | `/drawer-pieces?module=leads` | Admin only. The builder's saved pieces, newest first: `[{ id, module, name, section, createdBy, createdAt }]` |
 | POST | `/drawer-pieces` | Admin only. `{ module, name, section }` → 201 with the piece. **400** for an invalid section or when the module already has 100 pieces |

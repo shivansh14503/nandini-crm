@@ -8,6 +8,7 @@ import { runInTransaction } from '../shared/transactions.js';
 import {
     ADDRESS_PREFIXES,
     LINE_ITEM_MODULES,
+    SUB_OPPORTUNITY_PARENT_MODULES,
     SYSTEM_FIELDS,
     documentSchema,
     drawerExcludedFormFields,
@@ -15,8 +16,10 @@ import {
     layoutAddressPrefixes,
     layoutFieldRefs,
     layoutUsesLineItems,
+    layoutUsesSubOpportunities,
     sectionFieldRefs,
     sectionsUseLineItems,
+    sectionsUseSubOpportunities,
     sectionSchema,
     summarizeLayout,
     type DrawerLayoutDocument,
@@ -114,6 +117,11 @@ function assertLineItemsAllowed(uses: boolean, module: DrawerLayoutModule) {
     if (uses && !LINE_ITEM_MODULES.includes(module)) throw HttpError.badRequest('Line items and totals can only be shown on Opportunities, Sub-opportunities and Quotations drawers.');
 }
 
+/** The Sub-opportunities block only on the Opportunities drawer (CRM-633). */
+function assertSubOpportunitiesAllowed(uses: boolean, module: DrawerLayoutModule) {
+    if (uses && !SUB_OPPORTUNITY_PARENT_MODULES.includes(module)) throw HttpError.badRequest('The Sub-opportunities list can only be shown on the Opportunities drawer.');
+}
+
 export const drawerLayoutService = {
     /** Every saved layout, keyed by module (modules on their built-in layout are left out). */
     async listAll(): Promise<Partial<Record<DrawerLayoutModule, DrawerLayoutDto>>> {
@@ -127,6 +135,7 @@ export const drawerLayoutService = {
         const { layout, version } = saveDrawerLayoutSchema.parse(body);
         assertKnownAddresses(layoutAddressPrefixes(layout), module);
         assertLineItemsAllowed(layoutUsesLineItems(layout), module);
+        assertSubOpportunitiesAllowed(layoutUsesSubOpportunities(layout), module);
 
         return runInTransaction(async (tx) => {
             assertKnownFields(layoutFieldRefs(layout), await allowedFields(tx, module), 'layout');
@@ -191,6 +200,7 @@ export const drawerPieceService = {
             input.module,
         );
         assertLineItemsAllowed(sectionsUseLineItems([input.section]), input.module);
+        assertSubOpportunitiesAllowed(sectionsUseSubOpportunities([input.section]), input.module);
         const row = await runInTransaction(async (tx) => {
             assertKnownFields(sectionFieldRefs(input.section, input.name), await allowedFields(tx, input.module), 'section');
             const count = await tx.drawerPiece.count({ where: { module: input.module } });

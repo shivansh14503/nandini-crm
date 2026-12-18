@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { cloneSection, documentSchema, isSingleEmoji, layoutFieldRefs, layoutUsesLineItems, pruneLayout, summarizeLayout, type DrawerLayoutDocument } from './index.js';
+import { cloneSection, documentSchema, isSingleEmoji, layoutFieldRefs, layoutUsesBilling, layoutUsesLineItems, layoutUsesSubOpportunities, pruneLayout, summarizeLayout, type DrawerLayoutDocument } from './index.js';
 
 const field = (id: string, key: string) => ({
     id,
@@ -119,5 +119,20 @@ describe('refs', () => {
         assert.equal(documentSchema.safeParse(doc).success, true);
         assert.equal(layoutUsesLineItems(doc), true);
         assert.match(summarizeLayout(doc)['tab:line_items'], /line items, totals/);
+    });
+
+    it('accepts the Sub-opportunities block and billing values and notices them (CRM-633)', () => {
+        const doc = layout();
+        assert.equal(layoutUsesBilling(doc), false);
+        doc.tabs.line_items = [{ id: 's9', title: 'SUB-OPPORTUNITIES', style: 'card', columns: 1, hideEmpty: true, blocks: [{ id: 'b9', type: 'subOpportunities', emptyText: '' }] }];
+        assert.equal(documentSchema.safeParse(doc).success, true);
+        assert.equal(layoutUsesSubOpportunities(doc), true);
+        assert.equal(layoutUsesBilling(doc), true);
+        assert.match(summarizeLayout(doc)['tab:line_items'], /sub-opportunities/);
+
+        const withValue = layout();
+        withValue.header.badges.push({ id: 'g9', field: 'billingStatus', prefix: '', style: 'auto', hideEmpty: true });
+        assert.equal(layoutUsesSubOpportunities(withValue), false);
+        assert.equal(layoutUsesBilling(withValue), true);
     });
 });

@@ -24,7 +24,7 @@ import {
     useSaveDrawerPiece,
 } from '@/hooks/queries/useDrawerLayouts';
 import { auditLogKeys } from '@/hooks/queries/useAuditLogs';
-import { LIMITS, LINE_ITEM_MODULES, cloneSection, drawerFormModule, pruneLayout, type DrawerBadge, type DrawerBlock, type DrawerLayoutDocument, type DrawerLayoutModule, type DrawerSection } from '@/lib/drawer-layout';
+import { LIMITS, LINE_ITEM_MODULES, SUB_OPPORTUNITY_PARENT_MODULES, cloneSection, drawerFormModule, pruneLayout, type DrawerBadge, type DrawerBlock, type DrawerLayoutDocument, type DrawerLayoutModule, type DrawerSection } from '@/lib/drawer-layout';
 import type { FormConfigsPayload } from '@/types/formConfig.types';
 import type { DrawerLayoutConfig, DrawerPiece } from '@/types/drawerLayout.types';
 import { activeOptionValues, findCategory } from '@/utils/formConfig';
@@ -50,7 +50,7 @@ import { LayoutDrag, type DragSource, type DropPlan, type DropResult, type DropT
 import { keepFocus } from '../useDragReorder';
 import { findBadge, findBlock, findSection, insertBlock, insertSection, moveBadge, moveBlock, moveSection, placeBadge, placeBlock, placeSection, removeBlock, removeSection, useLayoutEditor, type Selection } from './layoutEditor';
 import { SAMPLE_RECORDS, SAMPLE_RECORD_ID } from './sampleRecords';
-import { previewRecordLabel, usePreviewRecords } from './previewRecords';
+import { previewRecordLabel, usePreviewRecord, usePreviewRecords } from './previewRecords';
 import { SaveActions } from '@/components/common/SaveActions';
 
 /**
@@ -300,12 +300,10 @@ function LayoutBuilder({
     // The 25 most recent records to preview with (one page, not the whole list).
     const records = usePreviewRecords(module);
     const [sampleId, setSampleId] = useState(SAMPLE_RECORD_ID);
-    const record = useMemo(() => {
-        const picked = sampleId === SAMPLE_RECORD_ID ? undefined : records.find((r) => r.id === sampleId);
-        return picked ?? { ...SAMPLE_RECORDS[module], customFields: sampleCustomValues(fields, configs) };
-    }, [sampleId, records, module, fields, configs]);
+    const picked = usePreviewRecord(module, sampleId === SAMPLE_RECORD_ID ? undefined : records.find((r) => r.id === sampleId), doc);
+    const record = useMemo(() => picked ?? { ...SAMPLE_RECORDS[module], customFields: sampleCustomValues(fields, configs) }, [picked, module, fields, configs]);
 
-    const ctx = useLayoutCtx(module, record, doc, undefined, configs);
+    const ctx = { ...useLayoutCtx(module, record, doc, undefined, configs), builder: true };
     const header = useLayoutHeader(doc, ctx, true);
 
     const tabs: CanvasTab[] = useMemo(
@@ -367,6 +365,8 @@ function LayoutBuilder({
                 return { id, type: 'lineItems', emptyText: '' };
             case 'totals':
                 return { id, type: 'totals' };
+            case 'subOpportunities':
+                return { id, type: 'subOpportunities', emptyText: '' };
             default:
                 return null;
         }
@@ -377,6 +377,7 @@ function LayoutBuilder({
         if (source.source === 'field' || (source.source === 'block' && source.blockType === 'address')) return source.label.toUpperCase();
         if (source.source === 'block' && source.blockType === 'customFields') return 'MORE DETAILS';
         if (source.source === 'block' && source.blockType === 'totals') return 'TOTALS';
+        if (source.source === 'block' && source.blockType === 'subOpportunities') return 'SUB-OPPORTUNITIES';
         if (source.source === 'canvas-block') return source.label.toUpperCase();
         return '';
     };
@@ -586,6 +587,7 @@ function LayoutBuilder({
             placed={ctx.placed}
             customFieldsPlaced={customFieldsPlaced}
             lineItems={LINE_ITEM_MODULES.includes(module)}
+            subOpportunities={SUB_OPPORTUNITY_PARENT_MODULES.includes(module)}
             builtInPieces={builtInPieces}
             savedPieces={piecesQuery.data ?? []}
             piecesLoading={piecesQuery.isLoading}

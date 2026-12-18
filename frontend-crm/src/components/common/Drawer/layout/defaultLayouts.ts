@@ -401,6 +401,8 @@ function opportunitiesLayout(): DrawerLayoutDocument {
             line_items: [
                 sec('s-items', '', 'plain', 1, [{ id: 'b-items', type: 'lineItems', emptyText: 'No line items specified for this opportunity.' }], 'Line items', false),
                 sec('s-totals', 'FINANCIAL TOTALS', 'subtle', 1, [{ id: 'b-totals', type: 'totals' }], 'Financial totals'),
+                // Shown once the opportunity has sub-opportunities (CRM-633).
+                sec('s-sub-opportunities', 'SUB-OPPORTUNITIES', 'card', 1, [{ id: 'b-sub-opportunities', type: 'subOpportunities', emptyText: '' }], 'Sub-opportunities'),
             ],
         },
     };
@@ -705,6 +707,7 @@ export interface BuiltInPiece {
 const PIECE_DESCRIPTIONS: Record<string, string> = {
     'Line items': 'Every product and service on the record, one card each',
     'Financial totals': 'Total taxable amount, lump sum discount, GST, round off and grand total',
+    'Sub-opportunities': "The opportunity's sub-opportunities with their Status, invoice and total",
     'Commercial breakdown': 'Total taxable amount, lump sum discount, GST, round off and grand total',
     'Assigned User': 'The owner with their role and department',
     'Account Owner': 'The owner with their role and department',
