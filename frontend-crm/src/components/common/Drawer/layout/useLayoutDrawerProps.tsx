@@ -4,7 +4,7 @@ import React, { useMemo } from 'react';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import type { DrawerLayoutModule } from '@/lib/drawer-layout';
+import { drawerFormModule, type DrawerLayoutModule } from '@/lib/drawer-layout';
 import type { SeriesModule } from '@/types/documentSeries.types';
 import type { DrawerBadgeItem, FormTabDefinition } from '../types';
 import { RatingBadge } from '@/components/common/RatingBadge';
@@ -28,6 +28,8 @@ const RECORD_NUMBERS: Partial<Record<DrawerLayoutModule, { field: string; series
     contacts: { field: 'contactCode', series: 'contact' },
     organizations: { field: 'accountCode', series: 'organization' },
     opportunities: { field: 'opportunityCode', series: 'opportunity' },
+    // A sub-opportunity's own number always shows (as on its page); its opportunity's follows the opportunity series.
+    'sub-opportunities': { field: 'opportunityCode', series: 'opportunity' },
     quotations: { field: 'quotationCode', series: 'quotation' },
     products: { field: 'productCode', series: 'product' },
     tickets: { field: 'ticketNumber', series: 'ticket' },
@@ -56,7 +58,7 @@ export function useLayoutDrawerProps(module: DrawerLayoutModule, record: unknown
     const header = useLayoutHeader(layout, ctx);
 
     const tabs = useMemo(() => {
-        const known = configs?.moduleTabs?.[module] ?? formTabs.map((t) => ({ key: t.id, label: t.label }));
+        const known = configs?.moduleTabs?.[drawerFormModule(module)] ?? formTabs.map((t) => ({ key: t.id, label: t.label }));
         return known
             .filter((t) => (layout.tabs[t.key]?.length ?? 0) > 0)
             .map((t) => formTabs.find((f) => f.id === t.key) ?? { id: t.key, label: t.label, icon: <ArticleOutlinedIcon sx={{ fontSize: 18 }} /> });

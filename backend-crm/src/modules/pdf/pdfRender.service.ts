@@ -151,15 +151,12 @@ async function cacheSet(key: string, buffer: Buffer): Promise<void> {
 }
 
 export const pdfRenderService = {
-    /**
-     * A record's PDF with one of `module`'s templates. `adapter` prints another kind of record with them (a
-     * sub-opportunity with the opportunity templates, CRM-474); default: the module's own records.
-     */
-    async renderRecordPdf(params: { module: PdfModule; recordId: string; templateId?: string; user: AuthUser; adapter?: PdfModuleAdapter }): Promise<RenderedPdf> {
+    /** A record's PDF with one of `module`'s templates. */
+    async renderRecordPdf(params: { module: PdfModule; recordId: string; templateId?: string; user: AuthUser }): Promise<RenderedPdf> {
         const { module, recordId, user } = params;
         // A quotation that needs approval prints only once it has it (AUT-03).
         if (module === 'QUOTATION') await assertApproved('quotations', recordId);
-        const adapter = params.adapter ?? PDF_MODULE_ADAPTERS[module];
+        const adapter = PDF_MODULE_ADAPTERS[module];
         const [{ row, meta }, customFields, formats, companyLogo] = await Promise.all([
             resolveRecordPrint({ ...params, adapter }),
             loadCustomFieldMeta(module),
@@ -172,8 +169,6 @@ export const pdfRenderService = {
 
         // The published version (CRM-366: saving a draft or renaming doesn't change what prints) and the document schema.
         const cacheKey = pdfCacheKey(module, [
-            // Another kind of record printed with the module's templates (its ids can't meet the module's own).
-            ...(params.adapter ? [adapter.auditEntityType] : []),
             row.id,
             row.publishedVersionNo,
             DOCUMENT_VERSION,

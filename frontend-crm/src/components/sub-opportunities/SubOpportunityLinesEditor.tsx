@@ -1,7 +1,10 @@
 'use client';
 
 import React from 'react';
-import { Alert, Autocomplete, Box, Checkbox, Chip, Divider, FormControlLabel, Paper, TextField, Typography } from '@mui/material';
+import { Alert, Autocomplete, Box, Checkbox, Chip, Divider, FormControlLabel, Paper, TextField, Tooltip, Typography } from '@mui/material';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import { fieldSx } from '@/components/forms/FormField';
+import { LockedInputs } from '@/components/forms/LockedInputs';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { SUMMARY_LINE_COLORS } from '@/components/forms/rhf/CrmLineItemsReadOnly';
 import { useDropdownOptionLabel } from '@/hooks/queries/useFormConfigs';
@@ -15,8 +18,8 @@ import { money } from './subOpportunityUi';
 /** What the user has set for one parent line. */
 export interface SubLineDraft {
     included: boolean;
-    /** As typed. */
-    quantity: string;
+    /** The quantity billed, or the amount for a line split by amount (CRM-614), as typed. */
+    share: string;
     /** A line with several Tally serials: the ones on this invoice. */
     serials: string[];
     description: string;
@@ -29,13 +32,65 @@ export const isMultiSerial = (line: Pick<BillableParentLine, 'tallySerialNo'>) =
 /** A new draft of a parent line: all that is left of it, with its serials left, description and note. */
 export const draftOf = (line: BillableParentLine, included: boolean): SubLineDraft => ({
     included,
-    quantity: String(line.left),
+    share: String(line.left),
     serials: isMultiSerial(line) ? line.serialsLeft : [],
     description: line.description,
     note: line.note,
 });
 
 const qty = (n: number) => fmtNumber(n, { maxDecimals: 2 });
+/** A figure of a line in its unit: rupees for a line split by amount, else a quantity. */
+const shareText = (line: Pick<BillableParentLine, 'billBy'>, n: number) => (line.billBy === 'amount' ? money(n) : qty(n));
+const labelSx = { fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mb: 0.5 } as const;
+
+/**
+ * A line's Tally Serial No, laid out as on the opportunity's lines (CRM-613): its label with the ⓘ tooltip in place of
+ * a hint line, one line tall beside the Description. A line with several serials picks the ones this invoice covers
+ * (chips that scroll inside the box); a single serial goes on every part, so it shows locked.
+ */
+function SubLineSerialField({ line, draft, onChange }: { line: BillableParentLine; draft: SubLineDraft; onChange: (serials: string[]) => void }) {
+    const multi = isMultiSerial(line);
+    const hint = multi
+        ? 'Pick the serials of this line this invoice covers. Serials on other sub-opportunities are not offered.'
+        : 'The line’s serial goes on every invoice that bills part of it.';
+    return (
+        <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ ...labelSx, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <span>{LABELS.tallySerialNo}</span>
+                <Tooltip title={hint} placement="top" enterTouchDelay={0}>
+                    <InfoOutlinedIcon
+                        aria-label={hint}
+                        tabIndex={0}
+                        sx={{ fontSize: 13, color: 'var(--mui-palette-text-muted)', cursor: 'help', '&:hover, &:focus-visible': { color: 'var(--crm-text-blue-700)' } }}
+                    />
+                </Tooltip>
+            </Typography>
+            {multi ? (
+                <Autocomplete
+                    multiple
+                    size="small"
+                    limitTags={2}
+                    filterSelectedOptions
+                    options={[...new Set([...line.serialsLeft, ...draft.serials])]}
+                    value={draft.serials}
+                    onChange={(_, value) => onChange(value)}
+                    renderInput={(params) => (
+                        <TextField
+                            {...params}
+                            placeholder={draft.serials.length ? '' : 'Pick serials'}
+                            slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': LABELS.tallySerialNo } }}
+                            sx={[fieldSx, { '& .MuiAutocomplete-inputRoot': { maxHeight: 40, overflowY: 'auto' } }]}
+                        />
+                    )}
+                />
+            ) : (
+                <LockedInputs locked>
+                    <TextField size="small" fullWidth value={line.tallySerialNo} slotProps={{ htmlInput: { 'aria-label': LABELS.tallySerialNo } }} sx={fieldSx} />
+                </LockedInputs>
+            )}
+        </Box>
+    );
+}
 
 export interface SubOpportunityLinesEditorProps {
     /** The parent's lines this sub-opportunity may bill (something left, or already on it). */
@@ -52,8 +107,9 @@ export interface SubOpportunityLinesEditorProps {
 
 /**
  * The lines of a sub-opportunity (CRM-473): the parent opportunity's lines, each ticked to bill it, with a quantity up
- * to what is left of it. Product, Rate, Discount and GST are the parent's and can't change; a line with several Tally
- * serials picks the ones this invoice covers. Amounts and the Summary Breakdown come from the server's preview, so they
+ * to what is left of it, or for a service (Product Type Service, CRM-614) an amount up to what is left of its Gross
+ * Amount. Product, Rate, Discount and GST are the parent's and can't change; a line with several Tally serials picks
+ * the ones this invoice covers. Amounts and the Summary Breakdown come from the server's preview, so they
  * are exactly what the save stores (Lump Sum Discount shared out, Round Off as the parent's).
  */
 export function SubOpportunityLinesEditor({ lines, drafts, onChange, preview, lineIssues, issues }: SubOpportunityLinesEditorProps) {
@@ -70,8 +126,8 @@ export function SubOpportunityLinesEditor({ lines, drafts, onChange, preview, li
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-secondary)' }}>
-                Tick the lines this invoice covers and lower a quantity to bill only part of a line. Product, Rate, Discount and GST
-                stay as on the opportunity.
+                Tick the lines this invoice covers. To bill only part of a line, lower its quantity, or for a service its amount.
+                Product, Rate, Discount and GST stay as on the opportunity.
             </Typography>
 
             {lines.map((line) => {
@@ -79,8 +135,8 @@ export function SubOpportunityLinesEditor({ lines, drafts, onChange, preview, li
                 if (!draft) return null;
                 const computed = draft.included ? amountOf(line.id) : undefined;
                 const issue = draft.included ? lineIssues[line.id] : undefined;
-                const multi = isMultiSerial(line);
-                const serialOptions = [...new Set([...line.serialsLeft, ...draft.serials])];
+                const byAmount = line.billBy === 'amount';
+                const hasSerial = line.tallySerialNo.trim() !== '';
                 return (
                     <Paper
                         key={line.id}
@@ -111,11 +167,11 @@ export function SubOpportunityLinesEditor({ lines, drafts, onChange, preview, li
                                 }
                             />
                             <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
-                                <Chip size="small" label={`Ordered ${qty(line.ordered)}`} sx={{ fontWeight: 600, fontSize: '0.72rem' }} />
-                                {line.billed > 0 && <Chip size="small" label={`On other invoices ${qty(line.billed)}`} sx={{ fontWeight: 600, fontSize: '0.72rem' }} />}
+                                <Chip size="small" label={`Ordered ${shareText(line, line.ordered)}`} sx={{ fontWeight: 600, fontSize: '0.72rem' }} />
+                                {line.billed > 0 && <Chip size="small" label={`On other invoices ${shareText(line, line.billed)}`} sx={{ fontWeight: 600, fontSize: '0.72rem' }} />}
                                 <Chip
                                     size="small"
-                                    label={`Left ${qty(line.left)}`}
+                                    label={`Left ${shareText(line, line.left)}`}
                                     sx={{ fontWeight: 700, fontSize: '0.72rem', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-900)' }}
                                 />
                             </Box>
@@ -123,34 +179,47 @@ export function SubOpportunityLinesEditor({ lines, drafts, onChange, preview, li
 
                         {draft.included && (
                             <>
-                                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 180px) minmax(0, 1fr)' }, gap: 1.5, alignItems: 'start' }}>
+                                <Box sx={{ maxWidth: { sm: 220 } }}>
                                     <TextField
                                         size="small"
                                         type="number"
-                                        label={LABELS.quantity}
-                                        value={draft.quantity}
-                                        onChange={(e) => onChange(line.id, { quantity: e.target.value })}
+                                        label={byAmount ? 'Amount' : LABELS.quantity}
+                                        value={draft.share}
+                                        onChange={(e) => onChange(line.id, { share: e.target.value })}
                                         slotProps={{ htmlInput: { min: 0, max: line.left, step: 'any' } }}
-                                        helperText={`Up to ${qty(line.left)}`}
+                                        helperText={byAmount ? `Up to ${money(line.left)} of its ${LABELS.grossAmount}` : `Up to ${qty(line.left)}`}
                                         fullWidth
                                     />
-                                    {multi && (
-                                        <Autocomplete
-                                            multiple
-                                            size="small"
-                                            limitTags={2}
-                                            options={serialOptions}
-                                            value={draft.serials}
-                                            onChange={(_, value) => onChange(line.id, { serials: value })}
-                                            renderInput={(params) => (
-                                                <TextField {...params} label={`${LABELS.tallySerialNo}s on this invoice`} helperText="Pick the serials this invoice covers." />
-                                            )}
-                                        />
-                                    )}
                                 </Box>
-                                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2fr) minmax(0, 1fr)' }, gap: 1.5 }}>
-                                    <LongTextInput label={LABELS.description} inputLabel={LABELS.description} value={draft.description} onChange={(description) => onChange(line.id, { description })} />
-                                    <LongTextInput label={LABELS.note} inputLabel={LABELS.note} value={draft.note} onChange={(note) => onChange(line.id, { note })} />
+                                {/*
+                                  * As on the opportunity's lines (CRM-450 / CRM-613): Description on the left, two units tall; Tally
+                                  * Serial No and Note stacked on the right, one unit each, edges level with the Description's. A line
+                                  * with no serial has Description and Note side by side.
+                                  */}
+                                <Box
+                                    sx={{
+                                        display: 'grid',
+                                        gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' },
+                                        ...(hasSerial ? { gridTemplateRows: { sm: 'auto 1fr' } } : {}),
+                                        gap: 2,
+                                        rowGap: hasSerial ? 1 : 2,
+                                    }}
+                                >
+                                    <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gridRow: { sm: hasSerial ? 'span 2' : 'auto' } }}>
+                                        <Typography sx={labelSx}>{LABELS.description}</Typography>
+                                        <LongTextInput label={LABELS.description} value={draft.description} onChange={(description) => onChange(line.id, { description })} fillHeight />
+                                    </Box>
+                                    {hasSerial && <SubLineSerialField line={line} draft={draft} onChange={(serials) => onChange(line.id, { serials })} />}
+                                    <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                                        <Typography sx={labelSx}>{LABELS.note}</Typography>
+                                        <LongTextInput
+                                            label={LABELS.note}
+                                            value={draft.note}
+                                            onChange={(note) => onChange(line.id, { note })}
+                                            minRows={hasSerial ? 1 : undefined}
+                                            fillHeight
+                                        />
+                                    </Box>
                                 </Box>
                                 <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', alignItems: 'baseline' }}>
                                     <Typography sx={{ fontSize: '0.8rem', color: issue ? 'var(--mui-palette-error-main)' : 'var(--mui-palette-text-secondary)', minWidth: 0 }}>

@@ -1106,9 +1106,10 @@ model OpportunityLineItem {
 
 /// Sub-opportunity (CRM-389 plan, CRM-472): an invoice raised against part of an opportunity's line items, e.g. the
 /// finished half of a product. It shows the parent's details read-only and keeps its own copy of the parent's lines,
-/// which can only be removed or have their quantity lowered (never above what is left to bill on the parent line).
-/// The parent stays the whole deal: sub-opportunities never count in opportunity totals, scorecards or the pipeline.
-/// Status Draft → Invoiced (Invoice No + Date, everything frozen) or Cancelled (frees its lines). See
+/// which can only be removed or billed in part: a lower quantity, or for a Service line a part of its amount (CRM-614),
+/// never above what is left to bill on the parent line. The parent stays the whole deal: sub-opportunities never count
+/// in opportunity totals, scorecards or the pipeline. Status In Process → Closed Won (Invoice No + Date, everything
+/// frozen), or → Cancelled (frees its lines; never deleted, CRM-618). See
 /// sub-opportunities/subOpportunity.billing.ts and docs/system-design.md "Sub-opportunities".
 model SubOpportunity {
   id                 String    @id @default(uuid()) @db.NVarChar(50)
@@ -1117,19 +1118,20 @@ model SubOpportunity {
   subOpportunityCode String    @unique @db.NVarChar(60)
   opportunityId      String    @db.NVarChar(50)
   sequence           Int
-  /// Draft | Invoiced | Cancelled.
-  status             String    @default("Draft") @db.NVarChar(20)
+  /// In Process | Closed Won | Cancelled (CRM-619; Draft / Invoiced until then).
+  status             String    @default("In Process") @db.NVarChar(20)
   invoiceNo          String?   @db.NVarChar(30)
   invoiceDate        DateTime? @db.Date
-  invoicedAt         DateTime?
-  invoicedBy         String?   @db.NVarChar(50)
+  /// When and by whom it was marked as Closed Won (its invoice raised).
+  closedWonAt        DateTime?
+  closedWonBy        String?   @db.NVarChar(50)
   cancellationReason String?   @db.NVarChar(Max)
   cancelledAt        DateTime?
   cancelledBy        String?   @db.NVarChar(50)
   /// string[] as JSON: the parent's Product Category values its lines still hold (CRM-177 rule).
   productCategoryJson String?  @db.NVarChar(Max)
-  /// The parent's details (organization, contact, addresses…) as they were at Mark as Invoiced; NULL while Draft
-  /// (a Draft shows the parent's current details).
+  /// The parent's details (organization, contact, addresses…) as they were at Mark as Closed Won; NULL while In Process
+  /// (it shows the parent's current details then).
   frozenDetailsJson  String?   @db.NVarChar(Max)
 
   // Line-item totals (shared/lineItemMath.ts lineItemSummary). The Lump Sum Discount is the parent's, shared out in
@@ -1167,6 +1169,9 @@ model SubOpportunityLineItem {
   subOpportunityId String  @db.NVarChar(50)
   /// The OpportunityLineItem it bills.
   parentLineItemId String  @db.NVarChar(50)
+  /// How it bills its parent line (CRM-614): `quantity` (part of its quantity), or `amount` (a Service product: part
+  /// of its Gross Amount, stored as Quantity 1 × Rate = the amount billed).
+  billBy           String  @default("quantity") @db.NVarChar(10)
   productId        String? @db.NVarChar(50)
   productName      String  @db.NVarChar(200)
   quantity         Decimal @db.Decimal(18, 2)

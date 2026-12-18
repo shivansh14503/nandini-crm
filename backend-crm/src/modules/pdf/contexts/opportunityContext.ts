@@ -112,7 +112,7 @@ async function loadSource(recordId: string): Promise<OpportunitySource> {
     return opportunitySourceOf(row);
 }
 
-/** The PDF source of a loaded opportunity (also what a sub-opportunity prints its parent's details from, CRM-474). */
+/** The PDF source of a loaded opportunity. */
 export async function opportunitySourceOf(row: OpportunitySourceRow): Promise<OpportunitySource> {
     const [shown, user, issuer] = await Promise.all([
         shownNumberModules(),
@@ -190,8 +190,6 @@ export async function opportunitySourceOf(row: OpportunitySourceRow): Promise<Op
         },
         values: {
             opportunityCode: shown.has('opportunity') ? row.opportunityCode : '',
-            // A sub-opportunity's own number (CRM-474); blank on the opportunity itself.
-            subOpportunityCode: '',
             createdAt: dateValue(row.createdAt),
             organizationName: row.organizationName,
             contact: row.contact,
@@ -229,7 +227,6 @@ const SAMPLE_SERIALS = ['765432109', '765432110', '', '765432111'];
 function sampleValues(sample: PdfSampleKey, actualBeforeTax: number): Record<string, RecordValue> {
     const values: Record<string, RecordValue> = {
         opportunityCode: 'OP-00117',
-        subOpportunityCode: '',
         createdAt: dateValue('2026-11-05'),
         organizationName: SAMPLE_QUOTATION.organizationName,
         contact: SAMPLE_QUOTATION.contactName,

@@ -36,7 +36,6 @@ import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 const SERIES_OF: Record<FileNameDocument, SeriesModule> = {
     QUOTATION: 'quotation',
     OPPORTUNITY: 'opportunity',
-    SUB_OPPORTUNITY: 'subOpportunity',
     LEAD: 'lead',
     ORGANIZATION: 'organization',
     CONTACT: 'contact',
@@ -47,7 +46,6 @@ const SERIES_OF: Record<FileNameDocument, SeriesModule> = {
 
 const SAMPLE_TITLES: Partial<Record<FileNameDocument, string>> = {
     OPPORTUNITY: 'ERP Implementation',
-    SUB_OPPORTUNITY: 'ERP Implementation',
     TICKET: 'Printer not printing',
     CONTRACT: 'Annual Maintenance Contract',
 };
@@ -86,12 +84,6 @@ function samplesFor(document: FileNameDocument, config: DocumentSeriesConfig | u
             { caption: 'New quotation', values: { ...base, baseNumber: number, revision: '', opportunityNumber } },
             { caption: 'Revised quotation (R1)', values: { ...base, number: number ? `${number}-R1` : '', baseNumber: number, revision: 'R1', opportunityNumber } },
         ];
-    }
-    if (document === 'SUB_OPPORTUNITY') {
-        // Its own series' number, or without one its opportunity's number + -S1 (shown while opportunity numbers are).
-        const opportunityNumber = seriesNext('opportunity');
-        const number = base.number || (opportunityNumber ? `${opportunityNumber}-S1` : '');
-        return [{ caption: null, values: { ...base, number, opportunityNumber } }];
     }
     return [{ caption: null, values: base }];
 }
@@ -415,7 +407,7 @@ export function FileNamesPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
                                     issues={issues[document]}
                                     open={open === document}
                                     samples={samplesFor(document, series.data, today)}
-                                    numberHidden={Boolean(series.data) && document !== 'SUB_OPPORTUNITY' && !shownSeries.has(SERIES_OF[document])}
+                                    numberHidden={Boolean(series.data) && !shownSeries.has(SERIES_OF[document])}
                                     onToggle={() => setOpen((o) => (o === document ? null : document))}
                                     onChange={(format) => setFormat(document, format)}
                                 />

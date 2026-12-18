@@ -1,5 +1,5 @@
 import { getCountryNameByCode } from '@/data/countryMaster';
-import { ADDRESS_PREFIXES, SYSTEM_FIELDS, type DrawerLayoutModule } from '@/lib/drawer-layout';
+import { ADDRESS_PREFIXES, SYSTEM_FIELDS, drawerExcludedFormFields, drawerFormModule, type DrawerLayoutModule } from '@/lib/drawer-layout';
 import type { FieldType, FormConfigsPayload, FormFieldDefinitionDto } from '@/types/formConfig.types';
 import { distinctFieldLabels, findCategory, formatCustomValue, isBuiltInCountryField, isEmptyValue, moduleFields, optionLabelMap } from '@/utils/formConfig';
 import { formatPhoneDisplay } from '@/utils/phone';
@@ -9,8 +9,9 @@ import { fmtDay, fmtInstant, fmtInstantDay, fmtMoney, fmtTime, getDisplayFormats
 
 /**
  * The values a drawer layout can show for a module: the form's active fields (built-in and custom, labelled so no
- * two read the same, e.g. Billing City / Shipping City) plus the module's system values (Lead Code, Rating). Also
- * reads and formats a record's value of each.
+ * two read the same, e.g. Billing City / Shipping City) plus the module's system values (Lead Code, Rating). A
+ * sub-opportunity's form is its opportunity's, less the parent-only fields (CRM-622). Also reads and formats a record's
+ * value of each.
  */
 
 export interface DrawerFieldDef {
@@ -48,6 +49,9 @@ const SYSTEM_FIELD_DEFS: Record<string, { label: string; type: FieldType }> = {
     amcFlag: { label: 'AMC', type: 'checkbox' },
     cloudFlag: { label: 'Cloud', type: 'checkbox' },
     description: { label: 'Detailed Scope / Notes', type: 'textarea' },
+    subOpportunityCode: { label: 'Sub-opportunity No', type: 'text' },
+    status: { label: 'Status', type: 'text' },
+    cancellationReason: { label: 'Cancellation Reason', type: 'textarea' },
 };
 
 export const CUSTOM_GROUP = 'Custom fields';
@@ -57,7 +61,8 @@ export const SYSTEM_GROUP = 'Set by the system';
 const titleCase = (text: string) => (text === text.toUpperCase() ? text.toLowerCase().replace(/(^|[\s\-/(&])([a-z])/g, (_, s: string, c: string) => s + c.toUpperCase()) : text);
 
 export function drawerFieldsFor(configs: FormConfigsPayload | null | undefined, module: DrawerLayoutModule): DrawerFieldDef[] {
-    const fields = moduleFields(configs, module).filter((f) => f.isActive);
+    const excluded = new Set(drawerExcludedFormFields(module));
+    const fields = moduleFields(configs, drawerFormModule(module)).filter((f) => f.isActive && !excluded.has(f.fieldKey));
     const labels = distinctFieldLabels(fields);
     const defs: DrawerFieldDef[] = fields.map((f) => ({
         key: f.fieldKey,
@@ -86,7 +91,7 @@ export interface AddressDef {
 
 /** The module's addresses, named after their form section (Billing Address / Shipping Address). */
 export function drawerAddressesFor(configs: FormConfigsPayload | null | undefined, module: DrawerLayoutModule): AddressDef[] {
-    const fields = moduleFields(configs, module);
+    const fields = moduleFields(configs, drawerFormModule(module));
     return ADDRESS_PREFIXES[module].map((prefix) => {
         const section = fields.find((f) => f.fieldKey === `${prefix}City` || f.fieldKey === `${prefix}Address`)?.sectionLabel;
         return { prefix, label: section ? titleCase(section) : `${prefix} address` };

@@ -10,8 +10,9 @@ import { relatedService } from './related.service.js';
  *                                   { allowed, count, rows } } } — every related module of the record the drawer lists
  *   GET /:entityType/:id/:module  ?page&limit&search&sortBy&sortOrder → one page of that module's related records
  * entityType: organization | contact | lead | opportunity | product | quotation | ticket | contract
- * module: contacts | opportunities | quotations | leads | organizations | member_organizations | products | tickets |
- * contracts (member_organizations: an organization's members, the organizations whose Member Of is that one)
+ * module: contacts | opportunities | sub_opportunities | quotations | leads | organizations | member_organizations |
+ * products | tickets | contracts (member_organizations: an organization's members, the organizations whose Member Of is
+ * that one; sub_opportunities: an opportunity's sub-opportunities, CRM-621)
  * The record must exist and be visible to the caller (its module's View scope), else 404. Each related module counts
  * only the records the caller may view there; a module the role can't view is `allowed: false` with count 0.
  */

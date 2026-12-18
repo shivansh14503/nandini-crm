@@ -18,7 +18,6 @@ import {
     versionParamsSchema,
 } from './pdfTemplate.validator.js';
 import type { PdfModule } from './pdf.types.js';
-import type { PdfModuleAdapter } from './contexts/contextTypes.js';
 
 const admin = requireAdminArea('customization');
 const perUser = (req: Request) => (req.user ? `user:${req.user.id}` : `ip:${req.ip ?? 'unknown'}`);
@@ -122,10 +121,9 @@ pdfSavedItemRouter.delete('/:id', validateRequest({ params: idParamSchema }), pd
 
 /**
  * `GET /:id/pdf?templateId&disposition=inline|attachment` for a module router (register before its `/:id`).
- * Rate-limited to 30 renders per minute per user. `adapter`: another kind of record printed with `module`'s templates
- * (sub-opportunities with the opportunity templates, CRM-474).
+ * Rate-limited to 30 renders per minute per user.
  */
-export function registerRecordPdfRoute(router: Router, module: PdfModule, adapter?: PdfModuleAdapter): void {
+export function registerRecordPdfRoute(router: Router, module: PdfModule): void {
     const limiter = createRateLimiter({
         keyPrefix: `ratelimit:pdf:${module.toLowerCase()}`,
         max: 30,
@@ -133,5 +131,5 @@ export function registerRecordPdfRoute(router: Router, module: PdfModule, adapte
         keyGenerator: perUser,
         message: 'Too many PDF requests. Please wait a minute and try again.',
     });
-    router.get('/:id/pdf', limiter, validateRequest({ params: idParamSchema, query: recordPdfQuerySchema }), recordPdfHandler(module, adapter));
+    router.get('/:id/pdf', limiter, validateRequest({ params: idParamSchema, query: recordPdfQuerySchema }), recordPdfHandler(module));
 }

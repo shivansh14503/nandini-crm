@@ -6,16 +6,16 @@ import { ScorecardValueChip } from '@/components/common/scorecard/scorecardDispl
 import { fmtMoney } from '@/utils/formats';
 import type { BillingStatus, SubOpportunityStatus } from '@/types/subOpportunity.types';
 
-/** Color of each sub-opportunity Status (fixed statuses, not an admin dropdown). */
-const STATUS_COLORS: Record<SubOpportunityStatus, string> = {
-    Draft: 'var(--mui-palette-warning-main)',
-    Invoiced: 'var(--mui-palette-success-main)',
+/** Color of each sub-opportunity Status (fixed statuses, not an admin dropdown): its chip, page header and drawer badge. */
+export const SUB_OPPORTUNITY_STATUS_COLORS: Record<SubOpportunityStatus, string> = {
+    'In Process': 'var(--mui-palette-warning-main)',
+    'Closed Won': 'var(--mui-palette-success-main)',
     Cancelled: 'var(--crm-slate-500)',
 };
 
-/** A sub-opportunity's Status (Draft / Invoiced / Cancelled) as a colored pill. */
+/** A sub-opportunity's Status (In Process / Closed Won / Cancelled) as a colored pill. */
 export function SubOpportunityStatusChip({ status }: { status: SubOpportunityStatus }) {
-    return <ScorecardValueChip label={status} color={STATUS_COLORS[status] ?? 'var(--crm-slate-500)'} />;
+    return <ScorecardValueChip label={status} color={SUB_OPPORTUNITY_STATUS_COLORS[status] ?? 'var(--crm-slate-500)'} />;
 }
 
 const BILLING_STATUS_COLORS: Record<BillingStatus, string> = {
@@ -32,7 +32,7 @@ export function BillingStatusChip({ status }: { status: BillingStatus }) {
 /** Rupees as the line items show them (no forced decimals). */
 export const money = (n: number | undefined) => fmtMoney(n ?? 0, { minDecimals: 0, maxDecimals: 2 });
 
-/** A labelled amount tile of the Billing card (Deal value, Invoiced, In draft, Left to bill). */
+/** A labelled amount tile of the Billing card (Deal value, Closed Won, In Process, Left to bill). */
 export function AmountTile({ label, value, tone }: { label: string; value: string; tone?: 'success' | 'warning' | 'brand' }) {
     const color =
         tone === 'success'

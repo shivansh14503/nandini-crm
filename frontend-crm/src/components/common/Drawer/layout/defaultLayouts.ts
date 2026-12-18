@@ -406,6 +406,61 @@ function opportunitiesLayout(): DrawerLayoutDocument {
     };
 }
 
+/**
+ * A sub-opportunity (CRM-622): its own number, Status, Grand Total and invoice, with its opportunity's details (no
+ * Commission or Documentation, CRM-617) and its own lines and totals.
+ */
+function subOpportunitiesLayout(): DrawerLayoutDocument {
+    return {
+        version: DRAWER_LAYOUT_VERSION,
+        header: {
+            titleField: 'organizationName',
+            subtitleFields: ['subOpportunityCode', 'contact'],
+            avatar: { kind: 'icon', icon: 'quote' },
+            hotAvatar: false,
+            badges: [
+                { id: 'g-status', field: 'status', prefix: '', style: 'auto', hideEmpty: true },
+                { id: 'g-total', field: 'grandTotal', prefix: '', style: 'auto', hideEmpty: true },
+                { id: 'g-invoice', field: 'invoiceNo', prefix: 'Invoice ', style: 'neutral', hideEmpty: true },
+            ],
+        },
+        tabs: {
+            basic: [
+                sec('s-invoice', 'INVOICE', 'highlight', 2, [
+                    f('b-sub-code', 'subOpportunityCode', 'code', { copy: true }),
+                    f('b-status', 'status', 'chip'),
+                    f('b-invoice', 'invoiceNo', 'standard', { copy: true }),
+                    f('b-invdate', 'invoiceDate', 'standard'),
+                    f('b-cancel-reason', 'cancellationReason', 'standard', full),
+                ]),
+                sec('s-client', 'CLIENT ORGANIZATION', 'subtle', 2, [
+                    f('b-org', 'organizationName', 'emphasis', { ...full, ...bare, copy: true }),
+                    f('b-code', 'opportunityCode', 'standard', { label: 'Opportunity' }),
+                    f('b-type', 'type', 'standard'),
+                ]),
+                sec('s-contact', 'CONTACT PERSON DETAILS', 'card', 1, [
+                    f('b-contact', 'contact', 'standard'),
+                    f('b-phone', 'contactNumber', 'channel'),
+                    f('b-email', 'contactEmail', 'channel'),
+                ]),
+                custom('s-custom'),
+                sec('s-products', 'PRODUCT INTEREST', 'card', 1, [f('b-products', 'productCategory', 'chips', bare)]),
+                sec('s-scope', 'DETAILED SCOPE / NOTES', 'card', 1, [f('b-scope', 'description', 'standard', bare)]),
+                sec('s-source', 'SOURCE & OWNER', 'subtle', 2, [
+                    f('b-source', 'leadSource', 'standard'),
+                    f('b-referred', 'referredBy', 'standard'),
+                    f('b-partner', 'partnerCompany', 'standard'),
+                    f('b-owner', 'assignedTo', 'standard'),
+                ]),
+            ],
+            line_items: [
+                sec('s-items', '', 'plain', 1, [{ id: 'b-items', type: 'lineItems', emptyText: 'No line items on this sub-opportunity.' }], 'Line items', false),
+                sec('s-totals', 'FINANCIAL TOTALS', 'subtle', 1, [{ id: 'b-totals', type: 'totals' }], 'Financial totals'),
+            ],
+        },
+    };
+}
+
 function quotationsLayout(): DrawerLayoutDocument {
     return {
         version: DRAWER_LAYOUT_VERSION,
@@ -629,6 +684,7 @@ const DEFAULT_LAYOUTS: Record<DrawerLayoutModule, () => DrawerLayoutDocument> = 
     contacts: contactsLayout,
     organizations: organizationsLayout,
     opportunities: opportunitiesLayout,
+    'sub-opportunities': subOpportunitiesLayout,
     quotations: quotationsLayout,
     products: productsLayout,
     tickets: ticketsLayout,
@@ -657,6 +713,7 @@ const PIECE_DESCRIPTIONS: Record<string, string> = {
     'Prospective Organization': 'Organization name in brand colour, mailing name below',
     'Next Followup card': 'Follow-up type, date and time, and the last remark',
     'Products of Interest': 'Product categories as chips',
+    Invoice: 'Sub-opportunity number, Status, Invoice No and Date, and why it was cancelled',
     'Direct Phone & Email': 'Every number and address with call / mail buttons',
     'Key Facts grid': 'Designation, department, turnover and staff in two columns',
     'Source & Owner': 'Lead source, owner and referrer',

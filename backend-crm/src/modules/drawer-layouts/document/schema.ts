@@ -13,9 +13,39 @@ import { z } from 'zod';
 
 export const DRAWER_LAYOUT_VERSION = 1;
 
-/** Modules whose record drawer is drawn from a layout (every CRM module). */
-export const DRAWER_LAYOUT_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'products', 'tickets', 'contracts', 'referrals'] as const;
+/** Modules whose record drawer is drawn from a layout (every CRM module, and sub-opportunities since CRM-622). */
+export const DRAWER_LAYOUT_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'sub-opportunities', 'quotations', 'products', 'tickets', 'contracts', 'referrals'] as const;
 export type DrawerLayoutModule = (typeof DRAWER_LAYOUT_MODULES)[number];
+/** A module with a form of its own (Form Builder): every drawer module but sub-opportunities. */
+export type DrawerFormModule = Exclude<DrawerLayoutModule, 'sub-opportunities'>;
+
+/**
+ * The form whose fields a module's drawer shows. A sub-opportunity has no form of its own: its drawer shows its parent
+ * opportunity's details (CRM-622), less the parent's Commission and Documentation (SUB_OPPORTUNITY_PARENT_ONLY_FIELDS).
+ */
+export const drawerFormModule = (module: DrawerLayoutModule): DrawerFormModule => (module === 'sub-opportunities' ? 'opportunities' : module);
+
+/**
+ * The opportunity's fields a sub-opportunity doesn't carry (CRM-617): the deal's Commission (and its payee's bank
+ * details) and its Documentation stay on the opportunity. Its record, page and drawer leave them out.
+ */
+export const SUB_OPPORTUNITY_PARENT_ONLY_FIELDS = [
+    'commission',
+    'commissionAmount',
+    'commissionType',
+    'accountName',
+    'accountNo',
+    'bankName',
+    'ifscCode',
+    'panNumber',
+    'addDocument',
+    'documentNo',
+    'documentDate',
+    'documentFile',
+] as const;
+
+/** Form fields of `drawerFormModule(module)` the module's drawer can't show. */
+export const drawerExcludedFormFields = (module: DrawerLayoutModule): readonly string[] => (module === 'sub-opportunities' ? SUB_OPPORTUNITY_PARENT_ONLY_FIELDS : []);
 
 /** Values a drawer can show that aren't form fields (set by the system, never typed in). */
 export const SYSTEM_FIELDS: Record<DrawerLayoutModule, readonly string[]> = {
@@ -23,6 +53,8 @@ export const SYSTEM_FIELDS: Record<DrawerLayoutModule, readonly string[]> = {
     contacts: ['contactCode'],
     organizations: ['accountCode', 'accountVerified', 'activeAmc', 'activeCloud'],
     opportunities: ['opportunityCode', 'grandTotal', 'description'],
+    // Its own number, Status and totals, the parent's number and Detailed Scope / Notes (CRM-622).
+    'sub-opportunities': ['subOpportunityCode', 'opportunityCode', 'status', 'grandTotal', 'description', 'cancellationReason'],
     quotations: ['quotationCode', 'grandTotal'],
     // Set while a product is Inactive (Status): when, why and by whom.
     products: ['productCode', 'inactiveSince', 'inactivityReason', 'inactivatedBy'],
@@ -37,6 +69,7 @@ export const ADDRESS_PREFIXES: Record<DrawerLayoutModule, readonly string[]> = {
     contacts: [],
     organizations: ['billing', 'shipping'],
     opportunities: [],
+    'sub-opportunities': [],
     quotations: ['billing', 'shipping'],
     products: [],
     tickets: [],
@@ -45,7 +78,7 @@ export const ADDRESS_PREFIXES: Record<DrawerLayoutModule, readonly string[]> = {
 };
 
 /** Modules whose records carry line items (products and services with totals): only they may use those blocks. */
-export const LINE_ITEM_MODULES: readonly DrawerLayoutModule[] = ['opportunities', 'quotations'];
+export const LINE_ITEM_MODULES: readonly DrawerLayoutModule[] = ['opportunities', 'sub-opportunities', 'quotations'];
 
 /** Preset avatar icons (the frontend maps each to an icon). */
 export const AVATAR_ICONS = [

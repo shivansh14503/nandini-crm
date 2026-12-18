@@ -1727,6 +1727,12 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       Block rules `opportunities.invoiceNo` and `sub-opportunities.invoiceNo`, with the matched bill and a View link.
 - [x] A drawer (CRM-478), drawn from the Opportunities drawer layout in the Form Builder, opened from the list and
       the parent's Billing card.
+- [x] Rework (epic CRM-611, CRM-612..622, 2026-12-18): statuses In Process / Mark as Closed Won / Cancelled in code and
+      data (CRM-619, migration `20270405090000_sub_opportunity_status_bill_by`); service lines (Product Type Service)
+      split by amount, others by quantity (CRM-614); no Delete and no printing, Cancel works on In Process too
+      (CRM-618); no Commission / Documentation (CRM-617) and no Changes tab (CRM-620); serial laid out as on the
+      opportunity's lines (CRM-613); the parent's Billing Details show the parts' Invoice Nos and Dates (CRM-616);
+      Sub-opportunities submodule on the Opportunity form (CRM-621); its own drawer layout (CRM-622).
 
 ### Phase 26 — Shared fields in the Form Builder (CRM-471, 2026-12-14)
 

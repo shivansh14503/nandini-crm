@@ -27,6 +27,7 @@ export const SUBMODULE_IDS = [
     'contacts',
     'leads',
     'opportunities',
+    'sub-opportunities',
     'quotations',
     'products',
     'contracts',
@@ -57,9 +58,10 @@ export const OWN_SUBMODULE: Readonly<Partial<Record<CrmModuleKey, SubmoduleId>>>
 /** The forms whose records have emails, so Email History (`history`) can be listed. Mirrors frontend `EMAIL_HISTORY_OF`. */
 export const EMAIL_HISTORY_FORMS: readonly CrmModuleKey[] = ['leads', 'contacts', 'opportunities', 'quotations', 'tickets'];
 
-/** Whether a form's detail view can list a submodule (frontend `submoduleFits`). */
+/** Whether a form's detail view can list a submodule (frontend `submoduleFits`): Sub-opportunities only on an opportunity (CRM-621). */
 export function submoduleFits(form: CrmModuleKey, id: SubmoduleId): boolean {
     if (OWN_SUBMODULE[form] === id) return false;
+    if (id === 'sub-opportunities') return form === 'opportunities';
     if (id === 'history') return EMAIL_HISTORY_FORMS.includes(form);
     return true;
 }

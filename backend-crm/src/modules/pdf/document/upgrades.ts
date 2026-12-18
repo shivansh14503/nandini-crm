@@ -195,13 +195,14 @@ export function upgradeGstPaths(value: unknown): unknown {
     return renamed === value ? value : renameGst(renamed, true);
 }
 
-// ─── Fields removed from the CRM (CRM-586, CRM-588) ──────────────────────────────
+// ─── Fields removed from the CRM (CRM-586, CRM-588, CRM-618) ─────────────────────
 
 /**
- * Field paths whose database column is gone: Opportunity Name (CRM-586) and the quotation's old Subject (CRM-588).
- * A template saved before still names them, and the schema refuses unknown fields, so they are taken out as it is read.
+ * Field paths that no longer exist: Opportunity Name (CRM-586), the quotation's old Subject (CRM-588) and the
+ * Sub-opportunity No. sub-opportunities printed with (they aren't printed since CRM-618). A template saved before still
+ * names them, and the schema refuses unknown fields, so they are taken out as it is read.
  */
-export const RETIRED_FIELD_PATHS: ReadonlySet<string> = new Set(['opportunity.opportunityName', 'quotation.subject']);
+export const RETIRED_FIELD_PATHS: ReadonlySet<string> = new Set(['opportunity.opportunityName', 'quotation.subject', 'opportunity.subOpportunityCode']);
 const RETIRED_PLACEHOLDERS = [...RETIRED_FIELD_PATHS].map((path) => `{${path}}`);
 
 /** Whether a list entry is a reference to a retired field: a rich-text field, a table cell part, a details row or a show / hide test. */

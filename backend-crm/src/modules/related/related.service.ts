@@ -13,6 +13,7 @@ import { productListQueries, productRowsByIds } from '../products/product.listQu
 import { ACTIVE_PRODUCT_STATUS, INACTIVE_PRODUCT_STATUS, isActiveProductStatus } from '../products/product.validator.js';
 import type { ProductDto } from '../products/product.mapper.js';
 import { quotationListQueries } from '../quotations/quotation.listQuery.js';
+import { subOpportunityListQueries } from '../sub-opportunities/subOpportunity.listQuery.js';
 import { ticketListQueries } from '../tickets/ticket.listQuery.js';
 import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
 import { canDo, type AccessAction, type PermissionModule } from '../shared/accessControl.js';
@@ -37,7 +38,7 @@ import { MAX_PAGE_SIZE, MAX_SEARCH_LENGTH } from '../../utils/pagination.js';
 export const RELATED_ENTITY_TYPES = ['organization', 'contact', 'lead', 'opportunity', 'product', 'quotation', 'ticket', 'contract'] as const;
 export type RelatedEntityType = (typeof RELATED_ENTITY_TYPES)[number];
 
-export const RELATED_MODULES = ['contacts', 'opportunities', 'quotations', 'leads', 'organizations', 'member_organizations', 'products', 'tickets', 'contracts'] as const;
+export const RELATED_MODULES = ['contacts', 'opportunities', 'sub_opportunities', 'quotations', 'leads', 'organizations', 'member_organizations', 'products', 'tickets', 'contracts'] as const;
 export type RelatedModuleKey = (typeof RELATED_MODULES)[number];
 
 /** The related modules each entity's Related tab lists (`getRelatedModulesForEntity`; activities / history have their own endpoints). */
@@ -48,7 +49,8 @@ export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModul
     contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'leads'],
     // A lead lists what Convert Lead created or linked for it (CRM-386).
     lead: ['organizations', 'contacts', 'opportunities'],
-    opportunity: ['quotations', 'contracts', 'contacts', 'organizations', 'products', 'leads'],
+    // Sub-opportunities: the parts it is billed in (CRM-621).
+    opportunity: ['quotations', 'sub_opportunities', 'contracts', 'contacts', 'organizations', 'products', 'leads'],
     quotation: ['products', 'opportunities', 'organizations', 'contacts'],
     ticket: ['organizations', 'contacts'],
     contract: ['organizations', 'contacts', 'opportunities'],
@@ -78,6 +80,7 @@ const ENTITY_QUERIES: Record<RelatedEntityType, AnyQueries> = {
 const MODULE_QUERIES: Record<Exclude<RelatedModuleKey, 'products'>, AnyQueries> = {
     contacts: contactListQueries,
     opportunities: opportunityListQueries,
+    sub_opportunities: subOpportunityListQueries,
     quotations: quotationListQueries,
     leads: leadListQueries,
     organizations: organizationListQueries,
@@ -239,6 +242,9 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
             // record saved without the link.
             return sameId(a, 'id', ctx.orgId) ?? sameText(a, 'organizationName', ctx.orgName) ?? NONE;
         }
+        case 'sub_opportunities':
+            // The opportunity's sub-opportunities, any status (CRM-621).
+            return sameId('so', 'opportunityId', ctx.recordId) ?? NONE;
         case 'member_organizations':
             // The organizations whose Member Of (Parent Corporation) is linked to this one (CRM-303).
             return sameId('o', 'parentOrganizationId', ctx.recordId) ?? NONE;
