@@ -95,11 +95,24 @@ export function missingAreaMessage(area: AdminAreaKey | readonly AdminAreaKey[])
     return `Your admin access doesn't include ${named}. Ask an Admin or Super Admin to add it to your role.`;
 }
 
-/** The areas' short names for a badge, in the admin home's order ("Users, Data"). Pure. */
+/** The areas' short names, in the admin home's order ("Users, Data"). Pure. */
 export function adminAreasShortLabel(areas: readonly string[]): string {
     return ALL_ADMIN_AREA_KEYS.filter((key) => areas.includes(key))
         .map((key) => ADMIN_AREA_SHORT_TITLES[key])
         .join(', ');
+}
+
+/** How many area names a role badge spells out before it sums up the rest as "+N more". */
+const BADGE_AREA_NAMES = 2;
+
+/**
+ * The areas' short names for a badge, kept short enough for a role card or a table cell: the first two in the admin
+ * home's order, then "+N more" ("Users, Company +3 more"). The full list goes in the badge's tooltip. Pure.
+ */
+export function adminAreasBadgeLabel(areas: readonly string[]): string {
+    const names = ALL_ADMIN_AREA_KEYS.filter((key) => areas.includes(key)).map((key) => ADMIN_AREA_SHORT_TITLES[key]);
+    if (names.length <= BADGE_AREA_NAMES) return names.join(', ');
+    return `${names.slice(0, BADGE_AREA_NAMES).join(', ')} +${names.length - BADGE_AREA_NAMES} more`;
 }
 
 /**

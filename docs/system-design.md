@@ -4035,6 +4035,10 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
   lock on Super Admin), its access badges (Admin for a full admin, "Admin: Users, Data" for some areas, Sees all,
   Custom), active / inactive user counts, description and the
   number of modules it can work in (any right); actions Edit (View for Super Admin), Duplicate ("Copy of …") and Delete.
+  The shared `RoleAccessBadges` (roles cards, Admin › Users list, user drawer, role picker) stays inside its container
+  (CRM-647): a some-areas badge names the first two areas and counts the rest ("Admin: Users, Company +4 more",
+  `adminAreasBadgeLabel`), lists every area in a tooltip that also opens on tap, and ends in an ellipsis if still too
+  wide.
 - **Editor** (`RoleEditorDialog`, full screen on phones): Role Name, Description, **Admin access**
   (`AdminAccessSection`: No admin access / Full admin / Some areas, with one checkbox per area, one column on phones
   and two from `sm`; a non-full admin can't pick Full admin or an area they don't hold, and a role holding one opens
