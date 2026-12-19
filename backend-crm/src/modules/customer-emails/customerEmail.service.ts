@@ -253,8 +253,8 @@ export const customerEmailService = {
 
         const data = await mergeFieldsService.dataFor(module, recordId, user);
         assertEditableRecord(module, data, user);
-        // A quotation that needs approval isn't emailed to the customer before it has it (AUT-03).
-        if (module === 'quotations') await assertApproved(module, recordId);
+        // A record that isn't approved isn't emailed to the customer, when its approval process holds emails (AUT-03, CRM-653).
+        await assertApproved(module, recordId, 'email');
         const blocked = blockedRecipients(module, data, [...to, ...cc]);
         if (blocked.length > 0) throw HttpError.badRequest(`${blocked.join(', ')} ${blocked.length > 1 ? 'have' : 'has'} opted out of emails. Remove ${blocked.length > 1 ? 'them' : 'it'} to send.`, [{ path: ['to'], message: 'Opted out of emails.' }]);
 

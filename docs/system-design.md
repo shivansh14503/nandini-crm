@@ -6375,7 +6375,8 @@ refused because a form has no previous value) and one or more **actions**:
 Admin › Automation › Approvals lets an admin say which records need someone's approval. It ships **switched off**
 (company setting `automation.approvals`), so nothing changes until an admin turns it on. Code: `modules/approvals`.
 
-- **Process.** Per module (leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals):
+- **Process.** Per module (leads, contacts, organizations, opportunities, sub-opportunities, quotations, contracts,
+  tickets, referrals, development projects, activities, products; CRM-655: every workflow module, `WORKFLOW_RUNTIME`):
   entry conditions on the shared condition builder (F-02), 1–5 steps, an optional reminder and escalation span in
   business hours (ORG-02), an optional fallback approver and what a step with nobody to ask does (`whenNobody`). A
   step asks any mix of the requester's manager (Reports to), named people, everyone of a role and a security group's
@@ -6391,11 +6392,33 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   (a higher discount) asks again. The same holds after a rejection or recall: changing a tested value asks again by
   itself, and "Send for approval" asks again for unchanged values.
 - **While pending.** The record is locked: its service's update and delete (form, import, mass update, workflow
-  rules) and Revise Quotation answer `409 APPROVAL_PENDING` (`approval.lock.ts`, one unique-key lookup on `openKey`).
-  A quotation's PDF and customer email are **gated**: `assertApproved` in `pdfRenderService.renderRecordPdf` and
-  `customerEmailService.send` answers `409 APPROVAL_REQUIRED` unless the quotation needs no approval or has it, and
-  makes the request on the spot when the worker hasn't yet. Quote Stage is set by the stage rules, not by people, so
-  it isn't gated.
+  rules), Revise Quotation and a sub-opportunity's Mark as Closed Won answer `409 APPROVAL_PENDING`
+  (`approval.lock.ts`, one unique-key lookup on `openKey`).
+- **Held until approved (CRM-653, CRM-654).** Each process picks what a record it applies to can't do while it needs
+  approval, waits, or was rejected or recalled ("Until it is approved"; `holdsJson`, null = all of the module's,
+  `MODULE_HOLDS`): `pdf` (the record PDF, every PDF module), `email` (customer email: leads, contacts, opportunities,
+  quotations, tickets), `convert` (Convert Lead), `closedWon` (an opportunity's Sales Stage moving to Closed Won, a
+  sub-opportunity's Mark as Closed Won) and `quoteStage` (quotations). `assertApproved(module, id, hold)` in
+  `pdfRenderService.renderRecordPdf`, `customerEmailService.send`, `convertLead`, `opportunityService.update` and
+  `subOpportunityService.markClosedWon` (the last three through `assertActionApproved`, which loads the engine on first
+  use) answers `409 APPROVAL_REQUIRED` naming the state and the action, and makes the request on the spot when the
+  worker hasn't yet. Quote Stage: when an opportunity's Sales Stage would move its quotations to Negotiation,
+  Confirmed or an admin's own stage, a quotation whose Approval Status isn't Approved and whose process holds the
+  Quote Stage refuses the opportunity's save (`409 APPROVAL_REQUIRED`, "This quotation QT-… is waiting for approval…";
+  `heldByStatus` inside the save's transaction, `quotation.stageRules.ts`). Draft, On Hold, Closed Lost and Revised
+  are never held. The checks read the stored record: a save that changes values and closes the deal at once is
+  measured on the values before it.
+- **Approval Status (CRM-652).** Table `ApprovalStatus` (one row per record an approval applies to; no row: none
+  applies) holds the record's `Needs Approval`, `Waiting for Approval`, `Approved`, `Rejected` or `Recalled`
+  (`approval.status.ts`). Written when a request is made (Waiting) or ends (`closeRequest`; a cancelled request leaves
+  none) and by every `approvalStanding` (each save, record banner, held action) so a save that makes a process apply
+  or stop applying shows. Each change is a `STATUS_CHANGE` audit row on the record (`approvalStatus` from → to), so its
+  record event lets workflow rules react ("Approval Status changed to Approved") and the record's history shows it.
+  Field `approvalStatus` (Approval Status) of every approval module: a list filter and sort (`moduleFilterFields`,
+  `sortScalar`, the subquery `approvalStatusSql`), a report column and grouping (record trailer, `exportColumns.ts`),
+  on list / export / report rows (`withApprovalStatus` in `createListQueries`), and a workflow condition
+  (`moduleOwnExtraFields`, loaded by `loadWorkflowRecord`; schedule rules can pick by it). Switching approvals off
+  deletes every row (no history entries); turning them on again fills them as records are saved or opened.
 - **Steps.** `advance` starts the next step that has someone to ask: active, non-group users, never the requester, each
   once, at most 50. A step with nobody asks the fallback approver; else, by the process's `whenNobody` (CRM-651),
   the Automation admins (task source `admins`, the default) or nobody (`skip`: the step shows "Skipped: nobody to
@@ -6411,19 +6434,21 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   the claim); a step past the escalation span also asks the escalation person, or each waiting approver's manager,
   once (`escalatedAt`).
 - **Turning things off.** A process turned off or deleted, or approvals switched off, cancels the pending requests
-  (`cancelPendingRequests`), so no record stays locked.
+  (`cancelPendingRequests`), so no record stays locked; switching approvals off also clears every Approval Status.
 - **Notifications.** `approval_request` to the people asked (also reminders and escalations) and `approval_decision`
   to the requester; entityModule `approvals`, entityId the request: opens `/approvals?request=<id>`.
 - **Audit.** Processes on `ApprovalProcess`; a request's creation, each decision, escalation and end on
   `ApprovalRequest` (module `approvals`). What the engine does by itself is the user `approval`.
 - **Screens.** Admin › Automation › Approvals (`/admin/approvals`, `components/settings/approvals`): the on / off
   switch (turning off asks first), per module the processes (drag to order: the first whose conditions hold is used;
-  editor with the shared condition builder, the steps, reminders, escalation, fallback approver) and the request list.
+  editor with the shared condition builder, the steps, "Until it is approved" tick boxes, reminders, escalation,
+  fallback approver) and the request list.
   Everyone: `/approvals` (`components/approvals/ApprovalsView`: Waiting for me, Sent by me, Decided by me;
   `?request=<id>` opens a request), a navbar button with the waiting count (`ApprovalsNavButton`, shown while approvals
   are on or something waits, from `GET /api/approvals/summary`), and `RecordApprovalBanner` at the top of a record's
   drawer (`EntityDetailDrawer`, by `auditEntity`) and record page: where the record stands, the steps, Approve / Reject
-  / Recall and "Send for approval". The banner asks for a record's standing only while approvals are on.
+  / Recall and "Send for approval", and what is held (`holds` of `GET …/record`). The banner asks for a record's
+  standing only while approvals are on. The Filter dialog of every approval module lists Approval Status.
 
 ### 8.44 Discount policy (SAL-03, CRM-424)
 

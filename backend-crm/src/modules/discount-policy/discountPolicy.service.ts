@@ -133,6 +133,7 @@ export async function ensureDiscountApprovalProcesses(policy: DiscountPolicy): P
                 escalateTo: null,
                 fallbackApprover: null,
                 whenNobody: 'admins',
+                holds: null,
             },
             ACTOR,
         );

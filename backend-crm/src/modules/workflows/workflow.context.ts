@@ -1,4 +1,5 @@
 import { prisma } from '../../config/prisma.js';
+import { APPROVAL_STATUS_FIELD, APPROVAL_STATUS_LABEL, APPROVAL_STATUS_VALUES, isApprovalModule } from '../approvals/approval.constants.js';
 import { SYSTEM_USER, WORKFLOW_USER } from '../audit/auditUsers.js';
 import { isOpenAt } from '../business-hours/businessTime.js';
 import { businessCalendar } from '../business-hours/businessHours.service.js';
@@ -69,11 +70,14 @@ export const relatedConditionFields = (relationKey: string, relationLabel: strin
 
 /**
  * Fields a module's records carry besides its Form Builder fields: a development project's Status (CRM-638), which its
- * own steps move (not the form). Tested on the record (event and date rules), not by the list engine. Pure.
+ * own steps move (not the form), tested on the record (event and date rules), not by the list engine; and the Approval
+ * Status of an approval module's record (CRM-652), which the list engine can also pick by. Pure.
  */
 export function moduleOwnExtraFields(module: WorkflowModule): ConditionField[] {
-    if (module !== 'development-projects') return [];
-    return [{ key: 'status', label: 'Status', kind: 'options', options: DEV_PROJECT_STATUSES.map((s) => ({ value: s, label: s })) }];
+    const fields: ConditionField[] = [];
+    if (module === 'development-projects') fields.push({ key: 'status', label: 'Status', kind: 'options', options: DEV_PROJECT_STATUSES.map((s) => ({ value: s, label: s })) });
+    if (isApprovalModule(module)) fields.push({ key: APPROVAL_STATUS_FIELD, label: APPROVAL_STATUS_LABEL, kind: 'options', options: APPROVAL_STATUS_VALUES.map((s) => ({ value: s, label: s })) });
+    return fields;
 }
 
 /** Every field a module's workflow conditions can test: its own, its related records', then the change's. */

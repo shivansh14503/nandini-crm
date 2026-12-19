@@ -53,13 +53,26 @@ const stageOptions = (renamed: Partial<Record<QuoteStageRule, string | null>> = 
         isDefault: rule === 'draft',
     }));
 
+/** Approval Status rows of quotations and the processes behind them (CRM-654). */
+interface Approval {
+    statuses: { entityId: string; status: string; processId: string | null }[];
+    processes: { id: string; holdsJson: string | null }[];
+}
+
 /**
  * In-memory quotations behind the calls stageRules makes (locks always granted). `options`: the Quote Stage dropdown
  * (undefined: no dropdown in the database).
  */
-function fakeTx(rows: Row[], options: StageOption[] | undefined = stageOptions()) {
+function fakeTx(rows: Row[], options: StageOption[] | undefined = stageOptions(), approval: Approval = { statuses: [], processes: [] }) {
     const locked: string[] = [];
     const tx = {
+        approvalStatus: {
+            findMany: async ({ where }: { where: { module: string; entityId: { in: string[] } } }) =>
+                approval.statuses.filter((s) => where.module === 'quotations' && where.entityId.in.includes(s.entityId)),
+        },
+        approvalProcess: {
+            findMany: async ({ where }: { where: { id: { in: string[] } } }) => approval.processes.filter((p) => where.id.in.includes(p.id)),
+        },
         dropdownCategory: {
             findUnique: async () => (options ? { deletedAt: null, options } : null),
         },
@@ -68,7 +81,7 @@ function fakeTx(rows: Row[], options: StageOption[] | undefined = stageOptions()
             return [{ result: 0 }];
         },
         quotation: {
-            findMany: async ({ where }: { where: Where }) => rows.filter((r) => matches(r, where)).map(({ id, quoteStage }) => ({ id, quoteStage })),
+            findMany: async ({ where }: { where: Where }) => rows.filter((r) => matches(r, where)).map(({ id, quoteStage }) => ({ id, quoteStage, quotationCode: id.toUpperCase() })),
             count: async ({ where }: { where: Where }) => rows.filter((r) => matches(r, where)).length,
             updateMany: async ({ where, data }: { where: Where; data: { quoteStage: string } }) => {
                 const hit = rows.filter((r) => matches(r, where));
@@ -222,5 +235,40 @@ describe('Quote Stage rules (CRM-102)', () => {
                 .map((o) => o.value),
         );
         for (const sales of Object.keys(QUOTE_STAGE_RULE_FOR_SALES_STAGE)) assert.ok(salesStages.has(sales), `Sales Stage ${sales} is a system option`);
+    });
+});
+
+describe('Quote Stage held until the quotation is approved (CRM-654)', () => {
+    beforeEach(() => mock.method(auditService, 'recordMany', async () => undefined));
+    afterEach(() => mock.restoreAll());
+    const rows = (): Row[] => [
+        { id: 'q1', opportunityId: 'o1', quoteStage: 'Draft', isDeleted: false },
+        { id: 'q2', opportunityId: 'o1', quoteStage: 'Draft', isDeleted: false },
+    ];
+
+    it('refuses to move a quotation that is not approved on to Negotiation or Confirmed, naming it', async () => {
+        const list = rows();
+        const { tx } = fakeTx(list, undefined, { statuses: [{ entityId: 'q2', status: 'Waiting for Approval', processId: 'p1' }], processes: [{ id: 'p1', holdsJson: null }] });
+        await assert.rejects(syncQuotationsToSalesStage(tx, 'o1', 'Negotiation', user), (err: Error & { code?: string }) => {
+            assert.equal(err.code, 'APPROVAL_REQUIRED');
+            assert.match(err.message, /quotation Q2 is waiting for approval/);
+            return true;
+        });
+        assert.deepEqual(list.map((r) => r.quoteStage), ['Draft', 'Draft']);
+    });
+
+    it('lets it go on hold or lost, and moves approved quotations', async () => {
+        const approval = { statuses: [{ entityId: 'q1', status: 'Approved', processId: 'p1' }, { entityId: 'q2', status: 'Rejected', processId: 'p1' }], processes: [{ id: 'p1', holdsJson: null }] };
+        const held = rows();
+        assert.equal((await syncQuotationsToSalesStage(fakeTx(held, undefined, approval).tx, 'o1', 'On Hold', user)).moved, 2);
+        const approved = rows();
+        const onlyApproved = { ...approval, statuses: [approval.statuses[0]] };
+        assert.equal((await syncQuotationsToSalesStage(fakeTx(approved, undefined, onlyApproved).tx, 'o1', 'Closed Won', user)).moved, 2);
+    });
+
+    it('moves it when its process does not hold the Quote Stage', async () => {
+        const list = rows();
+        const { tx } = fakeTx(list, undefined, { statuses: [{ entityId: 'q2', status: 'Needs Approval', processId: 'p1' }], processes: [{ id: 'p1', holdsJson: '["pdf","email"]' }] });
+        assert.equal((await syncQuotationsToSalesStage(tx, 'o1', 'Negotiation', user)).moved, 2);
     });
 });

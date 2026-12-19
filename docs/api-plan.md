@@ -2057,14 +2057,15 @@ roleIds: number[] }, skipEmpty, isActive, nextRunAt, lastRunAt, lastOutcome: 'do
 ### 2.27 Approvals (AUT-03, Jira CRM-419)
 
 On / off: the `automation.approvals` company setting (`{ enabled }`, default off; `GET / PUT
-/api/admin/settings/automation.approvals`, Automation admin area). Turning it off cancels the pending requests.
-Modules: leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals.
+/api/admin/settings/automation.approvals`, Automation admin area). Turning it off cancels the pending requests and
+clears every record's Approval Status. Modules: leads, contacts, organizations, opportunities, sub-opportunities,
+quotations, contracts, tickets, referrals, development-projects, activities, products (CRM-655).
 
 `/api/admin/approvals`, Automation admin area (`modules/approvals/approval.routes.ts` is the source of truth). Nothing
 cached. Process changes are audited (`ApprovalProcess`).
 
 `ApprovalProcessDto`: `{ id, module, name, description, isActive, sortOrder, conditions, steps, reminderHours,
-escalateHours, escalateTo, fallbackApprover, whenNobody, createdBy, updatedBy, updatedAt }`.
+escalateHours, escalateTo, fallbackApprover, whenNobody, holds, createdBy, updatedBy, updatedAt }`.
 - `conditions`: an F-02 condition tree on the module's condition fields; quotations and opportunities also offer
   `maxLineDiscountPercent`, `totalDiscountPercent`, `lumpSumDiscount`, `grandTotalInr`. "Changed" operators are refused.
 - `steps` (1–5): `{ manager: boolean, users (≤ 20), roleIds (≤ 10), groupIds (≤ 10), mode: 'any' | 'all' }` (CRM-650):
@@ -2074,6 +2075,9 @@ escalateHours, escalateTo, fallbackApprover, whenNobody, createdBy, updatedBy, u
 - `whenNobody`: `'admins'` (default) | `'skip'` (CRM-651): what a step that finds nobody and has no fallback approver
   does: ask the Automation admins, or skip it.
 - `reminderHours`, `escalateHours`: 1–500 business hours or null; `escalateTo`, `fallbackApprover`: an active user or null.
+- `holds` (CRM-653): what a record the process applies to can't do until it is approved, from its module's list:
+  `pdf`, `email`, `convert`, `closedWon`, `quoteStage` (system design §8.43). Optional on write: left out (or null),
+  every hold of the module; others are dropped.
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -2101,13 +2105,20 @@ canDecide, canRecall }`.
 | POST | `/requests/:id/approve` | `{ comment? }` → the request. `403` unless asked on the current step; `409 APPROVAL_CLOSED` when it already ended |
 | POST | `/requests/:id/reject` | `{ comment }` (required) |
 | POST | `/requests/:id/recall` | `{ comment? }`: the requester or an Automation admin |
-| GET | `/records/:module/:id` | `{ enabled, state: open \| pending \| needed \| rejected \| recalled, request, history (≤ 10), canSubmit }`; View access to the record |
+| GET | `/records/:module/:id` | `{ enabled, state: open \| pending \| needed \| rejected \| recalled, request, history (≤ 10), canSubmit, holds }`; View access to the record. `holds`: what it can't do until approved (empty while open) |
 | POST | `/records/:module/:id/submit` | "Send for approval" for the record as it is now → the same shape. Needs Edit on the record (CRM-489, `403` otherwise); `canSubmit` is false for a user who can't edit it |
 
-Effects on other endpoints: `PUT / PATCH / DELETE /api/<module>/:id`, `POST /bulk-delete` and `POST
-/api/quotations/:id/revise` answer `409 APPROVAL_PENDING` while the record has a pending request; `GET
-/api/quotations/:id/pdf` and the quotation's customer email answer `409 APPROVAL_REQUIRED` until a quotation that
-needs approval has it.
+Effects on other endpoints: `PUT / PATCH / DELETE /api/<module>/:id`, `POST /bulk-delete`, `POST
+/api/quotations/:id/revise` and a sub-opportunity's Mark as Closed Won answer `409 APPROVAL_PENDING` while the record
+has a pending request. Until a record that needs approval has it, and when its process holds the action, `409
+APPROVAL_REQUIRED` answers: the record's PDF (`GET /api/<module>/:id/pdf`), its customer email (`POST
+/api/record-emails/:module/:id/send`), `POST /api/leads/:id/convert`, an opportunity update to Sales Stage Closed
+Won, a sub-opportunity's Mark as Closed Won, and an opportunity update whose new Sales Stage would move a quotation
+that isn't approved on to Negotiation, Confirmed or an admin's own Quote Stage (the message names the quotation).
+
+Approval Status (CRM-652): list, export and report rows of the approval modules carry `approvalStatus` (`Needs
+Approval` | `Waiting for Approval` | `Approved` | `Rejected` | `Recalled` | `''` none); `criteria` filter and `sortBy`
+take the key `approvalStatus`; report columns `record.approvalStatus`, grouping `approvalStatus`.
 
 ### 2.28 Discount policy (SAL-03, Jira CRM-424)
 

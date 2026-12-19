@@ -13,6 +13,7 @@ import {
     REQUEST_STATUSES,
     STEP_MODES,
     WHEN_NOBODY,
+    HOLD_ACTIONS,
 } from './approval.constants.js';
 
 /**
@@ -64,6 +65,12 @@ const processBody = {
     escalateTo: optionalUsername,
     fallbackApprover: optionalUsername,
     whenNobody: z.enum(WHEN_NOBODY).default('admins'),
+    /** What a record that isn't approved can't do (CRM-653); left out: every hold of the module. */
+    holds: z
+        .array(z.enum(HOLD_ACTIONS))
+        .max(HOLD_ACTIONS.length)
+        .nullish()
+        .transform((v) => v ?? null),
 };
 
 const updatedAt = z.iso.datetime({ offset: true, error: 'updatedAt must be the process’s last update time.' });

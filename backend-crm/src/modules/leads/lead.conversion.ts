@@ -1,5 +1,6 @@
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { auditService } from '../../services/audit.service.js';
+import { assertActionApproved } from '../approvals/approval.lock.js';
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -382,6 +383,8 @@ export function redactHiddenLinks(
  */
 export async function convertLead(leadId: string, body: unknown, user: AuthUser): Promise<LeadConversionResult> {
     const values = convertLeadSchema.parse(body);
+    // A lead that isn't approved is converted only once it is, when its approval process holds converting (CRM-653).
+    await assertActionApproved('leads', leadId, 'convert');
     // The new opportunity's follow-up is a fresh value, so it can't be in the past.
     if (values.createOpportunity) assertNotInPast([nextFollowupCheck(values)]);
     // Loaded before the transaction (a cache miss queries through the shared client).

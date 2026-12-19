@@ -5,12 +5,14 @@ import type { ApprovalRequest } from '../../generated/prisma/client.js';
 import { auditService } from '../../services/audit.service.js';
 import { HttpError } from '../../utils/httpError.js';
 import { runInTransaction } from '../shared/transactions.js';
-import { APPROVAL_USER, type RequestStatus } from './approval.constants.js';
+import { APPROVAL_USER, isApprovalModule, type RequestStatus } from './approval.constants.js';
+import { statusOfRequest } from './approval.core.js';
+import { setApprovalStatus } from './approval.status.js';
 
 /**
  * How an approval request ends (AUT-03): approved, rejected, recalled by its requester, or cancelled because its
  * process or approvals were turned off. Ending frees the record (`openKey` becomes the row's own id) and closes the
- * tasks still waiting. Free of the engine, so the process store and the on / off setting can cancel requests.
+ * tasks still waiting, and sets the record's Approval Status (CRM-652). Free of the engine, so the process store and the on / off setting can cancel requests.
  */
 
 export type ClosedStatus = Exclude<RequestStatus, 'pending'>;
@@ -44,6 +46,9 @@ export async function closeRequest(tx: TransactionClient, request: ApprovalReque
             ...(comment ? { comment: { from: null, to: comment } } : {}),
         },
     });
+    if (isApprovalModule(request.module)) {
+        await setApprovalStatus(tx, { module: request.module, entityId: request.entityId, status: statusOfRequest(status), processId: request.processId, requestId: request.id, by });
+    }
     return { ...request, status, openKey: request.id, closedAt: now, closedBy: by, closeComment: comment };
 }
 

@@ -7,7 +7,7 @@ import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import { errorMessage, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { recordNounOf } from '@/components/settings/workflows/workflowUi';
 import { useApprovalActions, useRecordApproval } from '@/hooks/queries/useApprovals';
-import { isApprovalModule, type ApprovalModule, type RecordApproval } from '@/types/approval.types';
+import { isApprovalModule, type ApprovalModule, type HoldAction, type RecordApproval } from '@/types/approval.types';
 import { ApprovalRequestActions, ApprovalRequestSteps, RequestStatusChip } from './ApprovalRequestDetail';
 
 type Tone = 'warning' | 'error' | 'success' | 'neutral';
@@ -19,10 +19,27 @@ const TONE_SX: Record<Tone, { backgroundColor: string; borderColor: string; icon
     neutral: { backgroundColor: 'var(--mui-palette-background-subtle)', borderColor: 'var(--mui-palette-border-main)', icon: 'var(--mui-palette-text-secondary)' },
 };
 
+/** What each hold stops, as a phrase of the banner's "… are held" sentence. */
+const HOLD_PHRASES: Record<HoldAction, string> = {
+    pdf: 'its PDF',
+    email: 'customer emails',
+    convert: 'converting it',
+    closedWon: 'closing it as won',
+    quoteStage: 'moving its Quote Stage on',
+};
+
+/** "Its PDF, customer emails and closing it as won are held until it is approved." ('' when nothing is held). */
+function heldSentence(holds: readonly HoldAction[]): string {
+    const phrases = holds.map((hold) => HOLD_PHRASES[hold]);
+    if (phrases.length === 0) return '';
+    const list = phrases.length === 1 ? phrases[0] : `${phrases.slice(0, -1).join(', ')} and ${phrases[phrases.length - 1]}`;
+    return ` ${list[0].toUpperCase()}${list.slice(1)} ${phrases.length === 1 && !list.endsWith('s') ? 'is' : 'are'} held until it is approved.`;
+}
+
 /** What the banner says for the record's standing; null when there is nothing to say. */
 function messageOf(standing: RecordApproval, module: ApprovalModule): { tone: Tone; text: string } | null {
     const noun = recordNounOf(module);
-    const held = module === 'quotations' ? ' Its PDF and emails are held until it is approved.' : '';
+    const held = heldSentence(standing.holds ?? []);
     switch (standing.state) {
         case 'pending':
             return { tone: 'warning', text: `This ${noun} is waiting for approval and can't be changed until it is approved, rejected or recalled.${held}` };

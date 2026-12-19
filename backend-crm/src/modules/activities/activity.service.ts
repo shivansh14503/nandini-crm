@@ -62,6 +62,7 @@ import {
 } from './activity.validator.js';
 import { activityWriteHook } from './activity.writeHook.js';
 import { loadSeriesViews, NO_SERIES, type SeriesById } from './activity.seriesView.js';
+import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 
 export const EDIT_FORBIDDEN_MESSAGE = "Only the activity's owner can change it. Invitees can reply to the invitation.";
 export const RSVP_FORBIDDEN_MESSAGE = 'Only invited colleagues can reply to this activity.';
@@ -771,6 +772,7 @@ export async function applyCrmUpdate(
     const existing = await tx.activity.findFirst({ where: { id, isDeleted: false }, include: WITH_ATTENDEES });
     if (!existing) throw notFound();
     assertCanEdit(user, existing);
+    await assertNotAwaitingApproval(tx, 'activities', [id]);
 
     const before = toActivityDto(existing);
     const merged = mergeActivityPatch(before, patch);
@@ -858,6 +860,7 @@ export const activityService = {
             if (!existing) throw notFound();
             assertCanEdit(user, existing, 'delete');
             assertDeletable(existing);
+            await assertNotAwaitingApproval(tx, 'activities', [id]);
             return softDeleteActivityRow(tx, existing, user);
         });
         await cacheService.invalidateEntityCaches('activities');
@@ -902,6 +905,7 @@ export const activityService = {
             await lockRecords(tx, 'activity', ids);
             const live = await tx.activity.findMany({ where: { id: { in: ids }, isDeleted: false }, include: WITH_ATTENDEES });
             for (const row of live) assertCanEdit(user, row, 'delete');
+            await assertNotAwaitingApproval(tx, 'activities', live.map((row) => row.id));
             const skipped: { id: string; reason: string }[] = [];
             const deletable: ActivityRow[] = [];
             for (const row of live) {

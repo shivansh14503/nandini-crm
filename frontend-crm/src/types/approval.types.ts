@@ -12,7 +12,20 @@ export interface ApprovalSettings {
 }
 
 /** Modules whose records can need approval. */
-export const APPROVAL_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'quotations', 'contracts', 'tickets', 'referrals'] as const;
+export const APPROVAL_MODULES = [
+    'leads',
+    'contacts',
+    'organizations',
+    'opportunities',
+    'sub-opportunities',
+    'quotations',
+    'contracts',
+    'tickets',
+    'referrals',
+    'development-projects',
+    'activities',
+    'products',
+] as const;
 export type ApprovalModule = (typeof APPROVAL_MODULES)[number];
 
 export const isApprovalModule = (module: string): module is ApprovalModule => (APPROVAL_MODULES as readonly string[]).includes(module);
@@ -31,6 +44,33 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export type TaskStatus = 'waiting' | 'approved' | 'rejected' | 'closed';
 export const TASK_SOURCES = ['step', 'fallback', 'admins', 'escalation'] as const;
 export type TaskSource = (typeof TASK_SOURCES)[number];
+
+/**
+ * A record's Approval Status (CRM-652): filters, report groups and workflow conditions use the field `approvalStatus`.
+ * Empty: no approval applies to the record.
+ */
+export const APPROVAL_STATUS_FIELD = 'approvalStatus';
+export const APPROVAL_STATUS_LABEL = 'Approval Status';
+export const APPROVAL_STATUS_VALUES = ['Needs Approval', 'Waiting for Approval', 'Approved', 'Rejected', 'Recalled'] as const;
+
+/** What a record that isn't approved can't do until it is (CRM-653, CRM-654); each process picks from its module's list. */
+export const HOLD_ACTIONS = ['pdf', 'email', 'convert', 'closedWon', 'quoteStage'] as const;
+export type HoldAction = (typeof HOLD_ACTIONS)[number];
+
+export const MODULE_HOLDS: Readonly<Record<ApprovalModule, readonly HoldAction[]>> = {
+    leads: ['pdf', 'email', 'convert'],
+    contacts: ['pdf', 'email'],
+    organizations: ['pdf'],
+    opportunities: ['pdf', 'email', 'closedWon'],
+    'sub-opportunities': ['closedWon'],
+    quotations: ['pdf', 'email', 'quoteStage'],
+    contracts: ['pdf'],
+    tickets: ['pdf', 'email'],
+    referrals: [],
+    'development-projects': ['pdf'],
+    activities: [],
+    products: [],
+};
 
 export const MAX_STEPS = 5;
 export const MAX_STEP_USERS = 20;
@@ -62,6 +102,8 @@ export interface ApprovalProcessInput {
     /** Username asked when a step finds nobody; null: `whenNobody` decides. */
     fallbackApprover: string | null;
     whenNobody: WhenNobody;
+    /** What a record this process applies to can't do until it is approved: some of MODULE_HOLDS of its module. */
+    holds: HoldAction[];
 }
 
 export interface ApprovalProcess extends ApprovalProcessInput {
@@ -132,6 +174,8 @@ export interface RecordApproval {
     request: ApprovalRequest | null;
     history: ApprovalRequest[];
     canSubmit: boolean;
+    /** What the record can't do until it is approved; empty while approved or needing no approval. */
+    holds: HoldAction[];
 }
 
 /** Approvals are on; requests waiting for the reader's decision. */

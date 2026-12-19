@@ -1077,7 +1077,9 @@ describe('backend ↔ frontend contract', { skip }, () => {
     it('frontend types/approval.types.ts and the Approvals page match the approval modules, steps, statuses and limits (AUT-03)', async () => {
         const frontend = await loadFrontend<Record<string, unknown>>('types/approval.types.ts');
         assert.equal(frontend.APPROVALS_SETTING_KEY, APPROVALS_SETTING.key);
-        for (const key of ['APPROVAL_MODULES', 'STEP_MODES', 'WHEN_NOBODY', 'REQUEST_STATUSES', 'TASK_SOURCES'] as const) assert.deepEqual(frontend[key], [...AP[key]], key);
+        for (const key of ['APPROVAL_MODULES', 'STEP_MODES', 'WHEN_NOBODY', 'REQUEST_STATUSES', 'TASK_SOURCES', 'APPROVAL_STATUS_VALUES', 'HOLD_ACTIONS'] as const) assert.deepEqual(frontend[key], [...AP[key]], key);
+        assert.deepEqual(frontend.MODULE_HOLDS, AP.MODULE_HOLDS, 'MODULE_HOLDS');
+        for (const key of ['APPROVAL_STATUS_FIELD', 'APPROVAL_STATUS_LABEL'] as const) assert.equal(frontend[key], AP[key], key);
         for (const key of ['MAX_STEPS', 'MAX_STEP_USERS', 'MAX_STEP_ROLES', 'MAX_STEP_GROUPS', 'MAX_WAIT_HOURS'] as const) assert.equal(frontend[key], AP[key], key);
         // Approval notifications open this page.
         const constants = readFileSync(path.join(FRONTEND_SRC, 'config/constants.ts'), 'utf8');

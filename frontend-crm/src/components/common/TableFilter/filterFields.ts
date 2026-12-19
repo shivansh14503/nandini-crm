@@ -6,6 +6,7 @@ import { useMasterData } from '@/hooks/queries/useMasterData';
 import { findCrmUser, isListedUser } from '@/services/masterData.store';
 import type { FormConfigsPayload, FormFieldDefinitionDto, FormModuleKey } from '@/types/formConfig.types';
 import type { CrmUser } from '@/types/user.types';
+import { APPROVAL_STATUS_FIELD, APPROVAL_STATUS_LABEL, APPROVAL_STATUS_VALUES, isApprovalModule } from '@/types/approval.types';
 import { COUNTRY_OPTIONS } from '@/data/countryMaster';
 import type { DataTableColumn } from '../DataTable/types';
 import {
@@ -124,6 +125,16 @@ function pseudoFields(module: FormModuleKey, users: FilterOption[]): FilterField
             kind: 'options',
             options: OPPORTUNITY_OUTCOMES.map((value) => ({ value, label: value })),
             getValue: (r) => outcomeOfStage(record(r).salesStage as string | undefined),
+        });
+    }
+    if (isApprovalModule(module)) {
+        // Where the record stands with approvals (CRM-652); empty while no approval applies to it.
+        fields.push({
+            key: APPROVAL_STATUS_FIELD,
+            label: APPROVAL_STATUS_LABEL,
+            kind: 'options',
+            options: APPROVAL_STATUS_VALUES.map((value) => ({ value, label: value })),
+            getValue: (r) => record(r)[APPROVAL_STATUS_FIELD],
         });
     }
     return fields;

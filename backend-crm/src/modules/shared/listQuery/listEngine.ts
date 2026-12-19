@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { APPROVAL_STATUS_FIELD, isApprovalModule } from '../../approvals/approval.constants.js';
+import { approvalStatusSql, withApprovalStatus } from '../../approvals/approval.status.js';
 import type { Request, Response, Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../../config/prisma.js';
@@ -327,7 +329,12 @@ export function exportLimitFor(user: Pick<AuthUser, 'role'>, systemLimit: number
 export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListModuleDef<Dto, X, ExportDto>) {
     const { shape } = def;
     const A = shape.alias;
-    const fullRowsByIds = def.fullRowsByIds ?? (def.rowsByIds as unknown as (ids: string[], user: AuthUser) => Promise<ExportDto[]>);
+    // Records of an approval module carry their Approval Status (CRM-652) in lists, exports and reports.
+    const statusModule = def.formModule && isApprovalModule(def.formModule) ? def.formModule : null;
+    const withStatus = async <T,>(rows: T[]): Promise<T[]> => (statusModule ? withApprovalStatus(statusModule, rows) : rows);
+    const rowsByIds = async (ids: string[], user: AuthUser): Promise<Dto[]> => withStatus(await def.rowsByIds(ids, user));
+    const fullRowsOf = def.fullRowsByIds ?? (def.rowsByIds as unknown as (ids: string[], user: AuthUser) => Promise<ExportDto[]>);
+    const fullRowsByIds = async (ids: string[], user: AuthUser): Promise<ExportDto[]> => withStatus(await fullRowsOf(ids, user));
     const FROM = Prisma.raw(`${def.table} AS [${A}]`);
     const dynamicPills = typeof def.pills === 'function';
     const pillSchema = (dynamicPills ? z.string().trim().min(1).max(250) : asEnum(def.pills as readonly string[])).catch('all').default('all');
@@ -416,7 +423,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
     function groupExpr(parts: ListParts<X>, fieldKey: string): Prisma.Sql | null {
         const field = formFields(parts.configs).find((f) => f.fieldKey === fieldKey && !f.isDeleted);
         let expr = field ? fieldScalar(shape, field) : null;
-        if (!field) expr = def.groupExprFor?.(fieldKey, parts) ?? (shape.columns.has(fieldKey) ? col(A, fieldKey) : null);
+        if (!field) expr = def.groupExprFor?.(fieldKey, parts) ?? (statusModule && fieldKey === APPROVAL_STATUS_FIELD ? approvalStatusSql(statusModule, col(A, 'id')) : shape.columns.has(fieldKey) ? col(A, fieldKey) : null);
         return expr ? Prisma.sql`ISNULL(CAST(${expr} AS NVARCHAR(400)), '')` : null;
     }
 
@@ -637,7 +644,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             const parts = await loadParts(user);
             const orderBy = action === 'view' ? await lookupOrder(user, parts, input) : order(parts, input);
             const { total, ids } = await idWindow(rowsWhere(user, parts, input, action), orderBy, (input.page - 1) * input.limit, input.limit, { cacheCount: true });
-            return { data: await def.rowsByIds(ids, user), total, page: input.page, limit: input.limit };
+            return { data: await rowsByIds(ids, user), total, page: input.page, limit: input.limit };
         },
 
         /**
@@ -670,7 +677,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT ${col(A, 'id')} AS [id] FROM ${FROM} WHERE ${where}`);
             const found = new Set(rows.map((r) => r.id.toLowerCase()));
             const ids = recent.filter((id) => found.has(id.toLowerCase()));
-            return { data: await def.rowsByIds(ids.slice(0, settings.resultLimit), user), total: ids.length };
+            return { data: await rowsByIds(ids.slice(0, settings.resultLimit), user), total: ids.length };
         },
 
         /** A record picked in a picker (CRM-496): a view, when the user may open it. */
@@ -774,7 +781,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
          */
         async rows(body: unknown, user: AuthUser): Promise<Dto[]> {
             const input = rowsBodySchema.parse(body ?? {});
-            return def.rowsByIds(await visibleIds(user, input.ids, 'view'), user);
+            return rowsByIds(await visibleIds(user, input.ids, 'view'), user);
         },
 
         /**
@@ -832,7 +839,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
                 [live, access(user, 'view'), where, input.search ? def.searchSql(input.search, parts, user) : null].filter((p): p is Prisma.Sql => Boolean(p)),
             );
             const { total, ids } = await idWindow(filtered, order(parts, input), (input.page - 1) * input.limit, input.limit);
-            return { data: await def.rowsByIds(ids, user), total, page: input.page, limit: input.limit };
+            return { data: await rowsByIds(ids, user), total, page: input.page, limit: input.limit };
         },
 
         /** How many live records the user may open `where` keeps (the Related tab's badge counts; scope as `pageWhere`). */

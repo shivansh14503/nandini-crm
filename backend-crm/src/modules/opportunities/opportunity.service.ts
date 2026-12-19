@@ -1,4 +1,4 @@
-import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
+import { assertActionApproved, assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 import { assertDiscountPolicy } from '../discount-policy/discountPolicy.service.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -394,6 +394,11 @@ export const opportunityService = {
         const responseRecorded = typeof body.customerResponse === 'string' && body.customerResponse.trim() !== '';
         // A details-only edit keeps the stored Customer Response (an empty one sent is not a cleared response).
         const sent = responseRecorded ? body : omitKeys(body, ['customerResponse']);
+        // A deal that isn't approved is closed as won only once it is, when its approval process holds that (CRM-653).
+        if ('salesStage' in body && isClosedWon(String(body.salesStage ?? ''))) {
+            const stored = await prisma.opportunity.findFirst({ where: { id, isDeleted: false }, select: { salesStage: true } });
+            if (stored && !isClosedWon(stored.salesStage)) await assertActionApproved('opportunities', id, 'closedWon');
+        }
         const fieldConfig = await loadModuleFieldConfig('opportunities');
         const context = await loadFollowUpContext();
         const { updated, rows, quotationsMoved } = await retryOnceOnUniqueViolation(() => runInTransaction(async (tx) => {

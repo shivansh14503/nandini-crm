@@ -114,7 +114,7 @@ describe('export field sets', () => {
         const columns = await service.columns('leads');
         assert.deepEqual(
             columns.map((c) => c.key),
-            ['record.number', 'name', 'customFields.budget', 'record.createdAt', 'record.createdBy', 'record.updatedAt', 'record.updatedBy'],
+            ['record.number', 'name', 'customFields.budget', 'record.createdAt', 'record.createdBy', 'record.updatedAt', 'record.updatedBy', 'record.approvalStatus'],
         );
     });
 });

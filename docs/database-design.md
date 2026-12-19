@@ -2287,7 +2287,7 @@ record's. Audited on `ApprovalProcess` (module `approvals`).
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | NVARCHAR(50) PK | uuid |
-| `module` | NVARCHAR(30) | leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals |
+| `module` | NVARCHAR(30) | leads, contacts, organizations, opportunities, sub-opportunities, quotations, contracts, tickets, referrals, development-projects, activities, products (CRM-655) |
 | `name`, `description` | NVARCHAR(120), NVARCHAR(MAX) NULL | |
 | `isActive`, `sortOrder` | BIT, INT | Index `(module, isActive, sortOrder)` |
 | `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; empty = every record |
@@ -2296,6 +2296,7 @@ record's. Audited on `ApprovalProcess` (module `approvals`).
 | `escalateTo` | NVARCHAR(50) NULL | Username; null = each waiting approver's manager |
 | `fallbackApprover` | NVARCHAR(50) NULL | Asked when a step finds nobody; null = `whenNobody` decides |
 | `whenNobody` | NVARCHAR(10) DEFAULT `'admins'` | `admins` \| `skip`: a step that finds nobody (and no fallback) asks the Automation admins, or is skipped. Migration `20270413090000_approval_when_nobody` (CRM-651) |
+| `holdsJson` | NVARCHAR(MAX) NULL | JSON array of what a record it applies to can't do until approved: `pdf`, `email`, `convert`, `closedWon`, `quoteStage` (the module's own only); null = all of the module's. Migration `20270414090000_approval_status` (CRM-653) |
 | `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` is the stale-write token |
 
 **`ApprovalRequest`**: one request per record and submission, kept as the record's approval history.
@@ -2316,6 +2317,20 @@ record's. Audited on `ApprovalProcess` (module `approvals`).
 **`ApprovalTask`**: one person asked on a step. `requestId` FK (cascade), `step`, `approver`, `status` (`waiting` \|
 `approved` \| `rejected` \| `closed`), `source` (`step` \| `fallback` \| `admins` \| `escalation`), `comment` NVARCHAR(MAX) NULL,
 `createdAt`, `decidedAt`. Indexes `(approver, status)`, `(requestId, step)`.
+
+**`ApprovalStatus`** (CRM-652, migration `20270414090000_approval_status`): a record's Approval Status, kept by the
+approvals engine (`approval.status.ts`). One row per record an approval applies to; no row = none applies. Each change
+is also a `STATUS_CHANGE` audit row on the record (field `approvalStatus`). Switching approvals off deletes every row.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `module`, `entityId` | NVARCHAR(30), NVARCHAR(50) | PK `(module, entityId)` |
+| `status` | NVARCHAR(30) | `Needs Approval` \| `Waiting for Approval` \| `Approved` \| `Rejected` \| `Recalled`. Index `(module, status)` |
+| `processId` | NVARCHAR(50) NULL | The process behind it (its holds decide what the record can't do) |
+| `requestId` | NVARCHAR(50) NULL | The request it comes from (none for Needs Approval) |
+| `updatedAt` | DATETIME2 | |
+
+The migration fills it, while approvals are on, from each record's last request that wasn't cancelled.
 
 ### 4.56 `SlaPolicy`, `TicketSla` (Admin › Service setup › SLA Policies, AUT-04)
 

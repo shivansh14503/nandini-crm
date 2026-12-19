@@ -1,7 +1,11 @@
+import { StatusCodes } from 'http-status-codes';
 import type { TransactionClient } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
+import { HttpError } from '../../utils/httpError.js';
+import { heldText } from '../approvals/approval.core.js';
+import { heldByStatus } from '../approvals/approval.status.js';
 import { lockRecords } from '../shared/transactions.js';
 import {
     BUILT_IN_QUOTE_STAGES,
@@ -194,8 +198,29 @@ export async function syncQuotationsToSalesStage(
     const stage = pairs ? (picked && config.values.includes(picked) ? picked : null) : quoteStageForSalesStage(salesStage, config);
     if (!stage) return { stage: null, moved: 0 };
     const revised = config.byRule.get('revised');
-    const moved = await moveQuotations(tx, { opportunityId, skipStages: revised ? [revised, stage] : [stage] }, stage, `Opportunity moved to ${salesStage.trim()}`, user);
+    const skipStages = revised ? [revised, stage] : [stage];
+    await assertQuotationsMayMoveOn(tx, opportunityId, skipStages, stage, config);
+    const moved = await moveQuotations(tx, { opportunityId, skipStages }, stage, `Opportunity moved to ${salesStage.trim()}`, user);
     return { stage, moved };
+}
+
+/** Rules a quotation may move to while it isn't approved: back to the start, on hold, lost or revised. */
+const STAGES_FREE_OF_APPROVAL: readonly QuoteStageRule[] = ['draft', 'on_hold', 'closed_lost', 'revised'];
+
+/**
+ * The Quote Stage hold of approvals (CRM-654): a quotation that isn't approved doesn't move on to Negotiation, Confirmed
+ * or an admin's own stage with its opportunity, when its approval process holds the Quote Stage. The opportunity's save
+ * is refused (409 APPROVAL_REQUIRED) naming the quotation, rather than leaving its quotations behind its Sales Stage.
+ */
+async function assertQuotationsMayMoveOn(tx: TransactionClient, opportunityId: string, skipStages: string[], stage: string, config: QuoteStageConfig): Promise<void> {
+    const rule = QUOTE_STAGE_RULES.find((r) => config.byRule.get(r) === stage);
+    if (rule && STAGES_FREE_OF_APPROVAL.includes(rule)) return;
+    const moving = await tx.quotation.findMany({ where: { opportunityId, isDeleted: false, quoteStage: { notIn: skipStages } }, select: { id: true, quotationCode: true } });
+    const held = await heldByStatus(tx, 'quotations', moving.map((q) => q.id), 'quoteStage');
+    if (held.length === 0) return;
+    const code = moving.find((q) => q.id === held[0].id)?.quotationCode ?? '';
+    const others = held.length > 1 ? ` (and ${held.length - 1} more)` : '';
+    throw new HttpError(`${heldText(held[0].state, `quotation ${code}`.trim(), 'quoteStage')}${others}`, StatusCodes.CONFLICT, { code: 'APPROVAL_REQUIRED' });
 }
 
 /** Whether a quotation on this opportunity already exists, i.e. a new one is a revision. */
