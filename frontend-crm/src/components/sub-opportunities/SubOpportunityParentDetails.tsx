@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
-import { FormProvider, useForm } from 'react-hook-form';
-import { FormConfigProvider } from '@/context/FormConfigContext';
-import { FormModeProvider } from '@/context/FormModeContext';
+import React, { useEffect, useMemo } from 'react';
+import { FormProvider, useForm, useFormContext } from 'react-hook-form';
+import { FormConfigProvider, WithoutFormConfig } from '@/context/FormConfigContext';
+import { FormModeProvider, useFormMode } from '@/context/FormModeContext';
 import { OpportunityBasicSection } from '@/components/opportunities/sections';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import type { OpportunityFormData } from '@/types/opportunity.types';
@@ -17,16 +17,25 @@ export interface SubOpportunityParentDetailsProps {
         productCategory?: string[];
         lineItems?: readonly Omit<SubOpportunityLineItem, 'id'>[];
     };
+    /**
+     * The sub-opportunity's own Invoice section (Invoice No / Invoice Date), shown where the opportunity has Billing
+     * Details (CRM-656). It renders in the caller's form and mode (editable on the create / edit form), not in the
+     * parent's view-only form, and takes none of the opportunity's Form Builder settings.
+     */
+    invoice?: React.ReactNode;
 }
 
 /**
  * The BASIC tab of a sub-opportunity: the parent opportunity's own form (Form Builder layout, custom fields) in view
  * mode, so every detail reads exactly as on the opportunity and nothing can be edited (CRM-473). Product Category and
- * Actual (Before Tax) are the sub-opportunity's own; the parent's Billing Details (the sub-opportunity's Invoice No / Date
- * are in its Line Items tab, CRM-646), Commission and Documentation are not shown (CRM-617), nor a Tally Serial Number
- * card (the lines show theirs).
+ * Actual (Before Tax) are the sub-opportunity's own, and its own Invoice section takes the parent's Billing Details place
+ * (CRM-656); the parent's Commission and Documentation are not shown (CRM-617), nor a Tally Serial Number card (the lines
+ * show theirs).
  */
-export function SubOpportunityParentDetails({ details, own }: SubOpportunityParentDetailsProps) {
+export function SubOpportunityParentDetails({ details, own, invoice }: SubOpportunityParentDetailsProps) {
+    // The caller's own form and mode, for the Invoice section placed inside the parent's view-only form.
+    const outerForm = useFormContext();
+    const { mode: outerMode } = useFormMode();
     const values = useMemo(
         () =>
             ({
@@ -46,7 +55,16 @@ export function SubOpportunityParentDetails({ details, own }: SubOpportunityPare
         <FormProvider {...methods}>
             <FormConfigProvider module="opportunities">
                 <FormModeProvider mode="view">
-                    <OpportunityBasicSection asSubOpportunity />
+                    <OpportunityBasicSection
+                        asSubOpportunity
+                        subOpportunityInvoice={
+                            invoice && (
+                                <WithoutFormConfig>
+                                    <FormModeProvider mode={outerMode}>{outerForm ? <FormProvider {...outerForm}>{invoice}</FormProvider> : invoice}</FormModeProvider>
+                                </WithoutFormConfig>
+                            )
+                        }
+                    />
                     <DynamicModuleCustomFields module="opportunities" tabKey="basic" />
                     <DynamicModuleCustomFields module="opportunities" tabKey="line_items" />
                 </FormModeProvider>

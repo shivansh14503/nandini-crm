@@ -409,8 +409,8 @@ function opportunitiesLayout(): DrawerLayoutDocument {
 }
 
 /**
- * A sub-opportunity (CRM-622): its opportunity's details (no Commission or Documentation, CRM-617) on Basic, and on
- * Line Items its own lines and totals with its number, Status and invoice under them (CRM-648, as on its record page).
+ * A sub-opportunity (CRM-622): its opportunity's details (no Commission or Documentation, CRM-617) on Basic with its
+ * number, Status and invoice last (CRM-656, as on its record page), and on Line Items its own lines and totals.
  */
 function subOpportunitiesLayout(): DrawerLayoutDocument {
     return {
@@ -447,17 +447,17 @@ function subOpportunitiesLayout(): DrawerLayoutDocument {
                     f('b-partner', 'partnerCompany', 'standard'),
                     f('b-owner', 'assignedTo', 'standard'),
                 ]),
-            ],
-            line_items: [
-                sec('s-items', '', 'plain', 1, [{ id: 'b-items', type: 'lineItems', emptyText: 'No line items on this sub-opportunity.' }], 'Line items', false),
-                sec('s-totals', 'FINANCIAL TOTALS', 'subtle', 1, [{ id: 'b-totals', type: 'totals' }], 'Financial totals'),
-                // Under the lines, as on its record page (CRM-648).
+                // Where the opportunity's drawer has Billing & Commission, as on its record page (CRM-656).
                 sec('s-invoice', 'INVOICE', 'highlight', 2, [
                     f('b-sub-code', 'subOpportunityCode', 'code', { copy: true }),
                     f('b-status', 'status', 'chip'),
                     f('b-invoice', 'invoiceNo', 'standard', { copy: true }),
                     f('b-invdate', 'invoiceDate', 'standard'),
                 ]),
+            ],
+            line_items: [
+                sec('s-items', '', 'plain', 1, [{ id: 'b-items', type: 'lineItems', emptyText: 'No line items on this sub-opportunity.' }], 'Line items', false),
+                sec('s-totals', 'FINANCIAL TOTALS', 'subtle', 1, [{ id: 'b-totals', type: 'totals' }], 'Financial totals'),
             ],
         },
     };
