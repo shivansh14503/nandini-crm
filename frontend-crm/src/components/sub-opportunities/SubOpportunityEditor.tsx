@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Box } from '@mui/material';
-import { FormProvider, useForm, useWatch } from 'react-hook-form';
+import { FormProvider, useForm } from 'react-hook-form';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 
@@ -100,9 +100,10 @@ export interface SubOpportunityEditorProps {
 }
 
 /**
- * Create / edit a sub-opportunity (CRM-473): the parent's details are shown read only (BASIC tab); the user picks the
- * lines this invoice covers and how much of each, a quantity or for a service an amount (Line Items tab) and may fill in Invoice No and Invoice Date. Totals
- * come live from the server, so they are what the save stores.
+ * Create / edit a sub-opportunity (CRM-473): the parent's details are shown read only (BASIC tab, without its Billing
+ * Details); the user picks the lines this invoice covers and how much of each, a quantity or for a service an amount, and
+ * may fill in Invoice No and Invoice Date in the Invoice section under them (Line Items tab, CRM-646). Totals come live
+ * from the server, so they are what the save stores.
  */
 export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpportunityId }: SubOpportunityEditorProps) {
     const router = useRouter();
@@ -147,11 +148,8 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
     // save refused for it lists the bill that has it, with a View link.
     const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     const { notices: duplicateNotices } = useDuplicateFieldCheck(invoiceForm, { module: 'sub-opportunities', fields: INVOICE_DUPLICATE_FIELDS, recordId: subOpportunityId });
-    const [invoiceNo, invoiceDate] = useWatch({ control: invoiceForm.control, name: ['invoiceNo', 'invoiceDate'] });
     const own = useMemo(
         () => ({
-            invoiceNo,
-            invoiceDate,
             lineItems: preview?.lineItems,
             ...(preview
                 ? {
@@ -162,7 +160,7 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
                   }
                 : {}),
         }),
-        [invoiceNo, invoiceDate, preview],
+        [preview],
     );
 
     const blocked = create
