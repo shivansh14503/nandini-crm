@@ -35,8 +35,8 @@ export function RunWorkflowDialog({ open, module, ids, onClose }: RunWorkflowDia
     const noun = recordNounOf(module);
     const plural = moduleTitle(module).toLowerCase();
     const one = ids.length === 1;
-    // Rules for deleted records can't run on live ones; rules that are off don't run.
-    const runnable = useMemo(() => (rules.data ?? []).filter((r) => r.isActive && r.trigger.type !== 'deleted'), [rules.data]);
+    // Rules for deleted records can't run on live ones; rules that are off don't run; built-in rules run inside the save.
+    const runnable = useMemo(() => (rules.data ?? []).filter((r) => r.isActive && !r.builtIn && r.trigger.type !== 'deleted'), [rules.data]);
     const picked = runnable.find((r) => r.id === ruleId) ?? null;
     const result = run.data;
 

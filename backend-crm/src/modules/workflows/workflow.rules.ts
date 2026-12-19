@@ -34,7 +34,12 @@ import {
     WORKFLOW_TRIGGERS,
 } from './workflow.constants.js';
 import { copyNameOf, withActionDefaults, type WorkflowAction, type WorkflowRuleDef, type WorkflowTrigger } from './workflow.core.js';
-import type { RuleCreateInput, RuleDraftInput, RuleUpdateInput } from './workflow.validator.js';
+import type { BuiltInRuleUpdateInput, RuleCreateInput, RuleDraftInput, RuleUpdateInput } from './workflow.validator.js';
+import { BUILT_IN_RULES, IN_SAVE_RULE_IDS, builtInRuleById, parseBuiltInSettings, type BuiltInRuleInfo } from './workflow.builtIn.js';
+import { builtInSettingDtos, checkedBuiltInSettings, type BuiltInSettingDto } from './workflow.builtInSettings.js';
+import { conditionFieldsFor } from '../conditions/conditionFields.js';
+import type { FormModuleKey } from '../form-configs/virtualForms.js';
+import { SYSTEM_USER } from '../audit/auditUsers.js';
 import { webhookUrlProblem } from './workflow.webhook.js';
 import { createRecordProblems } from './workflow.create.js';
 import { secretBox } from '../../services/secretBox.js';
@@ -64,10 +69,21 @@ export interface WorkflowRuleRow {
     elseActionsJson: string | null;
     stopLater: boolean;
     logSkipped: boolean;
+    settingsJson: string | null;
     createdBy: string;
     updatedBy: string | null;
     createdAt: Date;
     updatedAt: Date;
+}
+
+/** What makes a rule a built-in one (CRM-642): when it runs and what it does, in words, and its settings. */
+export interface BuiltInRuleDto {
+    key: string;
+    when: string;
+    does: string;
+    settings: BuiltInSettingDto[];
+    /** True while it is as shipped: on, without conditions, with the built-in settings. */
+    pristine: boolean;
 }
 
 export interface WorkflowRuleDto extends WorkflowRuleDef {
@@ -75,6 +91,8 @@ export interface WorkflowRuleDto extends WorkflowRuleDef {
     createdBy: string;
     updatedBy: string | null;
     updatedAt: string;
+    /** Set on a built-in rule, whose step runs inside the save; null on an admin's own rule. */
+    builtIn: BuiltInRuleDto | null;
 }
 
 const EMPTY: ConditionGroup = { match: 'all', conditions: [] };
@@ -151,7 +169,51 @@ export const toRuleDto = (row: WorkflowRuleRow): WorkflowRuleDto => ({
     createdBy: row.createdBy,
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt.toISOString(),
+    builtIn: null,
 });
+
+/** The rule for the page: a built-in one with its settings read against the dropdowns as they are now. */
+async function ruleDto(db: Db, row: WorkflowRuleRow): Promise<WorkflowRuleDto> {
+    const dto = toRuleDto(row);
+    const info = builtInRuleById(row.id);
+    if (!info) return dto;
+    const pristine = row.isActive && dto.conditions.conditions.length === 0 && Object.keys(parseBuiltInSettings(info, row.settingsJson)).length === 0;
+    return { ...dto, builtIn: { key: info.key, when: info.when, does: info.does, settings: await builtInSettingDtos(db, info, row.settingsJson), pristine } };
+}
+
+const builtInRuleData = (info: BuiltInRuleInfo) => ({
+    name: info.name,
+    description: info.description,
+    isActive: true,
+    ...triggerColumns(info.trigger),
+    conditionsJson: JSON.stringify(EMPTY),
+    settingsJson: null,
+});
+
+/**
+ * Stores the module's built-in rules that have no row yet (a new database, or a rule added by a release), so the page
+ * can list and change them. Until then a built-in rule is on, with its built-in settings (workflow.inSave.ts).
+ */
+async function ensureBuiltInRules(module: WorkflowModule): Promise<void> {
+    const infos = BUILT_IN_RULES.filter((r) => r.module === module);
+    if (infos.length === 0) return;
+    const missing = async (db: Db) => {
+        const have = new Set((await db.workflowRule.findMany({ where: { id: { in: infos.map((r) => r.id) } }, select: { id: true } })).map((r) => r.id));
+        return infos.filter((r) => !have.has(r.id));
+    };
+    if ((await missing(prisma)).length === 0) return;
+    await runInTransaction(async (tx) => {
+        await acquireLocks(tx, [`workflow-rules:${module}`]);
+        const last = await tx.workflowRule.aggregate({ where: { module }, _max: { sortOrder: true } });
+        let sortOrder = last._max.sortOrder ?? 0;
+        for (const info of await missing(tx)) {
+            sortOrder += 1;
+            await tx.workflowRule.create({ data: { id: info.id, module, sortOrder, ...builtInRuleData(info), actionsJson: '[]', createdBy: SYSTEM_USER } });
+        }
+    });
+}
+
+const builtInOnly = (what: string) => new HttpError(`A built-in rule can't be ${what}. Turn it off instead.`, StatusCodes.CONFLICT, { code: 'WORKFLOW_RULE_BUILT_IN' });
 
 function withoutSavedOn(def: WorkflowRuleDef): WorkflowRuleDef {
     const { savedOn: _savedOn, ...rest } = def;
@@ -160,16 +222,16 @@ function withoutSavedOn(def: WorkflowRuleDef): WorkflowRuleDef {
 
 const ORDER = [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }];
 
-/** The module's active rules with one of these trigger types, in order. */
+/** The module's active rules with one of these trigger types, in order (built-in rules run inside the save instead). */
 export async function activeRules(db: Db, module: string, triggers: readonly WorkflowTriggerType[]): Promise<WorkflowRuleDef[]> {
     if (triggers.length === 0) return [];
-    const rows = (await db.workflowRule.findMany({ where: { module, isActive: true, trigger: { in: [...triggers] } }, orderBy: ORDER })) as WorkflowRuleRow[];
+    const rows = (await db.workflowRule.findMany({ where: { module, isActive: true, trigger: { in: [...triggers] }, id: { notIn: [...IN_SAVE_RULE_IDS] } }, orderBy: ORDER })) as WorkflowRuleRow[];
     return rows.map(toRuleDef);
 }
 
 /** Every active date and scheduled rule (any module), in order. */
 export async function activeTimedRules(db: Db): Promise<WorkflowRuleDef[]> {
-    const rows = (await db.workflowRule.findMany({ where: { isActive: true, trigger: { in: [...TIMED_TRIGGERS] } }, orderBy: [{ module: 'asc' }, ...ORDER] })) as WorkflowRuleRow[];
+    const rows = (await db.workflowRule.findMany({ where: { isActive: true, trigger: { in: [...TIMED_TRIGGERS] }, id: { notIn: [...IN_SAVE_RULE_IDS] } }, orderBy: [{ module: 'asc' }, ...ORDER] })) as WorkflowRuleRow[];
     return rows.map(toRuleDef);
 }
 
@@ -553,16 +615,18 @@ const ruleData = (def: Omit<WorkflowRuleDef, 'id'>) => ({
 });
 
 export const workflowRulesService = {
+    /** The module's rules, in order: an admin's own and the built-in ones (`builtIn` set). */
     async list(module: WorkflowModule): Promise<WorkflowRuleDto[]> {
+        await ensureBuiltInRules(module);
         const rows = (await prisma.workflowRule.findMany({ where: { module }, orderBy: ORDER })) as WorkflowRuleRow[];
-        return rows.map(toRuleDto);
+        return Promise.all(rows.map((row) => ruleDto(prisma, row)));
     },
 
     async create(body: RuleCreateInput, user: AuthUser): Promise<WorkflowRuleDto> {
         const def = await checkedRule(prisma, body.module, body);
         const row = await runInTransaction(async (tx) => {
             await acquireLocks(tx, [`workflow-rules:${body.module}`]);
-            const count = await tx.workflowRule.count({ where: { module: body.module } });
+            const count = await tx.workflowRule.count({ where: { module: body.module, id: { notIn: [...IN_SAVE_RULE_IDS] } } });
             if (count >= MAX_RULES_PER_MODULE) {
                 throw new HttpError(`A module can have at most ${MAX_RULES_PER_MODULE} workflow rules. Delete one first.`, StatusCodes.CONFLICT, { code: 'WORKFLOW_RULE_LIMIT' });
             }
@@ -585,9 +649,33 @@ export const workflowRulesService = {
     async update(id: string, body: RuleUpdateInput, user: AuthUser): Promise<WorkflowRuleDto> {
         const before = (await prisma.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null;
         if (!before) throw HttpError.notFound('Rule not found');
+        if (builtInRuleById(id)) throw builtInOnly('changed like a rule of your own');
         if (before.updatedAt.getTime() !== new Date(body.updatedAt).getTime()) throw stale();
         const def = await checkedRule(prisma, before.module as WorkflowModule, body);
         return this.write(before, ruleData(def), user);
+    },
+
+    /**
+     * A built-in rule (CRM-642): on / off, the conditions that narrow it (the record's own fields: it runs inside the
+     * save) and its settings. Its trigger and step stay as shipped.
+     */
+    async updateBuiltIn(id: string, body: BuiltInRuleUpdateInput, user: AuthUser): Promise<WorkflowRuleDto> {
+        const info = builtInRuleById(id);
+        const before = info ? ((await prisma.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null) : null;
+        if (!info || !before) throw HttpError.notFound('Rule not found');
+        if (before.updatedAt.getTime() !== new Date(body.updatedAt).getTime()) throw stale();
+        assertValidConditions(body.conditions, await conditionFieldsFor(info.module as FormModuleKey));
+        const settingsJson = await checkedBuiltInSettings(prisma, info, body.settings);
+        return this.write(before, { isActive: body.isActive, conditionsJson: JSON.stringify(body.conditions), settingsJson }, user);
+    },
+
+    /** "Reset to built-in": the rule as shipped (on, no conditions, the built-in settings). */
+    async resetBuiltIn(id: string, updatedAt: string, user: AuthUser): Promise<WorkflowRuleDto> {
+        const info = builtInRuleById(id);
+        const before = info ? ((await prisma.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null) : null;
+        if (!info || !before) throw HttpError.notFound('Rule not found');
+        if (before.updatedAt.getTime() !== new Date(updatedAt).getTime()) throw stale();
+        return this.write(before, builtInRuleData(info), user);
     },
 
     /**
@@ -597,6 +685,7 @@ export const workflowRulesService = {
     async copy(id: string, user: AuthUser): Promise<WorkflowRuleDto> {
         const row = (await prisma.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null;
         if (!row) throw HttpError.notFound('Rule not found');
+        if (builtInRuleById(id)) throw builtInOnly('copied');
         const def = toRuleDef(row);
         const ownSecret = (a: WorkflowAction): WorkflowAction => (a.type === 'webhook' ? { ...a, signingId: null, signingKid: null } : a);
         return this.create(
@@ -626,7 +715,7 @@ export const workflowRulesService = {
         return this.write(before, { isActive }, user);
     },
 
-    async write(before: WorkflowRuleRow, data: Partial<ReturnType<typeof ruleData>>, user: AuthUser): Promise<WorkflowRuleDto> {
+    async write(before: WorkflowRuleRow, data: Partial<ReturnType<typeof ruleData>> & { settingsJson?: string | null }, user: AuthUser): Promise<WorkflowRuleDto> {
         const row = await runInTransaction(async (tx) => {
             const done = await tx.workflowRule.updateMany({ where: { id: before.id, updatedAt: before.updatedAt }, data: { ...data, updatedAt: new Date(), updatedBy: user.username } });
             if (done.count === 0) throw stale();
@@ -645,17 +734,19 @@ export const workflowRulesService = {
             } else if (!next.isActive) {
                 await tx.workflowWait.deleteMany({ where: { ruleId: before.id } });
             }
-            const changes = diffRecords(auditSnapshot(prev), auditSnapshot(next));
+            const settings = (r: WorkflowRuleRow) => (r.settingsJson ? { settings: parseJson<unknown>(r.settingsJson, null) } : {});
+            const changes = diffRecords({ ...auditSnapshot(prev), ...settings(before) }, { ...auditSnapshot(next), ...settings(after) });
             if (Object.keys(changes).length > 0) {
                 const action = Object.keys(changes).length === 1 && changes.isActive ? 'STATUS_CHANGE' : 'UPDATE';
                 await auditService.record(tx, { entityType: 'WorkflowRule', entityId: before.id, action, changedBy: user.username, changes });
             }
             return after;
         });
-        return toRuleDto(row);
+        return ruleDto(prisma, row);
     },
 
     async remove(id: string, user: AuthUser): Promise<void> {
+        if (builtInRuleById(id)) throw builtInOnly('deleted');
         await runInTransaction(async (tx) => {
             const row = (await tx.workflowRule.findUnique({ where: { id } })) as WorkflowRuleRow | null;
             if (!row) throw HttpError.notFound('Rule not found');
@@ -670,11 +761,11 @@ export const workflowRulesService = {
         });
     },
 
-    /** New order of the module's rules: `ids` must be exactly its rules. */
+    /** New order of the module's own rules: `ids` must be exactly those (built-in rules have no order). */
     async reorder(module: WorkflowModule, ids: string[], user: AuthUser): Promise<WorkflowRuleDto[]> {
         await runInTransaction(async (tx) => {
             await acquireLocks(tx, [`workflow-rules:${module}`]);
-            const rows = (await tx.workflowRule.findMany({ where: { module }, orderBy: ORDER })) as WorkflowRuleRow[];
+            const rows = (await tx.workflowRule.findMany({ where: { module, id: { notIn: [...IN_SAVE_RULE_IDS] } }, orderBy: ORDER })) as WorkflowRuleRow[];
             const known = new Set(rows.map((r) => r.id));
             if (ids.length !== rows.length || new Set(ids).size !== rows.length || ids.some((id) => !known.has(id))) {
                 throw new HttpError('The rules changed while you were ordering them. Reload and try again.', StatusCodes.CONFLICT, { code: 'STALE_WRITE' });

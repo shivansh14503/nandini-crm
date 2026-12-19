@@ -265,6 +265,21 @@ export const ruleUpdateSchema = z.object({
     updatedAt: z.iso.datetime({ offset: true, error: 'updatedAt must be the rule’s last update time.' }),
 });
 export type RuleUpdateInput = z.infer<typeof ruleUpdateSchema>;
+/** A built-in rule (CRM-642): on / off, the conditions that narrow it, and its settings (checked against the dropdowns). */
+export const builtInRuleUpdateSchema = z.object({
+    isActive: z.boolean(),
+    conditions: conditionGroupSchema.default({ match: 'all', conditions: [] }),
+    settings: z
+        .record(
+            z.string().max(40),
+            z.union([z.string().trim().max(200), z.array(z.object({ from: z.string().trim().max(200), to: z.string().trim().max(200) })).max(50, { message: 'At most 50 rows.' })]),
+        )
+        .default({}),
+    updatedAt: z.iso.datetime({ offset: true, error: 'updatedAt must be the rule’s last update time.' }),
+});
+export type BuiltInRuleUpdateInput = z.infer<typeof builtInRuleUpdateSchema>;
+/** "Reset to built-in": the `updatedAt` the client read. */
+export const ruleStampSchema = z.object({ updatedAt: z.iso.datetime({ offset: true }) });
 /** On / off alone (the list's switch). */
 export const ruleActiveSchema = z.object({ isActive: z.boolean(), updatedAt: z.iso.datetime({ offset: true }) });
 export const ruleOrderSchema = z.object({ module: workflowModuleSchema, ids: z.array(z.string().trim().min(1).max(50)).max(MAX_RULES_PER_MODULE) });

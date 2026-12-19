@@ -36,6 +36,7 @@ import { assertReference } from '../shared/references.js';
 import { assertNotInPast, type PastCheck } from '../../validators/notInPast.js';
 import { codeSearchPrefix } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { inSaveRule } from '../workflows/workflow.inSave.js';
 import { toQuotationData, toQuotationDto, toQuotationListDto, type QuotationDto, type QuotationLinks, type QuotationListDto } from './quotation.mapper.js';
 import { resolveAddressPlaces } from '../cities/cityAddresses.js';
 import {
@@ -223,23 +224,30 @@ async function replaceLineItems(
     });
 }
 
-/** Port of `createQuotationFromOpportunity`: quoting moves an open opportunity to "Proposal/Price Quote". */
-async function advanceOpportunityStage(tx: TransactionClient, opportunityId: string, user: AuthUser): Promise<boolean> {
+/**
+ * Quoting moves an open opportunity to "Proposal/Price Quote" (`stage`: the Sales Stage an admin set on the built-in
+ * rule instead, CRM-642). A closed opportunity, one already there, or a stage that is no longer an option: nothing moves.
+ */
+async function advanceOpportunityStage(tx: TransactionClient, opportunityId: string, user: AuthUser, stage: string): Promise<boolean> {
     // Same lock as an opportunity edit, so a concurrent edit can't write back a stale stage.
     await lockRecords(tx, 'opportunity', [opportunityId]);
     const opportunity = await tx.opportunity.findUnique({ where: { id: opportunityId }, select: { salesStage: true, isDeleted: true } });
     if (!opportunity || opportunity.isDeleted) return false;
-    const terminal: readonly string[] = [...CLOSED_SALES_STAGES, QUOTE_SALES_STAGE];
+    const terminal: readonly string[] = [...CLOSED_SALES_STAGES, stage];
     if (terminal.includes(opportunity.salesStage)) return false;
+    if (stage !== QUOTE_SALES_STAGE) {
+        const option = await tx.dropdownOption.findFirst({ where: { value: stage, isActive: true, category: { key: 'opportunity_sales_stage', deletedAt: null } }, select: { id: true } });
+        if (!option) return false;
+    }
 
     // updateMany: the updated row isn't needed, so Prisma doesn't read it back.
-    await tx.opportunity.updateMany({ where: { id: opportunityId }, data: { salesStage: QUOTE_SALES_STAGE, updatedBy: user.username } });
+    await tx.opportunity.updateMany({ where: { id: opportunityId }, data: { salesStage: stage, updatedBy: user.username } });
     await auditService.record(tx, {
         entityType: 'Opportunity',
         entityId: opportunityId,
         action: 'UPDATE',
         changedBy: user.username,
-        changes: { salesStage: { from: opportunity.salesStage, to: QUOTE_SALES_STAGE }, reason: 'Quotation created' },
+        changes: { salesStage: { from: opportunity.salesStage, to: stage }, reason: 'Quotation created' },
     });
     return true;
 }
@@ -368,13 +376,27 @@ export async function createQuotationRecord(
         },
     });
     await replaceLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
-    const opportunityAdvanced = links.opportunityId ? await advanceOpportunityStage(tx, links.opportunityId, user) : false;
-    // …and the earlier quotations move to "Revised" (after the opportunity lock, the order an opportunity edit takes).
-    let revised = isRevision && links.opportunityId ? await reviseEarlierQuotations(tx, links.opportunityId, row.id, quotationCode, user) : 0;
-    // A revised quotation without an opportunity moves on its own.
-    if (revision && !links.opportunityId) revised += await markQuotationRevised(tx, revision.revisionOfId, quotationCode, user);
-
     const quotation = toQuotationDto(await tx.quotation.findUniqueOrThrow({ where: { id: row.id }, include }));
+    // The stage changes a new quotation sets off are built-in workflow rules (CRM-642): an admin may turn each off,
+    // narrow it with conditions on the quotation, or change its stage.
+    const rules = { record: () => ({ ...quotation }) };
+    let opportunityAdvanced = false;
+    const advance = links.opportunityId ? await inSaveRule(tx, 'quotation.advanceOpportunity', rules) : null;
+    if (advance && links.opportunityId) {
+        const stage = typeof advance.settings.stage === 'string' ? advance.settings.stage : QUOTE_SALES_STAGE;
+        opportunityAdvanced = await advanceOpportunityStage(tx, links.opportunityId, user, stage);
+        if (opportunityAdvanced) await advance.log(tx, quotation, `Opportunity moved to ${stage}`, user);
+    }
+    // …and the earlier quotations move to "Revised" (after the opportunity lock, the order an opportunity edit takes).
+    let revised = 0;
+    const revise = isRevision ? await inSaveRule(tx, 'quotation.reviseEarlier', rules) : null;
+    if (revise) {
+        if (links.opportunityId) revised = await reviseEarlierQuotations(tx, links.opportunityId, row.id, quotationCode, user);
+        // A revised quotation without an opportunity moves on its own.
+        else if (revision) revised = await markQuotationRevised(tx, revision.revisionOfId, quotationCode, user);
+        if (revised > 0) await revise.log(tx, quotation, `${revised} earlier quotation${revised === 1 ? '' : 's'} moved to Revised`, user);
+    }
+
     await auditService.record(tx, { entityType: 'Quotation', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: quotation });
     return { quotation: removedProductCategories.length > 0 ? { ...quotation, removedProductCategories } : quotation, opportunityAdvanced, revised };
 }

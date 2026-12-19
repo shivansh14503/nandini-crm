@@ -37,12 +37,15 @@ export * from './quotation.stageOptions.js';
 export interface QuoteStageConfig {
     byRule: ReadonlyMap<QuoteStageRule, string>;
     defaultValue: string | null;
+    /** Every active option value, in list order. */
+    values: readonly string[];
 }
 
 /** The built-in stages, for a database without the dropdown (before the first seed). */
 export const BUILT_IN_QUOTE_STAGE_CONFIG: QuoteStageConfig = {
     byRule: new Map(QUOTE_STAGE_RULES.map((rule) => [rule, BUILT_IN_QUOTE_STAGES[rule]])),
     defaultValue: DRAFT_QUOTE_STAGE,
+    values: QUOTE_STAGE_RULES.map((rule) => BUILT_IN_QUOTE_STAGES[rule]),
 };
 
 function ruleOf(metaJson: string | null): QuoteStageRule | null {
@@ -63,7 +66,7 @@ export function quoteStageConfigFrom(options: { value: string; metaJson: string 
         const rule = ruleOf(option.metaJson);
         if (rule && !byRule.has(rule)) byRule.set(rule, option.value);
     }
-    return { byRule, defaultValue: options.find((o) => o.isDefault)?.value ?? null };
+    return { byRule, defaultValue: options.find((o) => o.isDefault)?.value ?? null, values: options.map((o) => o.value) };
 }
 
 type StageReader = Pick<TransactionClient, 'dropdownCategory'>;
@@ -106,6 +109,13 @@ export function quoteStageForSalesStage(salesStage: string | null | undefined, c
     const rule = QUOTE_STAGE_RULE_FOR_SALES_STAGE[(salesStage ?? '').trim()];
     return rule ? (config.byRule.get(rule) ?? null) : null;
 }
+
+/** The built-in "this Sales Stage sets that Quote Stage" pairs, with the Quote Stage options as they are now. */
+export const builtInQuoteStagePairs = (config: QuoteStageConfig): { from: string; to: string }[] =>
+    Object.entries(QUOTE_STAGE_RULE_FOR_SALES_STAGE).flatMap(([from, rule]) => {
+        const to = config.byRule.get(rule);
+        return to ? [{ from, to }] : [];
+    });
 
 /** Moves the given live quotations to `stage`, one audit entry each with the reason. Returns how many moved. */
 async function moveQuotations(
@@ -169,14 +179,23 @@ export async function markQuotationRevised(tx: TransactionClient, quotationId: s
 
 /**
  * The opportunity's Sales Stage changed: its quotations (except revised ones) follow it when the new stage has a
- * Quote Stage (QUOTE_STAGE_RULE_FOR_SALES_STAGE). Returns how many quotations moved.
+ * Quote Stage: `pairs` when an admin set them on the built-in rule (CRM-642), else QUOTE_STAGE_RULE_FOR_SALES_STAGE.
+ * A Quote Stage that is no longer an option moves nothing. Returns the stage and how many quotations moved.
  */
-export async function syncQuotationsToSalesStage(tx: TransactionClient, opportunityId: string, salesStage: string, user: AuthUser): Promise<number> {
+export async function syncQuotationsToSalesStage(
+    tx: TransactionClient,
+    opportunityId: string,
+    salesStage: string,
+    user: AuthUser,
+    pairs?: readonly { from: string; to: string }[],
+): Promise<{ stage: string | null; moved: number }> {
     const config = await loadQuoteStageConfig(tx);
-    const stage = quoteStageForSalesStage(salesStage, config);
-    if (!stage) return 0;
+    const picked = pairs?.find((p) => p.from === salesStage.trim())?.to;
+    const stage = pairs ? (picked && config.values.includes(picked) ? picked : null) : quoteStageForSalesStage(salesStage, config);
+    if (!stage) return { stage: null, moved: 0 };
     const revised = config.byRule.get('revised');
-    return moveQuotations(tx, { opportunityId, skipStages: revised ? [revised, stage] : [stage] }, stage, `Opportunity moved to ${salesStage.trim()}`, user);
+    const moved = await moveQuotations(tx, { opportunityId, skipStages: revised ? [revised, stage] : [stage] }, stage, `Opportunity moved to ${salesStage.trim()}`, user);
+    return { stage, moved };
 }
 
 /** Whether a quotation on this opportunity already exists, i.e. a new one is a revision. */

@@ -2014,6 +2014,15 @@ change. A `wait` may not be the last action of its list nor follow another `wait
 | POST | `/run` | `{ module, ruleId, ids (1–10,000, distinct) }` (Run workflow, CRM-637): the active rule now, as its trigger would, not held by its daily cap, every run logged. One id → `{ queued: 0, alreadyQueued: 0, result: { record: { id, label }, matched, conditions, branch, held: 'once' \| null, outcome, actions } }`; more → `{ queued, alreadyQueued, result: null }` (run within seconds by the record events worker; ids already queued for the rule are skipped). `404` rule or record; `409 WORKFLOW_RULE_OFF`, `WORKFLOW_RULE_DELETED_ONLY` (a `deleted` rule), `WORKFLOW_QUEUE_FULL` (over 10,000 waiting for the rule) |
 | GET | `/rules/:id/matching` | `{ count (≤ 10,000), more }`: records meeting the rule's conditions now (picked like a scheduled rule's). `409 WORKFLOW_CONDITIONS_NOT_LISTABLE` when they test related records, the change or "changed"; `WORKFLOW_RULE_OFF` / `WORKFLOW_RULE_DELETED_ONLY` as above |
 | POST | `/rules/:id/run-existing` | Queues the rule on those records (the first 10,000): `{ queued, alreadyQueued, result: null }`, same `409`s |
+| PUT | `/rules/:id/built-in` | A built-in rule (CRM-642): `{ isActive, conditions (the record's own fields), settings: { <key>: option value \| [{ from, to }] }, updatedAt }` → the rule. `400` on a setting that is not an option of its dropdown, `404` for a rule of the admin's own, `409 STALE_WRITE` |
+| POST | `/rules/:id/reset` | `{ updatedAt }` → the built-in rule as shipped (on, no conditions, built-in settings) |
+
+**Built-in rules (CRM-642).** `GET /rules` also returns the module's built-in rules (stored on first read, id
+`builtin-…`), each with `builtIn: { key, when, does, settings: [{ key, kind: option \| optionMap, label, fromLabel?,
+toLabel?, value, builtInValue, options, toOptions }], pristine }` (`null` on other rules) and `actions: []`. They run
+inside the record's save, not from the engine: `PUT /rules/:id`, `DELETE`, `/copy`, `/run`, `/matching` and
+`/run-existing` answer `409 WORKFLOW_RULE_BUILT_IN`; `PATCH /rules/:id/active` works; `PUT /rules/order` takes the
+admin's own rules only. Their runs are in `/runs` with `detail.trigger` `save` and one action of type `builtIn`.
 
 ### 2.26 Scheduled reports (RPT-04, Jira CRM-343) 🔐
 

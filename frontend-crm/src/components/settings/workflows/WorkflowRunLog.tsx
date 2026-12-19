@@ -28,6 +28,7 @@ function triggerText(trigger: string, startedBy?: string): string {
         deleted: 'Deleted',
         restored: 'Restored',
         saved: 'Saved',
+        save: 'In the save',
         test: 'Test',
     };
     return labels[trigger] ?? (trigger || 'Unknown');

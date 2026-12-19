@@ -108,7 +108,7 @@ describe('Quote Stage rules (CRM-102)', () => {
             { id: 'q5', opportunityId: 'o1', quoteStage: 'Negotiation', isDeleted: false },
         ];
         const { tx, locked } = fakeTx(rows);
-        assert.equal(await syncQuotationsToSalesStage(tx, 'o1', 'Closed Won', user), 2);
+        assert.equal((await syncQuotationsToSalesStage(tx, 'o1', 'Closed Won', user)).moved, 2);
         assert.deepEqual(rows.map((r) => r.quoteStage), ['Confirmed', REVISED_QUOTE_STAGE, 'Delivered', 'Draft', 'Confirmed']);
         assert.ok(locked.includes('crm:quotation:id:q1') && locked.includes('crm:quotation:id:q5'));
         assert.deepEqual(
@@ -120,11 +120,25 @@ describe('Quote Stage rules (CRM-102)', () => {
         );
     });
 
+    it("follows the admin's own stages when the built-in rule has them (CRM-642)", async () => {
+        const rows: Row[] = [{ id: 'q1', opportunityId: 'o1', quoteStage: 'Draft', isDeleted: false }];
+        const { tx } = fakeTx(rows);
+        const pairs = [
+            { from: 'Demo', to: 'Negotiation' },
+            { from: 'PO', to: 'No such stage' },
+        ];
+        // Closed Won is not listed, a stage that is no longer an option moves nothing.
+        assert.deepEqual(await syncQuotationsToSalesStage(tx, 'o1', 'Closed Won', user, pairs), { stage: null, moved: 0 });
+        assert.deepEqual(await syncQuotationsToSalesStage(tx, 'o1', 'PO', user, pairs), { stage: null, moved: 0 });
+        assert.deepEqual(await syncQuotationsToSalesStage(tx, 'o1', 'Demo', user, pairs), { stage: 'Negotiation', moved: 1 });
+        assert.equal(stageOf(rows, 'q1'), 'Negotiation');
+    });
+
     it('leaves quotations alone for a Sales Stage without a Quote Stage, and skips ones already there', async () => {
         const rows: Row[] = [{ id: 'q1', opportunityId: 'o1', quoteStage: 'On Hold', isDeleted: false }];
         const { tx } = fakeTx(rows);
-        assert.equal(await syncQuotationsToSalesStage(tx, 'o1', 'Demo', user), 0);
-        assert.equal(await syncQuotationsToSalesStage(tx, 'o1', 'On Hold', user), 0);
+        assert.equal((await syncQuotationsToSalesStage(tx, 'o1', 'Demo', user)).moved, 0);
+        assert.equal((await syncQuotationsToSalesStage(tx, 'o1', 'On Hold', user)).moved, 0);
         assert.equal(stageOf(rows, 'q1'), 'On Hold');
         assert.equal(audits.length, 0);
     });
@@ -158,7 +172,7 @@ describe('Quote Stage rules (CRM-102)', () => {
         const { tx } = fakeTx(rows, options);
         assert.equal(await reviseEarlierQuotations(tx, 'o1', 'q9', 'QT-0009', user), 1);
         assert.deepEqual(rows.map((r) => r.quoteStage), ['Superseded', 'Superseded', 'New']);
-        assert.equal(await syncQuotationsToSalesStage(tx, 'o1', 'Closed Won', user), 1);
+        assert.equal((await syncQuotationsToSalesStage(tx, 'o1', 'Closed Won', user)).moved, 1);
         assert.deepEqual(rows.map((r) => r.quoteStage), ['Superseded', 'Superseded', 'Won']);
     });
 
@@ -173,7 +187,7 @@ describe('Quote Stage rules (CRM-102)', () => {
         const rows: Row[] = [{ id: 'q1', opportunityId: 'o1', quoteStage: 'Negotiation', isDeleted: false }];
         const { tx } = fakeTx(rows, options);
         assert.equal(await reviseEarlierQuotations(tx, 'o1', 'q9', 'QT-0009', user), 0);
-        assert.equal(await syncQuotationsToSalesStage(tx, 'o1', 'On Hold', user), 0);
+        assert.equal((await syncQuotationsToSalesStage(tx, 'o1', 'On Hold', user)).moved, 0);
         assert.equal(stageOf(rows, 'q1'), 'Negotiation');
         assert.equal(audits.length, 0);
         // Nothing to start at: Draft.

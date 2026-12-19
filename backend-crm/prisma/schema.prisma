@@ -3690,6 +3690,9 @@ model WorkflowRule {
   stopLater      Boolean  @default(false)
   /// True: a run whose conditions don't hold (and that has no "Otherwise") is logged as skipped, with why (CRM-637).
   logSkipped     Boolean  @default(false)
+  /// Built-in rules only (CRM-642; id `builtin-…`, workflow.builtIn.ts): the admin's settings of the rule's step,
+  /// { <setting key>: option value | [{ from, to }] }; null = the built-in ones.
+  settingsJson   String?  @db.NVarChar(Max)
   createdBy      String   @db.NVarChar(50)
   updatedBy      String?  @db.NVarChar(50)
   createdAt      DateTime @default(now())

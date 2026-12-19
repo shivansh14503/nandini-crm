@@ -167,6 +167,45 @@ export interface WorkflowRuleInput {
     logSkipped: boolean;
 }
 
+/** One "this option → that option" row of a built-in rule's setting. */
+export interface BuiltInOptionPair {
+    from: string;
+    to: string;
+}
+
+/** A setting of a built-in rule (CRM-642): one dropdown option, or a list of option pairs. */
+export interface BuiltInSetting {
+    key: string;
+    kind: 'option' | 'optionMap';
+    label: string;
+    fromLabel?: string;
+    toLabel?: string;
+    value: string | BuiltInOptionPair[];
+    builtInValue: string | BuiltInOptionPair[];
+    options: { value: string; label: string }[];
+    /** `optionMap`: the options of its right side. */
+    toOptions: { value: string; label: string }[];
+}
+
+/** What makes a rule a built-in one: it ships with the CRM and its step runs inside the record's save. */
+export interface BuiltInRule {
+    key: string;
+    /** When it runs and what it does, in words. */
+    when: string;
+    does: string;
+    settings: BuiltInSetting[];
+    /** As shipped: on, without conditions, with the built-in settings. */
+    pristine: boolean;
+}
+
+export type BuiltInSettingValues = Record<string, string | BuiltInOptionPair[]>;
+
+export interface BuiltInRuleInput {
+    isActive: boolean;
+    conditions: ConditionGroup;
+    settings: BuiltInSettingValues;
+}
+
 export interface WorkflowRule extends WorkflowRuleInput {
     id: string;
     module: WorkflowModule;
@@ -174,6 +213,8 @@ export interface WorkflowRule extends WorkflowRuleInput {
     createdBy: string;
     updatedBy: string | null;
     updatedAt: string;
+    /** Set on a built-in rule; null on a rule an admin made. */
+    builtIn: BuiltInRule | null;
 }
 
 export interface WorkflowOptions {
@@ -202,7 +243,8 @@ export interface WorkflowOptions {
 export type ActionStatus = 'done' | 'skipped' | 'failed';
 
 export interface ActionResult {
-    type: WorkflowActionType;
+    /** `builtIn`: the step of a built-in rule. */
+    type: WorkflowActionType | 'builtIn';
     status: ActionStatus;
     message: string;
 }

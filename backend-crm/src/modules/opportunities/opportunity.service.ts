@@ -23,6 +23,7 @@ import { CLOSED_STAGES, isClosedStage, loadResponseRules, opportunityEditFollowU
 import { assertLineSerials, isClosedWon, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { inSaveRule } from '../workflows/workflow.inSave.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { resolveReferredBy, type ReferredByValue } from '../shared/referredBy.js';
 import { toOpportunityData, toOpportunityDto, toOpportunityListDto, type OpportunityDto, type OpportunityListDto } from './opportunity.mapper.js';
@@ -505,10 +506,25 @@ export const opportunityService = {
             } else if (Object.keys(changes).length > 0) {
                 await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             }
+            // What the save sets off on the opportunity's quotations are built-in workflow rules (CRM-642): an admin
+            // may turn each off, narrow it with conditions on the opportunity, or change its stages.
+            const rules = { record: () => ({ ...after }), previous: { ...before } };
+            let quotationsMoved = 0;
             // A new Sales Stage moves the opportunity's quotations to the matching Quote Stage (CRM-102).
-            const stageMoved = before.salesStage.trim() !== after.salesStage.trim() ? await syncQuotationsToSalesStage(tx, id, after.salesStage, user) : 0;
+            const stageRule = before.salesStage.trim() !== after.salesStage.trim() ? await inSaveRule(tx, 'opportunity.quoteStages', rules) : null;
+            if (stageRule) {
+                const pairs = Array.isArray(stageRule.settings.stages) ? stageRule.settings.stages : undefined;
+                const { stage, moved } = await syncQuotationsToSalesStage(tx, id, after.salesStage, user, pairs);
+                if (moved > 0) await stageRule.log(tx, after, `${moved} quotation${moved === 1 ? '' : 's'} moved to ${stage}`, user);
+                quotationsMoved += moved;
+            }
             // A new owner takes the opportunity's quotations the previous owner held (CRM-379).
-            const quotationsMoved = stageMoved + (await moveQuotationsWithOpportunityOwner(tx, id, existing.assignedTo, saved.assignedTo, user));
+            const ownerRule = existing.assignedTo.trim().toLowerCase() === saved.assignedTo.trim().toLowerCase() ? null : await inSaveRule(tx, 'opportunity.quotationsFollowOwner', rules);
+            if (ownerRule) {
+                const moved = await moveQuotationsWithOpportunityOwner(tx, id, existing.assignedTo, saved.assignedTo, user);
+                if (moved > 0) await ownerRule.log(tx, after, `${moved} quotation${moved === 1 ? '' : 's'} given to ${saved.assignedTo}`, user);
+                quotationsMoved += moved;
+            }
 
             // The follow-up activity follows the save (activity.followUp.ts).
             const outcome = opportunityFollowUpOutcome(

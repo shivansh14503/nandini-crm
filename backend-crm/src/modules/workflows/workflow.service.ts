@@ -30,6 +30,7 @@ import { loadWorkflowRecord, runRule } from './workflow.engine.js';
 import { conditionKeys, conditionRelations, isExtraField, workflowConditionFields } from './workflow.context.js';
 import { activityTypesOf, checkedRule, ruleContext, toRuleDef, type WorkflowRuleRow } from './workflow.rules.js';
 import { workflowTemplates, type WorkflowTemplate } from './workflow.templates.js';
+import { builtInRuleById } from './workflow.builtIn.js';
 import type { RunBodyInput, runListQuerySchema, testBodySchema } from './workflow.validator.js';
 
 /** Admin › Automation › Workflows (AUT-01): what the rule editor offers, "Test on a record" and the run log. */
@@ -117,6 +118,9 @@ const manualRunKey = () => `m${Date.now().toString(36)}${Math.random().toString(
 async function runnableRule(module: WorkflowModule, ruleId: string): Promise<WorkflowRuleDef> {
     const row = (await prisma.workflowRule.findUnique({ where: { id: ruleId } })) as WorkflowRuleRow | null;
     if (!row || row.module !== module) throw HttpError.notFound('Rule not found');
+    if (builtInRuleById(row.id)) {
+        throw new HttpError('A built-in rule runs inside the save of its records, so it can’t be run by hand.', StatusCodes.CONFLICT, { code: 'WORKFLOW_RULE_BUILT_IN' });
+    }
     if (!row.isActive) throw new HttpError('This rule is off. Turn it on to run it.', StatusCodes.CONFLICT, { code: 'WORKFLOW_RULE_OFF' });
     const rule = toRuleDef(row);
     if (rule.trigger.type === 'deleted') {

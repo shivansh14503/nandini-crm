@@ -6,6 +6,7 @@ import type {
     WorkflowMatchingResult,
     WorkflowModule,
     WorkflowOptions,
+    BuiltInRuleInput,
     WorkflowRule,
     WorkflowRuleInput,
     WorkflowRunPage,
@@ -34,6 +35,12 @@ export const workflowService = {
     },
     async update(id: string, input: WorkflowRuleInput, updatedAt: string): Promise<WorkflowRule> {
         return (await apiClient.put<ApiResponse<WorkflowRule>>(`${ADMIN}/rules/${encodeURIComponent(id)}`, { ...input, updatedAt })).data;
+    },
+    async updateBuiltIn(id: string, input: BuiltInRuleInput, updatedAt: string): Promise<WorkflowRule> {
+        return (await apiClient.put<ApiResponse<WorkflowRule>>(`${ADMIN}/rules/${encodeURIComponent(id)}/built-in`, { ...input, updatedAt })).data;
+    },
+    async resetBuiltIn(id: string, updatedAt: string): Promise<WorkflowRule> {
+        return (await apiClient.post<ApiResponse<WorkflowRule>>(`${ADMIN}/rules/${encodeURIComponent(id)}/reset`, { updatedAt })).data;
     },
     async setActive(id: string, isActive: boolean, updatedAt: string): Promise<WorkflowRule> {
         return (await apiClient.patch<ApiResponse<WorkflowRule>>(`${ADMIN}/rules/${encodeURIComponent(id)}/active`, { isActive, updatedAt })).data;

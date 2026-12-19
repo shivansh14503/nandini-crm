@@ -1153,6 +1153,11 @@ stays. Earlier entries below that mention partner companies are history.
     - [x] Phase 6b (CRM-640) workflows on Sub-opportunities (owner's pick "Both modules"): record events, their own,
           the opportunity's, organization's and contact's fields in conditions, merge fields, Invoice No / Date settable,
           Run workflow in their drawer, "invoice raised" template. Owner is the opportunity's (no owner change).
+    - Epic CRM-641 (2026-12-19): no hardcoded workflow; each becomes a built-in rule in Admin › Workflows.
+    - [x] Phase 1 (CRM-642) built-in rules that run inside the save, with the stage and owner rules of leads,
+          quotations and opportunities (on / off, conditions, settings, reset).
+    - [ ] Phase 2 notification rules (channel leads, contract renewal, ticket emails, activity assigned / invited).
+    - [ ] Phase 3 Development Projects notifications and reminders.
 - [x] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). **Leads done**, with F-05 built
       in (owner's choice 2026-12-05), Jira CRM-265: **PR A** (2026-12-05) the engine, rules API, run log and the lead
       create / import hook (`AssignmentRule`, `AssignmentCursor`, `RuleRun`, migration `20270129090000_auto_assignment`;

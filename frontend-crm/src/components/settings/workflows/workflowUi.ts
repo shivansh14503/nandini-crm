@@ -3,7 +3,7 @@ import { describeRule, isConditionGroup, type ConditionField, type ConditionGrou
 import { moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
 import type { MassFieldValue } from '@/types/massActions.types';
 import { LAST_DAY_OF_MONTH, MAX_MONTH_DAY, WEEKDAY_LABELS } from '@/types/reportSchedule.types';
-import type { ActionStatus, RunOutcome, WorkflowAction, WorkflowActionType, WorkflowModule, WorkflowOptions, WorkflowTrigger, WorkflowTriggerType } from '@/types/workflow.types';
+import type { ActionStatus, BuiltInSetting, RunOutcome, WorkflowAction, WorkflowActionType, WorkflowModule, WorkflowOptions, WorkflowTrigger, WorkflowTriggerType } from '@/types/workflow.types';
 
 /** The module's form (sub-opportunities have none: their fields are a fixed list). */
 export const formModuleOf = (module: WorkflowModule): CrmModuleKey | undefined => (module === 'sub-opportunities' ? undefined : module);
@@ -74,7 +74,8 @@ export function scheduleSummary(trigger: Extract<WorkflowTrigger, { type: 'sched
     }
 }
 
-export const ACTION_LABELS: Record<WorkflowActionType, string> = {
+export const ACTION_LABELS: Record<WorkflowActionType | 'builtIn', string> = {
+    builtIn: 'Built-in step',
     setField: 'Set a field',
     updateRelated: 'Update a related record',
     assign: 'Change the owner',
@@ -214,3 +215,11 @@ export function actionSummary(action: WorkflowAction, options: WorkflowOptions |
 export const smallText = { fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' } as const;
 export const labelSx = { fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-700)', mb: 0.75 } as const;
 export const hintSx = { fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)' } as const;
+
+/** A built-in rule's settings in words: "Set Status to: In Process", "Negotiation → Negotiation, On Hold → On Hold". */
+export function builtInSettingSummary(setting: BuiltInSetting): string {
+    const label = (options: BuiltInSetting['options'], value: string) => options.find((o) => o.value === value)?.label ?? value;
+    if (typeof setting.value === 'string') return `${setting.label}: ${label(setting.options, setting.value) || 'not set'}`;
+    if (setting.value.length === 0) return `${setting.label}: none`;
+    return `${setting.label}: ${setting.value.map((p) => `${label(setting.options, p.from)} → ${label(setting.toOptions, p.to)}`).join(', ')}`;
+}

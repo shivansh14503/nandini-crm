@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { workflowService, type WorkflowRunQuery } from '@/services/workflow.service';
-import type { WorkflowModule, WorkflowRule, WorkflowRuleInput } from '@/types/workflow.types';
+import type { BuiltInRuleInput, WorkflowModule, WorkflowRule, WorkflowRuleInput } from '@/types/workflow.types';
 
 /** Admin › Automation › Workflows (AUT-01). */
 export const WORKFLOWS_KEY = ['workflows'] as const;
@@ -34,6 +34,8 @@ export function useWorkflowRuleMutations(module: WorkflowModule) {
         remove: useMutation({ mutationFn: (id: string) => workflowService.remove(id), onSuccess: refresh }),
         reorder: useMutation({ mutationFn: (ids: string[]) => workflowService.reorder(module, ids), onSuccess: refresh }),
         copy: useMutation({ mutationFn: (id: string) => workflowService.copy(id), onSuccess: refresh }),
+        updateBuiltIn: useMutation({ mutationFn: ({ rule, input }: { rule: WorkflowRule; input: BuiltInRuleInput }) => workflowService.updateBuiltIn(rule.id, input, rule.updatedAt), onSuccess: refresh }),
+        resetBuiltIn: useMutation({ mutationFn: (rule: WorkflowRule) => workflowService.resetBuiltIn(rule.id, rule.updatedAt), onSuccess: refresh }),
     };
 }
 

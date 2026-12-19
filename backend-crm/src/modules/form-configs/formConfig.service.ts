@@ -16,6 +16,7 @@ import { throwFieldIssues } from './customFieldValidator.js';
 import { dropdownKeyFromLabel, fieldKeyFromLabel } from './derivedKeys.js';
 import { countRecordsWithKey, describeMigration, lockModuleFields, migrateFieldKey, moduleColumnNames } from './fieldKeyRename.js';
 import { describeOptionMigration, migrateOptionValue, renameInList } from './optionValueRename.js';
+import { renameOptionInBuiltInRules } from '../workflows/workflow.builtInSettings.js';
 import { OPPORTUNITY_STAGES_META_KEY } from '../opportunities/opportunity.followUp.js';
 import {
     APP_REQUIRED_CATEGORY_KEYS,
@@ -274,6 +275,9 @@ export async function changeOptionValue(tx: TransactionClient, option: DropdownO
     if (linkedFields.some((f) => f.module === 'opportunities' && f.fieldKey === 'salesStage')) {
         await renameStageInResponseRules(tx, option.value, nextValue);
     }
+    // Built-in workflow rules whose settings name the option (CRM-642).
+    const category = await tx.dropdownCategory.findUnique({ where: { id: option.categoryId }, select: { key: true } });
+    if (category) await renameOptionInBuiltInRules(tx, category.key, option.value, nextValue);
     return { note: describeOptionMigration(migration), modules: migration.modules };
 }
 
