@@ -1158,7 +1158,8 @@ stays. Earlier entries below that mention partner companies are history.
           quotations and opportunities (on / off, conditions, settings, reset).
     - [x] Phase 2 (CRM-643) notification rules: channel lead first call (minutes setting), ticket reopened by a
           reply (status setting), ticket email notices, contract renewal notice, activity assigned / invited.
-    - [ ] Phase 3 Development Projects notifications and reminders.
+    - [x] Phase 3 (CRM-644) Development Projects: update notifications, testing reminder (working days setting) and
+          overdue reminder as built-in rules; the Admin › Development Projects reminders page is removed.
 - [x] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). **Leads done**, with F-05 built
       in (owner's choice 2026-12-05), Jira CRM-265: **PR A** (2026-12-05) the engine, rules API, run log and the lead
       create / import hook (`AssignmentRule`, `AssignmentCursor`, `RuleRun`, migration `20270129090000_auto_assignment`;

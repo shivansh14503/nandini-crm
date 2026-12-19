@@ -11,6 +11,9 @@ describe('built-in workflow rules (CRM-642)', () => {
             assert.equal(builtInRuleById(rule.id), rule);
         }
         assert.equal(builtInRuleById('3f1c'), undefined);
+        // Migration 20270412090000 stores these two by id when their old reminder switch was off.
+        assert.equal(builtInRule('devProject.testingReminder').id, 'builtin-devproject-testingreminder');
+        assert.equal(builtInRule('devProject.overdueReminder').id, 'builtin-devproject-overduereminder');
     });
 
     it('reads stored settings, keeping only the rule\'s own keys in their shape', () => {

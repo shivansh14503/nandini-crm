@@ -38,7 +38,6 @@ import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
-import IntegrationInstructionsOutlinedIcon from '@mui/icons-material/IntegrationInstructionsOutlined';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -340,16 +339,6 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         href: ROUTES.ADMIN_SLA_POLICIES,
         highlights: ['Response and resolution times', 'Pause statuses', '75% warnings', 'Breach escalation'],
         keywords: ['sla', 'service level', 'response time', 'resolution time', 'escalation', 'breach', 'ticket timer', 'due time', 'support targets'],
-    },
-    {
-        key: 'development-projects',
-        area: 'service',
-        title: 'Development Projects',
-        description: 'Reminders of Tally customization projects: tell Support when a version has waited 2 working days for its test, and remind the creator and developer every working day once a project is past its Expected Close Date.',
-        icon: <IntegrationInstructionsOutlinedIcon />,
-        href: ROUTES.ADMIN_DEVELOPMENT_PROJECTS,
-        highlights: ['Testing reminder', 'Overdue reminder'],
-        keywords: ['development projects', 'tally customization', 'tcp', 'reminders', 'testing', 'overdue', 'expected close date', 'developer'],
     },
     // Channels and integrations
     {

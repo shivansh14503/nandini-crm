@@ -661,10 +661,11 @@ the saved value no longer passes the setting's schema), `version` = null while n
 | PUT | `/admin/settings/:key` | `{ value, clientVersion: number \| null }` → `SettingDto`. `value` is validated by the setting's own schema (400 with paths `value.<field>`); `clientVersion` is the version the screen showed (null when it showed the default): `409 SETTING_VERSION_CONFLICT` when someone saved or reset since. Saving the stored value writes nothing. Audited `Setting` CREATE / UPDATE (Configuration, the changed fields, `_meta.label`) |
 | DELETE | `/admin/settings/:key` | `{ clientVersion }` → `SettingDto` back at the default (same `409`). Audited `Setting` DELETE; nothing saved = nothing to do |
 
-The development project reminders are the setting `developmentProjects.reminders` (area service, CRM-310; Admin ›
-Development Projects `/admin/development-projects`): `{ testing, overdue }`, both on by default. `testing`: the
-creator hears once of a version still Waiting for its test 2 working days after it was sent; `overdue`: the creator and
-the developer hear every working day while a project not Deployed, Closed, Cancelled or On Hold is past its Expected
+The development project reminders are built-in workflow rules since CRM-644 (`devProject.testingReminder`,
+`devProject.overdueReminder`; `/admin/workflows` rules of `development-projects`), no longer the setting
+`developmentProjects.reminders` (removed with its page `/admin/development-projects`). Testing: the creator hears once
+of a version still Waiting for its test after the rule's working days (built-in 2); overdue: the creator and the
+developer hear every working day while a project not Deployed, Closed, Cancelled or On Hold is past its Expected
 Close Date. Both ring the bell (`dev_project_reminder`) and email (template `dev_project_reminder`).
 
 The job schedules are the setting `system.jobSchedules` (area monitoring, SYS-01, CRM-334; Admin › Jobs Monitor ›

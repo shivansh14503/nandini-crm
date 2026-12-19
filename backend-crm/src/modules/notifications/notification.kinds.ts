@@ -49,7 +49,7 @@
  * `dev_project_update` / `dev_project_reminder` (Development Projects, CRM-310, development-projects/devProject.notify.ts):
  * what happened on a project, to the people it concerns (creator, developer), and its reminders (a version waiting 2
  * working days for its test; past the Expected Close Date). entityModule `development-projects`, entityId the project.
- * System kinds: no preference switch (admins switch the reminders off in Admin › Development Projects).
+ * System kinds: no preference switch (admins switch them off in Admin › Workflows › Development Projects, built-in rules).
  */
 /**
  * `workflow_alert` (AUT-01 workflow rules, workflows/workflow.actions.ts): a workflow rule's "Notify people" action, to

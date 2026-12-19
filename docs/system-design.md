@@ -1928,7 +1928,7 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
 | `approval_request` / `approval_decision` (AUT-03) | a record waits for the person's approval (also each reminder and the escalation); the requester's request was approved or rejected (§8.43); entityModule `approvals`, entityId the request: opens `/approvals?request=<id>` | the people asked on the step; the requester | `approval:<requestId>:s<step>[:r<time> \| :esc]:<username lower-cased>`; `approval:<requestId>:<status>` |
 | `workers_down` (SYS-02) | no background worker has beaten for 3 minutes while Redis is up (§3.6c), once per outage; entityModule `jobs`, no entityId: opens `/admin/jobs` | every active, non-group user whose role holds the Monitoring admin area | `workers_down:<outage start ISO>:<username lower-cased>` |
 | `dev_project_update` (CRM-310) | a committed development project step (`announceDevProject`, devProject.notify.ts): created; question / answer in the Discussion; Customization Requirement Checklist changed; developer changed; version sent; test result; On Hold / Resume / Cancel; Close / Reopen (CRM-311). entityModule `development-projects`: opens `/development-projects/<id>` | created → creator and developer; question → creator; answer → who asked; requirements → developer; developer changed → new and old developer; version sent → creator; test result, hold / resume / cancel / close / reopen → developer; never the person who did it (except on create) | `dev_project:<projectId>:<event>:<comment / version id or time>:<username lower-cased>` |
-| `dev_project_reminder` (CRM-310) | the reminder sweep on a business day (`sweepDevProjectReminders`, setting `developmentProjects.reminders`): a version Waiting for its test ≥ 2 working days, or a running project past its Expected Close Date | creator (testing); creator and developer (overdue) | `dev_project_testing:<versionId>:<username>` / `dev_project_overdue:<projectId>:<business date>:<username>` |
+| `dev_project_reminder` (CRM-310) | the reminder sweep on a business day (`sweepDevProjectReminders`, built-in workflow rules `devProject.testingReminder` / `devProject.overdueReminder`): a version Waiting for its test ≥ 2 working days (the rule's setting), or a running project past its Expected Close Date | creator (testing); creator and developer (overdue) | `dev_project_testing:<versionId>:<username>` / `dev_project_overdue:<projectId>:<business date>:<username>` |
 
 - **After an activity save** (create, update, delete, bulk delete, restore, RSVP, and system writes, P2-3a),
   `runActivityPostCommit(rows, actor, { notify })` (`activity.service.ts`) runs once the transaction has committed: per
@@ -5416,8 +5416,9 @@ and how we build it"). Built in five steps (Jira CRM-307 to CRM-311); step 1 (CR
   the email is the `dev_project_update` template (Admin › Email › Templates), queued, never with files. Start
   development and Mark deployed tell nobody (the creator moves the project to Deployed themselves). The 15-minute
   reminder sweep (`runReminderSweep`) also runs `sweepDevProjectReminders`: on business days only, at most 500 versions
-  and 500 projects a sweep, the `dev_project_reminder` bell and email. Admin › Development Projects (service area,
-  `/admin/development-projects`) switches each reminder off (`developmentProjects.reminders`). Both kinds are system
+  and 500 projects a sweep, the `dev_project_reminder` bell and email. The updates and each reminder are built-in
+  workflow rules (CRM-644, "Built-in rules" under Workflow rules; Admin › Automation › Workflows › Development Projects), which
+  replaced the Admin › Development Projects page and its setting `developmentProjects.reminders`. Both kinds are system
   kinds: My Profile › Notifications can't turn them off.
 
 ### 8.32 Reports (RPT-02, CRM-314)
@@ -6100,6 +6101,13 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     and *the new owner and invited colleagues of an activity are notified* (`notifyActivityParticipants`). Their
     conditions test the stored record (`storedRecord`), without "changed" tests (`builtIn.changeTests` false): the
     caller has no earlier version. Channels and muting stay in Admin › Notifications.
+  - **Development Projects (CRM-644)**: *the creator and the developer hear of what happens on a project*
+    (`announceDevProject`, one run row per event that told someone), *the creator is reminded of a version waiting for
+    its test* (setting: working days, 1 to 30, built-in 2) and *the creator and the developer are reminded of a project
+    past its Expected Close Date* (`sweepDevProjectReminders`; the reminders write no run row). The two reminder rules
+    replaced the setting `developmentProjects.reminders` and its admin page: migration
+    `20270412090000_dev_project_reminder_rules` stores a rule switched off where its switch was off, and deletes the
+    setting's row.
 - **Guards.** Every write of a run carries the request id `wf<depth>.<ruleId>`; the events it writes come back with
   it, so a rule never sets itself off and a chain stops after 3 steps. Daily cap per rule (default 500, business
   day); the first capped match of the day writes one `capped` run row. "Once per record" writes a `WorkflowFire`
