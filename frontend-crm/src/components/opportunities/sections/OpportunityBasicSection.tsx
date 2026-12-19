@@ -81,27 +81,10 @@ export interface OpportunityBasicSectionProps {
     /** The saved Sales Stage (edit): changing it needs a Customer Response (CRM-608). */
     savedStage?: string;
     /**
-     * The BASIC tab of a sub-opportunity (view only): its Invoice No / Date are its own, and the parent's Commission and
-     * Documentation sections are left out (CRM-617; they stay on the opportunity).
+     * The BASIC tab of a sub-opportunity (view only): the parent's Billing Details, Commission and Documentation sections
+     * are left out (CRM-617; its own Invoice No / Date are in the Line Items tab's Invoice section, CRM-646).
      */
     asSubOpportunity?: boolean;
-    /** A sub-opportunity's own read-only values after its Invoice No / Date in Billing Details (its Closed Won stamp, CRM-623). */
-    subOpportunityBilling?: React.ReactNode;
-}
-
-/**
- * A sub-opportunity's own Invoice No / Invoice Date on its BASIC tab (view only, CRM-623): the label always shows, with
- * a dash until the invoice is filled in, so the Billing Details card reads the same before and after billing.
- */
-function SubOpportunityInvoiceField({ name, label }: { name: 'invoiceNo' | 'invoiceDate'; label: string }) {
-    const { control } = useFormContext<F>();
-    const value = (useWatch({ control, name }) as string | undefined)?.trim() ?? '';
-    const shown = name === 'invoiceDate' && value ? fmtDayOrRaw(value) : value;
-    return (
-        <FormField name={name} label={label} viewValue={shown || '—'}>
-            {null}
-        </FormField>
-    );
 }
 
 /** One Invoice No / Invoice Date of a part: the field's admin label, "Not set yet" (muted) until it is filled in. */
@@ -190,7 +173,7 @@ function ActualBeforeTaxField({ name }: { name: 'actualBeforeTax' }) {
     );
 }
 
-export function OpportunityBasicSection({ notify, onDecisionPendingChange, savedStage = '', asSubOpportunity = false, subOpportunityBilling }: OpportunityBasicSectionProps) {
+export function OpportunityBasicSection({ notify, onDecisionPendingChange, savedStage = '', asSubOpportunity = false }: OpportunityBasicSectionProps) {
     const getOptions = useDropdownOptionsGetter('opportunities');
     const { control, getValues, setValue, formState } = useFormContext<F>();
     const { mode } = useFormMode();
@@ -529,38 +512,34 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
                 </FormGrid>
             </FormSection>
 
-            {/* ══════════════════════════════════════════════════════════════════════ */}
-            {/* BILLING DETAILS                                                       */}
-            {/* ══════════════════════════════════════════════════════════════════════ */}
-            <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing Details">
-                <FormGrid columns={3}>
-                    {asSubOpportunity ? (
-                        <>
-                            <SubOpportunityInvoiceField name="invoiceNo" label="Invoice No" />
-                            <SubOpportunityInvoiceField name="invoiceDate" label="Invoice Date" />
-                            {subOpportunityBilling}
-                        </>
-                    ) : billedInParts ? (
-                        <PartInvoices subs={partInvoices} />
-                    ) : (
-                        <>
-                            <RhfTextField<F>
-                                name="invoiceNo"
-                                label="Invoice No"
-                                hint="Reference number"
-                                placeholder="e.g. INV-2026-0982"
-                                fieldSize="sm"
-                                maxLength={FIELD_MAX_LENGTH.shortCode}
-                            />
-
-                            <RhfTextField<F> name="invoiceDate" label="Invoice Date" hint="Billing issue date" type="date" fieldSize="sm" allowPastDates />
-                        </>
-                    )}
-                </FormGrid>
-            </FormSection>
-
+            {/* Billing Details, Commission and Documentation are the opportunity's own: a sub-opportunity's Invoice No /
+                Date are in its Line Items tab (CRM-646), Commission and Documentation stay on the parent (CRM-617). */}
             {asSubOpportunity ? null : (
                 <>
+                    {/* ══════════════════════════════════════════════════════════════════════ */}
+                    {/* BILLING DETAILS                                                       */}
+                    {/* ══════════════════════════════════════════════════════════════════════ */}
+                    <FormSection icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />} label="Billing Details">
+                        <FormGrid columns={3}>
+                            {billedInParts ? (
+                                <PartInvoices subs={partInvoices} />
+                            ) : (
+                                <>
+                                    <RhfTextField<F>
+                                        name="invoiceNo"
+                                        label="Invoice No"
+                                        hint="Reference number"
+                                        placeholder="e.g. INV-2026-0982"
+                                        fieldSize="sm"
+                                        maxLength={FIELD_MAX_LENGTH.shortCode}
+                                    />
+
+                                    <RhfTextField<F> name="invoiceDate" label="Invoice Date" hint="Billing issue date" type="date" fieldSize="sm" allowPastDates />
+                                </>
+                            )}
+                        </FormGrid>
+                    </FormSection>
+
                     {/* ══════════════════════════════════════════════════════════════════════ */}
                     {/* COMMISSION                                                            */}
                     {/* ══════════════════════════════════════════════════════════════════════ */}

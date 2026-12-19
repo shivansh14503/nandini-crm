@@ -6696,11 +6696,12 @@ Builder / record links CRM-474.
   record page and drawer footer (PO / Advance Received / Closed Won, Opportunities Create; disabled with the reason
   when billed in full or nothing is left) opens `/opportunities/:id/sub-opportunity`; an In Process one is edited at
   `/sub-opportunities/:id/edit` and viewed at `/sub-opportunities/:id`. The BASIC tab is the parent's own form
-  (Form Builder layout, custom fields) in view mode with the sub-opportunity's Invoice No / Date, Product Category and
+  (Form Builder layout, custom fields) in view mode with the sub-opportunity's own Product Category and
   Actual (Before Tax), without the Commission and Documentation sections (`OpportunityBasicSection asSubOpportunity`).
-  Its Billing Details card holds the sub-opportunity's Invoice No and Invoice Date, labels always shown with a dash
-  until filled in, and on the record page its Closed Won stamp (CRM-623); the record page has no separate Invoice card
-  (Status is the header chip) and no Tally Serial Number card (the lines show their serials);
+  The BASIC tab leaves out the parent's Billing Details card (CRM-646): the sub-opportunity's own Invoice No and
+  Invoice Date are in the **Invoice** section under its lines on the Line Items tab, edited there on the create / edit
+  form and shown there on the record page (labels always shown with a dash until filled in, plus the Closed Won stamp,
+  CRM-623); Status is the header chip, and there is no Tally Serial Number card (the lines show their serials);
   the Line Items tab ticks parent lines, lowers quantities or, for a service, the amount (up to what is left), picks
   serials and edits Description / Note, laid out as the opportunity's lines (CRM-613: Description two units tall on the
   left, Tally Serial No over Note on the right, help in the label's ⓘ tooltip; the Tally Serial No shows on the same

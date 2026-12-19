@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { FormModeProvider } from '@/context/FormModeContext';
@@ -12,24 +12,21 @@ import type { SubOpportunityDetails, SubOpportunityLineItem, SubOpportunityTotal
 export interface SubOpportunityParentDetailsProps {
     /** The parent's details: live while In Process, as they were at Mark as Closed Won once Closed Won. */
     details: SubOpportunityDetails;
-    /** The sub-opportunity's own Invoice No / Date, Product Category, lines and totals (shown where the form has them). */
+    /** The sub-opportunity's own Product Category, lines and totals (shown where the form has them). */
     own: Partial<SubOpportunityTotals> & {
-        invoiceNo?: string;
-        invoiceDate?: string;
         productCategory?: string[];
         lineItems?: readonly Omit<SubOpportunityLineItem, 'id'>[];
     };
-    /** Read-only values added to Billing Details after Invoice No / Date (the record page's Closed Won stamp, CRM-623). */
-    billing?: React.ReactNode;
 }
 
 /**
  * The BASIC tab of a sub-opportunity: the parent opportunity's own form (Form Builder layout, custom fields) in view
- * mode, so every detail reads exactly as on the opportunity and nothing can be edited (CRM-473). Invoice No, Invoice
- * Date (in Billing Details, CRM-623), Product Category and Actual (Before Tax) are the sub-opportunity's own; the
- * parent's Commission and Documentation are not shown (CRM-617), nor a Tally Serial Number card (the lines show theirs).
+ * mode, so every detail reads exactly as on the opportunity and nothing can be edited (CRM-473). Product Category and
+ * Actual (Before Tax) are the sub-opportunity's own; the parent's Billing Details (the sub-opportunity's Invoice No / Date
+ * are in its Line Items tab, CRM-646), Commission and Documentation are not shown (CRM-617), nor a Tally Serial Number
+ * card (the lines show theirs).
  */
-export function SubOpportunityParentDetails({ details, own, billing }: SubOpportunityParentDetailsProps) {
+export function SubOpportunityParentDetails({ details, own }: SubOpportunityParentDetailsProps) {
     const values = useMemo(
         () =>
             ({
@@ -49,7 +46,7 @@ export function SubOpportunityParentDetails({ details, own, billing }: SubOpport
         <FormProvider {...methods}>
             <FormConfigProvider module="opportunities">
                 <FormModeProvider mode="view">
-                    <OpportunityBasicSection asSubOpportunity subOpportunityBilling={billing} />
+                    <OpportunityBasicSection asSubOpportunity />
                     <DynamicModuleCustomFields module="opportunities" tabKey="basic" />
                     <DynamicModuleCustomFields module="opportunities" tabKey="line_items" />
                 </FormModeProvider>
