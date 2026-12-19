@@ -28,7 +28,7 @@ import { activityTypesOf, triggerColumns, triggerOf } from './workflow.rules.js'
 import { actionSchema, ruleCreateSchema, runBodySchema, triggerSchema } from './workflow.validator.js';
 import { workflowTemplates } from './workflow.templates.js';
 import { isPublicAddress, postWebhook, signatureHeaders, webhookSigningSecret, webhookUrlProblem } from './workflow.webhook.js';
-import { createRecordPayload, createRecordProblems, createTargets } from './workflow.create.js';
+import { catalogLine, catalogProductProblem, contractPlan, createRecordPayload, createRecordProblems, createTargets, withCopiedValues } from './workflow.create.js';
 import { nextInTurn } from './workflow.actions.js';
 import type { FormConfigsPayload } from '../form-configs/formConfig.service.js';
 
@@ -346,7 +346,8 @@ describe('more actions (CRM-632)', () => {
         const set = actionSchema.parse({ type: 'setField', fieldKey: 'nextFollowupDate', from: 'today', days: 7 });
         assert.equal(set.type === 'setField' && set.days, 7);
         assert.equal(actionSchema.safeParse({ type: 'setField', fieldKey: 'x', from: 'today', days: 4000 }).success, false);
-        assert.equal(actionSchema.safeParse({ type: 'createRecord', targetModule: 'opportunities', fields: [{ fieldKey: 'x', value: 'y' }] }).success, false);
+        assert.equal(actionSchema.safeParse({ type: 'createRecord', targetModule: 'quotations', fields: [{ fieldKey: 'x', value: 'y' }] }).success, false);
+        assert.equal(actionSchema.safeParse({ type: 'createRecord', targetModule: 'contracts', fields: [], copy: true }).success, true);
         assert.equal(actionSchema.safeParse({ type: 'createRecord', targetModule: 'tickets', fields: [] }).success, false);
     });
 });
@@ -379,20 +380,20 @@ describe('create a record and signed webhooks (CRM-635)', () => {
     const at = (...path: string[]) => ['actions', '0', ...path];
 
     it('lists the form fields and the options of their dropdowns', () => {
-        const tickets = createTargets(configs).find((t) => t.module === 'tickets');
+        const tickets = createTargets(configs, 'leads').find((t) => t.module === 'tickets');
         assert.equal(tickets?.label, 'Ticket');
         assert.deepEqual(tickets?.fields.find((f) => f.key === 'ticketPriority')?.options, ['High', 'Low']);
     });
 
     it('asks for the required fields, except the owner when the record has one', () => {
-        const action = { targetModule: 'tickets' as const, fields: [{ fieldKey: 'ticketSubject', value: 'Renewal for {{name}}', days: null }] };
-        const withOwner = createRecordProblems(action, configs, true, at);
+        const action = { targetModule: 'tickets' as const, fields: [{ fieldKey: 'ticketSubject', value: 'Renewal for {{name}}', days: null }], copy: false, products: [] };
+        const withOwner = createRecordProblems(action, configs, 'leads', true, at);
         assert.equal(withOwner.length, 1);
         assert.match(withOwner[0].message, /Due Date/);
         assert.doesNotMatch(withOwner[0].message, /Assigned To/);
-        assert.match(createRecordProblems(action, configs, false, at)[0].message, /Assigned To/);
-        const badDays = { targetModule: 'tickets' as const, fields: [{ fieldKey: 'ticketSubject', value: '', days: 2 }] };
-        assert.deepEqual(createRecordProblems(badDays, configs, true, at)[0].path, ['actions', '0', 'fields', '0', 'days']);
+        assert.match(createRecordProblems(action, configs, 'leads', false, at)[0].message, /Assigned To/);
+        const badDays = { targetModule: 'tickets' as const, fields: [{ fieldKey: 'ticketSubject', value: '', days: 2 }], copy: false, products: [] };
+        assert.deepEqual(createRecordProblems(badDays, configs, 'leads', true, at)[0].path, ['actions', '0', 'fields', '0', 'days']);
     });
 
     it('reads the values like import cells, with today plus days and the owner', () => {
@@ -539,5 +540,176 @@ describe('workflow tools (CRM-637)', () => {
             assert.equal(parsed.success, true, `${t.key}: ${parsed.error?.message ?? ''}`);
         }
         assert.match(contracts[1].rule.actions[0].type === 'notify' ? contracts[1].rule.actions[0].message : '', /\{\{contract\.contractNumber\}\} is now yours/);
+    });
+});
+
+describe('create contracts and opportunities (CRM-645)', () => {
+    const field = (fieldKey: string, label: string, fieldType: string, extra: Record<string, unknown> = {}) => ({
+        fieldKey,
+        label,
+        fieldType,
+        isSystem: true,
+        isActive: true,
+        isVisibleInForm: true,
+        isDeleted: false,
+        isRequired: false,
+        dropdownCategoryId: null,
+        ...extra,
+    });
+    const configs = {
+        fieldsByModule: {
+            contracts: [
+                field('contractTitle', 'Contract Title', 'select', { isRequired: true }),
+                field('status', 'Status', 'select', { isRequired: true, dropdownCategoryId: 'cs' }),
+                field('assignedTo', 'Contract Manager', 'lookup', { isRequired: true }),
+                field('organizationName', 'Organization Name', 'lookup', { isRequired: true }),
+                field('contact', 'Contact Person', 'lookup', { isRequired: true }),
+                field('startDate', 'Contract Start Date', 'date'),
+            ],
+            opportunities: [
+                field('organizationName', 'Organization name', 'text', { isRequired: true }),
+                field('contact', 'Contact', 'lookup', { isRequired: true }),
+                field('salesStage', 'Sales Stage', 'select', { isRequired: true, dropdownCategoryId: 'ss' }),
+                field('nextFollowupDate', 'Next Followup Date', 'datetime'),
+                field('assignedTo', 'Assigned to', 'lookup', { isRequired: true }),
+            ],
+        },
+        categories: [
+            { id: 'cs', key: 'contract_status', options: [{ value: 'Not Started', label: 'Not Started', isActive: true }] },
+            { id: 'ss', key: 'opportunity_sales_stage', options: [{ value: 'Prospecting', label: 'Prospecting', isActive: true }] },
+        ],
+    } as unknown as FormConfigsPayload;
+    const at = (...path: string[]) => ['actions', '0', ...path];
+    const status = { fieldKey: 'status', value: 'Not Started', days: null };
+
+    it('offers the copy only where the record can be copied, and products for opportunities', () => {
+        const fromOpportunity = createTargets(configs, 'opportunities');
+        assert.equal(fromOpportunity.find((t) => t.module === 'contracts')?.copy?.label, 'Copy from this opportunity');
+        assert.equal(fromOpportunity.find((t) => t.module === 'opportunities')?.products, true);
+        assert.equal(fromOpportunity.find((t) => t.module === 'contracts')?.products, false);
+        assert.equal(createTargets(configs, 'contracts').find((t) => t.module === 'opportunities')?.copy?.label, 'Copy from this contract');
+        assert.equal(createTargets(configs, 'tickets').find((t) => t.module === 'contracts')?.copy, null);
+    });
+
+    it('counts what the copy fills as set, and asks an opportunity for products', () => {
+        const contract = { targetModule: 'contracts' as const, fields: [status], copy: true, products: [] };
+        assert.deepEqual(createRecordProblems(contract, configs, 'opportunities', true, at), []);
+        // From a ticket there is nothing to copy: the copy is refused and the form's fields are asked for.
+        const fromTicket = createRecordProblems(contract, configs, 'tickets', true, at);
+        assert.deepEqual(fromTicket[0].path, ['actions', '0', 'copy']);
+        assert.match(fromTicket[1].message, /Contract Title, Organization Name, Contact Person/);
+        const opportunity = { targetModule: 'opportunities' as const, fields: [{ fieldKey: 'salesStage', value: 'Prospecting', days: null }], copy: false, products: [] };
+        const noLines = createRecordProblems({ ...opportunity, fields: [...opportunity.fields, { fieldKey: 'organizationName', value: 'ACME', days: null }, { fieldKey: 'contact', value: 'Asha', days: null }] }, configs, 'tickets', true, at);
+        assert.deepEqual(noLines.map((e) => e.path), [['actions', '0', 'products']]);
+        const twice = createRecordProblems({ ...opportunity, copy: true, products: [{ productId: 'p1', quantity: 1 }, { productId: 'p1', quantity: 2 }] }, configs, 'opportunities', true, at);
+        assert.deepEqual(twice.map((e) => e.path), [['actions', '0', 'products', '1', 'productId']]);
+        assert.match(createRecordProblems({ ...contract, products: [{ productId: 'p1', quantity: 1 }] }, configs, 'opportunities', true, at)[0].message, /has no line items/);
+    });
+
+    it('makes one contract per Contract Title, with its serial, skipping titles already made', () => {
+        const line = (title: string | null, serial: string | null, create = 'Yes') => ({ tallySerialNo: serial, product: title === null ? null : { contractCreate: create, contractTitle: title } });
+        const lines = [line(null, '700000001'), line('Tally AMC', null), line('tally amc', '711111111, 722222222'), line('Cloud', '733333333'), line('Silver', '744444444', 'No')];
+        assert.deepEqual(contractPlan(lines, null, []), {
+            create: [
+                { contractTitle: 'Tally AMC', tallySerialNo: '711111111' },
+                { contractTitle: 'Cloud', tallySerialNo: '733333333' },
+            ],
+            existing: [],
+        });
+        assert.deepEqual(contractPlan(lines, null, ['TALLY AMC ']), { create: [{ contractTitle: 'Cloud', tallySerialNo: '733333333' }], existing: ['Tally AMC'] });
+        // A title the action sets: one contract, its serial as the contract form picks it.
+        assert.deepEqual(contractPlan(lines, 'Cloud', []).create, [{ contractTitle: 'Cloud', tallySerialNo: '733333333' }]);
+        assert.deepEqual(contractPlan(lines, 'Support', []).create, [{ contractTitle: 'Support', tallySerialNo: '700000001' }]);
+        assert.deepEqual(contractPlan([line('Silver', '1', 'No')], null, []), { create: [], existing: [] });
+    });
+
+    it('puts the copied values under the ones the action sets', () => {
+        const copied = { organizationName: 'ACME', organizationId: 'o1', contact: 'Asha', contactId: 'c1', opportunityId: 'p1', opportunity: 'Tally', invoiceNo: '' };
+        assert.deepEqual(withCopiedValues({ status: 'Active', customFields: {} }, copied), {
+            status: 'Active',
+            customFields: {},
+            organizationName: 'ACME',
+            organizationId: 'o1',
+            contact: 'Asha',
+            contactId: 'c1',
+            opportunityId: 'p1',
+            opportunity: 'Tally',
+        });
+        // A contact the action names is linked by that name, not the copied id.
+        const own = withCopiedValues({ contact: 'Ravi', customFields: {} }, copied);
+        assert.equal(own.contact, 'Ravi');
+        assert.equal('contactId' in own, false);
+        assert.equal(own.organizationId, 'o1');
+    });
+
+    it('prices a named product from the catalog and refuses one it cannot price', () => {
+        const product = { id: 'p1', productName: 'Tally Prime', mrp: 18000, taxRate: 'GST 18%', description: 'Single user', status: 'Active', isDeleted: false };
+        assert.equal(catalogProductProblem(product), null);
+        assert.deepEqual(catalogLine(product, 2, '712345678'), {
+            productId: 'p1',
+            productName: 'Tally Prime',
+            quantity: 2,
+            rate: 18000,
+            taxRate: '18%',
+            discount: 0,
+            discountType: 'percentage',
+            description: 'Single user',
+            tallySerialNo: '712345678',
+        });
+        assert.match(catalogProductProblem({ ...product, mrp: null }) ?? '', /no MRP/);
+        assert.match(catalogProductProblem({ ...product, taxRate: '' }) ?? '', /no Tax Rate/);
+        assert.match(catalogProductProblem({ ...product, status: 'Inactive' }) ?? '', /Inactive/);
+        assert.match(catalogProductProblem(undefined) ?? '', /no longer in the Product Catalog/);
+    });
+
+    it("splits a new opportunity's follow-up into its date and time", () => {
+        const action = { targetModule: 'opportunities' as const, fields: [{ fieldKey: 'nextFollowupDate', value: '', days: 2 }] };
+        const payload = createRecordPayload(action, configs, (t) => t, { today: '2026-12-18', now: '2026-12-18T10:20' }, 'asha');
+        assert.equal(payload.nextFollowupDate, '2026-12-20');
+        assert.equal(payload.nextFollowupTime, '11:00');
+    });
+
+    it('reads stored actions saved before the copy and products', () => {
+        const stored = withActionDefaults({ type: 'createRecord', targetModule: 'tickets', fields: [{ fieldKey: 'ticketSubject', value: 'x', days: null }] });
+        assert.equal(stored.type === 'createRecord' && stored.copy, false);
+        assert.deepEqual(stored.type === 'createRecord' && stored.products, []);
+    });
+
+    it('offers the Closed Won contract and the renewal opportunity templates', () => {
+        const base = { hasOwner: true, ownerSettable: true, deletable: true, activityTypes: [] };
+        const opportunities = workflowTemplates({
+            ...base,
+            module: 'opportunities',
+            noun: 'opportunity',
+            plural: 'opportunities',
+            fields: [{ key: 'salesStage', label: 'Sales Stage', kind: 'text' }],
+            createTargets: createTargets(configs, 'opportunities'),
+        });
+        const contract = opportunities.find((t) => t.key === 'closed-won-contract');
+        assert.equal(contract?.rule.name, 'Create a contract when an opportunity is Closed Won');
+        assert.deepEqual(contract?.rule.conditions.conditions, [{ field: 'salesStage', op: 'equals', value: 'Closed Won' }]);
+        const create = contract?.rule.actions[0];
+        assert.deepEqual(create, { type: 'createRecord', targetModule: 'contracts', fields: [status, { fieldKey: 'startDate', value: '', days: 0 }], copy: true, products: [] });
+        assert.equal(ruleCreateSchema.safeParse({ module: 'opportunities', ...contract?.rule }).success, true);
+        assert.deepEqual(create && create.type === 'createRecord' ? createRecordProblems(create, configs, 'opportunities', true, at) : null, []);
+        const contracts = workflowTemplates({
+            ...base,
+            module: 'contracts',
+            noun: 'contract',
+            plural: 'contracts',
+            fields: [{ key: 'endDate', label: 'Contract End Date', kind: 'date' }],
+            createTargets: createTargets(configs, 'contracts'),
+        });
+        const renewal = contracts.find((t) => t.key === 'renewal-opportunity');
+        assert.deepEqual(renewal?.rule.actions[0], {
+            type: 'createRecord',
+            targetModule: 'opportunities',
+            fields: [{ fieldKey: 'salesStage', value: 'Prospecting', days: null }],
+            copy: true,
+            products: [],
+        });
+        assert.equal(ruleCreateSchema.safeParse({ module: 'contracts', ...renewal?.rule }).success, true);
+        // Without the targets (or from a module that can't be copied) neither is offered.
+        assert.equal(workflowTemplates({ ...base, module: 'opportunities', noun: 'opportunity', plural: 'opportunities', fields: [] }).some((t) => t.key === 'closed-won-contract'), false);
     });
 });

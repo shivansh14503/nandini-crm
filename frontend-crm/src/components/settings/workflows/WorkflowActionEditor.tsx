@@ -29,7 +29,7 @@ import {
     WEBHOOK_METHODS,
     type AssignMode,
     type CreatableField,
-    type CreateRecordModule,
+    type CreateTarget,
     type RunBranch,
     type WaitUnit,
     type SetFieldSource,
@@ -42,6 +42,7 @@ import {
 } from '@/types/workflow.types';
 import { formModuleOf, hintSx, withArticle } from './workflowUi';
 import { keyedOption } from '@/components/common/keyedOption';
+import { WorkflowProductsField } from './WorkflowProductsField';
 
 /** An action whose value may not be picked yet. */
 type Draftable<T> = T extends { value: MassFieldValue } ? Omit<T, 'value'> & { value: MassFieldValue | undefined } : T;
@@ -57,9 +58,14 @@ const ownFieldsOf = (options: WorkflowOptions) => options.fields.filter((f) => !
 const DATE_TYPES = new Set(['date', 'datetime']);
 const OWNER_FIELD = 'assignedTo';
 
-/** A new "Create a record": a row for each required field (the owner comes from the record when it has one). */
-function startingFields(fields: readonly CreatableField[], hasOwner: boolean) {
-    return fields.filter((f) => f.isRequired && !(hasOwner && f.key === OWNER_FIELD)).map((f) => ({ fieldKey: f.key, value: '', days: null }));
+/**
+ * A new "Create a record": a row for each required field, except the owner (from the record when it has one) and what
+ * "Copy from this record" fills (CRM-645), on for a new action wherever it is offered.
+ */
+function startingCreate(target: CreateTarget, hasOwner: boolean) {
+    const covered = new Set(target.copy?.covers ?? []);
+    const fields = target.fields.filter((f) => f.isRequired && !(hasOwner && f.key === OWNER_FIELD) && !covered.has(f.key)).map((f) => ({ fieldKey: f.key, value: '', days: null }));
+    return { targetModule: target.module, fields, copy: Boolean(target.copy), products: [] };
 }
 
 let nextKey = 0;
@@ -94,10 +100,8 @@ export function newDraftAction(type: WorkflowActionType, options: WorkflowOption
             return { key, type, text: '' };
         case 'wait':
             return { key, type, amount: 1, unit: 'days', recheck: true };
-        case 'createRecord': {
-            const target = options.createTargets[0];
-            return { key, type, targetModule: target.module, fields: startingFields(target.fields, Boolean(options.ownerLabel)) };
-        }
+        case 'createRecord':
+            return { key, type, ...startingCreate(options.createTargets[0], Boolean(options.ownerLabel)) };
         case 'createActivity':
             return { key, type, activityType: options.activityTypes[0]?.value ?? '', subject: '', dueInDays: 0, assignTo: options.ownerLabel ? 'owner' : 'user', username: null, remarks: null };
         case 'sendEmail':
@@ -153,6 +157,14 @@ export function actionIssue(action: DraftAction, options: WorkflowOptions, catal
             const target = options.createTargets.find((t) => t.module === action.targetModule);
             if (!target) return 'Pick what kind of record to create.';
             const byKey = new Map(target.fields.map((f) => [f.key, f]));
+            const copy = action.copy ? target.copy : null;
+            if (target.products) {
+                if (!copy && action.products.length === 0) return `Add a product: the new ${target.label.toLowerCase()} needs at least one line item.`;
+                if (action.products.some((p) => !p.productId)) return 'Pick the product of each row.';
+                if (action.products.some((p) => !(p.quantity >= 1))) return 'Each quantity must be at least 1.';
+                if (new Set(action.products.map((p) => p.productId)).size < action.products.length) return 'A product is added twice: set its quantity instead.';
+            }
+            if (!copy && !action.products.length && !action.fields.length) return 'Fill in at least one field of the new record.';
             const seen = new Set<string>();
             for (const row of action.fields) {
                 const field = byKey.get(row.fieldKey);
@@ -163,7 +175,8 @@ export function actionIssue(action: DraftAction, options: WorkflowOptions, catal
                 const unknown = row.days === null ? unknownText(row.value, known) : null;
                 if (unknown) return unknown;
             }
-            const missing = target.fields.filter((f) => f.isRequired && !seen.has(f.key) && !(options.ownerLabel && f.key === OWNER_FIELD));
+            const covered = new Set(copy?.covers ?? []);
+            const missing = target.fields.filter((f) => f.isRequired && !seen.has(f.key) && !covered.has(f.key) && !(options.ownerLabel && f.key === OWNER_FIELD));
             return missing.length ? `The ${target.label.toLowerCase()} form needs: ${missing.map((f) => f.label).join(', ')}.` : null;
         }
         case 'createActivity':
@@ -215,7 +228,13 @@ export function actionForApi(a: DraftAction): WorkflowAction {
         case 'wait':
             return { type: 'wait', amount: a.amount, unit: a.unit, recheck: a.recheck };
         case 'createRecord':
-            return { type: 'createRecord', targetModule: a.targetModule, fields: a.fields.map((f) => ({ fieldKey: f.fieldKey, value: f.days === null ? f.value : '', days: f.days })) };
+            return {
+                type: 'createRecord',
+                targetModule: a.targetModule,
+                fields: a.fields.map((f) => ({ fieldKey: f.fieldKey, value: f.days === null ? f.value : '', days: f.days })),
+                copy: a.copy,
+                products: a.products.map((p) => ({ productId: p.productId, quantity: p.quantity })),
+            };
         case 'createActivity':
             return {
                 type: 'createActivity',
@@ -644,7 +663,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                         value={action.targetModule}
                         onChange={(e) => {
                             const next = options.createTargets.find((t) => t.module === e.target.value);
-                            if (next) set({ targetModule: next.module as CreateRecordModule, fields: startingFields(next.fields, Boolean(options.ownerLabel)) });
+                            if (next) set(startingCreate(next, Boolean(options.ownerLabel)));
                         }}
                         sx={{ ...inputSx, maxWidth: 320 }}
                     >
@@ -654,6 +673,16 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                             </MenuItem>
                         ))}
                     </TextField>
+                    {target?.copy && (
+                        <Box>
+                            <FormControlLabel
+                                control={<Checkbox size="small" checked={action.copy} onChange={(e) => set({ copy: e.target.checked })} />}
+                                label={checkLabel(target.copy.label)}
+                            />
+                            <Typography sx={hintSx}>{action.copy ? target.copy.description : 'Off: the new record takes only the values set below.'}</Typography>
+                        </Box>
+                    )}
+                    {target?.products && <WorkflowProductsField products={action.products} onChange={(products) => set({ products })} />}
                     <Box sx={{ display: 'flex', alignItems: { xs: 'stretch', sm: 'center' }, gap: 1, flexDirection: { xs: 'column', sm: 'row' } }}>
                         <MergeFieldPicker catalog={catalog} loading={catalogLoading} onInsert={insertTag} />
                         <Typography sx={hintSx}>Puts a field of this record (its name, organization, contact…) in the value you were typing.</Typography>

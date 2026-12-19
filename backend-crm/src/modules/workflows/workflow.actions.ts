@@ -21,14 +21,17 @@ import type { FormFieldDefinitionDto } from '../form-configs/formConfig.service.
 import { mergeFieldsService } from '../merge-fields/mergeFields.service.js';
 import { notify } from '../notifications/notification.producer.js';
 import { normalizeRole } from '../roles/roleDefaults.js';
-import { SIGNING_KEY_MISSING, WORKFLOW_ACTOR, type CreateRecordModule, type RunBranch, type WorkflowModule } from './workflow.constants.js';
+import { CREATE_WITH_PRODUCTS, SIGNING_KEY_MISSING, WORKFLOW_ACTOR, type CreateRecordModule, type RunBranch, type WorkflowModule } from './workflow.constants.js';
 import { conditionRelations } from './workflow.context.js';
 import type { ActionResult, EmailRecipients, NotifyAction, WorkflowAction, WorkflowRuleDef } from './workflow.core.js';
 import { postWebhook, webhookSigningSecret } from './workflow.webhook.js';
 import { secretBox } from '../../services/secretBox.js';
-import { createRecordPayload, type CreateService } from './workflow.create.js';
+import { contractPlan, createRecordPayload, withCopiedValues, type CreateService } from './workflow.create.js';
+import { copyForCreate, lineCategories, namedProductLines } from './workflow.copy.js';
 import { contactService } from '../contacts/contact.service.js';
+import { contractService } from '../contracts/contract.service.js';
 import { leadService } from '../leads/lead.service.js';
+import { opportunityService } from '../opportunities/opportunity.service.js';
 import { organizationService } from '../organizations/organization.service.js';
 import { referralService } from '../referrals/referral.service.js';
 import { ticketService } from '../tickets/ticket.service.js';
@@ -469,18 +472,69 @@ const CREATE_SERVICES: Readonly<Record<CreateRecordModule, CreateService>> = {
     leads: leadService,
     contacts: contactService,
     organizations: organizationService,
+    opportunities: opportunityService,
+    contracts: contractService,
     tickets: ticketService,
     referrals: referralService,
 };
 
-async function createRecord(run: ActionRun, action: Extract<WorkflowAction, { type: 'createRecord' }>, kit: MergeKit): Promise<ActionResult> {
-    const noun = WORKFLOW_MODULE_INFO[action.targetModule].singular;
-    const body = createRecordPayload(action, run.configs, (value) => fill(kit, value), { today: businessToday(), now: businessNow() }, text(run.record.assignedTo) || null);
-    if (run.dryRun) return done('createRecord', `Would create a ${noun}`);
-    const service = CREATE_SERVICES[action.targetModule];
+type CreateRecordAction = Extract<WorkflowAction, { type: 'createRecord' }>;
+
+/** Saves one new record through its module's service as the user `workflow`; its number or name for the log. */
+async function saveNew(module: CreateRecordModule, body: Record<string, unknown>): Promise<string> {
     // Duplicate rules apply as on the form; a warn match refuses the new record (nobody is there to confirm it).
-    const created = (await runWithDuplicatePolicy({}, () => service.create(body, WORKFLOW_ACTOR))) as { id: string };
-    return done('createRecord', `Created ${noun} ${recordLabel(WORKFLOW_MODULE_INFO[action.targetModule], created.id, created)}`);
+    const created = (await runWithDuplicatePolicy({}, () => CREATE_SERVICES[module].create(body, WORKFLOW_ACTOR))) as { id: string };
+    return recordLabel(WORKFLOW_MODULE_INFO[module], created.id, created);
+}
+
+const listed = (items: readonly string[]) => items.map((item) => `"${item}"`).join(', ');
+
+/**
+ * Contracts copied from an opportunity (CRM-645): one per Contract Title of its products, or the one title the action
+ * sets; titles it already has a contract for are skipped. A contract that fails doesn't stop the others.
+ */
+async function createContracts(run: ActionRun, body: Record<string, unknown>, copied: NonNullable<Awaited<ReturnType<typeof copyForCreate>>['contracts']>): Promise<ActionResult> {
+    const plan = contractPlan(copied.lines, text(body.contractTitle) || null, copied.existingTitles);
+    const had = plan.existing.length ? `; it already has a contract for ${listed(plan.existing)}` : '';
+    if (plan.create.length === 0) {
+        return skipped('createRecord', plan.existing.length ? `No new contract: the opportunity already has a contract for ${listed(plan.existing)}` : 'No contract made: no product of the opportunity has Contract Create = Yes, and the action sets no Contract Title');
+    }
+    const titles = plan.create.map((c) => c.contractTitle);
+    if (run.dryRun) return done('createRecord', `Would create ${plan.create.length === 1 ? 'a contract' : `${plan.create.length} contracts`} for ${listed(titles)}${had}`);
+    const made: string[] = [];
+    const problems: string[] = [];
+    for (const contract of plan.create) {
+        try {
+            made.push(await saveNew('contracts', { ...body, contractTitle: contract.contractTitle, tallySerialNo: text(body.tallySerialNo) || contract.tallySerialNo }));
+        } catch (err) {
+            problems.push(`"${contract.contractTitle}": ${describeError(err)}`);
+        }
+    }
+    const created = made.length ? `Created contract${made.length === 1 ? '' : 's'} ${made.join(', ')}` : '';
+    if (problems.length === 0) return done('createRecord', `${created}${had}`);
+    return failed('createRecord', [created, `Not created ${problems.join('; ')}`].filter(Boolean).join('. '));
+}
+
+async function createRecord(run: ActionRun, action: CreateRecordAction, kit: MergeKit): Promise<ActionResult> {
+    const target = action.targetModule;
+    const noun = WORKFLOW_MODULE_INFO[target].singular;
+    const own = createRecordPayload(action, run.configs, (value) => fill(kit, value), { today: businessToday(), now: businessNow() }, text(run.record.assignedTo) || null);
+    // "Copy from this record" (CRM-645): its values under the ones the action sets.
+    const copied = action.copy ? await copyForCreate(target, run.module, run.recordId) : null;
+    const body = copied ? withCopiedValues(own, copied.values) : own;
+    if (target === 'contracts' && copied?.contracts) return createContracts(run, body, copied.contracts);
+    let lines = '';
+    if ((CREATE_WITH_PRODUCTS as readonly string[]).includes(target)) {
+        const items = [...(copied?.lines ?? []), ...(await namedProductLines(action.products))];
+        body.lineItems = items;
+        // The lines follow the Product Category: it covers their products unless the action sets it.
+        if (!Array.isArray(own.productCategory) || own.productCategory.length === 0) {
+            body.productCategory = await lineCategories(Array.isArray(body.productCategory) ? (body.productCategory as string[]) : [], items);
+        }
+        lines = ` with ${items.length} line item${items.length === 1 ? '' : 's'}`;
+    }
+    if (run.dryRun) return done('createRecord', `Would create ${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}${lines}`);
+    return done('createRecord', `Created ${noun} ${await saveNew(target, body)}${lines}`);
 }
 
 // ── The run ──────────────────────────────────────────────────────────────────

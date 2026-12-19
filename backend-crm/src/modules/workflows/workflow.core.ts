@@ -113,8 +113,11 @@ export type WorkflowAction =
     | { type: 'addNote'; text: string }
     /** The rest of the branch runs this long after (CRM-636); `recheck`: only while the conditions still say this branch. */
     | { type: 'wait'; amount: number; unit: WaitUnit; recheck: boolean }
-    /** A new record of another module (CRM-635), from field values read like import cells. */
-    | { type: 'createRecord'; targetModule: CreateRecordModule; fields: CreateRecordField[] }
+    /**
+     * A new record of another module (CRM-635), from field values read like import cells. `copy` (CRM-645): fill it from
+     * this record first (CREATE_COPY_SOURCES); `products`: an opportunity's line items.
+     */
+    | { type: 'createRecord'; targetModule: CreateRecordModule; fields: CreateRecordField[]; copy: boolean; products: CreateRecordProduct[] }
     /** A shared customer email template (COM-01) to the customer and / or people and typed addresses (CRM-632). */
     | ({ type: 'sendEmail'; templateId: string } & EmailRecipients)
     | NotifyAction
@@ -140,6 +143,12 @@ export interface CreateRecordField {
     value: string;
     /** Date fields: today plus this many days instead of `value`. */
     days: number | null;
+}
+
+/** A product "Create a record" adds to a new opportunity (CRM-645): priced at its catalog MRP and Tax Rate. */
+export interface CreateRecordProduct {
+    productId: string;
+    quantity: number;
 }
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
@@ -181,6 +190,16 @@ export function withActionDefaults(raw: unknown): WorkflowAction {
                 addresses: strings(a.addresses),
                 cc: strings(a.cc),
                 fromOwner: Boolean(a.fromOwner),
+            };
+        case 'createRecord':
+            return {
+                type: 'createRecord',
+                targetModule: a.targetModule as CreateRecordModule,
+                fields: Array.isArray(a.fields) ? (a.fields as CreateRecordField[]) : [],
+                copy: Boolean(a.copy),
+                products: Array.isArray(a.products)
+                    ? a.products.flatMap((p) => (p && typeof p === 'object' && typeof p.productId === 'string' ? [{ productId: p.productId, quantity: Number(p.quantity) || 1 }] : []))
+                    : [],
             };
         case 'wait':
             return { type: 'wait', amount: Number.isInteger(a.amount) ? Number(a.amount) : 1, unit: a.unit === 'hours' ? 'hours' : 'days', recheck: a.recheck !== false };

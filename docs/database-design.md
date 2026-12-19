@@ -2190,7 +2190,7 @@ CONFIG on `WorkflowRule` (module `workflows`).
 | `trigger` | NVARCHAR(20) | `created` \| `updated` \| `saved` (created or updated) \| `fieldChanged` \| `ownerChanged` \| `converted` \| `deleted` \| `restored` \| `date` \| `schedule` (CRM-630 added the last six but `date`) |
 | `triggerJson` | NVARCHAR(MAX) NULL | `fieldChanged`: `{ fields }`; `date`: `{ field, days (0–365), direction: before \| after, hour (0–23) }`; `schedule`: `{ frequency: daily \| workdays \| weekly \| monthly, dayOfPeriod, hour (0–23) }` |
 | `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; no conditions = every record the trigger hands over |
-| `actionsJson` | NVARCHAR(MAX) | 1–10 actions in order (shapes: api-plan §2.25): `setField`, `updateRelated`, `assign`, `createActivity`, `addNote`, `createRecord`, `sendEmail`, `notify`, `webhook` (a signed webhook keeps a random `signingId` and key id, never the secret). Settings added by CRM-632 are filled with their defaults when an older row is read |
+| `actionsJson` | NVARCHAR(MAX) | 1–10 actions in order (shapes: api-plan §2.25): `setField`, `updateRelated`, `assign`, `createActivity`, `addNote`, `createRecord`, `sendEmail`, `notify`, `webhook` (a signed webhook keeps a random `signingId` and key id, never the secret). Settings added by CRM-632 (and `createRecord`'s `copy` / `products`, CRM-645) are filled with their defaults when an older row is read |
 | `elseActionsJson` | NVARCHAR(MAX) NULL | "Otherwise" actions, same shapes (CRM-636, migration `20270408090000_workflow_flow`); null = none |
 | `stopLater` | BIT, default 0 | 1: when the conditions hold, the module's later rules skip the change (CRM-636) |
 | `runOnce` | BIT, default 0 | 1: at most once per record |
