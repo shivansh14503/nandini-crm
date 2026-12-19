@@ -17,9 +17,10 @@ import { recordLabel } from '../mass-actions/massAction.runner.js';
 import { notify, type NotificationInput } from '../notifications/notification.producer.js';
 import type { RecordEvent, RecordEventHandler } from '../record-events/recordEvents.handlers.js';
 import { normalizeRole, SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
+import { adminRoleNames } from '../roles/roleRegistry.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { APPROVALS_ENTITY_MODULE, APPROVAL_USER, isApprovalModule, MAX_STEP_APPROVERS, SWEEP_BATCH, type ApprovalModule, type RequestStatus, type TaskSource } from './approval.constants.js';
+import { APPROVALS_ENTITY_MODULE, APPROVAL_USER, isApprovalModule, MAX_STEP_APPROVERS, SWEEP_BATCH, type ApprovalModule, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
 import { DISCOUNT_BREACH_FIELD, DISCOUNT_BREACH_LABEL } from '../discount-policy/discountPolicy.core.js';
 import { discountBreachText } from '../discount-policy/discountPolicy.service.js';
 import { LINE_ITEM_MODULES, approvalRecord, conditionFieldKeys, fingerprintOf, gateState, matchedReasons, stepOutcome, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
@@ -119,7 +120,8 @@ export async function approvalStanding(module: ApprovalModule, entityId: string,
 
     const submitter = options.submitter ?? (await submitterOf(raw));
     const request = await createRequest({ process, module, entityId, label: recordLabel(MASS_MODULES[module], entityId, raw), fingerprint, reasons, submitter, now });
-    return { enabled: true, state: request.status === 'pending' ? 'pending' : request.status === 'approved' ? 'open' : state, request, process };
+    const made: GateState = request.status === 'approved' ? 'open' : request.status === 'pending' || request.status === 'rejected' ? request.status : state;
+    return { enabled: true, state: made, request, process };
 }
 
 /** Who asks for the approval: the person who last saved the record, else its creator, else its owner. */
@@ -138,32 +140,51 @@ async function submitterOf(record: Record<string, unknown>): Promise<string> {
 
 type Db = TransactionClient | typeof prisma;
 
-/** The people a step asks: active, non-group users, never the requester, by name; at most MAX_STEP_APPROVERS. */
+/**
+ * The people a step asks: its manager, named people, role holders and group members together (CRM-650); active,
+ * non-group users, never the requester, each once, by name; at most MAX_STEP_APPROVERS.
+ */
 export async function stepApprovers(db: Db, step: ApprovalStep, submitter: string): Promise<string[]> {
     const person = { isActive: true, isGroupUser: false };
-    let users: { username: string; fullName: string }[] = [];
     const select = { username: true, fullName: true };
-    if (step.type === 'manager') {
+    const found: { username: string; fullName: string }[] = [];
+    if (step.manager) {
         const row = await db.user.findUnique({ where: { username: submitter }, select: { reportsTo: { select: { ...select, ...person } } } });
         const manager = row?.reportsTo;
-        users = manager && manager.isActive && !manager.isGroupUser ? [manager] : [];
-    } else if (step.type === 'users') {
-        users = step.users.length ? await db.user.findMany({ where: { username: { in: step.users }, ...person }, select }) : [];
-    } else if (step.type === 'roles') {
-        const roles = step.roleIds.length ? await db.role.findMany({ where: { id: { in: step.roleIds } }, select: { name: true } }) : [];
-        const names = new Set(roles.map((r) => normalizeRole(r.name)));
-        const everyone = names.size ? await db.user.findMany({ where: person, select: { ...select, role: true } }) : [];
-        users = everyone.filter((u) => names.has(normalizeRole(u.role)));
-    } else {
-        users = step.groupIds.length
-            ? await db.user.findMany({ where: { ...person, securityGroups: { some: { groupId: { in: step.groupIds }, group: { isActive: true } } } }, select })
-            : [];
+        if (manager && manager.isActive && !manager.isGroupUser) found.push(manager);
     }
-    return users
-        .filter((u) => !same(u.username, submitter))
+    if (step.users.length) found.push(...(await db.user.findMany({ where: { username: { in: step.users }, ...person }, select })));
+    if (step.roleIds.length) {
+        const roles = await db.role.findMany({ where: { id: { in: step.roleIds } }, select: { name: true } });
+        found.push(...(await usersInRoles(db, roles.map((r) => r.name))));
+    }
+    if (step.groupIds.length) {
+        found.push(...(await db.user.findMany({ where: { ...person, securityGroups: { some: { groupId: { in: step.groupIds }, group: { isActive: true } } } }, select })));
+    }
+    return peopleAsked(found, submitter);
+}
+
+/** Active, non-group users holding one of the roles (role names compare normalized). */
+async function usersInRoles(db: Db, roleNames: readonly string[]): Promise<{ username: string; fullName: string }[]> {
+    const names = new Set(roleNames.map(normalizeRole));
+    if (names.size === 0) return [];
+    const everyone = await db.user.findMany({ where: { isActive: true, isGroupUser: false }, select: { username: true, fullName: true, role: true } });
+    return everyone.filter((u) => names.has(normalizeRole(u.role)));
+}
+
+/** Each person once, never the requester, by name; at most MAX_STEP_APPROVERS. */
+function peopleAsked(found: readonly { username: string; fullName: string }[], submitter: string): string[] {
+    const byKey = new Map<string, { username: string; fullName: string }>();
+    for (const u of found) if (!same(u.username, submitter)) byKey.set(u.username.toLowerCase(), u);
+    return [...byKey.values()]
         .sort((a, b) => (a.fullName || a.username).localeCompare(b.fullName || b.username))
         .slice(0, MAX_STEP_APPROVERS)
         .map((u) => u.username);
+}
+
+/** The Automation admins (who keep the approval processes), asked by a step that finds nobody else (CRM-651). */
+async function automationAdmins(db: Db, submitter: string): Promise<string[]> {
+    return peopleAsked(await usersInRoles(db, adminRoleNames('automation')), submitter);
 }
 
 async function nameOf(db: Db, username: string): Promise<string> {
@@ -230,35 +251,57 @@ async function addTasks(tx: TransactionClient, requestId: string, step: number, 
     await tx.approvalTask.createMany({ data: approvers.map((approver) => ({ requestId, step, approver, status: 'waiting', source, createdAt: now })) });
 }
 
+/** Who a step that found nobody asks instead: the fallback approver, else (unless the process skips it) the Automation admins. */
+async function standIns(tx: TransactionClient, request: ApprovalRequest): Promise<{ approvers: string[]; source: TaskSource }> {
+    const process = await tx.approvalProcess.findUnique({ where: { id: request.processId }, select: { fallbackApprover: true, whenNobody: true } });
+    const fallback = process?.fallbackApprover;
+    if (fallback && !same(fallback, request.submittedBy)) {
+        const user = await tx.user.findFirst({ where: { username: fallback, isActive: true, isGroupUser: false }, select: { username: true } });
+        if (user) return { approvers: [user.username], source: 'fallback' };
+    }
+    // A deleted process cancels its requests, so a missing one only happens in a race: be safe and ask the admins.
+    if (process?.whenNobody === 'skip') return { approvers: [], source: 'step' };
+    return { approvers: await automationAdmins(tx, request.submittedBy), source: 'admins' };
+}
+
 /**
- * Starts the first step from `from` that has someone to ask (a step with nobody asks the process's fallback approver,
- * else it is passed over). With no step left the request is approved. `by` is who brought it here.
+ * Starts the first step from `from` that has someone to ask. A step that finds nobody asks the fallback approver,
+ * else the Automation admins, unless its process skips such steps (CRM-651). A step nobody at all can approve rejects
+ * the request with the reason: it is never approved quietly. With no step left the request is approved, and a request
+ * whose every step was skipped says so. `by` is who brought it here.
  */
 async function advance(tx: TransactionClient, request: ApprovalRequest, from: number, by: string, comment: string | null, notices: NotificationInput[], now: Date): Promise<ApprovalRequest> {
     const steps = parseSteps(request.stepsJson);
     const submitterName = await nameOf(tx, request.submittedBy);
+    let skipped = 0;
     for (let n = from; n <= steps.length; n++) {
         let approvers = await stepApprovers(tx, steps[n - 1], request.submittedBy);
         let source: TaskSource = 'step';
         if (approvers.length === 0) {
-            const process = await tx.approvalProcess.findUnique({ where: { id: request.processId }, select: { fallbackApprover: true } });
-            const fallback = process?.fallbackApprover;
-            if (fallback && !same(fallback, request.submittedBy)) {
-                const user = await tx.user.findFirst({ where: { username: fallback, isActive: true, isGroupUser: false }, select: { username: true } });
-                if (user) {
-                    approvers = [user.username];
-                    source = 'fallback';
-                }
+            const instead = await standIns(tx, request);
+            if (instead.approvers.length === 0 && instead.source === 'admins') {
+                const reason = `Nobody could be asked to approve step ${n}: no one it names is an active user other than the requester, and there is no other approver.`;
+                await tx.approvalRequest.update({ where: { id: request.id }, data: { step: n } });
+                const rejected = await closeRequest(tx, { ...request, step: n }, 'rejected', APPROVAL_USER, reason, now);
+                const notice = decisionNotice(rejected, APPROVAL_USER, await nameOf(tx, APPROVAL_USER));
+                if (notice) notices.push(notice);
+                return rejected;
             }
+            ({ approvers, source } = instead);
         }
-        if (approvers.length === 0) continue;
+        if (approvers.length === 0) {
+            skipped++;
+            continue;
+        }
         await addTasks(tx, request.id, n, approvers, source, now);
         await tx.approvalRequest.update({ where: { id: request.id }, data: { step: n, stepStartedAt: now, remindedAt: null, escalatedAt: null } });
         const started = { ...request, step: n, stepStartedAt: now, remindedAt: null, escalatedAt: null };
         approvers.forEach((approver) => notices.push(askNotice(started, approver, submitterName, `s${n}`)));
         return started;
     }
-    const approved = await closeRequest(tx, request, 'approved', by, comment ?? (same(by, APPROVAL_USER) ? 'Nobody had to be asked' : null), now);
+    const allSkipped = from === 1 && skipped === steps.length;
+    const note = comment ?? (allSkipped ? 'Every step was skipped: nobody could be asked to approve it.' : skipped ? `${skipped} step${skipped > 1 ? 's were' : ' was'} skipped: nobody could be asked.` : null);
+    const approved = await closeRequest(tx, request, 'approved', by, note, now);
     const notice = decisionNotice(approved, by, await nameOf(tx, by));
     if (notice) notices.push(notice);
     return approved;
@@ -343,7 +386,10 @@ export async function decideRequest(id: string, user: AuthUser, approve: boolean
             changes: { recordLabel: request.recordLabel, [`step${request.step}`]: { from: 'Waiting', to: `${approve ? 'Approved' : 'Rejected'}${comment ? `: ${comment}` : ''}` } },
         });
         const step = parseSteps(request.stepsJson)[request.step - 1];
-        const outcome = stepOutcome(step?.mode ?? 'any', tasks.map((t) => (t.id === mine.id ? { status } : { status: t.status as 'waiting' })));
+        const outcome = stepOutcome(
+            step?.mode ?? 'any',
+            tasks.map((t) => ({ status: t.id === mine.id ? status : (t.status as TaskStatus), source: t.source as TaskSource })),
+        );
         if (outcome === 'waiting') return request;
         if (outcome === 'rejected') {
             const rejected = await closeRequest(tx, request, 'rejected', user.username, comment, now);

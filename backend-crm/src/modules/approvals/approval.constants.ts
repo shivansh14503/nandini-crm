@@ -12,13 +12,21 @@ export type ApprovalModule = (typeof APPROVAL_MODULES)[number];
 
 export const isApprovalModule = (module: string): module is ApprovalModule => (APPROVAL_MODULES as readonly string[]).includes(module);
 
-/** Who a step asks: the requester's manager (Reports to), named people, everyone of a role, or a security group's members. */
-export const STEP_TYPES = ['manager', 'users', 'roles', 'groups'] as const;
-export type StepType = (typeof STEP_TYPES)[number];
-
-/** `any`: the first approval passes the step. `all`: everyone asked must approve. One rejection always rejects. */
+/**
+ * How a step that asks several people passes (CRM-650). `any` (OR): the first approval from any of them passes the
+ * step. `all` (AND): everyone asked must approve. One rejection always rejects. A step may mix the requester's manager,
+ * named people, roles and security groups: they are all asked at once.
+ */
 export const STEP_MODES = ['any', 'all'] as const;
 export type StepMode = (typeof STEP_MODES)[number];
+
+/**
+ * What a step that finds nobody to ask (and no fallback approver) does (CRM-651). `admins`: the people who hold the
+ * Automation admin area are asked instead. `skip`: the step is passed over, shown as skipped. A request that still
+ * finds nobody is rejected, never approved quietly.
+ */
+export const WHEN_NOBODY = ['admins', 'skip'] as const;
+export type WhenNobody = (typeof WHEN_NOBODY)[number];
 
 export const REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'recalled', 'cancelled'] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
@@ -26,7 +34,8 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export const TASK_STATUSES = ['waiting', 'approved', 'rejected', 'closed'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
-export const TASK_SOURCES = ['step', 'fallback', 'escalation'] as const;
+/** Who put the task there: the step itself, the fallback approver, the Automation admins (nobody else to ask), or escalation. */
+export const TASK_SOURCES = ['step', 'fallback', 'admins', 'escalation'] as const;
 export type TaskSource = (typeof TASK_SOURCES)[number];
 
 export const MAX_PROCESSES_PER_MODULE = 50;

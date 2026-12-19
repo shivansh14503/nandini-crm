@@ -12,7 +12,7 @@ import {
     MAX_WAIT_HOURS,
     REQUEST_STATUSES,
     STEP_MODES,
-    STEP_TYPES,
+    WHEN_NOBODY,
 } from './approval.constants.js';
 
 /**
@@ -31,8 +31,9 @@ const ids = (max: number, what: string) =>
         .default([])
         .transform((list) => [...new Set(list)]);
 
+/** A step: any mix of the requester's manager, named people, roles and groups (CRM-650); `approval.processes.ts` checks it names someone. */
 export const stepSchema = z.object({
-    type: z.enum(STEP_TYPES, { error: 'Pick who approves this step.' }),
+    manager: z.boolean().default(false),
     users: z
         .array(username)
         .max(MAX_STEP_USERS, { message: `Name at most ${MAX_STEP_USERS} people.` })
@@ -62,6 +63,7 @@ const processBody = {
     escalateHours: hours('the escalation'),
     escalateTo: optionalUsername,
     fallbackApprover: optionalUsername,
+    whenNobody: z.enum(WHEN_NOBODY).default('admins'),
 };
 
 const updatedAt = z.iso.datetime({ offset: true, error: 'updatedAt must be the process’s last update time.' });

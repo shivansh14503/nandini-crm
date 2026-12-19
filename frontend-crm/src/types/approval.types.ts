@@ -17,17 +17,20 @@ export type ApprovalModule = (typeof APPROVAL_MODULES)[number];
 
 export const isApprovalModule = (module: string): module is ApprovalModule => (APPROVAL_MODULES as readonly string[]).includes(module);
 
-export const STEP_TYPES = ['manager', 'users', 'roles', 'groups'] as const;
-export type StepType = (typeof STEP_TYPES)[number];
-
+/** How a step that asks several people passes: `any` (OR) on the first approval, `all` (AND) once everyone approved. */
 export const STEP_MODES = ['any', 'all'] as const;
 export type StepMode = (typeof STEP_MODES)[number];
+
+/** A step that finds nobody to ask (and no fallback approver): ask the Automation admins, or skip it (CRM-651). */
+export const WHEN_NOBODY = ['admins', 'skip'] as const;
+export type WhenNobody = (typeof WHEN_NOBODY)[number];
 
 export const REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'recalled', 'cancelled'] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 export type TaskStatus = 'waiting' | 'approved' | 'rejected' | 'closed';
-export type TaskSource = 'step' | 'fallback' | 'escalation';
+export const TASK_SOURCES = ['step', 'fallback', 'admins', 'escalation'] as const;
+export type TaskSource = (typeof TASK_SOURCES)[number];
 
 export const MAX_STEPS = 5;
 export const MAX_STEP_USERS = 20;
@@ -35,8 +38,10 @@ export const MAX_STEP_ROLES = 10;
 export const MAX_STEP_GROUPS = 10;
 export const MAX_WAIT_HOURS = 500;
 
+/** One step: everyone it names is asked at once; any mix of the manager, people, roles and groups (CRM-650). */
 export interface ApprovalStep {
-    type: StepType;
+    /** The requester's manager (Reports To). */
+    manager: boolean;
     users: string[];
     roleIds: number[];
     groupIds: number[];
@@ -54,8 +59,9 @@ export interface ApprovalProcessInput {
     escalateHours: number | null;
     /** Username; null: each waiting approver's manager. */
     escalateTo: string | null;
-    /** Username asked when a step finds nobody; null: such a step is passed over. */
+    /** Username asked when a step finds nobody; null: `whenNobody` decides. */
     fallbackApprover: string | null;
+    whenNobody: WhenNobody;
 }
 
 export interface ApprovalProcess extends ApprovalProcessInput {

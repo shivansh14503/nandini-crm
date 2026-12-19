@@ -9,7 +9,7 @@ import type { ConditionField, ConditionGroup } from '../conditions/core/conditio
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { MAX_PROCESSES_PER_MODULE, type ApprovalModule } from './approval.constants.js';
 import { cancelPendingRequests } from './approval.requests.js';
-import { approvalFields, usesChangeOperator, type ApprovalProcessDef, type ApprovalStep } from './approval.core.js';
+import { approvalFields, stepIsEmpty, usesChangeOperator, type ApprovalProcessDef, type ApprovalStep } from './approval.core.js';
 import type { ProcessCreateInput, ProcessDraftInput, ProcessUpdateInput } from './approval.validator.js';
 
 /**
@@ -33,6 +33,7 @@ export interface ApprovalProcessRow {
     escalateHours: number | null;
     escalateTo: string | null;
     fallbackApprover: string | null;
+    whenNobody: string;
     createdBy: string;
     updatedBy: string | null;
     createdAt: Date;
@@ -57,12 +58,18 @@ function parseJson<T>(json: string | null, fallback: T): T {
     }
 }
 
-/** Steps as stored (a request's snapshot or a process's column), with every list present. Pure. */
+/** A stored step: steps saved before CRM-650 named one kind of approver in `type`. */
+type StoredStep = Partial<ApprovalStep> & { type?: string };
+
+/**
+ * Steps as stored (a request's snapshot or a process's column), with every list present. A step saved before CRM-650
+ * (`type: 'manager'`) asks the manager; its other `type`s kept only their own list, so they read the same. Pure.
+ */
 export function parseSteps(json: string | null): ApprovalStep[] {
-    const raw = parseJson<Partial<ApprovalStep>[]>(json, []);
+    const raw = parseJson<StoredStep[]>(json, []);
     if (!Array.isArray(raw)) return [];
     return raw.map((s) => ({
-        type: s.type ?? 'users',
+        manager: s.manager === true || s.type === 'manager',
         users: Array.isArray(s.users) ? s.users.map(String) : [],
         roleIds: Array.isArray(s.roleIds) ? s.roleIds.map(Number) : [],
         groupIds: Array.isArray(s.groupIds) ? s.groupIds.map(Number) : [],
@@ -84,6 +91,7 @@ export function toProcessDef(row: ApprovalProcessRow): ApprovalProcessDef {
         escalateHours: row.escalateHours,
         escalateTo: row.escalateTo,
         fallbackApprover: row.fallbackApprover,
+        whenNobody: row.whenNobody === 'skip' ? 'skip' : 'admins',
     };
 }
 
@@ -113,6 +121,7 @@ const auditSnapshot = (def: ApprovalProcessDef) => ({
     escalateHours: def.escalateHours,
     escalateTo: def.escalateTo,
     fallbackApprover: def.fallbackApprover,
+    whenNobody: def.whenNobody,
 });
 
 const stale = () => new HttpError('This process was changed by someone else. Reopen it and try again.', StatusCodes.CONFLICT, { code: 'STALE_WRITE' });
@@ -136,9 +145,9 @@ export async function checkedProcess(db: Db, module: ApprovalModule, body: Proce
     const roleIds = new Set<number>();
     const groupIds = new Set<number>();
     for (const step of body.steps) {
-        if (step.type === 'users') step.users.forEach((u) => usernames.add(u));
-        if (step.type === 'roles') step.roleIds.forEach((r) => roleIds.add(r));
-        if (step.type === 'groups') step.groupIds.forEach((g) => groupIds.add(g));
+        step.users.forEach((u) => usernames.add(u));
+        step.roleIds.forEach((r) => roleIds.add(r));
+        step.groupIds.forEach((g) => groupIds.add(g));
     }
     if (body.escalateTo) usernames.add(body.escalateTo);
     if (body.fallbackApprover) usernames.add(body.fallbackApprover);
@@ -157,24 +166,15 @@ export async function checkedProcess(db: Db, module: ApprovalModule, body: Proce
 
     const steps: ApprovalStep[] = body.steps.map((step, i) => {
         const at = (key: string) => ['steps', String(i), key];
-        const clean: ApprovalStep = { type: step.type, users: [], roleIds: [], groupIds: [], mode: step.type === 'manager' ? 'any' : step.mode };
-        if (step.type === 'users') {
-            const missing = step.users.filter((u) => !person(u));
-            if (step.users.length === 0) errors.push({ path: at('users'), message: 'Pick who approves this step.' });
-            else if (missing.length) errors.push({ path: at('users'), message: `Not active users: ${missing.slice(0, 5).join(', ')}.` });
-            clean.users = step.users.map((u) => person(u) ?? u);
-        }
-        if (step.type === 'roles') {
-            if (step.roleIds.length === 0) errors.push({ path: at('roleIds'), message: 'Pick the roles that approve this step.' });
-            else if (step.roleIds.some((id) => !roleSet.has(id))) errors.push({ path: at('roleIds'), message: 'A role no longer exists. Reload and pick again.' });
-            clean.roleIds = step.roleIds;
-        }
-        if (step.type === 'groups') {
-            if (step.groupIds.length === 0) errors.push({ path: at('groupIds'), message: 'Pick the groups that approve this step.' });
-            else if (step.groupIds.some((id) => !groupSet.has(id))) errors.push({ path: at('groupIds'), message: 'A group no longer exists or is inactive. Reload and pick again.' });
-            clean.groupIds = step.groupIds;
-        }
-        return clean;
+        const clean: ApprovalStep = { manager: step.manager, users: step.users.map((u) => person(u) ?? u), roleIds: step.roleIds, groupIds: step.groupIds, mode: step.mode };
+        if (stepIsEmpty(clean)) errors.push({ path: at('users'), message: "Pick who approves this step: the requester's manager, people, roles or groups." });
+        const missing = step.users.filter((u) => !person(u));
+        if (missing.length) errors.push({ path: at('users'), message: `Not active users: ${missing.slice(0, 5).join(', ')}.` });
+        if (step.roleIds.some((id) => !roleSet.has(id))) errors.push({ path: at('roleIds'), message: 'A role no longer exists. Reload and pick again.' });
+        if (step.groupIds.some((id) => !groupSet.has(id))) errors.push({ path: at('groupIds'), message: 'A group no longer exists or is inactive. Reload and pick again.' });
+        // Only the requester's manager can't be "all": it is one person.
+        if (!step.manager || step.users.length || step.roleIds.length || step.groupIds.length) return clean;
+        return { ...clean, mode: 'any' };
     });
     const named = (key: 'escalateTo' | 'fallbackApprover'): string | null => {
         const value = body[key];
@@ -198,6 +198,7 @@ export async function checkedProcess(db: Db, module: ApprovalModule, body: Proce
         // Without an escalation time there is nobody to escalate to.
         escalateTo: body.escalateHours ? escalateTo : null,
         fallbackApprover,
+        whenNobody: body.whenNobody,
     };
 }
 
@@ -211,6 +212,7 @@ const processData = (def: Omit<ApprovalProcessDef, 'id'>) => ({
     escalateHours: def.escalateHours,
     escalateTo: def.escalateTo,
     fallbackApprover: def.fallbackApprover,
+    whenNobody: def.whenNobody,
 });
 
 export const approvalProcessesService = (() => {

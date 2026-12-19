@@ -127,11 +127,12 @@ export async function ensureDiscountApprovalProcesses(policy: DiscountPolicy): P
                 description: 'Made by the discount policy: a record whose discounts are over the limits of the person who saved it waits for their manager.',
                 isActive: true,
                 conditions: { match: 'all', conditions: [{ field: DISCOUNT_BREACH_FIELD, op: 'not_empty' }] },
-                steps: [{ type: 'manager', users: [], roleIds: [], groupIds: [], mode: 'any' }],
+                steps: [{ manager: true, users: [], roleIds: [], groupIds: [], mode: 'any' }],
                 reminderHours: null,
                 escalateHours: null,
                 escalateTo: null,
                 fallbackApprover: null,
+                whenNobody: 'admins',
             },
             ACTOR,
         );

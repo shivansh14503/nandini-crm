@@ -1,22 +1,31 @@
 import { describeRule, isConditionGroup, type ConditionField, type ConditionGroup, type ConditionNode, type RuleResult } from '../conditions/core/conditions.js';
 import { DISCOUNT_BREACH_FIELD, DISCOUNT_BREACH_LABEL } from '../discount-policy/discountPolicy.core.js';
-import type { ApprovalModule, RequestStatus, StepMode, StepType, TaskStatus } from './approval.constants.js';
+import type { ApprovalModule, RequestStatus, StepMode, TaskSource, TaskStatus, WhenNobody } from './approval.constants.js';
 
 /**
  * The pure part of approvals (AUT-03): the shapes, the record as the entry conditions read it, the fingerprint that
  * tells whether an approval still covers a record, and how a step comes out. No database, no clock.
  */
 
+/**
+ * One step: everyone it names is asked at once (CRM-650). Any mix of the requester's manager, named people, roles and
+ * security groups; at least one of them.
+ */
 export interface ApprovalStep {
-    type: StepType;
-    /** `users`: the people asked. */
+    /** The requester's manager (Reports to). */
+    manager: boolean;
+    /** Named people. */
     users: string[];
-    /** `roles`: everyone holding one of these roles. */
+    /** Everyone holding one of these roles. */
     roleIds: number[];
-    /** `groups`: the members of these security groups. */
+    /** The members of these security groups. */
     groupIds: number[];
+    /** `any` (OR): one approval passes the step; `all` (AND): everyone asked must approve. */
     mode: StepMode;
 }
+
+/** A step names nobody: no manager, no people, roles or groups. */
+export const stepIsEmpty = (step: ApprovalStep): boolean => !step.manager && step.users.length === 0 && step.roleIds.length === 0 && step.groupIds.length === 0;
 
 export interface ApprovalProcessDef {
     id: string;
@@ -30,6 +39,8 @@ export interface ApprovalProcessDef {
     escalateHours: number | null;
     escalateTo: string | null;
     fallbackApprover: string | null;
+    /** A step that finds nobody (and no fallback approver): ask the Automation admins, or skip the step. */
+    whenNobody: WhenNobody;
 }
 
 // ── The record ───────────────────────────────────────────────────────────────
@@ -149,30 +160,46 @@ export function matchedReasons(root: ConditionGroup, results: readonly RuleResul
 
 // ── Steps ────────────────────────────────────────────────────────────────────
 
-/** How a step stands from the people asked: one rejection rejects; `any` passes on the first approval, `all` on the last. */
-export function stepOutcome(mode: StepMode, tasks: readonly { status: TaskStatus }[]): 'waiting' | 'approved' | 'rejected' {
+/**
+ * How a step stands from the people asked. One rejection rejects. An escalated person steps in for the people still
+ * waiting, so their approval passes the step in either mode. Otherwise `any` (OR) passes on the first approval, `all`
+ * (AND) once everyone the step asked has approved.
+ */
+export function stepOutcome(mode: StepMode, tasks: readonly { status: TaskStatus; source?: TaskSource }[]): 'waiting' | 'approved' | 'rejected' {
     if (tasks.some((t) => t.status === 'rejected')) return 'rejected';
-    const approved = tasks.filter((t) => t.status === 'approved').length;
-    const waiting = tasks.filter((t) => t.status === 'waiting').length;
+    if (tasks.some((t) => t.source === 'escalation' && t.status === 'approved')) return 'approved';
+    const asked = tasks.filter((t) => t.source !== 'escalation');
+    const approved = asked.filter((t) => t.status === 'approved').length;
+    const waiting = asked.filter((t) => t.status === 'waiting').length;
     if (mode === 'any') return approved > 0 ? 'approved' : waiting > 0 ? 'waiting' : 'approved';
     return waiting > 0 ? 'waiting' : 'approved';
 }
 
-/** A step in words ("The requester's manager", "Any one of 3 people"). */
-export function describeStep(step: ApprovalStep, names: { roles: ReadonlyMap<number, string>; groups: ReadonlyMap<number, string>; users: ReadonlyMap<string, string> }): string {
-    const lead = step.mode === 'all' ? 'Everyone of' : 'Any one of';
-    switch (step.type) {
-        case 'manager':
-            return "The requester's manager";
-        case 'users': {
-            const people = step.users.map((u) => names.users.get(u.toLowerCase()) ?? u);
-            return people.length === 1 ? people[0] : `${lead} ${people.join(', ')}`;
-        }
-        case 'roles':
-            return `${lead} the role${step.roleIds.length > 1 ? 's' : ''} ${step.roleIds.map((id) => names.roles.get(id) ?? `#${id}`).join(', ')}`;
-        case 'groups':
-            return `${lead} the group${step.groupIds.length > 1 ? 's' : ''} ${step.groupIds.map((id) => names.groups.get(id) ?? `#${id}`).join(', ')}`;
-    }
+interface StepNames {
+    roles: ReadonlyMap<number, string>;
+    groups: ReadonlyMap<number, string>;
+    users: ReadonlyMap<string, string>;
+}
+
+/** Who a step names, each in words ("the requester's manager", "Asha Rao", "the role Sales Head"). */
+export function stepParts(step: ApprovalStep, names: StepNames): string[] {
+    const parts: string[] = [];
+    if (step.manager) parts.push("the requester's manager");
+    parts.push(...step.users.map((u) => names.users.get(u.toLowerCase()) ?? u));
+    if (step.roleIds.length) parts.push(`the role${step.roleIds.length > 1 ? 's' : ''} ${step.roleIds.map((id) => names.roles.get(id) ?? `#${id}`).join(', ')}`);
+    if (step.groupIds.length) parts.push(`the group${step.groupIds.length > 1 ? 's' : ''} ${step.groupIds.map((id) => names.groups.get(id) ?? `#${id}`).join(', ')}`);
+    return parts;
+}
+
+/**
+ * A step in words: "The requester's manager", "Asha Rao", "Any one of: the requester's manager, the role Sales Head",
+ * "All of: Asha Rao, Ravi Kumar". A role or group can hold several people, so it always says any / all.
+ */
+export function describeStep(step: ApprovalStep, names: StepNames): string {
+    const parts = stepParts(step, names);
+    const single = parts.length === 1 && step.roleIds.length === 0 && step.groupIds.length === 0;
+    if (single) return `${parts[0][0].toUpperCase()}${parts[0].slice(1)}`;
+    return `${step.mode === 'all' ? 'All of' : 'Any one of'}: ${parts.join('; ')}`;
 }
 
 /**
