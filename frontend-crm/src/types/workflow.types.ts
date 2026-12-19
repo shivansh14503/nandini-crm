@@ -49,10 +49,12 @@ export const MAX_EMAIL_ADDRESSES = 20;
 export const MAX_ROUND_ROBIN_USERS = 50;
 export const MAX_WEBHOOK_HEADERS = 10;
 export const MAX_TODAY_OFFSET_DAYS = 3650;
-/** Modules "Create a record" can make a record in (CRM-635). */
-export const CREATE_RECORD_MODULES = ['leads', 'contacts', 'organizations', 'tickets', 'referrals'] as const;
+/** Modules "Create a record" can make a record in (CRM-635; opportunities and contracts since CRM-645). */
+export const CREATE_RECORD_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'contracts', 'tickets', 'referrals'] as const;
 export type CreateRecordModule = (typeof CREATE_RECORD_MODULES)[number];
 export const MAX_CREATE_FIELDS = 30;
+/** Products one "Create a record" adds to a new opportunity (CRM-645). */
+export const MAX_CREATE_PRODUCTS = 20;
 /** A Wait pauses the rest of its branch (CRM-636). */
 export const WAIT_UNITS = ['hours', 'days'] as const;
 export type WaitUnit = (typeof WAIT_UNITS)[number];
@@ -118,7 +120,8 @@ export type WorkflowAction =
     | { type: 'createActivity'; activityType: string; subject: string; dueInDays: number; assignTo: 'owner' | 'user'; username: string | null; remarks: string | null }
     | { type: 'addNote'; text: string }
     | { type: 'wait'; amount: number; unit: WaitUnit; recheck: boolean }
-    | { type: 'createRecord'; targetModule: CreateRecordModule; fields: CreateRecordField[] }
+    /** `copy` (CRM-645): fill the new record from this one first; `products`: a new opportunity's line items. */
+    | { type: 'createRecord'; targetModule: CreateRecordModule; fields: CreateRecordField[]; copy: boolean; products: CreateRecordProduct[] }
     | ({ type: 'sendEmail'; templateId: string } & EmailRecipients)
     | NotifyAction
     | {
@@ -138,6 +141,31 @@ export interface CreateRecordField {
     fieldKey: string;
     value: string;
     days: number | null;
+}
+
+/** A product of a new opportunity's line items: priced at its catalog MRP and Tax Rate. */
+export interface CreateRecordProduct {
+    productId: string;
+    quantity: number;
+}
+
+/** "Copy from this record": what it brings from the rule's record into the new one (CRM-645). */
+export interface CreateCopy {
+    label: string;
+    description: string;
+    /** Fields of the new record it fills. */
+    covers: string[];
+}
+
+/** What "Create a record" can make from the rule's records. */
+export interface CreateTarget {
+    module: CreateRecordModule;
+    label: string;
+    fields: CreatableField[];
+    /** null: the rule's records can't be copied into one. */
+    copy: CreateCopy | null;
+    /** Whether the action names products (the new record's line items). */
+    products: boolean;
 }
 
 export interface CreatableField {
@@ -242,7 +270,7 @@ export interface WorkflowOptions {
     relations: { key: string; label: string; module: string; hasOwner: boolean; settableFields: MassFieldDto[] }[];
     roles: { id: number; name: string }[];
     /** What "Create a record" can make, with each module's form fields. */
-    createTargets: { module: CreateRecordModule; label: string; fields: CreatableField[] }[];
+    createTargets: CreateTarget[];
     /** Whether webhooks can be signed (the server has its encryption key). */
     signing: boolean;
 }

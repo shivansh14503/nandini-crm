@@ -6009,8 +6009,25 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     N days (a date-time at the next full hour). Without an Assigned To the new record gets the record's owner. Saved
     through the module's own `create` as the user `workflow` (required fields, rules, numbering, duplicate rules: a warn
     match refuses it), so its record event can set off that module's rules (chain guard as above). The editor starts
-    with a row per required field; the save checks the fields and that every required one is set. Opportunities,
-    quotations and contracts need line items, so they can't be created; activities have their own actions.
+    with a row per required field; the save checks the fields and that every required one is set. Activities have
+    their own actions; quotations (an opportunity's, with currency, terms and series) are not created by rules.
+    *Opportunities and contracts* (CRM-645): a new opportunity takes line items from the **products** the action names
+    (Active catalog products with an MRP and Tax Rate, at that MRP and GST, no discount, the product's description) and
+    / or from the record it is copied from; its Product Category is filled with the lines' categories unless the action
+    sets it, and a Next Followup Date value is split into date and time (also for leads). **Copy from this record**
+    (`copy`, on by default where offered; `workflow.copy.ts` reads the record, the rules are pure in
+    `workflow.create.ts`): a contract from an **opportunity** gets its organization, contact, Invoice No / Date and the
+    link to it, and one contract is made **per Contract Title** of its lines' products (Contract Create = Yes), with
+    the first Tally Serial No of that title's line; a Contract Title set in the action makes one contract (serial as
+    the contract form picks it). Titles the opportunity already has a live contract for are skipped, so a rule running
+    again makes no duplicates; a contract that fails doesn't stop the others. The contract service still refuses an
+    opportunity that isn't Closed Won (CRM-461). An opportunity from an **opportunity** gets its customer (with number
+    and email), Product Category and lines (products, quantities, discounts, descriptions, notes, serials; catalog
+    products re-priced at today's MRP); from a **contract** (a renewal) its customer and the lines of its Contract
+    Title sold on its opportunity (else the first Active catalog product with that title, quantity 1), the contract's
+    Tally Serial No on the first. Values the action sets win; setting a linked record's name drops the copied id.
+    Templates: "Create a contract when an opportunity is Closed Won" (Sales Stage changed to Closed Won) and "Open a
+    renewal opportunity" (30 days before a contract's End Date).
   - *Send an email*: a **shared** customer email template (COM-01, §8.36) to any of: the customer (the record's or its
     contact's first address that may be emailed; customer email modules only), the owner, the owner's manager, picked
     users, members of picked roles, typed addresses (≤ 20), plus CC (≤ 20) (CRM-632). From the company sender with

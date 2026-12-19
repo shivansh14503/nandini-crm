@@ -11,6 +11,7 @@ import {
     MAX_WAIT_HOURS,
     WAIT_UNITS,
     MAX_CREATE_FIELDS,
+    MAX_CREATE_PRODUCTS,
     MAX_EMAIL_ADDRESSES,
     MAX_ROUND_ROBIN_USERS,
     MAX_TODAY_OFFSET_DAYS,
@@ -147,20 +148,38 @@ export const actionSchema = z.discriminatedUnion(
                 const max = w.unit === 'hours' ? MAX_WAIT_HOURS : MAX_WAIT_DAYS;
                 if (w.amount > max) ctx.addIssue({ code: 'custom', path: ['amount'], message: `Wait at most ${max} ${w.unit}.` });
             }),
-        z.object({
-            type: z.literal('createRecord'),
-            targetModule: z.enum(CREATE_RECORD_MODULES, { error: 'Pick what kind of record to create.' }),
-            fields: z
-                .array(
-                    z.object({
-                        fieldKey: z.string({ error: 'Pick the field.' }).trim().min(1, { message: 'Pick the field.' }).max(100),
-                        value: optionalLongText().transform((v) => v ?? ''),
-                        days: z.number().int().min(-MAX_TODAY_OFFSET_DAYS).max(MAX_TODAY_OFFSET_DAYS).nullish().transform((v) => v ?? null),
-                    }),
-                )
-                .min(1, { message: 'Fill in at least one field of the new record.' })
-                .max(MAX_CREATE_FIELDS, { message: `Set at most ${MAX_CREATE_FIELDS} fields.` }),
-        }),
+        z
+            .object({
+                type: z.literal('createRecord'),
+                targetModule: z.enum(CREATE_RECORD_MODULES, { error: 'Pick what kind of record to create.' }),
+                fields: z
+                    .array(
+                        z.object({
+                            fieldKey: z.string({ error: 'Pick the field.' }).trim().min(1, { message: 'Pick the field.' }).max(100),
+                            value: optionalLongText().transform((v) => v ?? ''),
+                            days: z.number().int().min(-MAX_TODAY_OFFSET_DAYS).max(MAX_TODAY_OFFSET_DAYS).nullish().transform((v) => v ?? null),
+                        }),
+                    )
+                    .max(MAX_CREATE_FIELDS, { message: `Set at most ${MAX_CREATE_FIELDS} fields.` })
+                    .default([]),
+                // CRM-645: fill the new record from this one first, and an opportunity's products.
+                copy: z.boolean().default(false),
+                products: z
+                    .array(
+                        z.object({
+                            productId: z.string({ error: 'Pick the product.' }).trim().min(1, { message: 'Pick the product.' }).max(50),
+                            quantity: z
+                                .number({ error: 'Enter the quantity.' })
+                                .min(1, { message: 'Quantity must be at least 1.' })
+                                .max(1e6, { message: 'Quantity must be at most 1,000,000.' }),
+                        }),
+                    )
+                    .max(MAX_CREATE_PRODUCTS, { message: `Add at most ${MAX_CREATE_PRODUCTS} products.` })
+                    .default([]),
+            })
+            .superRefine((a, ctx) => {
+                if (a.fields.length === 0 && !a.copy && a.products.length === 0) ctx.addIssue({ code: 'custom', path: ['fields'], message: 'Fill in at least one field of the new record.' });
+            }),
         z.object({ type: z.literal('addNote'), text: z.string({ error: 'Write the note.' }).trim().min(1, { message: 'Write the note.' }) }),
         z.object({
             type: z.literal('createActivity'),

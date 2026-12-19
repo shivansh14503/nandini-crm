@@ -228,7 +228,7 @@ export const workflowService = {
                 settableFields: massSettableFields(rel.module as WorkflowModule, ctx.configs),
             })),
             roles,
-            createTargets: createTargets(ctx.configs),
+            createTargets: createTargets(ctx.configs, module),
             signing: secretBox.ready(),
         };
     },
@@ -306,6 +306,7 @@ export const workflowService = {
             ownerSettable: ownerSettable(module),
             deletable: recordsDeletable(module),
             activityTypes: activities ? activityTypesOf(ctx.configs) : [],
+            createTargets: createTargets(ctx.configs, module),
         });
     },
 

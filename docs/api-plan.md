@@ -1981,10 +1981,14 @@ change. A `wait` may not be the last action of its list nor follow another `wait
   - `{ type: 'createActivity', activityType, subject (≤ 300, merge fields), dueInDays (0–365), assignTo: 'owner' |
     'user', username, remarks (long text) }`;
   - `{ type: 'addNote', text (long text, merge fields) }` (modules activities link to, with an owner);
-  - `{ type: 'createRecord', targetModule: 'leads' | 'contacts' | 'organizations' | 'tickets' | 'referrals', fields: [{
-    fieldKey, value (merge text, read like an import cell), days (date fields: today ± days, else null) }] (1–30) }`
-    (CRM-635; `400` on a field the target form lacks, one set twice, or a required field left out; Assigned To may be
-    left out when the module has an owner);
+  - `{ type: 'createRecord', targetModule: 'leads' | 'contacts' | 'organizations' | 'opportunities' | 'contracts' |
+    'tickets' | 'referrals', fields: [{ fieldKey, value (merge text, read like an import cell), days (date fields:
+    today ± days, else null) }] (0–30), copy (default false), products: [{ productId, quantity (1–1,000,000) }] (0–20,
+    opportunities only) }` (CRM-635, CRM-645; `400` on a field the target form lacks, one set twice, or a required
+    field left out (Assigned To may be left out when the module has an owner; what `copy` fills counts as set); `copy`
+    where the rule's module can't be copied into the target (contracts ← opportunities, opportunities ← opportunities
+    or contracts); an opportunity without products and without `copy`; a product twice, or one that is deleted,
+    Inactive, or has no MRP or Tax Rate (`actions.N.products.M.productId`); no field, no copy and no product);
   - `{ type: 'sendEmail', templateId, customer, owner, manager, users[] (≤ 50), roleIds[] (≤ 20), addresses[] (≤ 20),
     cc[] (≤ 20), fromOwner }` (a shared customer email template of the module or `general`; `customer` only on customer
     email modules; at least one recipient; `fromOwner`: the owner's own Gmail when saved, else the CRM mailbox);

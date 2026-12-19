@@ -59,10 +59,11 @@ export const SIGNING_KEY_MISSING = "Signed calls need the server's encryption ke
 export const MAX_TODAY_OFFSET_DAYS = 3650;
 /**
  * Modules "Create a record" can add a record to (CRM-635): saved through their service from field values the way an
- * import row is. Opportunities, quotations and contracts need line items, so a workflow can't create them; activities
- * have their own actions (Create an activity, Add a note).
+ * import row is. Opportunities and contracts since CRM-645: an opportunity takes its line items from the products the
+ * action names and / or the record it is copied from; quotations (an opportunity's, with currency and terms) are not
+ * created by rules. Activities have their own actions (Create an activity, Add a note).
  */
-export const CREATE_RECORD_MODULES = ['leads', 'contacts', 'organizations', 'tickets', 'referrals'] as const;
+export const CREATE_RECORD_MODULES = ['leads', 'contacts', 'organizations', 'opportunities', 'contracts', 'tickets', 'referrals'] as const;
 export type CreateRecordModule = (typeof CREATE_RECORD_MODULES)[number];
 /** A Wait action (CRM-636) pauses the rest of its branch this many hours or days (up to a year). */
 export const WAIT_UNITS = ['hours', 'days'] as const;
@@ -88,6 +89,20 @@ export const MANUAL_TRIGGER = 'manual';
 export const CATCH_UP_DAYS = 3;
 /** Field values one "Create a record" sets. */
 export const MAX_CREATE_FIELDS = 30;
+/** Modules whose new record takes line items: the products "Create a record" names (CRM-645). */
+export const CREATE_WITH_PRODUCTS = ['opportunities'] as const satisfies readonly CreateRecordModule[];
+/** Products one "Create a record" adds as line items. */
+export const MAX_CREATE_PRODUCTS = 20;
+/**
+ * The records a new record can be copied from ("Copy from this record", CRM-645), per new record's module: a contract
+ * from an opportunity (its customer, the opportunity, its invoice, a contract per Contract Title of its products), an
+ * opportunity from an opportunity (its customer and line items) or from a contract (a renewal: the customer and the
+ * contract's product with its Tally serial).
+ */
+export const CREATE_COPY_SOURCES: Readonly<Partial<Record<CreateRecordModule, readonly WorkflowModule[]>>> = {
+    contracts: ['opportunities'],
+    opportunities: ['opportunities', 'contracts'],
+};
 
 export const DATE_DIRECTIONS = ['before', 'after'] as const;
 export type DateDirection = (typeof DATE_DIRECTIONS)[number];

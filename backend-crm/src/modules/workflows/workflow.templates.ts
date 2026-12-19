@@ -1,8 +1,11 @@
 import type { ConditionField } from '../conditions/core/conditions.js';
 import { MERGE_MODULES } from '../merge-fields/core/mergeFields.js';
+import { CONTRACT_DEFAULT_STATUS } from '../contracts/contract.validator.js';
+import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
 import { CLOSED_WON } from '../sub-opportunities/subOpportunity.billing.js';
-import { DEFAULT_DAILY_CAP, type WorkflowModule } from './workflow.constants.js';
-import type { WorkflowAction, WorkflowRuleDef } from './workflow.core.js';
+import { DEFAULT_DAILY_CAP, type CreateRecordModule, type WorkflowModule } from './workflow.constants.js';
+import type { CreateRecordField, WorkflowAction, WorkflowRuleDef } from './workflow.core.js';
+import type { CreateTarget } from './workflow.create.js';
 
 /**
  * Rule templates (CRM-637): ready-made rules an admin starts from ("Add rule › From a template"). Each opens in the rule
@@ -34,6 +37,8 @@ export interface TemplateContext {
     deletable: boolean;
     /** Activity types "Create an activity" offers (empty: the module's records have no activities). */
     activityTypes: readonly { value: string }[];
+    /** What "Create a record" can make from the module's records (CRM-645); none: no templates that create one. */
+    createTargets?: readonly CreateTarget[];
 }
 
 /** Date fields a reminder template counts from, per module: the field, days before it, what it is. */
@@ -59,6 +64,25 @@ const draft = (name: string, rule: Pick<WorkflowRuleDraft, 'trigger' | 'actions'
     logSkipped: false,
     ...rule,
 });
+
+/**
+ * "Create a record" copied from the rule's record (CRM-645), with `set` and a row for each other required field of the
+ * new record's form the copy and the owner don't fill: a dropdown's first option, a date of today, else blank (the
+ * editor asks for it). Null when the module's records can't be copied into one.
+ */
+function copyAction(targets: readonly CreateTarget[] | undefined, module: CreateRecordModule, set: CreateRecordField[]): WorkflowAction | null {
+    const target = targets?.find((t) => t.module === module);
+    if (!target?.copy) return null;
+    const known = new Set(target.fields.map((f) => f.key));
+    const fields = set.filter((f) => known.has(f.fieldKey));
+    const filled = new Set([...target.copy.covers, ...fields.map((f) => f.fieldKey), 'assignedTo']);
+    for (const field of target.fields) {
+        if (!field.isRequired || filled.has(field.key)) continue;
+        const date = field.fieldType === 'date' || field.fieldType === 'datetime';
+        fields.push({ fieldKey: field.key, value: date ? '' : (field.options[0] ?? ''), days: date ? 0 : null });
+    }
+    return { type: 'createRecord', targetModule: module, fields, copy: true, products: [] };
+}
 
 const notifyOwner = (title: string, message: string, manager = false): WorkflowAction => ({ type: 'notify', owner: true, manager, users: [], roleIds: [], title, message });
 
@@ -120,6 +144,32 @@ export function workflowTemplates(ctx: TemplateContext): WorkflowTemplate[] {
                 trigger: { type: 'schedule', frequency: 'weekly', dayOfPeriod: 1, hour: 9 },
                 conditions: { match: 'all', conditions: [{ field: 'unmodifiedDays', op: 'gt', value: String(UNTOUCHED_DAYS) }] },
                 actions: [notifyOwner(`No change for ${UNTOUCHED_DAYS} days`, `${it} hasn't changed for ${UNTOUCHED_DAYS} days.`)],
+            }),
+        );
+    }
+    const contract = ctx.module === 'opportunities' ? copyAction(ctx.createTargets, 'contracts', [
+        { fieldKey: 'status', value: CONTRACT_DEFAULT_STATUS, days: null },
+        { fieldKey: 'startDate', value: '', days: 0 },
+    ]) : null;
+    if (contract) {
+        add(
+            'closed-won-contract',
+            'When an opportunity is marked Closed Won, create its contracts: one for each Contract Title of its products, with its organization, contact, invoice and Tally serial.',
+            draft('Create a contract when an opportunity is Closed Won', {
+                trigger: { type: 'fieldChanged', fields: ['salesStage'] },
+                conditions: { match: 'all', conditions: [{ field: 'salesStage', op: 'equals', value: CLOSED_WON_STAGE }] },
+                actions: [contract],
+            }),
+        );
+    }
+    const renewal = ctx.module === 'contracts' && ctx.fields.some((f) => f.key === 'endDate' && f.kind === 'date') ? copyAction(ctx.createTargets, 'opportunities', []) : null;
+    if (renewal) {
+        add(
+            'renewal-opportunity',
+            '30 days before the Contract End Date, open a renewal opportunity for the same customer and product, with its Tally serial.',
+            draft('Open a renewal opportunity', {
+                trigger: { type: 'date', field: 'endDate', days: 30, direction: 'before', hour: 9 },
+                actions: [renewal],
             }),
         );
     }

@@ -41,7 +41,8 @@ import { conditionFieldsFor } from '../conditions/conditionFields.js';
 import type { FormModuleKey } from '../form-configs/virtualForms.js';
 import { SYSTEM_USER } from '../audit/auditUsers.js';
 import { webhookUrlProblem } from './workflow.webhook.js';
-import { createRecordProblems } from './workflow.create.js';
+import { catalogProductProblem, createRecordProblems } from './workflow.create.js';
+import { catalogProducts } from './workflow.copy.js';
 import { secretBox } from '../../services/secretBox.js';
 import { conditionKeys, conditionRelations, isExtraField, workflowConditionFields } from './workflow.context.js';
 
@@ -344,6 +345,7 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
     const usernames = new Set<string>();
     const roleIds = new Set<number>();
     const templateIds = new Set<string>();
+    const productIds = new Set<string>();
     for (const a of actions) {
         if (a.type === 'assign') {
             if (a.username) usernames.add(a.username);
@@ -355,11 +357,13 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
             a.roleIds.forEach((r) => roleIds.add(r));
         }
         if (a.type === 'sendEmail') templateIds.add(a.templateId);
+        if (a.type === 'createRecord') a.products.forEach((p) => productIds.add(p.productId));
     }
-    const [users, roles, templates] = await Promise.all([
+    const [users, roles, templates, products] = await Promise.all([
         usernames.size ? db.user.findMany({ where: { username: { in: [...usernames] } }, select: { username: true, isActive: true } }) : Promise.resolve([]),
         roleIds.size ? db.role.findMany({ where: { id: { in: [...roleIds] } }, select: { id: true } }) : Promise.resolve([]),
         templateIds.size ? db.customerEmailTemplate.findMany({ where: { id: { in: [...templateIds] } }, select: { id: true, module: true, shared: true } }) : Promise.resolve([]),
+        catalogProducts([...productIds]),
     ]);
     const userByKey = new Map(users.map((u) => [u.username.toLowerCase(), u]));
     const activeUser = (name: string) => {
@@ -452,8 +456,13 @@ async function checkedActions(db: Db, actions: WorkflowAction[], ctx: RuleContex
                 out.push(action);
                 return;
             case 'createRecord': {
-                errors.push(...createRecordProblems(action, ctx.configs, info.hasOwner, at));
+                errors.push(...createRecordProblems(action, ctx.configs, ctx.module, info.hasOwner, at));
                 action.fields.forEach((f, j) => errors.push(...mergeErrors(at('fields', String(j), 'value'), f.value, ctx)));
+                // An opportunity's products are priced from the catalog: each must be Active with an MRP and a Tax Rate.
+                action.products.forEach((p, j) => {
+                    const problem = catalogProductProblem(products.get(p.productId));
+                    if (problem) errors.push({ path: at('products', String(j), 'productId'), message: problem });
+                });
                 out.push({ ...action, fields: action.fields.map((f) => (f.days === null ? { ...f } : { ...f, value: '' })) });
                 return;
             }

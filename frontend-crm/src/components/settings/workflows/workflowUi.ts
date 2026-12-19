@@ -179,7 +179,9 @@ export function actionSummary(action: WorkflowAction, options: WorkflowOptions |
             const target = options?.createTargets.find((t) => t.module === action.targetModule);
             const subject = target?.fields.find((f) => f.isRequired && action.fields.some((v) => v.fieldKey === f.key && v.days === null));
             const value = subject ? action.fields.find((v) => v.fieldKey === subject.key)?.value : null;
-            return `Create ${withArticle((target?.label ?? action.targetModule).toLowerCase())}${value ? `: "${valueText(value)}"` : ''}`;
+            const products = action.products.length ? ` with ${action.products.length} product${action.products.length === 1 ? '' : 's'}` : '';
+            const copied = action.copy && target?.copy ? ` ${target.copy.label.replace(/^Copy /, 'copied ')}` : '';
+            return `Create ${withArticle((target?.label ?? action.targetModule).toLowerCase())}${copied}${products}${value ? `: "${valueText(value)}"` : ''}`;
         }
         case 'createActivity': {
             const type = options?.activityTypes.find((t) => t.value === action.activityType)?.label ?? action.activityType;
