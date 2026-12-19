@@ -6761,7 +6761,9 @@ Builder / record links CRM-474.
     Opportunities › Drawer Layout, "Drawer of" Sub-opportunities; drawer-layout module `sub-opportunities`): its
     fields are the Opportunity form's (`drawerFormModule`) less the parent-only ones (`drawerExcludedFormFields`), plus
     its own Sub-opportunity No, Status, Grand Total and the parent's number; it may show line items
-    and totals. The built-in layout heads it with the organization, its number, Status, Grand Total and Invoice No.
+    and totals. The built-in layout heads it with the organization, its number, Status, Grand Total and Invoice No;
+    its INVOICE section (number, Status, Invoice No, Invoice Date) sits on the Line Items tab under the lines and
+    totals, as on the record page (CRM-648; a layout an admin saved before keeps its own arrangement).
     The footer has Mark as Closed Won and View Opportunity; Edit while In Process; no Changes tab (CRM-620),
     no print.
     The builder's "Preview with" lists the 25 newest sub-opportunities and loads the picked one in full (the parent's

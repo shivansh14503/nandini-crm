@@ -409,8 +409,8 @@ function opportunitiesLayout(): DrawerLayoutDocument {
 }
 
 /**
- * A sub-opportunity (CRM-622): its own number, Status, Grand Total and invoice, with its opportunity's details (no
- * Commission or Documentation, CRM-617) and its own lines and totals.
+ * A sub-opportunity (CRM-622): its opportunity's details (no Commission or Documentation, CRM-617) on Basic, and on
+ * Line Items its own lines and totals with its number, Status and invoice under them (CRM-648, as on its record page).
  */
 function subOpportunitiesLayout(): DrawerLayoutDocument {
     return {
@@ -428,12 +428,6 @@ function subOpportunitiesLayout(): DrawerLayoutDocument {
         },
         tabs: {
             basic: [
-                sec('s-invoice', 'INVOICE', 'highlight', 2, [
-                    f('b-sub-code', 'subOpportunityCode', 'code', { copy: true }),
-                    f('b-status', 'status', 'chip'),
-                    f('b-invoice', 'invoiceNo', 'standard', { copy: true }),
-                    f('b-invdate', 'invoiceDate', 'standard'),
-                ]),
                 sec('s-client', 'CLIENT ORGANIZATION', 'subtle', 2, [
                     f('b-org', 'organizationName', 'emphasis', { ...full, ...bare, copy: true }),
                     f('b-code', 'opportunityCode', 'standard', { label: 'Opportunity' }),
@@ -457,6 +451,13 @@ function subOpportunitiesLayout(): DrawerLayoutDocument {
             line_items: [
                 sec('s-items', '', 'plain', 1, [{ id: 'b-items', type: 'lineItems', emptyText: 'No line items on this sub-opportunity.' }], 'Line items', false),
                 sec('s-totals', 'FINANCIAL TOTALS', 'subtle', 1, [{ id: 'b-totals', type: 'totals' }], 'Financial totals'),
+                // Under the lines, as on its record page (CRM-648).
+                sec('s-invoice', 'INVOICE', 'highlight', 2, [
+                    f('b-sub-code', 'subOpportunityCode', 'code', { copy: true }),
+                    f('b-status', 'status', 'chip'),
+                    f('b-invoice', 'invoiceNo', 'standard', { copy: true }),
+                    f('b-invdate', 'invoiceDate', 'standard'),
+                ]),
             ],
         },
     };
