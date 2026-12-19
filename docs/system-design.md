@@ -6072,6 +6072,24 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     activity on create, alert the new owner, a date reminder for contracts / quotations / opportunities, a weekly
     nudge on records untouched for 30 days, alert on delete, send to another system); a pick opens in the editor
     unsaved.
+- **Built-in rules (epic CRM-641, CRM-642).** What a module's code used to do on its own is a rule that ships with
+  the CRM (`workflow.builtIn.ts`, a catalog free of database imports), listed in its own card above the module's
+  rules: *a New lead moves to In Process when edited* (setting: the Status), *a new quotation moves its opportunity to
+  Proposal/Price Quote* (setting: the Sales Stage), *a newer quotation moves the earlier ones to Revised*, *an
+  opportunity's quotations follow its Sales Stage* (setting: Sales Stage → Quote Stage rows) and *follow its owner*.
+  An admin turns one off, narrows it with conditions on the record's own fields, changes its settings, or resets it;
+  it can't be deleted, copied, reordered or run by hand, and its trigger and step are fixed.
+  - **They run inside the save** (`workflow.inSave.ts`, `inSaveRule(tx, key, { record, previous })`): the lead /
+    quotation / opportunity service asks whether the rule applies (on, conditions hold), runs the step itself with the
+    rule's settings, in its own transaction, and logs a `RuleRun` (`trigger` `save`, one `builtIn` action). So the form
+    shows the result at once and the checks of the save see it. The engine never loads them (`IN_SAVE_RULE_IDS`).
+  - **Stored lazily**: a rule has no row until an admin opens its module's rules (`ensureBuiltInRules`, id
+    `builtin-<key>`); without a row it is on with the built-in settings. A setting equal to the built-in value is not
+    stored, so the Quote Stage rows keep following the options' `quoteStageRule` meta; a stored one follows a renamed
+    dropdown option (`renameOptionInBuiltInRules`, called by `changeOptionValue`). A setting whose option was removed
+    does nothing.
+  - **Left in code on purpose** (owner's choice 2026-12-19): Convert Lead's own steps, the follow-up cleared when a
+    deal closes, Tally serials on Closed Won. Later phases of the epic move the notification behaviours.
 - **Guards.** Every write of a run carries the request id `wf<depth>.<ruleId>`; the events it writes come back with
   it, so a rule never sets itself off and a chain stops after 3 steps. Daily cap per rule (default 500, business
   day); the first capped match of the day writes one `capped` run row. "Once per record" writes a `WorkflowFire`

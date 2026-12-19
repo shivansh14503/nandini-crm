@@ -22,6 +22,7 @@ import { businessNow } from '../../validators/notInPast.js';
 import { assertFutureSlot, loadRatingConfig, newLeadRatingColumns, planLeadEdit, type RatingColumns } from './lead.followUp.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { inSaveRule } from '../workflows/workflow.inSave.js';
 import { assertRestorableRow, RESTORE_SELECT } from '../shared/mergedRecords.js';
 import { mergedOrNotFound, mergedRowReader } from '../shared/mergedRedirect.js';
 import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
@@ -290,9 +291,15 @@ export const leadService = {
             // Retyping Referred By without picking a referral means "find it by name", not "keep the old link".
             if ('referredBy' in patch && !('referredById' in patch)) delete merged.referredById;
             // A lead still in New moves to In Process once it is edited, unless the edit picks a status itself
-            // (the lead form preselects In Process, so its user can still keep New).
-            if (!('status' in patch) && (existing.status ?? '').trim() === NEW_STATUS && (await isLeadStatusActive(tx, IN_PROCESS_STATUS))) {
-                merged.status = IN_PROCESS_STATUS;
+            // (the lead form preselects In Process, so its user can still keep New): the built-in workflow rule
+            // `lead.inProcessOnEdit` (CRM-642), which an admin may turn off, narrow or point at another status.
+            if (!('status' in patch) && (existing.status ?? '').trim() === NEW_STATUS) {
+                const rule = await inSaveRule(tx, 'lead.inProcessOnEdit', { record: () => merged, previous: { ...before } });
+                const status = typeof rule?.settings.status === 'string' ? rule.settings.status : IN_PROCESS_STATUS;
+                if (rule && (await isLeadStatusActive(tx, status))) {
+                    merged.status = status;
+                    await rule.log(tx, { ...merged, id }, `Status set to ${status}`, user);
+                }
             }
             const input = leadInputSchema.parse(merged);
             // The follow-up's date and time are checked by `planLeadEdit` (required only when one is scheduled).

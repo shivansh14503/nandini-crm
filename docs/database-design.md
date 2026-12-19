@@ -2196,6 +2196,7 @@ CONFIG on `WorkflowRule` (module `workflows`).
 | `runOnce` | BIT, default 0 | 1: at most once per record |
 | `dailyCap` | INT, default 500 | Most runs a business day (1–10,000); runs someone started (Run workflow) don't count |
 | `logSkipped` | BIT, default 0 | 1: a run whose conditions don't hold (no "Otherwise") is logged as `skipped` (CRM-637, migration `20270409090000_workflow_tools`) |
+| `settingsJson` | NVARCHAR(MAX), null | Built-in rules only (CRM-642; `id` = `builtin-…`, `workflow.builtIn.ts`): the admin's settings of the rule's step, `{ <setting>: option value \| [{ from, to }] }`; null = the built-in ones. Their `actionsJson` is `[]` (migration `20270411090000_workflow_built_in_rules`) |
 | `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` guards saves (409 `STALE_WRITE`) |
 
 Indexes: `(module, isActive, sortOrder)` (an event's rules), `(trigger, isActive)` (the date and schedule sweep).

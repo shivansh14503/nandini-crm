@@ -17,11 +17,12 @@ import { Badge, ConfirmDeleteDialog, DragHandle, EmptyState, PillTabs, errorMess
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
 import { useWorkflowOptions, useWorkflowRuleMutations, useWorkflowRules } from '@/hooks/queries/useWorkflows';
 import { WORKFLOW_MODULES, type WorkflowModule, type WorkflowRule, type WorkflowRuleInput, type WorkflowTemplate } from '@/types/workflow.types';
+import { BuiltInRuleDialog } from './BuiltInRuleDialog';
 import { RunExistingDialog } from './RunExistingDialog';
 import { WorkflowEditorDialog } from './WorkflowEditorDialog';
 import { WorkflowTemplatesDialog } from './WorkflowTemplatesDialog';
 import { WorkflowRunLog } from './WorkflowRunLog';
-import { actionSummary, conditionsSummary, moduleTitle, recordNounOf, smallText, triggerSummary } from './workflowUi';
+import { actionSummary, builtInSettingSummary, conditionsSummary, moduleTitle, recordNounOf, smallText, triggerSummary } from './workflowUi';
 
 type Tab = 'rules' | 'log';
 
@@ -45,11 +46,17 @@ export function WorkflowsView() {
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
     const notify = (message: string, severity: 'success' | 'error' = 'success') => setToast({ open: true, message, severity });
 
-    const list = rules.data ?? [];
+    // Built-in rules (CRM-642) ship with the CRM and run inside the save: they have a card of their own and no order.
+    const all = rules.data ?? [];
+    const list = all.filter((r) => !r.builtIn);
+    const builtIns = all.filter((r) => r.builtIn);
+    const [editingBuiltIn, setEditingBuiltIn] = useState<WorkflowRule | null>(null);
     const activeCount = list.filter((r) => r.isActive).length;
     const fields = options.data?.fields ?? [];
     const noun = recordNounOf(module);
     const busy = mutations.reorder.isPending || mutations.setActive.isPending || mutations.remove.isPending || mutations.copy.isPending;
+    // The dialog shows the rule as stored now (a save or reset refreshes it).
+    const openBuiltIn = editingBuiltIn ? (builtIns.find((r) => r.id === editingBuiltIn.id) ?? null) : null;
 
     const { orderedItems, getRowDragProps } = useDragReorder({
         items: list,
@@ -117,6 +124,7 @@ export function WorkflowsView() {
                     onChange={(e) => {
                         setModule(e.target.value as WorkflowModule);
                         closeEditor();
+                        setEditingBuiltIn(null);
                     }}
                     sx={{ ...inputSx, width: { xs: '100%', md: 240 }, flexShrink: 0 }}
                 >
@@ -130,12 +138,76 @@ export function WorkflowsView() {
 
             <PillTabs<Tab>
                 items={[
-                    { key: 'rules', label: 'Rules', icon: <RuleRoundedIcon sx={{ fontSize: 18 }} />, count: list.length },
+                    { key: 'rules', label: 'Rules', icon: <RuleRoundedIcon sx={{ fontSize: 18 }} />, count: all.length },
                     { key: 'log', label: 'Run log', icon: <HistoryRoundedIcon sx={{ fontSize: 18 }} /> },
                 ]}
                 value={tab}
                 onChange={setTab}
             />
+
+            {tab === 'rules' && builtIns.length > 0 && (
+                <Box sx={{ ...surfaceSx, p: { xs: 1.5, md: 2 }, display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
+                    <Box>
+                        <Typography sx={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>
+                            Built-in rules ({builtIns.filter((r) => r.isActive).length} of {builtIns.length} on)
+                        </Typography>
+                        <Typography sx={smallText}>
+                            What the CRM does on its own when a {noun} is saved. They run inside the save, before the rules below. Turn one off, add conditions or change its
+                            settings; they can&apos;t be deleted.
+                        </Typography>
+                    </Box>
+                    <Box component="ul" sx={{ m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        {builtIns.map((rule) => (
+                            <Box
+                                component="li"
+                                key={rule.id}
+                                sx={{
+                                    listStyle: 'none',
+                                    p: 1.5,
+                                    borderRadius: '10px',
+                                    border: '1px solid var(--mui-palette-border-main)',
+                                    backgroundColor: rule.isActive ? 'var(--mui-palette-background-paper)' : 'var(--mui-palette-background-subtle)',
+                                    display: 'flex',
+                                    gap: 1.25,
+                                    flexWrap: 'wrap',
+                                    alignItems: 'flex-start',
+                                    minWidth: 0,
+                                }}
+                            >
+                                <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                        <Typography sx={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{rule.name}</Typography>
+                                        <Badge tone="system">Built-in</Badge>
+                                        {!rule.isActive && <Badge tone="neutral">Off</Badge>}
+                                        {rule.isActive && !rule.builtIn?.pristine && <Badge tone="custom">Changed</Badge>}
+                                    </Box>
+                                    <Typography sx={{ ...smallText, mt: 0.5 }}>
+                                        <strong>When:</strong> {rule.builtIn?.when}
+                                    </Typography>
+                                    <Typography sx={smallText}>
+                                        <strong>If:</strong> {conditionsSummary(rule.conditions, fields)}
+                                    </Typography>
+                                    <Typography sx={smallText}>
+                                        <strong>Then:</strong> {[rule.builtIn?.does, ...(rule.builtIn?.settings ?? []).map(builtInSettingSummary)].join('. ')}
+                                    </Typography>
+                                </Box>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', ml: 'auto' }}>
+                                    <Tooltip title={rule.isActive ? 'Turn off' : 'Turn on'}>
+                                        <Switch size="small" checked={rule.isActive} disabled={busy} onChange={(e) => toggle(rule, e.target.checked)} slotProps={{ input: { 'aria-label': `${rule.name} on` } }} />
+                                    </Tooltip>
+                                    <Tooltip title="Edit">
+                                        <span>
+                                            <IconButton aria-label={`Edit ${rule.name}`} sx={iconButtonSx} disabled={!options.data} onClick={() => setEditingBuiltIn(rule)}>
+                                                <EditOutlinedIcon fontSize="small" />
+                                            </IconButton>
+                                        </span>
+                                    </Tooltip>
+                                </Box>
+                            </Box>
+                        ))}
+                    </Box>
+                </Box>
+            )}
 
             {tab === 'rules' ? (
                 <Box sx={{ ...surfaceSx, p: { xs: 1.5, md: 2 }, display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
@@ -272,7 +344,7 @@ export function WorkflowsView() {
                     )}
                 </Box>
             ) : (
-                <WorkflowRunLog key={module} module={module} rules={list} fields={fields} />
+                <WorkflowRunLog key={module} module={module} rules={all} fields={fields} />
             )}
 
             {editing && options.data && (
@@ -285,6 +357,26 @@ export function WorkflowsView() {
                     saving={mutations.create.isPending || mutations.update.isPending}
                     onSave={saveRule}
                     onClose={closeEditor}
+                />
+            )}
+            {openBuiltIn && (
+                <BuiltInRuleDialog
+                    key={`${openBuiltIn.id}:${openBuiltIn.updatedAt}`}
+                    module={module}
+                    rule={openBuiltIn}
+                    fields={fields}
+                    saving={mutations.updateBuiltIn.isPending || mutations.resetBuiltIn.isPending}
+                    onSave={async (input) => {
+                        await mutations.updateBuiltIn.mutateAsync({ rule: openBuiltIn, input });
+                        notify('Rule saved.');
+                        setEditingBuiltIn(null);
+                    }}
+                    onReset={async () => {
+                        await mutations.resetBuiltIn.mutateAsync(openBuiltIn);
+                        notify('Rule reset to built-in.');
+                        setEditingBuiltIn(null);
+                    }}
+                    onClose={() => setEditingBuiltIn(null)}
                 />
             )}
             {pickingTemplate && (

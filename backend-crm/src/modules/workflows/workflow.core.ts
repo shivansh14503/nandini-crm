@@ -353,7 +353,8 @@ export const scheduleRuleDue = (trigger: Extract<WorkflowTrigger, { type: 'sched
 export type ActionStatus = 'done' | 'skipped' | 'failed';
 
 export interface ActionResult {
-    type: WorkflowActionType;
+    /** `builtIn`: the step of a built-in rule, run inside the save (CRM-642). */
+    type: WorkflowActionType | 'builtIn';
     status: ActionStatus;
     /** What happened, in words ("Status set to Qualified", "Emailed asha@example.com", the error). */
     message: string;

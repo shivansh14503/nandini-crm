@@ -5,11 +5,13 @@ import { requireUser } from '../../utils/requestContext.js';
 import { workflowRulesService } from './workflow.rules.js';
 import { workflowService } from './workflow.service.js';
 import {
+    builtInRuleUpdateSchema,
     ruleActiveSchema,
     ruleCreateSchema,
     ruleIdParamSchema,
     ruleModuleQuerySchema,
     ruleOrderSchema,
+    ruleStampSchema,
     ruleUpdateSchema,
     runBodySchema,
     signingSecretQuerySchema,
@@ -24,6 +26,8 @@ import {
  *   PUT    /rules/order            { module, ids }
  *   PUT    /rules/:id              { …the rule, updatedAt } (409 STALE_WRITE)
  *   PATCH  /rules/:id/active       { isActive, updatedAt }
+ *   PUT    /rules/:id/built-in     { isActive, conditions, settings, updatedAt } → a built-in rule (CRM-642; 404 for a rule of the admin's own)
+ *   POST   /rules/:id/reset        { updatedAt } → the built-in rule as shipped (on, no conditions, built-in settings)
  *   DELETE /rules/:id
  *   GET    /options?module=        → fields, settable fields, owner label, activity types, email templates, roles
  *   POST   /test                   { module, record (id or number), rule } → what the rule would do (nothing is written)
@@ -60,6 +64,17 @@ workflowAdminRouter.put('/rules/order', async (req: Request, res: Response) => {
 workflowAdminRouter.put('/rules/:id', async (req: Request, res: Response) => {
     const { id } = ruleIdParamSchema.parse(req.params);
     sendSuccess(res, await workflowRulesService.update(id, ruleUpdateSchema.parse(req.body), requireUser(req)), 'Rule saved');
+});
+
+workflowAdminRouter.put('/rules/:id/built-in', async (req: Request, res: Response) => {
+    const { id } = ruleIdParamSchema.parse(req.params);
+    sendSuccess(res, await workflowRulesService.updateBuiltIn(id, builtInRuleUpdateSchema.parse(req.body), requireUser(req)), 'Rule saved');
+});
+
+workflowAdminRouter.post('/rules/:id/reset', async (req: Request, res: Response) => {
+    const { id } = ruleIdParamSchema.parse(req.params);
+    const { updatedAt } = ruleStampSchema.parse(req.body);
+    sendSuccess(res, await workflowRulesService.resetBuiltIn(id, updatedAt, requireUser(req)), 'Rule reset to built-in');
 });
 
 workflowAdminRouter.get('/rules/:id/signing-secret', async (req: Request, res: Response) => {
