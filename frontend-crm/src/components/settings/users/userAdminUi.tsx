@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Box } from '@mui/material';
+import { Box, Tooltip } from '@mui/material';
 import { StatusChip, type ChipTone } from '@/components/settings/integrations/integrationUi';
 import { relativeTime } from '@/components/settings/audit-log/auditLogUi';
 import { formatDateTime } from '@/utils/date';
@@ -11,7 +11,7 @@ import { ApiClientError } from '@/services/apiClient';
 import type { UserEmailIssue } from '@/types/integration.types';
 import type { AdminUserDto } from '@/types/userAdmin.types';
 import type { RoleAccess } from '@/utils/roleAccess';
-import { ALL_ADMIN_AREA_KEYS, adminAreaTitle, adminAreasShortLabel } from '@/utils/adminRoles';
+import { ALL_ADMIN_AREA_KEYS, adminAreaTitle, adminAreasBadgeLabel, adminAreasShortLabel } from '@/utils/adminRoles';
 import { isOutOfOfficeOn } from '@/utils/notificationPreferences';
 import { shortDayLabel, useBusinessToday } from '@/utils/userAvailability';
 
@@ -33,8 +33,8 @@ export const EMAIL_ISSUE_CHIP: Record<UserEmailIssue, { tone: ChipTone; label: s
 };
 
 /**
- * The admin areas a role holds as badge text: null for a full admin (or when the areas aren't known), else the areas'
- * short names ("Users, Data"). Pure.
+ * The admin areas of a role that holds only some: null for a full admin (or when the areas aren't known), else the
+ * areas' short names ("Users, Data"), for the role picker's hint. Pure.
  */
 export function limitedAdminAreasLabel(adminAreas: readonly string[] | null | undefined, fullAdmin: boolean | undefined): string | null {
     if (fullAdmin !== false || !adminAreas || adminAreas.length === 0) return null;
@@ -43,8 +43,11 @@ export function limitedAdminAreasLabel(adminAreas: readonly string[] | null | un
 }
 
 /**
- * "Admin" (full admin: every admin area) or "Admin: Users, Data" (some areas, SEC-10) and "Sees all" (every record)
- * badges for a role's access; "Custom" for a mix. Without `adminAreas` / `fullAdmin` an admin role shows "Admin".
+ * "Admin" (full admin: every admin area) or "Admin: Users, Company +3 more" (some areas, SEC-10) and "Sees all" (every
+ * record) badges for a role's access; "Custom" for a mix. Without `adminAreas` / `fullAdmin` an admin role shows
+ * "Admin". The badges stay inside their container (a role card, a table cell): a some-areas badge names two areas and
+ * counts the rest, lists them all in a tooltip (tap opens it on touch screens) and shrinks with an ellipsis when even
+ * that is too wide (CRM-647).
  */
 export function RoleAccessBadges({
     access,
@@ -56,18 +59,22 @@ export function RoleAccessBadges({
     fullAdmin?: boolean;
 }) {
     if (!access || access === 'own-records') return null;
-    const someAreas = access === 'admin' ? limitedAdminAreasLabel(adminAreas, fullAdmin) : null;
+    const someAreas = access === 'admin' && limitedAdminAreasLabel(adminAreas, fullAdmin) !== null ? adminAreas! : null;
     return (
-        <Box component="span" sx={{ display: 'inline-flex', gap: 0.5, flexWrap: 'wrap', minWidth: 0 }}>
+        <Box component="span" sx={{ display: 'inline-flex', gap: 0.5, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
             {access === 'admin' &&
                 (someAreas ? (
-                    <StatusChip
-                        tone="brand"
-                        truncate
-                        title={`Opens these parts of Admin: ${ALL_ADMIN_AREA_KEYS.filter((k) => adminAreas!.includes(k)).map(adminAreaTitle).join(', ')}.`}
+                    <Tooltip
+                        arrow
+                        enterTouchDelay={0}
+                        title={`Opens these parts of Admin: ${ALL_ADMIN_AREA_KEYS.filter((k) => someAreas.includes(k)).map(adminAreaTitle).join(', ')}.`}
                     >
-                        Admin: {someAreas}
-                    </StatusChip>
+                        <Box component="span" sx={{ display: 'inline-flex', minWidth: 0, maxWidth: '100%' }}>
+                            <StatusChip tone="brand" truncate>
+                                Admin: {adminAreasBadgeLabel(someAreas)}
+                            </StatusChip>
+                        </Box>
+                    </Tooltip>
                 ) : (
                     <StatusChip
                         tone="brand"
