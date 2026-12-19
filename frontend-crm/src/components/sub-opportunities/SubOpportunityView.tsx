@@ -21,9 +21,10 @@ import { SUB_OPPORTUNITY_STATUS_COLORS, subOpportunityOwner } from './subOpportu
 import { IN_PROCESS } from '@/types/subOpportunity.types';
 
 /**
- * A sub-opportunity's record page (CRM-473): the parent's details read only (BASIC, without its Billing Details; Status
- * in the header chip) and its lines with the Invoice section under them, Invoice No / Date and the Closed Won stamp
- * (Line Items, CRM-646, as on the create / edit form), with Mark as Closed Won, View Opportunity and Edit (In Process). No Changes tab (CRM-620), no print, no Delete (CRM-618) and no Cancel (CRM-624).
+ * A sub-opportunity's record page (CRM-473): the parent's details read only with its own Invoice section (Invoice No /
+ * Date and the Closed Won stamp) in Billing Details' place (BASIC, CRM-656, as on the create / edit form; Status in the
+ * header chip) and its lines (Line Items), with Mark as Closed Won, View Opportunity and Edit (In Process). No Changes
+ * tab (CRM-620), no print, no Delete (CRM-618) and no Cancel (CRM-624).
  */
 export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: string }) {
     const { data: record, isLoading } = useSubOpportunity(subOpportunityId);
@@ -91,20 +92,22 @@ export function SubOpportunityView({ subOpportunityId }: { subOpportunityId: str
                                     actualBeforeTax: record.actualBeforeTax,
                                     grandTotal: record.grandTotal,
                                 }}
+                                invoice={
+                                    // Labels always show, with a dash until the invoice is filled in (CRM-623).
+                                    <SectionCard label="Invoice">
+                                        <FormGrid columns={3}>
+                                            <ReadOnlyField label="Invoice No" value={record.invoiceNo?.trim()} copyable />
+                                            <ReadOnlyField label="Invoice Date" value={record.invoiceDate ? fmtDayOrRaw(record.invoiceDate) : ''} />
+                                            {record.closedWonAt && <ReadOnlyField label="Closed Won" value={`${fmtInstant(record.closedWonAt)} by ${record.closedWonBy}`} />}
+                                        </FormGrid>
+                                    </SectionCard>
+                                }
                             />
                         )}
                     </div>
                     <div hidden={activeTab !== 'line_items'}>
                         <SectionCard label="Line Items" contentSx={{ p: 0 }}>
                             <CrmLineItemsReadOnly value={record} gstType={record.gstType} />
-                        </SectionCard>
-                        {/* Labels always show, with a dash until the invoice is filled in (CRM-623). */}
-                        <SectionCard label="Invoice">
-                            <FormGrid columns={3}>
-                                <ReadOnlyField label="Invoice No" value={record.invoiceNo?.trim()} copyable />
-                                <ReadOnlyField label="Invoice Date" value={record.invoiceDate ? fmtDayOrRaw(record.invoiceDate) : ''} />
-                                {record.closedWonAt && <ReadOnlyField label="Closed Won" value={`${fmtInstant(record.closedWonAt)} by ${record.closedWonBy}`} />}
-                            </FormGrid>
                         </SectionCard>
                     </div>
                 </>

@@ -284,6 +284,15 @@ export function FormConfigProvider({ module, fieldNames, borrowed = false, child
     return <FormConfigContext.Provider value={value}>{children}</FormConfigContext.Provider>;
 }
 
+/**
+ * Renders its children as if outside any FormConfigProvider: a part of another record placed inside a module's form (a
+ * sub-opportunity's own Invoice section on its parent's view-only BASIC tab) takes none of that module's Form Builder
+ * settings or Field Rules.
+ */
+export function WithoutFormConfig({ children }: { children: React.ReactNode }) {
+    return <FormConfigContext.Provider value={null}>{children}</FormConfigContext.Provider>;
+}
+
 /** The whole form configuration context (null outside a FormConfigProvider). */
 export function useFormConfigContext(): FormConfigContextValue | null {
     return useContext(FormConfigContext);

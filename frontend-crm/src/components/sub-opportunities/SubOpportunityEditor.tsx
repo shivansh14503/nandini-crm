@@ -100,10 +100,10 @@ export interface SubOpportunityEditorProps {
 }
 
 /**
- * Create / edit a sub-opportunity (CRM-473): the parent's details are shown read only (BASIC tab, without its Billing
- * Details); the user picks the lines this invoice covers and how much of each, a quantity or for a service an amount, and
- * may fill in Invoice No and Invoice Date in the Invoice section under them (Line Items tab, CRM-646). Totals come live
- * from the server, so they are what the save stores.
+ * Create / edit a sub-opportunity (CRM-473): the parent's details are shown read only (BASIC tab), with the Invoice
+ * section in its Billing Details' place where the user may fill in Invoice No and Invoice Date (CRM-656); the user picks
+ * the lines this invoice covers and how much of each, a quantity or for a service an amount (Line Items tab). Totals come
+ * live from the server, so they are what the save stores.
  */
 export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpportunityId }: SubOpportunityEditorProps) {
     const router = useRouter();
@@ -220,7 +220,8 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
             const invoiceError = err instanceof ApiClientError ? (err.details?.errors ?? []).find((e) => e.path?.[0] === 'invoiceNo') : undefined;
             if (invoiceError) invoiceForm.setError('invoiceNo', { type: serverFieldErrorType(err), message: invoiceError.message });
             showToast(err instanceof Error ? err.message : 'The sub-opportunity could not be saved.');
-            setActiveTab('line_items');
+            // The Invoice No sits on the BASIC tab (CRM-656), everything else a save checks on Line Items.
+            setActiveTab(invoiceError ? 'basic' : 'line_items');
         } finally {
             setSubmitting(false);
         }
@@ -263,7 +264,32 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
                     }
                     toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />}
                 >
-                    <div hidden={activeTab !== 'basic'}>{details && <SubOpportunityParentDetails details={details} own={own} />}</div>
+                    <div hidden={activeTab !== 'basic'}>
+                        {details && (
+                            <SubOpportunityParentDetails
+                                details={details}
+                                own={own}
+                                invoice={
+                                    // In Billing Details' place on the BASIC tab (CRM-656).
+                                    <FormSection label="Invoice">
+                                        <Box>
+                                            <FormGrid columns={3}>
+                                                <RhfTextField<InvoiceValues>
+                                                    name="invoiceNo"
+                                                    label="Invoice No"
+                                                    hint="Needed to mark it as Closed Won"
+                                                    placeholder="e.g. INV-2026-0982"
+                                                    fieldSize="sm"
+                                                    maxLength={FIELD_MAX_LENGTH.shortCode}
+                                                />
+                                                <RhfTextField<InvoiceValues> name="invoiceDate" label="Invoice Date" hint="Billing issue date" type="date" fieldSize="sm" allowPastDates />
+                                            </FormGrid>
+                                        </Box>
+                                    </FormSection>
+                                }
+                            />
+                        )}
+                    </div>
                     <div hidden={activeTab !== 'line_items'}>
                         <FormSection label="Line Items" icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />}>
                             <SubOpportunityLinesEditor
@@ -274,21 +300,6 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
                                 lineIssues={preview?.lineIssues ?? {}}
                                 issues={(preview?.issueList ?? []).filter((message) => request.length > 0 || !message.startsWith('At least one line'))}
                             />
-                        </FormSection>
-                        <FormSection label="Invoice">
-                            <Box>
-                                <FormGrid columns={3}>
-                                    <RhfTextField<InvoiceValues>
-                                        name="invoiceNo"
-                                        label="Invoice No"
-                                        hint="Needed to mark it as Closed Won"
-                                        placeholder="e.g. INV-2026-0982"
-                                        fieldSize="sm"
-                                        maxLength={FIELD_MAX_LENGTH.shortCode}
-                                    />
-                                    <RhfTextField<InvoiceValues> name="invoiceDate" label="Invoice Date" hint="Billing issue date" type="date" fieldSize="sm" allowPastDates />
-                                </FormGrid>
-                            </Box>
                         </FormSection>
                     </div>
                 </CommonFormLayout>
