@@ -12,7 +12,7 @@ import { ConditionBuilder } from '@/components/settings/conditions/ConditionBuil
 import { deleteIconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
 import { errorMessage, inputSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { validateConditions, type ConditionField, type ConditionGroup } from '@/lib/conditions/conditions';
-import type { BuiltInOptionPair, BuiltInRuleInput, BuiltInSetting, BuiltInSettingValues, WorkflowModule, WorkflowRule } from '@/types/workflow.types';
+import type { BuiltInOptionPair, BuiltInRuleInput, BuiltInSetting, BuiltInSettingValue, BuiltInSettingValues, WorkflowModule, WorkflowRule } from '@/types/workflow.types';
 import { recordNounOf, smallText } from './workflowUi';
 
 interface BuiltInRuleDialogProps {
@@ -101,7 +101,11 @@ function OptionMapEditor({ setting, value, onChange, issue }: { setting: BuiltIn
 }
 
 /** What is wrong with a setting's value, or null. */
-function settingIssue(setting: BuiltInSetting, value: string | BuiltInOptionPair[]): string | null {
+function settingIssue(setting: BuiltInSetting, value: BuiltInSettingValue): string | null {
+    if (typeof value === 'number') {
+        const [min, max] = [setting.min ?? 0, setting.max ?? Number.MAX_SAFE_INTEGER];
+        return Number.isInteger(value) && value >= min && value <= max ? null : `Enter a whole number from ${min} to ${max}.`;
+    }
     if (typeof value === 'string') return setting.options.some((o) => o.value === value) ? null : 'Pick an option.';
     const known = (options: BuiltInSetting['options'], v: string) => options.some((o) => o.value === v);
     return value.every((p) => known(setting.options, p.from) && known(setting.toOptions, p.to)) ? null : 'An option of a row no longer exists. Pick another or remove the row.';
@@ -124,7 +128,6 @@ export function BuiltInRuleDialog({ module, rule, fields, saving, onSave, onRese
 
     // The rule runs inside the save: it tests the record's own fields (not related records or `run.…`).
     const ownFields = useMemo(() => fields.filter((f) => !f.key.includes('.')), [fields]);
-    const allowChanges = rule.trigger.type !== 'created';
     const conditionIssues = useMemo(() => {
         const out: Record<string, string> = {};
         for (const p of validateConditions(conditions, ownFields)) if (p.path.length > 0 && out[p.path[0]] === undefined) out[p.path[0]] = p.message;
@@ -171,7 +174,7 @@ export function BuiltInRuleDialog({ module, rule, fields, saving, onSave, onRese
                         onChange={setConditions}
                         fields={ownFields}
                         issues={touched ? conditionIssues : {}}
-                        allowChanges={allowChanges}
+                        allowChanges={builtIn.changeTests}
                         emptyText={`No conditions: the rule runs for every ${noun} the trigger picks.`}
                     />
                     <Typography sx={smallText}>Conditions test the {noun}&apos;s own fields.</Typography>
@@ -182,6 +185,22 @@ export function BuiltInRuleDialog({ module, rule, fields, saving, onSave, onRese
                     {builtIn.settings.map((setting) => {
                         const value = settings[setting.key] ?? setting.value;
                         const issue = touched ? settingIssues[setting.key] : null;
+                        if (typeof value === 'number') {
+                            return (
+                                <TextField
+                                    key={setting.key}
+                                    type="number"
+                                    size="small"
+                                    label={setting.label}
+                                    value={Number.isNaN(value) ? '' : value}
+                                    onChange={(e) => setSettings((s) => ({ ...s, [setting.key]: e.target.value === '' ? Number.NaN : Number(e.target.value) }))}
+                                    error={Boolean(issue)}
+                                    helperText={issue ?? `${setting.min ?? 0} to ${setting.max ?? ''}`.trim()}
+                                    slotProps={{ htmlInput: { min: setting.min, max: setting.max, step: 1 } }}
+                                    sx={{ ...inputSx, width: { xs: '100%', sm: 320 } }}
+                                />
+                            );
+                        }
                         if (typeof value === 'string') {
                             return (
                                 <TextField

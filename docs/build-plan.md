@@ -1156,7 +1156,8 @@ stays. Earlier entries below that mention partner companies are history.
     - Epic CRM-641 (2026-12-19): no hardcoded workflow; each becomes a built-in rule in Admin › Workflows.
     - [x] Phase 1 (CRM-642) built-in rules that run inside the save, with the stage and owner rules of leads,
           quotations and opportunities (on / off, conditions, settings, reset).
-    - [ ] Phase 2 notification rules (channel leads, contract renewal, ticket emails, activity assigned / invited).
+    - [x] Phase 2 (CRM-643) notification rules: channel lead first call (minutes setting), ticket reopened by a
+          reply (status setting), ticket email notices, contract renewal notice, activity assigned / invited.
     - [ ] Phase 3 Development Projects notifications and reminders.
 - [x] AUT-02 Assignment rules (Manual stays the default) — L, Must, P3 (leads), P10 (tickets). **Leads done**, with F-05 built
       in (owner's choice 2026-12-05), Jira CRM-265: **PR A** (2026-12-05) the engine, rules API, run log and the lead

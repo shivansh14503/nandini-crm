@@ -7,10 +7,11 @@ import type { WorkflowTrigger } from './workflow.core.js';
  * Admin › Automation › Workflows as rules that ship with it. An admin can turn each off, narrow it with conditions and
  * change its settings, or reset it; a built-in rule can't be deleted, copied or run by hand.
  *
- * These rules run **inside the record's save** (workflow.inSave.ts), in its transaction, so the form and the lists
- * show the result at once and the checks of the save see it. Their step is the module's own code (the Quote Stage
- * rules, the owner follow…); the rule decides whether it runs and with which settings. The workflow engine, which
- * runs a few seconds after a save, leaves them alone.
+ * The stage and owner rules run **inside the record's save** (workflow.inSave.ts), in its transaction, so the form and
+ * the lists show the result at once and the checks of the save see it. The notification rules (CRM-643) are asked by
+ * the code that sends them. Either way the step is the module's own code (the Quote Stage rules, the owner follow,
+ * the reminder sweep…); the rule decides whether it runs and with which settings. The workflow engine, which runs a
+ * few seconds after a save, leaves them alone.
  *
  * Free of database imports: the catalog is read by the services of the modules whose saves run the rules.
  */
@@ -21,11 +22,16 @@ export const BUILT_IN_RULE_KEYS = [
     'quotation.reviseEarlier',
     'opportunity.quoteStages',
     'opportunity.quotationsFollowOwner',
+    'lead.channelFirstCall',
+    'ticket.reopenOnReply',
+    'ticket.notifyOnEmail',
+    'contract.renewalNotification',
+    'activity.notifyParticipants',
 ] as const;
 export type BuiltInRuleKey = (typeof BUILT_IN_RULE_KEYS)[number];
 
-/** A setting of a built-in rule: one dropdown option, or a list of "this option → that option" pairs. */
-export type BuiltInSettingKind = 'option' | 'optionMap';
+/** A setting of a built-in rule: one dropdown option, a list of "this option → that option" pairs, or a whole number. */
+export type BuiltInSettingKind = 'option' | 'optionMap' | 'number';
 
 export interface BuiltInSettingInfo {
     key: string;
@@ -38,6 +44,10 @@ export interface BuiltInSettingInfo {
     toLabel?: string;
     fromDropdown?: string;
     toDropdown?: string;
+    /** `number`: its range and built-in value. */
+    min?: number;
+    max?: number;
+    builtIn?: number;
 }
 
 export interface BuiltInRuleInfo {
@@ -46,8 +56,10 @@ export interface BuiltInRuleInfo {
     id: string;
     module: WorkflowModule;
     entityType: AuditEntityType;
-    /** DTO key of the record number, for the run log. */
-    codeKey: string;
+    /** Set when its caller has no earlier version of the record, so its conditions can't test what changed. */
+    noChangeTests?: true;
+    /** DTO key of the record number, for the run log (null: the module has none). */
+    codeKey: string | null;
     name: string;
     description: string;
     /** The trigger the list and the editor show (the step itself is called by the save). */
@@ -139,6 +151,70 @@ export const BUILT_IN_RULES: readonly BuiltInRuleInfo[] = [
         does: "Changes Assigned To on the quotations the previous owner held",
         settings: [],
     }),
+    rule({
+        key: 'lead.channelFirstCall',
+        module: 'leads',
+        entityType: 'Lead',
+        codeKey: 'leadCode',
+        name: 'Schedule the first call of a lead from IndiaMART or a web form',
+        description: 'A lead that arrives from an outside channel gets its next follow-up a set number of working minutes later (Admin › Business Hours), so its owner calls back quickly. Off: the lead arrives without a follow-up.',
+        trigger: { type: 'created' },
+        when: 'A lead arrives from IndiaMART or a web form',
+        does: 'Sets its Next Followup Date and time',
+        settings: [{ key: 'minutes', kind: 'number', label: 'Working minutes after it arrives', min: 5, max: 10080, builtIn: 30 }],
+    }),
+    rule({
+        key: 'ticket.reopenOnReply',
+        noChangeTests: true,
+        module: 'tickets',
+        entityType: 'Ticket',
+        codeKey: 'ticketNumber',
+        name: 'Reopen a Resolved ticket when the customer replies by email',
+        description: "A customer's email reply on a Resolved ticket reopens it. Off: the reply is filed on the ticket and it stays Resolved. A reply on a Closed ticket always opens a new one.",
+        trigger: { type: 'updated' },
+        when: 'A customer replies by email on a Resolved ticket',
+        does: 'Sets the Ticket Status',
+        settings: [{ key: 'status', kind: 'option', label: 'Set Ticket Status to', dropdown: 'ticket_status' }],
+    }),
+    rule({
+        key: 'ticket.notifyOnEmail',
+        noChangeTests: true,
+        module: 'tickets',
+        entityType: 'Ticket',
+        codeKey: 'ticketNumber',
+        name: 'Notify the team when an email opens a ticket or a customer replies',
+        description: "An email to a helpdesk team's support address that opens a ticket notifies the team's lead and members; a customer's reply notifies the ticket's assignee, else the team. Channels and muting are in Admin › Notifications.",
+        trigger: { type: 'saved' },
+        when: 'An email opens a ticket, or a customer replies on one',
+        does: "Notifies the helpdesk team (new ticket) or the ticket's assignee (reply)",
+        settings: [],
+    }),
+    rule({
+        key: 'contract.renewalNotification',
+        noChangeTests: true,
+        module: 'contracts',
+        entityType: 'Contract',
+        codeKey: 'contractNumber',
+        name: "Notify the owner on the contract's Renewal Reminder Date",
+        description: 'The contract\'s owner is notified when its Renewal Reminder Date arrives (the days before the End Date are set in Form Builder › Contracts › Renewal Rules). Channels and muting are in Admin › Notifications.',
+        trigger: { type: 'date', field: 'renewalReminderDate', days: 0, direction: 'before', hour: 11 },
+        when: "A contract's Renewal Reminder Date arrives",
+        does: 'Notifies its owner (Assigned To)',
+        settings: [],
+    }),
+    rule({
+        key: 'activity.notifyParticipants',
+        noChangeTests: true,
+        module: 'activities',
+        entityType: 'Activity',
+        codeKey: null,
+        name: 'Notify the new owner and invited colleagues of an activity',
+        description: 'Someone who is given an activity by another person, or invited to one, is notified. Channels and muting are in Admin › Notifications.',
+        trigger: { type: 'saved' },
+        when: 'An activity is assigned to someone by another person, or a colleague is invited to it',
+        does: 'Notifies the new owner and the newly invited colleagues',
+        settings: [],
+    }),
 ];
 
 const BY_KEY = new Map(BUILT_IN_RULES.map((r) => [r.key, r]));
@@ -150,8 +226,9 @@ export const builtInRuleById = (id: string): BuiltInRuleInfo | undefined => BY_I
 /** Rule ids the workflow engine never runs: their step runs inside the save. */
 export const IN_SAVE_RULE_IDS: readonly string[] = BUILT_IN_RULES.map((r) => r.id);
 
-/** A built-in rule's stored settings: an option value, or pairs of option values. Absent keys = the built-in ones. */
-export type BuiltInSettings = Record<string, string | { from: string; to: string }[]>;
+/** A built-in rule's stored settings: an option value, pairs of option values, or a number. Absent keys = the built-in ones. */
+export type BuiltInSettingValue = string | number | { from: string; to: string }[];
+export type BuiltInSettings = Record<string, BuiltInSettingValue>;
 
 const isPair = (value: unknown): value is { from: string; to: string } =>
     Boolean(value) && typeof value === 'object' && typeof (value as { from?: unknown }).from === 'string' && typeof (value as { to?: unknown }).to === 'string';
@@ -171,6 +248,7 @@ export function parseBuiltInSettings(info: BuiltInRuleInfo, json: string | null 
         const value = (raw as Record<string, unknown>)[setting.key];
         if (setting.kind === 'option' && typeof value === 'string' && value.trim()) out[setting.key] = value;
         if (setting.kind === 'optionMap' && Array.isArray(value)) out[setting.key] = value.filter(isPair).map((p) => ({ from: p.from, to: p.to }));
+        if (setting.kind === 'number' && typeof value === 'number' && Number.isInteger(value)) out[setting.key] = value;
     }
     return out;
 }
@@ -182,7 +260,7 @@ export function renameInBuiltInSettings(info: BuiltInRuleInfo, settings: BuiltIn
         const value = settings[setting.key];
         if (typeof value === 'string') {
             if (setting.dropdown === dropdown && value === from) out[setting.key] = to;
-        } else if (value) {
+        } else if (Array.isArray(value)) {
             out[setting.key] = value.map((p) => ({
                 from: setting.fromDropdown === dropdown && p.from === from ? to : p.from,
                 to: setting.toDropdown === dropdown && p.to === from ? to : p.to,

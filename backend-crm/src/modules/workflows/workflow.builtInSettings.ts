@@ -2,7 +2,9 @@ import type { prisma, TransactionClient } from '../../config/prisma.js';
 import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
 import { closesLeadFromMeta } from '../leads/lead.rating.js';
 import { CONVERTED_STATUS, IN_PROCESS_STATUS, NEW_STATUS } from '../leads/lead.validator.js';
+import { REOPEN_STATUS } from '../email-to-ticket/emailToTicket.constants.js';
 import { CLOSED_SALES_STAGES, QUOTE_SALES_STAGE } from '../opportunities/opportunity.validator.js';
+import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
 import { builtInQuoteStagePairs, loadQuoteStageConfig } from '../quotations/quotation.stageRules.js';
 import {
     BUILT_IN_RULES,
@@ -10,6 +12,7 @@ import {
     renameInBuiltInSettings,
     type BuiltInRuleInfo,
     type BuiltInSettingInfo,
+    type BuiltInSettingValue,
     type BuiltInSettings,
 } from './workflow.builtIn.js';
 
@@ -27,8 +30,8 @@ export interface SettingOption {
 
 /** A setting as the editor shows it: its value now, the built-in value, and the options to pick from. */
 export interface BuiltInSettingDto extends BuiltInSettingInfo {
-    value: string | { from: string; to: string }[];
-    builtInValue: string | { from: string; to: string }[];
+    value: BuiltInSettingValue;
+    builtInValue: BuiltInSettingValue;
     options: SettingOption[];
     /** `optionMap`: the options of its right side. */
     toOptions: SettingOption[];
@@ -76,8 +79,12 @@ async function settingChoices(db: Db, info: BuiltInRuleInfo, setting: BuiltInSet
             const revised = config.byRule.get('revised');
             return { builtInValue: builtInQuoteStagePairs(config), options: plain(from), toOptions: plain(to.filter((o) => o.value !== revised)) };
         }
+        case 'ticket.reopenOnReply:status': {
+            // An open status: not one that counts as finished work.
+            return { builtInValue: REOPEN_STATUS, options: plain((await activeOptions(db, setting.dropdown)).filter((o) => !TICKET_CLOSED_STATUSES.includes(o.value))), toOptions: [] };
+        }
         default:
-            return { builtInValue: setting.kind === 'option' ? '' : [], options: [], toOptions: [] };
+            return { builtInValue: setting.kind === 'number' ? (setting.builtIn ?? 0) : setting.kind === 'option' ? '' : [], options: [], toOptions: [] };
     }
 }
 
@@ -107,7 +114,10 @@ export async function checkedBuiltInSettings(db: Db, info: BuiltInRuleInfo, raw:
         if (value === undefined) continue;
         const choices = await settingChoices(db, info, setting);
         const has = (options: SettingOption[], v: string) => options.some((o) => o.value === v);
-        if (typeof value === 'string') {
+        if (typeof value === 'number') {
+            const [min, max] = [setting.min ?? 0, setting.max ?? Number.MAX_SAFE_INTEGER];
+            if (value < min || value > max) errors.push({ path: ['settings', setting.key], message: `"${setting.label}" must be ${min} to ${max}.` });
+        } else if (typeof value === 'string') {
             if (!has(choices.options, value)) errors.push({ path: ['settings', setting.key], message: `Pick one of the options for "${setting.label}".` });
         } else {
             const seen = new Set<string>();

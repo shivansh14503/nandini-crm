@@ -173,15 +173,20 @@ export interface BuiltInOptionPair {
     to: string;
 }
 
-/** A setting of a built-in rule (CRM-642): one dropdown option, or a list of option pairs. */
+export type BuiltInSettingValue = string | number | BuiltInOptionPair[];
+
+/** A setting of a built-in rule (CRM-642): one dropdown option, a list of option pairs, or a whole number. */
 export interface BuiltInSetting {
     key: string;
-    kind: 'option' | 'optionMap';
+    kind: 'option' | 'optionMap' | 'number';
     label: string;
     fromLabel?: string;
     toLabel?: string;
-    value: string | BuiltInOptionPair[];
-    builtInValue: string | BuiltInOptionPair[];
+    /** `number`: its range. */
+    min?: number;
+    max?: number;
+    value: BuiltInSettingValue;
+    builtInValue: BuiltInSettingValue;
     options: { value: string; label: string }[];
     /** `optionMap`: the options of its right side. */
     toOptions: { value: string; label: string }[];
@@ -194,11 +199,13 @@ export interface BuiltInRule {
     when: string;
     does: string;
     settings: BuiltInSetting[];
+    /** Whether its conditions may test what the save changed. */
+    changeTests: boolean;
     /** As shipped: on, without conditions, with the built-in settings. */
     pristine: boolean;
 }
 
-export type BuiltInSettingValues = Record<string, string | BuiltInOptionPair[]>;
+export type BuiltInSettingValues = Record<string, BuiltInSettingValue>;
 
 export interface BuiltInRuleInput {
     isActive: boolean;

@@ -309,6 +309,17 @@ describe('notifyActivityParticipants', () => {
                     return { count: data.length };
                 },
             },
+            // The built-in rule as shipped (no stored row), and its run log.
+            workflowRule: {
+                async findUnique() {
+                    return null;
+                },
+            },
+            ruleRun: {
+                async create() {
+                    return {};
+                },
+            },
         } as unknown as ReminderDb;
         const actor: AuthUser = { id: 1, username: 'palak', role: 'Admin' };
         const after = participant({ assignedTo: 'ravi', attendees: [{ kind: 'user', username: 'mohan' }] });

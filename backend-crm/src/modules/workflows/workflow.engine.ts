@@ -5,7 +5,6 @@ import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { runWithAuditOrigin } from '../../services/auditContext.js';
 import { HttpError } from '../../utils/httpError.js';
-import { parseCustomFields } from '../../utils/mappers.js';
 import { addDays, instantToZonedWallClock, zonedStartOfDay } from '../../utils/zonedTime.js';
 import { businessNow } from '../../validators/notInPast.js';
 import { isBusinessDay } from '../business-hours/businessTime.js';
@@ -55,6 +54,7 @@ import {
 } from './workflow.core.js';
 import { conditionExtras, conditionKeys, isExtraField, workflowConditionFields, type RunChange } from './workflow.context.js';
 import { activeRules, activeTimedRules, toRuleDef, type WorkflowRuleRow } from './workflow.rules.js';
+import { storedRecord } from './workflow.inSave.js';
 
 /**
  * The workflow engine (AUT-01): runs the rules a record event (F-03), a date or a schedule (CRM-630) sets off. For each rule it tests the
@@ -79,30 +79,8 @@ export async function loadWorkflowRecord(module: WorkflowModule, id: string): Pr
     }
 }
 
-const asStoredValue = (value: unknown): unknown => {
-    if (value instanceof Date) return value.toISOString();
-    if (typeof value === 'bigint') return Number(value);
-    // Prisma decimals.
-    if (value && typeof value === 'object' && typeof (value as { toNumber?: unknown }).toNumber === 'function') return (value as { toNumber: () => number }).toNumber();
-    return value;
-};
-
-/**
- * A record in the recycle bin as stored (a "deleted" rule, CRM-630): its table row with the custom fields opened up,
- * since the module's own read refuses deleted records. Null when the row is gone (purged).
- */
-export async function loadDeletedRecord(module: WorkflowModule, id: string): Promise<Record<string, unknown> | null> {
-    const entity = WORKFLOW_MODULE_INFO[module].entityType;
-    const delegate = (prisma as unknown as Record<string, { findUnique(args: { where: { id: string } }): Promise<Record<string, unknown> | null> }>)[
-        `${entity[0].toLowerCase()}${entity.slice(1)}`
-    ];
-    const row = await delegate.findUnique({ where: { id } });
-    if (!row) return null;
-    const { customDataJson, ...fields } = row;
-    const record: Record<string, unknown> = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, asStoredValue(v)]));
-    record.customFields = parseCustomFields(typeof customDataJson === 'string' ? customDataJson : null);
-    return record;
-}
+/** A record in the recycle bin as stored (a "deleted" rule, CRM-630), since the module's own read refuses deleted records. */
+export const loadDeletedRecord = (module: WorkflowModule, id: string): Promise<Record<string, unknown> | null> => storedRecord(prisma, WORKFLOW_MODULE_INFO[module].entityType, id);
 
 export interface RuleRunInput {
     rule: WorkflowRuleDef;

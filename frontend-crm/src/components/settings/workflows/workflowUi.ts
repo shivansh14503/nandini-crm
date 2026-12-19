@@ -216,9 +216,10 @@ export const smallText = { fontSize: '0.78rem', color: 'var(--mui-palette-text-s
 export const labelSx = { fontSize: '0.8rem', fontWeight: 700, color: 'var(--crm-slate-700)', mb: 0.75 } as const;
 export const hintSx = { fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)' } as const;
 
-/** A built-in rule's settings in words: "Set Status to: In Process", "Negotiation → Negotiation, On Hold → On Hold". */
+/** A built-in rule's settings in words: "Set Status to: In Process", "Negotiation → Negotiation, On Hold → On Hold", "Working minutes: 30". */
 export function builtInSettingSummary(setting: BuiltInSetting): string {
     const label = (options: BuiltInSetting['options'], value: string) => options.find((o) => o.value === value)?.label ?? value;
+    if (typeof setting.value === 'number') return `${setting.label}: ${setting.value}`;
     if (typeof setting.value === 'string') return `${setting.label}: ${label(setting.options, setting.value) || 'not set'}`;
     if (setting.value.length === 0) return `${setting.label}: none`;
     return `${setting.label}: ${setting.value.map((p) => `${label(setting.options, p.from)} → ${label(setting.toOptions, p.to)}`).join(', ')}`;

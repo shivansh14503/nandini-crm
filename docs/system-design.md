@@ -6089,7 +6089,17 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     dropdown option (`renameOptionInBuiltInRules`, called by `changeOptionValue`). A setting whose option was removed
     does nothing.
   - **Left in code on purpose** (owner's choice 2026-12-19): Convert Lead's own steps, the follow-up cleared when a
-    deal closes, Tally serials on Closed Won. Later phases of the epic move the notification behaviours.
+    deal closes, Tally serials on Closed Won.
+  - **Notification rules (CRM-643)** are asked the same way by the code that sends them (`loadBuiltInRule(db, key)`
+    → `applies({ record })`, outside a save where there is none): *the first call of a lead from IndiaMART or a web
+    form* (`lead.channel.ts`; setting: working minutes, 5 to 10,080, built-in 30; off = the lead arrives without a
+    follow-up), *a customer's email reply reopens a Resolved ticket* (`emailToTicket.store.ts`; setting: the open
+    Ticket Status; off = the reply is filed and the ticket stays Resolved), *an email that opens a ticket or a reply
+    notifies the team / assignee* (`emailToTicket.engine.ts`), *the contract's owner is notified on its Renewal
+    Reminder Date* (`sweepContractRenewals`; writes no run row, as the sweep re-reads the same contracts for 7 days)
+    and *the new owner and invited colleagues of an activity are notified* (`notifyActivityParticipants`). Their
+    conditions test the stored record (`storedRecord`), without "changed" tests (`builtIn.changeTests` false): the
+    caller has no earlier version. Channels and muting stay in Admin › Notifications.
 - **Guards.** Every write of a run carries the request id `wf<depth>.<ruleId>`; the events it writes come back with
   it, so a rule never sets itself off and a chain stops after 3 steps. Daily cap per rule (default 500, business
   day); the first capped match of the day writes one `capped` run row. "Once per record" writes a `WorkflowFire`

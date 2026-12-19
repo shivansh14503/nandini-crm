@@ -9,6 +9,7 @@ import { lockRecords, runInTransaction } from '../shared/transactions.js';
 import { TICKET_INCLUDE, toTicketDto } from '../tickets/ticket.mapper.js';
 import { createTicketRecord } from '../tickets/ticket.service.js';
 import { TICKET_CLOSED_STATUSES, type TicketInput } from '../tickets/ticket.validator.js';
+import { inSaveRule } from '../workflows/workflow.inSave.js';
 import { FINAL_STATUS, freshMailboxRow, REOPEN_STATUS, type AttachmentSkipReason, type HelpdeskMailboxStatus, type TicketEmailKind } from './emailToTicket.constants.js';
 
 /**
@@ -378,11 +379,18 @@ export const prismaTicketMailStore: TicketMailStore = {
                     include: TICKET_INCLUDE,
                 });
                 if (!ticket || ticket.ticketStatus === FINAL_STATUS) return null;
-                const reopened = TICKET_CLOSED_STATUSES.includes(ticket.ticketStatus);
-                if (reopened) {
+                // A reply on finished work reopens the ticket: the built-in workflow rule `ticket.reopenOnReply` (CRM-643),
+                // which an admin may turn off, narrow with conditions or point at another open status.
+                const rule = TICKET_CLOSED_STATUSES.includes(ticket.ticketStatus) ? await inSaveRule(tx, 'ticket.reopenOnReply', { record: () => ({ ...toTicketDto(ticket) }) }) : null;
+                const status = typeof rule?.settings.status === 'string' ? rule.settings.status : REOPEN_STATUS;
+                const reopened =
+                    rule !== null &&
+                    (status === REOPEN_STATUS ||
+                        (await tx.dropdownOption.findFirst({ where: { value: status, isActive: true, category: { key: 'ticket_status', deletedAt: null } }, select: { id: true } })) !== null);
+                if (rule && reopened) {
                     const row = await tx.ticket.update({
                         where: { id: ticketId },
-                        data: { ticketStatus: REOPEN_STATUS, updatedBy: actor.username },
+                        data: { ticketStatus: status, updatedBy: actor.username },
                         include: TICKET_INCLUDE,
                     });
                     await auditService.record(tx, {
@@ -391,11 +399,12 @@ export const prismaTicketMailStore: TicketMailStore = {
                         action: 'UPDATE',
                         changedBy: actor.username,
                         changes: {
-                            ticketStatus: { from: ticket.ticketStatus, to: REOPEN_STATUS },
+                            ticketStatus: { from: ticket.ticketStatus, to: status },
                         },
                     });
                     // The SLA clock continues (AUT-04 reopen rule).
                     await applyTicketSla(tx, toTicketDto(row));
+                    await rule.log(tx, row, `Ticket Status set to ${status}`, actor);
                 }
                 const emailId = await insertEmail(tx, ticketId, reopened ? 'reopened' : 'reply', email, attachments, actor);
                 return { emailId, reopened, assignedTo: ticket.assignedTo };
