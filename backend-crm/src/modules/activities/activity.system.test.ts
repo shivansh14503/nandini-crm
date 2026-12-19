@@ -566,6 +566,11 @@ describe('runActivityPostCommit', () => {
         const client = prisma as unknown as Record<string, unknown>;
         const real = client.notification;
         const realPreferences = client.userPreference;
+        const realRules = client.workflowRule;
+        const realRuns = client.ruleRun;
+        // The built-in workflow rule `activity.notifyParticipants` is as shipped (no stored row), and logs its run.
+        Object.defineProperty(client, 'workflowRule', { configurable: true, writable: true, value: { findUnique: async () => null } });
+        Object.defineProperty(client, 'ruleRun', { configurable: true, writable: true, value: { create: async () => ({}) } });
         // Nobody turned a bell kind off (My Profile › Notifications).
         Object.defineProperty(client, 'userPreference', { configurable: true, writable: true, value: { findMany: async () => [] } });
         Object.defineProperty(client, 'notification', {
@@ -590,6 +595,8 @@ describe('runActivityPostCommit', () => {
         } finally {
             Object.defineProperty(client, 'notification', { configurable: true, writable: true, value: real });
             Object.defineProperty(client, 'userPreference', { configurable: true, writable: true, value: realPreferences });
+            Object.defineProperty(client, 'workflowRule', { configurable: true, writable: true, value: realRules });
+            Object.defineProperty(client, 'ruleRun', { configurable: true, writable: true, value: realRuns });
         }
     });
 });

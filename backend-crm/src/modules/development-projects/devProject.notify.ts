@@ -13,7 +13,7 @@ import { crmUrl } from '../notifications/morningSummary.links.js';
 import { formatDay, truncate } from '../notifications/notification.format.js';
 import { notify, type NotificationInput, type NotificationKind } from '../notifications/notification.producer.js';
 import { DEV_PROJECT_TESTING_STATUSES } from './devProject.constants.js';
-import { loadDevProjectReminderSettings, TESTING_REMINDER_WORKING_DAYS } from './devProject.reminders.setting.js';
+import { loadBuiltInRule, storedRecord, type LoadedBuiltInRule } from '../workflows/workflow.inSave.js';
 
 /**
  * Bell notifications and emails of development projects (Jira CRM-310, owner's answers Q14 / Q15). After a committed
@@ -21,6 +21,10 @@ import { loadDevProjectReminderSettings, TESTING_REMINDER_WORKING_DAYS } from '.
  * (`dev_project_update`) and queues the `dev_project_update` email, never with the files. The reminder sweep
  * (`sweepDevProjectReminders`, part of the 15-minute reminder sweep) sends `dev_project_reminder`. Every row and email has
  * a dedupe key, so a retried action or sweep never tells anyone twice. Never throws: a failure is logged.
+ *
+ * Each is a built-in workflow rule (CRM-644; Admin › Automation › Workflows › Development Projects), which an admin
+ * may turn off or narrow with conditions on the project: `devProject.notifyUpdates`, `devProject.testingReminder`
+ * (setting: the working days a version waits) and `devProject.overdueReminder`.
  *
  * Who hears of what (the actor never hears of their own action, except the creator of a new project):
  *   created → creator and developer · question → creator · answer → who asked · requirements changed → developer ·
@@ -178,7 +182,17 @@ const factsOf = (row: { id: string; projectNumber: string; organizationName: str
     expectedCloseDate: toDateOnly(row.expectedCloseDate),
 });
 
-/** Rings the bells and queues the emails of planned messages (people who left or have no email get the bell only). */
+/** Working days a version waits for its test before the creator is reminded, unless the built-in rule says otherwise. */
+export const TESTING_REMINDER_WORKING_DAYS = 2;
+
+/** Whether the built-in rule lets this project through: it is on and the project meets the conditions an admin added. */
+const ruleApplies = async (rule: LoadedBuiltInRule, projectId: string) =>
+    rule.applies({ record: async () => (await storedRecord(prisma, 'DevelopmentProject', projectId)) ?? {} });
+
+/**
+ * Rings the bells and queues the emails of planned messages (people who left or have no email get the bell only).
+ * Returns how many people it told.
+ */
 async function deliver(
     kind: NotificationKind,
     template: EmailTemplateKey,
@@ -188,11 +202,11 @@ async function deliver(
     actor: string,
     formats: DisplayFormats,
     name: (username: string) => string,
-): Promise<void> {
-    if (!messages.length) return;
+): Promise<number> {
+    if (!messages.length) return 0;
     const people = await activePeople(messages.map((m) => m.to));
     const live = messages.filter((m) => people.has(key(m.to)));
-    if (!live.length) return;
+    if (!live.length) return 0;
     const rows: NotificationInput[] = live.map((m) => ({
         username: people.get(key(m.to))!.username,
         kind,
@@ -227,6 +241,7 @@ async function deliver(
             logger.warn({ projectId: project.id, to: person.username, err: (err as Error).message }, 'Development project email could not be queued');
         }
     }
+    return live.length;
 }
 
 async function loadFormats(): Promise<DisplayFormats> {
@@ -242,12 +257,16 @@ export async function announceDevProject(projectId: string, event: DevProjectEve
     try {
         const row = await prisma.developmentProject.findUnique({ where: { id: projectId }, select: PROJECT_SELECT });
         if (!row || row.isDeleted) return;
+        const rule = await loadBuiltInRule(prisma, 'devProject.notifyUpdates');
+        const run = rule ? await ruleApplies(rule, projectId) : null;
+        if (!run) return;
         const project = factsOf(row);
         const people = [actor, project.assignedTo, project.createdBy, ...(event.type === 'developer_changed' ? [event.from] : []), ...(event.type === 'answered' ? [event.to] : [])];
         const name = await displayNames(people);
         const messages = planDevProjectEvent(event, project, actor, name);
         const occurrence = eventKey(event);
-        await deliver('dev_project_update', 'dev_project_update', project, messages, (to) => `dev_project:${project.id}:${occurrence}:${key(to)}`, actor, await loadFormats(), name);
+        const told = await deliver('dev_project_update', 'dev_project_update', project, messages, (to) => `dev_project:${project.id}:${occurrence}:${key(to)}`, actor, await loadFormats(), name);
+        if (told > 0) await run.log(prisma, row, `${told} ${told === 1 ? 'person' : 'people'} notified (${event.type.replace(/_/g, ' ')})`, { username: actor });
     } catch (err) {
         logger.warn({ projectId, event: event.type, err: (err as Error).message }, 'Development project notifications failed');
     }
@@ -267,18 +286,19 @@ export const overdueReminderKey = (projectId: string, day: string, username: str
 /**
  * Sends the reminders due now: a version Waiting for its test for 2 working days or more (to the creator, once), and
  * a running project past its Expected Close Date (to the creator and the developer, once each working day). Returns
- * how many projects were reminded about.
+ * how many projects were reminded about. The reminders write no run row: the sweep reads the same projects again.
  */
 export async function sweepDevProjectReminders(now = new Date()): Promise<number> {
-    const settings = await loadDevProjectReminderSettings();
-    if (!settings.testing && !settings.overdue) return 0;
+    const [testing, overdueRule] = await Promise.all([loadBuiltInRule(prisma, 'devProject.testingReminder'), loadBuiltInRule(prisma, 'devProject.overdueReminder')]);
+    if (!testing && !overdueRule) return 0;
     const calendar = await businessCalendar(now);
     const today = zonedDayOf(now, calendar.timeZone);
     if (!isBusinessDay(calendar, today)) return 0;
     const formats = await loadFormats();
     let reminded = 0;
 
-    if (settings.testing) {
+    if (testing) {
+        const days = typeof testing.settings.days === 'number' ? testing.settings.days : TESTING_REMINDER_WORKING_DAYS;
         const waiting = await prisma.developmentProjectVersion.findMany({
             where: { result: 'Waiting', project: { isDeleted: false, status: { in: [...DEV_PROJECT_TESTING_STATUSES] } } },
             select: { id: true, versionNumber: true, createdAt: true, project: { select: PROJECT_SELECT } },
@@ -286,20 +306,21 @@ export async function sweepDevProjectReminders(now = new Date()): Promise<number
             take: DEV_PROJECT_REMINDER_CAP,
         });
         for (const version of waiting) {
-            if (businessDaysBetween(calendar, zonedDayOf(version.createdAt, calendar.timeZone), today) < TESTING_REMINDER_WORKING_DAYS) continue;
+            if (businessDaysBetween(calendar, zonedDayOf(version.createdAt, calendar.timeZone), today) < days) continue;
+            if (!(await ruleApplies(testing, version.project.id))) continue;
             const project = factsOf(version.project);
             const name = await displayNames([project.assignedTo, project.createdBy]);
             const message: PlannedMessage = {
                 to: project.createdBy,
                 title: `Version ${version.versionNumber} of ${project.projectNumber} waits for its test`,
-                details: `${name(project.assignedTo)} sent Version ${version.versionNumber} ${TESTING_REMINDER_WORKING_DAYS} or more working days ago and it is not tested yet.`,
+                details: `${name(project.assignedTo)} sent Version ${version.versionNumber} ${days} or more working ${days === 1 ? 'day' : 'days'} ago and it is not tested yet.`,
             };
             await deliver('dev_project_reminder', 'dev_project_reminder', project, [message], (to) => testingReminderKey(version.id, to), 'system', formats, name);
             reminded += 1;
         }
     }
 
-    if (settings.overdue) {
+    if (overdueRule) {
         const overdue = await prisma.developmentProject.findMany({
             where: { isDeleted: false, expectedCloseDate: { lt: new Date(`${today}T00:00:00.000Z`) }, status: { notIn: NO_OVERDUE_STATUSES } },
             select: PROJECT_SELECT,
@@ -307,6 +328,7 @@ export async function sweepDevProjectReminders(now = new Date()): Promise<number
             take: DEV_PROJECT_REMINDER_CAP,
         });
         for (const row of overdue) {
+            if (!(await ruleApplies(overdueRule, row.id))) continue;
             const project = factsOf(row);
             const name = await displayNames([project.assignedTo, project.createdBy]);
             const closeDay = formatDay(project.expectedCloseDate, formats);

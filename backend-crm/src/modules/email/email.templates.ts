@@ -274,7 +274,7 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
         key: 'dev_project_reminder',
         name: 'Development project reminder',
         description:
-            'Sent to the creator when a version has waited 2 working days for its test, and every working day to the creator and the developer once a running project is past its Expected Close Date. Admins switch each reminder off in Admin › Development Projects.',
+            'Sent to the creator when a version has waited for its test (2 working days unless changed), and every working day to the creator and the developer once a running project is past its Expected Close Date. Admins switch each reminder off in Admin › Workflows › Development Projects (built-in rules).',
         status: 'active',
         hasLink: false,
         mergeFields: [...COMMON, ...DEV_PROJECT_FIELDS],

@@ -82,6 +82,8 @@ export interface BuiltInRuleDto {
     when: string;
     does: string;
     settings: BuiltInSettingDto[];
+    /** Whether its conditions may test what the save changed ("was changed", "changed to…"). */
+    changeTests: boolean;
     /** True while it is as shipped: on, without conditions, with the built-in settings. */
     pristine: boolean;
 }
@@ -178,7 +180,7 @@ async function ruleDto(db: Db, row: WorkflowRuleRow): Promise<WorkflowRuleDto> {
     const info = builtInRuleById(row.id);
     if (!info) return dto;
     const pristine = row.isActive && dto.conditions.conditions.length === 0 && Object.keys(parseBuiltInSettings(info, row.settingsJson)).length === 0;
-    return { ...dto, builtIn: { key: info.key, when: info.when, does: info.does, settings: await builtInSettingDtos(db, info, row.settingsJson), pristine } };
+    return { ...dto, builtIn: { key: info.key, when: info.when, does: info.does, changeTests: info.trigger.type !== 'created' && !info.noChangeTests, settings: await builtInSettingDtos(db, info, row.settingsJson), pristine } };
 }
 
 const builtInRuleData = (info: BuiltInRuleInfo) => ({

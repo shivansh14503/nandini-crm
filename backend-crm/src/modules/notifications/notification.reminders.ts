@@ -16,6 +16,7 @@ import { formatDay, formatTime, joinParts, onDay, relatedLabel, relativeDayWord,
 import { deliverChannels } from './notification.channels.js';
 import { insertMissingNotifications, invalidateAllUnreadCounts, invalidateUnreadCounts, notify, type NotificationInput } from './notification.producer.js';
 import { notificationsQuiet } from './notification.quiet.js';
+import { inSaveRule, loadBuiltInRule, storedRecord } from '../workflows/workflow.inSave.js';
 
 /**
  * Activity reminders, assignment / invitation notices and contract renewal reminders (docs/system-design.md §5).
@@ -436,12 +437,18 @@ async function sweepContractRenewals(now: Date, db: ReminderDb): Promise<number>
         take: RENEWAL_SWEEP_CAP,
     });
     if (contracts.length === 0) return 0;
+    // The built-in workflow rule `contract.renewalNotification` (CRM-643): off, or narrowed to some contracts, by an admin.
+    const rule = await loadBuiltInRule(db, 'contract.renewalNotification');
+    if (!rule) return 0;
     const active = new Map((await activeUsernames(db, [...new Set(contracts.map((row) => row.assignedTo))])).map((name) => [userKey(name), name]));
     const formats = await companyFormatsService.load(db);
-    const rows = contracts.flatMap((row) => {
+    const rows: NotificationInput[] = [];
+    for (const row of contracts) {
         const owner = active.get(userKey(row.assignedTo));
-        return owner && row.renewalReminderDate ? [contractRenewalNotification({ ...row, renewalReminderDate: row.renewalReminderDate }, owner, timeZone, formats)] : [];
-    });
+        if (!owner || !row.renewalReminderDate) continue;
+        if (!(await rule.applies({ record: async () => (await storedRecord(db, 'Contract', row.id)) ?? {} }))) continue;
+        rows.push(contractRenewalNotification({ ...row, renewalReminderDate: row.renewalReminderDate }, owner, timeZone, formats));
+    }
     return (await notify(rows, db, now)).created;
 }
 
@@ -579,7 +586,13 @@ export async function notifyActivityParticipants(before: ParticipantRow | null, 
             dedupeKey: invitationKey(after.id, after.updatedAt, username),
         });
     }
-    return (await notify(rows, db, now)).created;
+    if (rows.length === 0) return 0;
+    // The built-in workflow rule `activity.notifyParticipants` (CRM-643): off, or narrowed to some activities, by an admin.
+    const rule = await inSaveRule(db, 'activity.notifyParticipants', { record: async () => (await storedRecord(db, 'Activity', after.id)) ?? {} });
+    if (!rule) return 0;
+    const { created } = await notify(rows, db, now);
+    if (created > 0) await rule.log(db, after, `${created} ${created === 1 ? 'person' : 'people'} notified`, actor);
+    return created;
 }
 
 /** Deletes rows matching `where` in batches of PURGE_BATCH ids (one parameter each). */

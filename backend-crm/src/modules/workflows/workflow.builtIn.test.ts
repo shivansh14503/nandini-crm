@@ -11,6 +11,9 @@ describe('built-in workflow rules (CRM-642)', () => {
             assert.equal(builtInRuleById(rule.id), rule);
         }
         assert.equal(builtInRuleById('3f1c'), undefined);
+        // Migration 20270412090000 stores these two by id when their old reminder switch was off.
+        assert.equal(builtInRule('devProject.testingReminder').id, 'builtin-devproject-testingreminder');
+        assert.equal(builtInRule('devProject.overdueReminder').id, 'builtin-devproject-overduereminder');
     });
 
     it('reads stored settings, keeping only the rule\'s own keys in their shape', () => {
@@ -21,6 +24,11 @@ describe('built-in workflow rules (CRM-642)', () => {
         assert.deepEqual(parseBuiltInSettings(lead, JSON.stringify({ status: [{ from: 'a', to: 'b' }] })), {});
         const stages = builtInRule('opportunity.quoteStages');
         assert.deepEqual(parseBuiltInSettings(stages, JSON.stringify({ stages: [{ from: 'PO', to: 'Confirmed' }, { from: 1 }, 'x'] })), { stages: [{ from: 'PO', to: 'Confirmed' }] });
+        const firstCall = builtInRule('lead.channelFirstCall');
+        assert.deepEqual(parseBuiltInSettings(firstCall, JSON.stringify({ minutes: 45 })), { minutes: 45 });
+        assert.deepEqual(parseBuiltInSettings(firstCall, JSON.stringify({ minutes: '45' })), {});
+        assert.deepEqual(parseBuiltInSettings(firstCall, JSON.stringify({ minutes: 1.5 })), {});
+        assert.deepEqual(renameInBuiltInSettings(firstCall, { minutes: 45 }, 'lead_status', '45', 'x'), { minutes: 45 });
     });
 
     it('renames an option only on the side its dropdown is used', () => {

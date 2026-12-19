@@ -661,10 +661,11 @@ the saved value no longer passes the setting's schema), `version` = null while n
 | PUT | `/admin/settings/:key` | `{ value, clientVersion: number \| null }` → `SettingDto`. `value` is validated by the setting's own schema (400 with paths `value.<field>`); `clientVersion` is the version the screen showed (null when it showed the default): `409 SETTING_VERSION_CONFLICT` when someone saved or reset since. Saving the stored value writes nothing. Audited `Setting` CREATE / UPDATE (Configuration, the changed fields, `_meta.label`) |
 | DELETE | `/admin/settings/:key` | `{ clientVersion }` → `SettingDto` back at the default (same `409`). Audited `Setting` DELETE; nothing saved = nothing to do |
 
-The development project reminders are the setting `developmentProjects.reminders` (area service, CRM-310; Admin ›
-Development Projects `/admin/development-projects`): `{ testing, overdue }`, both on by default. `testing`: the
-creator hears once of a version still Waiting for its test 2 working days after it was sent; `overdue`: the creator and
-the developer hear every working day while a project not Deployed, Closed, Cancelled or On Hold is past its Expected
+The development project reminders are built-in workflow rules since CRM-644 (`devProject.testingReminder`,
+`devProject.overdueReminder`; `/admin/workflows` rules of `development-projects`), no longer the setting
+`developmentProjects.reminders` (removed with its page `/admin/development-projects`). Testing: the creator hears once
+of a version still Waiting for its test after the rule's working days (built-in 2); overdue: the creator and the
+developer hear every working day while a project not Deployed, Closed, Cancelled or On Hold is past its Expected
 Close Date. Both ring the bell (`dev_project_reminder`) and email (template `dev_project_reminder`).
 
 The job schedules are the setting `system.jobSchedules` (area monitoring, SYS-01, CRM-334; Admin › Jobs Monitor ›
@@ -2014,13 +2015,13 @@ change. A `wait` may not be the last action of its list nor follow another `wait
 | POST | `/run` | `{ module, ruleId, ids (1–10,000, distinct) }` (Run workflow, CRM-637): the active rule now, as its trigger would, not held by its daily cap, every run logged. One id → `{ queued: 0, alreadyQueued: 0, result: { record: { id, label }, matched, conditions, branch, held: 'once' \| null, outcome, actions } }`; more → `{ queued, alreadyQueued, result: null }` (run within seconds by the record events worker; ids already queued for the rule are skipped). `404` rule or record; `409 WORKFLOW_RULE_OFF`, `WORKFLOW_RULE_DELETED_ONLY` (a `deleted` rule), `WORKFLOW_QUEUE_FULL` (over 10,000 waiting for the rule) |
 | GET | `/rules/:id/matching` | `{ count (≤ 10,000), more }`: records meeting the rule's conditions now (picked like a scheduled rule's). `409 WORKFLOW_CONDITIONS_NOT_LISTABLE` when they test related records, the change or "changed"; `WORKFLOW_RULE_OFF` / `WORKFLOW_RULE_DELETED_ONLY` as above |
 | POST | `/rules/:id/run-existing` | Queues the rule on those records (the first 10,000): `{ queued, alreadyQueued, result: null }`, same `409`s |
-| PUT | `/rules/:id/built-in` | A built-in rule (CRM-642): `{ isActive, conditions (the record's own fields), settings: { <key>: option value \| [{ from, to }] }, updatedAt }` → the rule. `400` on a setting that is not an option of its dropdown, `404` for a rule of the admin's own, `409 STALE_WRITE` |
+| PUT | `/rules/:id/built-in` | A built-in rule (CRM-642): `{ isActive, conditions (the record's own fields), settings: { <key>: option value \| [{ from, to }] \| whole number }, updatedAt }` → the rule. `400` on a setting that is not an option of its dropdown or a number outside its range, `404` for a rule of the admin's own, `409 STALE_WRITE` |
 | POST | `/rules/:id/reset` | `{ updatedAt }` → the built-in rule as shipped (on, no conditions, built-in settings) |
 
 **Built-in rules (CRM-642).** `GET /rules` also returns the module's built-in rules (stored on first read, id
-`builtin-…`), each with `builtIn: { key, when, does, settings: [{ key, kind: option \| optionMap, label, fromLabel?,
-toLabel?, value, builtInValue, options, toOptions }], pristine }` (`null` on other rules) and `actions: []`. They run
-inside the record's save, not from the engine: `PUT /rules/:id`, `DELETE`, `/copy`, `/run`, `/matching` and
+`builtin-…`), each with `builtIn: { key, when, does, changeTests, settings: [{ key, kind: option \| optionMap \| number, label, fromLabel?,
+toLabel?, min?, max?, value, builtInValue, options, toOptions }], pristine }` (`null` on other rules) and `actions: []`. They run
+inside the record's save (the notification rules of CRM-643: in the code that sends them), not from the engine: `PUT /rules/:id`, `DELETE`, `/copy`, `/run`, `/matching` and
 `/run-existing` answer `409 WORKFLOW_RULE_BUILT_IN`; `PATCH /rules/:id/active` works; `PUT /rules/order` takes the
 admin's own rules only. Their runs are in `/runs` with `detail.trigger` `save` and one action of type `builtIn`.
 

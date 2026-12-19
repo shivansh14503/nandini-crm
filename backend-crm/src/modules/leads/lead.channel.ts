@@ -15,6 +15,7 @@ import { intakeRecord, type IntakeResult, type IntakeSource } from '../duplicate
 import type { DupModule } from '../duplicates/core/rules.js';
 import { SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
 import { runInTransaction } from '../shared/transactions.js';
+import { inSaveRule } from '../workflows/workflow.inSave.js';
 import { loadRatingConfig, newLeadRatingColumns } from './lead.followUp.js';
 import { createLeadRecord } from './lead.service.js';
 import type { LeadInput } from './lead.validator.js';
@@ -36,7 +37,7 @@ import type { LeadInput } from './lead.validator.js';
  */
 
 export const CHANNEL_ACTOR: AuthUser = { id: 0, username: SYSTEM_USER, role: SUPER_ADMIN_ROLE };
-/** The new lead's first call: this many business minutes after the enquiry arrives. */
+/** The new lead's first call: this many business minutes after the enquiry arrives, unless the built-in rule says otherwise. */
 export const FIRST_CALL_MINUTES = 30;
 
 export interface ChannelContext {
@@ -53,9 +54,9 @@ export async function loadChannelContext(now: Date): Promise<ChannelContext> {
     return { autoAssign: autoAssignment.leads.enabled, followUp, calendar, now };
 }
 
-/** The first call's date and time (business-timezone wall clock). */
-export function firstCallSlot(calendar: BusinessCalendar, now: Date): { date: string; time: string } {
-    const at = addBusinessMinutes(calendar, now, FIRST_CALL_MINUTES) ?? new Date(now.getTime() + FIRST_CALL_MINUTES * 60_000);
+/** The first call's date and time (business-timezone wall clock), `minutes` business minutes after `now`. */
+export function firstCallSlot(calendar: BusinessCalendar, now: Date, minutes = FIRST_CALL_MINUTES): { date: string; time: string } {
+    const at = addBusinessMinutes(calendar, now, minutes) ?? new Date(now.getTime() + minutes * 60_000);
     const wall = instantToZonedWallClock(at, ENV.BUSINESS_TIMEZONE);
     return { date: wall.slice(0, 10), time: wall.slice(11, 16) };
 }
@@ -122,6 +123,13 @@ export interface ChannelLeadArgs {
 /** One enquiry: a new lead, a note on the matching record, or skipped (the caller logs a skip). Throws when it can't be saved. */
 export async function intakeChannelLead(args: ChannelLeadArgs): Promise<ChannelOutcome> {
     const { input, ctx } = args;
+    // The first call is the built-in workflow rule `lead.channelFirstCall` (CRM-643): an admin may turn it off (the lead
+    // then arrives without a follow-up), narrow it with conditions on the lead, or change its minutes.
+    const firstCall = await inSaveRule(prisma, 'lead.channelFirstCall', { record: () => ({ ...input }) });
+    const minutes = typeof firstCall?.settings.minutes === 'number' ? firstCall.settings.minutes : FIRST_CALL_MINUTES;
+    const slot = firstCall ? firstCallSlot(ctx.calendar, ctx.now, minutes) : null;
+    input.nextFollowupDate = slot?.date;
+    input.nextFollowupTime = slot?.time;
     const result = await intakeRecord({
         module: 'leads',
         source: args.source,
@@ -139,6 +147,7 @@ export async function intakeChannelLead(args: ChannelLeadArgs): Promise<ChannelO
                 rows: followUpRows,
                 closingStatuses: ratingConfig.closingStatuses,
             });
+            if (firstCall && slot) await firstCall.log(tx, lead, `First call set for ${slot.date} ${slot.time}`, CHANNEL_ACTOR);
             await args.record(tx, { outcome: 'created', recordModule: 'leads', recordId: lead.id, reason: null });
             return { id: lead.id, followUpRows };
         },

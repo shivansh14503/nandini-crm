@@ -23,6 +23,7 @@ import { notify, type NotificationInput } from '../notifications/notification.pr
 import { adminRoleNames, ensureFresh } from '../roles/roleRegistry.js';
 import { SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
 import { ticketInputSchema, type TicketInput } from '../tickets/ticket.validator.js';
+import { loadBuiltInRule, storedRecord } from '../workflows/workflow.inSave.js';
 import { sendTicketAcknowledgement, type AckResult } from './emailToTicket.ack.js';
 import { mailProviderFor } from './emailToTicket.provider.js';
 import {
@@ -660,6 +661,26 @@ async function problemRecipients(teamId: number): Promise<string[]> {
     return [...new Set([...admins.map((a) => a.username), ...(lead ? [lead.username] : [])])];
 }
 
+/**
+ * The `ticket_email` notices the built-in workflow rule `ticket.notifyOnEmail` lets through (CRM-643): none while an
+ * admin has it off, and only those of tickets that meet the conditions they added. Other notices pass as they are.
+ */
+async function allowedTicketNotices(rows: NotificationInput[]): Promise<NotificationInput[]> {
+    const isTicketNotice = (row: NotificationInput) => row.kind === 'ticket_email' && Boolean(row.entityId);
+    if (!rows.some(isTicketNotice)) return rows;
+    const rule = await loadBuiltInRule(prisma, 'ticket.notifyOnEmail');
+    const allowed = new Set<string>();
+    for (const ticketId of new Set(rows.filter(isTicketNotice).map((row) => row.entityId as string))) {
+        const ticket = rule ? await storedRecord(prisma, 'Ticket', ticketId) : null;
+        const run = ticket ? await rule?.applies({ record: () => ticket }) : null;
+        if (!run) continue;
+        allowed.add(ticketId);
+        const people = rows.filter((row) => isTicketNotice(row) && row.entityId === ticketId).length;
+        await run.log(prisma, { ...ticket, id: ticketId }, `${people} ${people === 1 ? 'person' : 'people'} notified`, EMAIL_TICKET_ACTOR);
+    }
+    return rows.filter((row) => !isTicketNotice(row) || allowed.has(row.entityId as string));
+}
+
 export const defaultEngineDeps = (): EngineDeps => ({
     store: prismaTicketMailStore,
     now: () => new Date(),
@@ -671,7 +692,7 @@ export const defaultEngineDeps = (): EngineDeps => ({
     dueDate,
     ownSender,
     notify: async (rows) => {
-        await notify(rows);
+        await notify(await allowedTicketNotices(rows));
     },
     acknowledge: sendTicketAcknowledgement,
     problemRecipients,

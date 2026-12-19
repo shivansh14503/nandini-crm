@@ -272,7 +272,7 @@ export const builtInRuleUpdateSchema = z.object({
     settings: z
         .record(
             z.string().max(40),
-            z.union([z.string().trim().max(200), z.array(z.object({ from: z.string().trim().max(200), to: z.string().trim().max(200) })).max(50, { message: 'At most 50 rows.' })]),
+            z.union([z.string().trim().max(200), z.number().int(), z.array(z.object({ from: z.string().trim().max(200), to: z.string().trim().max(200) })).max(50, { message: 'At most 50 rows.' })]),
         )
         .default({}),
     updatedAt: z.iso.datetime({ offset: true, error: 'updatedAt must be the rule’s last update time.' }),
