@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { APPROVAL_STATUS_FIELD, isApprovalModule } from '../../approvals/approval.constants.js';
+import { approvalStatusSql } from '../../approvals/approval.status.js';
 import { prisma } from '../../../config/prisma.js';
 import { ENV } from '../../../config/env.js';
 import { Prisma } from '../../../generated/prisma/client.js';
@@ -270,6 +272,8 @@ export function moduleFilterFields(
     out.set('createdBy', optionsField('createdBy', { scalar: col(a, 'createdBy') }, { aliases: (v) => ctx.userAliases.get(v.toLowerCase()) ?? [] }));
     out.set('ageDays', daysSinceField('ageDays', col(a, 'createdAt')));
     out.set('unmodifiedDays', daysSinceField('unmodifiedDays', col(a, 'updatedAt')));
+    // Where the record stands with approvals (CRM-652), kept by the approvals engine beside the record.
+    if (isApprovalModule(module)) out.set(APPROVAL_STATUS_FIELD, optionsField(APPROVAL_STATUS_FIELD, { scalar: approvalStatusSql(module, col(a, 'id')) }));
     return out;
 }
 
@@ -301,6 +305,7 @@ export function sortScalar(shape: ModuleTableShape, configs: FormConfigsPayload,
         // Custom number fields are JSON text: sort them as numbers (1,090 after 110), like the built-in decimals.
         return expr && !field.isSystem && NUMBER_TYPES.has(field.fieldType) ? numberOf(expr) : expr;
     }
+    if (sortBy === APPROVAL_STATUS_FIELD && module && isApprovalModule(module)) return approvalStatusSql(module, col(shape.alias, 'id'));
     return shape.columns.has(sortBy) ? col(shape.alias, sortBy) : null;
 }
 

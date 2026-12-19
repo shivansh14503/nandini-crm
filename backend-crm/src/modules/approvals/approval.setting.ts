@@ -6,7 +6,7 @@ import { settingsService } from '../settings/settings.service.js';
 /**
  * Approvals on / off (admin plan AUT-03, Jira CRM-419; Admin › Automation › Approvals). Off by default: no record
  * needs approval, whatever processes exist. Turning it off cancels the requests still waiting, so no record stays
- * locked. A company setting of the settings registry (Automation area).
+ * locked, and clears every record's Approval Status. A company setting of the settings registry (Automation area).
  */
 
 export interface ApprovalSettings {
@@ -27,6 +27,9 @@ export const APPROVALS_SETTING = defineSetting<ApprovalSettings>({
         if (value.enabled) return;
         const { cancelPendingRequests } = await import('./approval.requests.js');
         await cancelPendingRequests({}, 'Approvals were turned off');
+        // No record needs or has an approval any more (CRM-652).
+        const { clearApprovalStatuses } = await import('./approval.status.js');
+        await clearApprovalStatuses();
     },
 });
 

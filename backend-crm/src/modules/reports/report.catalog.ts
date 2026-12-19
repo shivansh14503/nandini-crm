@@ -67,7 +67,7 @@ const LINE_TOTALS_GROUP = 'Line item totals';
 const GROUPABLE_TYPES = new Set(['select', 'lookup', 'checkbox', 'date', 'datetime', 'text', 'uppercase', 'pincode']);
 const NUMBER_TYPES = new Set(['number', 'amount', 'percentage']);
 
-const RECORD_TYPES: Record<string, string> = { number: 'text', createdAt: 'datetime', updatedAt: 'datetime', createdBy: 'user', updatedBy: 'user' };
+const RECORD_TYPES: Record<string, string> = { number: 'text', createdAt: 'datetime', updatedAt: 'datetime', createdBy: 'user', updatedBy: 'user', approvalStatus: 'select' };
 
 /** A column's value type (a related column's is its linked column's). */
 export function columnType(column: ExportColumn): string {
@@ -81,11 +81,11 @@ const toOption = (c: ExportColumn): ReportFieldOption => ({ key: c.key, label: c
 /** Whether a field holds one value a summary can group by (multi-selects and lists can't). */
 const groupable = (f: FormFieldDefinitionDto) => GROUPABLE_TYPES.has(f.fieldType);
 
-/** The groupings a module's own columns give: one-value form fields, and the record's created / modified at and created by. */
+/** The groupings a module's own columns give: one-value form fields, the record's created / modified at and created by, and its Approval Status. */
 function groupOptions(columns: readonly ExportColumn[]): ReportFieldOption[] {
     return columns.flatMap((c): ReportFieldOption[] => {
         if (c.field) return groupable(c.field) ? [{ key: c.field.fieldKey, label: c.label, group: c.group, type: c.field.fieldType }] : [];
-        return c.record === 'createdAt' || c.record === 'updatedAt' || c.record === 'createdBy' ? [{ key: c.record, label: c.label, group: c.group, type: columnType(c) }] : [];
+        return c.record === 'createdAt' || c.record === 'updatedAt' || c.record === 'createdBy' || c.record === 'approvalStatus' ? [{ key: c.record, label: c.label, group: c.group, type: columnType(c) }] : [];
     });
 }
 

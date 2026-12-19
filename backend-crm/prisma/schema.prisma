@@ -3785,6 +3785,8 @@ model ApprovalProcess {
   fallbackApprover String?  @db.NVarChar(50)
   /// A step that finds nobody and has no fallback approver: admins (ask the Automation admins) | skip (CRM-651).
   whenNobody       String   @default("admins") @db.NVarChar(10)
+  /// What a record that isn't approved can't do (JSON HoldAction[], CRM-653); null: every hold of the module.
+  holdsJson        String?  @db.NVarChar(Max)
   createdBy        String   @db.NVarChar(50)
   updatedBy        String?  @db.NVarChar(50)
   createdAt        DateTime @default(now())
@@ -3832,6 +3834,24 @@ model ApprovalRequest {
   @@index([status, stepStartedAt])
   @@index([submittedBy, status])
   @@index([processId, status])
+}
+
+/// A record's Approval Status (CRM-652): one row per record an approval process applies to, kept by the approvals
+/// engine; no row = no approval applies. Lists filter and reports group by it (`approvalStatus`), workflows test it.
+model ApprovalStatus {
+  /// CrmModuleKey (APPROVAL_MODULES).
+  module    String   @db.NVarChar(30)
+  entityId  String   @db.NVarChar(50)
+  /// Needs Approval | Waiting for Approval | Approved | Rejected | Recalled (APPROVAL_STATUS_VALUES)
+  status    String   @db.NVarChar(30)
+  /// The process that applies (its holds decide what the record can't do yet).
+  processId String?  @db.NVarChar(50)
+  /// The request the status comes from (none for Needs Approval).
+  requestId String?  @db.NVarChar(50)
+  updatedAt DateTime @default(now())
+
+  @@id([module, entityId])
+  @@index([module, status])
 }
 
 /// One person asked to decide a step of an approval request (AUT-03).

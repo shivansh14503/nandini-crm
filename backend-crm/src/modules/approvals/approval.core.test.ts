@@ -7,14 +7,20 @@ import {
     conditionFieldKeys,
     describeStep,
     fingerprintOf,
+    gateOfStatus,
     gateState,
+    heldText,
     matchedReasons,
+    parseHolds,
+    statusOfGate,
+    statusOfRequest,
     stepIsEmpty,
     stepOutcome,
     usesChangeOperator,
     type ApprovalStep,
 } from './approval.core.js';
 import { parseSteps } from './approval.processes.js';
+import { APPROVAL_STATUS_VALUES } from './approval.constants.js';
 
 const get = (record: unknown, key: string) => (record as Record<string, unknown>)[key];
 const context = { today: '2026-12-11', timeZone: 'Asia/Kolkata', getValue: get };
@@ -169,5 +175,31 @@ describe('steps', () => {
             { manager: true, users: ['asha'], roleIds: [], groupIds: [], mode: 'any' },
         ]);
         assert.deepEqual(parseSteps('not json'), []);
+    });
+});
+
+describe('Approval Status and holds (CRM-652, CRM-653)', () => {
+    it('names where a record stands in the words it shows', () => {
+        assert.equal(statusOfGate('needed', null), 'Needs Approval');
+        assert.equal(statusOfGate('pending', { status: 'pending' }), 'Waiting for Approval');
+        assert.equal(statusOfGate('rejected', { status: 'rejected' }), 'Rejected');
+        assert.equal(statusOfGate('recalled', { status: 'recalled' }), 'Recalled');
+        assert.equal(statusOfGate('open', { status: 'approved' }), 'Approved');
+        assert.equal(statusOfGate('open', null), null);
+        assert.equal(statusOfRequest('cancelled'), null);
+        assert.deepEqual(APPROVAL_STATUS_VALUES.map(gateOfStatus), ['needed', 'pending', 'open', 'rejected', 'recalled']);
+        assert.equal(gateOfStatus(null), 'open');
+    });
+    it('reads a process\'s holds: all of its module\'s when none are stored, only its module\'s otherwise', () => {
+        assert.deepEqual(parseHolds('quotations', null), ['pdf', 'email', 'quoteStage']);
+        assert.deepEqual(parseHolds('quotations', '["email","convert","nonsense"]'), ['email']);
+        assert.deepEqual(parseHolds('opportunities', '[]'), []);
+        assert.deepEqual(parseHolds('leads', 'not json'), ['pdf', 'email', 'convert']);
+        assert.deepEqual(parseHolds('products', null), []);
+    });
+    it('says what is held and why', () => {
+        assert.equal(heldText('pending', 'lead', 'convert'), "This lead is waiting for approval, so it can't be converted yet.");
+        assert.equal(heldText('needed', 'opportunity', 'closedWon'), 'This opportunity needs approval before it can be closed as won.');
+        assert.match(heldText('rejected', 'contact', 'email'), /was rejected, so it can't be emailed to the customer\. Change it/);
     });
 });

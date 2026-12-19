@@ -1,6 +1,6 @@
 import { describeRule, isConditionGroup, type ConditionField, type ConditionGroup, type ConditionNode, type RuleResult } from '../conditions/core/conditions.js';
 import { DISCOUNT_BREACH_FIELD, DISCOUNT_BREACH_LABEL } from '../discount-policy/discountPolicy.core.js';
-import type { ApprovalModule, RequestStatus, StepMode, TaskSource, TaskStatus, WhenNobody } from './approval.constants.js';
+import { MODULE_HOLDS, type ApprovalModule, type ApprovalStatusValue, type HoldAction, type RequestStatus, type StepMode, type TaskSource, type TaskStatus, type WhenNobody } from './approval.constants.js';
 
 /**
  * The pure part of approvals (AUT-03): the shapes, the record as the entry conditions read it, the fingerprint that
@@ -41,6 +41,8 @@ export interface ApprovalProcessDef {
     fallbackApprover: string | null;
     /** A step that finds nobody (and no fallback approver): ask the Automation admins, or skip the step. */
     whenNobody: WhenNobody;
+    /** What a record this process applies to can't do until it is approved (CRM-653): some of its module's holds. */
+    holds: HoldAction[];
 }
 
 // ── The record ───────────────────────────────────────────────────────────────
@@ -218,3 +220,79 @@ export function gateState(applies: boolean, fingerprint: string, last: { status:
     if (last.status === 'cancelled' || last.fingerprint !== fingerprint) return 'needed';
     return last.status === 'approved' ? 'open' : last.status;
 }
+
+/** A request's status as the record's Approval Status (CRM-652): a cancelled request leaves none. */
+export function statusOfRequest(status: RequestStatus): ApprovalStatusValue | null {
+    switch (status) {
+        case 'pending':
+            return 'Waiting for Approval';
+        case 'approved':
+            return 'Approved';
+        case 'rejected':
+            return 'Rejected';
+        case 'recalled':
+            return 'Recalled';
+        case 'cancelled':
+            return null;
+    }
+}
+
+/** Where a record stands, as its Approval Status: none while no process applies (open without an approval). */
+export function statusOfGate(state: GateState, request: { status: string } | null): ApprovalStatusValue | null {
+    if (state === 'needed') return 'Needs Approval';
+    if (state === 'open') return request?.status === 'approved' ? 'Approved' : null;
+    return statusOfRequest(state === 'pending' ? 'pending' : state);
+}
+
+/** A process's holds as stored: null (or unreadable) is every hold of the module; unknown ones are dropped (CRM-653). */
+export function parseHolds(module: ApprovalModule, json: string | null): HoldAction[] {
+    const allowed = MODULE_HOLDS[module] ?? [];
+    let raw: unknown = null;
+    try {
+        raw = json ? JSON.parse(json) : null;
+    } catch {
+        raw = null;
+    }
+    if (!Array.isArray(raw)) return [...allowed];
+    return allowed.filter((hold) => raw.includes(hold));
+}
+
+/** What each hold stops, finishing "can't be …" / "before it can be …". */
+const HOLD_VERBS: Readonly<Record<HoldAction, string>> = {
+    pdf: 'downloaded or printed',
+    email: 'emailed to the customer',
+    convert: 'converted',
+    closedWon: 'closed as won',
+    quoteStage: 'moved on to the next Quote Stage',
+};
+
+/** The 409 APPROVAL_REQUIRED message of a held action: `noun` names the record ("quotation", "quotation QT-12"). */
+export function heldText(state: Exclude<GateState, 'open'>, noun: string, hold: HoldAction): string {
+    const verb = HOLD_VERBS[hold];
+    switch (state) {
+        case 'pending':
+            return `This ${noun} is waiting for approval, so it can't be ${verb} yet.`;
+        case 'needed':
+            return `This ${noun} needs approval before it can be ${verb}.`;
+        case 'rejected':
+            return `The approval of this ${noun} was rejected, so it can't be ${verb}. Change it, or send it for approval again.`;
+        case 'recalled':
+            return `The approval request of this ${noun} was recalled, so it can't be ${verb}. Send it for approval again first.`;
+    }
+}
+
+/** The gate state an Approval Status stands for (Approved and none: open). */
+export const gateOfStatus = (status: string | null | undefined): GateState => {
+    switch (status) {
+        case 'Needs Approval':
+            return 'needed';
+        case 'Waiting for Approval':
+            return 'pending';
+        case 'Rejected':
+            return 'rejected';
+        case 'Recalled':
+            return 'recalled';
+        default:
+            return 'open';
+    }
+};

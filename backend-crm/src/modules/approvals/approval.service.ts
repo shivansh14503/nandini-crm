@@ -4,13 +4,12 @@ import type { ApprovalRequest, ApprovalTask } from '../../generated/prisma/clien
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import type { ConditionField } from '../conditions/core/conditions.js';
-import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
-import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
-import { hasAdminArea } from '../shared/accessControl.js';
-import { assertRecordEditable, canEditRecord, type EditableRow } from '../shared/recordEditAccess.js';
-import { APPROVAL_USER, type ApprovalModule, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
+import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from '../workflows/workflow.modules.js';
+import { canAccessRecord, hasAdminArea } from '../shared/accessControl.js';
+import { canEditRecord, VIEW_ONLY_RECORD_MESSAGE, type EditableRow } from '../shared/recordEditAccess.js';
+import { APPROVAL_USER, type ApprovalModule, type HoldAction, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
 import { describeStep, type GateState } from './approval.core.js';
-import { approvalStanding } from './approval.engine.js';
+import { approvalStanding, holdsOf } from './approval.engine.js';
 import { approvalConditionFields, parseSteps } from './approval.processes.js';
 import { loadApprovals } from './approval.setting.js';
 import type { adminRequestListSchema, myRequestListSchema } from './approval.validator.js';
@@ -77,9 +76,21 @@ export interface RecordApprovalDto {
     history: ApprovalRequestDto[];
     /** "Send for approval" is offered: approval is needed, or the last request was rejected or recalled. */
     canSubmit: boolean;
+    /** What the record can't do until it is approved (CRM-653); empty while it is approved or needs no approval. */
+    holds: HoldAction[];
 }
 
 type RequestWithTasks = ApprovalRequest & { tasks: ApprovalTask[] };
+
+/**
+ * Whether the reader may edit the record (only they ask for its approval, CRM-489). A sub-opportunity has no owner of
+ * its own: its parent's owner and creator decide, with the Sub-opportunities row of the role (CRM-639).
+ */
+function canEdit(user: AuthUser, module: ApprovalModule, row: EditableRow): boolean {
+    if (module !== 'sub-opportunities') return canEditRecord(user, module, row);
+    const sub = row as EditableRow & { opportunityCreatedBy?: string };
+    return canAccessRecord(user, { assignedTo: sub.assignedTo, createdBy: sub.opportunityCreatedBy }, 'sub-opportunities', 'edit');
+}
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const cap = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
@@ -156,7 +167,7 @@ function toRequestDto(request: RequestWithTasks, names: Names, user: AuthUser): 
         entityId: request.entityId,
         recordHref: `/${module}/${encodeURIComponent(request.entityId)}`,
         recordLabel: request.recordLabel,
-        recordType: cap(MASS_MODULES[module]?.singular ?? 'record'),
+        recordType: cap(WORKFLOW_MODULE_INFO[module]?.singular ?? 'record'),
         processName: request.processName,
         status: request.status as RequestStatus,
         step: request.step,
@@ -250,16 +261,16 @@ export const approvalService = {
         const request = await prisma.approvalRequest.findUnique({ where: { id }, include: { tasks: true } });
         if (!request) throw HttpError.notFound('Approval request not found');
         const involved = same(request.submittedBy, user.username) || request.tasks.some((t) => same(t.approver, user.username)) || hasAdminArea(user, 'automation');
-        if (!involved) await MASS_RUNTIME[request.module as ApprovalModule].service.getById(request.entityId, user);
+        if (!involved) await WORKFLOW_RUNTIME[request.module as ApprovalModule].service.getById(request.entityId, user);
         return (await toDtos([request], user))[0];
     },
 
     /** A record's standing, for its drawer and page. The reader must be able to open the record. */
     async record(module: ApprovalModule, entityId: string, user: AuthUser): Promise<RecordApprovalDto> {
-        const dto = (await MASS_RUNTIME[module].service.getById(entityId, user)) as EditableRow;
+        const dto = (await WORKFLOW_RUNTIME[module].service.getById(entityId, user)) as EditableRow;
         const standing = await approvalStanding(module, entityId);
         const rows = await prisma.approvalRequest.findMany({ where: { module, entityId }, include: { tasks: true }, orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }], take: 11 });
-        if (!standing.enabled && rows.length === 0) return { enabled: false, state: 'open', request: null, history: [], canSubmit: false };
+        if (!standing.enabled && rows.length === 0) return { enabled: false, state: 'open', request: null, history: [], canSubmit: false, holds: [] };
         const dtos = await toDtos(rows, user);
         const current = standing.request ? (dtos.find((d) => d.id === standing.request?.id) ?? null) : null;
         return {
@@ -268,13 +279,14 @@ export const approvalService = {
             request: current,
             history: dtos.filter((d) => d.id !== current?.id).slice(0, 10),
             // Only someone who may edit the record asks for its approval (CRM-489).
-            canSubmit: (standing.state === 'needed' || standing.state === 'rejected' || standing.state === 'recalled') && canEditRecord(user, module, dto),
+            canSubmit: (standing.state === 'needed' || standing.state === 'rejected' || standing.state === 'recalled') && canEdit(user, module, dto),
+            holds: standing.enabled && standing.state !== 'open' ? await holdsOf(module, standing) : [],
         };
     },
 
     /** "Send for approval": asks (again) for the record as it is now. The user must be able to edit this record (CRM-489). */
     async submit(module: ApprovalModule, entityId: string, user: AuthUser): Promise<RecordApprovalDto> {
-        assertRecordEditable(user, module, (await MASS_RUNTIME[module].service.getById(entityId, user)) as EditableRow);
+        if (!canEdit(user, module, (await WORKFLOW_RUNTIME[module].service.getById(entityId, user)) as EditableRow)) throw HttpError.forbidden(VIEW_ONLY_RECORD_MESSAGE);
         const standing = await approvalStanding(module, entityId, { create: true, force: true, submitter: user.username });
         if (!standing.enabled) throw HttpError.conflict('Approvals are switched off.');
         return this.record(module, entityId, user);

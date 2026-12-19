@@ -7,9 +7,9 @@ import { conditionFieldsFor } from '../conditions/conditionFields.js';
 import { assertValidConditions } from '../conditions/conditions.validator.js';
 import type { ConditionField, ConditionGroup } from '../conditions/core/conditions.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { MAX_PROCESSES_PER_MODULE, type ApprovalModule } from './approval.constants.js';
+import { MAX_PROCESSES_PER_MODULE, MODULE_HOLDS, type ApprovalModule } from './approval.constants.js';
 import { cancelPendingRequests } from './approval.requests.js';
-import { approvalFields, stepIsEmpty, usesChangeOperator, type ApprovalProcessDef, type ApprovalStep } from './approval.core.js';
+import { approvalFields, parseHolds, stepIsEmpty, usesChangeOperator, type ApprovalProcessDef, type ApprovalStep } from './approval.core.js';
 import type { ProcessCreateInput, ProcessDraftInput, ProcessUpdateInput } from './approval.validator.js';
 
 /**
@@ -34,6 +34,7 @@ export interface ApprovalProcessRow {
     escalateTo: string | null;
     fallbackApprover: string | null;
     whenNobody: string;
+    holdsJson: string | null;
     createdBy: string;
     updatedBy: string | null;
     createdAt: Date;
@@ -92,6 +93,7 @@ export function toProcessDef(row: ApprovalProcessRow): ApprovalProcessDef {
         escalateTo: row.escalateTo,
         fallbackApprover: row.fallbackApprover,
         whenNobody: row.whenNobody === 'skip' ? 'skip' : 'admins',
+        holds: parseHolds(row.module as ApprovalModule, row.holdsJson),
     };
 }
 
@@ -122,6 +124,7 @@ const auditSnapshot = (def: ApprovalProcessDef) => ({
     escalateTo: def.escalateTo,
     fallbackApprover: def.fallbackApprover,
     whenNobody: def.whenNobody,
+    holds: def.holds,
 });
 
 const stale = () => new HttpError('This process was changed by someone else. Reopen it and try again.', StatusCodes.CONFLICT, { code: 'STALE_WRITE' });
@@ -199,6 +202,8 @@ export async function checkedProcess(db: Db, module: ApprovalModule, body: Proce
         escalateTo: body.escalateHours ? escalateTo : null,
         fallbackApprover,
         whenNobody: body.whenNobody,
+        // Only the module's own holds; none sent: all of them.
+        holds: body.holds ? MODULE_HOLDS[module].filter((hold) => body.holds?.includes(hold)) : [...MODULE_HOLDS[module]],
     };
 }
 
@@ -213,6 +218,7 @@ const processData = (def: Omit<ApprovalProcessDef, 'id'>) => ({
     escalateTo: def.escalateTo,
     fallbackApprover: def.fallbackApprover,
     whenNobody: def.whenNobody,
+    holdsJson: JSON.stringify(def.holds),
 });
 
 export const approvalProcessesService = (() => {

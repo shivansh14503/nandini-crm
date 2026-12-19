@@ -2,11 +2,13 @@ import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs
 import { formFieldsOf, formTabsOf, type FormModuleKey } from '../form-configs/virtualForms.js';
 import { instantToZonedWallClock } from '../../utils/zonedTime.js';
 import { formattedTextToPlain } from '../pdf/document/formattedText.js';
+import { APPROVAL_STATUS_FIELD, APPROVAL_STATUS_LABEL, isApprovalModule } from '../approvals/approval.constants.js';
 
 /**
  * The columns of a server-built list export (DAT-05 PR B, Jira CRM-262): the module's Form Builder fields (built-in and
  * admin-created, in form order) plus a few record columns (record number, created / modified by and at). An admin's
- * export field set (Admin › Data › Export fields) picks and orders them; without one, every column is written.
+ * export field set (Admin › Data › Export fields) picks and orders them; records of an approval module also have their
+ * Approval Status (CRM-652); without one, every column is written.
  *
  * Column keys: a built-in field's `fieldKey`, `customFields.<fieldKey>` for an admin-created field (as saved import
  * mappings key them), and `record.<name>` for the record columns. Pure: the caller loads the configs and lookups.
@@ -19,7 +21,7 @@ import { formattedTextToPlain } from '../pdf/document/formattedText.js';
 export const CUSTOM_FIELDS_KEY = 'customFields';
 export const RECORD_PREFIX = 'record.';
 
-export type RecordColumn = 'number' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy';
+export type RecordColumn = 'number' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy' | 'approvalStatus';
 
 /** The record number property of each module's list row (none for activities and referrals). */
 export const RECORD_NUMBER_KEYS: Partial<Record<FormModuleKey, { key: string; label: string }>> = {
@@ -41,6 +43,11 @@ const RECORD_TRAILERS: { column: RecordColumn; label: string }[] = [
     { column: 'updatedAt', label: 'Last Modified' },
     { column: 'updatedBy', label: 'Modified By' },
 ];
+
+/** Where a record of an approval module stands with approvals (CRM-652): last of its record columns. */
+const APPROVAL_TRAILER: { column: RecordColumn; label: string } = { column: APPROVAL_STATUS_FIELD, label: APPROVAL_STATUS_LABEL };
+
+const trailersOf = (module: FormModuleKey) => (isApprovalModule(module) ? [...RECORD_TRAILERS, APPROVAL_TRAILER] : RECORD_TRAILERS);
 
 export const RECORD_GROUP = 'Record';
 
@@ -115,7 +122,8 @@ export function exportColumnCatalog(configs: FormConfigsPayload, module: FormMod
         .map((x) => x.f);
 
     const number = RECORD_NUMBER_KEYS[module];
-    const reserved = [...(number ? [number.label] : []), ...RECORD_TRAILERS.map((t) => t.label)];
+    const trailers = trailersOf(module);
+    const reserved = [...(number ? [number.label] : []), ...trailers.map((t) => t.label)];
     const taken = new Set(reserved.map(labelKey));
     const count = new Map<string, number>();
     for (const f of live) count.set(labelKey(f.label), (count.get(labelKey(f.label)) ?? 0) + 1);
@@ -137,7 +145,7 @@ export function exportColumnCatalog(configs: FormConfigsPayload, module: FormMod
     return [
         ...(number ? [{ key: `${RECORD_PREFIX}number`, label: number.label, group: RECORD_GROUP, record: 'number' as const }] : []),
         ...fieldColumns,
-        ...RECORD_TRAILERS.map((t) => ({ key: `${RECORD_PREFIX}${t.column}`, label: t.label, group: RECORD_GROUP, record: t.column })),
+        ...trailers.map((t) => ({ key: `${RECORD_PREFIX}${t.column}`, label: t.label, group: RECORD_GROUP, record: t.column })),
     ];
 }
 

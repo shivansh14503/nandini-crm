@@ -13,6 +13,7 @@ import { enforceDuplicateRules } from '../duplicates/duplicate.engine.js';
 import { assertRecordAccess, buildAccessScopeWhere, canAccessRecord } from '../shared/accessControl.js';
 import { ackChanges } from '../shared/duplicateAudit.js';
 import { lineItemAmounts } from '../shared/lineItemMath.js';
+import { assertActionApproved, assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 import { lockRecords, runInTransaction } from '../shared/transactions.js';
 import { opportunityInclude } from '../opportunities/opportunity.service.js';
 import { toOpportunityDto } from '../opportunities/opportunity.mapper.js';
@@ -287,6 +288,7 @@ export const subOpportunityService = {
         await runInTransaction(async (tx) => {
             const { row, parent } = await loadForWrite(tx, id, user);
             assertInProcess(row.status);
+            await assertNotAwaitingApproval(tx, 'sub-opportunities', [id]);
             const before = await toDto(tx, id);
             const billingParent = await loadBillingParent(tx, parent);
             const requested = input.lineItems ?? asRequested(row.lineItems);
@@ -321,9 +323,12 @@ export const subOpportunityService = {
      */
     async markClosedWon(id: string, body: Record<string, unknown>, user: AuthUser): Promise<SubOpportunityDto> {
         const input = subOpportunityCloseWonSchema.parse(body ?? {});
+        // Not approved: closed as won only once it is, when its approval process holds that (CRM-653).
+        await assertActionApproved('sub-opportunities', id, 'closedWon');
         await runInTransaction(async (tx) => {
             const { row, parent } = await loadForWrite(tx, id, user);
             assertInProcess(row.status);
+            await assertNotAwaitingApproval(tx, 'sub-opportunities', [id]);
             const before = await toDto(tx, id);
             const invoiceNo = 'invoiceNo' in body ? input.invoiceNo : (row.invoiceNo ?? undefined);
             const invoiceDate = 'invoiceDate' in body ? input.invoiceDate : before.invoiceDate || undefined;

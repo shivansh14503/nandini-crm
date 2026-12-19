@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
-import { exportColumnCatalog, exportDate, exportInstant, formatExportCell, readColumnValue, resolveExportColumns, type ExportCellContext } from './exportColumns.js';
+import { exportColumnCatalog, exportDate, exportInstant, formatExportCell, readColumnValue, resolveExportColumns, type ExportCellContext, type ExportColumn } from './exportColumns.js';
 
 /** DAT-05 PR B: the columns and cells of server-built list exports. */
 
@@ -58,11 +58,13 @@ describe('exportColumnCatalog', () => {
     ];
     const catalog = exportColumnCatalog(configs(fields), 'leads');
 
-    it('lists the record number, the live fields in tab order, then the record trailers', () => {
+    it('lists the record number, the live fields in tab order, then the record trailers (with the Approval Status, CRM-652)', () => {
         assert.deepEqual(
             catalog.map((c) => c.key),
-            ['record.number', 'name', 'customFields.budget', 'primaryCity', 'otherCity', 'record.createdAt', 'record.createdBy', 'record.updatedAt', 'record.updatedBy'],
+            ['record.number', 'name', 'customFields.budget', 'primaryCity', 'otherCity', 'record.createdAt', 'record.createdBy', 'record.updatedAt', 'record.updatedBy', 'record.approvalStatus'],
         );
+        assert.equal(catalog.at(-1)?.label, 'Approval Status');
+        assert.equal(readColumnValue({ approvalStatus: 'Approved' }, catalog.at(-1) as ExportColumn, 'leads'), 'Approved');
     });
 
     it('makes repeated labels unique with their section', () => {

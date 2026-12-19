@@ -30,6 +30,7 @@ import {
 } from './devProject.mapper.js';
 import { announceDevProject } from './devProject.notify.js';
 import { DEV_PROJECT_SORT_FIELDS, devProjectInputSchema, devProjectListQuerySchema, devProjectPastChecks, type DevProjectInput } from './devProject.validator.js';
+import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 
 /** Whether the requirement lines' texts or order changed (what the developer is told about). */
 const requirementsChanged = (before: DevProjectDto, after: DevProjectDto): boolean =>
@@ -250,6 +251,7 @@ export const devProjectService = {
             const existing = await tx.developmentProject.findFirst({ where: { id, isDeleted: false }, include: DEV_PROJECT_INCLUDE });
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'development-projects', 'edit');
+            await assertNotAwaitingApproval(tx, 'development-projects', [id]);
             if (isEndedStatus(existing.status)) {
                 throw HttpError.conflict(`This project is ${existing.status === 'Cancelled' ? 'cancelled' : 'closed'}, so it can't be changed.`);
             }
@@ -302,6 +304,7 @@ export const devProjectService = {
             const existing = await tx.developmentProject.findFirst({ where: { id, isDeleted: false }, select: OWNER_SELECT });
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'development-projects', 'delete');
+            await assertNotAwaitingApproval(tx, 'development-projects', [id]);
             await tx.developmentProject.update({ where: { id }, data: softDeleteData(user) });
             await auditService.record(tx, { entityType: 'DevelopmentProject', entityId: id, action: 'DELETE', changedBy: user.username });
         });
@@ -324,6 +327,7 @@ export const devProjectService = {
             await lockRecords(tx, 'developmentProject', ids);
             const live = await tx.developmentProject.findMany({ where: { id: { in: ids }, isDeleted: false }, select: { id: true, ...OWNER_SELECT } });
             for (const row of live) assertRecordAccess(user, row, 'development-projects', 'delete');
+            await assertNotAwaitingApproval(tx, 'development-projects', live.map((row) => row.id));
             const liveIds = live.map((row) => row.id);
             if (liveIds.length > 0) {
                 await tx.developmentProject.updateMany({ where: { id: { in: liveIds } }, data: softDeleteData(user) });

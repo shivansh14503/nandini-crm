@@ -19,6 +19,7 @@ import { toProductData, toProductDto, type ProductDto } from './product.mapper.j
 import { productStatusData } from './product.status.js';
 import { manufacturerQuerySchema, PRODUCT_SORT_FIELDS, productInputSchema, productListQuerySchema, type ProductInput } from './product.validator.js';
 import { recentViewsService } from '../../services/recentViews.service.js';
+import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 
 const notFound = () => HttpError.notFound('Product not found');
 
@@ -134,6 +135,7 @@ export const productService = {
             await lockRecords(tx, 'product', [id]);
             const existing = await tx.product.findFirst({ where: { id, isDeleted: false } });
             if (!existing) throw notFound();
+            await assertNotAwaitingApproval(tx, 'products', [id]);
 
             const before = toProductDto(existing);
             const merged: Record<string, unknown> = { ...before, ...patch };
@@ -167,6 +169,7 @@ export const productService = {
     async remove(id: string, actor: AuthUser): Promise<void> {
         await runInTransaction(async (tx) => {
             await lockRecords(tx, 'product', [id]);
+            await assertNotAwaitingApproval(tx, 'products', [id]);
             const result = await tx.product.updateMany({ where: { id, isDeleted: false }, data: softDeleteData(actor) });
             if (result.count === 0) throw notFound();
             await auditService.record(tx, { entityType: 'Product', entityId: id, action: 'DELETE', changedBy: actor.username });
@@ -193,6 +196,7 @@ export const productService = {
         const result = await runInTransaction(async (tx) => {
             await lockRecords(tx, 'product', ids);
             const live = await tx.product.findMany({ where: { id: { in: ids }, isDeleted: false }, select: { id: true } });
+            await assertNotAwaitingApproval(tx, 'products', live.map((row) => row.id));
             const liveIds = live.map((row) => row.id);
             if (liveIds.length > 0) {
                 await tx.product.updateMany({ where: { id: { in: liveIds } }, data: softDeleteData(actor) });

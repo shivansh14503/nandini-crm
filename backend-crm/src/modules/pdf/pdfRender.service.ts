@@ -1,3 +1,4 @@
+import type { ApprovalModule } from '../approvals/approval.constants.js';
 import { assertApproved } from '../approvals/approval.engine.js';
 import { createHash } from 'node:crypto';
 import { ENV } from '../../config/env.js';
@@ -150,12 +151,24 @@ async function cacheSet(key: string, buffer: Buffer): Promise<void> {
     }
 }
 
+/** The CRM module of each PDF module, for its approval hold. */
+const APPROVAL_MODULE_OF_PDF: Readonly<Record<PdfModule, ApprovalModule>> = {
+    QUOTATION: 'quotations',
+    CONTRACT: 'contracts',
+    OPPORTUNITY: 'opportunities',
+    LEAD: 'leads',
+    ORGANIZATION: 'organizations',
+    CONTACT: 'contacts',
+    TICKET: 'tickets',
+    DEVELOPMENT_PROJECT: 'development-projects',
+};
+
 export const pdfRenderService = {
     /** A record's PDF with one of `module`'s templates. */
     async renderRecordPdf(params: { module: PdfModule; recordId: string; templateId?: string; user: AuthUser }): Promise<RenderedPdf> {
         const { module, recordId, user } = params;
-        // A quotation that needs approval prints only once it has it (AUT-03).
-        if (module === 'QUOTATION') await assertApproved('quotations', recordId);
+        // A record that isn't approved prints only once it is, when its approval process holds the PDF (AUT-03, CRM-653).
+        await assertApproved(APPROVAL_MODULE_OF_PDF[module], recordId, 'pdf');
         const adapter = PDF_MODULE_ADAPTERS[module];
         const [{ row, meta }, customFields, formats, companyLogo] = await Promise.all([
             resolveRecordPrint({ ...params, adapter }),

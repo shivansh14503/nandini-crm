@@ -1,4 +1,5 @@
 import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
+import { withApprovalStatus } from '../approvals/approval.status.js';
 import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
@@ -72,7 +73,10 @@ const isStatus = (err: unknown, status: number) => err instanceof HttpError && e
 /** The record as its drawer shows it, with full access; null when it is gone. */
 export async function loadWorkflowRecord(module: WorkflowModule, id: string): Promise<Record<string, unknown> | null> {
     try {
-        return (await WORKFLOW_RUNTIME[module].service.getById(id, WORKFLOW_ACTOR)) as Record<string, unknown>;
+        const record = (await WORKFLOW_RUNTIME[module].service.getById(id, WORKFLOW_ACTOR)) as Record<string, unknown>;
+        // Where it stands with approvals (CRM-652), for conditions and "changed" tests.
+        const [withStatus] = await withApprovalStatus(module, [record]);
+        return withStatus;
     } catch (err) {
         if (isStatus(err, 404)) return null;
         throw err;

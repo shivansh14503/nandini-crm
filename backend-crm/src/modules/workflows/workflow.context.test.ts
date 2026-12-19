@@ -47,7 +47,17 @@ describe('development project workflows (CRM-638)', () => {
         assert.equal(status.kind, 'options');
         assert.ok(status.options?.some((o) => o.value === 'On Hold'));
         assert.equal(isExtraField('status'), false);
-        assert.deepEqual(moduleOwnExtraFields('leads'), []);
+        assert.deepEqual(moduleOwnExtraFields('leads').map((f) => f.key), ['approvalStatus']);
+    });
+});
+
+describe('Approval Status in workflow conditions (CRM-652)', () => {
+    it('offers every approval module its Approval Status, with the words records show', () => {
+        const [status] = moduleOwnExtraFields('quotations');
+        assert.equal(status.key, 'approvalStatus');
+        assert.equal(status.label, 'Approval Status');
+        assert.deepEqual(status.options?.map((o) => o.value), ['Needs Approval', 'Waiting for Approval', 'Approved', 'Rejected', 'Recalled']);
+        assert.deepEqual(moduleOwnExtraFields('development-projects').map((f) => f.key), ['status', 'approvalStatus']);
     });
 });
 

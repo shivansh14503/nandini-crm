@@ -11,8 +11,7 @@ import { businessMinutesBetween } from '../business-hours/businessTime.js';
 import { conditionRecord, recordValue } from '../conditions/conditionFields.js';
 import { businessConditionContext } from '../conditions/conditions.validator.js';
 import { evaluateConditions } from '../conditions/core/conditions.js';
-import { MASS_MODULES } from '../mass-actions/massAction.modules.js';
-import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
+import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from '../workflows/workflow.modules.js';
 import { recordLabel } from '../mass-actions/massAction.runner.js';
 import { notify, type NotificationInput } from '../notifications/notification.producer.js';
 import type { RecordEvent, RecordEventHandler } from '../record-events/recordEvents.handlers.js';
@@ -20,10 +19,11 @@ import { normalizeRole, SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
 import { adminRoleNames } from '../roles/roleRegistry.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { APPROVALS_ENTITY_MODULE, APPROVAL_USER, isApprovalModule, MAX_STEP_APPROVERS, SWEEP_BATCH, type ApprovalModule, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
+import { APPROVALS_ENTITY_MODULE, APPROVAL_USER, isApprovalModule, MAX_STEP_APPROVERS, MODULE_HOLDS, SWEEP_BATCH, type ApprovalModule, type HoldAction, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
 import { DISCOUNT_BREACH_FIELD, DISCOUNT_BREACH_LABEL } from '../discount-policy/discountPolicy.core.js';
 import { discountBreachText } from '../discount-policy/discountPolicy.service.js';
-import { LINE_ITEM_MODULES, approvalRecord, conditionFieldKeys, fingerprintOf, gateState, matchedReasons, stepOutcome, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
+import { LINE_ITEM_MODULES, approvalRecord, conditionFieldKeys, fingerprintOf, gateState, heldText, matchedReasons, parseHolds, statusOfGate, stepOutcome, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
+import { setApprovalStatus, syncApprovalStatus } from './approval.status.js';
 import { openKeyOf } from './approval.lock.js';
 import { activeProcesses, approvalConditionFields, parseSteps, toProcessDef, type ApprovalProcessRow } from './approval.processes.js';
 import { alreadyClosed, closeRequest } from './approval.requests.js';
@@ -45,7 +45,7 @@ const cap = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`;
 
 async function loadRecord(module: ApprovalModule, id: string): Promise<Record<string, unknown> | null> {
     try {
-        return (await MASS_RUNTIME[module].service.getById(id, ACTOR)) as Record<string, unknown>;
+        return (await WORKFLOW_RUNTIME[module].service.getById(id, ACTOR)) as Record<string, unknown>;
     } catch (err) {
         if (err instanceof HttpError && err.statusCode === StatusCodes.NOT_FOUND) return null;
         throw err;
@@ -79,8 +79,27 @@ export interface StandingOptions {
 const DRIFTING_FIELDS: ReadonlySet<string> = new Set(['ageDays', 'unmodifiedDays']);
 const steadyValue = (record: unknown, key: string): unknown => (DRIFTING_FIELDS.has(key) ? null : recordValue(record, key));
 
-/** Where the record stands with approvals; with `create`, the request it needs is made on the way. */
+/**
+ * Where the record stands with approvals; with `create`, the request it needs is made on the way. The record's Approval
+ * Status (CRM-652) is brought in line with what was found, so a save that makes a process apply or stop applying shows.
+ */
 export async function approvalStanding(module: ApprovalModule, entityId: string, options: StandingOptions = {}): Promise<ApprovalStanding> {
+    const standing = await standingOf(module, entityId, options);
+    if (standing.enabled) {
+        const { request } = standing;
+        await syncApprovalStatus({
+            module,
+            entityId,
+            status: standing.state === 'pending' ? 'Waiting for Approval' : statusOfGate(standing.state, request),
+            processId: standing.process?.id ?? request?.processId ?? null,
+            requestId: request?.id ?? null,
+            by: APPROVAL_USER,
+        });
+    }
+    return standing;
+}
+
+async function standingOf(module: ApprovalModule, entityId: string, options: StandingOptions): Promise<ApprovalStanding> {
     const settings = await loadApprovals();
     if (!settings.enabled) return OPEN(false);
     const pending = await prisma.approvalRequest.findUnique({ where: { openKey: openKeyOf(module, entityId) } });
@@ -119,7 +138,7 @@ export async function approvalStanding(module: ApprovalModule, entityId: string,
     if (!wanted) return { enabled: true, state, request: state === 'needed' ? null : last, process };
 
     const submitter = options.submitter ?? (await submitterOf(raw));
-    const request = await createRequest({ process, module, entityId, label: recordLabel(MASS_MODULES[module], entityId, raw), fingerprint, reasons, submitter, now });
+    const request = await createRequest({ process, module, entityId, label: recordLabel(WORKFLOW_MODULE_INFO[module], entityId, raw), fingerprint, reasons, submitter, now });
     const made: GateState = request.status === 'approved' ? 'open' : request.status === 'pending' || request.status === 'rejected' ? request.status : state;
     return { enabled: true, state: made, request, process };
 }
@@ -195,7 +214,7 @@ async function nameOf(db: Db, username: string): Promise<string> {
 
 // ── Notices ──────────────────────────────────────────────────────────────────
 
-const what = (request: Pick<ApprovalRequest, 'module' | 'recordLabel'>) => `${cap(MASS_MODULES[request.module as ApprovalModule]?.singular ?? 'record')} ${request.recordLabel}`;
+const what = (request: Pick<ApprovalRequest, 'module' | 'recordLabel'>) => `${cap(WORKFLOW_MODULE_INFO[request.module as ApprovalModule]?.singular ?? 'record')} ${request.recordLabel}`;
 
 function reasonsOf(request: Pick<ApprovalRequest, 'reasonsJson'>): string[] {
     try {
@@ -329,7 +348,7 @@ async function createRequest(input: NewRequest): Promise<ApprovalRequest> {
                     processId: process.id,
                     processName: process.name,
                     module,
-                    entityType: MASS_MODULES[module].entityType,
+                    entityType: WORKFLOW_MODULE_INFO[module].entityType,
                     entityId,
                     recordLabel: input.label.slice(0, 300),
                     openKey: openKeyOf(module, entityId),
@@ -350,7 +369,11 @@ async function createRequest(input: NewRequest): Promise<ApprovalRequest> {
                 changedBy: input.submitter,
                 changes: { recordLabel: created.recordLabel, module, process: process.name, reasons: input.reasons },
             });
-            return advance(tx, created, 1, APPROVAL_USER, null, notices, now);
+            const started = await advance(tx, created, 1, APPROVAL_USER, null, notices, now);
+            if (started.status === 'pending') {
+                await setApprovalStatus(tx, { module, entityId, status: 'Waiting for Approval', processId: process.id, requestId: created.id, by: input.submitter });
+            }
+            return started;
         });
         await send(notices);
         return request;
@@ -416,24 +439,35 @@ export async function recallRequest(id: string, user: AuthUser, comment: string 
     });
 }
 
-// ── Gated actions ────────────────────────────────────────────────────────────
+// ── Held actions ────────────────────────────────────────────────────────────
 
-const HELD: Readonly<Record<Exclude<GateState, 'open'>, (noun: string) => string>> = {
-    pending: (noun) => `This ${noun} is waiting for approval, so it can't be sent or downloaded yet.`,
-    needed: (noun) => `This ${noun} needs approval before it can be sent or downloaded.`,
-    rejected: (noun) => `The approval of this ${noun} was rejected. Change it, or send it for approval again.`,
-    recalled: (noun) => `The approval request of this ${noun} was recalled. Send it for approval again first.`,
-};
+/** The holds of the process behind a standing: the one that applies, else the pending request's. */
+export async function holdsOf(module: ApprovalModule, standing: ApprovalStanding): Promise<HoldAction[]> {
+    if (standing.process) return standing.process.holds;
+    const processId = standing.request?.processId;
+    if (!processId) return [...MODULE_HOLDS[module]];
+    const row = await prisma.approvalProcess.findUnique({ where: { id: processId }, select: { holdsJson: true } });
+    return parseHolds(module, row?.holdsJson ?? null);
+}
+
+/** Whether a record is held from `hold`: approvals on, its process holds it, and it isn't approved. Makes the request it needs. */
+export async function approvalHold(module: string, entityId: string, hold: HoldAction): Promise<{ state: Exclude<GateState, 'open'> } | null> {
+    if (!isApprovalModule(module) || !MODULE_HOLDS[module].includes(hold)) return null;
+    const standing = await approvalStanding(module, entityId, { create: true });
+    if (standing.state === 'open') return null;
+    if (!(await holdsOf(module, standing)).includes(hold)) return null;
+    return { state: standing.state };
+}
 
 /**
- * A gated action (a quotation's PDF and customer email): 409 APPROVAL_REQUIRED unless the record needs no approval or
- * has it. A record that needs one and has no request yet gets it here, so the action never slips past the worker.
+ * A held action (CRM-653): a record's PDF, its customer email, converting a lead, closing a deal as won. 409
+ * APPROVAL_REQUIRED unless the record needs no approval, has it, or its process doesn't hold that action. A record that
+ * needs one and has no request yet gets it here, so the action never slips past the worker.
  */
-export async function assertApproved(module: string, entityId: string): Promise<void> {
-    if (!isApprovalModule(module)) return;
-    const standing = await approvalStanding(module, entityId, { create: true });
-    if (standing.state === 'open') return;
-    throw new HttpError(HELD[standing.state](MASS_MODULES[module].singular), StatusCodes.CONFLICT, { code: 'APPROVAL_REQUIRED' });
+export async function assertApproved(module: string, entityId: string, hold: HoldAction): Promise<void> {
+    const held = await approvalHold(module, entityId, hold);
+    if (!held || !isApprovalModule(module)) return;
+    throw new HttpError(heldText(held.state, WORKFLOW_MODULE_INFO[module].singular, hold), StatusCodes.CONFLICT, { code: 'APPROVAL_REQUIRED' });
 }
 
 // ── Record events ────────────────────────────────────────────────────────────

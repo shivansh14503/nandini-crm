@@ -39,6 +39,7 @@ import {
     MAX_STEP_ROLES,
     MAX_STEP_USERS,
     MAX_WAIT_HOURS,
+    MODULE_HOLDS,
     STEP_MODES,
     WHEN_NOBODY,
     type ApprovalModule,
@@ -46,6 +47,7 @@ import {
     type ApprovalProcess,
     type ApprovalProcessInput,
     type ApprovalStep,
+    type HoldAction,
     type StepMode,
     type WhenNobody,
 } from '@/types/approval.types';
@@ -67,6 +69,7 @@ interface Draft {
     escalateTo: string | null;
     fallbackApprover: string | null;
     whenNobody: WhenNobody;
+    holds: HoldAction[];
 }
 
 const STEP_MODE_LABELS: Record<StepMode, string> = { any: 'Any one of them (OR)', all: 'All of them (AND)' };
@@ -80,13 +83,34 @@ const WHEN_NOBODY_HINTS: Record<WhenNobody, string> = {
     skip: 'The step is passed over and shown as skipped. A request whose every step is skipped is approved with a note saying so.',
 };
 
+/** What each hold stops, as the tick box reads. */
+const HOLD_LABELS: Record<HoldAction, string> = {
+    pdf: 'Download or print its PDF',
+    email: 'Email it to the customer',
+    convert: 'Convert the lead',
+    closedWon: 'Close it as Closed Won',
+    quoteStage: 'Move its Quote Stage on to Negotiation or Confirmed (with its opportunity’s Sales Stage)',
+};
+
 let nextKey = 0;
 const stepKey = (): string => `s${++nextKey}`;
 const newStep = (): DraftStep => ({ key: stepKey(), manager: true, users: [], roleIds: [], groupIds: [], mode: 'any' });
 
-function draftOf(process: ApprovalProcess | null): Draft {
+function draftOf(module: ApprovalModule, process: ApprovalProcess | null): Draft {
     if (!process) {
-        return { name: '', description: '', isActive: true, conditions: { match: 'all', conditions: [] }, steps: [newStep()], reminderHours: '', escalateHours: '', escalateTo: null, fallbackApprover: null, whenNobody: 'admins' };
+        return {
+            name: '',
+            description: '',
+            isActive: true,
+            conditions: { match: 'all', conditions: [] },
+            steps: [newStep()],
+            reminderHours: '',
+            escalateHours: '',
+            escalateTo: null,
+            fallbackApprover: null,
+            whenNobody: 'admins',
+            holds: [...MODULE_HOLDS[module]],
+        };
     }
     return {
         name: process.name,
@@ -99,6 +123,7 @@ function draftOf(process: ApprovalProcess | null): Draft {
         escalateTo: process.escalateTo,
         fallbackApprover: process.fallbackApprover,
         whenNobody: process.whenNobody,
+        holds: process.holds,
     };
 }
 
@@ -251,7 +276,7 @@ interface ApprovalProcessDialogProps {
 export function ApprovalProcessDialog({ module, process, options, saving, onSave, onClose }: ApprovalProcessDialogProps) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
-    const [draft, setDraft] = useState<Draft>(() => draftOf(process));
+    const [draft, setDraft] = useState<Draft>(() => draftOf(module, process));
     const [touched, setTouched] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const users = useMemo(() => getCrmUsers().filter((u) => u.listed !== false), []);
@@ -290,6 +315,7 @@ export function ApprovalProcessDialog({ module, process, options, saving, onSave
                 escalateTo: escalateHours === null ? null : draft.escalateTo,
                 fallbackApprover: draft.fallbackApprover,
                 whenNobody: draft.whenNobody,
+                holds: MODULE_HOLDS[module].filter((hold) => draft.holds.includes(hold)),
             });
         } catch (err) {
             setError(errorMessage(err));
@@ -405,6 +431,31 @@ export function ApprovalProcessDialog({ module, process, options, saving, onSave
                         ))}
                     </TextField>
                 </Section>
+
+                {MODULE_HOLDS[module].length > 0 && (
+                    <Section title="Until it is approved">
+                        <Typography sx={hintSx}>
+                            A {noun} this process applies to can’t do what is ticked while it needs approval, waits for it, or was rejected or recalled. It can’t be
+                            changed at all while it waits.
+                        </Typography>
+                        <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                            {MODULE_HOLDS[module].map((hold) => (
+                                <FormControlLabel
+                                    key={hold}
+                                    control={
+                                        <Checkbox
+                                            size="small"
+                                            checked={draft.holds.includes(hold)}
+                                            onChange={(e) => set({ holds: e.target.checked ? [...draft.holds, hold] : draft.holds.filter((h) => h !== hold) })}
+                                        />
+                                    }
+                                    label={HOLD_LABELS[hold]}
+                                    sx={{ m: 0, '& .MuiFormControlLabel-label': { fontSize: '0.84rem' } }}
+                                />
+                            ))}
+                        </Box>
+                    </Section>
+                )}
 
                 <Section title="Reminders and escalation">
                     <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
