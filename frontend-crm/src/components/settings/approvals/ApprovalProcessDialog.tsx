@@ -40,15 +40,16 @@ import {
     MAX_STEP_USERS,
     MAX_WAIT_HOURS,
     STEP_MODES,
-    STEP_TYPES,
+    WHEN_NOBODY,
     type ApprovalModule,
     type ApprovalOptions,
     type ApprovalProcess,
     type ApprovalProcessInput,
     type ApprovalStep,
     type StepMode,
-    type StepType,
+    type WhenNobody,
 } from '@/types/approval.types';
+import { stepAsksOne } from '@/components/approvals/approvalUi';
 import type { CrmUser } from '@/types/user.types';
 
 /** A step as the editor holds it; `key` identifies the row while dragging. */
@@ -65,23 +66,27 @@ interface Draft {
     escalateHours: string;
     escalateTo: string | null;
     fallbackApprover: string | null;
+    whenNobody: WhenNobody;
 }
 
-const STEP_TYPE_LABELS: Record<StepType, string> = {
-    manager: "The requester's manager (Reports To)",
-    users: 'Named people',
-    roles: 'Everyone with a role',
-    groups: 'Members of a security group',
+const STEP_MODE_LABELS: Record<StepMode, string> = { any: 'Any one of them (OR)', all: 'All of them (AND)' };
+const STEP_MODE_HINTS: Record<StepMode, string> = {
+    any: 'The first approval from any of them approves the step; the others are no longer asked.',
+    all: 'Everyone asked must approve before the request moves on.',
 };
-const STEP_MODE_LABELS: Record<StepMode, string> = { any: 'Any one of them approves', all: 'Everyone must approve' };
+const WHEN_NOBODY_LABELS: Record<WhenNobody, string> = { admins: 'Ask the approvals admins', skip: 'Skip the step' };
+const WHEN_NOBODY_HINTS: Record<WhenNobody, string> = {
+    admins: 'Everyone who can manage Approvals (Automation admin area) is asked. If even they can’t be asked, the request is rejected, never approved by itself.',
+    skip: 'The step is passed over and shown as skipped. A request whose every step is skipped is approved with a note saying so.',
+};
 
 let nextKey = 0;
 const stepKey = (): string => `s${++nextKey}`;
-const newStep = (): DraftStep => ({ key: stepKey(), type: 'manager', users: [], roleIds: [], groupIds: [], mode: 'any' });
+const newStep = (): DraftStep => ({ key: stepKey(), manager: true, users: [], roleIds: [], groupIds: [], mode: 'any' });
 
 function draftOf(process: ApprovalProcess | null): Draft {
     if (!process) {
-        return { name: '', description: '', isActive: true, conditions: { match: 'all', conditions: [] }, steps: [newStep()], reminderHours: '', escalateHours: '', escalateTo: null, fallbackApprover: null };
+        return { name: '', description: '', isActive: true, conditions: { match: 'all', conditions: [] }, steps: [newStep()], reminderHours: '', escalateHours: '', escalateTo: null, fallbackApprover: null, whenNobody: 'admins' };
     }
     return {
         name: process.name,
@@ -93,6 +98,7 @@ function draftOf(process: ApprovalProcess | null): Draft {
         escalateHours: process.escalateHours === null ? '' : String(process.escalateHours),
         escalateTo: process.escalateTo,
         fallbackApprover: process.fallbackApprover,
+        whenNobody: process.whenNobody,
     };
 }
 
@@ -104,9 +110,7 @@ function hoursOf(text: string): number | null | undefined {
 }
 
 function stepIssue(step: ApprovalStep): string | null {
-    if (step.type === 'users' && step.users.length === 0) return 'Pick the people who approve this step.';
-    if (step.type === 'roles' && step.roleIds.length === 0) return 'Pick the roles that approve this step.';
-    if (step.type === 'groups' && step.groupIds.length === 0) return 'Pick the security groups that approve this step.';
+    if (!step.manager && step.users.length === 0 && step.roleIds.length === 0 && step.groupIds.length === 0) return "Pick who approves this step: the requester's manager, people, roles or groups.";
     return null;
 }
 
@@ -152,45 +156,34 @@ interface StepEditorProps {
     onChange: (next: DraftStep) => void;
 }
 
-/** Who a step asks, and whether one approval is enough. */
+/**
+ * Who a step asks (any mix of the requester's manager, people, roles and groups: all are asked at once) and whether
+ * one approval from any of them is enough (OR) or everyone must approve (AND).
+ */
 function StepEditor({ step, options, users, issue, onChange }: StepEditorProps) {
     const active = useMemo(() => users.filter((u) => u.status === 'Active'), [users]);
     const chosenUsers = step.users.map((name) => users.find((u) => u.username.toLowerCase() === name.toLowerCase())).filter((u): u is CrmUser => Boolean(u));
+    const one = stepAsksOne(step);
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
+            <FormControlLabel
+                sx={{ m: 0, '& .MuiFormControlLabel-label': { fontSize: '0.84rem' } }}
+                control={<Checkbox size="small" checked={step.manager} onChange={(e) => onChange({ ...step, manager: e.target.checked })} />}
+                label="The requester's manager (Reports To)"
+            />
+            <Autocomplete
+                multiple
+                size="small"
+                options={active}
+                value={chosenUsers}
+                getOptionLabel={userLabel}
+                isOptionEqualToValue={(a, b) => a.username === b.username}
+                getOptionDisabled={() => step.users.length >= MAX_STEP_USERS}
+                renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
+                onChange={(_, list) => onChange({ ...step, users: list.map((u) => u.username) })}
+                renderInput={(params) => <TextField {...params} label="People" sx={inputSx} />}
+            />
             <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
-                <TextField select size="small" label="Who approves" value={step.type} onChange={(e) => onChange({ ...step, type: e.target.value as StepType })} sx={inputSx}>
-                    {STEP_TYPES.map((type) => (
-                        <MenuItem key={type} value={type}>
-                            {STEP_TYPE_LABELS[type]}
-                        </MenuItem>
-                    ))}
-                </TextField>
-                {step.type !== 'manager' && (
-                    <TextField select size="small" label="Enough when" value={step.mode} onChange={(e) => onChange({ ...step, mode: e.target.value as StepMode })} sx={inputSx}>
-                        {STEP_MODES.map((mode) => (
-                            <MenuItem key={mode} value={mode}>
-                                {STEP_MODE_LABELS[mode]}
-                            </MenuItem>
-                        ))}
-                    </TextField>
-                )}
-            </Box>
-            {step.type === 'users' && (
-                <Autocomplete
-                    multiple
-                    size="small"
-                    options={active}
-                    value={chosenUsers}
-                    getOptionLabel={userLabel}
-                    isOptionEqualToValue={(a, b) => a.username === b.username}
-                    getOptionDisabled={() => step.users.length >= MAX_STEP_USERS}
-                    renderOption={(props, o) => keyedOption(props, o.username, userLabel(o))}
-                    onChange={(_, list) => onChange({ ...step, users: list.map((u) => u.username) })}
-                    renderInput={(params) => <TextField {...params} label="People" error={Boolean(issue)} helperText={issue ?? undefined} sx={inputSx} />}
-                />
-            )}
-            {step.type === 'roles' && (
                 <Autocomplete
                     multiple
                     size="small"
@@ -201,10 +194,8 @@ function StepEditor({ step, options, users, issue, onChange }: StepEditorProps) 
                     getOptionDisabled={() => step.roleIds.length >= MAX_STEP_ROLES}
                     renderOption={(props, r) => keyedOption(props, r.id, r.name)}
                     onChange={(_, list) => onChange({ ...step, roleIds: list.map((r) => r.id) })}
-                    renderInput={(params) => <TextField {...params} label="Roles" error={Boolean(issue)} helperText={issue ?? undefined} sx={inputSx} />}
+                    renderInput={(params) => <TextField {...params} label="Everyone with a role" sx={inputSx} />}
                 />
-            )}
-            {step.type === 'groups' && (
                 <Autocomplete
                     multiple
                     size="small"
@@ -215,10 +206,29 @@ function StepEditor({ step, options, users, issue, onChange }: StepEditorProps) 
                     getOptionDisabled={() => step.groupIds.length >= MAX_STEP_GROUPS}
                     renderOption={(props, g) => keyedOption(props, g.id, g.name)}
                     onChange={(_, list) => onChange({ ...step, groupIds: list.map((g) => g.id) })}
-                    renderInput={(params) => <TextField {...params} label="Security groups" error={Boolean(issue)} helperText={issue ?? undefined} sx={inputSx} />}
+                    renderInput={(params) => <TextField {...params} label="Members of a security group" sx={inputSx} />}
                 />
+            </Box>
+            {issue && <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-error-main)' }}>{issue}</Typography>}
+            {one ? (
+                <Typography sx={hintSx}>The requester is never asked to approve their own request. Add more people, roles or groups to let any one of them, or all of them, approve.</Typography>
+            ) : (
+                <TextField
+                    select
+                    size="small"
+                    label="How many must approve"
+                    value={step.mode}
+                    onChange={(e) => onChange({ ...step, mode: e.target.value as StepMode })}
+                    helperText={`${STEP_MODE_HINTS[step.mode]} The requester is never asked to approve their own request.`}
+                    sx={{ ...inputSx, maxWidth: 420 }}
+                >
+                    {STEP_MODES.map((mode) => (
+                        <MenuItem key={mode} value={mode}>
+                            {STEP_MODE_LABELS[mode]}
+                        </MenuItem>
+                    ))}
+                </TextField>
             )}
-            {step.type === 'manager' && <Typography sx={hintSx}>The person the requester reports to. The requester is never asked to approve their own request.</Typography>}
         </Box>
     );
 }
@@ -274,18 +284,12 @@ export function ApprovalProcessDialog({ module, process, options, saving, onSave
                 description: draft.description.trim() ? draft.description : null,
                 isActive: draft.isActive,
                 conditions: draft.conditions,
-                // Only the picks of the step's own kind are kept.
-                steps: draft.steps.map((s) => ({
-                    type: s.type,
-                    users: s.type === 'users' ? s.users : [],
-                    roleIds: s.type === 'roles' ? s.roleIds : [],
-                    groupIds: s.type === 'groups' ? s.groupIds : [],
-                    mode: s.type === 'manager' ? 'any' : s.mode,
-                })),
+                steps: draft.steps.map((s) => ({ manager: s.manager, users: s.users, roleIds: s.roleIds, groupIds: s.groupIds, mode: stepAsksOne(s) ? 'any' : s.mode })),
                 reminderHours,
                 escalateHours,
                 escalateTo: escalateHours === null ? null : draft.escalateTo,
                 fallbackApprover: draft.fallbackApprover,
+                whenNobody: draft.whenNobody,
             });
         } catch (err) {
             setError(errorMessage(err));
@@ -376,15 +380,30 @@ export function ApprovalProcessDialog({ module, process, options, saving, onSave
                         >
                             Add step
                         </Button>
-                        <Typography sx={hintSx}>Steps are asked one after the other, from the top. One rejection at any step rejects the request.</Typography>
+                        <Typography sx={hintSx}>Steps are asked one after the other, from the top (each must pass). Within a step, everyone it names is asked at once. One rejection rejects the request.</Typography>
                     </Box>
                     <PersonPicker
                         label="Fallback approver"
-                        helperText="Asked when a step finds nobody (no manager, an empty role or group). Empty: such a step is passed over."
+                        helperText="Asked when a step finds nobody (no manager, an empty role or group)."
                         value={draft.fallbackApprover}
                         users={users}
                         onChange={(fallbackApprover) => set({ fallbackApprover })}
                     />
+                    <TextField
+                        select
+                        size="small"
+                        label={draft.fallbackApprover ? 'When the fallback approver can’t be asked either' : 'When a step finds nobody to ask'}
+                        value={draft.whenNobody}
+                        onChange={(e) => set({ whenNobody: e.target.value as WhenNobody })}
+                        helperText={WHEN_NOBODY_HINTS[draft.whenNobody]}
+                        sx={{ ...inputSx, maxWidth: 420 }}
+                    >
+                        {WHEN_NOBODY.map((value) => (
+                            <MenuItem key={value} value={value}>
+                                {WHEN_NOBODY_LABELS[value]}
+                            </MenuItem>
+                        ))}
+                    </TextField>
                 </Section>
 
                 <Section title="Reminders and escalation">

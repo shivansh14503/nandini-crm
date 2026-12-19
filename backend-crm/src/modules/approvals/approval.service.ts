@@ -36,7 +36,7 @@ export interface ApprovalStepDto {
     /** Who the step asks, in words. */
     label: string;
     mode: 'any' | 'all';
-    /** done: passed; current: being decided; upcoming: not started; skipped: nobody was asked. */
+    /** done: passed; current: being decided; upcoming: not started; skipped: nobody could be asked. */
     state: 'done' | 'current' | 'upcoming' | 'skipped';
     tasks: ApprovalTaskDto[];
 }
@@ -133,7 +133,8 @@ function toRequestDto(request: RequestWithTasks, names: Names, user: AuthUser): 
     const steps = parseSteps(request.stepsJson).map((step, i): ApprovalStepDto => {
         const n = i + 1;
         const tasks = request.tasks.filter((t) => t.step === n).sort((a, b) => Number(a.id - b.id));
-        const state = n === request.step && pending ? 'current' : tasks.length > 0 ? 'done' : n < request.step || request.status === 'approved' ? 'skipped' : 'upcoming';
+        // A step without tasks before the current one, or where the request ended, found nobody to ask.
+        const state = n === request.step && pending ? 'current' : tasks.length > 0 ? 'done' : n < request.step || request.status === 'approved' || (n === request.step && request.status === 'rejected') ? 'skipped' : 'upcoming';
         return {
             step: n,
             label: describeStep(step, names),

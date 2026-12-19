@@ -9,6 +9,7 @@ import {
     fingerprintOf,
     gateState,
     matchedReasons,
+    stepIsEmpty,
     stepOutcome,
     usesChangeOperator,
     type ApprovalStep,
@@ -114,6 +115,14 @@ describe('stepOutcome', () => {
         assert.equal(stepOutcome('any', tasks('rejected', 'waiting')), 'rejected');
         assert.equal(stepOutcome('all', tasks('approved', 'rejected')), 'rejected');
     });
+    it('lets an escalated person stand in for the people still waiting (CRM-650)', () => {
+        const escalated = (status: 'waiting' | 'approved' | 'rejected') => ({ status, source: 'escalation' as const });
+        // The escalated approval passes an "all" step although someone still waits.
+        assert.equal(stepOutcome('all', [...tasks('approved', 'waiting'), escalated('approved')]), 'approved');
+        // An escalated person still waiting doesn't hold an "all" step everyone else approved.
+        assert.equal(stepOutcome('all', [...tasks('approved', 'approved'), escalated('waiting')]), 'approved');
+        assert.equal(stepOutcome('any', [...tasks('waiting'), escalated('rejected')]), 'rejected');
+    });
 });
 
 describe('gateState', () => {
@@ -136,18 +145,28 @@ describe('gateState', () => {
 
 describe('steps', () => {
     const names = { users: new Map([['asha', 'Asha Rao']]), roles: new Map([[2, 'Sales Manager']]), groups: new Map([[5, 'North']]) };
-    const step = (over: Partial<ApprovalStep>): ApprovalStep => ({ type: 'users', users: [], roleIds: [], groupIds: [], mode: 'any', ...over });
+    const step = (over: Partial<ApprovalStep>): ApprovalStep => ({ manager: false, users: [], roleIds: [], groupIds: [], mode: 'any', ...over });
     it('describes who a step asks', () => {
-        assert.equal(describeStep(step({ type: 'manager' }), names), "The requester's manager");
+        assert.equal(describeStep(step({ manager: true }), names), "The requester's manager");
         assert.equal(describeStep(step({ users: ['Asha'] }), names), 'Asha Rao');
-        assert.equal(describeStep(step({ users: ['Asha', 'ravi'], mode: 'all' }), names), 'Everyone of Asha Rao, ravi');
-        assert.equal(describeStep(step({ type: 'roles', roleIds: [2] }), names), 'Any one of the role Sales Manager');
-        assert.equal(describeStep(step({ type: 'groups', groupIds: [5, 9] }), names), 'Any one of the groups North, #9');
+        assert.equal(describeStep(step({ users: ['Asha', 'ravi'], mode: 'all' }), names), 'All of: Asha Rao; ravi');
+        assert.equal(describeStep(step({ roleIds: [2] }), names), 'Any one of: the role Sales Manager');
+        assert.equal(describeStep(step({ groupIds: [5, 9] }), names), 'Any one of: the groups North, #9');
     });
-    it('reads stored steps with every list present', () => {
-        assert.deepEqual(parseSteps('[{"type":"manager"},{"type":"roles","roleIds":[3],"mode":"all"}]'), [
-            { type: 'manager', users: [], roleIds: [], groupIds: [], mode: 'any' },
-            { type: 'roles', users: [], roleIds: [3], groupIds: [], mode: 'all' },
+    it('describes a step that mixes kinds of approvers (CRM-650)', () => {
+        assert.equal(describeStep(step({ manager: true, users: ['asha'], roleIds: [2] }), names), "Any one of: the requester's manager; Asha Rao; the role Sales Manager");
+        assert.equal(describeStep(step({ manager: true, groupIds: [5], mode: 'all' }), names), "All of: the requester's manager; the group North");
+    });
+    it('knows a step that names nobody', () => {
+        assert.equal(stepIsEmpty(step({})), true);
+        assert.equal(stepIsEmpty(step({ manager: true })), false);
+        assert.equal(stepIsEmpty(step({ groupIds: [5] })), false);
+    });
+    it('reads stored steps with every list present, old one-kind steps too', () => {
+        assert.deepEqual(parseSteps('[{"type":"manager"},{"type":"roles","roleIds":[3],"mode":"all"},{"manager":true,"users":["asha"]}]'), [
+            { manager: true, users: [], roleIds: [], groupIds: [], mode: 'any' },
+            { manager: false, users: [], roleIds: [3], groupIds: [], mode: 'all' },
+            { manager: true, users: ['asha'], roleIds: [], groupIds: [], mode: 'any' },
         ]);
         assert.deepEqual(parseSteps('not json'), []);
     });

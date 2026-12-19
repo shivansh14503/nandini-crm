@@ -40,19 +40,26 @@ interface Names {
     groups: ReadonlyMap<number, string>;
 }
 
+/** Who a step names, each in words, as the backend's `stepParts`. */
+export function stepParts(step: ApprovalStep, names: Names): string[] {
+    const parts: string[] = [];
+    if (step.manager) parts.push("the requester's manager");
+    parts.push(...step.users.map((u) => names.users.get(u.toLowerCase()) ?? u));
+    if (step.roleIds.length) parts.push(`the role${step.roleIds.length > 1 ? 's' : ''} ${step.roleIds.map((id) => names.roles.get(id) ?? `#${id}`).join(', ')}`);
+    if (step.groupIds.length) parts.push(`the group${step.groupIds.length > 1 ? 's' : ''} ${step.groupIds.map((id) => names.groups.get(id) ?? `#${id}`).join(', ')}`);
+    return parts;
+}
+
+/** The step asks one person at most (its manager alone, or one named person): any / all makes no difference. */
+export const stepAsksOne = (step: ApprovalStep): boolean => step.roleIds.length === 0 && step.groupIds.length === 0 && Number(step.manager) + step.users.length <= 1;
+
 /** A step in words, as the backend's `describeStep` puts it. */
 export function stepSummary(step: ApprovalStep, names: Names): string {
-    const lead = step.mode === 'all' ? 'Everyone of' : 'Any one of';
-    switch (step.type) {
-        case 'manager':
-            return "The requester's manager";
-        case 'users': {
-            const people = step.users.map((u) => names.users.get(u.toLowerCase()) ?? u);
-            return people.length === 1 ? people[0] : `${lead} ${people.join(', ') || '…'}`;
-        }
-        case 'roles':
-            return `${lead} the role${step.roleIds.length > 1 ? 's' : ''} ${step.roleIds.map((id) => names.roles.get(id) ?? `#${id}`).join(', ') || '…'}`;
-        case 'groups':
-            return `${lead} the group${step.groupIds.length > 1 ? 's' : ''} ${step.groupIds.map((id) => names.groups.get(id) ?? `#${id}`).join(', ') || '…'}`;
-    }
+    const parts = stepParts(step, names);
+    if (parts.length === 0) return '…';
+    if (stepAsksOne(step)) return `${parts[0][0].toUpperCase()}${parts[0].slice(1)}`;
+    return `${step.mode === 'all' ? 'All of' : 'Any one of'}: ${parts.join('; ')}`;
 }
+
+/** The step's any / all choice in words, for the request's steps. */
+export const STEP_MODE_NOTE: Record<ApprovalStep['mode'], string> = { any: 'One approval is enough', all: 'Everyone must approve' };

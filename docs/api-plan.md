@@ -2064,11 +2064,15 @@ Modules: leads, contacts, organizations, opportunities, quotations, contracts, t
 cached. Process changes are audited (`ApprovalProcess`).
 
 `ApprovalProcessDto`: `{ id, module, name, description, isActive, sortOrder, conditions, steps, reminderHours,
-escalateHours, escalateTo, fallbackApprover, createdBy, updatedBy, updatedAt }`.
+escalateHours, escalateTo, fallbackApprover, whenNobody, createdBy, updatedBy, updatedAt }`.
 - `conditions`: an F-02 condition tree on the module's condition fields; quotations and opportunities also offer
   `maxLineDiscountPercent`, `totalDiscountPercent`, `lumpSumDiscount`, `grandTotalInr`. "Changed" operators are refused.
-- `steps` (1–5): `{ type: 'manager' | 'users' | 'roles' | 'groups', users (≤ 20), roleIds (≤ 10), groupIds (≤ 10),
-  mode: 'any' | 'all' }`.
+- `steps` (1–5): `{ manager: boolean, users (≤ 20), roleIds (≤ 10), groupIds (≤ 10), mode: 'any' | 'all' }` (CRM-650):
+  any mix of the requester's manager, people, roles and groups, at least one (`400` on `steps.<i>.users` otherwise).
+  Everyone it names is asked at once; `any` (OR) passes on the first approval, `all` (AND) needs everyone. A step that
+  asks only the manager is stored as `any`.
+- `whenNobody`: `'admins'` (default) | `'skip'` (CRM-651): what a step that finds nobody and has no fallback approver
+  does: ask the Automation admins, or skip it.
 - `reminderHours`, `escalateHours`: 1–500 business hours or null; `escalateTo`, `fallbackApprover`: an active user or null.
 
 | Method | Path | Notes |
@@ -2085,8 +2089,8 @@ escalateHours, escalateTo, fallbackApprover, createdBy, updatedBy, updatedAt }`.
 `/api/approvals`, any signed-in user. Nothing cached.
 
 `ApprovalRequestDto`: `{ id, module, entityId, recordHref, recordLabel, recordType, processName, status, step, steps:
-[{ step, label, mode, state: done | current | upcoming | skipped, tasks: [{ approver, approverName, status, source,
-comment, decidedAt }] }], reasons, submittedBy, submittedByName, submittedAt, closedAt, closedByName, closeComment,
+[{ step, label, mode, state: done | current | upcoming | skipped, tasks: [{ approver, approverName, status, source:
+step | fallback | admins | escalation, comment, decidedAt }] }], reasons, submittedBy, submittedByName, submittedAt, closedAt, closedByName, closeComment,
 canDecide, canRecall }`.
 
 | Method | Path | Notes |

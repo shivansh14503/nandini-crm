@@ -2291,10 +2291,11 @@ record's. Audited on `ApprovalProcess` (module `approvals`).
 | `name`, `description` | NVARCHAR(120), NVARCHAR(MAX) NULL | |
 | `isActive`, `sortOrder` | BIT, INT | Index `(module, isActive, sortOrder)` |
 | `conditionsJson` | NVARCHAR(MAX) | F-02 condition tree; empty = every record |
-| `stepsJson` | NVARCHAR(MAX) | `[{ type: manager \| users \| roles \| groups, users, roleIds, groupIds, mode: any \| all }]`, 1–5 |
+| `stepsJson` | NVARCHAR(MAX) | `[{ manager, users, roleIds, groupIds, mode: any \| all }]`, 1–5 (CRM-650; steps saved before it hold `type: manager \| users \| roles \| groups` and are read as the matching list) |
 | `reminderHours`, `escalateHours` | INT NULL | Business hours; null = never |
 | `escalateTo` | NVARCHAR(50) NULL | Username; null = each waiting approver's manager |
-| `fallbackApprover` | NVARCHAR(50) NULL | Asked when a step finds nobody; null = the step is passed over |
+| `fallbackApprover` | NVARCHAR(50) NULL | Asked when a step finds nobody; null = `whenNobody` decides |
+| `whenNobody` | NVARCHAR(10) DEFAULT `'admins'` | `admins` \| `skip`: a step that finds nobody (and no fallback) asks the Automation admins, or is skipped. Migration `20270413090000_approval_when_nobody` (CRM-651) |
 | `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` is the stale-write token |
 
 **`ApprovalRequest`**: one request per record and submission, kept as the record's approval history.
@@ -2313,7 +2314,7 @@ record's. Audited on `ApprovalProcess` (module `approvals`).
 | `submittedBy`, `submittedAt`, `closedAt`, `closedBy`, `closeComment` | | `closedBy` = `approval` when the engine ended it |
 
 **`ApprovalTask`**: one person asked on a step. `requestId` FK (cascade), `step`, `approver`, `status` (`waiting` \|
-`approved` \| `rejected` \| `closed`), `source` (`step` \| `fallback` \| `escalation`), `comment` NVARCHAR(MAX) NULL,
+`approved` \| `rejected` \| `closed`), `source` (`step` \| `fallback` \| `admins` \| `escalation`), `comment` NVARCHAR(MAX) NULL,
 `createdAt`, `decidedAt`. Indexes `(approver, status)`, `(requestId, step)`.
 
 ### 4.56 `SlaPolicy`, `TicketSla` (Admin › Service setup › SLA Policies, AUT-04)

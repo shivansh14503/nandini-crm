@@ -6377,9 +6377,11 @@ Admin › Automation › Approvals lets an admin say which records need someone'
 
 - **Process.** Per module (leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals):
   entry conditions on the shared condition builder (F-02), 1–5 steps, an optional reminder and escalation span in
-  business hours (ORG-02), and an optional fallback approver. A step asks the requester's manager (Reports to), named
-  people, everyone of a role, or a security group's members; `any` passes on the first approval, `all` needs
-  everyone; one rejection rejects. Quotations and opportunities also offer Highest Line Discount %, Total Discount %,
+  business hours (ORG-02), an optional fallback approver and what a step with nobody to ask does (`whenNobody`). A
+  step asks any mix of the requester's manager (Reports to), named people, everyone of a role and a security group's
+  members (CRM-650), all at once; "Any one of them (OR)" (`any`) passes on the first approval and closes the others'
+  tasks ("Not needed"), "All of them (AND)" (`all`) needs everyone; one rejection rejects. Steps run one after the
+  other. A step that names one person (the manager alone, or one named person) has no choice to make. Quotations and opportunities also offer Highest Line Discount %, Total Discount %,
   Lump Sum Discount and Grand Total (₹) (`approval.core.ts` `approvalRecord`). The first active process, in order,
   whose conditions hold is the record's.
 - **When a request is made.** After a save, by the record events worker (handler `approvals`, after `workflows`, so it
@@ -6394,9 +6396,14 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   `customerEmailService.send` answers `409 APPROVAL_REQUIRED` unless the quotation needs no approval or has it, and
   makes the request on the spot when the worker hasn't yet. Quote Stage is set by the stage rules, not by people, so
   it isn't gated.
-- **Steps.** `advance` starts the next step that has someone to ask: active, non-group users, never the requester, at
-  most 50. A step with nobody asks the fallback approver, else it is passed over; with no step left the request is
-  approved. Approvers decide from the Approvals page (`/approvals`, opened by the bell and its email); a rejection
+- **Steps.** `advance` starts the next step that has someone to ask: active, non-group users, never the requester, each
+  once, at most 50. A step with nobody asks the fallback approver; else, by the process's `whenNobody` (CRM-651),
+  the Automation admins (task source `admins`, the default) or nobody (`skip`: the step shows "Skipped: nobody to
+  ask"). A step nobody at all can approve (no admin but the requester) **rejects** the request with the reason: a
+  request is never approved quietly. With no step left the request is approved; when steps were skipped the closing
+  comment says so ("Every step was skipped: nobody could be asked to approve it"). An escalated person stands in for
+  the people still waiting: their approval passes the step in either mode, and while they wait they don't hold an
+  `all` step the others approved (`stepOutcome`). Approvers decide from the Approvals page (`/approvals`, opened by the bell and its email); a rejection
   needs a comment. The requester or an Automation admin can recall. An approver needs no access to the record: the
   request carries its label and the conditions that held.
 - **Reminders and escalation.** Job `approvals` on the `crm-events` queue (scheduler `approval-reminders`, every 15

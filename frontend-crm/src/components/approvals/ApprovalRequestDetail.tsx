@@ -12,9 +12,10 @@ import { useApprovalActions } from '@/hooks/queries/useApprovals';
 import type { ApprovalRequest } from '@/types/approval.types';
 import { fmtInstant } from '@/utils/formats';
 import { smallText } from '@/components/settings/workflows/workflowUi';
-import { chipSx, REQUEST_STATUS_LABELS, REQUEST_STATUS_SX, TASK_STATUS_COLOR, TASK_STATUS_LABELS } from './approvalUi';
+import { chipSx, REQUEST_STATUS_LABELS, REQUEST_STATUS_SX, STEP_MODE_NOTE, TASK_STATUS_COLOR, TASK_STATUS_LABELS } from './approvalUi';
 
-const STEP_STATE_LABELS = { done: 'Done', current: 'Now', upcoming: 'Next', skipped: 'Nobody to ask' } as const;
+const STEP_STATE_LABELS = { done: 'Done', current: 'Now', upcoming: 'Next', skipped: 'Skipped: nobody to ask' } as const;
+const SOURCE_NOTES = { step: '', fallback: ' (fallback approver)', admins: ' (approvals admin: nobody else to ask)', escalation: ' (escalated)' } as const;
 
 export function RequestStatusChip({ request }: { request: Pick<ApprovalRequest, 'status' | 'step' | 'steps'> }) {
     const stepNote = request.status === 'pending' && request.steps.length > 1 ? ` (step ${request.step} of ${request.steps.length})` : '';
@@ -61,6 +62,7 @@ export function ApprovalRequestSteps({ request }: { request: ApprovalRequest }) 
                             </Typography>
                             <Typography sx={{ ...smallText, fontWeight: 700 }}>{STEP_STATE_LABELS[step.state]}</Typography>
                         </Box>
+                        {step.tasks.filter((t) => t.source !== 'escalation').length > 1 && <Typography sx={smallText}>{STEP_MODE_NOTE[step.mode]}</Typography>}
                         {step.tasks.map((task) => (
                             <Box key={`${task.approver}:${task.source}`} sx={{ mt: 0.5, minWidth: 0 }}>
                                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--crm-slate-700)', overflowWrap: 'anywhere' }}>
@@ -68,7 +70,7 @@ export function ApprovalRequestSteps({ request }: { request: ApprovalRequest }) 
                                         {TASK_STATUS_LABELS[task.status]}
                                     </Box>{' '}
                                     · {task.approverName}
-                                    {task.source === 'escalation' ? ' (escalated)' : task.source === 'fallback' ? ' (fallback approver)' : ''}
+                                    {SOURCE_NOTES[task.source]}
                                     {task.decidedAt && task.status !== 'closed' ? ` · ${fmtInstant(task.decidedAt)}` : ''}
                                 </Typography>
                                 {task.comment && <ClampedText sx={{ fontSize: '0.8rem', color: 'var(--crm-slate-900)' }}>{task.comment}</ClampedText>}

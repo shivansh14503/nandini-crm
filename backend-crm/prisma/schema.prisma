@@ -3773,7 +3773,7 @@ model ApprovalProcess {
   sortOrder        Int
   /// The entry conditions (F-02 ConditionGroup JSON); no conditions = every record of the module.
   conditionsJson   String   @db.NVarChar(Max)
-  /// The steps, in order: [{ type: manager | users | roles | groups, users, roleIds, groupIds, mode: any | all }].
+  /// The steps, in order: [{ manager, users, roleIds, groupIds, mode: any | all }] (before CRM-650: { type, … }).
   stepsJson        String   @db.NVarChar(Max)
   /// Business hours after which the people still asked are reminded (again after each such span); null: never.
   reminderHours    Int?
@@ -3781,8 +3781,10 @@ model ApprovalProcess {
   escalateHours    Int?
   /// Who an escalated step also goes to (username); null: the manager of each person still asked.
   escalateTo       String?  @db.NVarChar(50)
-  /// Asked when a step finds nobody to ask (username); null: such a step is passed over.
+  /// Asked when a step finds nobody to ask (username); null: `whenNobody` decides.
   fallbackApprover String?  @db.NVarChar(50)
+  /// A step that finds nobody and has no fallback approver: admins (ask the Automation admins) | skip (CRM-651).
+  whenNobody       String   @default("admins") @db.NVarChar(10)
   createdBy        String   @db.NVarChar(50)
   updatedBy        String?  @db.NVarChar(50)
   createdAt        DateTime @default(now())
@@ -3840,7 +3842,7 @@ model ApprovalTask {
   approver  String    @db.NVarChar(50)
   /// waiting | approved | rejected | closed (the step or the request ended without this person)
   status    String    @db.NVarChar(20)
-  /// step (named by the step) | fallback | escalation
+  /// step (named by the step) | fallback | admins (nobody else to ask, CRM-651) | escalation
   source    String    @db.NVarChar(12)
   comment   String?   @db.NVarChar(Max)
   createdAt DateTime  @default(now())
