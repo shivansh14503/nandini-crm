@@ -1678,6 +1678,9 @@ Tickets on the lead and organisation record pages
 - [x] Organisation: Member Organizations lists the organizations whose Member Of is this one; Products / Line Items is
       Products; default order Activities, Tickets, Contacts, Contracts, Changes, Leads, Opportunities, Member
       Organizations, Documents, Products, Quotations (CRM-303; API plan `/related`).
+- [x] Organisation and Referral: Customers lists the organizations a partner organization or a referral gave us, from
+      converted leads whose Partner Company / Referred By is that record; on by default. Referral record pages get the
+      submodules sidebar (Customers, Changes) and a Form Builder Submodules tab (CRM-659; API plan `/related`).
 - [x] Products submodule is called "Products" on every record and lists catalogue products only (one per product, no
       line item columns); organization and opportunity views show a "Tally Serial No" card; Product Catalog gets
       Multiple Tally Serials; a line's Tally Serial No shows only for products that need it and is then required at

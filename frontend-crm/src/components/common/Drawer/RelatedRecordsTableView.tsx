@@ -27,6 +27,7 @@ import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined';
 import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
+import HandshakeOutlinedIcon from '@mui/icons-material/HandshakeOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import { QuotationIcon } from '@/components/common/QuotationIcon';
@@ -101,8 +102,8 @@ export interface RelatedRecordsTableViewProps {
 
 type RelatedRow = Record<string, unknown>;
 
-/** The module whose records a related module lists: Member Organizations are organizations (CRM-303). */
-const recordModuleOf = (moduleKey: string) => (moduleKey === 'member_organizations' ? 'organizations' : moduleKey);
+/** The module whose records a related module lists: Member Organizations (CRM-303) and Customers (CRM-659) are organizations. */
+const recordModuleOf = (moduleKey: string) => (moduleKey === 'member_organizations' || moduleKey === 'customers' ? 'organizations' : moduleKey);
 
 /**
  * The Create button of a related module (CRM-303): on an organization, Contacts and Opportunities open their create
@@ -175,6 +176,8 @@ function getModuleIcon(moduleKey: string): React.ReactNode {
             return <CallSplitOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'member_organizations':
             return <AccountTreeOutlinedIcon sx={{ fontSize: 17 }} />;
+        case 'customers':
+            return <HandshakeOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'documents':
             return <FolderOutlinedIcon sx={{ fontSize: 17 }} />;
         case 'products':
@@ -349,8 +352,8 @@ export function RelatedRecordsTableView({
     const [activeRowId, setActiveRowId] = useState<string | null>(null);
 
     const moduleKey = useMemo(() => normalizeRelatedModuleKey(moduleId), [moduleId]);
-    // Member Organizations list organizations: their columns, links, drawer and tint.
-    const recordModule = moduleKey === 'member_organizations' ? 'organizations' : moduleKey;
+    // Member Organizations and Customers list organizations: their columns, links, drawer and tint.
+    const recordModule = moduleKey === 'member_organizations' || moduleKey === 'customers' ? 'organizations' : moduleKey;
     const tintModule = moduleKeyFrom(recordModule);
     const permissions = usePermissions();
     const recordEditable = useRecordEditable();
@@ -422,8 +425,8 @@ export function RelatedRecordsTableView({
     } = useColumnVisibility<RelatedRow>(allColumns, `related_${moduleKey}`);
     const [columnAnchorEl, setColumnAnchorEl] = useState<HTMLElement | null>(null);
 
-    // Contacts, opportunities, sub-opportunities, quotations, leads, organizations, member organizations, products,
-    // tickets and contracts are matched, searched, sorted and paged on the server (GET /api/related/:entityType/:id/:module,
+    // Contacts, opportunities, sub-opportunities, quotations, leads, organizations, member organizations, customers,
+    // products, tickets and contracts are matched, searched, sorted and paged on the server (GET /api/related/:entityType/:id/:module,
     // CRM-153); only the record's own activities and changes are filled here.
     const serverModule = relatedServerModule(entityType, moduleKey);
     const recordId = relatedRecordId(entityData, parentRecordId);

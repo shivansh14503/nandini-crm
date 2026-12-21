@@ -24,6 +24,7 @@ export const SUBMODULE_IDS = [
     'changes',
     'organizations',
     'member-organizations',
+    'customers',
     'contacts',
     'leads',
     'opportunities',
@@ -38,7 +39,7 @@ export const SUBMODULE_IDS = [
 export type SubmoduleId = (typeof SUBMODULE_IDS)[number];
 
 /** The forms that have a Submodules tab (a detail view with a submodules sidebar). */
-export const SUBMODULE_FORMS: readonly CrmModuleKey[] = ['organizations', 'contacts', 'leads', 'opportunities', 'quotations', 'tickets', 'contracts', 'products'];
+export const SUBMODULE_FORMS: readonly CrmModuleKey[] = ['organizations', 'contacts', 'leads', 'opportunities', 'quotations', 'tickets', 'contracts', 'products', 'referrals'];
 
 /**
  * A module is never its own submodule (CRM-299, CRM-303): the submodule each form can't list. A form without an entry
@@ -58,10 +59,18 @@ export const OWN_SUBMODULE: Readonly<Partial<Record<CrmModuleKey, SubmoduleId>>>
 /** The forms whose records have emails, so Email History (`history`) can be listed. Mirrors frontend `EMAIL_HISTORY_OF`. */
 export const EMAIL_HISTORY_FORMS: readonly CrmModuleKey[] = ['leads', 'contacts', 'opportunities', 'quotations', 'tickets'];
 
-/** Whether a form's detail view can list a submodule (frontend `submoduleFits`): Sub-opportunities only on an opportunity (CRM-621). */
+/** The submodules a referral's detail view can list (CRM-659): the customers it gave us, and its change log. */
+export const REFERRAL_SUBMODULES: readonly SubmoduleId[] = ['customers', 'changes'];
+
+/**
+ * Whether a form's detail view can list a submodule (frontend `submoduleFits`): Sub-opportunities only on an
+ * opportunity (CRM-621), Customers only on an organization or a referral, and a referral only those (CRM-659).
+ */
 export function submoduleFits(form: CrmModuleKey, id: SubmoduleId): boolean {
     if (OWN_SUBMODULE[form] === id) return false;
+    if (form === 'referrals') return REFERRAL_SUBMODULES.includes(id);
     if (id === 'sub-opportunities') return form === 'opportunities';
+    if (id === 'customers') return form === 'organizations';
     if (id === 'history') return EMAIL_HISTORY_FORMS.includes(form);
     return true;
 }

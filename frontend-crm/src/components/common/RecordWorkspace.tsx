@@ -68,6 +68,7 @@ const ENTITY_MODULE: Record<CrmEntityType, PermissionModule> = {
     quotation: 'quotations',
     ticket: 'tickets',
     contract: 'contracts',
+    referral: 'referrals',
 };
 
 /** Width of the record drawer on desktop (EntityDetailDrawer's default `md` width). */

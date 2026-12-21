@@ -13,6 +13,7 @@ import { productListQueries, productRowsByIds } from '../products/product.listQu
 import { ACTIVE_PRODUCT_STATUS, INACTIVE_PRODUCT_STATUS, isActiveProductStatus } from '../products/product.validator.js';
 import type { ProductDto } from '../products/product.mapper.js';
 import { quotationListQueries } from '../quotations/quotation.listQuery.js';
+import { referralListQueries } from '../referrals/referral.listQuery.js';
 import { subOpportunityListQueries } from '../sub-opportunities/subOpportunity.listQuery.js';
 import { ticketListQueries } from '../tickets/ticket.listQuery.js';
 import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
@@ -35,16 +36,17 @@ import { MAX_PAGE_SIZE, MAX_SEARCH_LENGTH } from '../../utils/pagination.js';
  * counts 0 (`allowed: false`), as its 403 did.
  */
 
-export const RELATED_ENTITY_TYPES = ['organization', 'contact', 'lead', 'opportunity', 'product', 'quotation', 'ticket', 'contract'] as const;
+export const RELATED_ENTITY_TYPES = ['organization', 'contact', 'lead', 'opportunity', 'product', 'quotation', 'ticket', 'contract', 'referral'] as const;
 export type RelatedEntityType = (typeof RELATED_ENTITY_TYPES)[number];
 
-export const RELATED_MODULES = ['contacts', 'opportunities', 'sub_opportunities', 'quotations', 'leads', 'organizations', 'member_organizations', 'products', 'tickets', 'contracts'] as const;
+export const RELATED_MODULES = ['contacts', 'opportunities', 'sub_opportunities', 'quotations', 'leads', 'organizations', 'member_organizations', 'customers', 'products', 'tickets', 'contracts'] as const;
 export type RelatedModuleKey = (typeof RELATED_MODULES)[number];
 
 /** The related modules each entity's Related tab lists (`getRelatedModulesForEntity`; activities / history have their own endpoints). */
 export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModuleKey[]> = {
-    // Member Organizations: the organizations whose Member Of is this one (CRM-303).
-    organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'member_organizations', 'products', 'quotations'],
+    // Member Organizations: the organizations whose Member Of is this one (CRM-303). Customers: the organizations its
+    // converted leads named it as Partner Company for (CRM-659).
+    organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'member_organizations', 'customers', 'products', 'quotations'],
     // Leads: the leads whose conversion created or linked this contact / opportunity (CRM-493).
     contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'leads'],
     // A lead lists what Convert Lead created or linked for it (CRM-386).
@@ -55,6 +57,8 @@ export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModul
     ticket: ['organizations', 'contacts'],
     contract: ['organizations', 'contacts', 'opportunities'],
     product: ['quotations', 'opportunities', 'organizations'],
+    // Customers: the organizations its converted leads named it Referred By for (CRM-659).
+    referral: ['customers'],
 };
 
 type AnyQueries = {
@@ -75,6 +79,7 @@ const ENTITY_QUERIES: Record<RelatedEntityType, AnyQueries> = {
     quotation: quotationListQueries,
     ticket: ticketListQueries,
     contract: contractListQueries,
+    referral: referralListQueries,
 };
 
 const MODULE_QUERIES: Record<Exclude<RelatedModuleKey, 'products'>, AnyQueries> = {
@@ -85,6 +90,7 @@ const MODULE_QUERIES: Record<Exclude<RelatedModuleKey, 'products'>, AnyQueries> 
     leads: leadListQueries,
     organizations: organizationListQueries,
     member_organizations: organizationListQueries,
+    customers: organizationListQueries,
     tickets: ticketListQueries,
     contracts: contractListQueries,
 };
@@ -132,6 +138,23 @@ export function relatedContextOf(entityType: RelatedEntityType, record: Record<s
             contactId: str(record.convertedContactId).trim(),
             contactName: '',
             oppId: str(record.convertedOpportunityId).trim(),
+            oppCode: '',
+            productId: '',
+            productName: '',
+            lineItems: [],
+        };
+    }
+    // A referral links only to the leads that name it as Referred By (CRM-659).
+    if (entityType === 'referral') {
+        return {
+            entityType,
+            recordId,
+            title: str(record.name).trim(),
+            orgId: '',
+            orgName: '',
+            contactId: '',
+            contactName: '',
+            oppId: '',
             oppCode: '',
             productId: '',
             productName: '',
@@ -248,6 +271,19 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
         case 'member_organizations':
             // The organizations whose Member Of (Parent Corporation) is linked to this one (CRM-303).
             return sameId('o', 'parentOrganizationId', ctx.recordId) ?? NONE;
+        case 'customers': {
+            // The customers a partner or a referral gave us (CRM-659): the organizations live converted leads were
+            // converted into. Every such lead counts, whether its conversion created the organization or linked one.
+            if (!ctx.recordId) return NONE;
+            const converted = Prisma.sql`SELECT [l].[convertedOrganizationId] FROM [dbo].[Lead] AS [l]
+                WHERE [l].[isDeleted] = 0 AND [l].[convertedOrganizationId] IS NOT NULL`;
+            // A referral's: the leads whose Referred By (Lead Source CA / Reference) is linked to it, by id.
+            if (e === 'referral') return Prisma.sql`${col('o', 'id')} IN (${converted} AND [l].[referredById] = ${ctx.recordId})`;
+            // A partner organization's: the leads whose Partner Company (stored as the partner's name) is this one,
+            // never the partner itself.
+            if (!ctx.orgName) return NONE;
+            return Prisma.sql`(${col('o', 'id')} IN (${converted} AND LTRIM(RTRIM([l].[partnerCompany])) = ${ctx.orgName}) AND ${col('o', 'id')} <> ${ctx.recordId})`;
+        }
         case 'tickets': {
             const a = 't';
             if (e === 'contact') return ctx.contactId ? Prisma.sql`${col(a, 'contactId')} = ${ctx.contactId}` : NONE;

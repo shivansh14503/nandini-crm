@@ -7,13 +7,14 @@ import { apiClient } from './apiClient';
  */
 
 /** Records that have a Related tab. */
-export type RelatedEntityType = 'organization' | 'contact' | 'lead' | 'opportunity' | 'product' | 'quotation' | 'ticket' | 'contract';
+export type RelatedEntityType = 'organization' | 'contact' | 'lead' | 'opportunity' | 'product' | 'quotation' | 'ticket' | 'contract' | 'referral';
 /** Modules a Related tab lists. */
-export type RelatedModuleKey = 'contacts' | 'opportunities' | 'sub_opportunities' | 'quotations' | 'leads' | 'organizations' | 'member_organizations' | 'products' | 'tickets' | 'contracts';
+export type RelatedModuleKey = 'contacts' | 'opportunities' | 'sub_opportunities' | 'quotations' | 'leads' | 'organizations' | 'member_organizations' | 'customers' | 'products' | 'tickets' | 'contracts';
 
 /** Which modules each record's Related tab lists (backend RELATED_MODULES_OF, as relatedModules.config.tsx). */
 export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModuleKey[]> = {
-    organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'member_organizations', 'products', 'quotations'],
+    // Customers: the organizations its converted leads named it Partner Company for (CRM-659).
+    organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'member_organizations', 'customers', 'products', 'quotations'],
     contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'leads'],
     lead: ['organizations', 'contacts', 'opportunities'],
     // Sub-opportunities: the parts it is billed in (CRM-621).
@@ -22,6 +23,8 @@ export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModul
     ticket: ['organizations', 'contacts'],
     contract: ['organizations', 'contacts', 'opportunities'],
     product: ['quotations', 'opportunities', 'organizations'],
+    // Customers: the organizations its converted leads named it Referred By for (CRM-659).
+    referral: ['customers'],
 };
 
 export interface RelatedModuleSummary<Row = Record<string, unknown>> {
