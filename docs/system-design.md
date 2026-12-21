@@ -2545,11 +2545,11 @@ Profile › Connected accounts (`GET /api/email-logs/me`).
 
 **Matching and filtering.** Only From / To / Cc (Bcc is never read, and Gmail / Graph return no Bcc for received
 mail). Addresses are normalised (lower-case, `mailto:`, angle brackets) and matched against **live** `EntityEmail`
-rows of non-deleted contacts and leads (chunks of 500). Skipped, before any address lookup: drafts, excluded folders
+rows of non-deleted contacts, leads and referrals (referrals since CRM-666; chunks of 500). Skipped, before any address lookup: drafts, excluded folders
 (spam, trash, chats), **private** mail (a label / category named "Private", "Personal" or "No CRM", case-insensitive;
 Outlook sensitivity personal / private / confidential), **internal-only** mail (every participant on a company domain,
 from Admin › Integrations' company domains) and mail with no participants. **Automated** mail (List-Unsubscribe, List-Id,
-Auto-Submitted ≠ no, Precedence bulk / list / junk / auto_reply) is skipped unless the sender is itself a matched contact / lead;
+Auto-Submitted ≠ no, Precedence bulk / list / junk / auto_reply) is skipped unless the sender is itself a matched contact / lead / referral;
 Graph headers are fetched only when that decides it.
 
 **Dedupe and races (D45).** One `LoggedEmail` per RFC Message-ID and sender: `messageIdHash` = sha256 of the trimmed id
@@ -5261,16 +5261,18 @@ is hidden. Edits go into the Form Builder draft and are saved with Save Changes,
   list's columns, links and drawer. A non-partner organization shows 0. Saved Submodules settings need no migration:
   a submodule a setting doesn't name follows it, on when it is built-in.
   A **referral's** record page has the same sidebar now (`RecordWorkspace`, Form Builder › Referrals › Submodules) with
-  only **Customers** and **Changes** (built-in, both on; nothing else fits a referral). Its Customers are the
+  only **Customers**, **Email History** (CRM-666: emails sent from the referral and logged on its addresses) and
+  **Changes** (built-in, all on; nothing else fits a referral). Its Customers are the
   organizations whose own **Referred By** (Lead Source CA / Reference) is this referral and, for an organization with
   no Referred By link of its own, those live converted leads naming it were converted into, matched by `referredById`
   only (CRM-663; `GET /api/related/referral/:id/customers`).
 - **A sub-opportunity's record page** (CRM-660) has the same sidebar (`RecordWorkspace` with entity
-  `sub-opportunity`). It offers the opportunity's built-in submodules except Sub-opportunities (its own module), Email
-  History (no emails) and Changes (CRM-620): **Activities, Quotations, Contracts, Contacts, Organizations, Leads,
-  Products**, all on by default. Contacts, Organizations and Products are its own (the contact and organization of the
-  details it shows, frozen once Closed Won, and the products on its own lines); Activities, Quotations, Contracts and
-  Leads are its **parent opportunity's**, since none are made from or related to a sub-opportunity
+  `sub-opportunity`). It offers the opportunity's built-in submodules except Sub-opportunities (its own module) and
+  Changes (CRM-620): **Activities, Quotations, Contracts, Contacts, Organizations, Leads, Products, Email History**, all
+  on by default. Contacts, Organizations and Products are its own (the contact and organization of the details it
+  shows, frozen once Closed Won, and the products on its own lines); Activities, Quotations, Contracts, Leads and Email
+  History (CRM-667; its Send email sends from the opportunity) are its **parent opportunity's**, since none are made
+  from, sent from or related to a sub-opportunity
   (`GET /api/related/sub-opportunity/:id`, the record read as `getForRules`). No Create buttons. The admin sets it on
   Form Builder › Opportunities › Submodules with the **Submodules of** switch (Opportunities / Sub-opportunities),
   stored as `ModuleSetting ('opportunities', 'subOpportunitySubmodules')` (`SUB_OPPORTUNITY_SUBMODULES` validates it).
@@ -5928,8 +5930,8 @@ Home Screen (iOS 16.4+).
 
 ### 8.36 Customer emails (COM-01, CRM-339)
 
-**Send email** (the envelope button in the drawer header of leads, opportunities, quotations, contacts and tickets, and
-in their record page's Email History) opens `EmailComposeDialog` (`components/customer-emails`): To / Cc (the record's addresses that may
+**Send email** (the envelope button in the drawer header of leads, opportunities, quotations, contacts, tickets and
+referrals (CRM-666), and in their record page's Email History) opens `EmailComposeDialog` (`components/customer-emails`): To / Cc (the record's addresses that may
 be emailed, or typed), a template, subject, message (plain text, long text input), the sender's signature at the end,
 the quotation PDF on quotations (removable) and up to 5 files from the computer (10 MB together). The draft
 (`POST …/draft`) fills the template's merge fields from the record with the sender's access (`mergeFieldsService`,

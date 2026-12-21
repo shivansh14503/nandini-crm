@@ -1525,7 +1525,7 @@ only to that employee), `createdAt`. **UNIQUE** `(username, providerMessageId)` 
 re-run never doubles a copy); index `(emailId)`. Visibility `restricted` reads "the caller holds a copy" from here.
 
 `LoggedEmailLink`: one CRM record the email shows on. `id`, `emailId` (FK → `LoggedEmail`, CASCADE), `module`
-(NVARCHAR(20): `contacts` / `leads` / `opportunities`), `recordId` (NVARCHAR(50)), `matchedEmail` (NVARCHAR(120) NULL, the
+(NVARCHAR(20): `contacts` / `leads` / `opportunities` / `referrals` (CRM-666)), `recordId` (NVARCHAR(50)), `matchedEmail` (NVARCHAR(120) NULL, the
 address that matched; for an opportunity, its contact's address), `sentAt` (copied for the list order),
 `createdAt`. **UNIQUE** `(emailId, module, recordId)`; index `(module, recordId, sentAt)` answers a record's Emails tab
 newest first.
@@ -2143,7 +2143,7 @@ Migration `20270214090000_customer_emails` (Jira CRM-339; `modules/customer-emai
 | --- | --- | --- |
 | `id` | NVARCHAR(50) PK | uuid |
 | `name` | NVARCHAR(120) | Not unique |
-| `module` | NVARCHAR(40) | `general` (any record) or `leads` / `opportunities` / `quotations` / `contacts` / `tickets`; decides which merge fields it may use |
+| `module` | NVARCHAR(40) | `general` (any record) or `leads` / `opportunities` / `quotations` / `contacts` / `tickets` / `referrals` (CRM-666); decides which merge fields it may use |
 | `folder` | NVARCHAR(80) NULL | Free label grouping templates in the list and the picker |
 | `subject` | NVARCHAR(200) | May hold merge fields |
 | `body` | NVARCHAR(MAX) | Plain text with merge fields; long text, no limit |

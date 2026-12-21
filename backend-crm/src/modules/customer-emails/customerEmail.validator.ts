@@ -35,7 +35,7 @@ export const idParamSchema = z.object({ id: z.string().trim().min(1).max(50) });
 export const mergeFieldsParamSchema = z.object({ module: z.enum(TEMPLATE_MODULES, { error: 'Unknown module.' }) });
 
 export const recordParamSchema = z.object({
-    module: z.enum(CUSTOMER_EMAIL_MODULES, { error: 'Emails can be sent from leads, opportunities, quotations, contacts and tickets.' }),
+    module: z.enum(CUSTOMER_EMAIL_MODULES, { error: 'Emails can be sent from leads, opportunities, quotations, contacts, tickets and referrals.' }),
     recordId: z.string().trim().min(1).max(50),
 });
 

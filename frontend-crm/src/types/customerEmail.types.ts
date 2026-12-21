@@ -3,7 +3,7 @@
  * backend-crm/src/modules/customer-emails (customerEmail.constants.ts, the DTOs of its services).
  */
 
-export const CUSTOMER_EMAIL_MODULES = ['leads', 'opportunities', 'quotations', 'contacts', 'tickets'] as const;
+export const CUSTOMER_EMAIL_MODULES = ['leads', 'opportunities', 'quotations', 'contacts', 'tickets', 'referrals'] as const;
 export type CustomerEmailModule = (typeof CUSTOMER_EMAIL_MODULES)[number];
 
 export const TEMPLATE_MODULES = ['general', ...CUSTOMER_EMAIL_MODULES] as const;
@@ -16,6 +16,7 @@ export const TEMPLATE_MODULE_LABELS: Readonly<Record<TemplateModule, string>> = 
     quotations: 'Quotations',
     contacts: 'Contacts',
     tickets: 'Tickets',
+    referrals: 'Referrals',
 };
 
 export const TEMPLATE_NAME_MAX = 120;

@@ -60,6 +60,7 @@ import { RecordLink } from '../RecordLink';
 import { ROUTES } from '@/config/constants';
 import {
     EMAIL_HISTORY_OF,
+    listsRecordId,
     RELATED_FIRST_ROWS,
     relatedRecordId,
     relatedRowForModule,
@@ -497,6 +498,8 @@ export function RelatedRecordsTableView({
     }, [serverModule, serverRows, localRecords, searchQuery, sortField, sortOrder]);
     // Email History (CRM-299) is the record's emails, drawn by the Emails panel instead of a table.
     const emailHistory = moduleKey === 'history' ? EMAIL_HISTORY_OF[entityType] : undefined;
+    // A sub-opportunity's Email History is its parent opportunity's (CRM-667).
+    const emailsOf = listsRecordId(entityType, entityData, recordId);
     const recordCount = serverModule ? serverTotal : emailHistory ? (datasets.emailCount ?? 0) : filteredAndSortedRecords.length;
     // Create Contact / Create Opportunity on an organization (CRM-303), for a role that may create one, from an
     // organization the user may edit (CRM-489).
@@ -778,8 +781,8 @@ export function RelatedRecordsTableView({
                 <Box sx={{ flex: 1, overflow: 'auto', backgroundColor: 'var(--mui-palette-background-paper)', p: { xs: 1.5, sm: 2 } }}>
                     <Box sx={{ width: '100%', maxWidth: 920, mx: 'auto', minWidth: 0 }}>
                         <RecordEmailsTab
-                            sent={{ module: emailHistory.sent, id: recordId }}
-                            logged={emailHistory.logged && emailLoggingOn ? { module: emailHistory.logged, id: recordId } : undefined}
+                            sent={emailsOf ? { module: emailHistory.sent, id: emailsOf } : undefined}
+                            logged={emailsOf && emailHistory.logged && emailLoggingOn ? { module: emailHistory.logged, id: emailsOf } : undefined}
                         />
                     </Box>
                 </Box>

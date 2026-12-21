@@ -18,7 +18,7 @@ export const GMAIL_SCOPES_FOR_ADMIN_CONSOLE = [`${GOOGLE_API}calendar.events.own
 export const MICROSOFT_MAIL_PERMISSION = 'Mail.Read';
 
 /** Records a logged email can show on (CRM module keys). */
-export const EMAIL_LOG_MODULES = ['contacts', 'leads', 'opportunities'] as const;
+export const EMAIL_LOG_MODULES = ['contacts', 'leads', 'opportunities', 'referrals'] as const;
 export type EmailLogModule = (typeof EMAIL_LOG_MODULES)[number];
 
 /** `LoggedEmail.direction` / `LoggedEmailCopy.direction`. */

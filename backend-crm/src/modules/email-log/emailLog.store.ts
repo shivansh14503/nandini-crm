@@ -198,14 +198,15 @@ export const prismaEmailLogStore: EmailLogStore = {
         const map = new Map<string, AddressMatch>();
         for (const chunk of chunks([...new Set(emails)], ADDRESS_LOOKUP_CHUNK)) {
             const rows = await prisma.entityEmail.findMany({
-                where: { email: { in: chunk }, OR: [{ contact: { isDeleted: false } }, { lead: { isDeleted: false } }] },
-                select: { email: true, contactId: true, leadId: true },
+                where: { email: { in: chunk }, OR: [{ contact: { isDeleted: false } }, { lead: { isDeleted: false } }, { referral: { isDeleted: false } }] },
+                select: { email: true, contactId: true, leadId: true, referralId: true },
             });
             for (const row of rows) {
                 const key = row.email.trim().toLowerCase();
-                const entry = map.get(key) ?? { contacts: [], leads: [] };
+                const entry = map.get(key) ?? { contacts: [], leads: [], referrals: [] };
                 if (row.contactId && !entry.contacts.includes(row.contactId)) entry.contacts.push(row.contactId);
                 if (row.leadId && !entry.leads.includes(row.leadId)) entry.leads.push(row.leadId);
+                if (row.referralId && !entry.referrals.includes(row.referralId)) entry.referrals.push(row.referralId);
                 map.set(key, entry);
             }
         }

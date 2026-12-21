@@ -16,6 +16,8 @@ import {
     parseAddressList,
     planMessage,
     preFilter,
+    type AddressLookup,
+    type AddressMatch,
 } from './emailLog.match.js';
 import { seesAllRecordEmails } from './emailLog.service.js';
 import { EMAIL_LOGGING_DEFAULTS, effectiveMode, emailLoggingSettingsPatchSchema, emailLoggingSettingsSchema, loggingStartOf, readEmailLoggingSettings, stampSettings } from './emailLog.settings.js';
@@ -123,8 +125,8 @@ describe('email logging: stored values', () => {
 
 describe('email logging: plan', () => {
     const addresses = new Map([
-        ['ravi@customer.in', { contacts: ['c1'], leads: [] }],
-        ['lead@prospect.in', { contacts: [], leads: ['l1'] }],
+        ['ravi@customer.in', { contacts: ['c1'], leads: [], referrals: [] }],
+        ['lead@prospect.in', { contacts: [], leads: ['l1'], referrals: [] }],
     ]);
     const opportunities = new Map([['c1', ['o1', 'o2']]]);
 
@@ -135,6 +137,12 @@ describe('email logging: plan', () => {
             plan.action === 'log' ? plan.links.map((l) => `${l.module}:${l.recordId}`) : [],
             ['contacts:c1', 'leads:l1', 'opportunities:o1', 'opportunities:o2'],
         );
+    });
+
+    it('links a matched referral (CRM-666)', () => {
+        const withReferral: AddressLookup = new Map<string, AddressMatch>([...addresses, ['ref@partner.in', { contacts: [], leads: [], referrals: ['r1'] }]]);
+        const plan = planMessage(message({ from: { email: 'ref@partner.in' }, to: [{ email: 'asha@nandiniinfosys.com' }] }), DOMAINS, withReferral, opportunities);
+        assert.deepEqual(plan.action === 'log' ? plan.links : [], [{ module: 'referrals', recordId: 'r1', matchedEmail: 'ref@partner.in' }]);
     });
 
     it('skips mail without a CRM address', () => {

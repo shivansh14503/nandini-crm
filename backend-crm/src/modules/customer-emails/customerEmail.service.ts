@@ -23,8 +23,8 @@ import { assertRecordEditable, type EditableRow } from '../shared/recordEditAcce
 import { scanUpload } from '../files/uploadScan.js';
 
 /**
- * Sending a customer email from a record (COM-01; the Email button of leads, opportunities, quotations, contacts and
- * tickets, `/api/record-emails`). The draft fills a template's merge fields from the record (with the sender's
+ * Sending a customer email from a record (COM-01; the Email button of leads, opportunities, quotations, contacts,
+ * tickets and referrals (CRM-666), `/api/record-emails`). The draft fills a template's merge fields from the record (with the sender's
  * access) and adds the sender's signature; the sender edits it and sends. The email goes through the mail layer
  * (EmailLog kind `customer_email`, retried like every email) and is kept as a RecordEmail row for the record's Emails
  * tab. Anyone who can open the record may email from it.
@@ -69,13 +69,14 @@ export interface EmailDraftDto {
     mail: { ready: boolean; ownGmail: string | null };
 }
 
-/** Where a record's email addresses are: the lead / contact itself, else the record's contact. */
+/** Where a record's email addresses are: the lead / contact / referral itself, else the record's contact. */
 const ADDRESS_SOURCE: Readonly<Record<CustomerEmailModule, string>> = {
     leads: 'lead',
     contacts: 'contact',
     opportunities: 'contact',
     quotations: 'contact',
     tickets: 'contact',
+    referrals: 'referral',
 };
 
 const asObject = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});

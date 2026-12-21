@@ -57,10 +57,13 @@ export const OWN_SUBMODULE: Readonly<Partial<Record<CrmModuleKey, SubmoduleId>>>
 };
 
 /** The forms whose records have emails, so Email History (`history`) can be listed. Mirrors frontend `EMAIL_HISTORY_OF`. */
-export const EMAIL_HISTORY_FORMS: readonly CrmModuleKey[] = ['leads', 'contacts', 'opportunities', 'quotations', 'tickets'];
+export const EMAIL_HISTORY_FORMS: readonly CrmModuleKey[] = ['leads', 'contacts', 'opportunities', 'quotations', 'tickets', 'referrals'];
 
-/** The submodules a referral's detail view can list (CRM-659): the customers it gave us, and its change log. */
-export const REFERRAL_SUBMODULES: readonly SubmoduleId[] = ['customers', 'changes'];
+/**
+ * The submodules a referral's detail view can list: the customers it gave us (CRM-659), its emails (CRM-666) and its
+ * change log.
+ */
+export const REFERRAL_SUBMODULES: readonly SubmoduleId[] = ['customers', 'history', 'changes'];
 
 /**
  * Whether a form's detail view can list a submodule (frontend `submoduleFits`): Sub-opportunities only on an
@@ -84,10 +87,10 @@ export const SUB_OPPORTUNITY_SUBMODULES_SETTING_KEY = 'subOpportunitySubmodules'
 
 /**
  * The submodules a sub-opportunity's record page can list (frontend `SUB_OPPORTUNITY_SUBMODULES`, CRM-660): the
- * opportunity's own list without Sub-opportunities (its own module), Email History (it has no emails) and Changes
- * (CRM-620). Contacts, Organizations and Products are its own; Activities, Quotations, Contracts and Leads its parent's.
+ * opportunity's own list without Sub-opportunities (its own module) and Changes (CRM-620). Contacts, Organizations and
+ * Products are its own; Activities, Quotations, Contracts, Leads and Email History (CRM-667) its parent's.
  */
-export const SUB_OPPORTUNITY_SUBMODULES: readonly SubmoduleId[] = ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'leads', 'products'];
+export const SUB_OPPORTUNITY_SUBMODULES: readonly SubmoduleId[] = ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'leads', 'products', 'history'];
 
 /** A setting's entries: the submodule ids it may list (`fits`), each once, with `shown`. */
 const submoduleEntriesSchema = (fits: (id: SubmoduleId) => boolean, ownModule?: SubmoduleId) =>

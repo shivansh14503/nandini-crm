@@ -81,7 +81,7 @@ describe('module setting <form>:submodules (Form Builder › Submodules)', () =>
     });
     it('never lists a module as its own submodule (CRM-299, CRM-303)', () => {
         for (const m of SUBMODULE_FORMS) {
-            // There is no Referrals submodule (a referral lists only Customers and Changes, CRM-659).
+            // There is no Referrals submodule (a referral lists only Customers, Email History and Changes, CRM-659, CRM-666).
             if (m === 'referrals') continue;
             const own = OWN_SUBMODULE[m];
             assert.ok(own, m);
@@ -102,23 +102,23 @@ describe('module setting <form>:submodules (Form Builder › Submodules)', () =>
             assert.equal(MODULE_SETTING_SCHEMAS[`${m}:submodules`].safeParse([{ id: 'sub-opportunities', shown: true }]).success, m === 'opportunities', m);
         }
     });
-    it('offers Customers only on the Organization and Referral forms, and a referral only Customers and Changes (CRM-659)', () => {
+    it('offers Customers only on the Organization and Referral forms, and a referral only Customers, Email History and Changes (CRM-659, CRM-666)', () => {
         for (const m of SUBMODULE_FORMS) {
             assert.equal(MODULE_SETTING_SCHEMAS[`${m}:submodules`].safeParse([{ id: 'customers', shown: true }]).success, m === 'organizations' || m === 'referrals', m);
         }
         const referral = MODULE_SETTING_SCHEMAS['referrals:submodules'];
-        assert.equal(referral.safeParse([{ id: 'changes', shown: true }, { id: 'customers', shown: false }]).success, true);
-        for (const id of ['activities', 'leads', 'organizations', 'contacts', 'history']) assert.equal(referral.safeParse([{ id, shown: true }]).success, false, id);
+        assert.equal(referral.safeParse([{ id: 'changes', shown: true }, { id: 'history', shown: true }, { id: 'customers', shown: false }]).success, true);
+        for (const id of ['activities', 'leads', 'organizations', 'contacts']) assert.equal(referral.safeParse([{ id, shown: true }]).success, false, id);
     });
-    it('the sub-opportunity record page has its own list: the opportunity\'s without Sub-opportunities, Email History and Changes (CRM-660)', () => {
+    it('the sub-opportunity record page has its own list: the opportunity\'s without Sub-opportunities and Changes (CRM-660, CRM-667)', () => {
         const sub = MODULE_SETTING_SCHEMAS['opportunities:subOpportunitySubmodules'];
         assert.ok(sub);
         assert.equal(MODULE_SETTING_AREAS['opportunities:subOpportunitySubmodules'], 'customization');
         assert.equal(
-            sub.safeParse(['leads', 'products', 'activities', 'quotations', 'contracts', 'contacts', 'organizations'].map((id, i) => ({ id, shown: i % 2 === 0 }))).success,
+            sub.safeParse(['leads', 'products', 'activities', 'quotations', 'contracts', 'contacts', 'organizations', 'history'].map((id, i) => ({ id, shown: i % 2 === 0 }))).success,
             true,
         );
-        for (const id of ['sub-opportunities', 'changes', 'history', 'documents', 'customers', 'opportunities']) assert.equal(sub.safeParse([{ id, shown: true }]).success, false, id);
+        for (const id of ['sub-opportunities', 'changes', 'documents', 'customers', 'opportunities']) assert.equal(sub.safeParse([{ id, shown: true }]).success, false, id);
     });
     it('no longer takes Security Groups or Conversion Audit (CRM-299, CRM-303)', () => {
         assert.equal(schema.safeParse([{ id: 'security-groups', shown: false }]).success, false);
