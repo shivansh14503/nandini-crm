@@ -26,6 +26,7 @@ import { ackChanges, restoreAckChanges } from '../shared/duplicateAudit.js';
 import { emailsInclude, normalizeEmails, replaceEmails } from '../shared/entityEmails.js';
 import { assertEmailsDeliverable, queueEmailVerification } from '../email-verification/emailVerification.service.js';
 import { invalidateSyncedCaches, propagateOrganizationName, type NameSyncCounts } from '../shared/nameSync.js';
+import { resolveReferredBy, type ReferredByValue } from '../shared/referredBy.js';
 import { afterFollowUpCommit, renameOrganizationFollowUps } from '../activities/activity.followUp.js';
 import type { ActivityCommitRow } from '../activities/activity.service.js';
 import { loadFollowUpContext } from '../activities/activity.system.js';
@@ -320,6 +321,9 @@ export function toOrganizationData(
         sapCodeTallyId: nullable(input.sapCodeTallyId),
         showroomBranchCode: nullable(input.showroomBranchCode),
         leadSource: nullable(input.leadSource),
+        referredBy: nullable(input.referredBy),
+        referredById: nullable(input.referredById),
+        partnerCompany: nullable(input.partnerCompany),
         memberOf: nullable(input.memberOf),
         parentOrganizationId: extras.parentOrganizationId,
         numberOfEmployees: nullable(input.numberOfEmployees),
@@ -373,10 +377,14 @@ export async function createOrganizationRecord(
     input: OrganizationWriteInput,
     user: AuthUser,
     lookups: PrefetchedLookups = {},
+    /** Convert Lead: the lead's own Referred By, which carries over even when it is a legacy typed name. */
+    referredByFrom?: ReferredByValue,
 ): Promise<OrganizationDto> {
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const accountCode = await generateEntityCode(tx, 'ORG');
     const { acknowledged } = await enforceDuplicateRules(tx, { module: 'organizations', trigger: 'create', values: ruleValues(input) }, user);
+    // Referred By must be an active referral (imports name one; the form picks one), as on leads.
+    Object.assign(input, await resolveReferredBy(tx, input, referredByFrom));
     const assignedTo =
         (await assertAssigneeValid(tx, input.assignedTo, { path: 'assignedTo', activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
     const data = {
@@ -574,6 +582,8 @@ export const organizationService = {
 
             const before = toOrganizationDto(existing, flagsFor(existing));
             const merged: Record<string, unknown> = mergePatch(before, patch);
+            // Retyping Referred By without picking a referral means "find it by name", not "keep the old link".
+            if ('referredBy' in patch && !('referredById' in patch)) delete merged.referredById;
             const input = organizationInputSchema.parse(merged);
             input.customFields = checkModulePayload(fieldConfig, merged, input.customFields, {
                 submittedKeys: new Set(Object.keys(patch)),
@@ -588,6 +598,8 @@ export const organizationService = {
                 { module: 'organizations', trigger: 'update', recordId: id, values: ruleValues(input), previous: { ...before } },
                 user,
             );
+            // A Referred By the organization already has (a legacy typed name, or a referral since made Inactive) stays.
+            Object.assign(input, await resolveReferredBy(tx, input, existing));
 
             await tx.organization.update({
                 where: { id },

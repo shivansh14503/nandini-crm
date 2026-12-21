@@ -501,6 +501,13 @@ model Organization {
   sapCodeTallyId         String?   @db.NVarChar(30)
   showroomBranchCode     String?   @db.NVarChar(30)
   leadSource             String?   @db.NVarChar(50)
+  /// Name of the Referral picked as Referred By (written through on rename), or legacy free text when `referredById` is null.
+  /// Shown for Lead Source CA / Reference by a Field Rule, as on leads (CRM-657). See shared/referredBy.ts.
+  referredBy             String?   @db.NVarChar(200)
+  /// The Referral (Referred By) record.
+  referredById           String?   @db.NVarChar(50)
+  /// Name of a partner organization (Customer Type Partner); shown for Lead Source Partner by a Field Rule (CRM-657).
+  partnerCompany         String?   @db.NVarChar(200)
   /// Display name of the parent corporation (free text in the form); parentOrganizationId links it when known.
   memberOf               String?   @db.NVarChar(200)
   parentOrganizationId   String?   @db.NVarChar(50)
@@ -582,8 +589,10 @@ model Organization {
   convertedLeads     Lead[]         @relation("LeadConvertedOrganization")
   billingCityRef     City?          @relation("OrganizationBillingCity", fields: [billingCityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   shippingCityRef    City?          @relation("OrganizationShippingCity", fields: [shippingCityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  referredByRecord   Referral?      @relation(fields: [referredById], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([billingCityId])
+  @@index([referredById])
   @@index([shippingCityId])
   @@index([organizationName])
   @@index([accountStatus])
@@ -764,6 +773,7 @@ model Referral {
   emailAddress  EntityEmail[]
   leads         Lead[]
   opportunities Opportunity[]
+  organizations Organization[]
 
   @@index([mobile])
   @@index([name])

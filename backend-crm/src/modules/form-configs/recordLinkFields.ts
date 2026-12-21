@@ -34,6 +34,7 @@ export const RECORD_LINK_FIELDS: Readonly<Partial<Record<CrmModuleKey, Readonly<
     opportunities: { organizationName: ORGANIZATION, contact: CONTACT, referredBy: REFERRAL },
     quotations: { organizationName: ORGANIZATION, contact: CONTACT },
     contacts: { organizationName: ORGANIZATION },
+    organizations: { referredBy: REFERRAL },
     tickets: { organizationName: ORGANIZATION, contact: CONTACT },
     contracts: { organizationName: ORGANIZATION, contact: CONTACT, opportunity: { idKey: 'opportunityId', module: 'opportunities' } },
     'development-projects': { organizationName: ORGANIZATION, contact: CONTACT },

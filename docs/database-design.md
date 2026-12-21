@@ -436,7 +436,7 @@ second step of new-user setup (system design §8.64). No row = not set up (or sk
 | Group | Columns |
 | --- | --- |
 | Identity | `id`, `accountCode` (UNIQUE), `organizationName` (stored UPPERCASE), `mailingName`, `tradeName` |
-| Overview | `natureOfBusiness`, `accountStatus` (`Active`/`Inactive`), `inactivityReason`, `typeOfEntity`, `customerType`, `natureOfPartner` (partner organizations only: shown, required and emptied otherwise for `customerType` Partner by a starting Field Rule, CRM-410; list `partner_nature`; migration `20261125170000_org_nature_of_partner`), `sapCodeTallyId`, `showroomBranchCode`, `leadSource`, `memberOf`, `parentOrganizationId` → `Organization`, `numberOfEmployees`, `annualTurnover`, `addDescriptionAndScope`, `accountVerified`/`verifiedAt`/`verifiedBy`, `activeAmc`, `activeCloud`, `provideSupport`, `assignedTo` (owner) |
+| Overview | `natureOfBusiness`, `accountStatus` (`Active`/`Inactive`), `inactivityReason`, `typeOfEntity`, `customerType`, `natureOfPartner` (partner organizations only: shown, required and emptied otherwise for `customerType` Partner by a starting Field Rule, CRM-410; list `partner_nature`; migration `20261125170000_org_nature_of_partner`), `sapCodeTallyId`, `showroomBranchCode`, `leadSource`, `referredBy` + `referredById` → `Referral` (NO ACTION) and `partnerCompany` (as on leads, CRM-657: shown, required and emptied otherwise for `leadSource` CA / Reference and Partner by starting Field Rules; migration `20270415090000_organization_lead_source`, index `referredById`), `memberOf`, `parentOrganizationId` → `Organization`, `numberOfEmployees`, `annualTurnover`, `addDescriptionAndScope`, `accountVerified`/`verifiedAt`/`verifiedBy`, `activeAmc`, `activeCloud`, `provideSupport`, `assignedTo` (owner) |
 | Billing address | `billingAddress` (the street; the `billingStreet` copy was dropped by CRM-588), `billingCityId` → `City`, `billingCity`, `billingState`, `billingPostalCode`, `billingCountry` |
 | Shipping address | same set with `shipping*`, `copyAddressFromBilling` |
 | Tax & bank | `registrationType`, `panNumber`, `msmeRegnNumber`, `gstNumber`, `cinNo`, `tanNumber`, `accountName`, `bankName`, `ifscCode`, `accountNo`, `typeOfAccount`, `bankAddress` |
@@ -1017,7 +1017,7 @@ fields without Left Job, Phone 3–5, Is Primary Contact, Communication Type, DN
 (`Active` / `Inactive`, default `Active`; fixed dropdown `referral_status`), `customDataJson`, audit/soft delete.
 Emails live in `EntityEmail.referralId` (cascade). No record number (no document series).
 
-`Lead.referredById` and `Opportunity.referredById` point here (NO ACTION) and `referredBy` keeps the referral's name,
+`Lead.referredById`, `Opportunity.referredById` and `Organization.referredById` (CRM-657) point here (NO ACTION) and `referredBy` keeps the referral's name,
 written through on a rename (`propagateReferralName`). New values must be an **Active** referral; a referral that
 later goes Inactive or is deleted stays on the records that already have it. Rows created before the migration keep
 their free-text `referredBy` with `referredById` NULL (`modules/shared/referredBy.ts`).

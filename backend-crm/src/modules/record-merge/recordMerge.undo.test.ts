@@ -293,8 +293,8 @@ describe('undoMovesInChunks (job undo_move)', () => {
 
     it('resumes after a crash between two chunks of one relation', async () => {
         const db = jobDb();
-        // 1 count + 1 series + 4 text links + 1 BookingLink + 1 LoggedEmailLink, then Activity chunk 1 commits and chunk 2 crashes.
-        db.crashOn(10);
+        // 1 count + 1 series + 5 text links + 1 BookingLink + 1 LoggedEmailLink, then Activity chunk 1 commits and chunk 2 crashes.
+        db.crashOn(11);
         await assert.rejects(undoMovesInChunks(db.state.run, 'T1', db.runTx), /worker crashed/);
         assert.equal(db.state.remaining, TOTAL - MOVE_CHUNK);
         const counts = await undoMovesInChunks(db.state.run, 'T1', db.runTx);

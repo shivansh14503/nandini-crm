@@ -113,7 +113,7 @@ export const ADVANCE_AMOUNT_RULES: FieldRule[] = [
 
 const when = (field: string, values: string[]): FieldRule['when'] => ({ match: 'all', conditions: [{ field, op: 'in', values }] });
 
-/** Lead Source CA / Reference asks who referred the record; Partner names the Partner Company (leads, opportunities). */
+/** Lead Source CA / Reference asks who referred the record; Partner names the Partner Company (leads, opportunities, organizations). */
 const LEAD_SOURCE_RULES: FieldRule[] = [
     {
         id: 'referred-by-for-ca-reference',
@@ -217,6 +217,12 @@ export const BUILT_IN_FORM_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
         },
     ],
 };
+
+/**
+ * Organizations (CRM-657): Lead Source works as on leads, through the same rules (Referred By for CA / Reference,
+ * Partner Company for Partner). Seeded by migration `20270415090000_organization_lead_source`.
+ */
+export const ORGANIZATION_LEAD_SOURCE_RULES: FieldRule[] = LEAD_SOURCE_RULES;
 
 /**
  * Products (CRM-537): Tally Serial Required and Multiple Tally Serials only mean something while Show Tally Serial No is
@@ -349,7 +355,7 @@ export const MOVED_FORM_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
 /** Every rule a new database starts with, per form (an admin may change or delete them). */
 export const DEFAULT_FIELD_RULES: Partial<Record<CrmModuleKey, FieldRule[]>> = {
     leads: BUILT_IN_FORM_RULES.leads,
-    organizations: BUILT_IN_FORM_RULES.organizations,
+    organizations: [...(BUILT_IN_FORM_RULES.organizations ?? []), ...ORGANIZATION_LEAD_SOURCE_RULES],
     opportunities: [...ADVANCE_AMOUNT_RULES, ...(BUILT_IN_FORM_RULES.opportunities ?? []), ...(MOVED_FORM_RULES.opportunities ?? [])],
     quotations: MOVED_FORM_RULES.quotations,
     products: [...PRODUCT_TALLY_SERIAL_RULES, ...(MOVED_FORM_RULES.products ?? [])],

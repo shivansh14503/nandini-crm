@@ -22,6 +22,10 @@ export const organizationFieldsSchema = z.object({
         sapCodeTallyId: optionalText('SAP Code / Tally ID', L.shortCode),
         showroomBranchCode: optionalText('Showroom / Branch Code', L.shortCode),
         leadSource: optionalString,
+        // Shown and required for Lead Source CA / Reference and Partner by the form's Field Rules, as on leads.
+        referredBy: optionalString,
+        referredById: optionalString,
+        partnerCompany: optionalString,
         memberOf: optionalText('Parent Corporation', L.organizationName),
         numberOfEmployees: optionalString,
         annualTurnover: optionalString,

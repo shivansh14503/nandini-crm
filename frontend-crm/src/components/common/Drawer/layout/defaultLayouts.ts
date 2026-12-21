@@ -300,6 +300,8 @@ function organizationsLayout(): DrawerLayoutDocument {
                     f('b-npartner', 'natureOfPartner', 'standard'),
                     f('b-member', 'memberOf', 'standard'),
                     f('b-source', 'leadSource', 'standard'),
+                    f('b-referred', 'referredBy', 'standard'),
+                    f('b-partner', 'partnerCompany', 'standard'),
                 ]),
                 sec('s-ids', 'ACCOUNT IDENTIFIERS', 'subtle', 1, [
                     f('b-account', 'accountCode', 'code'),

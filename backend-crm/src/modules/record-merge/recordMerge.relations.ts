@@ -252,10 +252,11 @@ export interface TextLinkSpec {
     where?: (refs: { survivor: string; merge: string }) => string;
 }
 
-/** Lead / Opportunity Partner Company naming the loser (a Customer-Type Partner organization). */
+/** Lead / Opportunity / Organization Partner Company naming the loser (a Customer-Type Partner organization). */
 export const PARTNER_NAME_LINKS: readonly TextLinkSpec[] = [
     { key: 'Lead.partnerCompany', label: 'Leads naming it as Partner Company', table: 'Lead', column: 'partnerCompany', updatedAt: true },
     { key: 'Opportunity.partnerCompany', label: 'Opportunities naming it as Partner Company', table: 'Opportunity', column: 'partnerCompany', updatedAt: true },
+    { key: 'Organization.partnerCompany', label: 'Organizations naming it as Partner Company', table: 'Organization', column: 'partnerCompany', updatedAt: true },
 ];
 
 /** Live leads whose Organization Name is the loser's name (the Related tab links an organization to its leads by name). */

@@ -26,6 +26,12 @@ export interface OrganizationDto extends OrganizationViewerFlags {
     sapCodeTallyId: string;
     showroomBranchCode: string;
     leadSource: string;
+    /** Shown, and required, when Lead Source is CA or Reference: the referral's name (see referredById). */
+    referredBy: string;
+    /** The Referral picked as Referred By; absent for a legacy typed name. */
+    referredById?: string;
+    /** Shown, and required, when Lead Source is Partner: a partner organization's name. */
+    partnerCompany: string;
     memberOf: string;
     parentOrganizationId: string;
     numberOfEmployees: string;
@@ -94,6 +100,9 @@ export function toOrganizationDto(
         sapCodeTallyId: text(row.sapCodeTallyId),
         showroomBranchCode: text(row.showroomBranchCode),
         leadSource: text(row.leadSource),
+        referredBy: text(row.referredBy),
+        referredById: row.referredById ?? undefined,
+        partnerCompany: text(row.partnerCompany),
         memberOf: text(row.memberOf),
         parentOrganizationId: text(row.parentOrganizationId),
         numberOfEmployees: text(row.numberOfEmployees),

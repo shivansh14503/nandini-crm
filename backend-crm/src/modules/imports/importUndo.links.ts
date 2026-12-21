@@ -61,7 +61,7 @@ export const UNDO_TABLES: Readonly<Record<MassModuleKey, string>> = {
 
 /**
  * The links that keep a created record (spec §5.3, checked against the schema): Referral links run through Lead /
- * Opportunity `referredById`.
+ * Opportunity / Organization `referredById`.
  */
 export const IMPORT_UNDO_LINKS: Readonly<Record<MassModuleKey, readonly UndoLinkSpec[]>> = {
     organizations: [
@@ -95,7 +95,11 @@ export const IMPORT_UNDO_LINKS: Readonly<Record<MassModuleKey, readonly UndoLink
     quotations: [fk('Quotation', 'revisionOfId', 'revision', 'revisions'), related('quotations')],
     contracts: [related('contracts')],
     tickets: [related('tickets')],
-    referrals: [fk('Lead', 'referredById', 'lead', 'leads'), fk('Opportunity', 'referredById', 'opportunity', 'opportunities')],
+    referrals: [
+        fk('Lead', 'referredById', 'lead', 'leads'),
+        fk('Opportunity', 'referredById', 'opportunity', 'opportunities'),
+        fk('Organization', 'referredById', 'organization', 'organizations'),
+    ],
     activities: [],
     products: [
         fk('OpportunityLineItem', 'productId', 'opportunity line item', 'opportunity line items', { via: { table: 'Opportunity', column: 'opportunityId' } }),

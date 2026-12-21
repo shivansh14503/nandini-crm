@@ -20,6 +20,7 @@ import { assertAssigneeValid } from '../shared/accessControl.js';
 import { ackChanges } from '../shared/duplicateAudit.js';
 import { insertEmailsOfNewRecords, normalizeEmails, type NormalizedEmail } from '../shared/entityEmails.js';
 import type { PrefetchedLookups } from '../shared/prefetch.js';
+import { resolveReferredBy } from '../shared/referredBy.js';
 import { findDuplicatesBatch, type ChunkRecord } from '../duplicates/duplicate.batch.js';
 import type { AckEntry } from '../duplicates/duplicate.types.js';
 import { organizationListInclude, resolveVerification, ruleValues, toOrganizationData } from './organization.service.js';
@@ -63,10 +64,12 @@ export const chunkRecord = (data: KeptOrganization['data'], emails: NormalizedEm
 /**
  * Bulk save of an import chunk of organizations (imports/bulkSave.ts), with `createOrganizationRecord`'s rules in its
  * order: number; the duplicate rules in force (legal name floor, company name, GST Number, PAN, email; against live
- * organizations and the earlier kept rows: `findDuplicatesBatch`); assignee; Member Of link; address places.
+ * organizations and the earlier kept rows: `findDuplicatesBatch`); Referred By's referral; assignee; Member Of link;
+ * address places.
  * Statements per chunk: counter MERGE, taken-numbers read, one lock call, one read per duplicate rule target (the
  * company-name rule reads each row's name on its own), the Member Of read, organization and email inserts, one read
- * back (plus city lookups the import hasn't made yet, the counter update and the audit insert).
+ * back (plus city lookups the import hasn't made yet, a referral read per row naming a Referred By, the counter update
+ * and the audit insert).
  */
 export function bulkCreateOrganizations(user: AuthUser, lookups: PrefetchedLookups): BulkWriter<OrganizationWriteInput> {
     return async (tx, inputs) => {
@@ -84,6 +87,8 @@ export function bulkCreateOrganizations(user: AuthUser, lookups: PrefetchedLooku
             const checked = await checkBulkRow(async () => {
                 const accountCode = await generateEntityCode(tx, 'ORG');
                 const { acknowledged } = await duplicates.enforce(i, earlier);
+                // Referred By must name an active referral, as on a single create (one read, only for rows that name one).
+                Object.assign(input, await resolveReferredBy(tx, input));
                 const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { path: 'assignedTo', activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
                 const parentOrganizationId = input.memberOf ? (read.parentId ?? keptEarlier(read.parentEq)?.data.id ?? null) : null;
                 const columns = await resolveAddressPlaces(tx, 'organization', toOrganizationData(input, {

@@ -245,6 +245,8 @@ const ORGANIZATION_FIELDS: PdfFieldDefinition[] = [
         ['sapCodeTallyId', 'SAP Code / Tally ID', 'text', false],
         ['showroomBranchCode', 'Showroom / Branch Code', 'text', false],
         ['leadSource', 'Lead Source', 'text', false],
+        ['referredBy', 'Referred By', 'text', false],
+        ['partnerCompany', 'Partner Company', 'text', false],
         ['annualTurnover', 'Annual Turnover', 'text', false],
         ['numberOfEmployees', 'Number of Employees', 'text', false],
         ['memberOf', 'Member of (Parent Corporation)', 'text', false],

@@ -71,13 +71,15 @@ export async function propagateContactName(tx: TransactionClient, contactId: str
     });
 }
 
-/** A referral's new name, on the leads and opportunities that picked it as their Referred By. */
+/** A referral's new name, on the leads, opportunities and organizations that picked it as their Referred By. */
 export async function propagateReferralName(tx: TransactionClient, referralId: string, name: string, actor: AuthUser): Promise<NameSyncCounts> {
     const where = { referredById: referralId, isDeleted: false };
     const data = { referredBy: name, updatedBy: actor.username };
     const leads = await tx.lead.updateMany({ where, data });
     const opportunities = await tx.opportunity.updateMany({ where, data });
-    return compact({ leads: leads.count, opportunities: opportunities.count });
+    // Written out (not `data`): the organization name-key check reads every organization write for names.
+    const organizations = await tx.organization.updateMany({ where, data: { referredBy: name, updatedBy: actor.username } });
+    return compact({ leads: leads.count, opportunities: opportunities.count, organizations: organizations.count });
 }
 
 /**
