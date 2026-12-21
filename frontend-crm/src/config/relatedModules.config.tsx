@@ -8,6 +8,7 @@ import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined
 import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined';
 import CallSplitOutlinedIcon from '@mui/icons-material/CallSplitOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
+import HandshakeOutlinedIcon from '@mui/icons-material/HandshakeOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import { QuotationIcon } from '@/components/common/QuotationIcon';
@@ -39,7 +40,8 @@ export type CrmEntityType =
     | 'product'
     | 'quotation'
     | 'ticket'
-    | 'contract';
+    | 'contract'
+    | 'referral';
 
 export type RelatedRecordRow = Record<string, unknown>;
 
@@ -66,6 +68,8 @@ export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
     { id: 'changes', label: 'Changes', icon: <HistoryOutlinedIcon /> },
     { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
     { id: 'member-organizations', label: 'Member Organizations', icon: <AccountTreeOutlinedIcon /> },
+    // The organizations a partner gave us: converted leads that named it as Partner Company (CRM-659).
+    { id: 'customers', label: 'Customers', icon: <HandshakeOutlinedIcon /> },
     { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
     { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
     { id: 'opportunities', label: 'Opportunities', icon: <TrendingUpOutlinedIcon /> },
@@ -79,7 +83,8 @@ export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
 
 /** Each detail view's built-in submodules, in order: shown until an admin changes the form's Submodules tab. */
 export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
-    organization: ['activities', 'tickets', 'contacts', 'contracts', 'changes', 'leads', 'opportunities', 'member-organizations', 'documents', 'products', 'quotations'],
+    // Customers: the organizations its converted leads named it Partner Company for (CRM-659).
+    organization: ['activities', 'tickets', 'contacts', 'contracts', 'changes', 'leads', 'opportunities', 'member-organizations', 'customers', 'documents', 'products', 'quotations'],
     // Leads: the converted leads that created or linked the contact / opportunity (CRM-493).
     contact: ['activities', 'tickets', 'contracts', 'organizations', 'opportunities', 'leads', 'quotations', 'history', 'changes'],
     // Organizations, Contacts and Opportunities list what Convert Lead created or linked (CRM-386).
@@ -90,10 +95,15 @@ export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
     ticket: ['activities', 'organizations', 'contacts', 'history', 'changes'],
     contract: ['activities', 'organizations', 'contacts', 'opportunities', 'changes'],
     product: ['quotations', 'opportunities', 'organizations', 'documents', 'changes'],
+    // Customers: the organizations its converted leads named it Referred By for (CRM-659).
+    referral: ['customers', 'changes'],
 };
 
-/** The submodule that lists a detail view's own module. A module is never its own submodule (CRM-299). */
-export const OWN_SUBMODULE: Record<CrmEntityType, string> = {
+/**
+ * The submodule that lists a detail view's own module. A module is never its own submodule (CRM-299). A referral has
+ * no Referrals submodule.
+ */
+export const OWN_SUBMODULE: Partial<Record<CrmEntityType, string>> = {
     organization: 'organizations',
     contact: 'contacts',
     lead: 'leads',
@@ -116,13 +126,19 @@ export const EMAIL_HISTORY_OF: Partial<Record<CrmEntityType, { sent: CustomerEma
     ticket: { sent: 'tickets' },
 };
 
+/** The submodules a referral's detail view can list (CRM-659): the customers it gave us, and its change log. */
+const REFERRAL_SUBMODULES: readonly string[] = ['customers', 'changes'];
+
 /**
  * Whether a detail view can list the submodule at all: never its own module, Email History only where emails exist,
- * and Sub-opportunities only on an opportunity (the parts it is billed in, CRM-621).
+ * Sub-opportunities only on an opportunity (the parts it is billed in, CRM-621), and Customers only on an organization
+ * or a referral (the ones a partner or a referral gave us), which lists nothing else (CRM-659).
  */
 export function submoduleFits(entityType: CrmEntityType, id: string): boolean {
     if (id === OWN_SUBMODULE[entityType]) return false;
+    if (entityType === 'referral') return REFERRAL_SUBMODULES.includes(id);
     if (id === 'sub-opportunities') return entityType === 'opportunity';
+    if (id === 'customers') return entityType === 'organization';
     if (id === 'history') return Boolean(EMAIL_HISTORY_OF[entityType]);
     return true;
 }
@@ -137,6 +153,7 @@ export const FORM_OF_ENTITY: Record<CrmEntityType, CrmModuleKey> = {
     quotation: 'quotations',
     ticket: 'tickets',
     contract: 'contracts',
+    referral: 'referrals',
 };
 
 /** The detail view of a Form Builder form, or null when the form has none (no Submodules tab). */
@@ -194,7 +211,7 @@ export function builtInSubmodules(entityType: CrmEntityType): SubmoduleSettingEn
 /**
  * The record's own lists that the browser still holds for the Related tab: its activities, its change log and how
  * many emails it has. Every other related module (contacts, opportunities, quotations, leads, organizations, member
- * organizations, products, tickets, contracts) is matched on the server (`GET /api/related`, CRM-153),
+ * organizations, customers, products, tickets, contracts) is matched on the server (`GET /api/related`, CRM-153),
  * so no whole table is downloaded.
  */
 export interface RelatedRecordDatasets {
@@ -264,6 +281,7 @@ const AUDIT_ENTITY_MAP: Record<CrmEntityType, AuditEntityType> = {
     quotation: 'quotations',
     ticket: 'tickets',
     contract: 'contracts',
+    referral: 'referrals',
 };
 
 interface ExtractedEntityContext {

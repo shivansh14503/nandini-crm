@@ -81,6 +81,8 @@ describe('module setting <form>:submodules (Form Builder › Submodules)', () =>
     });
     it('never lists a module as its own submodule (CRM-299, CRM-303)', () => {
         for (const m of SUBMODULE_FORMS) {
+            // There is no Referrals submodule (a referral lists only Customers and Changes, CRM-659).
+            if (m === 'referrals') continue;
             const own = OWN_SUBMODULE[m];
             assert.ok(own, m);
             const parsed = MODULE_SETTING_SCHEMAS[`${m}:submodules`].safeParse([{ id: own, shown: false }]);
@@ -99,6 +101,14 @@ describe('module setting <form>:submodules (Form Builder › Submodules)', () =>
         for (const m of SUBMODULE_FORMS) {
             assert.equal(MODULE_SETTING_SCHEMAS[`${m}:submodules`].safeParse([{ id: 'sub-opportunities', shown: true }]).success, m === 'opportunities', m);
         }
+    });
+    it('offers Customers only on the Organization and Referral forms, and a referral only Customers and Changes (CRM-659)', () => {
+        for (const m of SUBMODULE_FORMS) {
+            assert.equal(MODULE_SETTING_SCHEMAS[`${m}:submodules`].safeParse([{ id: 'customers', shown: true }]).success, m === 'organizations' || m === 'referrals', m);
+        }
+        const referral = MODULE_SETTING_SCHEMAS['referrals:submodules'];
+        assert.equal(referral.safeParse([{ id: 'changes', shown: true }, { id: 'customers', shown: false }]).success, true);
+        for (const id of ['activities', 'leads', 'organizations', 'contacts', 'history']) assert.equal(referral.safeParse([{ id, shown: true }]).success, false, id);
     });
     it('no longer takes Security Groups or Conversion Audit (CRM-299, CRM-303)', () => {
         assert.equal(schema.safeParse([{ id: 'security-groups', shown: false }]).success, false);

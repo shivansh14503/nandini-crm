@@ -162,6 +162,31 @@ describe('relatedWhere', () => {
         // Only an organization has members.
         assert.equal(relatedWhere('member_organizations', relatedContextOf('contact', { id: 'c1', organizationId: 'o1' }), admin), null);
     });
+
+    it('an organization lists the customers its converted leads named it Partner Company for (CRM-659)', () => {
+        const ctx = relatedContextOf('organization', { id: 'o1', organizationName: ' Acme Partners ' });
+        assert.ok(RELATED_MODULES_OF.organization.includes('customers'));
+        const customers = relatedWhere('customers', ctx, admin)!;
+        // Organizations a live, converted lead was converted into, whose Partner Company is this one's name; never itself.
+        assert.match(customers.sql, /\[l\]\.\[isDeleted\] = 0/);
+        assert.match(customers.sql, /\[l\]\.\[convertedOrganizationId\] IS NOT NULL/);
+        assert.match(customers.sql, /LTRIM\(RTRIM\(\[l\]\.\[partnerCompany\]\)\) = \?/);
+        assert.match(customers.sql, /\[o\]\.\[id\] <> \?\)$/);
+        assert.deepEqual(customers.values, ['acme partners', 'o1']);
+        // Only an organization has customers.
+        for (const e of ['contact', 'lead', 'opportunity'] as const) assert.equal(relatedWhere('customers', relatedContextOf(e, { id: 'r1', organizationId: 'o1' }), admin), null, e);
+    });
+
+    it('a referral lists the customers its converted leads named it Referred By for, by id (CRM-659)', () => {
+        assert.deepEqual(RELATED_MODULES_OF.referral, ['customers']);
+        const ctx = relatedContextOf('referral', { id: 'r1', name: 'Ravi Kumar' });
+        const customers = relatedWhere('customers', ctx, admin)!;
+        assert.match(customers.sql, /\[l\]\.\[convertedOrganizationId\] IS NOT NULL AND \[l\]\.\[referredById\] = \?\)$/);
+        assert.doesNotMatch(customers.sql, /partnerCompany/);
+        assert.deepEqual(customers.values, ['r1']);
+        // Nothing else of a referral is a related module.
+        assert.equal(relatedWhere('organizations', ctx, admin), null);
+    });
 });
 
 describe('composeProductRow', () => {

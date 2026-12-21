@@ -5255,6 +5255,18 @@ is hidden. Edits go into the Form Builder draft and are saved with Save Changes,
   tables have a **Create Contact** / **Create Opportunity** button for a role that may create one: it opens
   `/contacts/new?organizationId=` / `/opportunities/new?organizationId=`, whose form starts with the organization
   filled in (the contact's link too; the opportunity links by the name on save, as a typed name does).
+- **Customers** (CRM-659, built-in on organizations only, after Member Organizations): the customers a partner gave
+  us. It lists the organizations that live converted leads were converted into (`convertedOrganizationId`) where the
+  lead's **Partner Company** is this organization, never the organization itself
+  (`GET /api/related/organization/:id/customers`). Partner Company is stored as the partner's name, so the match is
+  the lead's trimmed Partner Company against this organization's name (case-insensitive); a lead converted into an
+  organization that already existed counts too. Rows are organizations the user may open, with the Organizations
+  list's columns, links and drawer. A non-partner organization shows 0. Saved Submodules settings need no migration:
+  a submodule a setting doesn't name follows it, on when it is built-in.
+  A **referral's** record page has the same sidebar now (`RecordWorkspace`, Form Builder › Referrals › Submodules) with
+  only **Customers** and **Changes** (built-in, both on; nothing else fits a referral). Its Customers are the
+  organizations live converted leads were converted into whose **Referred By** (Lead Source CA / Reference) is this
+  referral, matched by `referredById` only (`GET /api/related/referral/:id/customers`).
 - A lead's Organizations, Contacts and Opportunities (built-in on leads, CRM-386) list the records Convert Lead created
   or linked, matched by the lead's `convertedOrganizationId` / `convertedContactId` / `convertedOpportunityId` only
   (never by a shared name), so they show 0 until the lead is converted. Both ways (CRM-493): a contact's and an
