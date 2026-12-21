@@ -192,10 +192,11 @@ export const MASS_FIELD_DENYLIST: Readonly<Record<SettableModuleKey, readonly st
     ],
     products: [
         ...COMMON_DENYLIST,
-        // Prices are per product.
+        // Prices are per product, and so is a product's own discount limit (Maximum Discount itself can be set).
         'cost',
         'mrp',
         'msp',
+        'maxDiscountPercent',
         // Making a product Inactive needs a reason (and the Sales admin area), which "Set a field" can't send.
         'status',
     ],

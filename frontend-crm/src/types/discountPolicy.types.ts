@@ -54,6 +54,8 @@ export interface DiscountPolicyOptions {
 /** The reader's own limits; `action` is what happens over them as things stand now. */
 export interface MyDiscountLimits extends DiscountLimits {
     enabled: boolean;
+    /** Some products have a Maximum Discount of their own (Own limit or No limit, CRM-669) in place of these. */
+    productLimits: boolean;
     action: DiscountPolicyAction;
     modules: DiscountPolicyModule[];
 }

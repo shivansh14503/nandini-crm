@@ -14,7 +14,7 @@ import { ROUTES } from '@/config/constants';
 
 import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { productFormSchema } from '@/validations';
-import { ACTIVE_PRODUCT_STATUS, type ProductFormData } from '@/types/product.types';
+import { ACTIVE_PRODUCT_STATUS, FOLLOW_DISCOUNT_POLICY, MAX_DISCOUNT_OPTIONS, type ProductFormData } from '@/types/product.types';
 import { productService } from '@/services';
 import { ApiClientError } from '@/services/apiClient';
 import { useProduct, useProductManufacturers } from '@/hooks/queries/useProducts';
@@ -84,6 +84,8 @@ const DEFAULT_FORM: ProductFormData = {
     showTallySerial: 'No',
     tallySerialRequired: 'No',
     multipleTallySerials: 'No',
+    maxDiscount: FOLLOW_DISCOUNT_POLICY,
+    maxDiscountPercent: '',
     description: '',
     termsAndConditions: '',
     status: ACTIVE_PRODUCT_STATUS,
@@ -367,6 +369,21 @@ export default function ProductForm({
                                     label="Multiple Tally Serials"
                                     hint="Yes: a line item can hold more than one Tally Serial No"
                                     options={YES_NO_OPTIONS}
+                                />
+
+                                {/* CRM-669: how the Discount Policy checks this product's quotation and opportunity lines. The
+                                    form's field rule shows and requires Maximum Discount (%) only for Own limit. */}
+                                <RhfSelect<ProductFormData>
+                                    name="maxDiscount"
+                                    label="Maximum Discount"
+                                    hint="Line discount limit under the Discount Policy"
+                                    options={MAX_DISCOUNT_OPTIONS}
+                                />
+                                <RhfPercentageField<ProductFormData>
+                                    name="maxDiscountPercent"
+                                    label="Maximum Discount (%)"
+                                    hint="Used in place of the role's line limit"
+                                    placeholder="e.g. 5"
                                 />
                             </FormGrid>
                         </FormSection>

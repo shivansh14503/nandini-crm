@@ -1,6 +1,9 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270418090000_product_max_discount` (Jira CRM-669: `Product.maxDiscount` (default `Follow the policy`) and
+> `Product.maxDiscountPercent`, a product's own line discount limit for the Discount Policy; products field rule), as of
+> 2026-12-21. Earlier:
 > `20270410090000_sub_opportunity_permissions` (Jira CRM-639: data only, `Roles.permissionsJson` gets a
 > `sub-opportunities` entry with the access each role had through Opportunities, §4.1c), as of 2026-12-18. Earlier:
 > `20270404090000_user_mailbox` (Jira CRM-615: the new `UserMailbox`, a user's own Gmail for sending, §4.1g), as of
@@ -760,7 +763,11 @@ name, so the list holds only titles typed on the product form), `showTallySerial
 `20270321090000_show_tally_serial` set it to `Yes` on every product whose `tallySerialRequired` was `Yes`),
 `tallySerialRequired` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
 `product_tally_serial_required`, CRM-391: the shown serial is required; counts only with `showTallySerial` `Yes`), `multipleTallySerials` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
-`product_multiple_tally_serials`, CRM-443), `description`, `termsAndConditions`, `status` NVARCHAR(30) (`Active` / `Inactive`, default
+`product_multiple_tally_serials`, CRM-443), `maxDiscount` (NVARCHAR(20) `Follow the policy` / `No limit` / `Own limit`,
+default `Follow the policy`, fixed dropdown `product_max_discount`, CRM-669: how the Discount Policy checks a quotation /
+opportunity line with the product, system-design §8.44), `maxDiscountPercent` DECIMAL(5,2) (the product's own line
+limit in %, set while `maxDiscount` is `Own limit`, required then and null otherwise by the products form's field rule;
+migration `20270418090000_product_max_discount`), `description`, `termsAndConditions`, `status` NVARCHAR(30) (`Active` / `Inactive`, default
 `Active`; fixed dropdown `product_status`), `inactivityReason` NVARCHAR(500), `inactiveSince` DATETIME2 (the exact moment, shown as date + time) and
 `inactivatedBy` NVARCHAR(50) (username), `customDataJson`, audit/soft-delete. Only roles with the admin panel (`isAdminUser`) change
 `status`; making a product Inactive needs a reason and stamps `inactiveSince` / `inactivatedBy` (kept while it stays

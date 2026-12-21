@@ -6514,8 +6514,20 @@ Code: `modules/discount-policy` (`discountPolicy.core.ts` is pure).
   are the request's reasons, and the approval's fingerprint holds those words, so a changed figure asks again. Saving the policy with this action makes that process ("Over the discount
   policy": the requester's manager approves) for each module that has none testing the field. While approvals are
   switched off the policy blocks instead, so a limit is never without effect.
+- **Per-product limits (CRM-669).** Every product has a **Maximum Discount** (`Product.maxDiscount`, fixed dropdown
+  `product_max_discount`): **Follow the policy** (default; the line takes the role's line limit), **No limit** (its
+  lines are never over the policy: neither the line discount nor the MSP check, so never blocked or sent for approval)
+  or **Own limit** (**Maximum Discount (%)**, `maxDiscountPercent`, **replaces** the role's line limit on its lines,
+  for every role, stricter or looser; the owner chose "replaces" over "the stricter of the two"). Maximum Discount (%)
+  shows and is required only for Own limit through a seeded products Field Rule (`PRODUCT_MAX_DISCOUNT_RULES`). The
+  Lump Sum Discount limit and the role's Below MSP switch still come from the role (Own limit lines keep the MSP
+  check). Product limits work only while the policy is on and covers the module. `discountBreaches` takes the
+  products' limits (`ProductDiscountLimits`: id → % or null for No limit); `productsOf` reads the lines' products once
+  (MSP and limit together). An Own limit counts even for a role with no limits at all.
 - **Forms.** `DiscountPolicyHint` above the line items of the quotation and opportunity forms tells the user their
-  limits and what happens over them (`GET /api/discount-policy/mine`).
+  limits and what happens over them, and that some products have their own limit (`GET /api/discount-policy/mine`,
+  `productLimits`). Admin › Discount Policy explains the per-product settings under Limits and links to the Product
+  Catalog.
 
 ### 8.45 Helpdesk teams and queues (SVC-01, CRM-435)
 

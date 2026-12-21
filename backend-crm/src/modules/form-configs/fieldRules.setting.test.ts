@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
 import { fieldRuleConditionFields, fieldRuleTargets, validateFieldRules } from '../conditions/core/fieldRules.js';
 import { DEFAULT_CATEGORIES, DEFAULT_FIELDS } from './formConfig.defaults.js';
-import { ADVANCE_AMOUNT_RULES, assertValidFieldRules, BUILT_IN_FORM_RULES, CONTRACT_VISITS_RULES, DEFAULT_FIELD_RULES, fieldRulesSchema, GST_REGISTRATION_TYPES, MOVED_FORM_RULES, ORGANIZATION_LEAD_SOURCE_RULES, PRODUCT_TALLY_SERIAL_RULES } from './fieldRules.setting.js';
+import { ADVANCE_AMOUNT_RULES, assertValidFieldRules, BUILT_IN_FORM_RULES, CONTRACT_VISITS_RULES, DEFAULT_FIELD_RULES, fieldRulesSchema, GST_REGISTRATION_TYPES, MOVED_FORM_RULES, ORGANIZATION_LEAD_SOURCE_RULES, PRODUCT_MAX_DISCOUNT_RULES, PRODUCT_TALLY_SERIAL_RULES } from './fieldRules.setting.js';
 import type { FieldRule } from '../conditions/core/fieldRules.js';
 import type { FormConfigsPayload } from './formConfig.service.js';
 
@@ -17,6 +17,7 @@ const BUILT_IN_MIGRATION = path.resolve(here, '../../../prisma/migrations/202702
 const CUSTOM_FIELDS_BUILT_IN_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270401090000_custom_fields_built_in/migration.sql');
 const FROM_CODE_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270403090000_field_rules_from_code/migration.sql');
 const ORGANIZATION_LEAD_SOURCE_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270415090000_organization_lead_source/migration.sql');
+const MAX_DISCOUNT_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270418090000_product_max_discount/migration.sql');
 const GST_NUMBER_MIGRATION = path.resolve(here, '../../../prisma/migrations/20270323090000_gst_number_everywhere/migration.sql');
 
 const dropdowns = DEFAULT_CATEGORIES.map((c) => ({ key: c.key, options: c.options.map((o) => ({ value: typeof o === 'string' ? o : o.value })) }));
@@ -66,6 +67,12 @@ describe('field rules setting', () => {
         const sql = readFileSync(SHOW_TALLY_SERIAL_MIGRATION, 'utf8');
         const appended = [...sql.matchAll(/JSON_QUERY\(N'(.*?)'\)\), \[version\][^\n]*\n\s*WHERE \[module\] = N'products'/g)].map(([, json]) => JSON.parse(json.replace(/''/g, "'")));
         assert.deepEqual(appended, PRODUCT_TALLY_SERIAL_RULES);
+    });
+
+    it('the Maximum Discount migration appends exactly the product Maximum Discount (%) rule (CRM-669)', () => {
+        const sql = readFileSync(MAX_DISCOUNT_MIGRATION, 'utf8');
+        const appended = [...sql.matchAll(/JSON_QUERY\(N'(.*?)'\)\), \[version\][^\n]*\n\s*WHERE \[module\] = N'products'/g)].map(([, json]) => JSON.parse(json.replace(/''/g, "'")));
+        assert.deepEqual(appended, PRODUCT_MAX_DISCOUNT_RULES);
     });
 
     it('the custom-fields-built-in migration seeds exactly the Allocated Visits rule (CRM-603)', () => {

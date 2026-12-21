@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { breachText, defaultDiscountPolicy, discountBreaches, discountFigures, hasLimits, limitsFor, type DiscountLimits, type DiscountPolicy, type PolicyLine } from './discountPolicy.core.js';
+import { breachText, defaultDiscountPolicy, discountBreaches, discountFigures, hasLimits, hasOwnProductLimits, limitsFor, type DiscountLimits, type DiscountPolicy, type PolicyLine } from './discountPolicy.core.js';
 
 const line = (patch: Partial<PolicyLine> = {}): PolicyLine => ({ productId: 'p1', productName: 'Tally Prime Gold', quantity: 2, rate: 1000, discount: 10, discountType: 'percentage', ...patch });
 const LIMITS: DiscountLimits = { lineDiscountPercent: 10, lumpSumPercent: 5, belowMsp: false };
@@ -80,5 +80,58 @@ describe('discount policy core (SAL-03)', () => {
             discountBreaches(added, discountFigures(added, 200, MSP), LIMITS, before).map((b) => b.path.join('.')),
             ['lineItems.1.discount'],
         );
+    });
+
+    describe('per-product Maximum Discount (CRM-669)', () => {
+        const NONE: DiscountLimits = { lineDiscountPercent: null, lumpSumPercent: null, belowMsp: true };
+        const server = (patch: Partial<PolicyLine> = {}) => line({ productId: 'p2', productName: 'Tally Server', ...patch });
+
+        it('an Own limit replaces the role limit on its lines, stricter or looser', () => {
+            const lines = [line({ discount: 8 }), server({ discount: 8 })];
+            const products = new Map([['p1', 5]]);
+            const breaches = discountBreaches(lines, discountFigures(lines, 0, new Map()), LIMITS, undefined, products);
+            // p1 has its own 5%: 8% is over it, though the role allows 10%. p2 follows the role: 8% is fine.
+            assert.deepEqual(breaches.map((b) => b.path.join('.')), ['lineItems.0.discount']);
+            assert.match(breaches[0].message, /Tally Prime Gold can take up to 5% discount on a line item \(its own limit\): this line has 8%/);
+            assert.equal(breachText(breaches), 'Line discount 8% on Tally Prime Gold (product limit 5%)');
+            // Looser than the role: 25% is within its own 30%.
+            const high = [line({ discount: 25 })];
+            assert.deepEqual(discountBreaches(high, discountFigures(high, 0, new Map()), LIMITS, undefined, new Map([['p1', 30]])), []);
+        });
+
+        it('an Own limit applies even to a role without limits', () => {
+            const lines = [line({ discount: 8 })];
+            assert.equal(discountBreaches(lines, discountFigures(lines, 0, new Map()), NONE, undefined, new Map([['p1', 5]])).length, 1);
+        });
+
+        it('a No limit line is never over the policy, neither its discount nor its MSP', () => {
+            const lines = [line({ discount: 60 }), server({ discount: 60 })];
+            const breaches = discountBreaches(lines, discountFigures(lines, 0, new Map([['p1', 850], ['p2', 850]])), LIMITS, undefined, new Map([['p1', null]]));
+            assert.deepEqual(
+                breaches.map((b) => [b.kind, b.path.join('.')]),
+                [
+                    ['line', 'lineItems.1.discount'],
+                    ['msp', 'lineItems.1.discount'],
+                ],
+            );
+        });
+
+        it('the lump sum limit stays the role\'s', () => {
+            const lines = [line({ discount: 0 })];
+            assert.deepEqual(discountBreaches(lines, discountFigures(lines, 400, new Map()), LIMITS, undefined, new Map([['p1', null]])).map((b) => b.kind), ['lumpSum']);
+        });
+
+        it('with the saved record, a discount already given under its own limit stays', () => {
+            const saved = [line({ discount: 8 })];
+            const products = new Map([['p1', 5]]);
+            const before = { lines: saved, figures: discountFigures(saved, 0, new Map()) };
+            assert.deepEqual(discountBreaches(saved, discountFigures(saved, 0, new Map()), LIMITS, before, products), []);
+        });
+
+        it('knows when products have limits of their own', () => {
+            assert.equal(hasOwnProductLimits(new Map()), false);
+            assert.equal(hasOwnProductLimits(new Map([['p1', null]])), false);
+            assert.equal(hasOwnProductLimits(new Map([['p1', null], ['p2', 3]])), true);
+        });
     });
 });

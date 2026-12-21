@@ -224,7 +224,8 @@ export function DiscountPolicyView() {
                 title="Discount policy"
                 description={
                     <>
-                        How much discount each role may give on line items and as a Lump Sum Discount, and who may sell below a product&apos;s MSP.
+                        How much discount each role may give on line items and as a Lump Sum Discount, and who may sell below a product&apos;s MSP. A
+                        product can set its own line limit, or none, with its Maximum Discount.
                     </>
                 }
                 actions={
@@ -343,6 +344,17 @@ export function DiscountPolicyView() {
                     Line item discount is a percentage of the line&apos;s Gross Amount; Lump Sum Discount is a percentage of the Total Taxable Amount. Below MSP
                     compares a line&apos;s rate after its discount with the product&apos;s MSP in the Product Catalog (products without an MSP are never below it).
                 </Typography>
+                <Alert severity="info" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
+                    <Box component="span" sx={{ fontWeight: 700 }}>
+                        Per-product limits.
+                    </Box>{' '}
+                    Each product in the Product Catalog has a Maximum Discount: <b>Follow the policy</b> (the default) uses the line limit above;{' '}
+                    <b>No limit</b> means its lines are never checked, not even against its MSP; <b>Own limit</b> uses the product&apos;s Maximum Discount (%)
+                    instead of the role&apos;s line limit, for every role. The Lump Sum Discount limit always comes from the rows above.{' '}
+                    <Box component={Link} href={ROUTES.PRODUCTS} sx={{ color: 'var(--crm-text-blue-700)', fontWeight: 600 }}>
+                        Open the Product Catalog
+                    </Box>
+                </Alert>
             </Section>
 
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />

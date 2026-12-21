@@ -14,6 +14,7 @@ import {
     discountBreaches,
     discountFigures,
     hasLimits,
+    hasOwnProductLimits,
     isDiscountPolicyModule,
     limitsFor,
     type DiscountLimits,
@@ -21,7 +22,9 @@ import {
     type DiscountPolicyAction,
     type DiscountPolicyModule,
     type PolicyLine,
+    type ProductDiscountLimits,
 } from './discountPolicy.core.js';
+import { NO_DISCOUNT_LIMIT, OWN_DISCOUNT_LIMIT } from '../products/product.validator.js';
 import { loadDiscountPolicy } from './discountPolicy.setting.js';
 
 /**
@@ -53,12 +56,30 @@ async function roleLimits(db: Db, policy: DiscountPolicy, roleName: string): Pro
     return limitsFor(policy, role?.id ?? null);
 }
 
-async function figuresOf(db: Db, record: DiscountedLines, needsMsp: boolean) {
-    const ids = needsMsp ? [...new Set(record.lineItems.map((l) => l.productId).filter((id): id is string => Boolean(id)))] : [];
-    const products = ids.length > 0 ? await db.product.findMany({ where: { id: { in: ids }, msp: { not: null } }, select: { id: true, msp: true } }) : [];
-    const msp = new Map(products.map((p) => [p.id, p.msp ? decimalToNumber(p.msp) : 0]));
-    return discountFigures(record.lineItems, record.lumpSumDiscount, msp, record.exchangeRate ?? 1);
+/** What the policy reads from the products of some records' lines: each one's MSP (rupees) and own discount limit. */
+interface PolicyProducts {
+    msp: Map<string, number>;
+    /** Products with a Maximum Discount of their own (CRM-669): Own limit %, or null for No limit. */
+    limits: ProductDiscountLimits;
 }
+
+async function productsOf(db: Db, ...records: (DiscountedLines | undefined)[]): Promise<PolicyProducts> {
+    const ids = [...new Set(records.flatMap((r) => r?.lineItems.map((l) => l.productId) ?? []).filter((id): id is string => Boolean(id)))];
+    const rows =
+        ids.length > 0
+            ? await db.product.findMany({ where: { id: { in: ids } }, select: { id: true, msp: true, maxDiscount: true, maxDiscountPercent: true } })
+            : [];
+    const limits = new Map<string, number | null>();
+    for (const row of rows) {
+        if (row.maxDiscount === NO_DISCOUNT_LIMIT) limits.set(row.id, null);
+        // An Own limit without a percent (only a direct database edit leaves one) follows the policy.
+        else if (row.maxDiscount === OWN_DISCOUNT_LIMIT && row.maxDiscountPercent !== null) limits.set(row.id, decimalToNumber(row.maxDiscountPercent));
+    }
+    return { msp: new Map(rows.filter((r) => r.msp !== null).map((r) => [r.id, decimalToNumber(r.msp)])), limits };
+}
+
+const figuresOf = (record: DiscountedLines, products: PolicyProducts) =>
+    discountFigures(record.lineItems, record.lumpSumDiscount, products.msp, record.exchangeRate ?? 1);
 
 /**
  * Refuses (400 with the fields at fault) a save that puts the record's discounts over the saver's limits, while the
@@ -77,11 +98,12 @@ export async function assertDiscountPolicy(
     if (!policy.enabled || !policy.modules.includes(module)) return;
     if ((await actionInForce(policy)) !== 'block') return;
     const limits = await roleLimits(tx, policy, user.role);
-    if (!hasLimits(limits)) return;
-    const figures = await figuresOf(tx, after, !limits.belowMsp);
+    const afterProducts = await productsOf(tx, after);
+    if (!hasLimits(limits) && !hasOwnProductLimits(afterProducts.limits)) return;
     const saved = typeof before === 'function' ? await before() : before;
-    const was = saved ? { lines: saved.lineItems, figures: await figuresOf(tx, saved, !limits.belowMsp) } : undefined;
-    const breaches = discountBreaches(after.lineItems, figures, limits, was);
+    const products = saved ? await productsOf(tx, after, saved) : afterProducts;
+    const was = saved ? { lines: saved.lineItems, figures: figuresOf(saved, products) } : undefined;
+    const breaches = discountBreaches(after.lineItems, figuresOf(after, products), limits, was, products.limits);
     if (breaches.length > 0) throw HttpError.badRequest(breaches[0].message, breachErrors(breaches));
 }
 
@@ -99,11 +121,12 @@ export async function discountBreachText(module: string, record: Record<string, 
     const saver = text(record.updatedBy) || text(record.createdBy);
     const user = saver ? await prisma.user.findFirst({ where: { username: saver }, select: { role: true } }) : null;
     const limits = await roleLimits(prisma, policy, user?.role ?? '');
-    if (!hasLimits(limits)) return '';
     const lines = Array.isArray(record.lineItems) ? (record.lineItems as PolicyLine[]) : [];
     const exchangeRate = typeof record.exchangeRate === 'number' ? record.exchangeRate : null;
-    const figures = await figuresOf(prisma, { lineItems: lines, lumpSumDiscount: Number(record.lumpSumDiscount) || 0, exchangeRate }, !limits.belowMsp);
-    return breachText(discountBreaches(lines, figures, limits));
+    const saved: DiscountedLines = { lineItems: lines, lumpSumDiscount: Number(record.lumpSumDiscount) || 0, exchangeRate };
+    const products = await productsOf(prisma, saved);
+    if (!hasLimits(limits) && !hasOwnProductLimits(products.limits)) return '';
+    return breachText(discountBreaches(lines, figuresOf(saved, products), limits, undefined, products.limits));
 }
 
 /** Makes the approval processes of what the engine does by itself. */
@@ -142,6 +165,8 @@ export async function ensureDiscountApprovalProcesses(policy: DiscountPolicy): P
 
 export interface MyDiscountLimits extends DiscountLimits {
     enabled: boolean;
+    /** Some products have a Maximum Discount of their own (Own limit or No limit, CRM-669) in place of these. */
+    productLimits: boolean;
     /** What happens over the limit, as it works now (`approval` needs approvals switched on). */
     action: DiscountPolicyAction;
     modules: DiscountPolicyModule[];
@@ -160,11 +185,15 @@ export const discountPolicyService = {
         return { roles, approvalsEnabled: approvals.enabled };
     },
 
-
     /** The reader's own limits, for the hint on the quotation and opportunity forms. */
     async mine(user: AuthUser): Promise<MyDiscountLimits> {
         const policy = await loadDiscountPolicy();
         const limits = policy.enabled ? await roleLimits(prisma, policy, user.role) : NO_LIMITS;
-        return { enabled: policy.enabled, action: await actionInForce(policy), modules: policy.modules, ...limits };
+        // An Own limit counts for every role; No limit only lifts a limit the role has.
+        const kinds = policy.enabled
+            ? await prisma.product.groupBy({ by: ['maxDiscount'], where: { isDeleted: false, maxDiscount: { in: [NO_DISCOUNT_LIMIT, OWN_DISCOUNT_LIMIT] } } })
+            : [];
+        const productLimits = kinds.some((k) => k.maxDiscount === OWN_DISCOUNT_LIMIT || hasLimits(limits));
+        return { enabled: policy.enabled, productLimits, action: await actionInForce(policy), modules: policy.modules, ...limits };
     },
 };
