@@ -70,7 +70,7 @@ export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
     { id: 'changes', label: 'Changes', icon: <HistoryOutlinedIcon /> },
     { id: 'organizations', label: 'Organizations', icon: <ApartmentOutlinedIcon /> },
     { id: 'member-organizations', label: 'Member Organizations', icon: <AccountTreeOutlinedIcon /> },
-    // The organizations a partner gave us: converted leads that named it as Partner Company (CRM-659).
+    // The organizations a partner gave us: those naming it as Partner Company, or whose converted leads did (CRM-659, CRM-663).
     { id: 'customers', label: 'Customers', icon: <HandshakeOutlinedIcon /> },
     { id: 'contacts', label: 'Contacts', icon: <PeopleOutlinedIcon /> },
     { id: 'leads', label: 'Leads', icon: <PersonAddAlt1OutlinedIcon /> },
@@ -85,7 +85,7 @@ export const SUBMODULE_CATALOG: readonly SubmoduleDef[] = [
 
 /** Each detail view's built-in submodules, in order: shown until an admin changes the form's Submodules tab. */
 export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
-    // Customers: the organizations its converted leads named it Partner Company for (CRM-659).
+    // Customers: the organizations naming it Partner Company, or whose converted leads did (CRM-659, CRM-663).
     organization: ['activities', 'tickets', 'contacts', 'contracts', 'changes', 'leads', 'opportunities', 'member-organizations', 'customers', 'documents', 'products', 'quotations'],
     // Leads: the converted leads that created or linked the contact / opportunity (CRM-493).
     contact: ['activities', 'tickets', 'contracts', 'organizations', 'opportunities', 'leads', 'quotations', 'history', 'changes'],
@@ -99,7 +99,7 @@ export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
     ticket: ['activities', 'organizations', 'contacts', 'history', 'changes'],
     contract: ['activities', 'organizations', 'contacts', 'opportunities', 'changes'],
     product: ['quotations', 'opportunities', 'organizations', 'documents', 'changes'],
-    // Customers: the organizations its converted leads named it Referred By for (CRM-659).
+    // Customers: the organizations naming it Referred By, or whose converted leads did (CRM-659, CRM-663).
     referral: ['customers', 'changes'],
 };
 
