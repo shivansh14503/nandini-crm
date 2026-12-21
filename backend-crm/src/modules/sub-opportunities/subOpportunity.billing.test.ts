@@ -18,6 +18,7 @@ import {
     overBilledMessage,
     pickSerialsMessage,
     serialNotLeftMessage,
+    shouldCloseParent,
     subOpportunityTotals,
     type BilledLine,
     type ParentLine,
@@ -175,6 +176,29 @@ describe('billingSummary', () => {
     it('is Fully billed when the parent has its own Invoice No', () => {
         const full = billingSummary({ ...parent, invoiceNo: 'INV-1' }, []);
         assert.deepEqual([full.billingStatus, full.billedInFull, full.closedWon, full.leftToBill], ['Fully billed', true, 1000, 0]);
+    });
+});
+
+describe('shouldCloseParent (built-in rule subOpportunity.closeParentWhenBilled, CRM-661)', () => {
+    const parent = { grandTotal: 1000, invoiceNo: '', lines: [line('a', { quantity: 2 }), line('b', { quantity: 1 })] };
+    const part = (status: string, parentLineItemId: string, quantity: number) => sibling(status, [{ parentLineItemId, quantity, discount: 10, tallySerialNo: '' }], 500);
+
+    it('closes the deal once every line is billed on Closed Won parts, one or several', () => {
+        const oneForAll = sibling('Closed Won', [{ parentLineItemId: 'a', quantity: 2, discount: 10, tallySerialNo: '' }, { parentLineItemId: 'b', quantity: 1, discount: 10, tallySerialNo: '' }], 1000);
+        assert.equal(shouldCloseParent('PO', billingSummary(parent, [oneForAll])), true);
+        const several = [part('Closed Won', 'a', 1), part('Closed Won', 'a', 1), part('Closed Won', 'b', 1)];
+        assert.equal(shouldCloseParent('Advance Received', billingSummary(parent, several)), true);
+    });
+
+    it('waits while a line is left or only In Process', () => {
+        assert.equal(shouldCloseParent('PO', billingSummary(parent, [part('Closed Won', 'a', 2)])), false);
+        assert.equal(shouldCloseParent('PO', billingSummary(parent, [part('Closed Won', 'a', 2), part('In Process', 'b', 1)])), false);
+    });
+
+    it('leaves a deal already Closed Won, or billed with its own Invoice No', () => {
+        const all = [part('Closed Won', 'a', 2), part('Closed Won', 'b', 1)];
+        assert.equal(shouldCloseParent(' Closed Won ', billingSummary(parent, all)), false);
+        assert.equal(shouldCloseParent('PO', billingSummary({ ...parent, invoiceNo: 'INV-1' }, [])), false);
     });
 });
 

@@ -22,6 +22,7 @@ export const BUILT_IN_RULE_KEYS = [
     'quotation.reviseEarlier',
     'opportunity.quoteStages',
     'opportunity.quotationsFollowOwner',
+    'subOpportunity.closeParentWhenBilled',
     'lead.channelFirstCall',
     'ticket.reopenOnReply',
     'ticket.notifyOnEmail',
@@ -152,6 +153,19 @@ export const BUILT_IN_RULES: readonly BuiltInRuleInfo[] = [
         trigger: { type: 'ownerChanged' },
         when: "An opportunity's Assigned To changes",
         does: "Changes Assigned To on the quotations the previous owner held",
+        settings: [],
+    }),
+    rule({
+        key: 'subOpportunity.closeParentWhenBilled',
+        module: 'sub-opportunities',
+        entityType: 'SubOpportunity',
+        codeKey: 'subOpportunityCode',
+        name: 'Move the opportunity to Closed Won once its sub-opportunities bill every line',
+        description:
+            "When a sub-opportunity is marked Closed Won and the opportunity's Billing Status becomes Fully billed (every line billed in full on Closed Won sub-opportunities), the opportunity moves to Closed Won. An opportunity already Closed Won is left as it is. Off: the opportunity stays at its Sales Stage until someone moves it.",
+        trigger: { type: 'fieldChanged', fields: ['status'] },
+        when: "A sub-opportunity is marked Closed Won and its opportunity's lines are all billed",
+        does: "Sets the opportunity's Sales Stage to Closed Won",
         settings: [],
     }),
     rule({

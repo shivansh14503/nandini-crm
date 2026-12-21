@@ -14,6 +14,9 @@ describe('built-in workflow rules (CRM-642)', () => {
         // Migration 20270412090000 stores these two by id when their old reminder switch was off.
         assert.equal(builtInRule('devProject.testingReminder').id, 'builtin-devproject-testingreminder');
         assert.equal(builtInRule('devProject.overdueReminder').id, 'builtin-devproject-overduereminder');
+        // CRM-661: listed under Sub-opportunities, though it moves the opportunity.
+        assert.equal(builtInRule('subOpportunity.closeParentWhenBilled').id, 'builtin-subopportunity-closeparentwhenbilled');
+        assert.equal(builtInRule('subOpportunity.closeParentWhenBilled').module, 'sub-opportunities');
     });
 
     it('reads stored settings, keeping only the rule\'s own keys in their shape', () => {

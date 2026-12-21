@@ -62,6 +62,17 @@ export interface SubOpportunityTotals {
     grandTotal: number;
 }
 
+/**
+ * Sent back by Mark as Closed Won when it billed the last of the opportunity: the built-in workflow rule moved the
+ * opportunity to Closed Won (`closed`), or its save was refused (`reason`) (CRM-661).
+ */
+export interface ParentClosedWon {
+    opportunityId: string;
+    opportunityCode: string;
+    closed: boolean;
+    reason?: string;
+}
+
 export interface SubOpportunity extends SubOpportunityTotals {
     id: string;
     /** OPP-0042-S1. */

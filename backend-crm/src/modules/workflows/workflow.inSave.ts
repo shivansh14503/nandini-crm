@@ -25,8 +25,8 @@ export interface InSaveRun {
     info: BuiltInRuleInfo;
     /** The admin's settings; a key left out means the built-in value. */
     settings: BuiltInSettings;
-    /** Writes the run log row (F-05 RuleRun) of what the step did. */
-    log(db: Db, record: { id: string }, message: string, user: Pick<AuthUser, 'username'>): Promise<void>;
+    /** Writes the run log row (F-05 RuleRun) of what the step did, or why it failed (`failed`). */
+    log(db: Db, record: { id: string }, message: string, user: Pick<AuthUser, 'username'>, outcome?: 'done' | 'failed'): Promise<void>;
 }
 
 export interface InSaveInput {
@@ -84,14 +84,14 @@ export async function loadBuiltInRule(db: Db, key: BuiltInRuleKey): Promise<Load
             return {
                 info,
                 settings,
-                async log(logDb, record, message, user) {
+                async log(logDb, record, message, user, outcome = 'done') {
                     const code = (record as Record<string, unknown>)[info.codeKey ?? ''];
                     const detail: WorkflowRunDetail = {
                         trigger: 'save',
                         record: [typeof code === 'string' ? code : undefined, labelFromChanges(info.entityType, record.id, record)].filter(Boolean).join(' · ') || record.id,
                         depth: 1,
                         conditions: results,
-                        actions: [{ type: 'builtIn', status: 'done', message }],
+                        actions: [{ type: 'builtIn', status: outcome, message }],
                         branch: 'then',
                     };
                     await logDb.ruleRun.create({
@@ -102,7 +102,7 @@ export async function loadBuiltInRule(db: Db, key: BuiltInRuleKey): Promise<Load
                             entityId: record.id,
                             ruleId: info.id,
                             ruleName: ruleName.slice(0, 120),
-                            outcome: 'done',
+                            outcome,
                             result: message.slice(0, 200),
                             detailJson: JSON.stringify(detail),
                             trigger: currentAuditOrigin()?.source ?? null,

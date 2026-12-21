@@ -1,4 +1,5 @@
 import { StatusCodes } from 'http-status-codes';
+import { logger } from '../../config/logger.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
@@ -31,6 +32,7 @@ import {
     type LineBilling,
     type RequestedLine,
 } from './subOpportunity.billing.js';
+import { closeParentWhenFullyBilled, type ParentClosedWon } from './subOpportunity.closeParent.js';
 import { asRequested, computedData, computeSubOpportunity, loadBillingParent, loadSiblings, writeSubLines } from './subOpportunity.core.js';
 import {
     detailsOf,
@@ -319,9 +321,10 @@ export const subOpportunityService = {
     /**
      * POST /sub-opportunities/:id/close-won: In Process → Closed Won (its invoice is raised). Needs Invoice No and Invoice
      * Date (sent, or already saved). The lines and totals are worked out once more against the parent as it is now, and
-     * the parent's details are frozen as they are.
+     * the parent's details are frozen as they are. Once that leaves nothing of the parent to bill, the built-in rule
+     * `subOpportunity.closeParentWhenBilled` moves the parent to Closed Won (CRM-661): `parentClosedWon` says how it went.
      */
-    async markClosedWon(id: string, body: Record<string, unknown>, user: AuthUser): Promise<SubOpportunityDto> {
+    async markClosedWon(id: string, body: Record<string, unknown>, user: AuthUser): Promise<SubOpportunityDto & { parentClosedWon?: ParentClosedWon }> {
         const input = subOpportunityCloseWonSchema.parse(body ?? {});
         // Not approved: closed as won only once it is, when its approval process holds that (CRM-653).
         await assertActionApproved('sub-opportunities', id, 'closedWon');
@@ -360,6 +363,14 @@ export const subOpportunityService = {
             await auditService.record(tx, { entityType: 'SubOpportunity', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
         });
         await cacheService.invalidateEntityCaches('opportunities');
-        return toDto(prisma, id);
+        const saved = await toDto(prisma, id);
+        let parentClosedWon: ParentClosedWon | null = null;
+        try {
+            parentClosedWon = await closeParentWhenFullyBilled(saved, async () => ({ ...saved }), user);
+        } catch (err) {
+            // The sub-opportunity is Closed Won either way; the opportunity can still be moved by hand.
+            logger.error({ subOpportunityId: id, err: (err as Error).message }, 'Moving the opportunity to Closed Won after its last sub-opportunity failed');
+        }
+        return parentClosedWon ? { ...saved, parentClosedWon } : saved;
     },
 };

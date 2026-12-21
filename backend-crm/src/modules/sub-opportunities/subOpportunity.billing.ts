@@ -1,4 +1,4 @@
-import { joinSerials, splitSerials } from '../opportunities/opportunity.tallySerials.js';
+import { isClosedWon, joinSerials, splitSerials } from '../opportunities/opportunity.tallySerials.js';
 import { lineItemTotals, roundMoney, type GstType, type LineItemDiscountType, type LineItemTotals } from '../shared/lineItemMath.js';
 
 /**
@@ -189,6 +189,15 @@ export function billingSummary(
         billedInFull,
         lines,
     };
+}
+
+/**
+ * Whether its opportunity moves to Closed Won now that a sub-opportunity is (built-in workflow rule
+ * `subOpportunity.closeParentWhenBilled`, CRM-661): every line is billed on Closed Won sub-opportunities and the deal
+ * isn't Closed Won yet. A deal billed with its own Invoice No has no sub-opportunities and is left alone.
+ */
+export function shouldCloseParent(salesStage: string | null | undefined, summary: Pick<BillingSummary, 'billingStatus' | 'billedInFull'>): boolean {
+    return !summary.billedInFull && summary.billingStatus === 'Fully billed' && !isClosedWon(salesStage);
 }
 
 /** One line a sub-opportunity asks for: a quantity of a line split by quantity, an amount of one split by amount. */

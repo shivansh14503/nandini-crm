@@ -6134,6 +6134,10 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     and *the new owner and invited colleagues of an activity are notified* (`notifyActivityParticipants`). Their
     conditions test the stored record (`storedRecord`), without "changed" tests (`builtIn.changeTests` false): the
     caller has no earlier version. Channels and muting stay in Admin › Notifications.
+  - **Sub-opportunities (CRM-661)**: *the opportunity moves to Closed Won once its sub-opportunities bill every
+    line*, asked by Mark as Closed Won after it commits (`closeParentWhenFullyBilled`; §8.51). Its run row is `done`
+    when the opportunity moved and `failed`, with the opportunity save's refusal, when it couldn't
+    (`InSaveRun.log(…, 'failed')`).
   - **Development Projects (CRM-644)**: *the creator and the developer hear of what happens on a project*
     (`announceDevProject`, one run row per event that told someone), *the creator is reminded of a version waiting for
     its test* (setting: working days, 1 to 30, built-in 2) and *the creator and the developer are reminded of a project
@@ -6696,6 +6700,16 @@ Builder / record links CRM-474.
   pipeline, scorecards, dashboards and reports count; sub-opportunities live in their own tables
   (`SubOpportunity`, `SubOpportunityLineItem`), so no opportunity query has to filter them out. Closed Won means the
   deal is won, not billed.
+- **Fully billed closes the deal (CRM-661).** When Mark as Closed Won leaves nothing of the parent to bill (Billing
+  Status Fully billed: every line billed in full on Closed Won parts, by one part or several), the built-in workflow
+  rule `subOpportunity.closeParentWhenBilled` (Admin › Workflows › Sub-opportunities; on until an admin turns it off,
+  conditions on the sub-opportunity's fields) moves the parent to Closed Won (`subOpportunity.closeParent.ts`). It runs
+  after the part's own transaction has committed, as an opportunity save by the user `workflow` (like a workflow's Set
+  field), so the approval hold on Closed Won, required fields, line serials, the follow-up cleared, the Quote Stage
+  rule and the opportunity's workflows (e.g. contracts on Closed Won) all apply. A parent already Closed Won is left
+  alone; a refused save leaves the part Closed Won and the parent where it was, with a `failed` run row giving the
+  reason, and Mark as Closed Won returns `parentClosedWon` so the screen says what happened. Only Mark as Closed Won
+  runs it: a parent edit that lowers its lines to what is billed doesn't close the deal.
 - **One way of billing per opportunity.** Billed in full = the parent's own Invoice No / Date (then no
   sub-opportunities); billed in parts = sub-opportunities (then the parent's Invoice No / Date stay empty, the last
   part is one more sub-opportunity). Made only at Sales Stage PO or Advance Received (`BILLABLE_SALES_STAGES`):
