@@ -15,6 +15,7 @@ import type { ProductDto } from '../products/product.mapper.js';
 import { quotationListQueries } from '../quotations/quotation.listQuery.js';
 import { referralListQueries } from '../referrals/referral.listQuery.js';
 import { subOpportunityListQueries } from '../sub-opportunities/subOpportunity.listQuery.js';
+import { subOpportunityService } from '../sub-opportunities/subOpportunity.service.js';
 import { ticketListQueries } from '../tickets/ticket.listQuery.js';
 import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
 import { canDo, type AccessAction, type PermissionModule } from '../shared/accessControl.js';
@@ -36,7 +37,7 @@ import { MAX_PAGE_SIZE, MAX_SEARCH_LENGTH } from '../../utils/pagination.js';
  * counts 0 (`allowed: false`), as its 403 did.
  */
 
-export const RELATED_ENTITY_TYPES = ['organization', 'contact', 'lead', 'opportunity', 'product', 'quotation', 'ticket', 'contract', 'referral'] as const;
+export const RELATED_ENTITY_TYPES = ['organization', 'contact', 'lead', 'opportunity', 'sub-opportunity', 'product', 'quotation', 'ticket', 'contract', 'referral'] as const;
 export type RelatedEntityType = (typeof RELATED_ENTITY_TYPES)[number];
 
 export const RELATED_MODULES = ['contacts', 'opportunities', 'sub_opportunities', 'quotations', 'leads', 'organizations', 'member_organizations', 'customers', 'products', 'tickets', 'contracts'] as const;
@@ -53,6 +54,9 @@ export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModul
     lead: ['organizations', 'contacts', 'opportunities'],
     // Sub-opportunities: the parts it is billed in (CRM-621).
     opportunity: ['quotations', 'sub_opportunities', 'contracts', 'contacts', 'organizations', 'products', 'leads'],
+    // A sub-opportunity (CRM-660): its own organization, contact (the parent's details) and the products on its own
+    // lines; the quotations, contracts and leads of its parent opportunity, as it has none of its own.
+    'sub-opportunity': ['quotations', 'contracts', 'contacts', 'organizations', 'products', 'leads'],
     quotation: ['products', 'opportunities', 'organizations', 'contacts'],
     ticket: ['organizations', 'contacts'],
     contract: ['organizations', 'contacts', 'opportunities'],
@@ -75,6 +79,7 @@ const ENTITY_QUERIES: Record<RelatedEntityType, AnyQueries> = {
     contact: contactListQueries,
     lead: leadListQueries,
     opportunity: opportunityListQueries,
+    'sub-opportunity': subOpportunityListQueries,
     product: productListQueries,
     quotation: quotationListQueries,
     ticket: ticketListQueries,
@@ -161,6 +166,25 @@ export function relatedContextOf(entityType: RelatedEntityType, record: Record<s
             lineItems: [],
         };
     }
+    // A sub-opportunity (CRM-660): the organization and contact of the details it shows (its parent's, frozen once
+    // Closed Won), its own lines, and its parent opportunity, whose quotations, contracts and leads it lists.
+    if (entityType === 'sub-opportunity') {
+        const details = record.details && typeof record.details === 'object' ? (record.details as Record<string, unknown>) : {};
+        return {
+            entityType,
+            recordId,
+            title: str(details.organizationName || record.subOpportunityCode).trim(),
+            orgId: str(record.organizationId).trim(),
+            orgName: lower(details.organizationName),
+            contactId: str(record.contactId).trim(),
+            contactName: lower(details.contact),
+            oppId: str(record.opportunityId).trim(),
+            oppCode: lower(record.opportunityCode),
+            productId: '',
+            productName: '',
+            lineItems: Array.isArray(record.lineItems) ? (record.lineItems as LineItemRef[]) : [],
+        };
+    }
     const title = str(record.organizationName || record.name || record.productName || record.quotationCode || record.opportunityCode).trim();
     const isOrg = entityType === 'organization';
     const isContact = entityType === 'contact';
@@ -234,6 +258,8 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
         case 'quotations': {
             const a = 'q';
             if (e === 'opportunity') return ctx.recordId ? Prisma.sql`${col(a, 'opportunityId')} = ${ctx.recordId}` : NONE;
+            // A sub-opportunity's: its parent opportunity's (none are made from a sub-opportunity).
+            if (e === 'sub-opportunity') return sameId(a, 'opportunityId', ctx.oppId) ?? NONE;
             if (e === 'contact') return ctx.contactId ? Prisma.sql`${col(a, 'contactId')} = ${ctx.contactId}` : NONE;
             if (e === 'product') return ctx.productId ? hasLineItemProduct(a, 'QuotationLineItem', 'quotationId', ctx.productId) : NONE;
             return ctx.orgId ? Prisma.sql`${col(a, 'organizationId')} = ${ctx.orgId}` : NONE;
@@ -243,6 +269,8 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
             // A contact's / opportunity's leads: the converted leads that created or linked it (CRM-493), by id only.
             if (e === 'contact') return sameId(a, 'convertedContactId', ctx.recordId) ?? NONE;
             if (e === 'opportunity') return sameId(a, 'convertedOpportunityId', ctx.recordId) ?? NONE;
+            // A sub-opportunity's: the leads of its parent opportunity.
+            if (e === 'sub-opportunity') return sameId(a, 'convertedOpportunityId', ctx.oppId) ?? NONE;
             // An organization's: the leads converted into it, never unconverted leads that only share its name (CRM-591).
             return sameId(a, 'convertedOrganizationId', ctx.recordId) ?? NONE;
         }
@@ -292,6 +320,8 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
         case 'contracts': {
             const a = 'ct';
             if (e === 'opportunity') return ctx.recordId ? Prisma.sql`${col(a, 'opportunityId')} = ${ctx.recordId}` : NONE;
+            // A sub-opportunity's: its parent opportunity's (none are made from a sub-opportunity).
+            if (e === 'sub-opportunity') return sameId(a, 'opportunityId', ctx.oppId) ?? NONE;
             if (e === 'contact') return ctx.contactId ? Prisma.sql`${col(a, 'contactId')} = ${ctx.contactId}` : NONE;
             return ctx.orgId ? Prisma.sql`${col(a, 'organizationId')} = ${ctx.orgId}` : NONE;
         }
@@ -420,6 +450,8 @@ async function loadRecord(entityType: RelatedEntityType, id: string, user: AuthU
     if (!canDo(user, queries.permissionModule, 'view')) throw HttpError.notFound('Record not found');
     const [row] = await queries.fullRows({ ids: [id] }, user, 'view');
     if (!row) throw HttpError.notFound('Record not found');
+    // A sub-opportunity's list row has no lines, contact or details: the record page's own record (CRM-660).
+    if (entityType === 'sub-opportunity') return (await subOpportunityService.getForRules(id, user)) as unknown as Record<string, unknown>;
     return row as Record<string, unknown>;
 }
 

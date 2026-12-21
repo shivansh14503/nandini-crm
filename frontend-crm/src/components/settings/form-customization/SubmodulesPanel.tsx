@@ -7,7 +7,7 @@ import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import {
     builtInSubmodules,
     orderedSubmodules,
-    SUBMODULES_SETTING,
+    submodulesSettingOf,
     type CrmEntityType,
     type SubmoduleSettingEntry,
 } from '@/config/relatedModules.config';
@@ -19,7 +19,10 @@ import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
 export interface SubmodulesPanelProps {
     module: CrmModuleKey;
-    /** The detail view of `module` (only forms that have one get the Submodules tab). */
+    /**
+     * The detail view of `module` (only forms that have one get the Submodules tab), or on the Opportunities form the
+     * sub-opportunity's ("Submodules of" Sub-opportunities, CRM-660).
+     */
     entityType: CrmEntityType;
     configs: FormConfigsPayload;
     canEdit: boolean;
@@ -34,6 +37,11 @@ export interface SubmodulesPanelProps {
  */
 export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }: SubmodulesPanelProps) {
     const draft = useConfigDraftActions();
+    const settingKey = submodulesSettingOf(entityType);
+    const subOpportunity = entityType === 'sub-opportunity';
+    // What the change summaries and the hint call the record whose sidebar this is.
+    const viewName = subOpportunity ? 'sub-opportunity detail view' : 'detail view';
+    const recordName = subOpportunity ? 'sub-opportunity' : moduleNavLabel(module).toLowerCase();
     const items = useMemo(() => orderedSubmodules(entityType, configs), [entityType, configs]);
     const shownCount = items.filter((i) => i.shown).length;
     const builtIn = useMemo(() => builtInSubmodules(entityType), [entityType]);
@@ -41,7 +49,7 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
 
     const save = (next: SubmoduleSettingEntry[], summary: string) => {
         try {
-            draft.setModuleSetting(module, SUBMODULES_SETTING, next, summary);
+            draft.setModuleSetting(module, settingKey, next, summary);
         } catch (err) {
             notify(errorMessage(err), 'error');
         }
@@ -50,7 +58,7 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
     const toggle = (id: string, shown: boolean) => {
         const next = entries().map((entry) => (entry.id === id ? { ...entry, shown } : entry));
         const label = items.find((item) => item.id === id)?.label ?? id;
-        save(next, `${label} submodule ${shown ? 'shown' : 'hidden'} on the detail view`);
+        save(next, `${label} submodule ${shown ? 'shown' : 'hidden'} on the ${viewName}`);
     };
     const { orderedItems, getRowDragProps } = useDragReorder({
         items,
@@ -59,23 +67,30 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
             const shownById = new Map(items.map((item) => [item.id, item.shown]));
             save(
                 orderedIds.map((id) => ({ id, shown: shownById.get(id) ?? false })),
-                'detail view submodules reordered',
+                `${viewName} submodules reordered`,
             );
         },
     });
     const reset = () =>
-        save(builtIn, 'detail view submodules reset to the built-in list');
+        save(builtIn, `${viewName} submodules reset to the built-in list`);
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, px: 0.5 }}>
                 <InfoOutlinedIcon sx={{ fontSize: 18, mt: 0.15, color: 'var(--mui-palette-text-muted)' }} />
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
-                    The sidebar of a {moduleNavLabel(module).toLowerCase()} record&apos;s detail view lists these submodules with a count of its
+                    The sidebar of a {recordName} record&apos;s detail view lists these submodules with a count of its
                     related records. Every submodule this form can show is listed here; the ones it didn&apos;t show before start off. A module is
                     never its own submodule, and Email History is offered only where the record has emails. A submodule that is on always
                     shows, with <strong>0</strong> and an empty table when the record has none. A submodule that is off is hidden. Users only
                     see the records their role can view.
+                    {subOpportunity && (
+                        <>
+                            {' '}
+                            A sub-opportunity lists its own organization, contact and products, and its opportunity&apos;s activities,
+                            quotations, contracts and leads. It has no Changes or Email History.
+                        </>
+                    )}
                 </Typography>
             </Box>
 
@@ -153,7 +168,7 @@ export function SubmodulesPanel({ module, entityType, configs, canEdit, notify }
                                     onChange={(shown) => toggle(item.id, shown)}
                                     disabled={!canEdit}
                                     disabledReason="Changing submodules needs the Customization admin area"
-                                    label={`Show ${item.label} on the detail view`}
+                                    label={`Show ${item.label} on the ${viewName}`}
                                 />
                             </Box>
                         </Box>

@@ -9,7 +9,7 @@ import { VIDEO_MEETING_META_KEY } from '../calendar-sync/conference.rules.js';
 import { QUOTE_STAGE_RULE_META_KEY, QUOTE_STAGE_RULES, isQuoteStageRule } from '../quotations/quotation.stageOptions.js';
 import { BOOKING_SETTING_KEY, bookingSettingsSchema } from '../booking-links/bookingLink.settings.js';
 import { EMAIL_LOGGING_SETTING_KEY, emailLoggingSettingsSchema } from '../email-log/emailLog.settings.js';
-import { SUBMODULE_FORMS, SUBMODULES_SETTING_KEY, submodulesSchemaFor } from './submodules.setting.js';
+import { SUB_OPPORTUNITY_SUBMODULES_SETTING_KEY, SUBMODULE_FORMS, SUBMODULES_SETTING_KEY, submodulesSchemaFor, subOpportunitySubmodulesSchema } from './submodules.setting.js';
 import { BULK_ACTION_FORMS, BULK_ACTIONS_SETTING_KEY, bulkActionsSchemaFor } from './bulkActions.setting.js';
 import { isRecordLinkTarget } from './recordLinkFields.js';
 import { FIELD_RULE_FORMS, FIELD_RULES_SETTING_KEY, fieldRulesSchema } from './fieldRules.setting.js';
@@ -141,6 +141,8 @@ export const MODULE_SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
     [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: emailLoggingSettingsSchema,
     /** Form Builder › Submodules: which submodules each form's detail view sidebar lists (submodules.setting.ts). */
     ...Object.fromEntries(SUBMODULE_FORMS.map((m) => [`${m}:${SUBMODULES_SETTING_KEY}`, submodulesSchemaFor(m)])),
+    /** Form Builder › Opportunities › Submodules of Sub-opportunities: the sub-opportunity record page's sidebar (CRM-660). */
+    [`opportunities:${SUB_OPPORTUNITY_SUBMODULES_SETTING_KEY}`]: subOpportunitySubmodulesSchema,
     /** Form Builder › Bulk Actions: which bulk actions each list offers, their order, the Bulk update fields (bulkActions.setting.ts). */
     ...Object.fromEntries(BULK_ACTION_FORMS.map((m) => [`${m}:${BULK_ACTIONS_SETTING_KEY}`, bulkActionsSchemaFor(m)])),
     /** Form Builder › Field Rules: show / hide / require / fill in / limit / check fields by value (fieldRules.setting.ts). */
@@ -164,6 +166,7 @@ export const MODULE_SETTING_AREAS: Readonly<Record<string, AdminAreaKey>> = {
     [`activities:${BOOKING_SETTING_KEY}`]: 'channels',
     [`activities:${EMAIL_LOGGING_SETTING_KEY}`]: 'channels',
     ...Object.fromEntries(SUBMODULE_FORMS.map((m) => [`${m}:${SUBMODULES_SETTING_KEY}`, 'customization' as const])),
+    [`opportunities:${SUB_OPPORTUNITY_SUBMODULES_SETTING_KEY}`]: 'customization',
     ...Object.fromEntries(BULK_ACTION_FORMS.map((m) => [`${m}:${BULK_ACTIONS_SETTING_KEY}`, 'customization' as const])),
     ...Object.fromEntries(FIELD_RULE_FORMS.map((m) => [`${m}:${FIELD_RULES_SETTING_KEY}`, 'customization' as const])),
 };

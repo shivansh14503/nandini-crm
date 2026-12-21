@@ -75,8 +75,22 @@ export function submoduleFits(form: CrmModuleKey, id: SubmoduleId): boolean {
     return true;
 }
 
-/** A form's `submodules` setting: the submodule ids that form can list, each once, with `shown`. */
-export const submodulesSchemaFor = (form: CrmModuleKey) =>
+/**
+ * A sub-opportunity's record page has a submodules sidebar of its own (CRM-660), set on the Opportunities form's
+ * Submodules tab ("Submodules of" Sub-opportunities) and stored as `ModuleSetting ('opportunities',
+ * 'subOpportunitySubmodules')`, read like `submodules`.
+ */
+export const SUB_OPPORTUNITY_SUBMODULES_SETTING_KEY = 'subOpportunitySubmodules';
+
+/**
+ * The submodules a sub-opportunity's record page can list (frontend `SUB_OPPORTUNITY_SUBMODULES`, CRM-660): the
+ * opportunity's own list without Sub-opportunities (its own module), Email History (it has no emails) and Changes
+ * (CRM-620). Contacts, Organizations and Products are its own; Activities, Quotations, Contracts and Leads its parent's.
+ */
+export const SUB_OPPORTUNITY_SUBMODULES: readonly SubmoduleId[] = ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'leads', 'products'];
+
+/** A setting's entries: the submodule ids it may list (`fits`), each once, with `shown`. */
+const submoduleEntriesSchema = (fits: (id: SubmoduleId) => boolean, ownModule?: SubmoduleId) =>
     z
         .array(
             z
@@ -91,8 +105,14 @@ export const submodulesSchemaFor = (form: CrmModuleKey) =>
             const seen = new Set<string>();
             entries.forEach((e, i) => {
                 if (seen.has(e.id)) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: `Submodule '${e.id}' is listed twice.` });
-                else if (OWN_SUBMODULE[form] === e.id) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: "A module can't be its own submodule." });
-                else if (!submoduleFits(form, e.id)) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: `Submodule '${e.id}' isn't available on this form.` });
+                else if (ownModule === e.id) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: "A module can't be its own submodule." });
+                else if (!fits(e.id)) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: `Submodule '${e.id}' isn't available on this form.` });
                 seen.add(e.id);
             });
         });
+
+/** A form's `submodules` setting: the submodule ids that form can list, each once, with `shown`. */
+export const submodulesSchemaFor = (form: CrmModuleKey) => submoduleEntriesSchema((id) => submoduleFits(form, id), OWN_SUBMODULE[form]);
+
+/** The sub-opportunity record page's setting (CRM-660). */
+export const subOpportunitySubmodulesSchema = submoduleEntriesSchema((id) => SUB_OPPORTUNITY_SUBMODULES.includes(id), 'sub-opportunities');

@@ -1681,6 +1681,9 @@ Tickets on the lead and organisation record pages
 - [x] Organisation and Referral: Customers lists the organizations a partner organization or a referral gave us, from
       converted leads whose Partner Company / Referred By is that record; on by default. Referral record pages get the
       submodules sidebar (Customers, Changes) and a Form Builder Submodules tab (CRM-659; API plan `/related`).
+- [x] Sub-opportunity record pages get the submodules sidebar: Activities, Quotations, Contracts, Contacts,
+      Organizations, Leads, Products (the parent opportunity's activities, quotations, contracts and leads); set on
+      Form Builder › Opportunities › Submodules › Submodules of Sub-opportunities (CRM-660; API plan `/related`).
 - [x] Products submodule is called "Products" on every record and lists catalogue products only (one per product, no
       line item columns); organization and opportunity views show a "Tally Serial No" card; Product Catalog gets
       Multiple Tally Serials; a line's Tally Serial No shows only for products that need it and is then required at

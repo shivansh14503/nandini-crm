@@ -22,6 +22,8 @@ import { RecordEditableProvider } from './RecordEditAccess';
 import type { OwnedRecord, PermissionModule } from '@/utils/permissions';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useListPathVisible } from '@/hooks/useRecordReturn';
+import { subOpportunityOwner } from '@/components/sub-opportunities/subOpportunityUi';
+import type { SubOpportunity } from '@/types/subOpportunity.types';
 
 /** The dock's pinned choice, remembered per browser (localStorage; falls back to in-memory when unavailable). */
 const DOCK_PINNED_KEY = 'crm.recordDock.pinned';
@@ -64,6 +66,7 @@ const ENTITY_MODULE: Record<CrmEntityType, PermissionModule> = {
     contact: 'contacts',
     lead: 'leads',
     opportunity: 'opportunities',
+    'sub-opportunity': 'sub-opportunities',
     product: 'products',
     quotation: 'quotations',
     ticket: 'tickets',
@@ -133,7 +136,9 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
     // A record the user can't edit is view-only (CRM-489): its related tables offer no Create … from it. Drawers opened
     // here say so for their own record.
     const { canRecord } = usePermissions();
-    const editable = canRecord(ENTITY_MODULE[entityType], 'edit', entity as OwnedRecord | null | undefined);
+    // A sub-opportunity is its parent opportunity's owner's and creator's (CRM-639).
+    const owned = entityType === 'sub-opportunity' && entity ? subOpportunityOwner(entity as SubOpportunity) : (entity as OwnedRecord | null | undefined);
+    const editable = canRecord(ENTITY_MODULE[entityType], 'edit', owned);
     const dockItems = useMemo(() => [DETAILS_ITEM, ...modules], [modules]);
     const dockWidth = useDockExpandedWidth(dockItems.map((m) => m.label));
     // Phones: the dock is a floating "Related" button, so the page keeps its full width.

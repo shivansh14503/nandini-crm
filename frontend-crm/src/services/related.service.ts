@@ -7,7 +7,7 @@ import { apiClient } from './apiClient';
  */
 
 /** Records that have a Related tab. */
-export type RelatedEntityType = 'organization' | 'contact' | 'lead' | 'opportunity' | 'product' | 'quotation' | 'ticket' | 'contract' | 'referral';
+export type RelatedEntityType = 'organization' | 'contact' | 'lead' | 'opportunity' | 'sub-opportunity' | 'product' | 'quotation' | 'ticket' | 'contract' | 'referral';
 /** Modules a Related tab lists. */
 export type RelatedModuleKey = 'contacts' | 'opportunities' | 'sub_opportunities' | 'quotations' | 'leads' | 'organizations' | 'member_organizations' | 'customers' | 'products' | 'tickets' | 'contracts';
 
@@ -19,6 +19,9 @@ export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModul
     lead: ['organizations', 'contacts', 'opportunities'],
     // Sub-opportunities: the parts it is billed in (CRM-621).
     opportunity: ['quotations', 'sub_opportunities', 'contracts', 'contacts', 'organizations', 'products', 'leads'],
+    // A sub-opportunity (CRM-660): its own organization, contact and line products; its parent opportunity's
+    // quotations, contracts and leads.
+    'sub-opportunity': ['quotations', 'contracts', 'contacts', 'organizations', 'products', 'leads'],
     quotation: ['products', 'opportunities', 'organizations', 'contacts'],
     ticket: ['organizations', 'contacts'],
     contract: ['organizations', 'contacts', 'opportunities'],

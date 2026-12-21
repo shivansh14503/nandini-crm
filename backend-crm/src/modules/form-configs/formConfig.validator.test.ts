@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { detachSharedFieldSchema, makeSharedSchema, MODULE_SETTING_SCHEMAS, unshareFieldSchema, updateOptionSchema } from './formConfig.validator.js';
+import { detachSharedFieldSchema, makeSharedSchema, MODULE_SETTING_AREAS, MODULE_SETTING_SCHEMAS, unshareFieldSchema, updateOptionSchema } from './formConfig.validator.js';
 import { EMAIL_HISTORY_FORMS, OWN_SUBMODULE, SUBMODULE_FORMS } from './submodules.setting.js';
 
 describe('option meta: calendarSync (Admin › Integrations › Calendar & email)', () => {
@@ -109,6 +109,16 @@ describe('module setting <form>:submodules (Form Builder › Submodules)', () =>
         const referral = MODULE_SETTING_SCHEMAS['referrals:submodules'];
         assert.equal(referral.safeParse([{ id: 'changes', shown: true }, { id: 'customers', shown: false }]).success, true);
         for (const id of ['activities', 'leads', 'organizations', 'contacts', 'history']) assert.equal(referral.safeParse([{ id, shown: true }]).success, false, id);
+    });
+    it('the sub-opportunity record page has its own list: the opportunity\'s without Sub-opportunities, Email History and Changes (CRM-660)', () => {
+        const sub = MODULE_SETTING_SCHEMAS['opportunities:subOpportunitySubmodules'];
+        assert.ok(sub);
+        assert.equal(MODULE_SETTING_AREAS['opportunities:subOpportunitySubmodules'], 'customization');
+        assert.equal(
+            sub.safeParse(['leads', 'products', 'activities', 'quotations', 'contracts', 'contacts', 'organizations'].map((id, i) => ({ id, shown: i % 2 === 0 }))).success,
+            true,
+        );
+        for (const id of ['sub-opportunities', 'changes', 'history', 'documents', 'customers', 'opportunities']) assert.equal(sub.safeParse([{ id, shown: true }]).success, false, id);
     });
     it('no longer takes Security Groups or Conversion Audit (CRM-299, CRM-303)', () => {
         assert.equal(schema.safeParse([{ id: 'security-groups', shown: false }]).success, false);

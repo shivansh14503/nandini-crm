@@ -5267,6 +5267,16 @@ is hidden. Edits go into the Form Builder draft and are saved with Save Changes,
   only **Customers** and **Changes** (built-in, both on; nothing else fits a referral). Its Customers are the
   organizations live converted leads were converted into whose **Referred By** (Lead Source CA / Reference) is this
   referral, matched by `referredById` only (`GET /api/related/referral/:id/customers`).
+- **A sub-opportunity's record page** (CRM-660) has the same sidebar (`RecordWorkspace` with entity
+  `sub-opportunity`). It offers the opportunity's built-in submodules except Sub-opportunities (its own module), Email
+  History (no emails) and Changes (CRM-620): **Activities, Quotations, Contracts, Contacts, Organizations, Leads,
+  Products**, all on by default. Contacts, Organizations and Products are its own (the contact and organization of the
+  details it shows, frozen once Closed Won, and the products on its own lines); Activities, Quotations, Contracts and
+  Leads are its **parent opportunity's**, since none are made from or related to a sub-opportunity
+  (`GET /api/related/sub-opportunity/:id`, the record read as `getForRules`). No Create buttons. The admin sets it on
+  Form Builder › Opportunities › Submodules with the **Submodules of** switch (Opportunities / Sub-opportunities),
+  stored as `ModuleSetting ('opportunities', 'subOpportunitySubmodules')` (`SUB_OPPORTUNITY_SUBMODULES` validates it).
+  Record pages only; the sub-opportunity drawer keeps its Drawer Layout.
 - A lead's Organizations, Contacts and Opportunities (built-in on leads, CRM-386) list the records Convert Lead created
   or linked, matched by the lead's `convertedOrganizationId` / `convertedContactId` / `convertedOpportunityId` only
   (never by a shared name), so they show 0 until the lead is converted. Both ways (CRM-493): a contact's and an

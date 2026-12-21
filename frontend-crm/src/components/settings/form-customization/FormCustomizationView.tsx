@@ -41,7 +41,7 @@ import PlaylistAddCheckRoundedIcon from '@mui/icons-material/PlaylistAddCheckRou
 import { FieldRulesPanel } from './FieldRulesPanel';
 import { FIELD_RULES_SETTING_KEY } from '@/lib/conditions/fieldRules';
 import { storedModuleFieldRules } from '@/utils/fieldRules';
-import { entityOfForm, orderedSubmodules, SUBMODULES_SETTING } from '@/config/relatedModules.config';
+import { entityOfForm, orderedSubmodules, SUB_OPPORTUNITY_SUBMODULES_SETTING, SUBMODULES_SETTING } from '@/config/relatedModules.config';
 import { ResponseRulesPanel } from './ResponseRulesPanel';
 import { opportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { leadRatingConfig } from '@/utils/leadRating';
@@ -127,6 +127,8 @@ export function FormCustomizationView() {
     const [drawerDirty, setDrawerDirty] = useState(false);
     /** On the Opportunities form, whose drawer the Drawer Layout tab designs: the opportunity's or a sub-opportunity's (CRM-622). */
     const [opportunityDrawer, setOpportunityDrawer] = useState<'opportunities' | 'sub-opportunities'>('opportunities');
+    // Form Builder › Opportunities › Submodules sets the opportunity's sidebar or its sub-opportunities' (CRM-660).
+    const [opportunitySubmodules, setOpportunitySubmodules] = useState<'opportunity' | 'sub-opportunity'>('opportunity');
     useLeaveGuard(dirty || drawerDirty, 'You have unsaved form customization changes. Leave without saving?');
 
     // Reads useSearchParams: the page renders this view inside a Suspense boundary.
@@ -241,7 +243,9 @@ export function FormCustomizationView() {
     const showDrawer = isDrawerLayoutModule(module) && !convert;
     /** The detail view whose sidebar the Submodules tab sets (forms without a detail view have no such tab). */
     const submodulesEntity = module && !convert ? entityOfForm(module) : null;
-    const submodulesTouched = ops.some((op) => op.kind === 'setModuleSetting' && op.module === module && op.key === SUBMODULES_SETTING);
+    const submodulesTouched = ops.some(
+        (op) => op.kind === 'setModuleSetting' && op.module === module && (op.key === SUBMODULES_SETTING || op.key === SUB_OPPORTUNITY_SUBMODULES_SETTING),
+    );
     /** Forms whose list has a Bulk action menu (not Convert Lead). */
     const showBulkActions = Boolean(module && !convert && BULK_ACTION_FORMS.includes(module));
     const bulkActionsTouched = ops.some((op) => op.kind === 'setModuleSetting' && op.module === module && op.key === BULK_ACTIONS_SETTING);
@@ -577,8 +581,37 @@ export function FormCustomizationView() {
                                                 onDirtyChange={setDrawerDirty}
                                             />
                                         )}
+                                        {view === 'submodules' && module === 'opportunities' && (
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                                                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>Submodules of</Typography>
+                                                <PillTabs
+                                                    items={[
+                                                        {
+                                                            key: 'opportunity' as const,
+                                                            label: 'Opportunities',
+                                                            hasUnsaved: ops.some((op) => op.kind === 'setModuleSetting' && op.module === 'opportunities' && op.key === SUBMODULES_SETTING),
+                                                            unsavedTooltip: 'Unsaved opportunity submodule changes',
+                                                        },
+                                                        {
+                                                            key: 'sub-opportunity' as const,
+                                                            label: 'Sub-opportunities',
+                                                            hasUnsaved: ops.some((op) => op.kind === 'setModuleSetting' && op.key === SUB_OPPORTUNITY_SUBMODULES_SETTING),
+                                                            unsavedTooltip: 'Unsaved sub-opportunity submodule changes',
+                                                        },
+                                                    ]}
+                                                    value={opportunitySubmodules}
+                                                    onChange={setOpportunitySubmodules}
+                                                />
+                                            </Box>
+                                        )}
                                         {view === 'submodules' && submodulesEntity && (
-                                            <SubmodulesPanel module={module} entityType={submodulesEntity} configs={configs} canEdit={canEdit && !saving} notify={notify} />
+                                            <SubmodulesPanel
+                                                module={module}
+                                                entityType={module === 'opportunities' ? opportunitySubmodules : submodulesEntity}
+                                                configs={configs}
+                                                canEdit={canEdit && !saving}
+                                                notify={notify}
+                                            />
                                         )}
                                         {view === 'bulkActions' && showBulkActions && (
                                             <BulkActionsPanel module={module} configs={configs} canEdit={canEdit && !saving} notify={notify} />
