@@ -18,7 +18,7 @@ export interface SubOpportunityParentDetailsProps {
         lineItems?: readonly Omit<SubOpportunityLineItem, 'id'>[];
     };
     /**
-     * The sub-opportunity's own Invoice Details section (Invoice No / Invoice Date), shown where the opportunity has Billing
+     * The sub-opportunity's own Billing Details section (Invoice No / Invoice Date), shown where the opportunity has Billing
      * Details (CRM-656). It renders in the caller's form and mode (editable on the create / edit form), not in the
      * parent's view-only form, and takes none of the opportunity's Form Builder settings.
      */
@@ -28,12 +28,12 @@ export interface SubOpportunityParentDetailsProps {
 /**
  * The BASIC tab of a sub-opportunity: the parent opportunity's own form (Form Builder layout, custom fields) in view
  * mode, so every detail reads exactly as on the opportunity and nothing can be edited (CRM-473). Product Category and
- * Actual (Before Tax) are the sub-opportunity's own, and its own Invoice Details section takes the parent's Billing Details place
+ * Actual (Before Tax) are the sub-opportunity's own, and its own Billing Details section takes the parent's Billing Details place
  * (CRM-656); the parent's Commission and Documentation are not shown (CRM-617), nor a Tally Serial Number card (the lines
  * show theirs).
  */
 export function SubOpportunityParentDetails({ details, own, invoice }: SubOpportunityParentDetailsProps) {
-    // The caller's own form and mode, for the Invoice Details section placed inside the parent's view-only form.
+    // The caller's own form and mode, for the Billing Details section placed inside the parent's view-only form.
     const outerForm = useFormContext();
     const { mode: outerMode } = useFormMode();
     const values = useMemo(

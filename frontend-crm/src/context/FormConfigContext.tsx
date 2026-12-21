@@ -286,7 +286,7 @@ export function FormConfigProvider({ module, fieldNames, borrowed = false, child
 
 /**
  * Renders its children as if outside any FormConfigProvider: a part of another record placed inside a module's form (a
- * sub-opportunity's own Invoice Details section on its parent's view-only BASIC tab) takes none of that module's Form Builder
+ * sub-opportunity's own Billing Details section on its parent's view-only BASIC tab) takes none of that module's Form Builder
  * settings or Field Rules.
  */
 export function WithoutFormConfig({ children }: { children: React.ReactNode }) {
