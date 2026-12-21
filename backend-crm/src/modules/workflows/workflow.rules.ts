@@ -33,7 +33,7 @@ import {
     type WorkflowTriggerType,
     WORKFLOW_TRIGGERS,
 } from './workflow.constants.js';
-import { copyNameOf, withActionDefaults, type WorkflowAction, type WorkflowRuleDef, type WorkflowTrigger } from './workflow.core.js';
+import { copyNameOf, editResetsRunMarkers, withActionDefaults, type WorkflowAction, type WorkflowRuleDef, type WorkflowTrigger } from './workflow.core.js';
 import type { BuiltInRuleUpdateInput, RuleCreateInput, RuleDraftInput, RuleUpdateInput } from './workflow.validator.js';
 import { BUILT_IN_RULES, IN_SAVE_RULE_IDS, builtInRuleById, parseBuiltInSettings, type BuiltInRuleInfo } from './workflow.builtIn.js';
 import { builtInSettingDtos, checkedBuiltInSettings, type BuiltInSettingDto } from './workflow.builtInSettings.js';
@@ -733,8 +733,8 @@ export const workflowRulesService = {
             const after = (await tx.workflowRule.findUnique({ where: { id: before.id } })) as WorkflowRuleRow;
             const prev = toRuleDef(before);
             const next = toRuleDef(after);
-            // A rule now running once per record starts counting afresh only when it was every-time before.
-            if (prev.runOnce !== next.runOnce || JSON.stringify(prev.trigger) !== JSON.stringify(next.trigger)) {
+            // The once-markers start afresh when "Runs once" or the trigger changes (a date rule: only its date field).
+            if (editResetsRunMarkers(prev, next)) {
                 await tx.workflowFire.deleteMany({ where: { ruleId: before.id } });
             }
             // A round robin starts again from its first person, and paused runs are dropped (their next action may be

@@ -7,6 +7,8 @@ import {
     changedKeysOf,
     dateRuleDay,
     dateRuleDue,
+    editResetsRunMarkers,
+    manualRunDay,
     parseChain,
     previousRecord,
     runOutcome,
@@ -139,6 +141,29 @@ describe('date rules', () => {
         assert.equal(dateRuleDue(before, 8), false);
         assert.equal(dateRuleDue(before, 9), true);
         assert.equal(dateRuleDue(before, 17), true);
+    });
+
+    it('counts a manual run as the record date\'s run only once that date\'s turn has come (CRM-665)', () => {
+        const after: WorkflowTrigger & { type: 'date' } = { type: 'date', field: 'endDate', days: 1, direction: 'after', hour: 0 };
+        // 1 day after: on the 20th the 19th's turn has come, the 20th's hasn't.
+        assert.equal(manualRunDay(after, '2026-12-19', '2026-12-20'), '2026-12-19');
+        assert.equal(manualRunDay(after, '2026-12-01', '2026-12-20'), '2026-12-01');
+        assert.equal(manualRunDay(after, '2026-12-20', '2026-12-20'), undefined);
+        // 3 days before: on the 20th the 23rd's turn has come.
+        assert.equal(manualRunDay(before, '2026-12-23', '2026-12-20'), '2026-12-23');
+        assert.equal(manualRunDay(before, '2026-12-24', '2026-12-20'), undefined);
+        assert.equal(manualRunDay(after, undefined, '2026-12-20'), undefined);
+    });
+
+    it('keeps its once-markers when only the timing changes (CRM-665)', () => {
+        const rule = { trigger: before as WorkflowTrigger, runOnce: false };
+        assert.equal(editResetsRunMarkers(rule, { ...rule, trigger: { ...before, days: 1, direction: 'after', hour: 0 } }), false);
+        assert.equal(editResetsRunMarkers(rule, { ...rule, trigger: { ...before, field: 'endDate' } }), true);
+        assert.equal(editResetsRunMarkers(rule, { ...rule, runOnce: true }), true);
+        assert.equal(editResetsRunMarkers(rule, { ...rule, trigger: { type: 'created' } }), true);
+        const created = { trigger: { type: 'created' } as WorkflowTrigger, runOnce: true };
+        assert.equal(editResetsRunMarkers(created, { ...created }), false);
+        assert.equal(editResetsRunMarkers(created, { ...created, trigger: { type: 'updated' } as WorkflowTrigger }), true);
     });
 });
 

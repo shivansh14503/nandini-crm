@@ -12,7 +12,7 @@ import { isBusinessDay } from '../business-hours/businessTime.js';
 import { businessCalendar } from '../business-hours/businessHours.service.js';
 import { conditionRecord, recordValue } from '../conditions/conditionFields.js';
 import { businessConditionContext } from '../conditions/conditions.validator.js';
-import { evaluateConditions, type ConditionField, type RuleResult } from '../conditions/core/conditions.js';
+import { evaluateConditions, toDay, type ConditionField, type RuleResult } from '../conditions/core/conditions.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { recordLabel } from '../mass-actions/massAction.runner.js';
 import type { RecordEvent, RecordEventHandler } from '../record-events/recordEvents.handlers.js';
@@ -38,6 +38,7 @@ import {
     chainRequestId,
     dateRuleDay,
     dateRuleDue,
+    manualRunDay,
     previousRecord,
     runOutcome,
     runSummary,
@@ -263,6 +264,22 @@ const businessWallClock = (at: Date) => {
     return `${wall.slice(8, 10)}-${wall.slice(5, 7)}-${wall.slice(0, 4)} ${wall.slice(11, 16)}`;
 };
 
+/** A date rule's record date that a manual run counts as run (see `manualRunDay`), in the business calendar. */
+function manualDateRunDay(rule: WorkflowRuleDef, record: Record<string, unknown>, now: Date): string | undefined {
+    if (rule.trigger.type !== 'date') return undefined;
+    const today = instantToZonedWallClock(now, ENV.BUSINESS_TIMEZONE).slice(0, 10);
+    return manualRunDay(rule.trigger, toDay(recordValue(record, rule.trigger.field), ENV.BUSINESS_TIMEZONE), today);
+}
+
+/** Why a manual run was held by the once-marker `key` ('once', or a date rule's record date). */
+function alreadyRanText(rule: WorkflowRuleDef, key: string, fields: readonly ConditionField[]): string {
+    const noun = WORKFLOW_MODULE_INFO[rule.module].singular;
+    if (key === 'once' || rule.trigger.type !== 'date') return `Already ran on this ${noun} (runs once per ${noun})`;
+    const field = rule.trigger.field;
+    const label = fields.find((f) => f.key === field)?.label ?? field;
+    return `Already ran for this ${noun}'s ${label} ${key.slice(8, 10)}-${key.slice(5, 7)}-${key.slice(0, 4)} (each date runs once)`;
+}
+
 /**
  * Tests one rule on one record and runs the branch that applies: its actions when the conditions hold, else its
  * "Otherwise" actions (or, in a test, says what they would do).
@@ -298,13 +315,15 @@ export async function runRule(input: RuleRunInput): Promise<RuleRunReport> {
             if (!today.capped) await writeRun(rule, input.recordId, 'capped', `Daily limit of ${rule.dailyCap} runs reached`, { ...detail, actions: [], cap: rule.dailyCap });
             return { ...base, held: 'capped' };
         }
-        const key = rule.runOnce ? 'once' : input.day;
+        // A manual run of a date rule counts as its record date's run once that date's turn has come (CRM-665).
+        const day = input.day ?? (startedBy ? manualDateRunDay(rule, input.record, now) : undefined);
+        const key = rule.runOnce ? 'once' : day;
         if (key) {
             try {
                 await prisma.workflowFire.create({ data: { ruleId: rule.id, entityId: input.recordId, key } });
             } catch (err) {
                 if (!isUniqueViolation(err)) throw err;
-                if (startedBy) await writeRun(rule, input.recordId, 'skipped', `Already ran on this ${WORKFLOW_MODULE_INFO[rule.module].singular} (runs once per ${WORKFLOW_MODULE_INFO[rule.module].singular})`, { ...detail, actions: [] });
+                if (startedBy) await writeRun(rule, input.recordId, 'skipped', alreadyRanText(rule, key, input.fields), { ...detail, actions: [] });
                 return { ...base, held: 'once' };
             }
         }
