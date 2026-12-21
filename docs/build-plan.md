@@ -1756,8 +1756,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
 - [x] Report builder module (CRM-476): reports, dashboard widgets and schedules on Sub-opportunities, with their
       fixed fields (`virtualForms.ts`), the path to the parent opportunity and the opportunity's Sub-opportunities
       totals.
-- [x] Invoice No unique across opportunities and sub-opportunities through the duplicate rules (CRM-477): locked
-      Block rules `opportunities.invoiceNo` and `sub-opportunities.invoiceNo`, with the matched bill and a View link.
+- [x] Invoice No unique across opportunities and sub-opportunities through the duplicate rules (CRM-477). Removed
+      again in CRM-664 (2026-12-21): invoices will be pushed in by API, which the rule can't block.
 - [x] A drawer (CRM-478), drawn from the Opportunities drawer layout in the Form Builder, opened from the list and
       the parent's Billing card.
 - [x] Rework (epic CRM-611, CRM-612..622, 2026-12-18): statuses In Process / Mark as Closed Won / Cancelled in code and

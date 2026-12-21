@@ -11,10 +11,7 @@ import { CommonFormLayout } from '@/components/common/CommonFormLayout';
 import { AppToast } from '@/components/common/AppToast';
 import type { BreadcrumbItem } from '@/components/common/AppBreadcrumbs';
 import { FIELD_MAX_LENGTH, FormGrid, FormSection, RhfTextField } from '@/components/forms';
-import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
-import { useDuplicateFieldCheck } from '@/components/forms/rhf';
-import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { ROUTES } from '@/config/constants';
 import { useOpportunity } from '@/hooks/queries/useOpportunities';
 import { useOpportunityBilling, useSubOpportunity, useSubOpportunityPreview } from '@/hooks/queries/useSubOpportunities';
@@ -81,8 +78,6 @@ function requestOf(parentLines: readonly BillableParentLine[], drafts: Readonly<
 }
 
 const NO_LINES: SubOpportunityLineInput[] = [];
-/** The fields a duplicate rule can be on (CRM-477). */
-const INVOICE_DUPLICATE_FIELDS = ['invoiceNo'] as const;
 const NO_PARENT_LINES: BillableParentLine[] = [];
 
 /** The parent's lines with what is left of each (this sub-opportunity's own lines not counted): a preview with no lines. */
@@ -144,10 +139,6 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
     useEffect(() => {
         if (savedId) resetInvoice({ invoiceNo: savedInvoiceNo, invoiceDate: savedInvoiceDate });
     }, [savedId, savedInvoiceNo, savedInvoiceDate, resetInvoice]);
-    // An Invoice No is used once across opportunities and sub-opportunities (CRM-477): checked as it is typed, and a
-    // save refused for it lists the bill that has it, with a View link.
-    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
-    const { notices: duplicateNotices } = useDuplicateFieldCheck(invoiceForm, { module: 'sub-opportunities', fields: INVOICE_DUPLICATE_FIELDS, recordId: subOpportunityId });
     const own = useMemo(
         () => ({
             lineItems: preview?.lineItems,
@@ -203,11 +194,7 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
         const body = { lineItems: request, invoiceNo: values.invoiceNo.trim(), invoiceDate: values.invoiceDate };
         setSubmitting(true);
         try {
-            const result = await saveWithDuplicateConfirm((duplicateAck) =>
-                create ? subOpportunityService.create(opportunityId, body, { duplicateAck }) : subOpportunityService.update(subOpportunityId!, body, { duplicateAck }),
-            );
-            // Went back from the duplicate list: nothing saved.
-            if (result === undefined) return;
+            const result = create ? await subOpportunityService.create(opportunityId, body) : await subOpportunityService.update(subOpportunityId!, body);
             setEdits({});
             invoiceForm.reset(values);
             setSaveFlash({
@@ -216,7 +203,7 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
             });
             router.push(ROUTES.SUB_OPPORTUNITY_DETAIL(result.id));
         } catch (err) {
-            // An Invoice No already used on another bill (CRM-477): marked under the field with the matched record.
+            // A refused Invoice No is marked under the field.
             const invoiceError = err instanceof ApiClientError ? (err.details?.errors ?? []).find((e) => e.path?.[0] === 'invoiceNo') : undefined;
             if (invoiceError) invoiceForm.setError('invoiceNo', { type: serverFieldErrorType(err), message: invoiceError.message });
             showToast(err instanceof Error ? err.message : 'The sub-opportunity could not be saved.');
@@ -229,82 +216,79 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
 
     return (
         <FormProvider {...invoiceForm}>
-            <DuplicateNoticesProvider notices={duplicateNotices}>
-                <CommonFormLayout
-                    mode={mode}
-                    loading={loading}
-                    isDirty={isDirty}
-                    onDiscard={() => setEdits({})}
-                    breadcrumbItems={breadcrumbs}
-                    tabs={SUB_OPPORTUNITY_TABS}
-                    activeTab={activeTab}
-                    onTabChange={(tab) => setActiveTab(tab as TabKey)}
-                    onCancel={leave}
-                    onSave={() => void handleSave()}
-                    submitting={submitting}
-                    saveDisabled={Boolean(blocked) || notFound}
-                    saveDisabledTooltip={blocked || undefined}
-                    saveLabel={create ? 'Save Sub-opportunity' : 'Update Sub-opportunity'}
-                    disableContentPadding
-                    banner={
-                        notFound ? (
-                            <Alert severity="error" sx={{ borderRadius: '10px' }}>
-                                {create ? 'This opportunity no longer exists.' : 'This sub-opportunity no longer exists.'}
-                            </Alert>
-                        ) : blocked ? (
-                            <Alert severity="warning" sx={{ borderRadius: '10px' }}>
-                                {blocked}
-                            </Alert>
-                        ) : (
-                            <Alert severity="info" sx={{ borderRadius: '10px' }}>
-                                An invoice for part of {details?.opportunityCode || 'the opportunity'}: pick the lines it covers and how much of each. The
-                                opportunity&apos;s details are copied as they are and can&apos;t be changed here.
-                            </Alert>
-                        )
-                    }
-                    toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />}
-                >
-                    <div hidden={activeTab !== 'basic'}>
-                        {details && (
-                            <SubOpportunityParentDetails
-                                details={details}
-                                own={own}
-                                invoice={
-                                    // In Billing Details' place on the BASIC tab (CRM-656).
-                                    <FormSection label="Billing Details">
-                                        <Box>
-                                            <FormGrid columns={3}>
-                                                <RhfTextField<InvoiceValues>
-                                                    name="invoiceNo"
-                                                    label="Invoice No"
-                                                    hint="Needed to mark it as Closed Won"
-                                                    placeholder="e.g. INV-2026-0982"
-                                                    fieldSize="sm"
-                                                    maxLength={FIELD_MAX_LENGTH.shortCode}
-                                                />
-                                                <RhfTextField<InvoiceValues> name="invoiceDate" label="Invoice Date" hint="Billing issue date" type="date" fieldSize="sm" allowPastDates />
-                                            </FormGrid>
-                                        </Box>
-                                    </FormSection>
-                                }
-                            />
-                        )}
-                    </div>
-                    <div hidden={activeTab !== 'line_items'}>
-                        <FormSection label="Line Items" icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />}>
-                            <SubOpportunityLinesEditor
-                                lines={offered}
-                                drafts={drafts}
-                                onChange={(lineId, patch) => setEdits((prev) => ({ ...prev, [lineId]: { ...prev[lineId], ...patch } }))}
-                                preview={preview}
-                                lineIssues={preview?.lineIssues ?? {}}
-                                issues={(preview?.issueList ?? []).filter((message) => request.length > 0 || !message.startsWith('At least one line'))}
-                            />
-                        </FormSection>
-                    </div>
-                </CommonFormLayout>
-                {duplicateDialog}
-            </DuplicateNoticesProvider>
+            <CommonFormLayout
+                mode={mode}
+                loading={loading}
+                isDirty={isDirty}
+                onDiscard={() => setEdits({})}
+                breadcrumbItems={breadcrumbs}
+                tabs={SUB_OPPORTUNITY_TABS}
+                activeTab={activeTab}
+                onTabChange={(tab) => setActiveTab(tab as TabKey)}
+                onCancel={leave}
+                onSave={() => void handleSave()}
+                submitting={submitting}
+                saveDisabled={Boolean(blocked) || notFound}
+                saveDisabledTooltip={blocked || undefined}
+                saveLabel={create ? 'Save Sub-opportunity' : 'Update Sub-opportunity'}
+                disableContentPadding
+                banner={
+                    notFound ? (
+                        <Alert severity="error" sx={{ borderRadius: '10px' }}>
+                            {create ? 'This opportunity no longer exists.' : 'This sub-opportunity no longer exists.'}
+                        </Alert>
+                    ) : blocked ? (
+                        <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+                            {blocked}
+                        </Alert>
+                    ) : (
+                        <Alert severity="info" sx={{ borderRadius: '10px' }}>
+                            An invoice for part of {details?.opportunityCode || 'the opportunity'}: pick the lines it covers and how much of each. The
+                            opportunity&apos;s details are copied as they are and can&apos;t be changed here.
+                        </Alert>
+                    )
+                }
+                toast={<AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />}
+            >
+                <div hidden={activeTab !== 'basic'}>
+                    {details && (
+                        <SubOpportunityParentDetails
+                            details={details}
+                            own={own}
+                            invoice={
+                                // In Billing Details' place on the BASIC tab (CRM-656).
+                                <FormSection label="Billing Details">
+                                    <Box>
+                                        <FormGrid columns={3}>
+                                            <RhfTextField<InvoiceValues>
+                                                name="invoiceNo"
+                                                label="Invoice No"
+                                                hint="Needed to mark it as Closed Won"
+                                                placeholder="e.g. INV-2026-0982"
+                                                fieldSize="sm"
+                                                maxLength={FIELD_MAX_LENGTH.shortCode}
+                                            />
+                                            <RhfTextField<InvoiceValues> name="invoiceDate" label="Invoice Date" hint="Billing issue date" type="date" fieldSize="sm" allowPastDates />
+                                        </FormGrid>
+                                    </Box>
+                                </FormSection>
+                            }
+                        />
+                    )}
+                </div>
+                <div hidden={activeTab !== 'line_items'}>
+                    <FormSection label="Line Items" icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />}>
+                        <SubOpportunityLinesEditor
+                            lines={offered}
+                            drafts={drafts}
+                            onChange={(lineId, patch) => setEdits((prev) => ({ ...prev, [lineId]: { ...prev[lineId], ...patch } }))}
+                            preview={preview}
+                            lineIssues={preview?.lineIssues ?? {}}
+                            issues={(preview?.issueList ?? []).filter((message) => request.length > 0 || !message.startsWith('At least one line'))}
+                        />
+                    </FormSection>
+                </div>
+            </CommonFormLayout>
         </FormProvider>
     );
 }

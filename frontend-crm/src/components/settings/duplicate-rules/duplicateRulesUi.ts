@@ -61,9 +61,7 @@ export function useRuleFields(): RuleFields | null {
     const configs = useFormConfigs();
     return useMemo(() => {
         if (!configs) return null;
-        const live = (module: DupModule) =>
-            // A sub-opportunity has no form of its own (CRM-477).
-            (module === 'sub-opportunities' ? [] : (configs.fieldsByModule[module] ?? [])).filter((f) => !f.isDeleted && f.isActive !== false && f.isVisibleInForm);
+        const live = (module: DupModule) => (configs.fieldsByModule[module] ?? []).filter((f) => !f.isDeleted && f.isActive !== false && f.isVisibleInForm);
         return buildRuleFieldCatalog(Object.fromEntries(DUP_MODULES.map((module) => [module, live(module)])));
     }, [configs]);
 }

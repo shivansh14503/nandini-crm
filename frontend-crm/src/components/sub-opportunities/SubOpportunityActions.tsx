@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 
-import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { usePermissions } from '@/hooks/usePermissions';
 import { ApiClientError } from '@/services/apiClient';
 import { subOpportunityService } from '@/services/subOpportunity.service';
@@ -55,8 +54,6 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
     const [invoiceDate, setInvoiceDate] = useState(record.invoiceDate);
     const [submitted, setSubmitted] = useState(false);
     const [busy, setBusy] = useState(false);
-    // An Invoice No already used on another bill (CRM-477): the refusal lists that bill with a View link.
-    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
     const [invoiceNoError, setInvoiceNoError] = useState('');
     const missingNo = !invoiceNo.trim();
     const missingDate = !invoiceDate;
@@ -66,8 +63,7 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
         if (missingNo || missingDate) return;
         setBusy(true);
         try {
-            const saved = await saveWithDuplicateConfirm((duplicateAck) => subOpportunityService.markClosedWon(record.id, { invoiceNo: invoiceNo.trim(), invoiceDate }, { duplicateAck }));
-            if (saved === undefined) return;
+            const saved = await subOpportunityService.markClosedWon(record.id, { invoiceNo: invoiceNo.trim(), invoiceDate });
             // Billing the last of the opportunity moves it to Closed Won (built-in workflow rule, CRM-661).
             const parent = saved.parentClosedWon;
             if (parent && !parent.closed) {
@@ -131,7 +127,6 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
                     Mark as Closed Won
                 </Button>
             </DialogActions>
-            {duplicateDialog}
         </Dialog>
     );
 }

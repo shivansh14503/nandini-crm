@@ -16,9 +16,6 @@ export const SERIES_MODULE_OF: Partial<Record<DupModule, SeriesModule>> = {
     contacts: 'contact',
     organizations: 'organization',
     products: 'product',
-    opportunities: 'opportunity',
-    // Its own series, or its parent's number plus `-S<n>` while opportunity numbers are shown (CRM-592).
-    'sub-opportunities': 'subOpportunity',
 };
 
 /** The code a match may show: only for modules whose numbers are shown. */
@@ -75,11 +72,6 @@ export function duplicateMessage(hit: MessageHit, shown: ReadonlySet<string>): s
             return `${TAX_LABEL[hit.field] ?? fieldLabel} ${hit.value} is already registered to ${taxHolder(hit, code)}.`;
         case 'products.name':
             return `A product named "${hit.value}" already exists${code ? ` (${code})` : ''}.`;
-    }
-    if (hit.rule.id === 'opportunities.invoiceNo' || hit.rule.id === 'sub-opportunities.invoiceNo') {
-        // CRM-477: one invoice number per bill, whether the opportunity was billed in full or in parts.
-        const record = hit.target.module === 'sub-opportunities' ? `sub-opportunity ${code ?? hit.target.name}` : `opportunity ${code ? `${code} · ${hit.target.name}` : `"${hit.target.name}"`}`;
-        return `Invoice No ${hit.value} is already used on ${record}.`;
     }
     const who = code ? `${code} · ${hit.target.name}` : `"${hit.target.name}"`;
     return `${fieldLabel} ${hit.value} is already on ${noun} ${who}.`;

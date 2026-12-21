@@ -36,7 +36,7 @@ type Db = TransactionClient | typeof prisma;
 
 const lenientDocSchema = z.object({
     // Older versions are read and upgraded (`upgradeRulesDoc`); a save must send the current version.
-    version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+    version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
     modules: z.record(z.string(), z.array(z.unknown())),
 }) as unknown as z.ZodType<DuplicateRulesDoc>;
 
@@ -48,7 +48,7 @@ const strictDocSchema = (lenientDocSchema as z.ZodType<DuplicateRulesDoc>).super
 
 /** The rule fields of every module, from a form config payload: the fixed catalog plus the forms' other live fields. */
 export function ruleFieldCatalogOf(configs: FormConfigsPayload): RuleFieldCatalog {
-    return buildRuleFieldCatalog(Object.fromEntries(DUP_MODULES.map((module) => [module, module === 'sub-opportunities' ? [] : liveFormFields(configs, module)]))).fields;
+    return buildRuleFieldCatalog(Object.fromEntries(DUP_MODULES.map((module) => [module, liveFormFields(configs, module)]))).fields;
 }
 
 /** The rule fields in force (the form config is cached; read once per import). */
