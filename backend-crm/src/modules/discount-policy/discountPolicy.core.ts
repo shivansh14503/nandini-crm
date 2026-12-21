@@ -19,7 +19,7 @@ export type DiscountPolicyAction = (typeof DISCOUNT_POLICY_ACTIONS)[number];
 
 export const MAX_POLICY_ROLES = 100;
 
-/** The approval condition field that holds what a record has over the policy ('' when nothing). */
+/** The Yes / No approval condition field: the record has something over the policy (CRM-668). */
 export const DISCOUNT_BREACH_FIELD = 'discountPolicyBreach';
 export const DISCOUNT_BREACH_LABEL = 'Over the Discount Policy';
 /** Name of the approval process made when the policy first sends records for approval. */

@@ -21,6 +21,8 @@ export interface ShowRuleField {
     key: string;
     label: string;
     kind: 'text' | 'number' | 'date' | 'boolean';
+    /** Currency fields: money in the record's own currency, so the value box says "Amount" (CRM-668). */
+    unit?: 'amount';
     group: string;
 }
 
@@ -28,7 +30,7 @@ export interface ShowRuleField {
 export function showRuleFields(fields: readonly { path: string; label: string; type: string; group: string }[]): ShowRuleField[] {
     return fields.flatMap((field) => {
         const kind = KIND_BY_FIELD_TYPE[field.type];
-        return kind ? [{ key: field.path, label: field.label, kind, group: field.group }] : [];
+        return kind ? [{ key: field.path, label: field.label, kind, ...(field.type === 'currency' ? { unit: 'amount' as const } : {}), group: field.group }] : [];
     });
 }
 

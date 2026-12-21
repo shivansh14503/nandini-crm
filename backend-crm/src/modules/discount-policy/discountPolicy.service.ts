@@ -89,8 +89,8 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 
 /**
  * What a saved record has over the limits of the person who last saved it, in words ('' when nothing, or while the
- * policy doesn't send records for approval). The approvals engine tests it as the condition field
- * `discountPolicyBreach`, and a changed figure asks for approval again.
+ * policy doesn't send records for approval). The approvals engine tests whether there is any as the Yes / No condition
+ * field `discountPolicyBreach`, gives these words to the approver, and asks again when they change.
  */
 export async function discountBreachText(module: string, record: Record<string, unknown>): Promise<string> {
     if (!isDiscountPolicyModule(module)) return '';
@@ -126,7 +126,7 @@ export async function ensureDiscountApprovalProcesses(policy: DiscountPolicy): P
                 name: DISCOUNT_APPROVAL_PROCESS_NAME,
                 description: 'Made by the discount policy: a record whose discounts are over the limits of the person who saved it waits for their manager.',
                 isActive: true,
-                conditions: { match: 'all', conditions: [{ field: DISCOUNT_BREACH_FIELD, op: 'not_empty' }] },
+                conditions: { match: 'all', conditions: [{ field: DISCOUNT_BREACH_FIELD, op: 'is', value: 'yes' }] },
                 steps: [{ manager: true, users: [], roleIds: [], groupIds: [], mode: 'any' }],
                 reminderHours: null,
                 escalateHours: null,

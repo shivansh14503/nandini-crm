@@ -108,9 +108,9 @@ async function standingOf(module: ApprovalModule, entityId: string, options: Sta
     if (processes.length === 0) return OPEN(true);
     const raw = await loadRecord(module, entityId);
     if (!raw) return OPEN(true);
-    // What the record has over the discount policy (SAL-03) is a condition field like the line item figures.
+    // Whether the record is over the discount policy (SAL-03) is a Yes / No condition field like the line item figures.
     const breach = LINE_ITEM_MODULES.has(module) ? await discountBreachText(module, raw) : '';
-    raw[DISCOUNT_BREACH_FIELD] = breach;
+    raw[DISCOUNT_BREACH_FIELD] = breach !== '';
 
     const fields = await approvalConditionFields(module);
     const now = new Date();
@@ -123,7 +123,7 @@ async function standingOf(module: ApprovalModule, entityId: string, options: Sta
         if (!evaluation.matched) continue;
         process = candidate;
         reasons = matchedReasons(candidate.conditions, evaluation.rules, fields);
-        // The policy's own words say more than "Over the Discount Policy is not empty".
+        // The policy's own words say more than "Over the Discount Policy is Yes".
         if (breach && conditionFieldKeys(candidate.conditions).includes(DISCOUNT_BREACH_FIELD)) {
             reasons = [...reasons.filter((r) => !r.startsWith(DISCOUNT_BREACH_LABEL)), ...breach.split('; ')];
         }
@@ -131,7 +131,8 @@ async function standingOf(module: ApprovalModule, entityId: string, options: Sta
     }
     if (!process) return OPEN(true);
 
-    const fingerprint = fingerprintOf(process.conditions, record, steadyValue);
+    // The policy's words, not just Yes, so a changed discount over the policy asks for approval again.
+    const fingerprint = fingerprintOf(process.conditions, record, (r, key) => (key === DISCOUNT_BREACH_FIELD ? breach : steadyValue(r, key)));
     const last = await prisma.approvalRequest.findFirst({ where: { module, entityId, processId: process.id }, orderBy: { submittedAt: 'desc' } });
     const state = gateState(true, fingerprint, last ? { status: last.status as RequestStatus, fingerprint: last.fingerprint } : null);
     const wanted = state === 'needed' ? options.create : options.force && (state === 'rejected' || state === 'recalled');
