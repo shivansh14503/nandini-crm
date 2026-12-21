@@ -13,7 +13,7 @@ export type RelatedModuleKey = 'contacts' | 'opportunities' | 'sub_opportunities
 
 /** Which modules each record's Related tab lists (backend RELATED_MODULES_OF, as relatedModules.config.tsx). */
 export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModuleKey[]> = {
-    // Customers: the organizations its converted leads named it Partner Company for (CRM-659).
+    // Customers: the organizations naming it Partner Company, or whose converted leads did (CRM-659, CRM-663).
     organization: ['tickets', 'contacts', 'contracts', 'leads', 'opportunities', 'member_organizations', 'customers', 'products', 'quotations'],
     contact: ['tickets', 'contracts', 'organizations', 'opportunities', 'quotations', 'leads'],
     lead: ['organizations', 'contacts', 'opportunities'],
@@ -26,7 +26,7 @@ export const RELATED_MODULES_OF: Record<RelatedEntityType, readonly RelatedModul
     ticket: ['organizations', 'contacts'],
     contract: ['organizations', 'contacts', 'opportunities'],
     product: ['quotations', 'opportunities', 'organizations'],
-    // Customers: the organizations its converted leads named it Referred By for (CRM-659).
+    // Customers: the organizations naming it Referred By, or whose converted leads did (CRM-659, CRM-663).
     referral: ['customers'],
 };
 

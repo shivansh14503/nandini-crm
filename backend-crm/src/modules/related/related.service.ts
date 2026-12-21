@@ -300,17 +300,23 @@ export function relatedWhere(module: Exclude<RelatedModuleKey, 'products'>, ctx:
             // The organizations whose Member Of (Parent Corporation) is linked to this one (CRM-303).
             return sameId('o', 'parentOrganizationId', ctx.recordId) ?? NONE;
         case 'customers': {
-            // The customers a partner or a referral gave us (CRM-659): the organizations live converted leads were
-            // converted into. Every such lead counts, whether its conversion created the organization or linked one.
+            // The customers a partner or a referral gave us (CRM-659). An organization's own Partner Company / Referred
+            // By (CRM-657) decides when it is set (CRM-663); one without it counts through the live converted leads
+            // converted into it, whether the conversion created the organization or linked one.
             if (!ctx.recordId) return NONE;
             const converted = Prisma.sql`SELECT [l].[convertedOrganizationId] FROM [dbo].[Lead] AS [l]
                 WHERE [l].[isDeleted] = 0 AND [l].[convertedOrganizationId] IS NOT NULL`;
-            // A referral's: the leads whose Referred By (Lead Source CA / Reference) is linked to it, by id.
-            if (e === 'referral') return Prisma.sql`${col('o', 'id')} IN (${converted} AND [l].[referredById] = ${ctx.recordId})`;
-            // A partner organization's: the leads whose Partner Company (stored as the partner's name) is this one,
-            // never the partner itself.
+            // A referral's: Referred By (Lead Source CA / Reference) linked to it, by id.
+            if (e === 'referral') {
+                return Prisma.sql`(${col('o', 'referredById')} = ${ctx.recordId}
+                    OR (${col('o', 'referredById')} IS NULL AND ${col('o', 'id')} IN (${converted} AND [l].[referredById] = ${ctx.recordId})))`;
+            }
+            // A partner organization's: Partner Company (stored as the partner's name) is this one, never the partner
+            // itself.
             if (!ctx.orgName) return NONE;
-            return Prisma.sql`(${col('o', 'id')} IN (${converted} AND LTRIM(RTRIM([l].[partnerCompany])) = ${ctx.orgName}) AND ${col('o', 'id')} <> ${ctx.recordId})`;
+            const own = Prisma.sql`LTRIM(RTRIM(ISNULL(${col('o', 'partnerCompany')}, N'')))`;
+            return Prisma.sql`(${col('o', 'id')} <> ${ctx.recordId} AND (${own} = ${ctx.orgName}
+                OR (${own} = N'' AND ${col('o', 'id')} IN (${converted} AND LTRIM(RTRIM([l].[partnerCompany])) = ${ctx.orgName}))))`;
         }
         case 'tickets': {
             const a = 't';

@@ -163,27 +163,31 @@ describe('relatedWhere', () => {
         assert.equal(relatedWhere('member_organizations', relatedContextOf('contact', { id: 'c1', organizationId: 'o1' }), admin), null);
     });
 
-    it('an organization lists the customers its converted leads named it Partner Company for (CRM-659)', () => {
+    it('an organization lists the organizations naming it Partner Company, or whose converted leads did (CRM-659, CRM-663)', () => {
         const ctx = relatedContextOf('organization', { id: 'o1', organizationName: ' Acme Partners ' });
         assert.ok(RELATED_MODULES_OF.organization.includes('customers'));
         const customers = relatedWhere('customers', ctx, admin)!;
-        // Organizations a live, converted lead was converted into, whose Partner Company is this one's name; never itself.
+        // Never itself. An organization whose own Partner Company is this one's name (CRM-663); one without its own,
+        // when a live, converted lead converted into it names this one.
+        assert.match(customers.sql, /^\(\[o\]\.\[id\] <> \? AND/);
+        assert.match(customers.sql, /LTRIM\(RTRIM\(ISNULL\(\[o\]\.\[partnerCompany\], N''\)\)\) = \?\s+OR \(LTRIM\(RTRIM\(ISNULL\(\[o\]\.\[partnerCompany\], N''\)\)\) = N'' AND/);
         assert.match(customers.sql, /\[l\]\.\[isDeleted\] = 0/);
         assert.match(customers.sql, /\[l\]\.\[convertedOrganizationId\] IS NOT NULL/);
         assert.match(customers.sql, /LTRIM\(RTRIM\(\[l\]\.\[partnerCompany\]\)\) = \?/);
-        assert.match(customers.sql, /\[o\]\.\[id\] <> \?\)$/);
-        assert.deepEqual(customers.values, ['acme partners', 'o1']);
+        assert.deepEqual(customers.values, ['o1', 'acme partners', 'acme partners']);
         // Only an organization has customers.
         for (const e of ['contact', 'lead', 'opportunity'] as const) assert.equal(relatedWhere('customers', relatedContextOf(e, { id: 'r1', organizationId: 'o1' }), admin), null, e);
     });
 
-    it('a referral lists the customers its converted leads named it Referred By for, by id (CRM-659)', () => {
+    it('a referral lists the organizations naming it Referred By, or whose converted leads did, by id (CRM-659, CRM-663)', () => {
         assert.deepEqual(RELATED_MODULES_OF.referral, ['customers']);
         const ctx = relatedContextOf('referral', { id: 'r1', name: 'Ravi Kumar' });
         const customers = relatedWhere('customers', ctx, admin)!;
-        assert.match(customers.sql, /\[l\]\.\[convertedOrganizationId\] IS NOT NULL AND \[l\]\.\[referredById\] = \?\)$/);
+        // An organization whose own Referred By is the referral (CRM-663); one without its own, through its converted leads.
+        assert.match(customers.sql, /^\(\[o\]\.\[referredById\] = \?\s+OR \(\[o\]\.\[referredById\] IS NULL AND/);
+        assert.match(customers.sql, /\[l\]\.\[convertedOrganizationId\] IS NOT NULL AND \[l\]\.\[referredById\] = \?\)\)\)$/);
         assert.doesNotMatch(customers.sql, /partnerCompany/);
-        assert.deepEqual(customers.values, ['r1']);
+        assert.deepEqual(customers.values, ['r1', 'r1']);
         // Nothing else of a referral is a related module.
         assert.equal(relatedWhere('organizations', ctx, admin), null);
     });

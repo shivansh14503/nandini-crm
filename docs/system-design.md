@@ -5256,17 +5256,20 @@ is hidden. Edits go into the Form Builder draft and are saved with Save Changes,
   `/contacts/new?organizationId=` / `/opportunities/new?organizationId=`, whose form starts with the organization
   filled in (the contact's link too; the opportunity links by the name on save, as a typed name does).
 - **Customers** (CRM-659, built-in on organizations only, after Member Organizations): the customers a partner gave
-  us. It lists the organizations that live converted leads were converted into (`convertedOrganizationId`) where the
-  lead's **Partner Company** is this organization, never the organization itself
+  us. It lists the organizations whose own **Partner Company** (organization form, CRM-657) is this organization, and,
+  for an organization with no Partner Company of its own, those that live converted leads were converted into
+  (`convertedOrganizationId`) where the lead's Partner Company is this organization (CRM-663: the organization's own
+  value decides when it is set, so changing it moves the organization); never the organization itself
   (`GET /api/related/organization/:id/customers`). Partner Company is stored as the partner's name, so the match is
-  the lead's trimmed Partner Company against this organization's name (case-insensitive); a lead converted into an
+  the trimmed Partner Company against this organization's name (case-insensitive); a lead converted into an
   organization that already existed counts too. Rows are organizations the user may open, with the Organizations
   list's columns, links and drawer. A non-partner organization shows 0. Saved Submodules settings need no migration:
   a submodule a setting doesn't name follows it, on when it is built-in.
   A **referral's** record page has the same sidebar now (`RecordWorkspace`, Form Builder › Referrals › Submodules) with
   only **Customers** and **Changes** (built-in, both on; nothing else fits a referral). Its Customers are the
-  organizations live converted leads were converted into whose **Referred By** (Lead Source CA / Reference) is this
-  referral, matched by `referredById` only (`GET /api/related/referral/:id/customers`).
+  organizations whose own **Referred By** (Lead Source CA / Reference) is this referral and, for an organization with
+  no Referred By link of its own, those live converted leads naming it were converted into, matched by `referredById`
+  only (CRM-663; `GET /api/related/referral/:id/customers`).
 - **A sub-opportunity's record page** (CRM-660) has the same sidebar (`RecordWorkspace` with entity
   `sub-opportunity`). It offers the opportunity's built-in submodules except Sub-opportunities (its own module), Email
   History (no emails) and Changes (CRM-620): **Activities, Quotations, Contracts, Contacts, Organizations, Leads,
