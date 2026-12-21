@@ -361,6 +361,26 @@ export function dateRuleDay(trigger: Extract<WorkflowTrigger, { type: 'date' }>,
 export const dateRuleDue = (trigger: Extract<WorkflowTrigger, { type: 'date' }>, businessHour: number): boolean => businessHour >= trigger.hour;
 
 /**
+ * The date a manual run (Run workflow) of a date rule counts as run for: the record's date once its turn has come
+ * (today is on or past the date ± days), so the sweep doesn't run that date again. A date whose turn hasn't come
+ * yet keeps its timed run (undefined), as does a record without the date.
+ */
+export function manualRunDay(trigger: Extract<WorkflowTrigger, { type: 'date' }>, recordDay: string | undefined, today: string): string | undefined {
+    return recordDay && recordDay <= dateRuleDay(trigger, today) ? recordDay : undefined;
+}
+
+/**
+ * Whether a rule's edit starts its once-markers afresh. A date rule's markers are its records' dates, so a change of
+ * timing only (days, before / after, hour) keeps them: each record date still runs once. Any other trigger change,
+ * and a change of "Runs once", does.
+ */
+export function editResetsRunMarkers(before: { trigger: WorkflowTrigger; runOnce: boolean }, after: { trigger: WorkflowTrigger; runOnce: boolean }): boolean {
+    if (before.runOnce !== after.runOnce) return true;
+    if (before.trigger.type === 'date' && after.trigger.type === 'date') return before.trigger.field !== after.trigger.field;
+    return JSON.stringify(before.trigger) !== JSON.stringify(after.trigger);
+}
+
+/**
  * Whether a scheduled rule runs today and its hour has come. `isWorkday` answers for `workdays` (Admin › Business
  * Hours and holidays). A day the workers were down from the hour to midnight is not caught up.
  */

@@ -5995,7 +5995,9 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   handled in full (`WorkflowFire` entity `*`, key = that day); days within the last 3 the rule was due on but never
   marked (the workers were down) are swept late: every missed day of a date rule, and the latest missed run of a
   scheduled rule (one catch-up, like scheduled reports), never a day before the rule was last saved. Their run log
-  trigger reads "… (caught up)".
+  trigger reads "… (caught up)". A date rule's marker key is the record's date, so each record date runs once
+  (CRM-665): editing only its timing (days, before / after, hour) keeps the markers; a new date field, another
+  trigger or a change of "Runs once" clears them (`editResetsRunMarkers`).
 - **Deleted records.** A `deleted` rule reads the record's stored row (custom fields opened up), since the module's own
   read refuses deleted records, and the merge fields use that row. It can only *Notify people* and *Call a webhook*
   (checked on save): nothing writes to a record in the recycle bin or emails from it.
@@ -6102,6 +6104,9 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     header's play button, any workflow module) or a list's selection (Bulk action › Run workflow, a Form Builder ›
     Bulk Actions catalog entry shown only to the Automation area). It runs as its trigger would: conditions (the
     person is `run.changedBy`, made through the form; "changed" tests false), "Otherwise", "once per record", waits.
+    On a date rule it counts as the record date's run once that date's turn has come (today on or past the date ±
+    days, `manualRunDay`): it writes the date's marker, so the sweep doesn't run the date again, and a second run is
+    held ("Already ran for this contract's Contract End Date …"). Before the date's turn it leaves the timed run be.
     It is **not held by the daily cap** and doesn't count towards it (its rows carry `RuleRun.trigger = UI` and
     `actor` = the person; the cap counts `JOB` rows only). One record runs in the request and answers what happened;
     more are queued as `WorkflowWait` rows with `branch = run` (`startedBy`, one run key per click, records already

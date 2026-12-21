@@ -11,7 +11,7 @@ export interface WorkflowRunResultProps {
     label: string;
     matched: boolean;
     branch: RunBranch | null;
-    /** `once`: a rule that runs once per record had already run on it (Run workflow). */
+    /** `once`: the rule had already run on the record (runs once per record) or, a date rule, for its date (Run workflow). */
     held?: 'once' | 'capped' | null;
     conditions: readonly ConditionRuleResult[];
     actions: readonly ActionResult[] | null;
@@ -27,7 +27,7 @@ export function WorkflowRunResult({ label, matched, branch, held = null, conditi
     const test = mode === 'test';
     const verdict =
         held === 'once'
-            ? `not run: the rule runs once per ${noun} and already ran on it`
+            ? `not run: the rule already ran on this ${noun} and runs only once (per ${noun}, or per date for a date rule)`
             : matched
               ? 'the conditions hold'
               : branch === 'else'
