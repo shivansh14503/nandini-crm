@@ -29,6 +29,7 @@ const asBuilderField = (f: FilterFieldDef, group?: string): ConditionBuilderFiel
     label: f.label,
     kind: f.kind,
     ...(f.digitsOnly ? { digitsOnly: true } : {}),
+    ...(f.unit ? { unit: f.unit } : {}),
     ...(f.options ? { options: f.options } : {}),
     ...(f.searchOptions ? { searchOptions: f.searchOptions } : {}),
     ...(group ? { group } : {}),

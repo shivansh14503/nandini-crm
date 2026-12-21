@@ -2067,7 +2067,8 @@ cached. Process changes are audited (`ApprovalProcess`).
 `ApprovalProcessDto`: `{ id, module, name, description, isActive, sortOrder, conditions, steps, reminderHours,
 escalateHours, escalateTo, fallbackApprover, whenNobody, holds, createdBy, updatedBy, updatedAt }`.
 - `conditions`: an F-02 condition tree on the module's condition fields; quotations and opportunities also offer
-  `maxLineDiscountPercent`, `totalDiscountPercent`, `lumpSumDiscount`, `grandTotalInr`. "Changed" operators are refused.
+  `maxLineDiscountPercent`, `totalDiscountPercent`, `lumpSumDiscount`, `grandTotalInr` and the Yes / No
+  `discountPolicyBreach` ("Over the Discount Policy", `is` `yes` / `no`, CRM-668). "Changed" operators are refused.
 - `steps` (1–5): `{ manager: boolean, users (≤ 20), roleIds (≤ 10), groupIds (≤ 10), mode: 'any' | 'all' }` (CRM-650):
   any mix of the requester's manager, people, roles and groups, at least one (`400` on `steps.<i>.users` otherwise).
   Everyone it names is asked at once; `any` (OR) passes on the first approval, `all` (AND) needs everyone. A step that

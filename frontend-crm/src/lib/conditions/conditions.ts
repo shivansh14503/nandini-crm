@@ -94,11 +94,23 @@ export interface ConditionOption {
     label: string;
 }
 
+/**
+ * What a `number` field counts, so the value box can say it (CRM-668): `amount` money in the record's own currency,
+ * `rupees` money in ₹, `percent` a percentage. None: a plain number.
+ */
+export type ConditionFieldUnit = 'amount' | 'rupees' | 'percent';
+
+/** The unit of a Form Builder field type (Amount and Percentage fields); undefined for the rest. */
+export const conditionUnitOf = (fieldType: string): ConditionFieldUnit | undefined =>
+    fieldType === 'amount' ? 'amount' : fieldType === 'percentage' ? 'percent' : undefined;
+
 /** A field rules can test. `key` is how `getValue` finds it on a record (a form field key, or a pseudo field). */
 export interface ConditionField {
     key: string;
     label: string;
     kind: ConditionFieldKind;
+    /** `number` fields: what the number counts. */
+    unit?: ConditionFieldUnit;
     /** Phone numbers: text matched on digits only. */
     digitsOnly?: boolean;
     /** `options` fields: what a picker offers (values are matched case-insensitively). */
@@ -273,6 +285,8 @@ export function conditionFieldsFromForm(
         if (!kind) continue;
         const field: ConditionField = { key: f.fieldKey, label: f.label, kind };
         if (kind === 'text' && f.fieldType === 'phone') field.digitsOnly = true;
+        const unit = conditionUnitOf(f.fieldType);
+        if (kind === 'number' && unit) field.unit = unit;
         if (kind === 'options' && dropdown) {
             field.options = dropdown.options.filter((o) => o.isActive !== false).map((o) => ({ value: o.value, label: o.label || o.value }));
         }

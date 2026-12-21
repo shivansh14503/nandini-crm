@@ -1,3 +1,4 @@
+import type { ConditionFieldUnit } from '@/lib/conditions/conditions';
 import type { CrmModuleKey } from '@/types/formConfig.types';
 
 /**
@@ -88,6 +89,8 @@ export interface FilterFieldDef extends AsyncFilterOptions {
     exactMatch?: boolean;
     /** `text` fields: hint shown in the empty box (default "Contains..."). */
     placeholder?: string;
+    /** `number` fields: what the number counts (Amount and Percentage fields), for rule value boxes. */
+    unit?: ConditionFieldUnit;
 }
 
 export interface SavedTableFilter {

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Autocomplete, Box, Button, IconButton, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
+import { Autocomplete, Box, Button, IconButton, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { AsyncOptionsControl } from '@/components/common/TableFilter/TableFilterModal';
@@ -14,6 +14,7 @@ import {
     OPERATOR_LABELS,
     isConditionGroup,
     type ConditionField,
+    type ConditionFieldUnit,
     type ConditionGroup,
     type ConditionNode,
     type ConditionOperator,
@@ -353,9 +354,24 @@ function ConditionRow({
     );
 }
 
+/**
+ * What a number box asks for, so nobody has to guess (CRM-668): the kind of number with an example, and the ₹ or %
+ * sign beside it where the field has one. Amounts in the record's own currency (a quotation may be in dollars) get no
+ * sign.
+ */
+const NUMBER_HINTS: Readonly<Record<ConditionFieldUnit | 'number' | 'days', { hint: string; sign?: { text: string; at: 'start' | 'end' } }>> = {
+    number: { hint: 'Number, e.g. 10' },
+    days: { hint: 'Days, e.g. 7' },
+    amount: { hint: 'Amount, e.g. 5000' },
+    rupees: { hint: 'Amount in rupees, e.g. 50000', sign: { text: '₹', at: 'start' } },
+    percent: { hint: 'Percent, e.g. 10', sign: { text: '%', at: 'end' } },
+};
+
 function ValueInput({ rule, field, disabled, onChange }: { rule: ConditionRule; field: ConditionBuilderField | undefined; disabled?: boolean; onChange: (rule: ConditionRule) => void }) {
     if (!field || NO_VALUE.has(rule.op)) return null;
-    const text = (props: { value: string; onChange: (v: string) => void; label: string; type?: string; numeric?: boolean }) => (
+    const numberHint = DAY_COUNT.has(rule.op) || field.kind === 'days' ? NUMBER_HINTS.days : field.kind === 'number' ? NUMBER_HINTS[field.unit ?? 'number'] : undefined;
+    const sign = numberHint?.sign;
+    const text = (props: { value: string; onChange: (v: string) => void; label: string; placeholder?: string; type?: string; numeric?: boolean }) => (
         <TextField
             size="small"
             fullWidth
@@ -363,9 +379,22 @@ function ValueInput({ rule, field, disabled, onChange }: { rule: ConditionRule; 
             value={props.value}
             disabled={disabled}
             onChange={(e) => props.onChange(e.target.value)}
-            placeholder={props.label}
+            placeholder={props.placeholder ?? props.label}
             sx={inputSx}
-            slotProps={{ htmlInput: { 'aria-label': props.label, ...(props.numeric ? { inputMode: 'decimal' } : {}) } }}
+            slotProps={{
+                htmlInput: { 'aria-label': props.label, ...(props.numeric ? { inputMode: 'decimal' } : {}) },
+                ...(sign
+                    ? {
+                          input: {
+                              [sign.at === 'start' ? 'startAdornment' : 'endAdornment']: (
+                                  <InputAdornment position={sign.at} sx={{ '& .MuiTypography-root': { fontSize: '0.85rem', color: 'var(--mui-palette-text-secondary)' } }}>
+                                      {sign.text}
+                                  </InputAdornment>
+                              ),
+                          },
+                      }
+                    : {}),
+            }}
         />
     );
 
@@ -410,5 +439,5 @@ function ValueInput({ rule, field, disabled, onChange }: { rule: ConditionRule; 
             </Box>
         );
     }
-    return text({ value: rule.value ?? '', onChange: (v) => onChange({ ...rule, value: v }), label: DAY_COUNT.has(rule.op) ? 'Days' : 'Value', type, numeric });
+    return text({ value: rule.value ?? '', onChange: (v) => onChange({ ...rule, value: v }), label: DAY_COUNT.has(rule.op) ? 'Days' : 'Value', placeholder: numberHint?.hint, type, numeric });
 }

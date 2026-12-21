@@ -8,6 +8,7 @@ import type { FormConfigsPayload, FormFieldDefinitionDto, FormModuleKey } from '
 import type { CrmUser } from '@/types/user.types';
 import { APPROVAL_STATUS_FIELD, APPROVAL_STATUS_LABEL, APPROVAL_STATUS_VALUES, isApprovalModule } from '@/types/approval.types';
 import { COUNTRY_OPTIONS } from '@/data/countryMaster';
+import { conditionUnitOf } from '@/lib/conditions/conditions';
 import type { DataTableColumn } from '../DataTable/types';
 import {
     activeOptionValues,
@@ -173,7 +174,10 @@ function formField(
             return { ...base, kind: 'text' };
         default:
             if (TEXT_TYPES.has(field.fieldType)) return { ...base, kind: 'text', digitsOnly: field.fieldType === 'phone' };
-            if (NUMBER_TYPES.has(field.fieldType)) return { ...base, kind: 'number' };
+            if (NUMBER_TYPES.has(field.fieldType)) {
+                const unit = conditionUnitOf(field.fieldType);
+                return { ...base, kind: 'number', ...(unit ? { unit } : {}) };
+            }
             // Uploaded files aren't filterable.
             return null;
     }

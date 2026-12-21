@@ -1219,6 +1219,11 @@ so a rule gives the same answer in the app as on the server.
   "Country (Shipping Address)"; Mass Update / workflow "Set a field" (`massSettableFields`) does the same. Pickers
   key their rows by field key or id (`keyedOption` in `components/common`), never by label, so options that read
   alike (users with the same name) don't clash.
+- **Number units** (CRM-668). A `number` field may carry a `unit` (`conditionUnitOf`): Amount fields `amount` (money
+  in the record's own currency), Percentage fields `percent`, and fields an engine adds say theirs (approvals' Grand
+  Total (₹) is `rupees`, the discount % figures `percent`; PDF show rules' currency fields `amount`). The Filter
+  dialog's field list carries it too, for reports. `ConditionBuilder`'s value box shows what to type ("Amount, e.g.
+  5000", "Percent, e.g. 10" with a % sign, "Amount in rupees" with ₹, "Number, e.g. 10", "Days, e.g. 7").
 - **Evaluate.** `evaluateConditions(tree, record, fields, context)` returns `{ matched, rules }`. Every rule is
   evaluated, with no short circuit, so `rules` explains the result (the "why" of the rule run log, F-05). Dates are
   read on the business calendar: `context.today` and `context.timeZone`, from `businessConditionContext` on the
@@ -6418,7 +6423,7 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   members (CRM-650), all at once; "Any one of them (OR)" (`any`) passes on the first approval and closes the others'
   tasks ("Not needed"), "All of them (AND)" (`all`) needs everyone; one rejection rejects. Steps run one after the
   other. A step that names one person (the manager alone, or one named person) has no choice to make. Quotations and opportunities also offer Highest Line Discount %, Total Discount %,
-  Lump Sum Discount and Grand Total (₹) (`approval.core.ts` `approvalRecord`). The first active process, in order,
+  Lump Sum Discount, Grand Total (₹) (`approval.core.ts` `approvalRecord`) and Over the Discount Policy (Yes / No, §8.44). The first active process, in order,
   whose conditions hold is the record's.
 - **When a request is made.** After a save, by the record events worker (handler `approvals`, after `workflows`, so it
   sees what a rule changed): `approvalStanding(module, id, { create: true })`. The requester is whoever last saved the
@@ -6502,10 +6507,11 @@ Code: `modules/discount-policy` (`discountPolicy.core.ts` is pure).
   `lumpSumDiscount`). Only what the save **raises** counts: a discount already on the record (given by someone with a
   higher limit) stays when another person edits the rest. A new quotation is measured against its opportunity's
   discounts, a revision against the version it revises.
-- **`approval`.** The save goes through. The approvals engine (§8.43) reads what the record has over the limits of the
-  person who last saved it as the condition field `discountPolicyBreach` ("Over the Discount Policy", text; empty when
-  nothing), so a process with "Over the Discount Policy is not empty" asks for approval, the words are the request's
-  reasons, and a changed figure asks again. Saving the policy with this action makes that process ("Over the discount
+- **`approval`.** The save goes through. The approvals engine (§8.43) works out what the record has over the limits
+  of the person who last saved it (`discountBreachText`) and offers it as the Yes / No condition field
+  `discountPolicyBreach` ("Over the Discount Policy", Yes when anything is over; CRM-668, before that a text field
+  tested with "is not empty"). A process with "Over the Discount Policy is Yes" asks for approval, the policy's words
+  are the request's reasons, and the approval's fingerprint holds those words, so a changed figure asks again. Saving the policy with this action makes that process ("Over the discount
   policy": the requester's manager approves) for each module that has none testing the field. While approvals are
   switched off the policy blocks instead, so a limit is never without effect.
 - **Forms.** `DiscountPolicyHint` above the line items of the quotation and opportunity forms tells the user their

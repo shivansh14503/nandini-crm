@@ -49,12 +49,13 @@ export interface ApprovalProcessDef {
 
 /** Extra fields the entry conditions of a module with line items can test (worked out by `approvalRecord`). */
 export const LINE_ITEM_FIELDS: readonly ConditionField[] = [
-    { key: 'maxLineDiscountPercent', label: 'Highest Line Discount %', kind: 'number' },
-    { key: 'totalDiscountPercent', label: 'Total Discount % (lines and lump sum)', kind: 'number' },
-    { key: 'lumpSumDiscount', label: 'Lump Sum Discount', kind: 'number' },
-    { key: 'grandTotalInr', label: 'Grand Total (₹)', kind: 'number' },
-    // What the record has over the discount policy (SAL-03), in words; empty when nothing. Filled in by the engine.
-    { key: DISCOUNT_BREACH_FIELD, label: DISCOUNT_BREACH_LABEL, kind: 'text' },
+    { key: 'maxLineDiscountPercent', label: 'Highest Line Discount %', kind: 'number', unit: 'percent' },
+    { key: 'totalDiscountPercent', label: 'Total Discount % (lines and lump sum)', kind: 'number', unit: 'percent' },
+    { key: 'lumpSumDiscount', label: 'Lump Sum Discount', kind: 'number', unit: 'amount' },
+    { key: 'grandTotalInr', label: 'Grand Total (₹)', kind: 'number', unit: 'rupees' },
+    // Whether the record is over the discount policy (SAL-03): Yes / No (CRM-668). Filled in by the engine, which
+    // gives the approver the policy's own words for what is over it.
+    { key: DISCOUNT_BREACH_FIELD, label: DISCOUNT_BREACH_LABEL, kind: 'boolean' },
 ];
 
 export const LINE_ITEM_MODULES: ReadonlySet<ApprovalModule> = new Set(['quotations', 'opportunities']);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { evaluateConditions, type ConditionField, type ConditionGroup } from '../conditions/core/conditions.js';
+import { evaluateConditions, validateConditions, type ConditionField, type ConditionGroup } from '../conditions/core/conditions.js';
 import {
     approvalFields,
     approvalRecord,
@@ -62,6 +62,14 @@ describe('approvalFields', () => {
             ['status', 'maxLineDiscountPercent', 'totalDiscountPercent', 'lumpSumDiscount', 'grandTotalInr', 'discountPolicyBreach'],
         );
         assert.deepEqual(approvalFields('tickets', base), base);
+    });
+    it('offers Over the Discount Policy as a Yes / No field (CRM-668)', () => {
+        const fields = approvalFields('opportunities', base);
+        const over: ConditionGroup = { match: 'all', conditions: [{ field: 'discountPolicyBreach', op: 'is', value: 'yes' }] };
+        assert.deepEqual(validateConditions(over, fields), []);
+        assert.equal(validateConditions({ match: 'all', conditions: [{ field: 'discountPolicyBreach', op: 'not_empty' }] }, fields).length, 1);
+        assert.equal(evaluateConditions(over, { discountPolicyBreach: true }, fields, context).matched, true);
+        assert.equal(evaluateConditions(over, { discountPolicyBreach: false }, fields, context).matched, false);
     });
     it('keeps a form field of the same key', () => {
         const own: ConditionField[] = [{ key: 'lumpSumDiscount', label: 'Lump Sum', kind: 'number' }];
