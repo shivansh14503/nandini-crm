@@ -936,6 +936,13 @@ model Product {
   tallySerialRequired String  @default("No") @db.NVarChar(3)
   /// Yes / No (fixed options, CRM-443): an opportunity line item with this product may hold several Tally Serial Nos.
   multipleTallySerials String @default("No") @db.NVarChar(3)
+  /// Maximum Discount (fixed `product_max_discount` options, CRM-669): how the Discount Policy checks a quotation /
+  /// opportunity line with this product. Follow the policy: the saver's role limit; No limit: the line is never
+  /// checked (nor its MSP); Own limit: Maximum Discount (%) below, in place of the role's line limit.
+  maxDiscount        String   @default("Follow the policy") @db.NVarChar(20)
+  /// The product's own line discount limit (% of the line's Gross Amount): set while Maximum Discount = Own limit
+  /// (required then, emptied otherwise by the products form's Field Rules), else null.
+  maxDiscountPercent Decimal? @db.Decimal(5, 2)
   description        String?  @db.NVarChar(Max)
   termsAndConditions String?  @db.NVarChar(Max)
   /// Option of the fixed `product_status` dropdown: Active / Inactive. Only Admins change it; only Active products are

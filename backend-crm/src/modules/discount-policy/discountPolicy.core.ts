@@ -60,6 +60,16 @@ export function limitsFor(policy: DiscountPolicy, roleId: number | null): Discou
     return { lineDiscountPercent, lumpSumPercent, belowMsp };
 }
 
+/**
+ * A product's own line discount limit (its Maximum Discount, CRM-669), by product id: a number is its Own limit (%),
+ * replacing the role's line limit; null is No limit (the line is never checked, nor its MSP). A product that follows
+ * the policy has no entry.
+ */
+export type ProductDiscountLimits = ReadonlyMap<string, number | null>;
+
+/** Whether any product of the record has a limit of its own (a role without limits still has lines to check). */
+export const hasOwnProductLimits = (products: ProductDiscountLimits): boolean => [...products.values()].some((limit) => limit !== null);
+
 export interface PolicyLine {
     productId?: string | null;
     productName: string;
@@ -121,24 +131,41 @@ const pct = (n: number): string => `${Number(n.toFixed(2))}%`;
 /**
  * What the lines have over the limits. With `before` (the record as it was saved), only what this save made worse
  * counts: a discount someone with a higher limit gave stays when another person edits the rest of the record.
+ * `products`: the lines' products with a Maximum Discount of their own (CRM-669): an Own limit replaces the role's line
+ * limit for that line, and a No limit line is never over the policy (neither its discount nor its MSP).
  */
-export function discountBreaches(lines: readonly PolicyLine[], figures: DiscountFigures, limits: DiscountLimits, before?: { lines: readonly PolicyLine[]; figures: DiscountFigures }): DiscountBreach[] {
+export function discountBreaches(
+    lines: readonly PolicyLine[],
+    figures: DiscountFigures,
+    limits: DiscountLimits,
+    before?: { lines: readonly PolicyLine[]; figures: DiscountFigures },
+    products: ProductDiscountLimits = new Map(),
+): DiscountBreach[] {
     const out: DiscountBreach[] = [];
-    const lineLimit = limits.lineDiscountPercent;
-    if (lineLimit !== null) {
-        const allowed = new Map<string, number>();
-        before?.lines.forEach((line, i) => allowed.set(lineKey(line), Math.max(allowed.get(lineKey(line)) ?? 0, before.figures.linePercents[i] ?? 0)));
-        figures.linePercents.forEach((percent, index) => {
-            const line = lines[index];
-            if (percent <= lineLimit || percent <= (allowed.get(lineKey(line)) ?? 0)) return;
-            out.push({
-                kind: 'line',
-                message: `Your role can give up to ${pct(lineLimit)} discount on a line item: ${line.productName} has ${pct(percent)}.`,
-                summary: `Line discount ${pct(percent)} on ${line.productName} (limit ${pct(lineLimit)})`,
-                path: ['lineItems', String(index), 'discount'],
-            });
-        });
-    }
+    const productLimit = (line: PolicyLine): number | null | undefined => (line.productId ? products.get(line.productId) : undefined);
+    const allowed = new Map<string, number>();
+    before?.lines.forEach((line, i) => allowed.set(lineKey(line), Math.max(allowed.get(lineKey(line)) ?? 0, before.figures.linePercents[i] ?? 0)));
+    figures.linePercents.forEach((percent, index) => {
+        const line = lines[index];
+        const own = productLimit(line);
+        const lineLimit = own === undefined ? limits.lineDiscountPercent : own;
+        if (lineLimit === null || percent <= lineLimit || percent <= (allowed.get(lineKey(line)) ?? 0)) return;
+        out.push(
+            own === undefined
+                ? {
+                      kind: 'line',
+                      message: `Your role can give up to ${pct(lineLimit)} discount on a line item: ${line.productName} has ${pct(percent)}.`,
+                      summary: `Line discount ${pct(percent)} on ${line.productName} (limit ${pct(lineLimit)})`,
+                      path: ['lineItems', String(index), 'discount'],
+                  }
+                : {
+                      kind: 'line',
+                      message: `${line.productName} can take up to ${pct(lineLimit)} discount on a line item (its own limit): this line has ${pct(percent)}.`,
+                      summary: `Line discount ${pct(percent)} on ${line.productName} (product limit ${pct(lineLimit)})`,
+                      path: ['lineItems', String(index), 'discount'],
+                  },
+        );
+    });
     const lumpLimit = limits.lumpSumPercent;
     if (lumpLimit !== null && figures.lumpSumPercent > lumpLimit && figures.lumpSumPercent > (before?.figures.lumpSumPercent ?? 0)) {
         out.push({
@@ -155,6 +182,7 @@ export function discountBreaches(lines: readonly PolicyLine[], figures: Discount
             lowest.set(key, Math.min(lowest.get(key) ?? Number.POSITIVE_INFINITY, b.netRate));
         });
         for (const below of figures.belowMsp) {
+            if (productLimit(lines[below.index]) === null) continue;
             const was = lowest.get(lineKey(lines[below.index]));
             if (was !== undefined && below.netRate >= was) continue;
             out.push({

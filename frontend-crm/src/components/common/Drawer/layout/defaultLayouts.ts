@@ -564,6 +564,8 @@ function productsLayout(): DrawerLayoutDocument {
                     f('b-tally-show', 'showTallySerial', 'chip'),
                     f('b-tally-required', 'tallySerialRequired', 'chip'),
                     f('b-tally-multiple', 'multipleTallySerials', 'chip'),
+                    f('b-max-discount', 'maxDiscount', 'chip'),
+                    f('b-max-discount-percent', 'maxDiscountPercent', 'standard'),
                 ]),
                 // Inactive Since, the reason and who set it are empty while Active, so they hide.
                 sec('s-status', 'STATUS', 'card', 2, [

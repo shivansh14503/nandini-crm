@@ -23,6 +23,16 @@ export const ACTIVE_PRODUCT_STATUS: ProductStatus = 'Active';
 export const INACTIVE_PRODUCT_STATUS: ProductStatus = 'Inactive';
 /** Contract Create's Yes: the product's Contract Title is offered in the contract form's Contract Title list (CRM-458, CRM-466). */
 export const CONTRACT_CREATE_YES = 'Yes';
+/**
+ * The fixed `product_max_discount` options (CRM-669): how the Discount Policy checks a quotation / opportunity line with
+ * the product. Follow the policy: the saver's role limit; No limit: never checked (nor its MSP); Own limit: the
+ * product's Maximum Discount (%) in place of the role's line limit.
+ */
+export const MAX_DISCOUNT_OPTIONS = ['Follow the policy', 'No limit', 'Own limit'] as const;
+export type MaxDiscountOption = (typeof MAX_DISCOUNT_OPTIONS)[number];
+export const FOLLOW_DISCOUNT_POLICY: MaxDiscountOption = 'Follow the policy';
+export const NO_DISCOUNT_LIMIT: MaxDiscountOption = 'No limit';
+export const OWN_DISCOUNT_LIMIT: MaxDiscountOption = 'Own limit';
 /** Whether a stored status is Active (ignoring case and spaces, as the default SQL Server collation compares). */
 export const isActiveProductStatus = (status: string | null | undefined): boolean =>
     (status ?? '').trim().toLowerCase() === ACTIVE_PRODUCT_STATUS.toLowerCase();
@@ -57,6 +67,10 @@ export const productInputSchema = z
         tallySerialRequired: enumWithDefault('Tally Serial Required', ['Yes', 'No'], 'No'),
         // CRM-443: Yes lets that line hold several Tally Serial Nos.
         multipleTallySerials: enumWithDefault('Multiple Tally Serials', ['Yes', 'No'], 'No'),
+        // CRM-669: the Discount Policy's line limit for this product. Maximum Discount (%) is shown, required and
+        // emptied by Maximum Discount through the form's Field Rules.
+        maxDiscount: enumWithDefault('Maximum Discount', MAX_DISCOUNT_OPTIONS, FOLLOW_DISCOUNT_POLICY),
+        maxDiscountPercent: optionalPercentString('Maximum Discount (%)'),
         description: optionalLongText(),
         termsAndConditions: optionalLongText(),
         status: enumWithDefault('Status', PRODUCT_STATUSES, ACTIVE_PRODUCT_STATUS),

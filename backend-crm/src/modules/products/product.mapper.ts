@@ -25,6 +25,10 @@ export interface ProductDto {
     tallySerialRequired: string;
     /** Yes / No (CRM-443). */
     multipleTallySerials: string;
+    /** Follow the policy / No limit / Own limit (CRM-669). */
+    maxDiscount: string;
+    /** The product's own line discount limit in %; empty unless Maximum Discount = Own limit. */
+    maxDiscountPercent: string;
     description: string;
     termsAndConditions: string;
     /** Active / Inactive (the fixed `product_status` dropdown). */
@@ -63,6 +67,8 @@ export function toProductDto(row: Product): ProductDto {
         showTallySerial: row.showTallySerial,
         tallySerialRequired: row.tallySerialRequired,
         multipleTallySerials: row.multipleTallySerials,
+        maxDiscount: row.maxDiscount,
+        maxDiscountPercent: decimalToString(row.maxDiscountPercent),
         description: text(row.description),
         termsAndConditions: text(row.termsAndConditions),
         status: row.status,
@@ -100,6 +106,9 @@ export function toProductData(input: ProductInput): Omit<Prisma.ProductUnchecked
         showTallySerial: input.showTallySerial,
         tallySerialRequired: input.tallySerialRequired,
         multipleTallySerials: input.multipleTallySerials,
+        maxDiscount: input.maxDiscount,
+        // Emptied unless Maximum Discount is Own limit by the products form's Field Rules (CRM-669).
+        maxDiscountPercent: input.maxDiscountPercent ?? null,
         description: nullable(input.description),
         termsAndConditions: nullable(input.termsAndConditions),
     };

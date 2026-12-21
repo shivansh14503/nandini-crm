@@ -167,6 +167,8 @@ export const FIXED_OPTION_CATEGORY_KEYS: ReadonlySet<string> = new Set([
     'product_show_tally_serial',
     'product_tally_serial_required',
     'product_multiple_tally_serials',
+    // The Discount Policy reads these values (CRM-669).
+    'product_max_discount',
     'opportunity_add_document',
     'opportunity_commission',
     'opportunity_commission_type',
@@ -717,6 +719,14 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         options: yesNo('Yes'),
     },
     {
+        key: 'product_max_discount',
+        label: 'Maximum Discount',
+        module: 'products',
+        description:
+            'Fixed options. How the Discount Policy checks a quotation or opportunity line with the product: Follow the policy (the role\'s limit), No limit (never checked, nor its MSP) or Own limit (Maximum Discount (%) in place of the role\'s line limit).',
+        options: withSystem(['Follow the policy', 'No limit', 'Own limit'], ['Follow the policy', 'No limit', 'Own limit']),
+    },
+    {
         key: 'product_type',
         label: 'Product Type',
         module: 'products',
@@ -881,6 +891,7 @@ export const DEFAULT_SELECTED_OPTIONS: Readonly<Record<string, readonly string[]
     product_show_tally_serial: ['No'],
     product_tally_serial_required: ['No'],
     product_multiple_tally_serials: ['No'],
+    product_max_discount: ['Follow the policy'],
     opportunity_add_document: ['No'],
     org_account_status: ['Active'],
     opportunity_type: ['New Business'],
@@ -1195,6 +1206,10 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('tallySerialRequired', 'Tally Serial Required', 'product_tally_serial_required'),
         // CRM-443: Yes lets that line hold several Tally Serial Nos.
         sel('multipleTallySerials', 'Multiple Tally Serials', 'product_multiple_tally_serials'),
+        // CRM-669: how the Discount Policy checks this product's quotation / opportunity lines. The form's field rule
+        // (PRODUCT_MAX_DISCOUNT_RULES) shows and requires Maximum Discount (%) only for Own limit.
+        sel('maxDiscount', 'Maximum Discount', 'product_max_discount'),
+        t('maxDiscountPercent', 'Maximum Discount (%)', { type: 'percentage' }),
     ]),
     ...section('products', 'overview', 'Description & Terms', [
         t('description', 'Description', { type: 'textarea' }),

@@ -22,6 +22,9 @@ export const productFormSchema = z
     showTallySerial: optionalString.default('No'),
     tallySerialRequired: optionalString.default('No'),
     multipleTallySerials: optionalString.default('No'),
+    /** CRM-669: Maximum Discount (%) is shown, required and emptied by Maximum Discount through the Field Rules. */
+    maxDiscount: optionalString.default('Follow the policy'),
+    maxDiscountPercent: optionalString,
     description: optionalLongText,
     termsAndConditions: optionalLongText,
     /** Admin only; the deactivation dialog collects the reason (required for Inactive by the API). */
