@@ -82,10 +82,12 @@ export interface OpportunityBasicSectionProps {
     savedStage?: string;
     /**
      * The BASIC tab of a sub-opportunity (view only): the parent's Billing Details, Commission and Documentation sections
-     * are left out (CRM-617); its own Invoice Details section (`subOpportunityInvoice`) takes Billing Details' place (CRM-656).
+     * are left out (CRM-617); its own Billing Details section (`subOpportunityInvoice`, Invoice No / Invoice Date) takes the
+     * parent's Billing Details' place (CRM-656, named so since CRM-662). The two are separate cards: the sub-opportunity's
+     * renders outside the opportunity's Form Builder settings, so renaming or removing the parent's never touches it.
      */
     asSubOpportunity?: boolean;
-    /** A sub-opportunity's own Invoice Details section (Invoice No / Invoice Date), shown where the opportunity has Billing Details. */
+    /** A sub-opportunity's own Billing Details section (Invoice No / Invoice Date), shown where the opportunity has its own. */
     subOpportunityInvoice?: React.ReactNode;
 }
 
@@ -515,7 +517,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
             </FormSection>
 
             {/* Billing Details, Commission and Documentation are the opportunity's own: a sub-opportunity shows its own
-                Invoice Details section in Billing Details' place (CRM-656); Commission and Documentation stay on the parent (CRM-617). */}
+                Billing Details section (Invoice No / Date) where the parent's is (CRM-656); Commission and Documentation stay on the parent (CRM-617). */}
             {asSubOpportunity ? subOpportunityInvoice : (
                 <>
                     {/* ══════════════════════════════════════════════════════════════════════ */}

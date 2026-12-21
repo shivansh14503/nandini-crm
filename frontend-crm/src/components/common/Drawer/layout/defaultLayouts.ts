@@ -450,7 +450,7 @@ function subOpportunitiesLayout(): DrawerLayoutDocument {
                     f('b-owner', 'assignedTo', 'standard'),
                 ]),
                 // Where the opportunity's drawer has Billing & Commission, as on its record page (CRM-656).
-                sec('s-invoice', 'INVOICE DETAILS', 'highlight', 2, [
+                sec('s-invoice', 'BILLING DETAILS', 'highlight', 2, [
                     f('b-sub-code', 'subOpportunityCode', 'code', { copy: true }),
                     f('b-status', 'status', 'chip'),
                     f('b-invoice', 'invoiceNo', 'standard', { copy: true }),
@@ -718,7 +718,7 @@ const PIECE_DESCRIPTIONS: Record<string, string> = {
     'Prospective Organization': 'Organization name in brand colour, mailing name below',
     'Next Followup card': 'Follow-up type, date and time, and the last remark',
     'Products of Interest': 'Product categories as chips',
-    'Invoice Details': 'Sub-opportunity number, Status, Invoice No and Date',
+    'Billing Details': 'Sub-opportunity number, Status, Invoice No and Date',
     'Direct Phone & Email': 'Every number and address with call / mail buttons',
     'Key Facts grid': 'Designation, department, turnover and staff in two columns',
     'Source & Owner': 'Lead source, owner and referrer',

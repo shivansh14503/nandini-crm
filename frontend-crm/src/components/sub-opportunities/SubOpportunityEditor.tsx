@@ -271,7 +271,7 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
                                 own={own}
                                 invoice={
                                     // In Billing Details' place on the BASIC tab (CRM-656).
-                                    <FormSection label="Invoice Details">
+                                    <FormSection label="Billing Details">
                                         <Box>
                                             <FormGrid columns={3}>
                                                 <RhfTextField<InvoiceValues>
