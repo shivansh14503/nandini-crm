@@ -24,9 +24,7 @@ import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { useFollowUpActivitiesOn, withFollowUpActivityFlash } from '@/utils/followUpActivities';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
-import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, useDuplicateFieldCheck, useRecordFormSync, useRhfForm } from '../forms/rhf';
-import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
-import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
+import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, useRecordFormSync, useRhfForm } from '../forms/rhf';
 import { LineItemsPending } from '../forms/LineItemsPending';
 import { removedCategoriesMessage } from '../forms/rhf/lineItemCategories';
 import { useOpportunity } from '@/hooks/queries/useOpportunities';
@@ -155,9 +153,6 @@ function omitKeys<T extends object>(values: T, keys: (keyof T)[]): Partial<T> {
 
 /** What a details-only edit leaves out: the stored response, remarks and next follow-up stay (the server keeps them too). */
 const FOLLOW_UP_KEYS: (keyof OpportunityFormData)[] = ['customerResponse', 'remarks', 'nextFollowupDate', 'nextFollowupTime'];
-
-/** The opportunity form's fields a duplicate rule can be on (CRM-477). */
-const OPPORTUNITY_DUPLICATE_FIELDS = ['invoiceNo'] as const;
 
 export default function OpportunityForm({
     mode = 'create',
@@ -292,11 +287,6 @@ export default function OpportunityForm({
     // Also a sub-opportunity deleted from its page lands here (CRM-473).
     useSaveFlash(opportunityId ? ROUTES.OPPORTUNITY_DETAIL(opportunityId) : '', (flash) => showToast(flash.message, flash.severity));
 
-    // An Invoice No is used once across opportunities and sub-opportunities (CRM-477): checked as it is typed, and a save
-    // refused for it lists the bill that has it, with a View link.
-    const { dialog: duplicateDialog, saveWithDuplicateConfirm } = useDuplicateConfirm();
-    const { notices: duplicateNotices } = useDuplicateFieldCheck(methods, { module: 'opportunities', fields: OPPORTUNITY_DUPLICATE_FIELDS, recordId: opportunityId, enabled: mode !== 'view' });
-
     // ── Submit Logic with Validation ──────────────────────────────────────────
     const handleSave = createSubmitHandler(async (values) => {
         // Only the record itself is saved over, never values built from its lean list row (no line items).
@@ -306,11 +296,7 @@ export default function OpportunityForm({
             let message = '';
             if (mode === 'create') {
                 const { closed } = followUpKind(values, responseRules);
-                saved = await saveWithDuplicateConfirm((duplicateAck) =>
-                    opportunityService.create(closed ? { ...values, nextFollowupDate: '', nextFollowupTime: '' } : values, { duplicateAck }),
-                );
-                // Went back from the duplicate list: nothing saved, the form stays as it is.
-                if (saved === undefined) return;
+                saved = await opportunityService.create(closed ? { ...values, nextFollowupDate: '', nextFollowupTime: '' } : values);
                 // The save created the opportunity's follow-up activity (P2-4) when it has a next follow-up.
                 message = withFollowUpActivityFlash('Opportunity created successfully! Added to your sales pipeline.', followUpActivities, !closed && Boolean(values.nextFollowupDate));
             } else if (mode === 'edit' && opportunityId) {
@@ -326,8 +312,7 @@ export default function OpportunityForm({
                           : noFollowUp
                             ? { ...values, nextFollowupDate: '', nextFollowupTime: '' }
                             : values;
-                saved = await saveWithDuplicateConfirm((duplicateAck) => opportunityService.update(opportunityId, withFreshLinks(payload, formState.defaultValues ?? {}), { duplicateAck }));
-                if (saved === undefined) return;
+                saved = await opportunityService.update(opportunityId, withFreshLinks(payload, formState.defaultValues ?? {}));
                 message = withFollowUpActivityFlash(
                     recorded ? 'Follow-up recorded.' : 'Opportunity details updated successfully!',
                     followUpActivities,
@@ -357,7 +342,7 @@ export default function OpportunityForm({
                     message = lineErrors[0].message || message;
                     setActiveTab('line_items');
                 }
-                // An Invoice No already used on another bill (CRM-477): marked under the field with the matched record.
+                // A refused Invoice No (e.g. the deal is billed in parts) is marked under the field.
                 const invoiceError = (err.details?.errors ?? []).find((e) => e.path?.[0] === 'invoiceNo');
                 if (invoiceError && lineErrors.length === 0) {
                     methods.setError('invoiceNo' as Path<OpportunityFormData>, { type: serverFieldErrorType(err), message: invoiceError.message });
@@ -374,69 +359,66 @@ export default function OpportunityForm({
     return (
         <FormProvider {...methods}>
             <FormConfigProvider module="opportunities">
-                <DuplicateNoticesProvider notices={duplicateNotices}>
-                    <CommonFormLayout
-                        loading={load.loading}
-                        isDirty={isDirty}
-                        {...recordSaveGate(mode, load)}
-                        breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
-                        tabs={OPPORTUNITY_FORM_TABS}
-                        activeTab={activeTab}
-                        onTabChange={(tabId) => setActiveTab(tabId as OpportunityTabKey)}
-                        onCancel={handleDiscard}
-                        onSave={mode === 'view' ? () => router.push(ROUTES.OPPORTUNITY_EDIT(opportunityId!)) : handleSave}
-                        submitting={isSubmitting}
-                        saveLabel={mode === 'view' ? 'Edit Opportunity' : mode === 'edit' ? 'Update Opportunity' : 'Save Opportunity'}
-                        stepwise={{ ...stepwise, fieldTab: (path) => (path.startsWith('lineItems') ? 'line_items' : undefined) }}
-                        cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
-                        headerExtra={mode === 'view' && opportunityId ? <PdfActionsButton module="OPPORTUNITY" recordId={opportunityId} /> : undefined}
-                        recordView={{
-                            title: orgName || '',
-                            code: showNumber('opportunity') ? recordCode : undefined,
-                            editHref: opportunityId ? ROUTES.OPPORTUNITY_EDIT(opportunityId) : undefined,
-                            editLabel: 'Edit Opportunity',
-                            backHref: ROUTES.OPPORTUNITIES,
-                            audit,
-                            actions: (
-                                <>
-                                    {/* Create Quote / View Quote, as on the drawer (CRM-378). */}
-                                    <OpportunityQuoteButton
-                                        opportunityId={opportunityId}
-                                        salesStage={opportunityQuery.data?.salesStage}
-                                        notify={(message) => showToast(message, 'error')}
-                                    />
-                                    <CreateDevProjectButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />
-                                    <CreateSubOpportunityButton opportunity={opportunityQuery.data} />
-                                </>
-                            ),
-                        }}
-                        mode={mode}
-                        disableContentPadding
-                        toast={
-                            <AppToast
-                                open={toast.open}
-                                message={toast.message}
-                                severity={toast.severity}
-                                onClose={closeToast}
-                            />
-                        }
-                    >
-                        <div hidden={activeTab !== 'basic'}>
-                            <OpportunityBasicSection notify={showToast} onDecisionPendingChange={setFollowUpPending} savedStage={savedStage} />
-                            <DynamicModuleCustomFields module="opportunities" tabKey="basic" />
-                            {/* Every Tally serial on the deal's line items, read only (CRM-446). */}
-                            {mode === 'view' && <TallySerialNosSection serials={opportunitySerials} />}
-                        </div>
+                <CommonFormLayout
+                    loading={load.loading}
+                    isDirty={isDirty}
+                    {...recordSaveGate(mode, load)}
+                    breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
+                    tabs={OPPORTUNITY_FORM_TABS}
+                    activeTab={activeTab}
+                    onTabChange={(tabId) => setActiveTab(tabId as OpportunityTabKey)}
+                    onCancel={handleDiscard}
+                    onSave={mode === 'view' ? () => router.push(ROUTES.OPPORTUNITY_EDIT(opportunityId!)) : handleSave}
+                    submitting={isSubmitting}
+                    saveLabel={mode === 'view' ? 'Edit Opportunity' : mode === 'edit' ? 'Update Opportunity' : 'Save Opportunity'}
+                    stepwise={{ ...stepwise, fieldTab: (path) => (path.startsWith('lineItems') ? 'line_items' : undefined) }}
+                    cancelLabel={mode === 'view' ? 'Back' : 'Cancel'}
+                    headerExtra={mode === 'view' && opportunityId ? <PdfActionsButton module="OPPORTUNITY" recordId={opportunityId} /> : undefined}
+                    recordView={{
+                        title: orgName || '',
+                        code: showNumber('opportunity') ? recordCode : undefined,
+                        editHref: opportunityId ? ROUTES.OPPORTUNITY_EDIT(opportunityId) : undefined,
+                        editLabel: 'Edit Opportunity',
+                        backHref: ROUTES.OPPORTUNITIES,
+                        audit,
+                        actions: (
+                            <>
+                                {/* Create Quote / View Quote, as on the drawer (CRM-378). */}
+                                <OpportunityQuoteButton
+                                    opportunityId={opportunityId}
+                                    salesStage={opportunityQuery.data?.salesStage}
+                                    notify={(message) => showToast(message, 'error')}
+                                />
+                                <CreateDevProjectButton opportunityId={opportunityId} salesStage={opportunityQuery.data?.salesStage} />
+                                <CreateSubOpportunityButton opportunity={opportunityQuery.data} />
+                            </>
+                        ),
+                    }}
+                    mode={mode}
+                    disableContentPadding
+                    toast={
+                        <AppToast
+                            open={toast.open}
+                            message={toast.message}
+                            severity={toast.severity}
+                            onClose={closeToast}
+                        />
+                    }
+                >
+                    <div hidden={activeTab !== 'basic'}>
+                        <OpportunityBasicSection notify={showToast} onDecisionPendingChange={setFollowUpPending} savedStage={savedStage} />
+                        <DynamicModuleCustomFields module="opportunities" tabKey="basic" />
+                        {/* Every Tally serial on the deal's line items, read only (CRM-446). */}
+                        {mode === 'view' && <TallySerialNosSection serials={opportunitySerials} />}
+                    </div>
 
-                        <div hidden={activeTab !== 'line_items'}>
-                            {load.complete ? <OpportunityLineItemsSection /> : <LineItemsPending load={load} />}
-                            {/* Billing in parts: invoiced / left, and its sub-opportunities (CRM-473). */}
-                            {mode === 'view' && opportunityQuery.data && <OpportunityBillingSection opportunity={opportunityQuery.data} />}
-                            <DynamicModuleCustomFields module="opportunities" tabKey="line_items" />
-                        </div>
-                    </CommonFormLayout>
-                    {duplicateDialog}
-                </DuplicateNoticesProvider>
+                    <div hidden={activeTab !== 'line_items'}>
+                        {load.complete ? <OpportunityLineItemsSection /> : <LineItemsPending load={load} />}
+                        {/* Billing in parts: invoiced / left, and its sub-opportunities (CRM-473). */}
+                        {mode === 'view' && opportunityQuery.data && <OpportunityBillingSection opportunity={opportunityQuery.data} />}
+                        <DynamicModuleCustomFields module="opportunities" tabKey="line_items" />
+                    </div>
+                </CommonFormLayout>
             </FormConfigProvider>
         </FormProvider>
     );

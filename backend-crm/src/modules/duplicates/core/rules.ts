@@ -18,11 +18,8 @@ import {
  * it to frontend-crm/src/lib/duplicates for the admin page (Admin › Data › Duplicate Rules).
  */
 
-export const DUP_MODULES = ['leads', 'contacts', 'organizations', 'referrals', 'products', 'opportunities', 'sub-opportunities'] as const;
-/**
- * The same keys as the permission modules (roles/permissions.ts), except `sub-opportunities` (CRM-477), whose records
- * follow their parent opportunity's Opportunities access.
- */
+export const DUP_MODULES = ['leads', 'contacts', 'organizations', 'referrals', 'products'] as const;
+/** The same keys as the permission modules (roles/permissions.ts). */
 export type DupModule = (typeof DUP_MODULES)[number];
 /** `value` (CRM-462): any other form field, compared with the same field of the same module. */
 export const MATCH_METHODS = ['exact', 'phone', 'email', 'gstNumber', 'pan', 'companyName', 'fuzzyName', 'value'] as const;
@@ -78,12 +75,13 @@ export interface FieldSpec {
  * The stored document's version. 2 (CRM-357): the built-in "Same GST Number" lead rule also compares with organizations.
  * 3 (CRM-453): the built-in "Same product name" rule also runs when an edit changes the name.
  * 4 (CRM-573): the GST Number rules and their match method are named after the GST Number field.
+ * 5 (CRM-664): opportunities and sub-opportunities have no duplicate rules (their built-in "Same Invoice No" is gone).
  * An older document is upgraded when read (`upgradeRulesDoc`); a save always writes the current version.
  */
-export const RULES_DOC_VERSION = 4;
+export const RULES_DOC_VERSION = 5;
 
 export interface DuplicateRulesDoc {
-    version: 1 | 2 | 3 | 4;
+    version: 1 | 2 | 3 | 4 | 5;
     modules: Partial<Record<DupModule, DuplicateRule[]>>;
 }
 
@@ -146,30 +144,6 @@ const DEFAULT_SEEDS: Record<DupModule, RuleSeed[]> = {
         // A product name is unique (CRM-453): a create, a restore and a rename are checked. An edit that keeps the name
         // isn't, so a product that already shares its name (from before) can still be edited.
         { id: 'products.name', label: 'Same product name', field: 'productName', method: 'exact', action: 'block', targets: [['products', ['productName']]] },
-    ],
-    // An Invoice No is used once (CRM-477): on an opportunity billed in full or on one sub-opportunity (a part bill),
-    // never on both or on two of either. Locked: a reused invoice number would be a billing error, not a judgement call.
-    opportunities: [
-        {
-            id: 'opportunities.invoiceNo',
-            label: 'Same Invoice No',
-            field: 'invoiceNo',
-            method: 'exact',
-            action: 'block',
-            locked: true,
-            targets: [['opportunities', ['invoiceNo']], ['sub-opportunities', ['invoiceNo']]],
-        },
-    ],
-    'sub-opportunities': [
-        {
-            id: 'sub-opportunities.invoiceNo',
-            label: 'Same Invoice No',
-            field: 'invoiceNo',
-            method: 'exact',
-            action: 'block',
-            locked: true,
-            targets: [['sub-opportunities', ['invoiceNo']], ['opportunities', ['invoiceNo']]],
-        },
     ],
 };
 
@@ -401,6 +375,9 @@ const V3_GST_RULE_IDS: Readonly<Record<string, string>> = { 'leads.gstin': 'lead
 const V3_GST_METHOD = 'gstin';
 const V3_GST_LABEL = 'Same GSTIN';
 
+/** Up to version 4 opportunities and sub-opportunities had the built-in "Same Invoice No" rule (CRM-477, removed CRM-664). */
+const V4_REMOVED_MODULES: readonly string[] = ['opportunities', 'sub-opportunities'];
+
 /** Every rule of a version 3 (or older) document with the GST Number names (admins' own rules on the method too). */
 function renameGstRules(modules: Record<string, unknown>): Record<string, unknown> {
     return Object.fromEntries(
@@ -429,11 +406,12 @@ function renameGstRules(modules: Record<string, unknown>): Record<string, unknow
  * - Version 3 → 4 (CRM-573): "GSTIN" became "GST Number": rule ids `<module>.gstin` → `<module>.gstNumber`, the match
  *   method `gstin` → `gstNumber` and the built-in label "Same GSTIN" → "Same GST Number" (a label an admin changed stays).
  *   Runs first, so the older steps see today's ids.
+ * - Version 4 → 5 (CRM-664): the opportunities and sub-opportunities lists (their "Same Invoice No" rule) are dropped.
  */
 export function upgradeRulesDoc<T extends Partial<DuplicateRulesDoc> | null | undefined>(doc: T): T {
     const stored = asRecord(doc?.modules);
     if (!doc || !stored || doc.version === RULES_DOC_VERSION) return doc;
-    const modules = renameGstRules(stored);
+    const modules = renameGstRules(Object.fromEntries(Object.entries(stored).filter(([module]) => !V4_REMOVED_MODULES.includes(module))));
     const next: Record<string, unknown> = { ...modules };
     if (doc.version === 1 && Array.isArray(modules.leads)) {
         const gstNumber = defaultRule('leads', 'leads.gstNumber');

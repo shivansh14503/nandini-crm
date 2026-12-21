@@ -1,7 +1,6 @@
 import type { prisma, TransactionClient } from '../../config/prisma.js';
 import { diceSimilarity, findSimilarOrganizations, normalizeOrgText } from '../../utils/organizationName.js';
 import { CONVERTED_STATUS } from '../leads/lead.validator.js';
-import { opportunityLabel } from '../shared/opportunityLabel.js';
 import type { ValueKind } from './core/catalog.js';
 import type { DuplicateTarget, DupModule, FieldSpec, MatchMethod } from './core/rules.js';
 import { matchKindOf, OPTIONS_SEPARATOR, phoneMatchVariants, type MatchKind, type NormalisedValue } from './match/normalise.js';
@@ -77,7 +76,7 @@ export const FUZZY_MIN_SCORE = 0.75;
 const FUZZY_KINDS = new Set(['prefix', 'core', 'fuzzy']);
 
 interface TableConfig {
-    model: 'lead' | 'contact' | 'organization' | 'referral' | 'product' | 'opportunity' | 'subOpportunity';
+    model: 'lead' | 'contact' | 'organization' | 'referral' | 'product';
     code: string | null;
     name: string;
     organizationName: string | null;
@@ -92,14 +91,7 @@ const TABLES: Record<DupModule, TableConfig> = {
     organizations: { model: 'organization', code: 'accountCode', name: 'organizationName', organizationName: null, owned: true, emailRelation: 'organization' },
     referrals: { model: 'referral', code: null, name: 'name', organizationName: null, owned: true, emailRelation: 'referral' },
     products: { model: 'product', code: 'productCode', name: 'productName', organizationName: null, owned: false, emailRelation: null },
-    // CRM-477. An opportunity is named by what forms show (`opportunityLabel`: its products, else its organization). A sub-opportunity is named by its number
-    // and takes its organization and owner columns from the parent opportunity (`PARENT_SELECT`).
-    opportunities: { model: 'opportunity', code: 'opportunityCode', name: 'organizationName', organizationName: 'organizationName', owned: true, emailRelation: null },
-    'sub-opportunities': { model: 'subOpportunity', code: 'subOpportunityCode', name: 'subOpportunityCode', organizationName: null, owned: true, emailRelation: null },
 };
-
-/** What a sub-opportunity candidate reads of its parent opportunity. */
-const PARENT_SELECT = { select: { assignedTo: true, createdBy: true, organizationName: true } } as const;
 
 type Row = Record<string, unknown>;
 interface Delegate {
@@ -121,15 +113,13 @@ export function baseWhere(req: Pick<CandidateRequest, 'target' | 'exclude'>): Ro
 }
 
 /** The columns a candidate row needs. */
-function selectFor(module: DupModule, fields: string[]): Record<string, true | typeof PARENT_SELECT> {
+function selectFor(module: DupModule, fields: string[]): Record<string, true> {
     const t = TABLES[module];
-    const select: Record<string, true | typeof PARENT_SELECT> = { id: true, createdBy: true, [t.name]: true };
+    const select: Record<string, true> = { id: true, createdBy: true, [t.name]: true };
     if (t.code) select[t.code] = true;
     if (t.organizationName) select[t.organizationName] = true;
-    if (module === 'sub-opportunities') select.opportunity = PARENT_SELECT;
-    else if (module !== 'products') select.assignedTo = true;
+    if (module !== 'products') select.assignedTo = true;
     if (module === 'organizations') select.tradeName = true;
-    if (module === 'opportunities') select.productCategoryJson = true;
     for (const f of fields) select[f] = true;
     return select;
 }
@@ -138,20 +128,14 @@ const str = (value: unknown): string | null => (typeof value === 'string' ? valu
 
 function toCandidate(module: DupModule, row: Row, hit: { matchedField: string; stored: string; input: NormalisedValue; matchKind: MatchKind; score?: number }): CandidateRow {
     const t = TABLES[module];
-    // A sub-opportunity's organization and owner columns are its parent's.
-    const owner = module === 'sub-opportunities' && row.opportunity && typeof row.opportunity === 'object' ? (row.opportunity as Row) : row;
-    const name =
-        module === 'opportunities'
-            ? opportunityLabel({ productCategoryJson: str(row.productCategoryJson), organizationName: str(row.organizationName) ?? '' })
-            : (str(row[t.name]) ?? '');
     return {
         module,
         id: String(row.id),
         code: t.code ? str(row[t.code]) : null,
-        name,
-        organizationName: (t.organizationName ? str(row[t.organizationName]) : str(owner.organizationName)) || null,
-        assignedTo: str(owner.assignedTo),
-        createdBy: str(owner.createdBy),
+        name: str(row[t.name]) ?? '',
+        organizationName: (t.organizationName && str(row[t.organizationName])) || null,
+        assignedTo: str(row.assignedTo),
+        createdBy: str(row.createdBy),
         ...(module === 'organizations' ? { tradeName: str(row.tradeName) } : {}),
         ...hit,
     };

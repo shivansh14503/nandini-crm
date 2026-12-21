@@ -14,7 +14,6 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { getModuleColor } from '@/theme/moduleColors';
 import {
     DUPLICATE_MODULE_ICON,
-    duplicateModuleColorKey,
     DUPLICATE_MODULE_ROUTE,
     DUPLICATE_MODULE_SERIES,
     duplicateModuleChipLabel,
@@ -63,7 +62,7 @@ const TONE: Record<DupAction, { border: string; strip: string; background: strin
 
 function MatchRow({ view, hover, showCode, showMatchedOn }: { view: RecordMatchView; hover: string; showCode: boolean; showMatchedOn: boolean }) {
     const Icon = DUPLICATE_MODULE_ICON[view.module];
-    const colors = getModuleColor(duplicateModuleColorKey(view.module));
+    const colors = getModuleColor(view.module);
     const details = view.visible
         ? [showCode ? view.code : undefined, view.module !== 'organizations' ? view.organizationName : undefined, view.ownerName ? `Owner: ${view.ownerName}` : undefined]
               .filter(Boolean)

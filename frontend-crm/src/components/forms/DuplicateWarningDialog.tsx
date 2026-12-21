@@ -13,7 +13,6 @@ import { getModuleColor } from '@/theme/moduleColors';
 import type { DuplicateMatch } from '@/types/duplicates.types';
 import {
     DUPLICATE_MODULE_ICON,
-    duplicateModuleColorKey,
     DUPLICATE_MODULE_ROUTE,
     DUPLICATE_MODULE_SERIES,
     duplicateModuleChipLabel,
@@ -84,7 +83,7 @@ const openInNewTab = (href: string) => () => {
 };
 
 function MatchItem({ match, showCode, onPick }: { match: DuplicateMatch; showCode: boolean; onPick?: () => void }) {
-    const colors = getModuleColor(duplicateModuleColorKey(match.module));
+    const colors = getModuleColor(match.module);
     const Icon = DUPLICATE_MODULE_ICON[match.module];
     const visible = match.visible && Boolean(match.id);
     const href = visible && match.id ? DUPLICATE_MODULE_ROUTE[match.module](match.id) : '';

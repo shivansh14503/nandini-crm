@@ -1320,15 +1320,10 @@ and whether a match **blocks** the save, **warns** (the user sees the match and 
   the GST Number rules are `leads.gstNumber` / `organizations.gstNumber` with method `gstNumber` (were `*.gstin` /
   `gstin`, label "Same GSTIN"); older docs are renamed on read and the finder's Not duplicates marks by migration. Product rules may be on
   Product name (exact or similar name), HSN code or Manufacturer (exact text, CRM-456), and since CRM-462 on any other
-  product form field ("Same value"); the product form shows their live notes. Opportunities and sub-opportunities
-  (CRM-477) have one rule each, `invoiceNo` (exact, block, **locked floor**), comparing the Invoice No with both
-  modules: a number is used once, on an opportunity billed in full or on one sub-opportunity. Their catalog is the
-  Invoice No only (`FIXED_FIELDS_ONLY`: no "Same value" rules on other opportunity fields; a sub-opportunity has no
-  form). A sub-opportunity match takes its organization and owner columns from its parent (`PARENT_SELECT`), and its
-  access is the parent's Opportunities access (`permissionModuleOf`). Checked on opportunity create (form, Convert
-  Lead, import), update (form, mass update), restore, and on sub-opportunity create, In Process edit and Mark as Closed
-  Won; the opportunity form, the sub-opportunity editor (live note under Invoice No) and the Mark as Closed Won dialog show
-  the matched bill with a View link (`DuplicateWarningDialog`). The duplicate finder doesn't group them. Floors can't be disabled, lowered or
+  product form field ("Same value"); the product form shows their live notes. Opportunities and sub-opportunities have
+  no duplicate rules: their built-in "Same Invoice No" (CRM-477) was removed in CRM-664, since invoices are pushed in
+  by API where a rule can't block them. Doc version 5 drops a stored `opportunities` / `sub-opportunities` list on
+  read; the next save writes the document without it. Floors can't be disabled, lowered or
   re-targeted; built-ins can't be deleted. Two **enabled** rules on the same field and method that both compare with
   one column of one module contradict each other and can't be saved (`validateModuleRules` strict, the admin page and
   the `PUT` alike, CRM-357); compiling the stored rules skips that check (`{ strict: false }`), so a list saved before
@@ -6832,7 +6827,7 @@ Builder / record links CRM-474.
     (client side through `MasterHeaderActions`, from the list API, up to 10,000 rows).
   - *Not in the Recycle Bin.* Sub-opportunities are never deleted (CRM-618); one deleted before that isn't offered
     for restore, since bringing it back could bill lines that later parts have billed since.
-  - *Invoice No unique (CRM-477):* duplicate rules `opportunities.invoiceNo` / `sub-opportunities.invoiceNo` (§8.17).
+  - *Invoice No:* not checked for duplicates (the CRM-477 rule was removed in CRM-664: invoices are pushed in by API).
   - *Reports (CRM-476):* Sub-opportunities is a report module (§8.32), listed after Opportunities. It has no Form
     Builder form, so its fields are a fixed list (`form-configs/virtualForms.ts`: Status, Invoice No / Date, Closed Won
     On and By, and the totals Gross Amount … Grand Total) that every report piece reads

@@ -57,12 +57,7 @@ describe('default duplicate rules', () => {
             'referrals.mobile': 'phone/warn/whenChanged',
             'referrals.email': 'email/warn/whenChanged',
             'products.name': 'exact/block/whenChanged',
-            'opportunities.invoiceNo': 'exact/block/whenChanged/locked',
-            'sub-opportunities.invoiceNo': 'exact/block/whenChanged/locked',
         });
-        // An Invoice No is compared across opportunities and sub-opportunities both ways (CRM-477).
-        assert.deepEqual(DEFAULT_RULES.opportunities[0].targets.map((t) => t.module), ['opportunities', 'sub-opportunities']);
-        assert.deepEqual(DEFAULT_RULES['sub-opportunities'][0].targets.map((t) => t.module), ['sub-opportunities', 'opportunities']);
         // Lead targets are open leads.
         assert.equal(DEFAULT_RULES.contacts[0].targets.find((t) => t.module === 'leads')?.scope, 'open');
         // No fuzzy rule is on by default.
@@ -249,6 +244,21 @@ describe('upgradeRulesDoc (CRM-573)', () => {
             ],
         );
         assert.equal(JSON.stringify(compileRulesDoc(doc)).includes('gstin'), false);
+    });
+});
+
+describe('upgradeRulesDoc (CRM-664)', () => {
+    it('drops the opportunities and sub-opportunities lists a version 4 document stored, keeping the other modules', () => {
+        const invoiceRule = { id: 'opportunities.invoiceNo', label: 'Same Invoice No', field: 'invoiceNo', method: 'exact', action: 'block', locked: true };
+        const doc = {
+            version: 4 as const,
+            modules: { products: defaultRulesFor('products'), opportunities: [invoiceRule], 'sub-opportunities': [{ ...invoiceRule, id: 'sub-opportunities.invoiceNo' }] },
+        } as unknown as Partial<DuplicateRulesDoc>;
+        const up = upgradeRulesDoc(doc);
+        assert.equal(up.version, RULES_DOC_VERSION);
+        assert.deepEqual(Object.keys(up.modules!), ['products']);
+        assert.deepEqual(validateRulesDoc(up), []);
+        assert.equal(JSON.stringify(compileRulesDoc(doc)).includes('invoiceNo'), false);
     });
 });
 

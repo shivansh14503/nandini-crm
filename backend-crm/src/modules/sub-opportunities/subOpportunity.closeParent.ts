@@ -1,6 +1,5 @@
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
 import { opportunityService } from '../opportunities/opportunity.service.js';
 import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
 import { WORKFLOW_ACTOR } from '../workflows/workflow.constants.js';
@@ -46,7 +45,7 @@ export async function closeParentWhenFullyBilled(
     const opportunityCode = parent.opportunityCode;
     const runRecord = { ...(await record()), id: sub.id };
     try {
-        await runWithDuplicatePolicy({ updateMode: 'changedOnly' }, () => opportunityService.update(parent.id, { salesStage: CLOSED_WON_STAGE }, WORKFLOW_ACTOR));
+        await opportunityService.update(parent.id, { salesStage: CLOSED_WON_STAGE }, WORKFLOW_ACTOR);
     } catch (err) {
         const reason = err instanceof Error && err.message ? err.message : 'The opportunity could not be saved.';
         await run.log(prisma, runRecord, `${opportunityCode} not moved to ${CLOSED_WON_STAGE}: ${reason}`, user, 'failed');

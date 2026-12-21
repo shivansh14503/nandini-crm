@@ -17,8 +17,6 @@ export const MODULE_TABLES: Record<DupModule, string> = {
     organizations: 'Organization',
     referrals: 'Referral',
     products: 'Product',
-    opportunities: 'Opportunity',
-    'sub-opportunities': 'SubOpportunity',
 };
 
 const COLUMNS: Record<DupModule, ReadonlySet<string>> = {
@@ -27,8 +25,6 @@ const COLUMNS: Record<DupModule, ReadonlySet<string>> = {
     organizations: new Set(Object.values(Prisma.OrganizationScalarFieldEnum)),
     referrals: new Set(Object.values(Prisma.ReferralScalarFieldEnum)),
     products: new Set(Object.values(Prisma.ProductScalarFieldEnum)),
-    opportunities: new Set(Object.values(Prisma.OpportunityScalarFieldEnum)),
-    'sub-opportunities': new Set(Object.values(Prisma.SubOpportunityScalarFieldEnum)),
 };
 
 /** `N'text'` with quotes doubled. */

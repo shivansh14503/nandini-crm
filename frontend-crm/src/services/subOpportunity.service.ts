@@ -9,7 +9,7 @@ import type {
     SubOpportunityPreview,
 } from '../types/subOpportunity.types';
 import { apiClient } from './apiClient';
-import { createCrudService, type WriteOptions } from './base.service';
+import { createCrudService } from './base.service';
 import { notifyCrmUpdate } from './crmSync';
 
 /** `/api/sub-opportunities` (CRM-472): list, record, In Process edit, Mark as Closed Won (no Cancel, CRM-624). */
@@ -23,15 +23,9 @@ const opportunityPath = (opportunityId: string, path: string) => `${OPPORTUNITY_
  * Mark as Closed Won: the saved record goes into this tab's caches, as a save does. When it billed the last of the
  * opportunity, `parentClosedWon` says whether the opportunity moved to Closed Won (CRM-661); its views then reload.
  */
-async function markClosedWon(
-    id: string,
-    body: { invoiceNo?: string; invoiceDate?: string },
-    options?: WriteOptions,
-): Promise<SubOpportunity & { parentClosedWon?: ParentClosedWon }> {
+async function markClosedWon(id: string, body: { invoiceNo?: string; invoiceDate?: string }): Promise<SubOpportunity & { parentClosedWon?: ParentClosedWon }> {
     const { parentClosedWon, ...saved } = (
-        await apiClient.post<ApiResponse<SubOpportunity & { parentClosedWon?: ParentClosedWon }>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/close-won`, body, {
-            duplicateAck: options?.duplicateAck,
-        })
+        await apiClient.post<ApiResponse<SubOpportunity & { parentClosedWon?: ParentClosedWon }>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/close-won`, body)
     ).data;
     notifyCrmUpdate(SUB_OPPORTUNITY_ENDPOINT, id, saved);
     if (parentClosedWon?.closed) notifyCrmUpdate(OPPORTUNITY_ENDPOINT, parentClosedWon.opportunityId);
@@ -44,13 +38,13 @@ export const subOpportunityService = {
     list: (params?: PaginationParams) => apiClient.get<PaginatedResponse<SubOpportunityListRow>>(SUB_OPPORTUNITY_ENDPOINT, { params }),
     getById: base.getById,
     /** In Process only: its lines, Invoice No and Invoice Date. */
-    update: (id: string, data: SubOpportunityInput, options?: WriteOptions) => base.update(id, data, options),
+    update: (id: string, data: SubOpportunityInput) => base.update(id, data),
     /** In Process → Closed Won (Invoice No and Date needed by then); the parent's details are frozen. */
     markClosedWon,
 
     /** A new In Process one billing part of opportunity `opportunityId` (POST /api/opportunities/:id/sub-opportunities). */
-    create: async (opportunityId: string, data: SubOpportunityInput, options?: WriteOptions): Promise<SubOpportunity> => {
-        const saved = (await apiClient.post<ApiResponse<SubOpportunity>>(opportunityPath(opportunityId, 'sub-opportunities'), data, { duplicateAck: options?.duplicateAck })).data;
+    create: async (opportunityId: string, data: SubOpportunityInput): Promise<SubOpportunity> => {
+        const saved = (await apiClient.post<ApiResponse<SubOpportunity>>(opportunityPath(opportunityId, 'sub-opportunities'), data)).data;
         notifyCrmUpdate(SUB_OPPORTUNITY_ENDPOINT, undefined, saved);
         return saved;
     },

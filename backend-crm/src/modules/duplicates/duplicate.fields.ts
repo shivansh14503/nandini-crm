@@ -121,17 +121,5 @@ export async function loadRecordValues(db: Db, module: DupModule, id: string): P
             if (!row) return null;
             return { values: rowValues(module, row), owner: { assignedTo: null, createdBy: row.createdBy }, isDeleted: row.isDeleted, links: {} };
         }
-        case 'opportunities': {
-            const row = await db.opportunity.findUnique({ where: { id } });
-            if (!row) return null;
-            return { values: rowValues(module, row), owner: { assignedTo: row.assignedTo, createdBy: row.createdBy }, isDeleted: row.isDeleted, links: {} };
-        }
-        case 'sub-opportunities': {
-            // Its owner columns are the parent opportunity's (its access follows the parent, CRM-477).
-            const row = await db.subOpportunity.findUnique({ where: { id }, include: { opportunity: { select: { assignedTo: true, createdBy: true } } } });
-            if (!row) return null;
-            const { opportunity, ...rest } = row;
-            return { values: rowValues(module, rest), owner: { assignedTo: opportunity.assignedTo, createdBy: opportunity.createdBy }, isDeleted: rest.isDeleted, links: {} };
-        }
     }
 }
