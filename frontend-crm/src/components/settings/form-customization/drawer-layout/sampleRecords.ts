@@ -97,6 +97,8 @@ const SAMPLE_ORGANIZATION: Record<string, unknown> = {
     sapCodeTallyId: 'TLY-48213',
     showroomBranchCode: 'PUN-02',
     leadSource: 'Exhibition / Trade Show',
+    referredBy: '',
+    partnerCompany: '',
     annualTurnover: '25 - 50 Cr',
     numberOfEmployees: '201 - 500',
     memberOf: 'Sunrise Group',

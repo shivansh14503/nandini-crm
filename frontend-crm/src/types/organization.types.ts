@@ -130,6 +130,12 @@ export interface OrganizationFormData {
     sapCodeTallyId: string;
     showroomBranchCode: string;
     leadSource: SourceOfLead | '';
+    /** As on leads (CRM-657): shown, and required, when Lead Source is CA or Reference: the referral's name. */
+    referredBy?: string;
+    /** Id of the Referral picked as Referred By; empty for a typed name the server matched to none. */
+    referredById?: string;
+    /** Shown, and required, when Lead Source is Partner: a partner organization's name. */
+    partnerCompany?: string;
     memberOf: string;
     numberOfEmployees: NumberOfEmployees | '';
     annualTurnover: AnnualTurnover | '';

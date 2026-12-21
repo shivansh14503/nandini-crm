@@ -74,6 +74,11 @@ const organizationFields = z.object({
     sapCodeTallyId: optionalText('SAP Code / Tally ID', L.shortCode),
     showroomBranchCode: optionalText('Showroom / Branch Code', L.shortCode),
     leadSource: optionalText('Lead Source', L.option),
+    // As on leads (CRM-657): shown and required for Lead Source CA / Reference, Partner Company for Partner, by the
+    // form's Field Rules. Referred By is a Referral: its id, and its name (resolved by shared/referredBy.ts).
+    referredBy: optionalText('Referred By', L.organizationName),
+    referredById: optionalText('Referred By', 50),
+    partnerCompany: optionalUpperText('Partner Company', L.organizationName),
     memberOf: optionalText('Parent Corporation', L.organizationName),
     numberOfEmployees: optionalText('Number of Employees', 30),
     annualTurnover: optionalText('Annual Turnover', 30),

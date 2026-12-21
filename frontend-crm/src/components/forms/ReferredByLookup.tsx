@@ -13,7 +13,7 @@ export interface ReferredByLookupProps<T extends FieldValues> {
 }
 
 /**
- * Referred By of a lead, an opportunity or the Convert Lead form's opportunity: an Active referral of the Referrals
+ * Referred By of a lead, an opportunity, an organization or the Convert Lead form's opportunity: an Active referral of the Referrals
  * module, picked from the Referral Search popup (or typed until it matches one). The name is shown and stored as
  * `name`, the referral's id as `idName`; typing anything else drops the id, and the server then accepts only the
  * value the record already had (a Referred By typed before the Referrals module existed) or an active referral's name.

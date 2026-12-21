@@ -1051,6 +1051,10 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         t('sapCodeTallyId', 'SAP Code / Tally ID'),
         t('showroomBranchCode', 'Showroom / Branch Code'),
         sel('leadSource', 'Lead Source', 'shared_lead_source'),
+        // As on leads (CRM-657): Referred By for Lead Source CA / Reference, Partner Company for Partner (starting Field
+        // Rules the admin can edit, fieldRules.setting.ts).
+        t('referredBy', 'Referred By', { type: 'lookup', lock: true }),
+        t('partnerCompany', 'Partner Company', { type: 'lookup', lock: true }),
         sel('annualTurnover', 'Annual Turnover', 'org_annual_turnover'),
         sel('numberOfEmployees', 'Number of Employees', 'org_employee_count'),
         t('memberOf', 'Member of (Parent Corporation)', { type: 'lookup' }),

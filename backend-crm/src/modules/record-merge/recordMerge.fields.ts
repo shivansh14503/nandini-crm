@@ -92,6 +92,7 @@ export const VALUE_GROUPS: Record<MergeModule, readonly FieldGroup[]> = {
     contacts: [{ key: 'organization', label: 'Organization', keys: ['organizationId', 'organizationName'] }],
     organizations: [
         { key: 'gst', label: 'GST registration', keys: ['registrationType', 'gstNumber'] },
+        { key: 'leadSource', label: 'Lead source', keys: ['leadSource', 'referredBy', 'referredById', 'partnerCompany'] },
         { key: 'accountStatus', label: 'Account status', keys: ['accountStatus', 'inactivityReason'] },
         { key: 'partnerType', label: 'Customer type', keys: ['customerType', 'natureOfPartner'] },
         { key: 'verification', label: 'Verification', keys: ['accountVerified', 'verifiedAt', 'verifiedBy'] },

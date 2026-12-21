@@ -38,6 +38,8 @@ import {
     RhfLookup,
     RhfToggleGroupCard,
     fieldHelperText,
+    PartnerCompanyLookup,
+    ReferredByLookup,
 } from '@/components/forms';
 import { NATURE_OF_PARTNER_OPTIONS } from '@/types/organization.types';
 import {
@@ -559,6 +561,11 @@ function OverviewTabInner({
                         options={LEAD_SOURCES}
                     />
                 </FormField>
+
+                {/* As on leads: an active referral, shown and required for Lead Source CA / Reference, and a partner
+                    organization (Customer Type Partner) for Lead Source Partner, by the form's Field Rules. */}
+                <ReferredByLookup<OrganizationFormData> name="referredBy" idName="referredById" />
+                <PartnerCompanyLookup<OrganizationFormData> name="partnerCompany" excludeValues={organizationName ? [organizationName] : undefined} />
 
                 <FormField name="annualTurnover" label="Annual Turnover" size="md">
                     <StyledSelect

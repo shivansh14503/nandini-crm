@@ -129,6 +129,17 @@ function registrationTypeFor(lead: LeadRow): string | undefined {
     return lead.registrationType?.trim() || undefined;
 }
 
+/**
+ * The new organization's Referred By and Partner Company (CRM-657): the ones Convert Lead gives the opportunity, else the
+ * lead's own. The organization form's Field Rules keep them only for the Lead Source that asks for them.
+ */
+function organizationLeadSourceDetails(values: ConvertLeadInput, lead: LeadRow) {
+    const referral = values.referredBy?.trim()
+        ? { referredBy: values.referredBy, referredById: values.referredById }
+        : { referredBy: lead.referredBy ?? undefined, referredById: lead.referredById ?? undefined };
+    return { ...referral, partnerCompany: values.opportunityPartnerCompany?.trim() ? values.opportunityPartnerCompany : (lead.partnerCompany ?? undefined) };
+}
+
 /** Port of `toOrganizationPayload`; the organization goes to the lead's own Assigned To. */
 function organizationPayload(values: ConvertLeadInput, lead: LeadRow) {
     return {
@@ -142,6 +153,7 @@ function organizationPayload(values: ConvertLeadInput, lead: LeadRow) {
         customerType: values.customerType,
         natureOfPartner: values.natureOfPartner,
         leadSource: values.leadSource,
+        ...organizationLeadSourceDetails(values, lead),
         memberOf: values.memberOf,
         addDescriptionAndScope: values.organizationDescription,
         accountVerified: false,
@@ -447,6 +459,7 @@ export async function convertLead(leadId: string, body: unknown, user: AuthUser)
                   user,
                   // The new records keep the lead's assignee, whatever the assignment rules say (SEC-07).
                   { inheritedAssignee: lead.assignedTo },
+                  { referredBy: lead.referredBy, referredById: lead.referredById },
               );
 
         // The contact's organization is never reported as its duplicate: a new one was created a moment ago in this

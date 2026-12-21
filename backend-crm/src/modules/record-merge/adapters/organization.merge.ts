@@ -6,6 +6,7 @@ import { assertOrganizationEditable } from '../../organizations/organization.loc
 import { organizationListInclude, resolveParentId, resolveVerification, ruleValues, toOrganizationData } from '../../organizations/organization.service.js';
 import { organizationInputSchema } from '../../organizations/organization.validator.js';
 import { assertAssigneeValid } from '../../shared/accessControl.js';
+import { resolveReferredBy } from '../../shared/referredBy.js';
 import type { MergeIssue } from '../recordMerge.fields.js';
 import { emailRowsOf, type MergeAdapter, type MergeRow } from './types.js';
 
@@ -45,6 +46,9 @@ export const organizationMergeAdapter: MergeAdapter = {
             previousCustomFields: (toOrganizationDto(survivor as unknown as OrganizationRow).customFields ?? {}) as Record<string, unknown>,
             clearInto: input,
         });
+        // A Referred By the picked record already holds stays (a legacy typed name, or a referral since made Inactive).
+        const source = groupSides.leadSource === 'loser' ? loser : survivor;
+        Object.assign(input, await resolveReferredBy(tx, input, { referredBy: source.referredBy as string | null, referredById: source.referredById as string | null }));
         // Verification keeps the picked record's stamp (who verified it, when).
         const verifiedSource = (groupSides.verification === 'loser' ? loser : survivor) as unknown as { accountVerified: boolean; verifiedAt: Date | null; verifiedBy: string | null };
         const data = await resolveAddressPlaces(

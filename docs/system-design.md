@@ -6351,6 +6351,10 @@ refused because a form has no previous value) and one or more **actions**:
   Amount; products Contract Create Yes → Contract Title (show + require + clear) and MSP ≤ MRP; contracts End Date ≥
   Start Date; quotations Valid Until ≥ Quotation Date. The zod refinements, mapper clearing and form code that did
   these are gone.
+- CRM-657: organizations got the lead form's Lead Source rules (`ORGANIZATION_LEAD_SOURCE_RULES`, migration
+  `20270415090000_organization_lead_source`, appended by id): Lead Source CA / Reference → Referred By, Partner →
+  Partner Company (show + require + clear), on the new `Organization.referredBy` / `referredById` / `partnerCompany`
+  columns, with the lead form's pickers (`ReferredByLookup`, `PartnerCompanyLookup`).
 - Locked fill-ins on the server (CRM-607): `checkModulePayload` writes a locked value into a write that leaves the field
   out or empty (Convert Lead, imports, API patches, mass updates), when the write touches the field or what the rule
   reads, then runs the rules again (up to 3 passes, so a filled Commission Type Other shows the payee bank details).
