@@ -141,7 +141,7 @@ export function EmailTemplatesView() {
                         Email Templates
                     </Typography>
                     <Typography sx={hintSx}>
-                        Ready-made emails for the Email button on leads, opportunities, quotations, contacts and tickets. Fields such as the customer&apos;s name fill themselves in from the record.
+                        Ready-made emails for the Email button on leads, opportunities, quotations, contacts, tickets and referrals. Fields such as the customer&apos;s name fill themselves in from the record.
                     </Typography>
                 </Box>
                 {newButton}

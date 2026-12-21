@@ -97,7 +97,7 @@ export function EmailLoggingSettingsCard({ onDirtyChange, onToast }: { onDirtyCh
                     Email logging
                 </Typography>
                 <Typography sx={hintSx}>
-                    Logs emails between enrolled employees and CRM contacts and leads on those records (and on the contacts&apos; opportunities), from the
+                    Logs emails between enrolled employees and CRM contacts, leads and referrals on those records (and on the contacts&apos; opportunities), from the
                     same Google / Microsoft connection as calendar sync. Only the subject, participants, time and a short plain-text snippet are kept: never
                     bodies or attachments. Bcc, internal-only, private and automated mail is skipped.
                 </Typography>

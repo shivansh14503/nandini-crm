@@ -5,10 +5,10 @@ import { requireUser } from '../../utils/requestContext.js';
 import { emailLogService } from './emailLog.service.js';
 
 /**
- * /api/email-logs (Calendar Phase 4 email logging; signed in). Emails exchanged between employees and CRM contacts /
- * leads, logged automatically from the company mailboxes (admins switch it on; docs/api-plan.md › Email logging).
+ * /api/email-logs (Calendar Phase 4 email logging; signed in). Emails exchanged between employees and CRM contacts,
+ * leads and referrals, logged automatically from the company mailboxes (admins switch it on; docs/api-plan.md › Email logging).
  *
- *   GET /    ?module=contacts|leads|opportunities&recordId&page&limit(≤ 50) → { enabled, visibility, seesAll, total, page,
+ *   GET /    ?module=contacts|leads|opportunities|referrals&recordId&page&limit(≤ 50) → { enabled, visibility, seesAll, total, page,
  *            limit, items: [{ id, subject, from { email, name? }, to [], cc [], moreRecipients, sentAt, direction in|out,
  *            snippet (plain text) | null, hasAttachments, provider, participants [{ username, name }], openLink
  *            { provider, url } | null (the caller's own copy only) }] } newest first. 404 record missing / deleted, 403 no

@@ -4,7 +4,7 @@
  */
 
 /** The modules whose records have the Email button. */
-export const CUSTOMER_EMAIL_MODULES = ['leads', 'opportunities', 'quotations', 'contacts', 'tickets'] as const;
+export const CUSTOMER_EMAIL_MODULES = ['leads', 'opportunities', 'quotations', 'contacts', 'tickets', 'referrals'] as const;
 export type CustomerEmailModule = (typeof CUSTOMER_EMAIL_MODULES)[number];
 
 /** A template is for one of those modules, or `general` (any record: only the sender, company and system fields). */

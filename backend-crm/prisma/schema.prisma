@@ -3477,7 +3477,7 @@ model LoggedEmailCopy {
 model LoggedEmailLink {
   id           String   @id @default(uuid()) @db.NVarChar(50)
   emailId      String   @db.NVarChar(50)
-  /// contacts | leads | opportunities (CRM module key).
+  /// contacts | leads | opportunities | referrals (CRM module key).
   module       String   @db.NVarChar(20)
   recordId     String   @db.NVarChar(50)
   /// The address that matched (the opportunity's contact's address for opportunities).
@@ -4169,7 +4169,7 @@ model CustomerEmailTemplate {
 /// itself is an EmailLog row (`emailLogId`, kind `customer_email`), which holds the delivery status.
 model RecordEmail {
   id              String   @id @default(uuid()) @db.NVarChar(50)
-  /// leads | opportunities | quotations | contacts | tickets
+  /// leads | opportunities | quotations | contacts | tickets | referrals
   module          String   @db.NVarChar(40)
   recordId        String   @db.NVarChar(50)
   emailLogId      String?  @db.NVarChar(50)

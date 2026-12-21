@@ -55,6 +55,7 @@ export function ReferralDetailDrawer({ referral, open, onClose, onEdit }: Referr
             formTabs={view.formTabs}
             tabContents={view.tabContents}
             auditEntity={{ type: 'referrals', id: r.id }}
+            customerEmail={{ module: 'referrals', id: r.id }}
             recordAudit={r}
             includeChangesTab={true}
             primaryAction={{ label: 'Edit Referral', onClick: handleEdit }}

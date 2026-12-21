@@ -93,14 +93,14 @@ export const BUILT_IN_SUBMODULES: Record<CrmEntityType, readonly string[]> = {
     lead: ['activities', 'notes', 'history', 'changes', 'organizations', 'contacts', 'opportunities'],
     // Sub-opportunities: the parts the deal is billed in (CRM-621).
     opportunity: ['activities', 'quotations', 'sub-opportunities', 'contracts', 'contacts', 'organizations', 'leads', 'products', 'history', 'changes'],
-    // The opportunity's, in its order, without Sub-opportunities, Email History and Changes (CRM-660).
-    'sub-opportunity': ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'leads', 'products'],
+    // The opportunity's, in its order, without Sub-opportunities and Changes (CRM-660; Email History CRM-667).
+    'sub-opportunity': ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'leads', 'products', 'history'],
     quotation: ['activities', 'products', 'opportunities', 'organizations', 'contacts', 'history', 'changes'],
     ticket: ['activities', 'organizations', 'contacts', 'history', 'changes'],
     contract: ['activities', 'organizations', 'contacts', 'opportunities', 'changes'],
     product: ['quotations', 'opportunities', 'organizations', 'documents', 'changes'],
     // Customers: the organizations naming it Referred By, or whose converted leads did (CRM-659, CRM-663).
-    referral: ['customers', 'changes'],
+    referral: ['customers', 'history', 'changes'],
 };
 
 /**
@@ -122,25 +122,31 @@ export const OWN_SUBMODULE: Partial<Record<CrmEntityType, string>> = {
 /**
  * Where a record's Email History comes from: the emails sent from it in the CRM (`sent`, COM-01) and, while email
  * logging is on, the ones logged from employees' mailboxes (`logged`). Records with neither have no Email History.
+ * A sub-opportunity shows its parent opportunity's (CRM-667, `listsRecordId`): no email is sent from a sub-opportunity.
  */
 export const EMAIL_HISTORY_OF: Partial<Record<CrmEntityType, { sent: CustomerEmailModule; logged?: EmailLogModule }>> = {
     lead: { sent: 'leads', logged: 'leads' },
     contact: { sent: 'contacts', logged: 'contacts' },
     opportunity: { sent: 'opportunities', logged: 'opportunities' },
+    'sub-opportunity': { sent: 'opportunities', logged: 'opportunities' },
     quotation: { sent: 'quotations' },
     ticket: { sent: 'tickets' },
+    referral: { sent: 'referrals', logged: 'referrals' },
 };
 
-/** The submodules a referral's detail view can list (CRM-659): the customers it gave us, and its change log. */
-const REFERRAL_SUBMODULES: readonly string[] = ['customers', 'changes'];
+/**
+ * The submodules a referral's detail view can list: the customers it gave us (CRM-659), its emails (CRM-666) and its
+ * change log.
+ */
+const REFERRAL_SUBMODULES: readonly string[] = ['customers', 'history', 'changes'];
 
 /**
  * The submodules a sub-opportunity's record page can list (CRM-660, backend `SUB_OPPORTUNITY_SUBMODULES`): the
- * opportunity's without Sub-opportunities (its own module), Email History (it has no emails) and Changes (CRM-620).
- * Contacts, Organizations and Products are its own (the details and lines it shows); Activities, Quotations, Contracts
- * and Leads are its parent opportunity's, as none are made from a sub-opportunity.
+ * opportunity's without Sub-opportunities (its own module) and Changes (CRM-620). Contacts, Organizations and Products
+ * are its own (the details and lines it shows); Activities, Quotations, Contracts, Leads and Email History (CRM-667)
+ * are its parent opportunity's, as none are made or sent from a sub-opportunity.
  */
-const SUB_OPPORTUNITY_SUBMODULES: readonly string[] = ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'leads', 'products'];
+const SUB_OPPORTUNITY_SUBMODULES: readonly string[] = ['activities', 'quotations', 'contracts', 'contacts', 'organizations', 'leads', 'products', 'history'];
 
 /**
  * Whether a detail view can list the submodule at all: never its own module, Email History only where emails exist,
@@ -252,7 +258,7 @@ export interface RelatedRecordDatasets {
 
 /**
  * The activities module key of each entity that has an Activities list (products have none). A sub-opportunity lists
- * its parent opportunity's (CRM-660, `activitiesRecordId`): an activity is never related to a sub-opportunity.
+ * its parent opportunity's (CRM-660, `listsRecordId`): an activity is never related to a sub-opportunity.
  */
 const ACTIVITY_MODULE_OF: Partial<Record<CrmEntityType, ActivityRelatedModule>> = {
     organization: 'organizations',
@@ -352,8 +358,11 @@ function extractEntityContext(
     return { recordId, title: rawTitle, contactName };
 }
 
-/** The record whose activities a record's Activities list shows: its own, or a sub-opportunity's parent opportunity (CRM-660). */
-function activitiesRecordId(entityType: CrmEntityType, entityData: unknown, recordId: string): string {
+/**
+ * The record whose activities and emails a record's Activities and Email History show: its own, or a
+ * sub-opportunity's parent opportunity (CRM-660, CRM-667).
+ */
+export function listsRecordId(entityType: CrmEntityType, entityData: unknown, recordId: string): string {
     if (entityType !== 'sub-opportunity') return recordId;
     const parentId = entityData && typeof entityData === 'object' ? (entityData as { opportunityId?: unknown }).opportunityId : undefined;
     return typeof parentId === 'string' ? parentId : '';
@@ -419,20 +428,20 @@ export function useRelatedDatasets(
     const recordId = useMemo(() => extractEntityContext(entityType, entityData).recordId, [entityType, entityData]);
     const moduleKey = moduleId ? normalizeRelatedModuleKey(moduleId) : undefined;
     const activityModule = ACTIVITY_MODULE_OF[entityType];
-    const activitiesOf = activitiesRecordId(entityType, entityData, recordId);
-    const needsActivities = active && Boolean(activityModule && activitiesOf) && (!moduleKey || moduleKey === 'activities');
+    const listsOf = listsRecordId(entityType, entityData, recordId);
+    const needsActivities = active && Boolean(activityModule && listsOf) && (!moduleKey || moduleKey === 'activities');
     // Only a view with a Changes submodule loads its change log (a sub-opportunity has none, CRM-620).
     const auditEntity = submoduleFits(entityType, 'changes') ? AUDIT_ENTITY_MAP[entityType] : undefined;
     const needsAudit = active && Boolean(recordId && auditEntity) && (!moduleKey || moduleKey === 'changes');
     // Email History's count only: its panel reads the same cached lists.
     const emailSource = EMAIL_HISTORY_OF[entityType];
-    const needsEmails = active && Boolean(recordId) && (!moduleKey || moduleKey === 'history');
+    const needsEmails = active && Boolean(listsOf) && (!moduleKey || moduleKey === 'history');
     const emailLoggingOn = useEmailLoggingOn();
 
-    const { data: activities } = useRecordActivities(activityModule ?? 'leads', activitiesOf || undefined, { enabled: needsActivities });
+    const { data: activities } = useRecordActivities(activityModule ?? 'leads', listsOf || undefined, { enabled: needsActivities });
     const { data: auditRevisions } = useEntityAuditLogs(auditEntity ?? 'leads', needsAudit ? recordId : undefined);
-    const { data: sentEmails } = useSentRecordEmails(emailSource?.sent ?? 'leads', recordId, needsEmails && Boolean(emailSource));
-    const { data: loggedEmails } = useRecordEmails(emailSource?.logged ?? 'leads', recordId, { enabled: needsEmails && Boolean(emailSource?.logged) && emailLoggingOn });
+    const { data: sentEmails } = useSentRecordEmails(emailSource?.sent ?? 'leads', listsOf, needsEmails && Boolean(emailSource));
+    const { data: loggedEmails } = useRecordEmails(emailSource?.logged ?? 'leads', listsOf, { enabled: needsEmails && Boolean(emailSource?.logged) && emailLoggingOn });
     const emailCount = (sentEmails?.length ?? 0) + (loggedEmails?.pages[0]?.total ?? 0);
 
     return useMemo(() => ({ activities, auditRevisions, emailCount }), [activities, auditRevisions, emailCount]);

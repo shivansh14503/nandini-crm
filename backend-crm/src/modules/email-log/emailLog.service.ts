@@ -103,6 +103,7 @@ async function recordOf(module: EmailLogModule, id: string): Promise<{ assignedT
     const select = { assignedTo: true, createdBy: true, isDeleted: true } as const;
     if (module === 'contacts') return prisma.contact.findUnique({ where: { id }, select });
     if (module === 'leads') return prisma.lead.findUnique({ where: { id }, select });
+    if (module === 'referrals') return prisma.referral.findUnique({ where: { id }, select });
     return prisma.opportunity.findUnique({ where: { id }, select });
 }
 

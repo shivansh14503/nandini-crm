@@ -44,6 +44,12 @@ describe('recipients', () => {
         assert.deepEqual(blockedRecipients('opportunities', data, ['ravi@acme.in', 'no@acme.in']), ['no@acme.in']);
     });
 
+    it('reads a referral’s own addresses (CRM-666)', () => {
+        const data = { referral: { name: 'Mehta', emailAddress: addresses } };
+        assert.equal(addressSourceOf('referrals', data).name, 'Mehta');
+        assert.deepEqual(blockedRecipients('referrals', data, ['ravi@acme.in', 'no@acme.in']), ['no@acme.in']);
+    });
+
     it('drops repeats, compared without case', () => {
         assert.deepEqual(uniqueAddresses(['A@x.in', 'a@x.in', ' b@x.in ', '']), ['a@x.in', 'b@x.in']);
     });

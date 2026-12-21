@@ -3,7 +3,7 @@
  * emailLog.settings.ts, emailLog.service.ts DTOs); contractSync.test.ts checks the constants.
  */
 
-export const EMAIL_LOG_MODULES = ['contacts', 'leads', 'opportunities'] as const;
+export const EMAIL_LOG_MODULES = ['contacts', 'leads', 'opportunities', 'referrals'] as const;
 export type EmailLogModule = (typeof EMAIL_LOG_MODULES)[number];
 
 export const MAILBOX_MODES = ['on', 'off'] as const;

@@ -22,7 +22,7 @@ interface Memory {
     emails: (NewEmail & { id: string })[];
     copies: NewCopy[];
     links: NewLink[];
-    entityEmails: Map<string, { contacts: string[]; leads: string[] }>;
+    entityEmails: Map<string, { contacts: string[]; leads: string[]; referrals: string[] }>;
     opportunities: Map<string, string[]>;
     /** Next upsertEmail behaves as if another run inserted the same Message-ID first (P2002 path). */
     raceNext: boolean;
@@ -157,8 +157,8 @@ beforeEach(() => {
         copies: [],
         links: [],
         entityEmails: new Map([
-            ['ravi@customer.in', { contacts: ['c1'], leads: [] }],
-            ['lead@prospect.in', { contacts: [], leads: ['l1'] }],
+            ['ravi@customer.in', { contacts: ['c1'], leads: [], referrals: [] }],
+            ['lead@prospect.in', { contacts: [], leads: ['l1'], referrals: [] }],
         ]),
         opportunities: new Map([['c1', ['o1']]]),
         raceNext: false,

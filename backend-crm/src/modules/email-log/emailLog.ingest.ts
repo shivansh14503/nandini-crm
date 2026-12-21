@@ -48,7 +48,7 @@ import type { MailAdapter, MailCtx, MailCursor, MailMessage, MailProviderKey } f
 /**
  * Email logging ingestion (design note EL1–EL7; docs/system-design.md §5.6). One run reads one employee's new mail
  * through the company credentials (calendar-sync/tokenSource.ts, minted with the mail scope only), keeps the messages
- * exchanged with live CRM contacts / leads and logs each once per Message-ID with a copy per mailbox and links to the
+ * exchanged with live CRM contacts / leads / referrals and logs each once per Message-ID with a copy per mailbox and links to the
  * records.
  *
  *   - Runs come from the calendar poll tick (inside the calendar sync hours): up to 25 due mailboxes queued as `email-log`

@@ -20,10 +20,10 @@ import type { MailAddress, MailMessage } from './providers/types.js';
  *   1. Drafts, spam / trash / chats (`skip`), and messages marked private (Gmail user label / Outlook category
  *      "Private", "Personal" or "No CRM"; Outlook sensitivity personal / private / confidential) are never logged.
  *   2. Only from, to and cc count (Bcc is never read). Every address on a company domain → internal-only, skipped.
- *   3. At least one external address must be a live CRM contact / lead email.
+ *   3. At least one external address must be a live CRM contact / lead / referral email.
  *   4. Automated mail (List-Unsubscribe, Auto-Submitted ≠ no, Precedence bulk / list / junk) only when the sender itself
- *      is a matched contact / lead address.
- *   5. Links: each matched contact and lead, and the matched contacts' opportunities (≤ 10 per contact).
+ *      is a matched contact / lead / referral address.
+ *   5. Links: each matched contact, lead and referral (CRM-666), and the matched contacts' opportunities (≤ 10 per contact).
  */
 
 const EMAIL_SHAPE = /^[^@\s<>(),;:"[\]]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
@@ -202,6 +202,7 @@ export function isAddressed(msg: Pick<MailMessage, 'from' | 'to' | 'cc'>, mailbo
 export interface AddressMatch {
     contacts: string[];
     leads: string[];
+    referrals: string[];
 }
 export type AddressLookup = ReadonlyMap<string, AddressMatch>;
 /** Contact id → its live opportunities, most recently updated first. */
@@ -249,6 +250,7 @@ export function planMessage(msg: MailMessage, companyDomains: readonly string[],
         if (!match) continue;
         for (const id of match.contacts) add('contacts', id, email);
         for (const id of match.leads) add('leads', id, email);
+        for (const id of match.referrals) add('referrals', id, email);
     }
     if (links.length === 0) return { action: 'skip', reason: 'no_match' };
     for (const link of [...links]) {
