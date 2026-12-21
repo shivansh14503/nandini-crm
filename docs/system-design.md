@@ -6734,11 +6734,11 @@ Builder / record links CRM-474.
   `/sub-opportunities/:id/edit` and viewed at `/sub-opportunities/:id`. The BASIC tab is the parent's own form
   (Form Builder layout, custom fields) in view mode with the sub-opportunity's own Product Category and
   Actual (Before Tax), without the Commission and Documentation sections (`OpportunityBasicSection asSubOpportunity`).
-  In place of the parent's Billing Details card the BASIC tab shows the sub-opportunity's own **Invoice** section
-  (CRM-656, reversing CRM-646's move to Line Items): Invoice No and Invoice Date, edited there on the create / edit form
-  and shown there on the record page (labels always shown with a dash until filled in, plus the Closed Won stamp,
-  CRM-623). `SubOpportunityParentDetails invoice` renders it in the caller's own form and mode, outside the
-  opportunity's Form Builder settings (`WithoutFormConfig`). Status is the header chip, and there is no Tally Serial
+  In place of the parent's Billing Details card the BASIC tab shows the sub-opportunity's own **Invoice Details**
+  section (CRM-656, reversing CRM-646's move to Line Items; named Invoice until CRM-658): Invoice No and Invoice Date,
+  edited there on the create / edit form and shown there on the record page (labels always shown with a dash until
+  filled in, plus the Closed Won stamp, CRM-623). `SubOpportunityParentDetails invoice` renders it in the caller's
+  own form and mode, outside the opportunity's Form Builder settings (`WithoutFormConfig`). Status is the header chip, and there is no Tally Serial
   Number card (the lines show their serials);
   the Line Items tab ticks parent lines, lowers quantities or, for a service, the amount (up to what is left), picks
   serials and edits Description / Note, laid out as the opportunity's lines (CRM-613: Description two units tall on the
@@ -6800,9 +6800,10 @@ Builder / record links CRM-474.
     fields are the Opportunity form's (`drawerFormModule`) less the parent-only ones (`drawerExcludedFormFields`), plus
     its own Sub-opportunity No, Status, Grand Total and the parent's number; it may show line items
     and totals. The built-in layout heads it with the organization, its number, Status, Grand Total and Invoice No;
-    its INVOICE section (number, Status, Invoice No, Invoice Date) is the last on the Basic tab, where the opportunity
-    drawer has Billing & Commission, as on the record page (CRM-656, reversing CRM-648; a layout an admin saved before
-    keeps its own arrangement).
+    its INVOICE DETAILS section (number, Status, Invoice No, Invoice Date) is the last on the Basic tab, where the
+    opportunity drawer has Billing & Commission, as on the record page (CRM-656, reversing CRM-648; a layout an admin
+    saved before keeps its own arrangement). It was INVOICE until CRM-658, whose migration renames it in saved layouts
+    that still carry the built-in title.
     The footer has Mark as Closed Won and View Opportunity; Edit while In Process; no Changes tab (CRM-620),
     no print.
     The builder's "Preview with" lists the 25 newest sub-opportunities and loads the picked one in full (the parent's
