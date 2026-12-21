@@ -187,6 +187,38 @@ describe('relatedWhere', () => {
         // Nothing else of a referral is a related module.
         assert.equal(relatedWhere('organizations', ctx, admin), null);
     });
+
+    it('a sub-opportunity lists its own organization, contact and lines, and its parent\'s quotations, contracts and leads (CRM-660)', () => {
+        assert.deepEqual(RELATED_MODULES_OF['sub-opportunity'], ['quotations', 'contracts', 'contacts', 'organizations', 'products', 'leads']);
+        const ctx = relatedContextOf('sub-opportunity', {
+            id: 's1',
+            subOpportunityCode: 'OPP-0001-S1',
+            opportunityId: 'p1',
+            opportunityCode: 'OPP-0001',
+            organizationId: 'o1',
+            contactId: 'c1',
+            details: { organizationName: ' ACME ', contact: 'Ravi' },
+            lineItems: [{ productId: 'pr1', productName: 'Tally' }],
+        });
+        assert.equal(ctx.title, 'ACME');
+        assert.equal(ctx.oppId, 'p1');
+        assert.equal(ctx.lineItems.length, 1);
+        for (const [module, sql] of [
+            ['quotations', '[q].[opportunityId] = ?'],
+            ['contracts', '[ct].[opportunityId] = ?'],
+            ['leads', '[l].[convertedOpportunityId] = ?'],
+        ] as const) {
+            const where = relatedWhere(module, ctx, admin)!;
+            assert.equal(where.sql, sql, module);
+            // The parent opportunity's, never the sub-opportunity's own id.
+            assert.deepEqual(where.values, ['p1'], module);
+        }
+        assert.deepEqual(relatedWhere('organizations', ctx, admin)!.values, ['o1']);
+        assert.deepEqual(relatedWhere('contacts', ctx, admin)!.values, ['c1']);
+        // Never its siblings, nor tickets.
+        assert.equal(relatedWhere('sub_opportunities', ctx, admin), null);
+        assert.equal(relatedWhere('tickets', ctx, admin), null);
+    });
 });
 
 describe('composeProductRow', () => {

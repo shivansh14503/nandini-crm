@@ -5,7 +5,7 @@ import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { CATEGORY_MODULES } from '../form-configs/formConfig.defaults.js';
 import { closesLeadFromMeta, describeLimits, describeRatingRule, newLeadLimitsFrom, ratingRuleFromMeta } from '../leads/lead.rating.js';
 import type { FormConfigAuditMeta } from '../form-configs/formConfig.service.js';
-import { SUBMODULES_SETTING_KEY } from '../form-configs/submodules.setting.js';
+import { SUB_OPPORTUNITY_SUBMODULES_SETTING_KEY, SUBMODULES_SETTING_KEY } from '../form-configs/submodules.setting.js';
 import { displayTime, displayValue, fieldLabel, isDiff, parseChanges, type AuditEntryDto, type AuditRevisionItem } from './audit.format.js';
 import { CONTRACT_RENEWAL_SETTING_KEY } from '../contracts/contract.renewal.js';
 
@@ -407,6 +407,9 @@ function settingRevisions(row: ParsedRow, ctx: AuditContext, base: Base): AuditR
     }
     if (c.setting === SUBMODULES_SETTING_KEY && isDiff(c.value)) {
         return [{ ...base, tag: 'Updated', title: `Detail view submodules updated on ${moduleLabel(ctx.module)}`, from: describeSubmodules(c.value.from), to: describeSubmodules(c.value.to) }];
+    }
+    if (c.setting === SUB_OPPORTUNITY_SUBMODULES_SETTING_KEY && isDiff(c.value)) {
+        return [{ ...base, tag: 'Updated', title: 'Sub-opportunity detail view submodules updated', from: describeSubmodules(c.value.from), to: describeSubmodules(c.value.to) }];
     }
     return [{ ...base, tag: 'Updated', title: `Setting "${str(c.setting) ?? row.entityId}" updated on ${moduleLabel(ctx.module)}` }];
 }
