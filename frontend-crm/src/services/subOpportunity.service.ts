@@ -1,6 +1,7 @@
 import type { ApiResponse, PaginatedResponse, PaginationParams } from '../types/api.types';
 import type {
     OpportunityBilling,
+    ParentClosedWon,
     SubOpportunity,
     SubOpportunityInput,
     SubOpportunityLineInput,
@@ -18,12 +19,23 @@ const OPPORTUNITY_ENDPOINT = '/api/opportunities';
 const base = createCrudService<SubOpportunity, SubOpportunityInput, SubOpportunityInput>(SUB_OPPORTUNITY_ENDPOINT);
 const opportunityPath = (opportunityId: string, path: string) => `${OPPORTUNITY_ENDPOINT}/${encodeURIComponent(opportunityId)}/${path}`;
 
-/** Mark as Closed Won: the saved record goes into this tab's caches, as a save does. */
-async function markClosedWon(id: string, body: { invoiceNo?: string; invoiceDate?: string }, options?: WriteOptions): Promise<SubOpportunity> {
-    const saved = (await apiClient.post<ApiResponse<SubOpportunity>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/close-won`, body, { duplicateAck: options?.duplicateAck }))
-        .data;
+/**
+ * Mark as Closed Won: the saved record goes into this tab's caches, as a save does. When it billed the last of the
+ * opportunity, `parentClosedWon` says whether the opportunity moved to Closed Won (CRM-661); its views then reload.
+ */
+async function markClosedWon(
+    id: string,
+    body: { invoiceNo?: string; invoiceDate?: string },
+    options?: WriteOptions,
+): Promise<SubOpportunity & { parentClosedWon?: ParentClosedWon }> {
+    const { parentClosedWon, ...saved } = (
+        await apiClient.post<ApiResponse<SubOpportunity & { parentClosedWon?: ParentClosedWon }>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/close-won`, body, {
+            duplicateAck: options?.duplicateAck,
+        })
+    ).data;
     notifyCrmUpdate(SUB_OPPORTUNITY_ENDPOINT, id, saved);
-    return saved;
+    if (parentClosedWon?.closed) notifyCrmUpdate(OPPORTUNITY_ENDPOINT, parentClosedWon.opportunityId);
+    return parentClosedWon ? { ...saved, parentClosedWon } : saved;
 }
 
 export const subOpportunityService = {

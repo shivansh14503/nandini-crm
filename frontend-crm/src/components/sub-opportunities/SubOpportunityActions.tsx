@@ -68,7 +68,18 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
         try {
             const saved = await saveWithDuplicateConfirm((duplicateAck) => subOpportunityService.markClosedWon(record.id, { invoiceNo: invoiceNo.trim(), invoiceDate }, { duplicateAck }));
             if (saved === undefined) return;
-            notify(`${record.subOpportunityCode} is marked as Closed Won.`, 'success');
+            // Billing the last of the opportunity moves it to Closed Won (built-in workflow rule, CRM-661).
+            const parent = saved.parentClosedWon;
+            if (parent && !parent.closed) {
+                notify(`${record.subOpportunityCode} is marked as Closed Won, but ${parent.opportunityCode} could not be moved to Closed Won: ${parent.reason ?? 'its save was refused.'}`, 'error');
+            } else {
+                notify(
+                    parent
+                        ? `${record.subOpportunityCode} is marked as Closed Won. Every line is billed, so ${parent.opportunityCode} moved to Closed Won.`
+                        : `${record.subOpportunityCode} is marked as Closed Won.`,
+                    'success',
+                );
+            }
             onClose();
         } catch (err) {
             const invoiceError = err instanceof ApiClientError ? (err.details?.errors ?? []).find((e) => e.path?.[0] === 'invoiceNo') : undefined;
