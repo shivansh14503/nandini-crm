@@ -163,7 +163,7 @@ export function JobSchedulesPanel() {
 
             <Section
                 title="Morning summary email"
-                subtitle="Each user's activities, follow-ups and renewals for the day. People can still switch it off for themselves in their preferences."
+                subtitle="Each user's activities, follow-ups and renewals for the day, and their monthly goals. People can still switch it off for themselves in their preferences."
                 action={<LabeledSwitch label="Morning summary email" checked={morning.enabled} onChange={(on) => set('morningSummary', { enabled: on })} />}
             >
                 <Box sx={rowSx}>

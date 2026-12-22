@@ -24,6 +24,7 @@ import {
 import { NOTE_TYPE, PLANNED_STATUS } from '../activities/activity.schedule.js';
 import { companyFormatsService } from '../company-formats/companyFormats.service.js';
 import type { DisplayFormats } from '../company-formats/core/displayFormats.js';
+import { loadOwnGoals } from '../dashboards/dashboard.goals.js';
 import { FOLLOWUP_TYPE_CATEGORY_KEY } from '../form-configs/formConfig.defaults.js';
 import { loadRatingConfig } from '../leads/lead.followUp.js';
 import { isOutOfOfficeToday } from '../preferences/preferences.dto.js';
@@ -42,7 +43,7 @@ import { DECLINED } from './notification.reminders.js';
 
 /**
  * The morning summary email (default 9 AM Mon–Sat; Admin › Jobs Monitor › Schedules, SYS-01): one email per active user with an email address who
- * is not on leave, not out of office today and hasn't turned it off (My Profile › Notifications), listing today's activities, overdue activities, follow-ups due today and overdue, and contract renewals. The rows
+ * is not on leave, not out of office today and hasn't turned it off (My Profile › Notifications), listing today's activities, overdue activities, follow-ups due today and overdue, contract renewals, and how far their monthly goals are. The rows
  * come from the calendar feed's where-builders (activity.calendar.ts), so open leads / opportunities and the access
  * rules are the calendar's. Each send is deduplicated per business day and user (EmailLog), so a retry, a catch-up
  * run or a second worker process never mails a user twice.
@@ -247,10 +248,11 @@ export async function loadMorningSummaryInput(recipient: SummaryRecipient, ctx: 
             }),
         ]);
 
-    const [leadTodayTotal, oppTodayTotal, contractTotal] = await Promise.all([
+    const [leadTodayTotal, oppTodayTotal, contractTotal, goals] = await Promise.all([
         totalOf(leadRows, FOLLOWUPS_TODAY_CAP, () => prisma.lead.count({ where: leadsToday })),
         totalOf(opportunityRows, FOLLOWUPS_TODAY_CAP, () => prisma.opportunity.count({ where: opportunitiesToday })),
         totalOf(contracts, CONTRACTS_CAP, () => prisma.contract.count({ where: contractsWhere })),
+        loadOwnGoals(user, ctx.day),
     ]);
 
     const leadItem = (row: (typeof leadRows)[number]) => leadFollowupToCalendarItem(row, ctx.timeZone, ctx.now);
@@ -271,6 +273,7 @@ export async function loadMorningSummaryInput(recipient: SummaryRecipient, ctx: 
         followupsToday: { leads: leadTodayTotal, opportunities: oppTodayTotal, rows: [...leadRows.map(leadItem), ...opportunityRows.map(opportunityItem)] },
         overdueFollowups: { leads: leadOverdueTotal, opportunities: oppOverdueTotal, rows: overdueFollowups },
         contracts: { total: contractTotal, rows: contracts },
+        goals,
     };
 }
 
