@@ -4,13 +4,13 @@ import { prisma } from '../../config/prisma.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { formConfigService } from '../form-configs/formConfig.service.js';
-import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
+import { CLOSED_WON_AT_FIELD, CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
 import { CLOSED_SALES_STAGES } from '../opportunities/opportunity.validator.js';
 import { summaryDefinitionSchema, type SummaryDefinition } from '../reports/report.definition.js';
 import type { SummaryRow } from '../reports/report.run.js';
 import { reportsOf } from '../roles/roleRegistry.js';
 import { searchService } from '../search/search.service.js';
-import { hasAdminArea } from '../shared/accessControl.js';
+import { buildAccessScopeWhere, hasAdminArea } from '../shared/accessControl.js';
 import { ownersOf, peopleSchema, periodSchema, type PeriodRange } from './dashboard.filters.js';
 import { holds, ROLE_DASHBOARD_AREA, runNarrowed, WIDGET_CACHE_SECONDS, widgetNarrowing } from './dashboard.run.js';
 
@@ -20,10 +20,8 @@ import { holds, ROLE_DASHBOARD_AREA, runNarrowed, WIDGET_CACHE_SECONDS, widgetNa
  *
  * - **Stages**: every open Sales Stage in the dropdown's own order (an empty stage too), with its deals and their
  *   Grand Total. What is open now, whatever the page's period.
- * - **Won**: the Closed Won deals of the page's period, by Modified On (a deal has no "won on" date), as the team
- *   leaderboard counts them.
- * - **Wins**: the deals moved to Closed Won in the last days, from the audit log (the moment the stage changed), that
- *   are still won and that the viewer may open.
+ * - **Won**: the deals won in the page's period, by Closed Won On (CRM-671), as the team leaderboard counts them.
+ * - **Wins**: the deals won in the last days that the viewer may open.
  *
  * The figures are summary reports run as the viewer through the widgets' own run (dashboard.run.ts), so the viewer's
  * access and the page's people apply and a figure matches a report widget of the same records.
@@ -31,14 +29,10 @@ import { holds, ROLE_DASHBOARD_AREA, runNarrowed, WIDGET_CACHE_SECONDS, widgetNa
 
 const MODULE = 'opportunities';
 const STAGE_FIELD = 'salesStage';
-/** The date the won deals' period goes by. */
-const WON_PERIOD_FIELD = 'updatedAt';
 /** How far back a win is still news. */
 export const WIN_DAYS = 7;
 /** Wins the widget is given. */
 export const PIPELINE_WINS = 5;
-/** Stage changes read to find them (most are not wins). */
-const WIN_SCAN = 200;
 
 export const pipelineSchema = z.object({
     /** Whose deals, and which period the won figure covers; default everyone's, of all time. */
@@ -76,7 +70,7 @@ export interface PipelineWinDto {
     amount: number;
     /** Who it is assigned to. */
     ownerName: string;
-    /** When its stage became Closed Won, ISO. */
+    /** Closed Won On, ISO. */
     wonAt: string;
 }
 
@@ -116,65 +110,34 @@ export function pipelineStages(options: readonly StageOption[], rows: readonly S
     return [...stages, ...others.map((row) => ({ value: row.keys[0].value, label: row.keys[0].label, ...figureOf(row) }))];
 }
 
-interface StageChange {
-    entityId: string;
-    createdAt: Date;
-    changesJson: string | null;
-}
-
-/** The deals a set of stage changes (newest first) moved to Closed Won, each once at its latest such moment (pure). */
-export function winsOf(changes: readonly StageChange[]): { id: string; wonAt: Date }[] {
-    const wins = new Map<string, { id: string; wonAt: Date }>();
-    for (const change of changes) {
-        const key = change.entityId.toLowerCase();
-        if (wins.has(key) || !change.changesJson) continue;
-        try {
-            const diff = JSON.parse(change.changesJson) as Record<string, { to?: unknown } | undefined> | null;
-            if (diff?.[STAGE_FIELD]?.to === CLOSED_WON_STAGE) wins.set(key, { id: change.entityId, wonAt: change.createdAt });
-        } catch {
-            // An entry that doesn't read as a diff is no stage change.
-        }
-    }
-    return [...wins.values()];
-}
-
 /** The latest wins the viewer may open, of the picked people (`owners`; null = anyone's). */
 async function latestWins(user: AuthUser, owners: string[] | null): Promise<PipelineWinDto[]> {
-    const changes = await prisma.auditLog.findMany({
-        where: { module: MODULE, entityType: 'Opportunity', createdAt: { gte: new Date(Date.now() - WIN_DAYS * 86_400_000) }, changedFields: { contains: `|${STAGE_FIELD}|` } },
-        orderBy: { id: 'desc' },
-        take: WIN_SCAN,
-        select: { entityId: true, createdAt: true, changesJson: true },
+    const deals = await prisma.opportunity.findMany({
+        where: {
+            isDeleted: false,
+            closedWonAt: { gte: new Date(Date.now() - WIN_DAYS * 86_400_000) },
+            AND: [buildAccessScopeWhere(user, 'assignedTo', MODULE, 'view'), owners ? { assignedTo: { in: owners } } : {}],
+        },
+        orderBy: [{ closedWonAt: 'desc' }, { id: 'asc' }],
+        take: PIPELINE_WINS,
+        select: { id: true, grandTotal: true, assignedTo: true, closedWonAt: true },
     });
-    const moved = winsOf(changes);
-    if (moved.length === 0) return [];
-    const picked = owners && new Set(owners.map((owner) => owner.toLowerCase()));
-    // Still won (not reopened, not deleted), and of the picked people.
-    const deals = (
-        await prisma.opportunity.findMany({
-            where: { id: { in: moved.map((win) => win.id) }, isDeleted: false, salesStage: CLOSED_WON_STAGE },
-            select: { id: true, grandTotal: true, assignedTo: true },
-        })
-    ).filter((deal) => !picked || picked.has(deal.assignedTo.trim().toLowerCase()));
-    const dealOf = new Map(deals.map((deal) => [deal.id.toLowerCase(), deal]));
-    const latest = moved.filter((win) => dealOf.has(win.id.toLowerCase())).slice(0, PIPELINE_WINS);
-    if (latest.length === 0) return [];
+    if (deals.length === 0) return [];
     const [cards, users] = await Promise.all([
         searchService.cards(
             MODULE,
-            latest.map((win) => win.id),
+            deals.map((deal) => deal.id),
             user,
         ),
-        prisma.user.findMany({ where: { username: { in: [...new Set(latest.map((win) => dealOf.get(win.id.toLowerCase())!.assignedTo))] } }, select: { username: true, fullName: true } }),
+        prisma.user.findMany({ where: { username: { in: [...new Set(deals.map((deal) => deal.assignedTo))] } }, select: { username: true, fullName: true } }),
     ]);
     const cardOf = new Map(cards.map((card) => [card.id.toLowerCase(), card]));
     const nameOf = new Map(users.map((u) => [u.username.toLowerCase(), u.fullName.trim() || u.username]));
-    return latest.flatMap((win): PipelineWinDto[] => {
-        const card = cardOf.get(win.id.toLowerCase());
-        const deal = dealOf.get(win.id.toLowerCase())!;
-        if (!card) return [];
+    return deals.flatMap((deal): PipelineWinDto[] => {
+        const card = cardOf.get(deal.id.toLowerCase());
+        if (!card || !deal.closedWonAt) return [];
         const owner = deal.assignedTo.trim();
-        return [{ id: card.id, title: card.title, subtitle: card.subtitle, href: card.href, amount: Number(deal.grandTotal), ownerName: nameOf.get(owner.toLowerCase()) ?? owner, wonAt: win.wonAt.toISOString() }];
+        return [{ id: card.id, title: card.title, subtitle: card.subtitle, href: card.href, amount: Number(deal.grandTotal), ownerName: nameOf.get(owner.toLowerCase()) ?? owner, wonAt: deal.closedWonAt.toISOString() }];
     });
 }
 
@@ -183,7 +146,7 @@ export async function loadPipeline(body: unknown, user: AuthUser): Promise<Pipel
     const { people, period } = pipelineSchema.parse(body);
     const owners = ownersOf(people, user.username, reportsOf(user.username), hasAdminArea(user, ROLE_DASHBOARD_AREA));
     const run = async (definition: SummaryDefinition, followsPeriod: boolean) => {
-        const { narrow, filters } = await widgetNarrowing({ module: MODULE, definition }, { people, period, followsPeriod, periodField: WON_PERIOD_FIELD }, user);
+        const { narrow, filters } = await widgetNarrowing({ module: MODULE, definition }, { people, period, followsPeriod, periodField: CLOSED_WON_AT_FIELD }, user);
         const result = await runNarrowed(user, MODULE, definition, 'list', narrow);
         if (result.kind !== 'summary') throw new Error('The pipeline runs summary reports.');
         return { result, filters };

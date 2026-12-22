@@ -3,6 +3,7 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
 import EditCalendarOutlinedIcon from '@mui/icons-material/EditCalendarOutlined';
+import EmojiEventsOutlinedIcon from '@mui/icons-material/EmojiEventsOutlined';
 import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
 import { fmtInstant, useDisplayFormats } from '@/utils/formats';
 
@@ -12,6 +13,8 @@ export interface RecordAuditStamp {
     createdBy?: string | null;
     updatedAt?: string | null;
     updatedBy?: string | null;
+    /** Closed Won On of an opportunity (CRM-671): shown while it is won. */
+    closedWonAt?: string | null;
     /** The record's owner: with `createdBy`, decides whether a role at "Own" may edit it (Admin › Roles). */
     assignedTo?: string | null;
 }
@@ -66,7 +69,7 @@ function AuditItem({ icon, label, at, by }: { icon: React.ReactNode; label: stri
     );
 }
 
-/** Created At / Last Modified stamps, side by side as the footer of a record's overview tab (drawer and view page). */
+/** Created At / Last Modified stamps (and a won deal's Closed Won On), side by side as the footer of a record's overview tab (drawer and view page). */
 export function RecordAuditFooter({ audit }: { audit: RecordAuditStamp }) {
     useDisplayFormats();
     if (!audit.createdAt && !audit.updatedAt) return null;
@@ -80,7 +83,7 @@ export function RecordAuditFooter({ audit }: { audit: RecordAuditStamp }) {
                 pt: 1.5,
                 borderTop: '1px solid var(--mui-palette-border-main)',
                 display: 'grid',
-                // Two columns, stacking only when the panel is too narrow for both.
+                // Side by side, wrapping only when the panel is too narrow.
                 gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
                 columnGap: 3,
                 rowGap: 1.5,
@@ -98,6 +101,7 @@ export function RecordAuditFooter({ audit }: { audit: RecordAuditStamp }) {
                 at={modified ? formatDateTime(audit.updatedAt) : undefined}
                 by={modified ? audit.updatedBy : undefined}
             />
+            {audit.closedWonAt && <AuditItem icon={<EmojiEventsOutlinedIcon sx={{ fontSize: 14 }} />} label="Closed Won On" at={formatDateTime(audit.closedWonAt)} />}
         </Box>
     );
 }

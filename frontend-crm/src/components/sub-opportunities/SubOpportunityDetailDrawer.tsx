@@ -65,7 +65,8 @@ export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose }: Su
                 }}
                 formTabs={view.formTabs}
                 tabContents={view.tabContents}
-                recordAudit={sub}
+                // Closed Won On and by whom are in its Billing Details, not repeated in the footer.
+                recordAudit={{ ...sub, closedWonAt: null }}
                 // Its own changes are on its record page; the record lets automation admins run a workflow on it (CRM-640).
                 auditEntity={{ type: 'sub-opportunities', id: sub.id }}
                 includeChangesTab={false}

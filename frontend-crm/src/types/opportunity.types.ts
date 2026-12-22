@@ -114,6 +114,8 @@ export interface Opportunity extends OpportunityFormData {
      */
     removedProductCategories?: string[];
     opportunityCode: string;
+    /** Closed Won On (CRM-671): when the deal was won, set by the system; null in any other stage. */
+    closedWonAt?: string | null;
     createdAt: string;
     updatedAt: string;
     createdBy: string;

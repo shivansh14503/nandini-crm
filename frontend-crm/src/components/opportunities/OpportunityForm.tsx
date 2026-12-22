@@ -279,7 +279,14 @@ export default function OpportunityForm({
         savedFollowupType.current = found.followupType ?? '';
         setSavedStage(found.salesStage ?? '');
         setRecordCode(found.opportunityCode ?? '');
-        setAudit({ createdAt: found.createdAt, createdBy: found.createdBy, updatedAt: found.updatedAt, updatedBy: found.updatedBy, assignedTo: found.assignedTo });
+        setAudit({
+            createdAt: found.createdAt,
+            createdBy: found.createdBy,
+            updatedAt: found.updatedAt,
+            updatedBy: found.updatedBy,
+            closedWonAt: found.closedWonAt,
+            assignedTo: found.assignedTo,
+        });
     });
     const opportunitySerials = useMemo(() => (load.complete ? lineItemSerials(watchedLines) : undefined), [load.complete, watchedLines]);
 

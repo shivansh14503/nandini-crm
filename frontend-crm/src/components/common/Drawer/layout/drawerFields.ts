@@ -40,6 +40,7 @@ const SYSTEM_FIELD_DEFS: Record<string, { label: string; type: FieldType }> = {
     opportunityCode: { label: 'Opportunity Code', type: 'text' },
     quotationCode: { label: 'Quotation Code', type: 'text' },
     grandTotal: { label: 'Grand Total', type: 'amount' },
+    closedWonAt: { label: 'Closed Won On', type: 'datetime' },
     productCode: { label: 'Product Code', type: 'text' },
     inactiveSince: { label: 'Inactive Since', type: 'datetime' },
     inactivityReason: { label: 'Inactivity Reason', type: 'textarea' },

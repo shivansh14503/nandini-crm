@@ -3,12 +3,13 @@ import { formFieldsOf, formTabsOf, type FormModuleKey } from '../form-configs/vi
 import { instantToZonedWallClock } from '../../utils/zonedTime.js';
 import { formattedTextToPlain } from '../pdf/document/formattedText.js';
 import { APPROVAL_STATUS_FIELD, APPROVAL_STATUS_LABEL, isApprovalModule } from '../approvals/approval.constants.js';
+import { CLOSED_WON_AT_FIELD, CLOSED_WON_AT_LABEL } from '../opportunities/opportunity.closedWon.js';
 
 /**
  * The columns of a server-built list export (DAT-05 PR B, Jira CRM-262): the module's Form Builder fields (built-in and
  * admin-created, in form order) plus a few record columns (record number, created / modified by and at). An admin's
- * export field set (Admin › Data › Export fields) picks and orders them; records of an approval module also have their
- * Approval Status (CRM-652); without one, every column is written.
+ * export field set (Admin › Data › Export fields) picks and orders them; opportunities also have their Closed Won On
+ * (CRM-671) and records of an approval module their Approval Status (CRM-652); without a set, every column is written.
  *
  * Column keys: a built-in field's `fieldKey`, `customFields.<fieldKey>` for an admin-created field (as saved import
  * mappings key them), and `record.<name>` for the record columns. Pure: the caller loads the configs and lookups.
@@ -21,7 +22,7 @@ import { APPROVAL_STATUS_FIELD, APPROVAL_STATUS_LABEL, isApprovalModule } from '
 export const CUSTOM_FIELDS_KEY = 'customFields';
 export const RECORD_PREFIX = 'record.';
 
-export type RecordColumn = 'number' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy' | 'approvalStatus';
+export type RecordColumn = 'number' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy' | 'closedWonAt' | 'approvalStatus';
 
 /** The record number property of each module's list row (none for activities and referrals). */
 export const RECORD_NUMBER_KEYS: Partial<Record<FormModuleKey, { key: string; label: string }>> = {
@@ -47,7 +48,14 @@ const RECORD_TRAILERS: { column: RecordColumn; label: string }[] = [
 /** Where a record of an approval module stands with approvals (CRM-652): last of its record columns. */
 const APPROVAL_TRAILER: { column: RecordColumn; label: string } = { column: APPROVAL_STATUS_FIELD, label: APPROVAL_STATUS_LABEL };
 
-const trailersOf = (module: FormModuleKey) => (isApprovalModule(module) ? [...RECORD_TRAILERS, APPROVAL_TRAILER] : RECORD_TRAILERS);
+/** When an opportunity was won (CRM-671), set by the system. */
+const CLOSED_WON_TRAILER: { column: RecordColumn; label: string } = { column: CLOSED_WON_AT_FIELD, label: CLOSED_WON_AT_LABEL };
+
+const trailersOf = (module: FormModuleKey) => [
+    ...RECORD_TRAILERS,
+    ...(module === 'opportunities' ? [CLOSED_WON_TRAILER] : []),
+    ...(isApprovalModule(module) ? [APPROVAL_TRAILER] : []),
+];
 
 export const RECORD_GROUP = 'Record';
 
@@ -262,7 +270,7 @@ export function formatExportCell(column: ExportColumn, value: unknown, ctx: Expo
     if (value === undefined || value === null || value === '') return '';
     // An average may carry more decimals than anyone reads: at most four, as a summary's totals.
     if (column.total) return column.total.money ? plainNumber(value, 2) : plainNumber(Math.round(Number(value) * 10_000) / 10_000);
-    if (column.record === 'createdAt' || column.record === 'updatedAt') return exportInstant(value, ctx.timeZone);
+    if (column.record === 'createdAt' || column.record === 'updatedAt' || column.record === 'closedWonAt') return exportInstant(value, ctx.timeZone);
     if (column.record === 'createdBy' || column.record === 'updatedBy') return typeof value === 'string' ? userName(value, ctx) : String(value);
     if (column.record === 'number') return String(value);
     const field = column.field;

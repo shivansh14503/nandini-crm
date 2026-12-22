@@ -1,7 +1,7 @@
 import type { ConditionField } from '../conditions/core/conditions.js';
 import { MERGE_MODULES } from '../merge-fields/core/mergeFields.js';
 import { CONTRACT_DEFAULT_STATUS } from '../contracts/contract.validator.js';
-import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
+import { CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
 import { CLOSED_WON } from '../sub-opportunities/subOpportunity.billing.js';
 import { DEFAULT_DAILY_CAP, type CreateRecordModule, type WorkflowModule } from './workflow.constants.js';
 import type { CreateRecordField, WorkflowAction, WorkflowRuleDef } from './workflow.core.js';

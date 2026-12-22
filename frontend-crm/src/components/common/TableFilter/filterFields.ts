@@ -30,7 +30,7 @@ import { OPPORTUNITY_OUTCOME_FILTER_KEY, OPPORTUNITY_OUTCOMES, outcomeOfStage } 
  */
 export const DEFAULT_FILTER_KEYS: Record<FormModuleKey, string[]> = {
     leads: ['nextFollowupDate', 'assignedTo', 'leadSource', 'leadType', 'status', 'rating', 'productCategory', 'createdAt', 'createdBy', 'anyNumber', 'converted', 'ageDays', 'unmodifiedDays'],
-    opportunities: ['nextFollowupDate', 'assignedTo', 'leadSource', 'type', 'salesStage', 'productCategory', 'organizationName', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
+    opportunities: ['nextFollowupDate', 'assignedTo', 'leadSource', 'type', 'salesStage', 'productCategory', 'organizationName', 'closedWonAt', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
     quotations: ['quotationDate', 'validUntil', 'assignedTo', 'quoteStage', 'company', 'organizationName', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
     organizations: ['assignedTo', 'accountStatus', 'customerType', 'typeOfEntity', 'natureOfBusiness', 'leadSource', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
     contacts: ['assignedTo', 'organizationName', 'designation', 'department', 'anyNumber', 'createdAt', 'createdBy', 'ageDays', 'unmodifiedDays'],
@@ -127,6 +127,8 @@ function pseudoFields(module: FormModuleKey, users: FilterOption[]): FilterField
             options: OPPORTUNITY_OUTCOMES.map((value) => ({ value, label: value })),
             getValue: (r) => outcomeOfStage(record(r).salesStage as string | undefined),
         });
+        // When the deal was won, set by the system (CRM-671); empty in any other stage.
+        fields.push({ key: 'closedWonAt', label: 'Closed Won On', kind: 'date', getValue: (r) => record(r).closedWonAt });
     }
     if (isApprovalModule(module)) {
         // Where the record stands with approvals (CRM-652); empty while no approval applies to it.

@@ -1,4 +1,5 @@
-import { isClosedWon, joinSerials, splitSerials } from '../opportunities/opportunity.tallySerials.js';
+import { isClosedWon } from '../opportunities/opportunity.closedWon.js';
+import { joinSerials, splitSerials } from '../opportunities/opportunity.tallySerials.js';
 import { lineItemTotals, roundMoney, type GstType, type LineItemDiscountType, type LineItemTotals } from '../shared/lineItemMath.js';
 
 /**

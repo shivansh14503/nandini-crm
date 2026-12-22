@@ -17,7 +17,7 @@ import { referralListQueries } from '../referrals/referral.listQuery.js';
 import { subOpportunityListQueries } from '../sub-opportunities/subOpportunity.listQuery.js';
 import { subOpportunityService } from '../sub-opportunities/subOpportunity.service.js';
 import { ticketListQueries } from '../tickets/ticket.listQuery.js';
-import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
+import { CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
 import { canDo, type AccessAction, type PermissionModule } from '../shared/accessControl.js';
 import { col, inJsonList } from '../shared/listQuery/criteriaSql.js';
 import { accessScopeSql } from '../shared/listQuery/listQuery.js';

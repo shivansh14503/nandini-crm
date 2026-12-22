@@ -7,6 +7,7 @@ import { conditionFieldsFor, conditionRecord } from '../conditions/conditionFiel
 import { isConditionGroup, type ConditionField, type ConditionGroup } from '../conditions/core/conditions.js';
 import { DEV_PROJECT_STATUSES } from '../development-projects/devProject.constants.js';
 import { MERGE_RELATIONS } from '../merge-fields/core/mergeFields.js';
+import { CLOSED_WON_AT_FIELD, CLOSED_WON_AT_LABEL } from '../opportunities/opportunity.closedWon.js';
 import { normalizeRole } from '../roles/roleDefaults.js';
 import { WORKFLOW_MODULES, type WorkflowModule } from './workflow.constants.js';
 import { parseChain } from './workflow.core.js';
@@ -70,12 +71,14 @@ export const relatedConditionFields = (relationKey: string, relationLabel: strin
 
 /**
  * Fields a module's records carry besides its Form Builder fields: a development project's Status (CRM-638), which its
- * own steps move (not the form), tested on the record (event and date rules), not by the list engine; and the Approval
- * Status of an approval module's record (CRM-652), which the list engine can also pick by. Pure.
+ * own steps move (not the form), tested on the record (event and date rules), not by the list engine; an opportunity's
+ * Closed Won On (CRM-671) and the Approval Status of an approval module's record (CRM-652), which the list engine can
+ * also pick by. Pure.
  */
 export function moduleOwnExtraFields(module: WorkflowModule): ConditionField[] {
     const fields: ConditionField[] = [];
     if (module === 'development-projects') fields.push({ key: 'status', label: 'Status', kind: 'options', options: DEV_PROJECT_STATUSES.map((s) => ({ value: s, label: s })) });
+    if (module === 'opportunities') fields.push({ key: CLOSED_WON_AT_FIELD, label: CLOSED_WON_AT_LABEL, kind: 'date' });
     if (isApprovalModule(module)) fields.push({ key: APPROVAL_STATUS_FIELD, label: APPROVAL_STATUS_LABEL, kind: 'options', options: APPROVAL_STATUS_VALUES.map((s) => ({ value: s, label: s })) });
     return fields;
 }

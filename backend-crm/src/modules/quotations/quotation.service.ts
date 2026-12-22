@@ -11,6 +11,7 @@ import { generateQuotationCode } from '../document-series/documentSeries.service
 import { HttpError } from '../../utils/httpError.js';
 import { daysAgo, decimalToNumber, stringifyStringArray } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
+import { isClosedWon } from '../opportunities/opportunity.closedWon.js';
 import { CLOSED_SALES_STAGES, QUOTE_SALES_STAGE } from '../opportunities/opportunity.validator.js';
 import {
     assertLineItemsInCategories,
@@ -241,7 +242,7 @@ async function advanceOpportunityStage(tx: TransactionClient, opportunityId: str
     }
 
     // updateMany: the updated row isn't needed, so Prisma doesn't read it back.
-    await tx.opportunity.updateMany({ where: { id: opportunityId }, data: { salesStage: stage, updatedBy: user.username } });
+    await tx.opportunity.updateMany({ where: { id: opportunityId }, data: { salesStage: stage, closedWonAt: isClosedWon(stage) ? new Date() : null, updatedBy: user.username } });
     await auditService.record(tx, {
         entityType: 'Opportunity',
         entityId: opportunityId,

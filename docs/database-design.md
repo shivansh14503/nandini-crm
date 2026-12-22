@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270418090000_product_max_discount` (Jira CRM-669: `Product.maxDiscount` (default `Follow the policy`) and
+> `20270419090000_opportunity_closed_won_at` (Jira CRM-671: `Opportunity.closedWonAt`, when a deal was won, filled for
+> deals already won, §4.5), as of 2026-12-22. Before it `20270418090000_product_max_discount` (Jira CRM-669: `Product.maxDiscount` (default `Follow the policy`) and
 > `Product.maxDiscountPercent`, a product's own line discount limit for the Discount Policy; products field rule), as of
 > 2026-12-21. Earlier:
 > `20270410090000_sub_opportunity_permissions` (Jira CRM-639: data only, `Roles.permissionsJson` gets a
@@ -523,6 +524,12 @@ GST because no Company State or no customer state (shipping, else billing) was k
 server-side to the paisa, see "Summary Breakdown" below), `customDataJson`, audit/soft-delete. An opportunity has no currency (its amounts are in ₹):
 `currency` and `groupName` were dropped by `20261221090000_line_items` (Jira CRM-111).
 
+`closedWonAt` (DATETIME2 NULL, label Closed Won On, Jira CRM-671): when the deal was won. The system sets it with the
+Sales Stage (`opportunity.closedWon.ts`): the moment it becomes Closed Won, kept while it stays there, NULL in any other
+stage; a deal created already won takes its Invoice Date (start of that business day) when that has come. Migration
+`20270419090000_opportunity_closed_won_at` filled it for deals already won: the audit log's latest move to Closed Won,
+else the Invoice Date, else the day it was created as won, else the day it was last changed.
+
 `OpportunityLineItem` (owned, cascades from `Opportunity`; Jira CRM-111): `productId` → `Product` (nullable),
 `productName` (snapshot, label Product), `quantity` (≥ 1), `rate` (DECIMAL(18,2), the product's MRP, or typed for a
 product without one), `grossAmount` (= quantity × rate), `discount` (as entered: a percentage 0–100, or an amount off
@@ -540,8 +547,8 @@ discount), all rounded to whole rupees. Migration `20261221090000_line_items` re
 per-unit (`direct`) discounts into percentages, normalized `GST 18%` / `--None--` to `18%` / `0%`, filled the new
 amounts and dropped the old `discountType` (`percentage` / `direct`), `salePrice`, `taxAmount` and `total`.
 
-Indexes: `organizationId`, `contactId`, `salesStage`, `assignedTo`, `nextFollowupDate`, scoped-list composites
-(`(isDeleted, assignedTo | createdBy, createdAt)`, §5);
+Indexes: `organizationId`, `contactId`, `salesStage`, `assignedTo`, `nextFollowupDate`, `(isDeleted, closedWonAt)`,
+scoped-list composites (`(isDeleted, assignedTo | createdBy, createdAt)`, §5);
 line items on `opportunityId` and (`productId`, `opportunityId`) (migration `20261218090000_product_usage_index`, which
 replaced the single-column `productId` index: product usage counts read distinct product / opportunity pairs).
 

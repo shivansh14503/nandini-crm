@@ -8,7 +8,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { generateEntityCode } from '../../utils/codeGenerator.js';
 import { HttpError } from '../../utils/httpError.js';
-import { isClosedWon } from '../opportunities/opportunity.tallySerials.js';
+import { isClosedWon } from '../opportunities/opportunity.closedWon.js';
 import { daysAgo, wallClockNow } from '../../utils/mappers.js';
 import { ENV } from '../../config/env.js';
 import { parsePagination } from '../../utils/pagination.js';

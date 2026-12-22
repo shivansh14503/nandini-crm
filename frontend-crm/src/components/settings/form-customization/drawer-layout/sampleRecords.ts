@@ -193,6 +193,7 @@ const SAMPLE_OPPORTUNITY: Record<string, unknown> = {
     documentNo: 'PO-2026-0188',
     documentDate: '2026-11-18',
     documentFile: { id: '__sample', fileName: 'Sunrise-Dairy-PO.pdf', mimeType: 'application/pdf', sizeBytes: 248320, url: '' },
+    closedWonAt: '2026-11-24T10:30:00.000Z',
     ...TOTALS,
     // Opportunity lines carry a Tally Serial No (CRM-390).
     lineItems: LINE_ITEMS.map((line, index) => (index === 0 ? { ...line, tallySerialNo: '780012345' } : line)),

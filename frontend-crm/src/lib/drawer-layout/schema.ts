@@ -53,8 +53,8 @@ export const SYSTEM_FIELDS: Record<DrawerLayoutModule, readonly string[]> = {
     leads: ['leadCode', 'rating'],
     contacts: ['contactCode'],
     organizations: ['accountCode', 'accountVerified', 'activeAmc', 'activeCloud'],
-    // Its sub-opportunities' numbers and its Billing summary (CRM-633), worked out from its sub-opportunities.
-    opportunities: ['opportunityCode', 'grandTotal', 'description', 'subOpportunityNos', 'billingStatus', 'closedWonAmount', 'inProcessAmount', 'leftToBill'],
+    // Closed Won On (CRM-671), then its sub-opportunities' numbers and Billing summary (CRM-633), worked out from them.
+    opportunities: ['opportunityCode', 'grandTotal', 'description', 'closedWonAt', 'subOpportunityNos', 'billingStatus', 'closedWonAmount', 'inProcessAmount', 'leftToBill'],
     // Its own number, Status and totals, the parent's number and Detailed Scope / Notes (CRM-622).
     'sub-opportunities': ['subOpportunityCode', 'opportunityCode', 'status', 'grandTotal', 'description'],
     quotations: ['quotationCode', 'grandTotal'],

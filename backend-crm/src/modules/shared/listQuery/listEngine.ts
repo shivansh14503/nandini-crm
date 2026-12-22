@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { APPROVAL_STATUS_FIELD, isApprovalModule } from '../../approvals/approval.constants.js';
 import { approvalStatusSql, withApprovalStatus } from '../../approvals/approval.status.js';
+import { CLOSED_WON_AT_FIELD } from '../../opportunities/opportunity.closedWon.js';
 import type { Request, Response, Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../../config/prisma.js';
@@ -290,8 +291,8 @@ interface ReportRowKey {
     linked: LinkedIds;
 }
 
-/** Record columns every module's report can group by, besides its form fields. */
-const RECORD_DATE_COLUMNS = new Set(['createdAt', 'updatedAt']);
+/** Record date columns a report can group by, besides the module's form fields (Closed Won On: opportunities only). */
+const RECORD_DATE_COLUMNS = new Set(['createdAt', 'updatedAt', CLOSED_WON_AT_FIELD]);
 const DATE_TYPES = new Set(['date', 'datetime']);
 
 const asEnum = (values: readonly string[]) => z.enum(['all', ...values] as [string, ...string[]]);

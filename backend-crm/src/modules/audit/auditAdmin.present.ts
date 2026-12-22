@@ -1,5 +1,6 @@
 import { DEFAULT_DISPLAY_FORMATS, formatCount, formatDay, formatNumber, formatWallClock, type DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { displayTime, isDiff, parseChanges } from './audit.format.js';
+import { CLOSED_WON_AT_FIELD, CLOSED_WON_AT_LABEL } from '../opportunities/opportunity.closedWon.js';
 import { formattedTextToPlain, isFormattedText } from '../pdf/document/formattedText.js';
 
 /**
@@ -241,6 +242,7 @@ export const COMMON_LABELS: Record<string, string> = {
     bytes: 'Size (bytes)',
     cached: 'From Cache',
     followUp: 'Follow-up',
+    [CLOSED_WON_AT_FIELD]: CLOSED_WON_AT_LABEL,
     verificationStatus: 'Email Check Result',
     email: 'Email Address',
     runId: 'Bulk Check',

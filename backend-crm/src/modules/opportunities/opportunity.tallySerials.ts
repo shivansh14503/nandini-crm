@@ -2,6 +2,7 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { HttpError } from '../../utils/httpError.js';
 import { activeFieldChecks, DEFAULT_FIELD_CHECKS, fieldCheckIssue, TALLY_SERIAL_FIELD, type FieldCheck } from '../form-configs/checks/fieldChecks.js';
 import { loadModuleFieldConfig } from '../form-configs/customFieldValidator.js';
+import { CLOSED_WON_STAGE, isClosedWon } from './opportunity.closedWon.js';
 
 /**
  * Tally Serial No on opportunity line items (Jira CRM-390 to CRM-394).
@@ -19,9 +20,6 @@ import { loadModuleFieldConfig } from '../form-configs/customFieldValidator.js';
  *   CRM-392), once per organization. Leaving Closed Won (or being deleted) takes back the serials stored from it,
  *   unless another Closed Won opportunity of the organization still carries them.
  */
-
-export const CLOSED_WON_STAGE = 'Closed Won';
-export const isClosedWon = (salesStage: string | null | undefined): boolean => (salesStage ?? '').trim() === CLOSED_WON_STAGE;
 
 /** The Product Catalog's Yes for Show Tally Serial No, Tally Serial Required and Multiple Tally Serials. */
 export const TALLY_SERIAL_REQUIRED = 'Yes';

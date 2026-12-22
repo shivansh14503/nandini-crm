@@ -257,6 +257,7 @@ const DELEGATES = [
     'notification',
     'userPreference',
     'moduleSetting',
+    'approvalRequest',
     'calendarSyncUser',
     'activitySeries',
     'auditLog',
