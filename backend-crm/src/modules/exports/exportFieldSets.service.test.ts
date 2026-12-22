@@ -13,9 +13,8 @@ type Where = Record<string, unknown>;
 function matches(row: ExportFieldSetRow, where: Where = {}): boolean {
     return Object.entries(where).every(([key, value]) => {
         if (key === 'NOT') return !matches(row, value as Where);
-        const own = (row as unknown as Record<string, unknown>)[key];
-        if (value instanceof Date) return own instanceof Date && own.getTime() === value.getTime();
-        return own === value;
+        if (key === 'updatedAt') return row.updatedAt >= (value as { gte: Date }).gte && row.updatedAt < (value as { lt: Date }).lt;
+        return (row as unknown as Record<string, unknown>)[key] === value;
     });
 }
 

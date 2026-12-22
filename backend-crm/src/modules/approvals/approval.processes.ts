@@ -7,6 +7,7 @@ import { conditionFieldsFor } from '../conditions/conditionFields.js';
 import { assertValidConditions } from '../conditions/conditions.validator.js';
 import type { ConditionField, ConditionGroup } from '../conditions/core/conditions.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
+import { unchangedSince } from '../shared/unchangedSince.js';
 import { MAX_PROCESSES_PER_MODULE, MODULE_HOLDS, type ApprovalModule } from './approval.constants.js';
 import { cancelPendingRequests } from './approval.requests.js';
 import { approvalFields, parseHolds, stepIsEmpty, usesChangeOperator, type ApprovalProcessDef, type ApprovalStep } from './approval.core.js';
@@ -224,7 +225,7 @@ const processData = (def: Omit<ApprovalProcessDef, 'id'>) => ({
 export const approvalProcessesService = (() => {
     const write = async (before: ApprovalProcessRow, data: Partial<ReturnType<typeof processData>>, user: AuthUser): Promise<ApprovalProcessDto> => {
         const row = await runInTransaction(async (tx) => {
-            const done = await tx.approvalProcess.updateMany({ where: { id: before.id, updatedAt: before.updatedAt }, data: { ...data, updatedAt: new Date(), updatedBy: user.username } });
+            const done = await tx.approvalProcess.updateMany({ where: { id: before.id, updatedAt: unchangedSince(before.updatedAt) }, data: { ...data, updatedAt: new Date(), updatedBy: user.username } });
             if (done.count === 0) throw stale();
             const after = (await tx.approvalProcess.findUnique({ where: { id: before.id } })) as ApprovalProcessRow;
             const changes = diffRecords(auditSnapshot(toProcessDef(before)), auditSnapshot(toProcessDef(after)));

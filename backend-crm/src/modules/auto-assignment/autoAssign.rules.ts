@@ -8,6 +8,7 @@ import { HttpError } from '../../utils/httpError.js';
 import type { ConditionField, ConditionGroup } from '../conditions/core/conditions.js';
 import { assertValidConditions, conditionGroupSchema } from '../conditions/conditions.validator.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
+import { unchangedSince } from '../shared/unchangedSince.js';
 import { ASSIGN_METHODS, type AssignMethod, type AssignmentPool, type AssignmentRuleDef } from './autoAssign.core.js';
 import { AUTO_ASSIGN_MODULES, type AutoAssignModule } from './autoAssign.setting.js';
 
@@ -287,7 +288,7 @@ export function createAssignmentRulesService(deps: AssignmentRulesDeps) {
                     ? await checkedTarget(tx, module, method, body.assignee !== undefined ? body.assignee : prev.assignee, body.pool ?? prev.pool, body.teamId !== undefined ? body.teamId : prev.teamId)
                     : { assignee: before.assignee, poolJson: before.poolJson, teamId: before.teamId };
                 const done = await tx.assignmentRule.updateMany({
-                    where: { id, updatedAt: before.updatedAt },
+                    where: { id, updatedAt: unchangedSince(before.updatedAt) },
                     data: {
                         ...(body.name !== undefined ? { name: body.name } : {}),
                         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),

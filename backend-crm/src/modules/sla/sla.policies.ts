@@ -7,6 +7,7 @@ import { conditionFieldsFor } from '../conditions/conditionFields.js';
 import { assertValidConditions } from '../conditions/conditions.validator.js';
 import type { ConditionField, ConditionGroup, ConditionOption } from '../conditions/core/conditions.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
+import { unchangedSince } from '../shared/unchangedSince.js';
 import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
 import { MAX_SLA_POLICIES, SLA_CONTRACT_TYPE_FIELD, SLA_UNANSWERED_STATUS } from './sla.constants.js';
 import type { SlaPolicyInput } from './sla.validator.js';
@@ -196,7 +197,7 @@ const policyData = (def: Omit<SlaPolicyDef, 'id'>) => ({
 export const slaPoliciesService = (() => {
     const write = async (before: SlaPolicyRow, data: Partial<ReturnType<typeof policyData>>, user: AuthUser): Promise<SlaPolicyDto> => {
         const row = await runInTransaction(async (tx) => {
-            const done = await tx.slaPolicy.updateMany({ where: { id: before.id, updatedAt: before.updatedAt }, data: { ...data, updatedAt: new Date(), updatedBy: user.username } });
+            const done = await tx.slaPolicy.updateMany({ where: { id: before.id, updatedAt: unchangedSince(before.updatedAt) }, data: { ...data, updatedAt: new Date(), updatedBy: user.username } });
             if (done.count === 0) throw stale();
             const after = (await tx.slaPolicy.findUnique({ where: { id: before.id } })) as SlaPolicyRow;
             const changes = diffRecords(auditSnapshot(toPolicyDef(before)), auditSnapshot(toPolicyDef(after)));
