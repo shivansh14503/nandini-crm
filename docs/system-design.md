@@ -5681,7 +5681,8 @@ built-in widget (`{ kind: 'builtin', widgetKey }`). Built-in widgets are listed 
 places. `GET /api/dashboards/library` returns the ones the viewer may use; a saved built-in widget the viewer may not
 use comes back with `builtin: null` and shows as not open to their role. Scheduled dashboard files (RPT-04) leave
 built-in widgets out: they show the viewer's own day. The library lists them in four groups: **My work** (My Day's
-five and Recently opened), **Sales** (the Pipeline and Monthly goals), **Team** and **Admin** (below).
+five, Needs attention and Recently opened), **Sales** (the Pipeline, Won and billed, Contract renewals and Monthly
+goals), **Team** and **Admin** (below).
 
 **Team, admin and Recently opened widgets (CRM-598).**
 
@@ -5735,6 +5736,29 @@ opportunities; `dashboard.pipeline.ts`, `POST /api/dashboards/pipeline`) is the 
   shows a "Deal won" banner (deal, value, owner, how many more; it closes itself after 30 s) and, while motion is
   on, one burst of confetti over the page (CSS, in the chart colours). The first visit only starts the clock, so old
   wins are never celebrated; each win is celebrated once per user and device.
+
+**Needs attention, Won and billed, Contract renewals (CRM-670).** Three built-in widgets that follow the page's
+people and run with the viewer's own access (`pickedOwners`, `viewerCacheKey` in `dashboard.run.ts`).
+
+- **Needs attention** (`needs-attention`, My work, CRM-672; `dashboard.attention.ts`, `POST /api/dashboards/attention`,
+  cached 60 s): a figure per kind, and the first 8 rows of the picked one (it opens on the first kind with something).
+  A kind the role doesn't list is left out. Other people's rows name their owner.
+  - *Tickets near SLA*: open tickets with a running first response or resolution clock at or past its warning point
+    (75%), or past its deadline; paused clocks are left out.
+  - *Missed follow-ups*: My Day's Overdue for several people (`missedWork`: planned activities due before today and the
+    past follow-up dates of open leads and opportunities, no follow-up twice).
+  - *Approvals*: requests that wait for the viewer's own decision, whoever the page shows.
+  - *Quiet deals*: open opportunities with no change, activity or sent email for 14 days (`QUIET_DAYS`), no planned
+    activity and no follow-up date. One whose follow-up date passed is a missed follow-up, so it is never listed twice.
+- **Won and billed** (`won-and-billed`, Sales, CRM-673; `dashboard.billing.ts`, `POST /api/dashboards/billing`): the
+  Grand Total of the deals won in the page's period (Closed Won On) and how much of it is billed, then every deal that
+  still has an amount to bill, whatever the period, the largest first. Billed is the opportunity's own Billing summary
+  (a deal with its own Invoice No in full, any other by its Closed Won sub-opportunities). The list takes Closed Won,
+  PO and Advance Received deals; what is on an In Process sub-opportunity counts as not billed yet and is named on the
+  row, so "Not billed yet" is the record's Left to bill plus its In Process part.
+- **Contract renewals** (`contract-renewals`, Sales, CRM-674; `dashboard.renewals.ts`, `POST /api/dashboards/renewals`):
+  contracts whose End Date falls in the next 30, 31 to 60 and 61 to 90 days (Expired ones left out), with their count and
+  Contract Value; a window lists its soonest 6. The first window is the Contracts list's Expiring soon.
 
 **Monthly goals (CRM-606).** The built-in **Monthly goals** widget (`monthly-goals`, category Sales, for roles that
 list opportunities, leads or activities; `dashboard.goals.ts`, table `UserGoal`).

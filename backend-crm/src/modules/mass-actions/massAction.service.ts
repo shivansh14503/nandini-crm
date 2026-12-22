@@ -16,6 +16,7 @@ import { assertAssigneeValid, assertPermission, hasAdminArea } from '../shared/a
 import { bulkActionShown, bulkUpdateHiddenFields } from '../form-configs/bulkActions.setting.js';
 import type { CriteriaProblem } from '../shared/listQuery/criteriaSql.js';
 import type { ListCriteria } from '../shared/listQuery/listEngine.js';
+import { userNames } from '../shared/userNames.js';
 import {
     bulkUpdateFields,
     massSettableFieldDefs,
@@ -600,14 +601,6 @@ export function createMassActionService(deps: MassServiceDeps) {
 }
 
 // ── Production wiring ────────────────────────────────────────────────────────
-
-/** Lowercased username → full name (the username when blank). */
-export async function userNames(usernames: string[]): Promise<Map<string, string>> {
-    const wanted = usernames.filter(Boolean);
-    if (wanted.length === 0) return new Map();
-    const rows = await prisma.user.findMany({ where: { username: { in: wanted } }, select: { username: true, fullName: true } });
-    return new Map(rows.map((r) => [r.username.toLowerCase(), r.fullName.trim() || r.username]));
-}
 
 /** The leaver run's bell: one per new owner who received records (also sent when a dead run is cancelled). */
 async function notifyNewOwners(notices: OwnerNotice[]): Promise<void> {

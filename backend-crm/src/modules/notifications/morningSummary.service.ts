@@ -163,15 +163,15 @@ export function attendingWhere(username: string): Prisma.ActivityWhereInput {
 }
 
 /**
- * The user's overdue activities: Planned (not Notes), owned by them, over by the start of today (started before it and
+ * Overdue activities of `users` (null = anyone's, for a caller that adds its own access scope): Planned (not Notes), over by the start of today (started before it and
  * ended at or before it, or without an end). The exact complement of today's overlap rule (`activityRangeWhere`:
  * `endAt > dayStart` or `startAt >= dayStart`), so an activity is never in both sections: one that runs past
  * midnight, and today's past activities, stay in today's schedule.
  */
-export function overdueActivitiesWhere(username: string, dayStart: Date): Prisma.ActivityWhereInput {
+export function overdueActivitiesWhere(users: readonly string[] | null, dayStart: Date): Prisma.ActivityWhereInput {
     return {
         isDeleted: false,
-        assignedTo: username,
+        ...(users ? { assignedTo: { in: [...users] } } : {}),
         status: PLANNED_STATUS,
         followupType: { not: NOTE_TYPE },
         startAt: { lt: dayStart },
@@ -216,7 +216,7 @@ export async function loadMorningSummaryInput(recipient: SummaryRecipient, ctx: 
     const user: AuthUser = { id: recipient.id, username: recipient.username, role: recipient.role };
     const users = [recipient.username];
     const todayWhere = todayActivitiesWhere(user, ctx.dayStart, ctx.dayEnd);
-    const overdueWhere = overdueActivitiesWhere(recipient.username, ctx.dayStart);
+    const overdueWhere = overdueActivitiesWhere(users, ctx.dayStart);
     const today = fromDateOnly(ctx.day);
     const leadsToday = leadFollowupWhere(user, { users }, ctx.closingStatuses, { gte: today, lte: today });
     const opportunitiesToday = opportunityFollowupWhere(user, { users }, { gte: today, lte: today });

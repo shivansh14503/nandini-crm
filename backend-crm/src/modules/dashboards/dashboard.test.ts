@@ -177,9 +177,9 @@ describe('widget library', () => {
 
     it('offers a widget only to roles that list its module, and approvals only while they are on', () => {
         setSnapshotForTests(ROLES);
-        assert.deepEqual(keysFor('Sales', true), ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-renewals', 'recently-opened', 'monthly-goals']);
-        assert.deepEqual(keysFor('Sales', false), ['today-schedule', 'overdue-work', 'my-renewals', 'recently-opened', 'monthly-goals']);
-        assert.deepEqual(keysFor('Support', false), ['my-tickets', 'recently-opened', 'team-workload']);
+        assert.deepEqual(keysFor('Sales', true), ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-renewals', 'needs-attention', 'recently-opened', 'contract-renewals', 'monthly-goals']);
+        assert.deepEqual(keysFor('Sales', false), ['today-schedule', 'overdue-work', 'my-renewals', 'needs-attention', 'recently-opened', 'contract-renewals', 'monthly-goals']);
+        assert.deepEqual(keysFor('Support', false), ['my-tickets', 'needs-attention', 'recently-opened', 'team-workload']);
         // No list, but leads still open on their page (View none, Create all): the records opened last are theirs to see.
         assert.deepEqual(keysFor('Nobody', false), ['recently-opened']);
         assert.deepEqual(keysFor('Off', false), []);
@@ -197,6 +197,15 @@ describe('widget library', () => {
         setSnapshotForTests(ROLES);
         assert.equal(keysFor('Lead', false).includes('sales-pipeline'), true);
         assert.equal(keysFor('Sales', false).includes('sales-pipeline'), false);
+    });
+
+    it('offers won and billed with opportunities, and Needs attention to a role one of its kinds is for (CRM-670)', () => {
+        setSnapshotForTests(ROLES);
+        assert.equal(keysFor('Lead', false).includes('won-and-billed'), true);
+        assert.equal(keysFor('Sales', false).includes('won-and-billed'), false);
+        assert.equal(keysFor('Off', false).includes('needs-attention'), false);
+        // An approval can wait on anyone while approvals are on.
+        assert.equal(keysFor('Off', true).includes('needs-attention'), true);
     });
 
     it('offers monthly goals to roles that list a module a goal counts (CRM-606)', () => {

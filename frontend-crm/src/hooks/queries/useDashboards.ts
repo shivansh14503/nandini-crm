@@ -3,10 +3,10 @@ import { dashboardService } from '@/services/dashboard.service';
 import { reportService } from '@/services/report.service';
 import { ADMIN_SESSIONS_QUERY_KEY } from './useSessionsAdmin';
 import { systemHealthKeys } from './useSystemHealth';
-import { sourceKey, type DashboardDto, type DashboardFilters, type DashboardUpdateInput, type GoalProgressInput, type GoalTargetInput, type TeamBoardInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
+import { sourceKey, type DashboardDto, type DashboardFilters, type DashboardUpdateInput, type GoalProgressInput, type GoalTargetInput, type PeopleChoice, type TeamBoardInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
 import type { ReportCatalog, ReportModule } from '@/types/report.types';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; team and admin widgets, CRM-598; Pipeline, CRM-599; monthly goals, CRM-606; TV mode, CRM-609). */
+/** The Dashboard page (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; team and admin widgets, CRM-598; Pipeline, CRM-599; monthly goals, CRM-606; TV mode, CRM-609; Needs attention, billing and renewals, CRM-670). */
 
 const DASHBOARDS_KEY = ['dashboards'] as const;
 const WIDGET_RUN_KEY = ['dashboard-widget'] as const;
@@ -14,10 +14,25 @@ const MY_DAY_KEY = ['dashboard-my-day'] as const;
 const TEAM_BOARD_KEY = ['dashboard-team-board'] as const;
 const RECENT_KEY = ['dashboard-recent'] as const;
 const PIPELINE_KEY = ['dashboard-pipeline'] as const;
+const ATTENTION_KEY = ['dashboard-attention'] as const;
+const BILLING_KEY = ['dashboard-billing'] as const;
+const RENEWALS_KEY = ['dashboard-renewals'] as const;
 const GOAL_PROGRESS_KEY = ['dashboard-goal-progress'] as const;
 const GOAL_TARGETS_KEY = ['dashboard-goal-targets'] as const;
 /** Everything a dashboard can show that is read live: the Refresh button reads these again (the admin widgets' reads included). */
-const LIVE_KEYS: readonly (readonly string[])[] = [WIDGET_RUN_KEY, MY_DAY_KEY, TEAM_BOARD_KEY, RECENT_KEY, PIPELINE_KEY, GOAL_PROGRESS_KEY, systemHealthKeys.diagnostics(), ADMIN_SESSIONS_QUERY_KEY];
+const LIVE_KEYS: readonly (readonly string[])[] = [
+    WIDGET_RUN_KEY,
+    MY_DAY_KEY,
+    TEAM_BOARD_KEY,
+    RECENT_KEY,
+    PIPELINE_KEY,
+    ATTENTION_KEY,
+    BILLING_KEY,
+    RENEWALS_KEY,
+    GOAL_PROGRESS_KEY,
+    systemHealthKeys.diagnostics(),
+    ADMIN_SESSIONS_QUERY_KEY,
+];
 /**
  * The page refreshes itself: what is on screen is read again this often while the tab is in front (a tab in the
  * background waits until it is looked at again). The server's own cache lasts as long, so a refresh costs little.
@@ -127,6 +142,42 @@ export function usePipeline(filters: DashboardFilters | null) {
         queryKey: [...PIPELINE_KEY, filters],
         queryFn: ({ signal }) => dashboardService.pipeline(filters!, signal),
         enabled: filters !== null,
+        retry: false,
+        placeholderData: (previous) => previous,
+        ...live,
+    });
+}
+
+/** The Needs attention widget for the page's people. Null: nothing to read yet. */
+export function useAttention(people: PeopleChoice | null) {
+    return useQuery({
+        queryKey: [...ATTENTION_KEY, people],
+        queryFn: ({ signal }) => dashboardService.attention(people!, signal),
+        enabled: people !== null,
+        retry: false,
+        placeholderData: (previous) => previous,
+        ...live,
+    });
+}
+
+/** The Won and billed widget for the page's people and period. Null: nothing to read yet. */
+export function useBilling(filters: DashboardFilters | null) {
+    return useQuery({
+        queryKey: [...BILLING_KEY, filters],
+        queryFn: ({ signal }) => dashboardService.billing(filters!, signal),
+        enabled: filters !== null,
+        retry: false,
+        placeholderData: (previous) => previous,
+        ...live,
+    });
+}
+
+/** The Contract renewals widget for the page's people. Null: nothing to read yet. */
+export function useRenewals(people: PeopleChoice | null) {
+    return useQuery({
+        queryKey: [...RENEWALS_KEY, people],
+        queryFn: ({ signal }) => dashboardService.renewals(people!, signal),
+        enabled: people !== null,
         retry: false,
         placeholderData: (previous) => previous,
         ...live,

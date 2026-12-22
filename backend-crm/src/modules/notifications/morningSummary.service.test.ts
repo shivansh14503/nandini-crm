@@ -27,7 +27,7 @@ const dayEnd = new Date('2026-11-25T18:30:00.000Z');
 const ist = (wallClock: string) => new Date(`${wallClock}+05:30`);
 
 describe('overdueActivitiesWhere', () => {
-    const overdue = overdueActivitiesWhere('palak', dayStart) as Record<string, unknown>;
+    const overdue = overdueActivitiesWhere(['palak'], dayStart) as Record<string, unknown>;
     const today = activityRangeWhere(dayStart, dayEnd) as Record<string, unknown>;
     const sections = (row: TimeRow) => ({ overdue: matchesTimes(overdue, row), today: matchesTimes(today, row) });
 
@@ -92,7 +92,7 @@ describe('morningSummarySkipReason', () => {
 describe('follow-up activities stay out of the morning email (P2-4 guard)', () => {
     // The email lists lead / opportunity follow-ups from the records; their activities would list them twice.
     it('leaves follow-up activities out of the overdue section', () => {
-        const overdue = overdueActivitiesWhere('palak', dayStart) as Record<string, unknown>;
+        const overdue = overdueActivitiesWhere(['palak'], dayStart) as Record<string, unknown>;
         assert.deepEqual(overdue.origin, { not: 'followup' });
     });
 

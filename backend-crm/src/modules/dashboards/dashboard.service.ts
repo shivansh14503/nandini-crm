@@ -12,6 +12,8 @@ import { reportService, roleIdOf, type ReportResult } from '../reports/report.se
 import type { PermissionModule } from '../roles/permissions.js';
 import { reportsOf } from '../roles/roleRegistry.js';
 import { accessLevel, hasAdminArea } from '../shared/accessControl.js';
+import { loadAttention, type AttentionDto } from './dashboard.attention.js';
+import { loadBilling, type BillingDto } from './dashboard.billing.js';
 import { builtInWidget, builtInWidgetsFor, type BuiltInWidget, type BuiltInWidgetKey, type LibraryContext } from './dashboard.builtins.js';
 import {
     isReportSource,
@@ -38,6 +40,7 @@ import { libraryContext, loadMyDay, type MyDayDto } from './dashboard.myDay.js';
 import { personalLayout, personalWidgets, withoutLocks } from './dashboard.personal.js';
 import { loadGoalProgress, loadGoalTargets, saveGoalTargets, type GoalProgressDto, type GoalTargetsDto } from './dashboard.goals.js';
 import { loadPipeline, type PipelineDto } from './dashboard.pipeline.js';
+import { loadRenewals, type RenewalsDto } from './dashboard.renewals.js';
 import { loadRecentlyOpened, type RecentlyOpenedDto } from './dashboard.recent.js';
 import { ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing, type ResolvedSource, type WidgetFiltersDto } from './dashboard.run.js';
 import { loadTeamBoard, type TeamBoardDto } from './dashboard.team.js';
@@ -571,6 +574,21 @@ export const dashboardService = {
     /** The Pipeline widget: open deals stage by stage, what was won, the latest wins. 403 without View on opportunities, or for a person the user may not pick. */
     pipeline(body: unknown, user: AuthUser): Promise<PipelineDto> {
         return loadPipeline(body, user);
+    },
+
+    /** The Needs attention widget: tickets near their SLA limit, missed follow-ups, approvals and quiet deals. 403 for a person the user may not pick. */
+    attention(body: unknown, user: AuthUser): Promise<AttentionDto> {
+        return loadAttention(body, user);
+    },
+
+    /** The Won and billed widget: what was won, billed and is still to bill. 403 without View on opportunities, or for a person the user may not pick. */
+    billing(body: unknown, user: AuthUser): Promise<BillingDto> {
+        return loadBilling(body, user);
+    },
+
+    /** The Contract renewals widget: the contracts ending in the next 90 days. 403 without View on contracts, or for a person the user may not pick. */
+    renewals(body: unknown, user: AuthUser): Promise<RenewalsDto> {
+        return loadRenewals(body, user);
     },
 
     /** The Monthly goals widget: a month's goals against what was brought in, for the page's people. 403 for a person the user may not pick. */

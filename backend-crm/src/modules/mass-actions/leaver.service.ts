@@ -7,13 +7,14 @@ import { currentAuditOrigin, type AuditOrigin } from '../../services/auditContex
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { assertAssigneeValid, canDo } from '../shared/accessControl.js';
+import { userNames } from '../shared/userNames.js';
 import { assertMayManageUser } from '../user-admin/manageGuard.js';
 import { userAdminService, type StatusChangeResult } from '../user-admin/userAdmin.service.js';
 import { LEAVER_MODULES, LEAVER_SCOPES, type LeaverModuleKey, type LeaverScope } from './leaver.items.js';
 import { countLeaverRecords, leaverNames, leaverSqlContext, selectLeaverIds, type Leaver, type LeaverModuleCount } from './leaver.selection.js';
 import { MASS_MODULES } from './massAction.modules.js';
 import { ACTIVE_STATUSES, LEAVER_MODULE, leaverItemModule, type LeaverParams, type LeaverPart, type MassActionStore } from './massAction.runner.js';
-import { dispatchMassAction, massActionService, toMassActionDto, userNames, type MassActionDto } from './massAction.service.js';
+import { dispatchMassAction, massActionService, toMassActionDto, type MassActionDto } from './massAction.service.js';
 import { prismaMassActionStore, runningConflict } from './massAction.store.js';
 
 /**

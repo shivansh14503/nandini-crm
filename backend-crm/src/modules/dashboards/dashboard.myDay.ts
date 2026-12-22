@@ -22,6 +22,7 @@ import { loadApprovals } from '../approvals/approval.setting.js';
 import { ticketScopeWhere } from '../helpdesk-teams/helpdeskTeam.access.js';
 import { loadRatingConfig } from '../leads/lead.followUp.js';
 import { contractsEndingWhere, overdueActivitiesWhere } from '../notifications/morningSummary.service.js';
+import { userNames } from '../shared/userNames.js';
 import { toTicketSlaDto, type SlaClockDto, type TicketSlaDto } from '../sla/sla.dto.js';
 import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
 import { builtInWidget, MY_DAY_KEYS, type LibraryContext, type MyDayKey } from './dashboard.builtins.js';
@@ -86,7 +87,8 @@ export interface MyDayDto {
 
 type SectionBody = Omit<MyDaySection, 'key'>;
 
-interface MyDayContext {
+/** The business day a section is worked out for. */
+export interface MyDayContext {
     now: Date;
     timeZone: string;
     day: string;
@@ -94,7 +96,17 @@ interface MyDayContext {
     dayEnd: Date;
 }
 
-const joinParts = (...parts: (string | null | undefined)[]) => parts.map((part) => part?.trim()).filter(Boolean).join(' · ');
+export function dayContext(now: Date): MyDayContext {
+    const timeZone = ENV.BUSINESS_TIMEZONE;
+    const day = zonedDayOf(now, timeZone);
+    return { now, timeZone, day, dayStart: zonedStartOfDay(day, timeZone), dayEnd: zonedStartOfDay(addDays(day, 1), timeZone) };
+}
+
+/** A row and whose it is (a username), for a widget that lists several people's. */
+export type OwnedRow = MyDayRow & { owner: string };
+const withoutOwner = ({ owner: _owner, ...row }: OwnedRow): MyDayRow => row;
+
+export const joinParts = (...parts: (string | null | undefined)[]) => parts.map((part) => part?.trim()).filter(Boolean).join(' · ');
 
 // ── Today's schedule ─────────────────────────────────────────────────────────
 
@@ -142,12 +154,15 @@ async function todaySchedule(user: AuthUser, ctx: MyDayContext): Promise<Section
 
 // ── Overdue ──────────────────────────────────────────────────────────────────
 
-const OVERDUE_ACTIVITY_SELECT = { id: true, subject: true, followupType: true, startAt: true, allDay: true, relatedTo: true } as const satisfies Prisma.ActivitySelect;
+const OVERDUE_ACTIVITY_SELECT = { id: true, subject: true, followupType: true, startAt: true, allDay: true, relatedTo: true, assignedTo: true } as const satisfies Prisma.ActivitySelect;
 
-async function overdueWork(user: AuthUser, ctx: MyDayContext): Promise<SectionBody> {
-    const users = [user.username];
+/**
+ * What was due before today and is still open, oldest first: planned activities and the follow-ups of open leads and
+ * opportunities, of `users` (null = everyone's the user can see).
+ */
+export async function missedWork(user: AuthUser, users: readonly string[] | null, ctx: MyDayContext): Promise<{ total: number; rows: OwnedRow[] }> {
     const before = { lt: fromDateOnly(ctx.day) };
-    const activitiesWhere: Prisma.ActivityWhereInput = { AND: [overdueActivitiesWhere(user.username, ctx.dayStart), activityScopeWhere(user, 'list')] };
+    const activitiesWhere: Prisma.ActivityWhereInput = { AND: [overdueActivitiesWhere(users, ctx.dayStart), activityScopeWhere(user, 'list')] };
     const { closingStatuses } = await loadRatingConfig(prisma);
     const leadsWhere = leadFollowupWhere(user, { users }, closingStatuses, before);
     const opportunitiesWhere = opportunityFollowupWhere(user, { users }, before);
@@ -162,7 +177,7 @@ async function overdueWork(user: AuthUser, ctx: MyDayContext): Promise<SectionBo
         prisma.opportunity.findMany({ where: opportunitiesWhere, select: OPPORTUNITY_FOLLOWUP_SELECT, orderBy: oldestFollowup, take: MY_DAY_ROWS }),
     ]);
 
-    const rows: MyDayRow[] = [
+    const rows: OwnedRow[] = [
         ...activities.map((row) => ({
             key: `activity:${row.id}`,
             module: 'activities' as const,
@@ -173,27 +188,32 @@ async function overdueWork(user: AuthUser, ctx: MyDayContext): Promise<SectionBo
             day: row.startAt && row.allDay ? zonedDayOf(row.startAt, ctx.timeZone) : null,
             tone: 'danger' as const,
             tag: null,
+            owner: row.assignedTo,
         })),
         ...[
             ...leads.map((row) => leadFollowupToCalendarItem(row, ctx.timeZone, ctx.now)),
             ...opportunities.map((row) => opportunityFollowupToCalendarItem(row, ctx.timeZone, ctx.now)),
-        ].map((item) => ({ ...scheduleRow(item), tone: 'danger' as const })),
+        ].map((item) => ({ ...scheduleRow(item), tone: 'danger' as const, owner: item.assignedTo })),
     ];
-    const total = activityTotal + leadTotal + opportunityTotal;
-    return { count: total, alert: total, nextAt: null, rows: oldestFirst(rows).slice(0, MY_DAY_ROWS) };
+    return { total: activityTotal + leadTotal + opportunityTotal, rows: oldestFirst(rows).slice(0, MY_DAY_ROWS) };
+}
+
+async function overdueWork(user: AuthUser, ctx: MyDayContext): Promise<SectionBody> {
+    const { total, rows } = await missedWork(user, [user.username], ctx);
+    return { count: total, alert: total, nextAt: null, rows: rows.map(withoutOwner) };
 }
 
 /** The moment a row is about, for sorting: its instant, else the start of its day. */
 const rowTime = (row: MyDayRow) => (row.at ? Date.parse(row.at) : row.day ? Date.parse(`${row.day}T00:00:00.000Z`) : Number.MAX_SAFE_INTEGER);
 
 /** Rows by the moment they are about, then by key (stable between runs). Pure. */
-export function oldestFirst(rows: readonly MyDayRow[]): MyDayRow[] {
+export function oldestFirst<T extends MyDayRow>(rows: readonly T[]): T[] {
     return [...rows].sort((a, b) => rowTime(a) - rowTime(b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
 // ── Approvals waiting on me ──────────────────────────────────────────────────
 
-async function approvalsWaiting(user: AuthUser): Promise<SectionBody> {
+export async function approvalsWaiting(user: AuthUser): Promise<SectionBody> {
     const where: Prisma.ApprovalRequestWhereInput = { status: 'pending', tasks: { some: { approver: user.username, status: 'waiting' } } };
     const [count, requests] = await Promise.all([
         prisma.approvalRequest.count({ where }),
@@ -204,9 +224,7 @@ async function approvalsWaiting(user: AuthUser): Promise<SectionBody> {
             take: MY_DAY_ROWS,
         }),
     ]);
-    const senders = [...new Set(requests.map((request) => request.submittedBy))];
-    const people = senders.length ? await prisma.user.findMany({ where: { username: { in: senders } }, select: { username: true, fullName: true } }) : [];
-    const nameOf = new Map(people.map((person) => [person.username.toLowerCase(), person.fullName.trim() || person.username]));
+    const nameOf = await userNames(requests.map((request) => request.submittedBy));
     return {
         count,
         alert: 0,
@@ -227,6 +245,8 @@ async function approvalsWaiting(user: AuthUser): Promise<SectionBody> {
 
 // ── My open tickets ──────────────────────────────────────────────────────────
 
+export const TICKET_ROW_SELECT = { id: true, ticketNumber: true, ticketSubject: true, organizationName: true, dueDate: true, sla: true } as const satisfies Prisma.TicketSelect;
+
 export interface MyTicketRow {
     id: string;
     ticketNumber: string;
@@ -245,18 +265,15 @@ function slaDeadline(sla: TicketSlaDto | null): string | null {
     return isRunning(sla.response) ? sla.response.dueAt : isRunning(sla.resolve) ? sla.resolve.dueAt : null;
 }
 
-/**
- * The user's open tickets as a section: a ticket's moment is its running SLA deadline, else its own Due Date;
- * breached and late tickets first, then the nearest deadline. `alert` counts those past their deadline. Pure.
- */
-export function ticketSection(tickets: readonly MyTicketRow[], total: number, now: Date, timeZone: string): SectionBody {
-    const rows = tickets.map((ticket): MyDayRow & { late: boolean; upcoming: string | null } => {
-        const sla = ticket.sla ? toTicketSlaDto(ticket.sla, now) : null;
-        const deadline = slaDeadline(sla);
-        const at = deadline ?? fakeUtcToInstant(ticket.dueDate, timeZone).toISOString();
-        const breached = sla?.state === 'breached';
-        const late = breached || Date.parse(at) < now.getTime();
-        return {
+/** A ticket as a row: its moment is its running SLA deadline, else its own Due Date. Pure. */
+export function ticketRow(ticket: MyTicketRow, now: Date, timeZone: string): { row: MyDayRow; late: boolean; upcoming: string | null } {
+    const sla = ticket.sla ? toTicketSlaDto(ticket.sla, now) : null;
+    const deadline = slaDeadline(sla);
+    const at = deadline ?? fakeUtcToInstant(ticket.dueDate, timeZone).toISOString();
+    const breached = sla?.state === 'breached';
+    const late = breached || Date.parse(at) < now.getTime();
+    return {
+        row: {
             key: `ticket:${ticket.id}`,
             module: 'tickets',
             recordId: ticket.id,
@@ -266,17 +283,25 @@ export function ticketSection(tickets: readonly MyTicketRow[], total: number, no
             day: null,
             tone: late ? 'danger' : sla?.state === 'warning' ? 'warning' : 'default',
             tag: breached ? 'SLA breached' : late ? 'Overdue' : sla?.state === 'warning' ? 'SLA due soon' : sla?.paused ? 'SLA paused' : null,
-            late,
-            upcoming: deadline && !late ? deadline : null,
-        };
-    });
-    const ordered = [...rows].sort((a, b) => Number(b.late) - Number(a.late) || rowTime(a) - rowTime(b) || (a.key < b.key ? -1 : 1));
-    const nextAt = rows.reduce<string | null>((soonest, row) => (row.upcoming && (!soonest || row.upcoming < soonest) ? row.upcoming : soonest), null);
+        },
+        late,
+        upcoming: deadline && !late ? deadline : null,
+    };
+}
+
+/**
+ * The user's open tickets as a section: breached and late tickets first, then the nearest deadline. `alert` counts
+ * those past their deadline. Pure.
+ */
+export function ticketSection(tickets: readonly MyTicketRow[], total: number, now: Date, timeZone: string): SectionBody {
+    const all = tickets.map((ticket) => ticketRow(ticket, now, timeZone));
+    const ordered = [...oldestFirst(all.filter((t) => t.late).map((t) => t.row)), ...oldestFirst(all.filter((t) => !t.late).map((t) => t.row))];
+    const nextAt = all.reduce<string | null>((soonest, { upcoming }) => (upcoming && (!soonest || upcoming < soonest) ? upcoming : soonest), null);
     return {
         count: total,
-        alert: rows.filter((row) => row.late).length,
+        alert: all.filter((ticket) => ticket.late).length,
         nextAt,
-        rows: ordered.slice(0, MY_DAY_ROWS).map(({ late: _late, upcoming: _upcoming, ...row }) => row),
+        rows: ordered.slice(0, MY_DAY_ROWS),
     };
 }
 
@@ -288,7 +313,7 @@ async function myTickets(user: AuthUser, ctx: MyDayContext): Promise<SectionBody
         prisma.ticket.count({ where }),
         prisma.ticket.findMany({
             where,
-            select: { id: true, ticketNumber: true, ticketSubject: true, organizationName: true, dueDate: true, sla: true },
+            select: TICKET_ROW_SELECT,
             orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
             take: OPEN_TICKETS_SCAN,
         }),
@@ -352,10 +377,9 @@ const myDayCacheKey = (user: AuthUser, day: string) => CACHE_KEYS.dashboard(`my-
 
 /** The user's My Day: the sections they may see, in the strip's order. */
 export async function loadMyDay(user: AuthUser, now = new Date()): Promise<MyDayDto> {
-    const timeZone = ENV.BUSINESS_TIMEZONE;
-    const day = zonedDayOf(now, timeZone);
+    const ctx = dayContext(now);
+    const { day, timeZone } = ctx;
     return cacheService.getOrSetGuarded(myDayCacheKey(user, day), MY_DAY_CACHE_SECONDS, async () => {
-        const ctx: MyDayContext = { now, timeZone, day, dayStart: zonedStartOfDay(day, timeZone), dayEnd: zonedStartOfDay(addDays(day, 1), timeZone) };
         const context = await libraryContext();
         const keys = MY_DAY_KEYS.filter((key) => builtInWidget(key)?.available(user, context));
         const sections = await Promise.all(keys.map(async (key) => ({ key, ...(await LOADERS[key](user, ctx)) })));

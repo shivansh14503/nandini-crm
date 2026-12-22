@@ -9,11 +9,10 @@ import { summaryDefinitionSchema, type ReportModule, type SummaryDefinition } fr
 import { REPORT_QUERIES } from '../reports/report.queries.js';
 import type { SummaryRow } from '../reports/report.run.js';
 import type { PermissionModule } from '../roles/permissions.js';
-import { reportsOf } from '../roles/roleRegistry.js';
-import { canDo, hasAdminArea } from '../shared/accessControl.js';
+import { canDo } from '../shared/accessControl.js';
 import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
-import { OWNER_FIELD, ownersOf, peopleSchema, periodSchema, type PeopleChoice, type Period, type PeriodRange } from './dashboard.filters.js';
-import { holds, ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing } from './dashboard.run.js';
+import { OWNER_FIELD, peopleSchema, periodSchema, type PeopleChoice, type Period, type PeriodRange } from './dashboard.filters.js';
+import { holds, pickedOwners, runNarrowed, widgetNarrowing } from './dashboard.run.js';
 
 /**
  * The team widgets of the library (dashboard redesign, Jira CRM-598): the people a manager looks after, side by side.
@@ -213,7 +212,7 @@ export interface TeamTally {
  * board none of whose modules their role lists has no columns.
  */
 export async function tallyBoard(board: TeamBoard, people: PeopleChoice, period: Period, user: AuthUser): Promise<TeamTally> {
-    const owners = ownersOf(people, user.username, reportsOf(user.username), hasAdminArea(user, ROLE_DASHBOARD_AREA));
+    const owners = pickedOwners(people, user);
     const queries = TEAM_BOARD_QUERIES[board].filter((query) => canDo(user, REPORT_QUERIES[query.module].permissionModule, 'list'));
     const [seeds, runs] = await Promise.all([
         pickedPeople(owners),
