@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-    isClosedWon,
     lineSerialIssues,
     mergeFoundSerials,
     opportunityTallySerial,
@@ -14,6 +13,7 @@ import {
     type SerialOpportunity,
     type SerialRow,
 } from './opportunity.tallySerials.js';
+import { isClosedWon } from './opportunity.closedWon.js';
 
 const gold = { productId: 'p-gold', productName: 'TallyPrime Gold' };
 const amc = { productId: 'p-amc', productName: 'Tally AMC' };

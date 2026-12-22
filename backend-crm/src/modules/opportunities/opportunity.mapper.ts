@@ -78,6 +78,8 @@ export interface OpportunityDto {
     roundOff: boolean;
     roundOffAmount: number;
     grandTotal: number;
+    /** Closed Won On (CRM-671): when the deal was won, set by the system; null in any other stage. */
+    closedWonAt: string | null;
     createdAt: string;
     updatedAt: string;
     createdBy: string;
@@ -151,6 +153,7 @@ export function toOpportunityDto(row: OpportunityRow): OpportunityDto {
         roundOff: row.roundOff,
         roundOffAmount: decimalToNumber(row.roundOffAmount),
         grandTotal: decimalToNumber(row.grandTotal),
+        closedWonAt: row.closedWonAt ? toIso(row.closedWonAt) : null,
         createdAt: toIso(row.createdAt),
         updatedAt: toIso(row.updatedAt),
         createdBy: row.createdBy,
@@ -174,7 +177,7 @@ function commissionColumns(input: OpportunityInput) {
     };
 }
 
-/** Writable scalar columns; links and computed totals come from the service. */
+/** Writable scalar columns; links, computed totals and the won date come from the service. */
 export function toOpportunityData(
     input: OpportunityInput,
     links: { organization: { id: string | null; name: string }; contact: { id: string | null; name: string } },

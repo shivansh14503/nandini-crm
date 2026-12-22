@@ -243,6 +243,14 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
                 render: (o) => <YesNo value={opportunityQuoteSent(o)} />,
             },
             {
+                // When the deal was won (CRM-671); a dash in any other stage.
+                id: 'closedWonAt',
+                label: 'CLOSED WON ON',
+                sortable: true,
+                minWidth: 170,
+                render: (o) => <Typography sx={plainCellSx}>{formatDateTime(o.closedWonAt ?? undefined) || '-'}</Typography>,
+            },
+            {
                 id: 'createdAt',
                 label: 'DATE CREATED',
                 sortable: true,

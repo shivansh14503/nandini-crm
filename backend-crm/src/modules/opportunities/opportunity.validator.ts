@@ -140,5 +140,6 @@ export const OPPORTUNITY_SORT_FIELDS = [
     'salesStage',
     'nextFollowupDate',
     'grandTotal',
+    'closedWonAt',
     'assignedTo',
 ] as const;

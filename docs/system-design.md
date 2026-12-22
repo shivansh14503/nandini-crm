@@ -5686,8 +5686,8 @@ five and Recently opened), **Sales** (the Pipeline and Monthly goals), **Team** 
 **Team, admin and Recently opened widgets (CRM-598).**
 
 - **Team leaderboard** and **Team workload** (`dashboard.team.ts`, `POST /api/dashboards/team-board`): people side by
-  side. The leaderboard counts, over the page's period, deals won (value and count, by Modified On: a deal has no "won
-  on" date), new leads (Created On) and activities done (Start); it ranks by the first column, with a bar against the
+  side. The leaderboard counts, over the page's period, deals won (value and count, by Closed Won On, below), new
+  leads (Created On) and activities done (Start); it ranks by the first column, with a bar against the
   leader. Workload is what each person has open now, whatever the period: overdue and planned activities, open
   tickets and open deals, as one bar in the modules' colours with overdue work called out. Each column is a summary
   report by Assigned To run as the viewer through the report widgets' own run (`dashboard.run.ts`: `widgetNarrowing`
@@ -5706,17 +5706,23 @@ five and Recently opened), **Sales** (the Pipeline and Monthly goals), **Team** 
   hooks. The checks run again every 5 minutes while the widget is on screen (every read runs them all); sessions at
   the dashboard's pace. Signing someone out and the fixes stay on those pages.
 
+**Closed Won On (CRM-671).** Every won figure (leaderboard, goals, Pipeline, Billing) counts a deal by
+`Opportunity.closedWonAt`, the moment its Sales Stage became Closed Won, so editing a won deal later never moves it to
+another month. The system sets it (`opportunity.closedWon.ts`, database-design §4.5); nobody can type it, so goals
+can't be steered with it. It is a record column like Date Created: the list column, sort and Filter field Closed Won On,
+the export and report column, a date grouping of report summaries, a workflow condition and date rule ("30 days after
+Closed Won On"), a Drawer Layout value, and a stamp in the footer of the drawer and record page while the deal is won.
+
 **Pipeline (CRM-599).** The built-in **Pipeline** widget (`sales-pipeline`, category Sales, for roles that list
 opportunities; `dashboard.pipeline.ts`, `POST /api/dashboards/pipeline`) is the page's one 3D piece.
 
 - **Stages**: every open Sales Stage as a block as wide as the Grand Total of its deals, in the **dropdown's own
   order** (Admin › Dropdown Manager; an empty stage shows as an outline, and a stage deals still hold that the
   dropdown no longer offers is listed after them). What is open now, whatever the page's period.
-- **Won**: the Closed Won deals of the page's period, by Modified On (as the team leaderboard counts them), on the
-  same scale as the stages.
-- **Latest wins**: the deals whose Sales Stage was changed to Closed Won in the last 7 days, read from the audit log
-  (the moment of the change; the 200 newest stage changes are scanned), that are still won, not deleted, of the
-  picked people and open to the viewer (`searchService.cards`). Up to 5 are returned, 3 are listed. Cached with the
+- **Won**: the deals won in the page's period, by Closed Won On (as the team leaderboard counts them), on the same
+  scale as the stages.
+- **Latest wins**: the deals won in the last 7 days (Closed Won On), of the picked people and open to the viewer
+  (`searchService.cards`). Up to 5 are returned, 3 are listed. Cached with the
   widget results (120 s per user, role and people; any record write drops it).
 - The two figures are summary reports by Sales Stage run as the viewer through the report widgets' run
   (`dashboard.run.ts`), so the viewer's access and the page's people apply and they match a report widget.
@@ -5734,7 +5740,7 @@ opportunities; `dashboard.pipeline.ts`, `POST /api/dashboards/pipeline`) is the 
 list opportunities, leads or activities; `dashboard.goals.ts`, table `UserGoal`).
 
 - **Three figures**, the team leaderboard's own columns, so a goal is measured exactly as the leaderboard counts: the
-  value of the deals won (Closed Won by Modified On), new leads (Created On) and activities done (Completed, by
+  value of the deals won (by Closed Won On), new leads (Created On) and activities done (Completed, by
   Start), by Assigned To, over the calendar month, with the viewer's access (`tallyBoard`, the leaderboard's run and
   cache). No forecast fields: targets and forecast (SAL-04) stay dropped.
 - **A goal stands until it is changed.** A row says from which month it applies; a month's goal is the newest row at

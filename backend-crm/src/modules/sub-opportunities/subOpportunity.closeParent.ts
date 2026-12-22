@@ -1,7 +1,7 @@
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { opportunityService } from '../opportunities/opportunity.service.js';
-import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
+import { CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
 import { WORKFLOW_ACTOR } from '../workflows/workflow.constants.js';
 import { inSaveRule } from '../workflows/workflow.inSave.js';
 import { billingSummary, shouldCloseParent } from './subOpportunity.billing.js';

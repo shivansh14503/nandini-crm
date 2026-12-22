@@ -1048,6 +1048,9 @@ model Opportunity {
   roundOffAmount  Decimal @default(0) @db.Decimal(18, 2)
   grandTotal      Decimal @default(0) @db.Decimal(18, 2)
 
+  /// Closed Won On (CRM-671): when the deal was won, set by the system with the Sales Stage; NULL in any other stage.
+  closedWonAt DateTime?
+
   /// Admin-defined custom field values `{ [fieldKey]: value }` (see FormFieldDefinition) as JSON.
   customDataJson String? @db.NVarChar(Max)
 
@@ -1077,6 +1080,8 @@ model Opportunity {
   @@index([assignedTo])
   @@index([nextFollowupDate])
   @@index([isDeleted, createdAt])
+  /// Deals won in a period (dashboard's won and billed figures).
+  @@index([isDeleted, closedWonAt])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
   /// The other half of row-level access (records the user created), as on Lead (CRM-160).

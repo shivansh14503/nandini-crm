@@ -1,5 +1,6 @@
 import { assertActionApproved, assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 import { assertDiscountPolicy } from '../discount-policy/discountPolicy.service.js';
+import { ENV } from '../../config/env.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
@@ -20,7 +21,8 @@ import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefet
 import { assertReference } from '../shared/references.js';
 import { assertNotInPast, businessNow, nextFollowupCheck, type PastCheck } from '../../validators/notInPast.js';
 import { CLOSED_STAGES, isClosedStage, loadResponseRules, opportunityEditFollowUp, planOpportunityFollowUp, REMARKS_NEED_RESPONSE, type FollowUpPlan } from './opportunity.followUp.js';
-import { assertLineSerials, isClosedWon, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
+import { closedWonAtFor, isClosedWon } from './opportunity.closedWon.js';
+import { assertLineSerials, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { inSaveRule } from '../workflows/workflow.inSave.js';
@@ -245,7 +247,12 @@ export async function createOpportunityRecord(
     const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
 
     const row = await tx.opportunity.create({
-        data: { ...toOpportunityData({ ...input, assignedTo }, links, computed.totals, gstType), opportunityCode, createdBy: user.username },
+        data: {
+            ...toOpportunityData({ ...input, assignedTo }, links, computed.totals, gstType),
+            closedWonAt: closedWonAtFor(input, null, new Date(), ENV.BUSINESS_TIMEZONE),
+            opportunityCode,
+            createdBy: user.username,
+        },
     });
     await writeLineItems(tx, row.id, computed, lines.knownProductIds, { isNew: true });
     await syncOpportunityDocument(tx, row.id, input, user, { isNew: true });
@@ -488,7 +495,11 @@ export const opportunityService = {
             const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
             await tx.opportunity.update({
                 where: { id },
-                data: { ...toOpportunityData({ ...input, assignedTo }, links, computed.totals, gstType), updatedBy: user.username },
+                data: {
+                    ...toOpportunityData({ ...input, assignedTo }, links, computed.totals, gstType),
+                    closedWonAt: closedWonAtFor(input, existing, new Date(), ENV.BUSINESS_TIMEZONE),
+                    updatedBy: user.username,
+                },
             });
             if (lines) await writeLineItems(tx, id, computed, lines.knownProductIds);
             await syncOpportunityDocument(tx, id, input, user);

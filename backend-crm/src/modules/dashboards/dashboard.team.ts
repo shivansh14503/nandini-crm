@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { COMPLETED_STATUS, PLANNED_STATUS } from '../activities/activity.schedule.js';
-import { CLOSED_WON_STAGE } from '../opportunities/opportunity.tallySerials.js';
+import { CLOSED_WON_AT_FIELD, CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
 import { CLOSED_SALES_STAGES } from '../opportunities/opportunity.validator.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
 import { summaryDefinitionSchema, type ReportModule, type SummaryDefinition } from '../reports/report.definition.js';
@@ -113,8 +113,7 @@ export const TEAM_BOARD_QUERIES: Readonly<Record<TeamBoard, readonly TeamBoardQu
     leaderboard: [
         {
             module: 'opportunities',
-            // A deal has no "won on" date: the day it was last changed is the nearest to it.
-            periodField: 'updatedAt',
+            periodField: CLOSED_WON_AT_FIELD,
             definition: byOwner({ measures: [{ fn: 'sum', fieldKey: 'builtin.grandTotal' }], conditions: holds('salesStage', 'in', [CLOSED_WON_STAGE]) }),
             columns: [{ key: 'won', label: 'Won', money: true, cell: (row) => ({ count: row.count, value: row.values[0] ?? 0 }) }],
         },

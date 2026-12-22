@@ -2,13 +2,14 @@ import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { shownNumberModules } from '../document-series/documentSeries.service.js';
-import { anyValue, booleanField, col, escapeLike, inJsonList, likeContains, numberField, optionsField, textField } from '../shared/listQuery/criteriaSql.js';
+import { anyValue, booleanField, col, dateField, escapeLike, inJsonList, likeContains, numberField, optionsField, textField } from '../shared/listQuery/criteriaSql.js';
 import type { AccessAction } from '../shared/accessControl.js';
 import { createListQueries, loadRowsByIds, type ListParts } from '../shared/listQuery/listEngine.js';
 import { accessScopeSql, optionValuesByLabel, type ModuleTableShape } from '../shared/listQuery/listQuery.js';
 import { codeSearchPrefix, phoneSearch } from '../shared/searchTerms.js';
 import { clipLabel } from '../shared/opportunityLabel.js';
 import { FIELD_MAX_LENGTH } from '../../config/fieldLimits.js';
+import { CLOSED_WON_AT_FIELD } from './opportunity.closedWon.js';
 import { CLOSED_STAGES } from './opportunity.followUp.js';
 import { quoteSentSql } from '../quotations/quotation.stageRules.js';
 import { toOpportunityDto, toOpportunityListDto, type OpportunityDto, type OpportunityListDto } from './opportunity.mapper.js';
@@ -222,6 +223,7 @@ const engine = createListQueries<OpportunityListRow, OpportunityExtra, Opportuni
     extendFields: (fields, parts) => {
         // Won / Lost / Open (filterFields.ts pseudo field; also what a product's usage counts link to).
         fields.set('outcome', optionsField('outcome', { scalar: outcomeSql() }));
+        fields.set(CLOSED_WON_AT_FIELD, dateField(CLOSED_WON_AT_FIELD, col(O, CLOSED_WON_AT_FIELD), 'timestamp'));
         // The table's column filters (opportunityColumns.tsx).
         fields.set(
             'products',

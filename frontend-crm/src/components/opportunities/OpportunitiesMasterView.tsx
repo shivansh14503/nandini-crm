@@ -307,6 +307,7 @@ export function OpportunitiesMasterView() {
             { header: 'Advance Amount', value: (o) => exportMoney(o.advanceAmount) },
             { header: 'Latest Remarks', value: (o) => o.remarks },
             { header: 'Quote Sent', value: (o) => (opportunityQuoteSent(o) ? 'Yes' : 'No') },
+            { header: 'Closed Won On', value: (o) => exportDateTime(o.closedWonAt) },
             { header: 'Date Created', value: (o) => exportDateTime(o.createdAt) },
             { header: 'Contact', value: (o) => o.contact },
             { header: 'Contact Number', value: (o) => o.contactNumber },
