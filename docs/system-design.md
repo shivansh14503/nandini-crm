@@ -228,6 +228,7 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
 | `MERGE … WITH (HOLDLOCK)` on `SequenceCounter` | `generateDocumentCode` | Gap-free, unique document numbers even on the first call; a rolled-back insert releases its number |
 | Filtered unique index `Organization_organizationName_live_key` | DB | Two live organizations can't share a name; soft-deleted ones don't block reuse |
 | `version` column on `PdfTemplate` | PDF template updates | Optimistic concurrency → `409 VERSION_CONFLICT` |
+| `updatedAt` compared through `unchangedSince` (`modules/shared/unchangedSince.ts`, CRM-676) | Approval processes, workflow rules, SLA policies, auto-assignment rules, reports, report schedules, dashboards, export field sets, import mappings; the line totals recalculation | Optimistic concurrency → `409 STALE_WRITE`. The columns are DATETIME2(7) and a JS date holds milliseconds, so the row is matched on the whole millisecond read; an exact `updatedAt = …` never matches a time written by SQL (`CURRENT_TIMESTAMP`) |
 
 ### 3.6 Security model
 

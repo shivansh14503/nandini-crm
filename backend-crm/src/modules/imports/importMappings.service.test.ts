@@ -13,12 +13,12 @@ const admin2: AuthUser = { id: 4, username: 'admin2', role: 'Admin' };
 
 type Where = Record<string, unknown>;
 
-/** Enough of Prisma's where for these tests: equality, `NOT: { id }` and `OR`. */
+/** Enough of Prisma's where for these tests: equality, `updatedAt: { gte, lt }`, `NOT: { id }` and `OR`. */
 function matches(row: ImportMappingRow, where: Where = {}): boolean {
     return Object.entries(where).every(([key, value]) => {
         if (key === 'OR') return (value as Where[]).some((w) => matches(row, w));
         if (key === 'NOT') return !matches(row, value as Where);
-        if (value instanceof Date) return (row as unknown as Record<string, unknown>)[key] instanceof Date && ((row as unknown as Record<string, Date>)[key]).getTime() === value.getTime();
+        if (key === 'updatedAt') return row.updatedAt >= (value as { gte: Date }).gte && row.updatedAt < (value as { lt: Date }).lt;
         return (row as unknown as Record<string, unknown>)[key] === value;
     });
 }

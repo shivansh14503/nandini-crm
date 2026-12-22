@@ -1,6 +1,7 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270420090000_updated_at_milliseconds` (Jira CRM-676: data only, §7), as of 2026-12-22. Before it
 > `20270419090000_opportunity_closed_won_at` (Jira CRM-671: `Opportunity.closedWonAt`, when a deal was won, filled for
 > deals already won, §4.5), as of 2026-12-22. Before it `20270418090000_product_max_discount` (Jira CRM-669: `Product.maxDiscount` (default `Follow the policy`) and
 > `Product.maxDiscountPercent`, a product's own line discount limit for the Discount Policy; products field rule), as of
@@ -2680,6 +2681,9 @@ migration's last block (the `DELETE` and the `INSERT … CROSS APPLY dbo.searchG
 - `20270221090000_pdf_template_drafts` (CRM-366) adds `PdfTemplate.draftJson`, `draftSavedBy`, `draftSavedAt`,
   `publishedVersionNo` (1) and the `PdfTemplateVersion` table, and writes every template's current document (deleted
   ones too) as its version 1, by its last editor at its last change. No JSON is parsed.
+- `20270420090000_updated_at_milliseconds` (CRM-676) drops the part below a millisecond from the `updatedAt` of
+  `ApprovalProcess` and `WorkflowRule` rows that a migration had stamped: the app reads milliseconds, so saving such a
+  row answered 409 `STALE_WRITE` every time. The check no longer depends on it (system design §3.5).
 - `npm run seed` is idempotent: admin user, Nature of Call master, address master, city master, address→city
   links; demo data (`seed-data/demo/*.json`) only into an empty CRM and only outside production unless
   `SEED_DEMO_DATA=true`.

@@ -9,6 +9,7 @@ import { CRM_MODULES, type CrmModuleKey } from '../form-configs/formConfig.defau
 import type { FormModuleKey } from '../form-configs/virtualForms.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import { runInTransaction } from '../shared/transactions.js';
+import { unchangedSince } from '../shared/unchangedSince.js';
 import { exportColumnCatalog } from './exportColumns.js';
 
 /**
@@ -200,7 +201,7 @@ export function createExportFieldSetsService(deps: ExportFieldSetsDeps = default
             try {
                 const row = await deps.transaction(async (tx) => {
                     const done = await tx.exportFieldSet.updateMany({
-                        where: { id, updatedAt: before.updatedAt },
+                        where: { id, updatedAt: unchangedSince(before.updatedAt) },
                         data: {
                             name,
                             ...(body.fieldKeys ? { fieldKeysJson: JSON.stringify(body.fieldKeys) } : {}),

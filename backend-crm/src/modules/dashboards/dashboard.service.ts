@@ -44,6 +44,7 @@ import { loadRenewals, type RenewalsDto } from './dashboard.renewals.js';
 import { loadRecentlyOpened, type RecentlyOpenedDto } from './dashboard.recent.js';
 import { ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing, type ResolvedSource, type WidgetFiltersDto } from './dashboard.run.js';
 import { loadTeamBoard, type TeamBoardDto } from './dashboard.team.js';
+import { unchangedSince } from '../shared/unchangedSince.js';
 
 /**
  * Dashboards (admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594): pages of widgets. A widget shows
@@ -468,7 +469,7 @@ export const dashboardService = {
             input.roleIds && before.scope === 'role' ? assertRoles(input.roleIds) : undefined,
         ]);
         const result = await prisma.dashboard.updateMany({
-            where: { id, updatedAt: before.updatedAt },
+            where: { id, updatedAt: unchangedSince(before.updatedAt) },
             data: {
                 ...(input.name !== undefined ? { name: input.name } : {}),
                 ...(input.description !== undefined ? { description: input.description } : {}),

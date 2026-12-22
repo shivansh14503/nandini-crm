@@ -70,6 +70,7 @@ import {
     type SummaryMeasureColumn,
     type SummaryRow,
 } from './report.run.js';
+import { unchangedSince } from '../shared/unchangedSince.js';
 
 /**
  * Reports (admin plan RPT-02, Jira CRM-314): run a table or summary report on one module, export it, and keep saved
@@ -758,7 +759,7 @@ export const reportService = {
         if (input.sharedRoleIds) await assertRoles(input.sharedRoleIds);
         try {
             const result = await prisma.report.updateMany({
-                where: { id, updatedAt: before.updatedAt },
+                where: { id, updatedAt: unchangedSince(before.updatedAt) },
                 data: {
                     ...(input.name !== undefined ? { name: input.name } : {}),
                     ...(input.description !== undefined ? { description: input.description } : {}),

@@ -5,6 +5,7 @@ import { chargesGst } from '../currencies/currency.catalog.js';
 import { SYSTEM_USER } from '../audit/auditUsers.js';
 import { customerStateOf, gstTypeFor, lineItemAmounts, lineItemTotals, toGstType, type GstType, type LineItemTotals } from './lineItemMath.js';
 import { runInTransaction } from './transactions.js';
+import { unchangedSince } from './unchangedSince.js';
 
 /**
  * Recomputes stored line item totals with the Summary Breakdown (Jira CRM-111): Actual (Before Tax), GST per rate on
@@ -124,7 +125,7 @@ const OWNERS: Owner[] = [
         async save(row, change) {
             return runInTransaction(async (tx) => {
                 const { count } = await tx.opportunity.updateMany({
-                    where: { id: row.id, updatedAt: row.updatedAt },
+                    where: { id: row.id, updatedAt: unchangedSince(row.updatedAt) },
                     data: { ...change.totals, gstType: change.gstType, updatedAt: row.updatedAt },
                 });
                 if (count === 0) return false;
@@ -147,7 +148,7 @@ const OWNERS: Owner[] = [
         async save(row, change) {
             return runInTransaction(async (tx) => {
                 const { count } = await tx.quotation.updateMany({
-                    where: { id: row.id, updatedAt: row.updatedAt },
+                    where: { id: row.id, updatedAt: unchangedSince(row.updatedAt) },
                     data: { ...change.totals, gstType: change.gstType, updatedAt: row.updatedAt },
                 });
                 if (count === 0) return false;

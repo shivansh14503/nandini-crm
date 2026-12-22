@@ -10,6 +10,7 @@ import type { ReportModule } from '../reports/report.definition.js';
 import { standardReports } from '../reports/report.standard.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
+import { unchangedSince } from '../shared/unchangedSince.js';
 import {
     describeTiming,
     MAX_SCHEDULES_PER_USER,
@@ -273,7 +274,7 @@ export const reportScheduleService = {
         const timingChanged = merged.frequency !== before.frequency || merged.dayOfPeriod !== before.dayOfPeriod || merged.hour !== before.hour;
         const nextRunAt = !merged.isActive ? null : timingChanged || !before.isActive || !before.nextRunAt ? await nextRunOf(timingOf(merged)) : before.nextRunAt;
         const row = await runInTransaction(async (tx) => {
-            const done = await tx.reportSchedule.updateMany({ where: { id: before.id, updatedAt: before.updatedAt }, data: { ...data, nextRunAt, updatedAt: new Date(), updatedBy: user.username } });
+            const done = await tx.reportSchedule.updateMany({ where: { id: before.id, updatedAt: unchangedSince(before.updatedAt) }, data: { ...data, nextRunAt, updatedAt: new Date(), updatedBy: user.username } });
             if (done.count === 0) throw stale();
             const after = (await tx.reportSchedule.findUnique({ where: { id: before.id } }))!;
             const changes = diffRecords(auditSnapshot(before), auditSnapshot(after));

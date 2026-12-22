@@ -7,6 +7,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
 import { assertPermission, hasAdminArea } from '../shared/accessControl.js';
 import { runInTransaction } from '../shared/transactions.js';
+import { unchangedSince } from '../shared/unchangedSince.js';
 import { IMPORT_ENTITIES, type ImportEntity } from './import.processor.js';
 import { IMPORT_MATCH_BY } from './importMatch.js';
 import { IMPORT_PERMISSION_MODULE } from './importPermissions.js';
@@ -273,7 +274,7 @@ export function createImportMappingsService(deps: ImportMappingsDeps = defaultDe
                     if (name !== before.name || shared !== before.shared) await assertNameFree(tx, before.entity, name, before.ownerUsername, shared, id);
                     if (shared !== before.shared) await assertRoom(tx, before.entity, before.ownerUsername, shared);
                     const done = await tx.importMapping.updateMany({
-                        where: { id, updatedAt: before.updatedAt },
+                        where: { id, updatedAt: unchangedSince(before.updatedAt) },
                         data: {
                             name,
                             shared,

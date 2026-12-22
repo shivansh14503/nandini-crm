@@ -19,6 +19,7 @@ import { massSettableFieldDefs, normalizeMassValue } from '../mass-actions/massA
 import { mergeFieldIndex, unknownMergePaths } from '../merge-fields/core/mergeFields.js';
 import { mergeFieldsService } from '../merge-fields/mergeFields.service.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
+import { unchangedSince } from '../shared/unchangedSince.js';
 import {
     CONVERT_MODULES,
     DEFAULT_DAILY_CAP,
@@ -728,7 +729,7 @@ export const workflowRulesService = {
 
     async write(before: WorkflowRuleRow, data: Partial<ReturnType<typeof ruleData>> & { settingsJson?: string | null }, user: AuthUser): Promise<WorkflowRuleDto> {
         const row = await runInTransaction(async (tx) => {
-            const done = await tx.workflowRule.updateMany({ where: { id: before.id, updatedAt: before.updatedAt }, data: { ...data, updatedAt: new Date(), updatedBy: user.username } });
+            const done = await tx.workflowRule.updateMany({ where: { id: before.id, updatedAt: unchangedSince(before.updatedAt) }, data: { ...data, updatedAt: new Date(), updatedBy: user.username } });
             if (done.count === 0) throw stale();
             const after = (await tx.workflowRule.findUnique({ where: { id: before.id } })) as WorkflowRuleRow;
             const prev = toRuleDef(before);
