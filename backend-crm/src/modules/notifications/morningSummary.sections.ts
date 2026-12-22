@@ -2,9 +2,9 @@ import { daysBetween, zonedDayOf } from '../../utils/zonedTime.js';
 import type { CalendarItem } from '../activities/activity.calendar.js';
 import { allDayRange } from '../activities/activity.mapper.js';
 import { TASK_TYPE } from '../activities/activity.schedule.js';
-import { DEFAULT_DISPLAY_FORMATS, type DisplayFormats } from '../company-formats/core/displayFormats.js';
+import { DEFAULT_DISPLAY_FORMATS, formatCount, formatMoney, type DisplayFormats } from '../company-formats/core/displayFormats.js';
 import { dayCount, daysOverdue, formatDay, formatDayLong, formatTime, joinParts, relatedLabel } from './notification.format.js';
-import { calendarDayPath, CONTRACTS_EXPIRING_PATH, crmUrl, googleCalendarDetails, googleCalendarLink, recordPath } from './morningSummary.links.js';
+import { calendarDayPath, CONTRACTS_EXPIRING_PATH, crmUrl, DASHBOARD_PATH, googleCalendarDetails, googleCalendarLink, recordPath } from './morningSummary.links.js';
 
 /**
  * The morning summary's content, built from plain rows (the service loads them with the calendar feed's where-builders
@@ -46,6 +46,15 @@ export interface SummaryContractRow {
 /** Lead / opportunity follow-ups as the calendar feed maps them (leadFollowupToCalendarItem …). */
 export type SummaryFollowup = Pick<CalendarItem, 'module' | 'recordId' | 'title' | 'followupType' | 'start' | 'allDay' | 'startDay' | 'relatedTo'>;
 
+/** One of the recipient's monthly goals, as the Dashboard's Monthly goals widget counts it. */
+export interface SummaryGoal {
+    label: string;
+    /** `goal` and `actual` are rupee amounts. */
+    money: boolean;
+    goal: number;
+    actual: number;
+}
+
 export interface MorningSummaryInput {
     now: Date;
     timeZone: string;
@@ -69,6 +78,8 @@ export interface MorningSummaryInput {
      * total when capped.
      */
     contracts: { total: number; rows: SummaryContractRow[] };
+    /** The recipient's own goals of the running month, which has `days` days, `day` of them begun; none = no section. */
+    goals: { day: number; days: number; rows: SummaryGoal[] };
 }
 
 /** Follow-up rows of one section, with each module's full count. */
@@ -78,7 +89,7 @@ export interface FollowupRows {
     rows: SummaryFollowup[];
 }
 
-export type SummarySectionKey = 'today' | 'overdueActivities' | 'followupsToday' | 'overdueFollowups' | 'contracts';
+export type SummarySectionKey = 'today' | 'overdueActivities' | 'followupsToday' | 'overdueFollowups' | 'contracts' | 'goals';
 
 export interface SummaryItem {
     /** Left column: `10:30 AM – 11:30 AM`, `All day`, `Due Mon 23 Nov` … */
@@ -128,7 +139,7 @@ export interface MorningSummary {
     headline: string;
     /** Non-empty sections only, in display order. */
     sections: SummarySection[];
-    /** True when every section is empty. */
+    /** True when nothing is due: every section but the goals is empty (goals alone are no reason to write). */
     empty: boolean;
     /** The display formats the texts were written in (the subject line uses them too). */
     formats: DisplayFormats;
@@ -303,6 +314,19 @@ function contractItems(rows: readonly SummaryContractRow[], input: MorningSummar
     });
 }
 
+/** A goal as the Monthly goals widget words it: the share reached, what was brought in of what, and how it stands today. */
+function goalItem({ label, money, goal, actual }: SummaryGoal, pace: number, href: string, formats: DisplayFormats): SummaryItem {
+    const figure = (value: number) => (money ? formatMoney(value, formats, { maxDecimals: 0 }) : formatCount(value, formats));
+    const share = actual / goal;
+    return {
+        when: `${Math.floor(share * 100)}%`,
+        badge: '',
+        title: `${label}: ${figure(actual)} of ${figure(goal)}`,
+        detail: share >= 1 ? 'Goal reached' : `${figure(goal - actual)} to go · ${share >= pace ? 'on pace' : 'behind pace'}`,
+        href,
+    };
+}
+
 /** Builds the summary: sections in display order, empty ones left out. */
 export function buildMorningSummary(input: MorningSummaryInput): MorningSummary {
     const { now, timeZone, appUrl } = input;
@@ -382,6 +406,19 @@ export function buildMorningSummary(input: MorningSummaryInput): MorningSummary 
         });
     }
 
+    const empty = sections.length === 0;
+    const { goals } = input;
+    if (goals.rows.length > 0) {
+        const dashboardUrl = crmUrl(appUrl, DASHBOARD_PATH);
+        sections.push({
+            key: 'goals',
+            title: "This month's goals",
+            total: goals.rows.length,
+            items: goals.rows.map((goal) => goalItem(goal, goals.day / goals.days, dashboardUrl, formats)),
+            more: [],
+        });
+    }
+
     const counts: SummaryCounts = {
         todayActivities: todayTotal,
         overdueActivities: overdueTotal,
@@ -398,7 +435,7 @@ export function buildMorningSummary(input: MorningSummaryInput): MorningSummary 
         counts,
         headline: summaryHeadline(counts),
         sections,
-        empty: sections.length === 0,
+        empty,
         formats,
     };
 }

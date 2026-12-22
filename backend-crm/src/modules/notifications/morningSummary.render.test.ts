@@ -95,6 +95,7 @@ const input = (overrides: Partial<MorningSummaryInput> = {}): MorningSummaryInpu
     followupsToday: { leads: 0, opportunities: 0, rows: [] },
     overdueFollowups: { leads: 0, opportunities: 0, rows: [] },
     contracts: { total: 0, rows: [] },
+    goals: { day: 25, days: 30, rows: [] },
     ...overrides,
 });
 

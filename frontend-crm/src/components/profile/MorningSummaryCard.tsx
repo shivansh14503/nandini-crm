@@ -60,7 +60,7 @@ export function MorningSummaryCard({ preferences, notify }: { preferences: Prefe
                     onChange={(on) => setDraft(on)}
                     disabled={saving}
                     label="Send me the morning summary email"
-                    hint="Today's activities, overdue items, follow-ups and contract renewals, every working day at 9 AM."
+                    hint="Today's activities, overdue items, follow-ups, contract renewals and your monthly goals, every working day at 9 AM."
                 />
                 {(!mail.mailEnabled || !mail.summaryEnabled) && <ProfileNote>Email is turned off on the server, so nothing is sent yet.</ProfileNote>}
                 {!email && (

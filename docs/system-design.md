@@ -2005,6 +2005,7 @@ where-builders and access rules (`morningSummary.service.ts` / `.sections.ts` / 
 | Follow-ups due today | Open leads and opportunities assigned to the user with `nextFollowupDate` today, with the time when set; at most 50 per module listed, the full counts in the headline and "and N more leads / opportunities" links to that day's calendar agenda (`/calendar?view=agenda&date=<day>`, which shows the user's own follow-ups of the day; the lead / opportunity lists can't be filtered to them by URL) |
 | Overdue follow-ups | The same with `nextFollowupDate` before today; count + the 10 oldest + "and N more" (to `/leads`, `/opportunities`) |
 | Contract renewals | The user's contracts (not Expired) whose renewal reminder is today or whose end date is within 30 days, one row each; at most 50 listed (soonest end first), the full count in the headline and "and N more" to the contracts list on its "Expiring in 30 Days" pill (`/contracts?view=expiring_soon`) |
+| This month's goals (CRM-675) | The user's own monthly goals, as the Dashboard's Monthly goals widget counts them (§8.33, `loadOwnGoals`): the share reached, what was brought in of what, what is left and whether it keeps the month's pace. Last in the email; left out without a goal |
 
 - **Email:** a headline with the counts ("3 meetings today · 5 follow-ups due · 2 overdue"), an "Open the CRM" button
   (`${APP_PUBLIC_URL}/calendar`), rows linking to their record pages (activities `/activities/<id>`), and a footer
@@ -2014,7 +2015,7 @@ where-builders and access rules (`morningSummary.service.ts` / `.sections.ts` / 
 - **Google Calendar link:** Google's public template URL (`calendar.google.com/calendar/render?action=TEMPLATE&text&dates&details&location&ctz`),
   no API or sign-in: timed `YYYYMMDDTHHMMSSZ/…` (an event without an end gets 30 minutes), all-day `YYYYMMDD/YYYYMMDD`
   with the exclusive end; details = related record, remarks (≤ 500 characters) and the CRM link.
-- **Who gets none:** users with nothing in any section (`MORNING_SUMMARY_SKIP_EMPTY=true`, the default), users without
+- **Who gets none:** users with nothing due (`MORNING_SUMMARY_SKIP_EMPTY=true`, the default; goals alone send nothing), users without
   an email address, users on leave (`onLeave`, filtered in the query), users out of office today (their
   `UserPreference` range covers the business day, both ends included) and users who turned it off
   (`emailMorningSummary = 0`), and everyone while `MORNING_SUMMARY_ENABLED=false` or mail is off (the run then reads no

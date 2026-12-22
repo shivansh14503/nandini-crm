@@ -1432,7 +1432,8 @@ stays. Earlier entries below that mention partner companies are history.
       a time, kept awake and fresh). Redesign complete.
       **Improvements** (epic CRM-670, from 2026-12-22): CRM-671 done, a deal's won date (`closedWonAt`, Closed Won On)
       behind every won figure instead of the day it was last changed; CRM-672, CRM-673 and CRM-674 done, the widgets
-      Needs attention, Won and billed and Contract renewals (system-design §8.33).
+      Needs attention, Won and billed and Contract renewals (system-design §8.33); CRM-675 done, the user's monthly
+      goals in the morning summary email (§5.2). Epic complete.
 - [x] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
       `/api/reports` (catalog, run, export, save / share with roles), table and summary reports on the list engine
       (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page

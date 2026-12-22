@@ -241,6 +241,21 @@ export async function loadGoalProgress(body: unknown, user: AuthUser): Promise<G
     };
 }
 
+/**
+ * The user's own goals of `today`'s month and how far they are, for the morning summary email; no rows for someone
+ * without a goal (the usual case: one small read, nothing counted).
+ */
+export async function loadOwnGoals(user: AuthUser, today: string): Promise<{ day: number; days: number; rows: (GoalCell & { label: string; money: boolean })[] }> {
+    const month = goalMonth(today);
+    const { day, days } = month;
+    const set = await prisma.userGoal.findMany({ where: { userId: user.id, month: { lte: month.key } }, select: { userId: true, metric: true, month: true, target: true } });
+    const goals = standingGoals(set.map(toGoalRow), month.key).get(user.id);
+    if (!goals) return { day, days, rows: [] };
+    const tally = await tallyBoard('leaderboard', { kind: 'me' }, { preset: 'custom', from: month.from, to: month.to }, user);
+    const { metrics } = goalProgress(tally.columns, tally.everyone, [{ username: user.username, name: user.username, goals }]);
+    return { day, days, rows: metrics.flatMap(({ label, money, goal, actual }) => (goal === null ? [] : [{ label, money, goal, actual }])) };
+}
+
 // ── Setting goals ────────────────────────────────────────────────────────────
 
 export interface GoalTargetsDto {

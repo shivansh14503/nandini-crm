@@ -28,6 +28,9 @@ export function calendarDayPath(day: string): string {
 /** The contracts list on its "Expiring in 30 Days" pill (the frontend reads `?view=`). */
 export const CONTRACTS_EXPIRING_PATH = '/contracts?view=expiring_soon';
 
+/** The Dashboard page. */
+export const DASHBOARD_PATH = '/dashboard';
+
 /** Record page of a CRM module's record. */
 export function recordPath(module: 'activities' | 'leads' | 'opportunities' | 'contracts', id: string): string {
     return `/${module}/${encodeURIComponent(id)}`;

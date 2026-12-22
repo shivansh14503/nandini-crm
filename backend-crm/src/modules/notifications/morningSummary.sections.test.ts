@@ -66,6 +66,7 @@ const input = (overrides: Partial<MorningSummaryInput> = {}): MorningSummaryInpu
     followupsToday: { leads: 0, opportunities: 0, rows: [] },
     overdueFollowups: { leads: 0, opportunities: 0, rows: [] },
     contracts: { total: 0, rows: [] },
+    goals: { day: 25, days: 30, rows: [] },
     ...overrides,
 });
 
@@ -300,5 +301,42 @@ describe('saved company formats', () => {
         ]);
         assert.equal(summary.dayLabel, 'Wednesday, November 25, 2026');
         assert.equal(summarySubject(summary), 'Your CRM day, Wed Nov 25: 2 activities today · 1 follow-up due · 2 overdue · 2 contracts to renew');
+    });
+});
+
+describe('monthly goals (CRM-675)', () => {
+    const goals = {
+        day: 15,
+        days: 30,
+        rows: [
+            { label: 'Won value', money: true, goal: 1000000, actual: 620000 },
+            { label: 'New leads', money: false, goal: 40, actual: 12 },
+            { label: 'Activities done', money: false, goal: 100, actual: 104 },
+        ],
+    };
+
+    it('says how far each goal is and whether it keeps the pace of the month, last in the email', () => {
+        const summary = buildMorningSummary(input({ goals, contracts: { total: 1, rows: [contract('c1', { endDate: new Date('2026-12-01T00:00:00.000Z') })] } }));
+        assert.deepEqual(
+            summary.sections.map((s) => s.key),
+            ['contracts', 'goals'],
+        );
+        const section = summary.sections[1];
+        assert.equal(section.title, "This month's goals");
+        assert.deepEqual(
+            section.items.map(({ when, title, detail, href }) => [when, title, detail, href]),
+            [
+                ['62%', 'Won value: ₹6,20,000 of ₹10,00,000', '₹3,80,000 to go · on pace', `${APP}/dashboard`],
+                ['30%', 'New leads: 12 of 40', '28 to go · behind pace', `${APP}/dashboard`],
+                ['104%', 'Activities done: 104 of 100', 'Goal reached', `${APP}/dashboard`],
+            ],
+        );
+    });
+
+    it('leaves a day with nothing due empty: goals alone send no email', () => {
+        const summary = buildMorningSummary(input({ goals }));
+        assert.equal(summary.empty, true);
+        assert.equal(summary.headline, 'Nothing due today');
+        assert.equal(summary.sections.length, 1);
     });
 });
