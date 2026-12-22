@@ -9,8 +9,8 @@ import type { WidgetSize } from './dashboard.definition.js';
  * and drawn by the frontend registry (`components/dashboards/builtins`), so a new module adds its widgets in those two
  * places and every dashboard can use them.
  *
- * Four groups: **My work** (the user's own day and the records they opened last), **Sales** (the pipeline, CRM-599,
- * and monthly goals, CRM-606),
+ * Four groups: **My work** (the user's own day, what needs attention, CRM-672, and the records they opened last),
+ * **Sales** (the pipeline, CRM-599, won and billed, CRM-673, contract renewals, CRM-674, and monthly goals, CRM-606),
  * **Team** (people side by side, for whoever sees other people's records, CRM-598) and **Admin** (the system's state,
  * for the admins of that area).
  */
@@ -19,7 +19,7 @@ import type { WidgetSize } from './dashboard.definition.js';
 export const MY_DAY_KEYS = ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-tickets', 'my-renewals'] as const;
 export type MyDayKey = (typeof MY_DAY_KEYS)[number];
 
-export const BUILT_IN_WIDGET_KEYS = [...MY_DAY_KEYS, 'recently-opened', 'sales-pipeline', 'monthly-goals', 'team-leaderboard', 'team-workload', 'system-health', 'signed-in-now'] as const;
+export const BUILT_IN_WIDGET_KEYS = [...MY_DAY_KEYS, 'needs-attention', 'recently-opened', 'sales-pipeline', 'won-and-billed', 'contract-renewals', 'monthly-goals', 'team-leaderboard', 'team-workload', 'system-health', 'signed-in-now'] as const;
 export type BuiltInWidgetKey = (typeof BUILT_IN_WIDGET_KEYS)[number];
 
 /** What the library needs to know about the company to say who may use a widget. */
@@ -45,7 +45,7 @@ export interface BuiltInWidget {
 
 const lists = (user: Pick<AuthUser, 'role'>, ...modules: PermissionModule[]) => modules.some((module) => canDo(user, module, 'list'));
 /** The modules the calendar's agenda reads: activities and the follow-ups of leads and opportunities. */
-const seesAgenda = (user: Pick<AuthUser, 'role'>) => lists(user, 'activities', 'leads', 'opportunities');
+export const seesAgenda = (user: Pick<AuthUser, 'role'>) => lists(user, 'activities', 'leads', 'opportunities');
 
 /** The modules "Recently opened" lists (dashboard.recent.ts): the ones whose records show as a search card. */
 export const RECENTLY_OPENED_MODULES = ['leads', 'opportunities', 'quotations', 'organizations', 'contacts', 'tickets', 'contracts', 'products'] as const satisfies readonly PermissionModule[];
@@ -112,6 +112,16 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         available: (user) => lists(user, 'contracts'),
     },
     {
+        key: 'needs-attention',
+        name: 'Needs attention',
+        description: 'What is slipping: tickets near their SLA limit, missed follow-ups, approvals waiting on you and deals gone quiet.',
+        category: MY_WORK,
+        module: null,
+        defaultSize: 'medium',
+        // One of its kinds is enough: the others are left out (dashboard.attention.ts).
+        available: (user, context) => context.approvals || seesAgenda(user) || lists(user, 'tickets'),
+    },
+    {
         key: 'recently-opened',
         name: 'Recently opened',
         description: 'The records you opened last, across modules, to pick up where you left off.',
@@ -128,6 +138,24 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         module: 'opportunities',
         defaultSize: 'wide',
         available: (user) => lists(user, 'opportunities'),
+    },
+    {
+        key: 'won-and-billed',
+        name: 'Won and billed',
+        description: 'What was won against what is billed, and the deals that still have an amount to bill.',
+        category: SALES,
+        module: 'opportunities',
+        defaultSize: 'medium',
+        available: (user) => lists(user, 'opportunities'),
+    },
+    {
+        key: 'contract-renewals',
+        name: 'Contract renewals',
+        description: 'The contracts that end in the next 30, 60 and 90 days, with their value.',
+        category: SALES,
+        module: 'contracts',
+        defaultSize: 'medium',
+        available: (user) => lists(user, 'contracts'),
     },
     {
         key: 'monthly-goals',

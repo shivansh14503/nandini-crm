@@ -7,7 +7,8 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
 
 /**
  * /api/dashboards (the Dashboard page, admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and
- * period, CRM-595; team, admin and Recently opened widgets, CRM-598; Pipeline, CRM-599; monthly goals, CRM-606). Every signed-in user. Personal dashboards are their owner's; role dashboards are shown to the roles
+ * period, CRM-595; team, admin and Recently opened widgets, CRM-598; Pipeline, CRM-599; monthly goals, CRM-606; Needs
+ * attention, Won and billed and Contract renewals, CRM-670). Every signed-in user. Personal dashboards are their owner's; role dashboards are shown to the roles
  * they name and changed by admins with the Users & roles area. Widgets run with the viewer's own access to the module
  * and its records.
  * A widget's `source` is { kind: saved | standard, reportId } or { kind: builtin, widgetKey }. A role dashboard's
@@ -31,6 +32,21 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
  *                                   wins: [{ id, title, subtitle, href, amount, ownerName, wonAt }], narrowed }
  *                               (open deals by Sales Stage, the won ones of the period, the wins of the last 7 days)
  *                               403 (no View on opportunities, a person they may not pick)
+ *   POST   /attention           { people? }
+ *                               → { day, groups: [{ kind: tickets | followups | approvals | deals, count, rows: [as /my-day] }] }
+ *                               (tickets at their SLA warning or past it, work due before today, approvals waiting on
+ *                               the user, open deals untouched for 14 days; only the kinds the user may see)
+ *                               403 (a person they may not pick)
+ *   POST   /billing             { people?, period? }
+ *                               → { won: { count, amount, billed }, period: { from, to } | null, unbilled: { count, amount },
+ *                                   deals: [{ id, code, organizationName, salesStage, ownerName, amount, billed, inProcess, unbilled }] }
+ *                               (deals won in the period and their billed part; every deal with an amount to bill)
+ *                               403 (no View on opportunities, a person they may not pick)
+ *   POST   /renewals            { people? }
+ *                               → { windows: [{ from, to, count, value, contracts: [{ id, contractNumber, contractTitle,
+ *                                   organizationName, ownerName, endDate, daysLeft, value }] }] }
+ *                               (contracts ending within 30, 31 to 60 and 61 to 90 days)
+ *                               403 (no View on contracts, a person they may not pick)
  *   POST   /goals/progress      { people?, month?: this | last }
  *                               → { month: { key, from, to, days, day }, metrics: [{ key, label, money, module, goal, actual }],
  *                                   people: [{ username, name, photoUrl, cells: [{ goal, actual } | null] }], more, canSet }
@@ -92,6 +108,18 @@ router.post('/team-board', async (req: Request, res: Response) => {
 
 router.post('/pipeline', async (req: Request, res: Response) => {
     sendSuccess(res, await dashboardService.pipeline(req.body, requireUser(req)));
+});
+
+router.post('/attention', async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.attention(req.body, requireUser(req)));
+});
+
+router.post('/billing', async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.billing(req.body, requireUser(req)));
+});
+
+router.post('/renewals', async (req: Request, res: Response) => {
+    sendSuccess(res, await dashboardService.renewals(req.body, requireUser(req)));
 });
 
 router.post('/goals/progress', async (req: Request, res: Response) => {

@@ -32,10 +32,23 @@ export interface ResolvedSource {
     definition: ReportDefinition;
 }
 
-/** The key of one user's cached widget result: their role, the report as it stands now and what the page narrows it to (pure). */
+/** The key one user's cached widget goes by: what it is, their role and what it was asked for (pure). */
+export const viewerCacheKey = (name: string, user: AuthUser, asked: unknown): string =>
+    CACHE_KEYS.dashboard(`${name}:${user.username.trim().toLowerCase()}:${user.role}:${createHash('sha1').update(JSON.stringify(asked)).digest('hex')}`);
+
+/** The key of one user's cached report widget: their role, the report as it stands now and what the page narrows it to (pure). */
 export function widgetCacheKey(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view'], narrow: readonly ConditionRule[] = []): string {
-    const hash = createHash('sha1').update(JSON.stringify([module, definition, view, narrow])).digest('hex');
-    return CACHE_KEYS.dashboard(`widget:${user.username.trim().toLowerCase()}:${user.role}:${hash}`);
+    return viewerCacheKey('widget', user, [module, definition, view, narrow]);
+}
+
+/** The owners the page's people come to for the viewer; null = everyone they can see. 403 for a person they may not pick. */
+export const pickedOwners = (people: PageFilters['people'], user: AuthUser): string[] | null =>
+    ownersOf(people, user.username, reportsOf(user.username), hasAdminArea(user, ROLE_DASHBOARD_AREA));
+
+/** The page's period as days of the business calendar; null = every date. */
+export async function pickedPeriod(period: PageFilters['period']) {
+    // Only quarters and the year need the financial year's first month.
+    return resolvePeriod(period, businessToday(), usesFinancialYear(period.preset) ? await financialYearStartMonth() : 1);
 }
 
 /** How the page's filters reached one widget. */
@@ -66,10 +79,8 @@ export interface WidgetNarrowing {
  * field on its form, a date field since removed) is left out and the widget says so, rather than showing nothing.
  */
 export async function widgetNarrowing(report: Pick<ResolvedSource, 'module' | 'definition'>, input: PageFilters, user: AuthUser): Promise<WidgetNarrowing> {
-    const owners = ownersOf(input.people, user.username, reportsOf(user.username), hasAdminArea(user, ROLE_DASHBOARD_AREA));
-    // Only quarters and the year need the financial year's first month.
-    const fyStartMonth = input.followsPeriod && usesFinancialYear(input.period.preset) ? await financialYearStartMonth() : 1;
-    const period = input.followsPeriod ? resolvePeriod(input.period, businessToday(), fyStartMonth) : null;
+    const owners = pickedOwners(input.people, user);
+    const period = input.followsPeriod ? await pickedPeriod(input.period) : null;
     const none: WidgetNarrowing = { narrow: [], previous: null, filters: { people: false, period: null } };
     if (!owners && !period) return none;
 

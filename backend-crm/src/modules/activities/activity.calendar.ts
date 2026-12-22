@@ -200,17 +200,25 @@ export interface FollowupDayFilter {
     lt?: Date;
 }
 
+/** Whose follow-ups to find (`users`; null = everyone's the user can see), and of which types. */
+export interface FollowupFilters {
+    users: readonly string[] | null;
+    types?: readonly string[];
+}
+
+const ownedBy = (users: readonly string[] | null) => (users ? { assignedTo: { in: [...users] } } : {});
+
 /** Open leads (no closing status: Converted and every "Closes the lead" status) with a follow-up in the window. */
 export function leadFollowupWhere(
     user: AuthUser,
-    filters: Pick<CalendarFilters, 'users' | 'types'>,
+    filters: FollowupFilters,
     closingStatuses: ReadonlySet<string>,
     days: FollowupDayFilter,
 ): Prisma.LeadWhereInput {
     const and: Prisma.LeadWhereInput[] = [
         { isDeleted: false },
         buildAccessScopeWhere(user, 'assignedTo', 'leads', 'list'),
-        { assignedTo: { in: [...filters.users] } },
+        ownedBy(filters.users),
         { status: { notIn: [...closingStatuses] } },
         { nextFollowupDate: days },
     ];
@@ -219,11 +227,11 @@ export function leadFollowupWhere(
 }
 
 /** Open opportunities (not Closed Won / Lost) with a follow-up in the window. */
-export function opportunityFollowupWhere(user: AuthUser, filters: Pick<CalendarFilters, 'users' | 'types'>, days: FollowupDayFilter): Prisma.OpportunityWhereInput {
+export function opportunityFollowupWhere(user: AuthUser, filters: FollowupFilters, days: FollowupDayFilter): Prisma.OpportunityWhereInput {
     const and: Prisma.OpportunityWhereInput[] = [
         { isDeleted: false },
         buildAccessScopeWhere(user, 'assignedTo', 'opportunities', 'list'),
-        { assignedTo: { in: [...filters.users] } },
+        ownedBy(filters.users),
         { salesStage: { notIn: [...CLOSED_SALES_STAGES] } },
         { nextFollowupDate: days },
     ];

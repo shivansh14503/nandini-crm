@@ -36,7 +36,18 @@ export type MyDayKey = 'today-schedule' | 'overdue-work' | 'approvals-waiting' |
 /** The team widgets (backend TEAM_BOARDS): people side by side. */
 export type TeamBoard = 'leaderboard' | 'workload';
 /** A widget of the library that draws itself (backend BUILT_IN_WIDGET_KEYS). */
-export type BuiltInWidgetKey = MyDayKey | 'recently-opened' | 'sales-pipeline' | 'monthly-goals' | 'team-leaderboard' | 'team-workload' | 'system-health' | 'signed-in-now';
+export type BuiltInWidgetKey =
+    | MyDayKey
+    | 'needs-attention'
+    | 'recently-opened'
+    | 'sales-pipeline'
+    | 'won-and-billed'
+    | 'contract-renewals'
+    | 'monthly-goals'
+    | 'team-leaderboard'
+    | 'team-workload'
+    | 'system-health'
+    | 'signed-in-now';
 
 export interface BuiltInWidgetSource {
     kind: 'builtin';
@@ -358,6 +369,80 @@ export interface PipelineDto {
     wins: PipelineWin[];
     /** Only the picked people's deals are counted (false: everyone's the viewer can see). */
     narrowed: boolean;
+}
+
+// ── What is slipping, billing and renewals (CRM-670) ─────────────────────────
+
+/** The kinds of the Needs attention widget (backend ATTENTION_KINDS). */
+export type AttentionKind = 'tickets' | 'followups' | 'approvals' | 'deals';
+
+export interface AttentionGroup {
+    kind: AttentionKind;
+    count: number;
+    /** The first rows, the most urgent first; `count` counts them all. */
+    rows: MyDayRow[];
+}
+
+export interface AttentionDto {
+    /** The business day it is worked out for, `YYYY-MM-DD`. */
+    day: string;
+    /** Only the kinds the viewer may see. */
+    groups: AttentionGroup[];
+}
+
+/** A deal with an amount to bill. */
+export interface BillingDeal {
+    id: string;
+    code: string;
+    organizationName: string;
+    salesStage: string;
+    ownerName: string;
+    /** Its Grand Total, in rupees. */
+    amount: number;
+    billed: number;
+    /** On sub-opportunities whose invoice isn't raised yet; part of `unbilled`. */
+    inProcess: number;
+    unbilled: number;
+}
+
+/** The Won and billed widget (CRM-673). */
+export interface BillingDto {
+    /** The deals won in the period, and how much of them is billed. */
+    won: PipelineFigure & { billed: number };
+    /** The days `won` covers; null when it covers every date. */
+    period: PeriodRange | null;
+    /** Every deal that still has an amount to bill, whatever the period. */
+    unbilled: PipelineFigure;
+    /** The largest amounts to bill first. */
+    deals: BillingDeal[];
+}
+
+export interface RenewalContract {
+    id: string;
+    contractNumber: string;
+    contractTitle: string;
+    organizationName: string;
+    ownerName: string;
+    /** `YYYY-MM-DD`. */
+    endDate: string;
+    /** 0 = ends today. */
+    daysLeft: number;
+    /** In rupees; null when the contract has no value. */
+    value: number | null;
+}
+
+/** The contracts that end within some days. */
+export interface RenewalWindow extends PeriodRange {
+    count: number;
+    /** Their Contract Value together, in rupees. */
+    value: number;
+    /** The soonest first. */
+    contracts: RenewalContract[];
+}
+
+/** The Contract renewals widget (CRM-674): the next 30 days, 31 to 60, 61 to 90. */
+export interface RenewalsDto {
+    windows: RenewalWindow[];
 }
 
 /** A figure a monthly goal is set for (backend GOAL_METRICS). */

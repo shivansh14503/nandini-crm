@@ -12,7 +12,7 @@ import { MY_DAY_META, rowHref, rowWhen } from './myDayUi';
 
 /**
  * The rows of one My Day section (CRM-594): when, what, about whom, and a chip for a state that needs attention.
- * Each row opens its record. Shown in the tile's drawer and in the "My work" widgets.
+ * Each row opens its record. Shown in the tile's drawer, in the "My work" widgets and in Needs attention (CRM-672).
  */
 
 const TONE_COLOR: Record<MyDayTone, string> = {
@@ -64,29 +64,30 @@ function Row({ row, today }: { row: MyDayRow; today: string }) {
     );
 }
 
-export function MyDayRows({ section, today, limit }: { section: MyDaySection; today: string; limit?: number }) {
+/** A list of such rows, with how many it leaves out and the page that has them; one line saying so when it is empty. */
+export function WorkRows({ rows, label, today, clear, more, allHref }: { rows: MyDayRow[]; label: string; today: string; clear: string; more: number; allHref: string }) {
     useDisplayFormats();
-    const meta = MY_DAY_META[section.key];
-    const rows = limit ? section.rows.slice(0, limit) : section.rows;
-    // Rows the list leaves out: finished items aren't part of `count`, so only what is still open is promised.
-    const open = rows.filter((row) => row.tone !== 'done').length;
-    const more = Math.max(0, section.count - open);
-
-    if (rows.length === 0) {
-        return <WidgetEmpty Icon={CheckCircleOutlineRoundedIcon} text={meta.clear} tone="success" />;
-    }
+    if (rows.length === 0) return <WidgetEmpty Icon={CheckCircleOutlineRoundedIcon} text={clear} tone="success" />;
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0 }}>
-            <Box role="list" aria-label={meta.label} sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }}>
+            <Box role="list" aria-label={label} sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }}>
                 {rows.map((row) => (
                     <Row key={row.key} row={row} today={today} />
                 ))}
             </Box>
             {more > 0 && (
-                <Box component={Link} href={meta.allHref(today)} sx={widgetMoreLinkSx}>
+                <Box component={Link} href={allHref} sx={widgetMoreLinkSx}>
                     and {fmtCount(more)} more
                 </Box>
             )}
         </Box>
     );
+}
+
+export function MyDayRows({ section, today, limit }: { section: MyDaySection; today: string; limit?: number }) {
+    const meta = MY_DAY_META[section.key];
+    const rows = limit ? section.rows.slice(0, limit) : section.rows;
+    // Rows the list leaves out: finished items aren't part of `count`, so only what is still open is promised.
+    const open = rows.filter((row) => row.tone !== 'done').length;
+    return <WorkRows rows={rows} label={meta.label} today={today} clear={meta.clear} more={Math.max(0, section.count - open)} allHref={meta.allHref(today)} />;
 }

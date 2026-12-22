@@ -6,7 +6,7 @@ import { followUpActivitiesOn, openFollowUpWhere } from '../activities/activity.
 import { loadFollowUpContext } from '../activities/activity.system.js';
 import { loadModuleFieldConfig } from '../form-configs/customFieldValidator.js';
 import { CONVERTED_STATUS } from '../leads/lead.validator.js';
-import { userNames } from '../mass-actions/massAction.service.js';
+import { userNames } from '../shared/userNames.js';
 import { isPartnerCustomerType } from '../shared/customerType.js';
 import { MERGE_ADAPTERS } from './adapters/index.js';
 import { delegateOf, type Db, type MergeAdapter, type MergeRow } from './adapters/types.js';

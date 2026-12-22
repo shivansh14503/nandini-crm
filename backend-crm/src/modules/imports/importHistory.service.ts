@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { StatusCodes } from 'http-status-codes';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
-import { userNames } from '../mass-actions/massAction.service.js';
+import { userNames } from '../shared/userNames.js';
 import { decodeCursor, encodeCursor } from '../record-merge/recordMerge.service.js';
 import { ADMIN_AREA_DENIED_MESSAGE } from '../roles/adminAreas.js';
 import { hasAdminArea } from '../shared/accessControl.js';

@@ -1,5 +1,7 @@
 import type { ApiResponse } from '../types/api.types';
 import type {
+    AttentionDto,
+    BillingDto,
     DashboardCreateInput,
     DashboardDto,
     DashboardFilters,
@@ -12,8 +14,10 @@ import type {
     GoalTargetsDto,
     LibraryWidget,
     MyDayDto,
+    PeopleChoice,
     PipelineDto,
     RecentlyOpenedRow,
+    RenewalsDto,
     TeamBoardDto,
     TeamBoardInput,
     Widget,
@@ -22,7 +26,7 @@ import type {
 } from '../types/dashboard.types';
 import { apiClient } from './apiClient';
 
-/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595, CRM-596, CRM-598, CRM-599, CRM-606): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
+/** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595, CRM-596, CRM-598, CRM-599, CRM-606, CRM-670): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
 
 const BASE = '/api/dashboards';
 const path = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
@@ -44,6 +48,14 @@ export const dashboardService = {
         (await apiClient.post<ApiResponse<TeamBoardDto>>(`${BASE}/team-board`, body, { signal })).data,
     /** The Pipeline widget: open deals stage by stage, what was won in the page's period, the latest wins. */
     pipeline: async (body: DashboardFilters, signal?: AbortSignal): Promise<PipelineDto> => (await apiClient.post<ApiResponse<PipelineDto>>(`${BASE}/pipeline`, body, { signal })).data,
+    /** The Needs attention widget: what is slipping among the page's people. */
+    attention: async (people: PeopleChoice, signal?: AbortSignal): Promise<AttentionDto> =>
+        (await apiClient.post<ApiResponse<AttentionDto>>(`${BASE}/attention`, { people }, { signal })).data,
+    /** The Won and billed widget: what was won in the page's period and billed, and what is still to bill. */
+    billing: async (body: DashboardFilters, signal?: AbortSignal): Promise<BillingDto> => (await apiClient.post<ApiResponse<BillingDto>>(`${BASE}/billing`, body, { signal })).data,
+    /** The Contract renewals widget: the contracts of the page's people that end in the next 90 days. */
+    renewals: async (people: PeopleChoice, signal?: AbortSignal): Promise<RenewalsDto> =>
+        (await apiClient.post<ApiResponse<RenewalsDto>>(`${BASE}/renewals`, { people }, { signal })).data,
     /** The Monthly goals widget: a month's goals against what was brought in, for the page's people. */
     goalProgress: async (body: GoalProgressInput, signal?: AbortSignal): Promise<GoalProgressDto> =>
         (await apiClient.post<ApiResponse<GoalProgressDto>>(`${BASE}/goals/progress`, body, { signal })).data,

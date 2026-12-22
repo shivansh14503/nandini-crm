@@ -1,18 +1,17 @@
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
-import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
+import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { formConfigService } from '../form-configs/formConfig.service.js';
 import { CLOSED_WON_AT_FIELD, CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
 import { CLOSED_SALES_STAGES } from '../opportunities/opportunity.validator.js';
 import { summaryDefinitionSchema, type SummaryDefinition } from '../reports/report.definition.js';
 import type { SummaryRow } from '../reports/report.run.js';
-import { reportsOf } from '../roles/roleRegistry.js';
 import { searchService } from '../search/search.service.js';
-import { buildAccessScopeWhere, hasAdminArea } from '../shared/accessControl.js';
-import { ownersOf, peopleSchema, periodSchema, type PeriodRange } from './dashboard.filters.js';
-import { holds, ROLE_DASHBOARD_AREA, runNarrowed, WIDGET_CACHE_SECONDS, widgetNarrowing } from './dashboard.run.js';
+import { buildAccessScopeWhere } from '../shared/accessControl.js';
+import { userNames } from '../shared/userNames.js';
+import { peopleSchema, periodSchema, type PeriodRange } from './dashboard.filters.js';
+import { holds, pickedOwners, runNarrowed, viewerCacheKey, WIDGET_CACHE_SECONDS, widgetNarrowing } from './dashboard.run.js';
 
 /**
  * The Pipeline widget (dashboard redesign, Jira CRM-599): the open deals stage by stage, what was won, and the deals
@@ -123,16 +122,15 @@ async function latestWins(user: AuthUser, owners: string[] | null): Promise<Pipe
         select: { id: true, grandTotal: true, assignedTo: true, closedWonAt: true },
     });
     if (deals.length === 0) return [];
-    const [cards, users] = await Promise.all([
+    const [cards, nameOf] = await Promise.all([
         searchService.cards(
             MODULE,
             deals.map((deal) => deal.id),
             user,
         ),
-        prisma.user.findMany({ where: { username: { in: [...new Set(deals.map((deal) => deal.assignedTo))] } }, select: { username: true, fullName: true } }),
+        userNames(deals.map((deal) => deal.assignedTo.trim())),
     ]);
     const cardOf = new Map(cards.map((card) => [card.id.toLowerCase(), card]));
-    const nameOf = new Map(users.map((u) => [u.username.toLowerCase(), u.fullName.trim() || u.username]));
     return deals.flatMap((deal): PipelineWinDto[] => {
         const card = cardOf.get(deal.id.toLowerCase());
         if (!card || !deal.closedWonAt) return [];
@@ -144,7 +142,7 @@ async function latestWins(user: AuthUser, owners: string[] | null): Promise<Pipe
 /** The pipeline for the page's people and period, as the user may see it. 403 for a role that doesn't list opportunities, or a person the user may not pick. */
 export async function loadPipeline(body: unknown, user: AuthUser): Promise<PipelineDto> {
     const { people, period } = pipelineSchema.parse(body);
-    const owners = ownersOf(people, user.username, reportsOf(user.username), hasAdminArea(user, ROLE_DASHBOARD_AREA));
+    const owners = pickedOwners(people, user);
     const run = async (definition: SummaryDefinition, followsPeriod: boolean) => {
         const { narrow, filters } = await widgetNarrowing({ module: MODULE, definition }, { people, period, followsPeriod, periodField: CLOSED_WON_AT_FIELD }, user);
         const result = await runNarrowed(user, MODULE, definition, 'list', narrow);
@@ -153,8 +151,7 @@ export async function loadPipeline(body: unknown, user: AuthUser): Promise<Pipel
     };
     // The reports first: they refuse a role that doesn't list opportunities.
     const [open, won, configs] = await Promise.all([run(PIPELINE_REPORTS.open, false), run(PIPELINE_REPORTS.won, true), formConfigService.getAllConfigs(true)]);
-    const winsKey = createHash('sha1').update(JSON.stringify(owners)).digest('hex');
-    const wins = await cacheService.getOrSetGuarded(CACHE_KEYS.dashboard(`wins:${user.username.trim().toLowerCase()}:${user.role}:${winsKey}`), WIDGET_CACHE_SECONDS, () => latestWins(user, owners));
+    const wins = await cacheService.getOrSetGuarded(viewerCacheKey('wins', user, owners), WIDGET_CACHE_SECONDS, () => latestWins(user, owners));
     const categoryKey = configs.fieldsByModule[MODULE].find((field) => field.fieldKey === STAGE_FIELD)?.dropdownCategoryKey;
     const options = configs.categories.find((category) => category.key === categoryKey)?.options ?? [];
     return {
