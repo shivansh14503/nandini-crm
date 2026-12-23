@@ -2,7 +2,6 @@
 
 import { useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Box } from '@mui/material';
-import { useDisplayFormats } from '@/utils/formats';
 import { dash, HOVER, stillSx, tint, tnum, type } from './dash';
 import { Figure } from './Figure';
 import { shortFigure } from './numbers';
@@ -53,12 +52,13 @@ interface ChartFrameProps<C extends ChartColumn> extends ChartBaseProps<C> {
  * the records of one. The chart is one stop for the Tab key.
  */
 export function ChartFrame<C extends ChartColumn>({ label, columns, ticks, money = false, point, onPoint, onPick, height = HEIGHT, marks, draw }: ChartFrameProps<C>) {
-    useDisplayFormats();
     const [stop, setStop] = useState<string | null>(null);
     const top = ticks[ticks.length - 1];
     const now = columns.findIndex((column) => column.now);
     const anchor = Math.max(now, 0);
     const every = Math.max(1, Math.ceil(columns.length / LABELS));
+    /** `Apr 2025`: on a phone there is room for every other one only. */
+    const long = columns.some(({ axis }) => axis.length > 6);
     const tabStop = columns.some((column) => column.key === stop) ? stop : columns[now < 0 ? columns.length - 1 : now]?.key;
     const gutter = `${Math.max(...ticks.map((tick) => shortFigure(tick, money).length)) + 1}ch`;
 
@@ -128,7 +128,7 @@ export function ChartFrame<C extends ChartColumn>({ label, columns, ticks, money
                                 backgroundColor: 'transparent',
                                 transition: `background-color ${HOVER}`,
                                 '&[data-lit="true"]': { backgroundColor: tint(dash.accent, 6) },
-                                '&:focus-visible': { boxShadow: `inset 0 0 0 2px ${tint(dash.accent, 70)}` },
+                                '&:focus-visible': { outline: '2px solid transparent', boxShadow: `inset 0 0 0 2px ${tint(dash.accent, 70)}` },
                                 ...stillSx,
                             }}
                         >
@@ -137,11 +137,21 @@ export function ChartFrame<C extends ChartColumn>({ label, columns, ticks, money
                     ))}
                 </Box>
             </Box>
-            <Box aria-hidden sx={{ display: 'flex', ml: gutter, height: 18, mt: '6px' }}>
+            <Box aria-hidden sx={{ display: 'flex', ml: gutter, height: 18, mt: '6px', containerType: 'inline-size' }}>
                 {columns.map((column, i) => (
                     <Box key={column.key} sx={{ position: 'relative', flex: '1 1 0', minWidth: 0 }}>
                         {(i - anchor) % every === 0 && (
-                            <Box component="span" sx={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', ...(column.now ? { color: dash.accentText, fontWeight: 600 } : {}) }}>
+                            <Box
+                                component="span"
+                                sx={{
+                                    position: 'absolute',
+                                    left: '50%',
+                                    transform: 'translateX(-50%)',
+                                    whiteSpace: 'nowrap',
+                                    ...(column.now ? { color: dash.accentText, fontWeight: 600 } : {}),
+                                    ...(long && ((i - anchor) / every) % 2 ? { '@container (max-width: 420px)': { display: 'none' } } : {}),
+                                }}
+                            >
                                 {column.axis}
                             </Box>
                         )}

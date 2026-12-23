@@ -4,10 +4,21 @@ import { daysApart, daysText, plural } from '../../kit/numbers';
 import type { RecordsAsk } from '../../records/desk';
 import type { MoneyPart } from './MoneySplit';
 
-/** What the panels of the Renewals screen share: the parts of their bars, what those are worth, and the records behind them. */
+/** What the renewal dashlets share: the figures over the lists, the parts of their bars, what those are worth, and the records behind them. */
 
 type Contracts = NonNullable<RenewalsScreenDto['contracts']>;
 type Unbilled = NonNullable<RenewalsScreenDto['unbilled']>;
+
+/** The amounts that can slip, in the order they stand. */
+export const SLIP_TILES = ['ended', 'd30', 'unbilled'] as const satisfies readonly (RenewalWindowKey | 'unbilled')[];
+export type SlipTile = (typeof SLIP_TILES)[number];
+/** The ones of `tiles` the viewer's role shows. */
+export const openSlipTiles = ({ contracts, unbilled }: Pick<RenewalsScreenDto, 'contracts' | 'unbilled'>, tiles: readonly SlipTile[]): SlipTile[] => tiles.filter((tile) => (tile === 'unbilled' ? unbilled : contracts) !== null);
+
+/** Rows of the two lists while nobody said how many: as many in both, so that side by side their cards end together, and few when one of them is short. */
+export function rowsBeside({ contracts, unbilled }: Pick<RenewalsScreenDto, 'contracts' | 'unbilled'>): number | undefined {
+    return contracts && unbilled ? Math.min(7, Math.max(4, Math.min(allWindows(contracts.windows).count, unbilled.count))) : undefined;
+}
 
 /** Records counted together, and what they come to. Null = none of them has a value: that is not ₹0. */
 export interface Worth {
@@ -104,8 +115,17 @@ export interface PeopleList {
     rows: PersonWorth[];
 }
 
-/** Who has how much of each list: the most first, what nobody has last. With fewer than two people there is nobody to compare, and no list. */
-export function peopleLists({ contracts, unbilled, people }: RenewalsScreenDto): PeopleList[] {
+type Owned = Pick<RenewalsScreenDto, 'contracts' | 'unbilled' | 'people' | 'narrowed'>;
+
+/** Whether there is somebody to compare in it. Not when one person was picked: the others who show up then only share some of theirs. */
+export function compares({ key, rows }: PeopleList, { contracts, unbilled, narrowed }: Owned): boolean {
+    const all = key === 'contracts' ? contracts && allWindows(contracts.windows).count : unbilled?.count;
+    return rows.filter(({ person }) => person).length > 1 && !(narrowed && rows.some(({ count }) => count === all));
+}
+
+/** Who has how much of each list: the most first, what nobody has last. A list with nobody to compare only stands where neither has. */
+export function peopleLists(data: Owned): PeopleList[] {
+    const { contracts, unbilled, people } = data;
     const list = (key: PeopleKey, part: 'ending' | 'unbilled'): PeopleList => ({
         key,
         rows: people
@@ -113,7 +133,9 @@ export function peopleLists({ contracts, unbilled, people }: RenewalsScreenDto):
             .filter(({ count }) => count > 0)
             .sort((a, b) => Number(!a.person) - Number(!b.person) || b.amount - a.amount || b.count - a.count),
     });
-    return [...(contracts ? [list('contracts', 'ending')] : []), ...(unbilled ? [list('unbilled', 'unbilled')] : [])].filter(({ rows }) => rows.filter(({ person }) => person).length > 1);
+    const lists = [...(contracts ? [list('contracts', 'ending')] : []), ...(unbilled ? [list('unbilled', 'unbilled')] : [])].filter(({ rows }) => rows.length > 0);
+    const several = lists.filter((one) => compares(one, data));
+    return several.length ? several : lists;
 }
 
 /** `12 contracts`, `1 deal`. */

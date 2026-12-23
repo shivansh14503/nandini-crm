@@ -7,7 +7,7 @@ import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
-import { withListOrigin } from '@/utils/listOrigin';
+import { withDashboardOrigin, withListOrigin } from '@/utils/listOrigin';
 import type { Contact } from '@/types/contact.types';
 import { useContact } from '@/hooks/queries';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
@@ -37,7 +37,7 @@ export function ContactDetailDrawer({ contact, open, onClose, onEdit }: ContactD
         if (onEdit) {
             onEdit(c.id);
         } else {
-            router.push(ROUTES.CONTACT_EDIT(c.id));
+            router.push(withDashboardOrigin(ROUTES.CONTACT_EDIT(c.id)));
         }
     };
 

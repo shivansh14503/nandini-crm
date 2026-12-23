@@ -5,7 +5,7 @@ import type { SvgIconComponent } from '@mui/icons-material';
 import { Box } from '@mui/material';
 import type { GoalDto } from '@/types/dashboardScreens.types';
 import { dash, ellipsis, focusRing, HOVER, hueText, pressedSx, srOnly, stillSx, surface, tint, type, wash, type Hue, type Sx } from './dash';
-import { Figure } from './Figure';
+import { Figure, type FigureProps } from './Figure';
 import { exactFigure, shareText } from './numbers';
 import { TickBar } from './TickBar';
 
@@ -23,8 +23,28 @@ export function TileIcon({ Icon, tone }: { Icon: SvgIconComponent; tone?: 'bad' 
     );
 }
 
+/** The figure of a tile: short for the eye, all of it for a screen reader. */
+export const TileFigure = ({ value, money = false, sx }: Pick<FigureProps, 'value' | 'money' | 'sx'>) =>
+    money ? (
+        <>
+            <Box component="span" aria-hidden sx={{ display: 'inline-flex' }}>
+                <Figure value={value} money sx={sx} />
+            </Box>
+            <Box component="span" sx={srOnly}>
+                {exactFigure(value, true)}
+            </Box>
+        </>
+    ) : (
+        <Figure value={value} sx={sx} />
+    );
+
+/** Under this width of a tile its long name doesn't fit beside the icon. */
+const NARROW = '@container (max-width: 189px)';
+
 export interface StatTileProps {
     label: string;
+    /** The label where the tile is too narrow for it. */
+    short?: string;
     Icon: SvgIconComponent;
     /** The figure. A string is written as it is (`3h 20m`, `—`). */
     value: number | string;
@@ -42,17 +62,18 @@ export interface StatTileProps {
     children?: ReactNode;
 }
 
-/** A headline figure of a screen that watches something: a card of its own, which filters or opens what it counts. */
-export function StatTile({ label, Icon, value, money = false, tone, note, tip, onPress, pressed, children }: StatTileProps) {
+/** A headline figure of a screen that watches something: a card of its own, which filters or opens what it counts. What it says is also its name for screen readers. */
+export function StatTile({ label, short, Icon, value, money = false, tone, note, tip, onPress, pressed, children }: StatTileProps) {
     const said = typeof value === 'number' ? exactFigure(value, money) : value;
     return (
         <Box
             component={onPress ? 'button' : 'div'}
-            {...(onPress ? { type: 'button' as const, onClick: onPress, 'aria-pressed': pressed } : { role: 'group' })}
-            aria-label={`${label}: ${said}`}
+            {...(onPress ? { type: 'button' as const, onClick: onPress, 'aria-pressed': pressed } : {})}
             data-tip={typeof value === 'number' && money ? `${said}\n${tip}` : tip}
             sx={{
                 ...surface,
+                position: 'relative',
+                containerType: 'inline-size',
                 appearance: 'none',
                 font: 'inherit',
                 textAlign: 'left',
@@ -70,12 +91,23 @@ export function StatTile({ label, Icon, value, money = false, tone, note, tip, o
         >
             <Box component="span" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: 28 }}>
                 <Box component="span" sx={{ ...type.label, fontWeight: pressed ? 600 : 500, ...ellipsis }}>
-                    {label}
+                    {short ? (
+                        <>
+                            <Box component="span" sx={{ [NARROW]: { display: 'none' } }}>
+                                {label}
+                            </Box>
+                            <Box component="span" sx={{ display: 'none', [NARROW]: { display: 'inline' } }}>
+                                {short}
+                            </Box>
+                        </>
+                    ) : (
+                        label
+                    )}
                 </Box>
                 <TileIcon Icon={Icon} tone={tone} />
             </Box>
             <Box component="span" sx={{ ...type.value, ...(tone ? { color: hueText(tone) } : {}) }}>
-                {typeof value === 'number' ? <Figure value={value} money={money} /> : value}
+                {typeof value === 'number' ? <TileFigure value={value} money={money} /> : value}
             </Box>
             {note !== undefined && (
                 <Box component="span" sx={{ ...type.small, minHeight: 17, display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
@@ -119,7 +151,7 @@ export function GoalBar({ goal, money = false, hue = 'accent', height, sx }: Goa
                 </span>
                 <Box component="span" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: behind ? dash.warnText : dash.ink2 }}>
                     {behind && (
-                        <Box component="span" sx={{ '@container (max-width: 189px)': srOnly }}>
+                        <Box component="span" sx={{ [NARROW]: srOnly }}>
                             Behind ·{' '}
                         </Box>
                     )}

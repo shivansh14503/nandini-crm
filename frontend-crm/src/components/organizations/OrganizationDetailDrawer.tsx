@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
-import { withListOrigin } from '@/utils/listOrigin';
+import { withDashboardOrigin, withListOrigin } from '@/utils/listOrigin';
 import type { ExtendedOrganization } from '@/types/organization.types';
 import { useOrganization } from '@/hooks/queries';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
@@ -35,7 +35,7 @@ export function OrganizationDetailDrawer({ organization, open, onClose, onEdit, 
         if (onEdit) {
             onEdit(org.id);
         } else {
-            router.push(ROUTES.ORGANIZATION_EDIT(org.id));
+            router.push(withDashboardOrigin(ROUTES.ORGANIZATION_EDIT(org.id)));
         }
     };
 

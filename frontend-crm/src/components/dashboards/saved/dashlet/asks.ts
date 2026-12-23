@@ -1,0 +1,116 @@
+import type { QueryKey } from '@tanstack/react-query';
+import { RECENT_KEY } from '@/hooks/queries/dashboardKeys';
+import { screenKey } from '@/hooks/queries/useDashboardScreens';
+import { attentionKey, widgetRunKey } from '@/hooks/queries/useDashboards';
+import { ADMIN_SESSIONS_QUERY_KEY } from '@/hooks/queries/useSessionsAdmin';
+import { systemHealthKeys } from '@/hooks/queries/useSystemHealth';
+import { runsDefinition, type BuiltInWidgetKey, type DashboardFilters, type RecordsAsk, type ScreenInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
+import { QUEUE_KINDS, type QueueKind, type ScreenKey } from '@/types/dashboardScreens.types';
+import type { ReportModule } from '@/types/report.types';
+import { ALL_TIME, EVERYONE } from '../../filters/dashboardFilters';
+import { DASHLET_SPECS, NOW_DATES } from './specs';
+
+/**
+ * What a dashlet asks the server for: its own people, time and conditions, else the page's. Dashlets of one board that ask
+ * the same of a built-in tab share its answer, so they can't disagree. Pure.
+ */
+
+type Asking = Pick<Widget, 'source' | 'view' | 'period' | 'followsPeriod' | 'periodField' | 'people' | 'rows' | 'options'>;
+
+/** Whose records and which days a dashlet shows; a period that hasn't been picked anywhere is every date. */
+export const filtersOf = ({ people, period, followsPeriod }: Pick<Widget, 'people' | 'period' | 'followsPeriod'>, page: DashboardFilters): DashboardFilters => ({
+    people: people ?? page.people,
+    period: period ?? (followsPeriod ? page.period : ALL_TIME),
+});
+
+/** What a widget that runs a definition is run with. Null: it isn't known yet whom the viewer may pick, or it draws itself. */
+export function runOf(widget: Asking, page: DashboardFilters | null): WidgetRunInput | null {
+    const { source, view, periodField, rows, period, followsPeriod } = widget;
+    if (!page || !runsDefinition(source)) return null;
+    // Its own time counts whether or not it follows the page.
+    return { source, view, ...filtersOf(widget, page), ownPeriod: period !== null, followsPeriod: period !== null || followsPeriod, periodField, ...(rows ? { rows } : {}) };
+}
+
+/** What a built-in dashlet narrows the records of each module to, and the fields it adds to them. */
+function recordsOf(key: BuiltInWidgetKey, { period, periodField, options }: Asking): ScreenInput['records'] {
+    const { modules, lists, time } = DASHLET_SPECS[key];
+    const asked = [...new Set([...modules, ...lists])].flatMap((module, i): [ReportModule, RecordsAsk][] => {
+        const conditions = modules.includes(module) ? options?.conditions[module] : undefined;
+        const columns = lists.includes(module) ? options?.columns[module] : undefined;
+        // The date somebody picked is one of the first module's.
+        const field = time === 'date' && period ? ((i === 0 ? periodField : null) ?? NOW_DATES[module]) : undefined;
+        const ask: RecordsAsk = { ...(conditions ? { conditions } : {}), ...(period && field ? { within: { field, period } } : {}), ...(columns?.length ? { columns } : {}) };
+        return Object.keys(ask).length ? [[module, ask]] : [];
+    });
+    return asked.length ? Object.fromEntries(asked) : undefined;
+}
+
+/** The work a list of one kind is made of: asked for alone, which is read faster, once the list has a time, conditions or columns of its own. Until then it shares the tab's answer. */
+const ONE_KIND: Readonly<Partial<Record<BuiltInWidgetKey, QueueKind[]>>> = { 'today-schedule': ['activities', 'followups'], 'overdue-work': ['activities', 'followups'], 'my-tickets': ['tickets'], 'my-renewals': ['renewals'] };
+
+/** The kinds of work a list of the viewer's day is asked for; undefined = all of them. `own`: it asks for something else than the tab anyway. */
+function kindsOf(key: BuiltInWidgetKey, { options }: Asking, own: boolean): QueueKind[] | undefined {
+    if (key !== 'today-queue') return own ? ONE_KIND[key] : undefined;
+    // In the order they come in, whichever order somebody put them in: the same kinds are the same question.
+    const kinds = QUEUE_KINDS.filter((kind) => options?.parts?.includes(kind));
+    return kinds.length && kinds.length < QUEUE_KINDS.length ? kinds : undefined;
+}
+
+/** What a built-in tab as it comes is asked for: every dashlet on it with no people, time or conditions of its own shares the answer. */
+export const tabInput = (tab: ScreenKey, { people, period }: DashboardFilters): ScreenInput => (tab === 'today' ? {} : tab === 'renewals' ? { people } : { people, period });
+
+/** What a built-in dashlet asks of the tab it is a part of; null = not yet, or it isn't part of one. */
+export function screenOf(widget: Asking, page: DashboardFilters | null): { screen: ScreenKey; input: ScreenInput } | null {
+    if (!page || widget.source.kind !== 'builtin') return null;
+    const key = widget.source.widgetKey;
+    const { screen, time } = DASHLET_SPECS[key];
+    if (!screen) return null;
+    const records = recordsOf(key, widget);
+    const { people, period } = filtersOf(widget, page);
+    const days = screen === 'today' && time === 'days' ? widget.period : null;
+    const kinds = kindsOf(key, widget, Boolean(days || records));
+    return {
+        screen,
+        input: {
+            // A time of its own narrows the records of what shows how things stand now; the period of its figures stays the page's.
+            ...tabInput(screen, { people, period: time === 'date' ? page.period : period }),
+            ...(days ? { period: days } : {}),
+            ...(kinds ? { kinds } : {}),
+            ...(records ? { records } : {}),
+        },
+    };
+}
+
+/** The people, days and conditions the records behind a dashlet's numbers are listed for: the ones it was counted for. */
+export function deskOf(widget: Asking, page: DashboardFilters): ScreenInput {
+    const part = screenOf(widget, page);
+    if (!part) return filtersOf(widget, page);
+    // Today is always the viewer's own, and says its days itself.
+    return part.screen === 'today' ? { people: { kind: 'me' }, period: ALL_TIME, records: part.input.records } : part.input;
+}
+
+/** A month's goals are the month's, whatever period the page shows. */
+export const goalsInput = (people: DashboardFilters['people']): DashboardFilters => ({ people, period: { preset: 'this_month' } });
+
+/** The reads a dashlet is drawn from: what its Refresh reads again. `team`: the viewer has the Team tab. */
+export function readsOf(widget: Asking, page: DashboardFilters | null, team: boolean): QueryKey[] {
+    if (!page) return [];
+    if (widget.source.kind !== 'builtin') return [widgetRunKey(runOf(widget, page))];
+    const part = screenOf(widget, page);
+    if (part) return [screenKey(part.screen, part.input)];
+    const people = widget.people ?? page.people ?? EVERYONE;
+    switch (widget.source.widgetKey) {
+        case 'needs-attention':
+            return [attentionKey(people)];
+        case 'recently-opened':
+            return [RECENT_KEY];
+        case 'monthly-goals':
+            return [team ? screenKey('team', goalsInput(people)) : screenKey('today', {})];
+        case 'system-health':
+            return [systemHealthKeys.diagnostics()];
+        case 'signed-in-now':
+            return [ADMIN_SESSIONS_QUERY_KEY];
+        default:
+            return [];
+    }
+}

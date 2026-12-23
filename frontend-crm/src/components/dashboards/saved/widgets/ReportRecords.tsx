@@ -25,10 +25,10 @@ import { useOpenRecord } from './useOpenRecord';
 import { useRecordsTable, useReportRecords, type ReportListInput } from './useReportRecords';
 
 export interface ReportRecordsProps extends ReportListInput {
-    /** The widget's name. */
+    /** The dashlet's name. */
     title: string;
-    /** The report's own page. */
-    href: string;
+    /** The report's own page, where there is one. */
+    href?: string;
     ask: ReportAsk;
     today: string;
     onClose: () => void;
@@ -37,7 +37,7 @@ export interface ReportRecordsProps extends ReportListInput {
 const PAD = { xs: '16px', md: '20px' } as const;
 
 /**
- * The records behind a mark of a report widget: exactly the ones it counts, a page at a time. The groups that were pressed
+ * The records behind a mark of a report dashlet: exactly the ones it counts, a page at a time. The groups that were pressed
  * show as chips that can be taken off again. A drawer at the side, a sheet from the bottom on phones, as for the marks of
  * the other panels.
  */
@@ -112,10 +112,12 @@ export function ReportRecords({ title, href, ask, today, onClose, ...input }: Re
                     </Box>
                 )}
                 {table === null ? (
-                    <EmptyNote Icon={ListAltOutlinedIcon} title="These records are listed in the report">
-                        <Button component={Link} href={href} variant="contained" sx={{ ...primaryButtonSx, minHeight: 36 }}>
-                            Open report
-                        </Button>
+                    <EmptyNote Icon={ListAltOutlinedIcon} title={href ? 'These records are listed in the report' : 'These records can’t be listed with so many conditions inside each other'}>
+                        {href && (
+                            <Button component={Link} href={href} variant="contained" sx={{ ...primaryButtonSx, minHeight: 36 }}>
+                                Open report
+                            </Button>
+                        )}
                     </EmptyNote>
                 ) : first ? (
                     lines.length > 0 ? (

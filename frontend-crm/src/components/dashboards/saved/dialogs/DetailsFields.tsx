@@ -40,7 +40,7 @@ export const detailsOf = (dashboard: DashboardDto): Details => ({
 export const formSx: Sx = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '16px', py: '4px' };
 
 /** A field's label, with what there is to know about it behind a small mark. */
-function Label({ htmlFor, tip, children }: { htmlFor?: string; tip?: string; children: string }) {
+export function Label({ htmlFor, tip, children }: { htmlFor?: string; tip?: string; children: string }) {
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', height: 20, mb: '4px' }}>
             <Box component={htmlFor ? 'label' : 'span'} htmlFor={htmlFor} sx={{ ...fieldLabelSx, mb: 0 }}>
@@ -133,7 +133,7 @@ export function OpensOnField({ value, onChange }: { value: Details['defaultPerio
     );
 }
 
-const ROLES_TIP = 'It becomes their dashboard\nThey open on it unless they chose another one, and can arrange it for themselves. Widgets you lock stay.\nEveryone sees only the records their own role shows them.';
+const ROLES_TIP = 'It becomes their dashboard\nThey open on it unless they chose another one, and can arrange it for themselves. Dashlets you lock stay.\nEveryone sees only the records their own role shows them.';
 
 /** The roles whose people see a role dashboard. */
 export function RolesField({ value, onChange }: { value: number[]; onChange: (roleIds: number[]) => void }) {

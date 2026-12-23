@@ -14,13 +14,14 @@ interface Worded {
     money: boolean;
 }
 
-/** `Tue 22 Dec`, `15–21 Dec`, `Dec`. */
-export const columnName = (days: DaysDto, unit: PeriodDto['unit'], today: string) => (unit === 'day' ? fmtShortDay(days.from, { weekday: true }) : bucketText(days, unit, today));
+const yearOf = (day: string, today: string) => (day.slice(0, 4) === today.slice(0, 4) ? '' : ` ${day.slice(0, 4)}`);
+/** `Tue 22 Dec`, `15–21 Dec`, `Dec`; the year only when it isn't `today`'s. */
+export const columnName = (days: DaysDto, unit: PeriodDto['unit'], today: string) => (unit === 'day' ? `${fmtShortDay(days.from, { weekday: true })}${yearOf(days.from, today)}` : bucketText(days, unit, today));
 
 function worded(value: number | null, before: number | null, bucket: BucketDto, { period, today, money }: Worded, by = '') {
     const name = `${by}${columnName(bucket, period.unit, today)}`;
     const so = value !== null && bucket.state === 'running' && !by ? ' so far' : '';
-    const was = before === null || !bucket.before ? '' : `${by ? `${by}${fmtShortDay(bucket.before.to)}` : daysText(bucket.before, today)}: ${exactFigure(before, money)}`;
+    const was = before === null || !bucket.before ? '' : `${by ? `${by}${fmtShortDay(bucket.before.to)}${yearOf(bucket.before.to, today)}` : daysText(bucket.before, today)}: ${exactFigure(before, money)}`;
     const head = value === null ? '—' : exactFigure(value, money);
     return { tip: [head, `${name}${so}`, was].join('\n'), say: `${name}${so}: ${value === null ? 'not begun' : head}${was ? `. ${was}` : ''}` };
 }

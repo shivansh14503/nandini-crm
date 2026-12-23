@@ -7,7 +7,7 @@ import { primaryButtonSx } from '@/components/settings/form-customization/builde
 import type { DefaultPeriodPreset, Period, PeriodPreset } from '@/types/dashboard.types';
 import { dash, type } from '../kit/dash';
 import { daysApart, daysText, plural } from '../kit/numbers';
-import { presetLabel } from './dashboardFilters';
+import { periodText, presetLabel } from './dashboardFilters';
 import { pillFieldSx } from './pill';
 import { RangeCalendar } from './RangeCalendar';
 
@@ -37,7 +37,7 @@ export function PeriodPill({ value, opensOn, today, max, onChange }: PeriodPillP
     const base: PeriodPreset = opensOn ?? 'all';
     const preset = value?.preset ?? base;
     const custom = preset === 'custom' && value?.from && value.to ? { from: value.from, to: value.to } : null;
-    const shown = custom ? daysText(custom, today) : presetLabel(preset);
+    const shown = value ? periodText(value, today) : presetLabel(base);
 
     const pick = (next: PeriodPreset) => {
         if (next === 'custom') return;
@@ -116,7 +116,8 @@ export function PeriodPill({ value, opensOn, today, max, onChange }: PeriodPillP
     );
 }
 
-function CustomRange({ initial, today, max, onApply }: { initial: { from: string; to: string } | null; today: string; max: string | null; onApply: (from: string, to: string) => void }) {
+/** Two days picked in a calendar, taken over with Apply. */
+export function CustomRange({ initial, today, max, onApply }: { initial: { from: string; to: string } | null; today: string; max: string | null; onApply: (from: string, to: string) => void }) {
     const [range, setRange] = useState(initial ?? { from: '', to: '' });
     const { from, to } = range;
     return (

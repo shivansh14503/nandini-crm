@@ -6,7 +6,7 @@ import { useDashboardMutations, useSavedDashboard } from '@/hooks/queries/useDas
 import { ApiClientError } from '@/services/apiClient';
 import type { DashboardDto, DashboardUpdateInput } from '@/types/dashboard.types';
 import { useDesk } from '../../records/desk';
-import { failureText } from '../../screens/ScreenGate';
+import { failureText } from '../../kit/failureText';
 import { DescriptionField, detailsOf, formSx, NameField, OpensOnField, RolesField, saidName, type Details } from './DetailsFields';
 import { DialogFrame } from './DialogFrame';
 

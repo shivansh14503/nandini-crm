@@ -5,7 +5,7 @@ import { defaultDefinition } from '@/components/reports/reportUi';
 import type { DashboardPeople, PeopleChoice, WidgetFilters } from '@/types/dashboard.types';
 import { MAX_REPORT_CONDITION_DEPTH, type ReportCatalog, type ReportConditions, type ReportDefinition, type SummaryDefinition, type TableDefinition } from '@/types/report.types';
 
-/** How the records behind a mark of a report widget are asked for: the report as a table, narrowed to the page's people and period as the widget itself was. */
+/** How the records behind a mark of a report dashlet are asked for: the report as a table, narrowed to the page's people and period as the dashlet itself was. */
 
 const DATE_WORDS = /^(before|after|today|yesterday|tomorrow|this_|last_|next_|within_|older_)/;
 const A_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -28,7 +28,7 @@ function ownersOf(choice: PeopleChoice, viewer: string, people: DashboardPeople)
     return [viewer];
 }
 
-/** What the page narrowed a widget to, as tests on its records: the same ones the server put on the report. */
+/** What the page narrowed a dashlet to, as tests on its records: the same ones the server put on the report. */
 export function pageTests(reached: WidgetFilters, choice: PeopleChoice, viewer: string, people: DashboardPeople): ConditionRule[] | null {
     const owners = reached.people ? ownersOf(choice, viewer, people) : [];
     if (!owners) return null;

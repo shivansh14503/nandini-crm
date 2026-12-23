@@ -32,7 +32,7 @@ export function UndoNote({ removed, byKey, onUndo, onGone }: UndoNoteProps) {
             sx={{ left: { sm: 'calc(50% - var(--crm-right-panel-space, 0px) / 2)' } }}
         >
             <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: '12px', maxWidth: 420, width: { xs: '100%', sm: 'auto' }, pl: '16px', pr: '6px', py: '6px', borderRadius: '12px', color: dash.tipInk, backgroundColor: dash.tip, boxShadow: dash.shadowPop }}>
-                <Box sx={{ ...type.label, ...ellipsis, flex: 1, color: 'inherit' }}>{removed.length === 1 ? `Removed ${widgetName(removed[0])}` : `Removed ${removed.length} widgets`}</Box>
+                <Box sx={{ ...type.label, ...ellipsis, flex: 1, color: 'inherit' }}>{removed.length === 1 ? `Removed ${widgetName(removed[0])}` : `Removed ${removed.length} dashlets`}</Box>
                 <Box
                     component="button"
                     type="button"

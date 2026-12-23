@@ -1,16 +1,16 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import QueryStatsIcon from '@mui/icons-material/QueryStats';
 import SyncProblemIcon from '@mui/icons-material/SyncProblem';
 import { displayName } from '@/components/common/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useScreen } from '@/hooks/queries/useDashboardScreens';
 import type { DashboardDto, DashboardFilters, DashboardPeople } from '@/types/dashboard.types';
-import type { ScreenDtos, ScreenKey } from '@/types/dashboardScreens.types';
-import { useDisplayFormats } from '@/utils/formats';
+import type { ScreenDtos } from '@/types/dashboardScreens.types';
 import { useBusinessToday } from '@/utils/userAvailability';
-import { failureText } from '../screens/ScreenGate';
+import { failureText } from '../kit/failureText';
+import { leaveFullscreen } from '../tv/tvScreen';
 import { SalesWall } from './SalesWall';
 import { SavedWall } from './SavedWall';
 import { SupportWall } from './SupportWall';
@@ -22,12 +22,15 @@ import { periodText, spanText, whoseText } from './wallWords';
 
 export interface DashboardWallProps {
     name: string;
-    /** What hangs on the wall: a fixed screen in its wall layout, or a saved dashboard a screenful at a time. */
-    show: { screen: ScreenKey } | { dashboard: DashboardDto };
+    /** A built-in tab hangs in its own wall layout; one the viewer set up themselves, or a saved dashboard, a screenful at a time. */
+    board: DashboardDto;
     filters: DashboardFilters | null;
     people: DashboardPeople | undefined;
     onExit: () => void;
 }
+
+/** Once the wall is gone; React may take it down only to put it up again. */
+const leaveFullscreenLater = () => void setTimeout(() => !document.querySelector('[data-wall]') && leaveFullscreen());
 
 /** `Everyone · 1–22 Dec`. */
 const captionOf = (...parts: string[]) => parts.filter(Boolean).join(' · ');
@@ -37,14 +40,16 @@ const captionOf = (...parts: string[]) => parts.filter(Boolean).join(' · ');
  * keeps the display awake and its numbers fresh, and has nothing to press but the way out. The address keeps `tv=1`, so
  * the bookmark of a wall display opens straight into it.
  */
-export function DashboardWall({ name, show, filters, people, onExit }: DashboardWallProps) {
-    useDisplayFormats();
+export function DashboardWall({ name, board, filters, people, onExit }: DashboardWallProps) {
+    // The browser's own Back leads off the wall too, and the page that follows doesn't fill the display.
+    useEffect(() => leaveFullscreenLater, []);
     const { user } = useAuth();
     const today = useBusinessToday();
     const whose = whoseText(filters, people, user ? displayName(user) : '');
-    if ('dashboard' in show) return <SavedWall dashboard={show.dashboard} name={name} caption={captionOf(whose, filters ? periodText(filters, today) : '')} filters={filters} onExit={onExit} />;
+    const tab = board.scope === 'screen' && !board.personalized ? board.id : null;
+    if (!tab) return <SavedWall dashboard={board} name={name} caption={captionOf(whose, filters ? periodText(filters, today) : '')} filters={filters} onExit={onExit} />;
     const wall = { name, whose, filters, onExit };
-    switch (show.screen) {
+    switch (tab) {
         case 'sales':
             return (
                 <ScreenWall screen="sales" tiles={6} {...wall}>

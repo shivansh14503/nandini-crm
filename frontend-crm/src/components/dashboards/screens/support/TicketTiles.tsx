@@ -1,5 +1,6 @@
 'use client';
 
+import { Fragment, type ReactNode } from 'react';
 import AssignmentLateOutlinedIcon from '@mui/icons-material/AssignmentLateOutlined';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 import HourglassBottomOutlinedIcon from '@mui/icons-material/HourglassBottomOutlined';
@@ -9,66 +10,76 @@ import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
 import { Box } from '@mui/material';
 import type { MedianDto, SupportScreenDto } from '@/types/dashboardScreens.types';
 import { fmtCount } from '@/utils/formats';
-import { staleSx } from '../../kit/dash';
 import { Delta } from '../../kit/Delta';
 import { TileRow } from '../../kit/Layout';
-import { daysText, minutesText, shareText } from '../../kit/numbers';
+import { daysText, minutesText, shareText, untilToday } from '../../kit/numbers';
 import { StatTile, type StatTileProps } from '../../kit/Tiles';
 import { useDesk } from '../../records/desk';
 import { span } from '../../records/standing';
 import { useNow } from '../../records/useNow';
 import { GrowingChip } from './GrowingChip';
-import { ENOUGH, queueRows, TICKET_PARTS, type TicketPart } from './ticketQueue';
+import { ENOUGH, openTicketTiles, queueRows, TICKET_PARTS, type TicketPart, type TicketTile } from './ticketQueue';
 
 export interface TicketTilesProps {
     data: SupportScreenDto;
     stale: boolean;
+    title: string;
+    /** Which figures, in order. */
+    tiles: readonly TicketTile[];
     /** What the list of tickets is narrowed to; null = nothing. */
     part: TicketPart | null;
-    onPart: (part: TicketPart | null) => void;
+    /** Left out where there is no list to narrow: then a figure opens the tickets it counts. */
+    onPart?: (part: TicketPart | null) => void;
 }
 
 /**
  * Are customers waiting too long? What is late, about to be and with nobody (each narrows the list of tickets), how many
  * are open, and how long an answer and a solution take. Without an SLA policy nothing measures those two.
  */
-export function TicketTiles({ data, stale, part, onPart }: TicketTilesProps) {
+export function TicketTiles({ data, stale, title, tiles, part, onPart }: TicketTilesProps) {
     const desk = useDesk();
     const now = useNow();
-    const { open, late, soon, unassigned, narrowed, growing, timed, response, resolution, period, day } = data;
+    const { open, late, soon, unassigned, narrowed, growing, response, resolution, period, day } = data;
     const later = open - late - soon;
     /** The time left (ms) of the due soon ticket that has the least. */
     const [next] = queueRows(data.queue, 'soon');
     const left = next?.at ? Date.parse(next.at) - now.getTime() : null;
-    const days = daysText({ from: period.from, to: period.to < day ? period.to : day }, day);
+    const days = daysText(untilToday(period, day), day);
     const against = period.previous ? daysText(period.previous, day) : undefined;
-    const narrows = (key: TicketPart) => ({ label: TICKET_PARTS[key].label, value: data[key], pressed: part === key, onPress: () => onPart(part === key ? null : key) });
+    const narrows = (key: TicketPart) => {
+        const { label, title: all, set } = TICKET_PARTS[key];
+        return { label, value: data[key], ...(onPart ? { pressed: part === key, onPress: () => onPart(part === key ? null : key) } : { onPress: () => desk.show({ title: all, set }) }) };
+    };
+    const faces: Readonly<Record<TicketTile, () => ReactNode>> = {
+        late: () => <StatTile {...narrows('late')} Icon={AssignmentLateOutlinedIcon} tone={late ? 'bad' : undefined} note={open ? `of ${fmtCount(open)} open` : 'none open'} tip="Open tickets past their SLA time or Due Date" />,
+        soon: () => <StatTile {...narrows('soon')} Icon={HourglassBottomOutlinedIcon} tone={soon ? 'warn' : undefined} note={left === null ? 'within 24h' : left > 0 ? `next in ${span(left)}` : 'next now'} tip="Open tickets at their SLA warning, or due within 24 hours" />,
+        unassigned: () =>
+            narrowed ? (
+                <StatTile label={TICKET_PARTS.unassigned.label} Icon={PersonOffOutlinedIcon} value="—" note="nobody’s" tip="Not counted while people are picked" />
+            ) : (
+                <StatTile {...narrows('unassigned')} Icon={PersonOffOutlinedIcon} tone={unassigned ? 'warn' : undefined} note="nobody’s" tip="Open tickets that nobody has" />
+            ),
+        open: () => (
+            <StatTile
+                label="Open"
+                Icon={ConfirmationNumberOutlinedIcon}
+                value={open}
+                note={growing ? <GrowingChip unit={period.unit} /> : later > 0 ? `${fmtCount(later)} later` : undefined}
+                tip="Tickets that are not Resolved or Closed yet"
+                onPress={() => desk.show({ title: 'Open tickets', set: 'open-tickets' })}
+            />
+        ),
+        response: () => <WaitTile label="First response" Icon={QuickreplyOutlinedIcon} wait={response} against={against} tip="Median time until a ticket left New, in business hours" onPress={() => desk.show({ title: 'Answered tickets', set: 'answered-tickets', span: days })} />,
+        resolution: () => (
+            <WaitTile label="Time to resolve" Icon={TimerOutlinedIcon} wait={resolution} against={against} tip="Median time until a ticket was Resolved or Closed, in business hours without its pauses" onPress={() => desk.show({ title: 'Resolved tickets', set: 'resolved-tickets', span: days })} />
+        ),
+    };
     return (
-        <Box sx={staleSx(stale)}>
-            <TileRow count={timed ? 6 : 4} label="Tickets now">
-                <StatTile {...narrows('late')} Icon={AssignmentLateOutlinedIcon} tone={late ? 'bad' : undefined} note={open ? `of ${fmtCount(open)} open` : 'none open'} tip="Open tickets past their SLA time or Due Date" />
-                <StatTile {...narrows('soon')} Icon={HourglassBottomOutlinedIcon} tone={soon ? 'warn' : undefined} note={left === null ? 'within 24h' : left > 0 ? `next in ${span(left)}` : 'next now'} tip="Open tickets at their SLA warning, or due within 24 hours" />
-                {narrowed ? (
-                    <StatTile label={TICKET_PARTS.unassigned.label} Icon={PersonOffOutlinedIcon} value="—" note="nobody’s" tip="Not counted while people are picked" />
-                ) : (
-                    <StatTile {...narrows('unassigned')} Icon={PersonOffOutlinedIcon} tone={unassigned ? 'warn' : undefined} note="nobody’s" tip="Open tickets that nobody has" />
-                )}
-                <StatTile
-                    label="Open"
-                    Icon={ConfirmationNumberOutlinedIcon}
-                    value={open}
-                    note={growing ? <GrowingChip unit={period.unit} /> : later > 0 ? `${fmtCount(later)} later` : undefined}
-                    tip="Tickets that are not Resolved or Closed yet"
-                    onPress={() => desk.show({ title: 'Open tickets', set: 'open-tickets' })}
-                />
-                {timed && (
-                    <>
-                        <WaitTile label="First response" Icon={QuickreplyOutlinedIcon} wait={response} against={against} tip="Median time until a ticket left New, in business hours" onPress={() => desk.show({ title: 'Answered tickets', set: 'answered-tickets', span: days })} />
-                        <WaitTile label="Time to resolve" Icon={TimerOutlinedIcon} wait={resolution} against={against} tip="Median time until a ticket was Resolved or Closed, in business hours without its pauses" onPress={() => desk.show({ title: 'Resolved tickets', set: 'resolved-tickets', span: days })} />
-                    </>
-                )}
-            </TileRow>
-        </Box>
+        <TileRow title={title} stale={stale}>
+            {openTicketTiles(data, tiles).map((tile) => (
+                <Fragment key={tile}>{faces[tile]()}</Fragment>
+            ))}
+        </TileRow>
     );
 }
 

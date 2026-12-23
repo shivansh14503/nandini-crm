@@ -8,12 +8,11 @@ import { Box, InputAdornment, TextField, useMediaQuery } from '@mui/material';
 import { inputSx } from '@/components/settings/form-customization/builderUi';
 import { useGoalTargets, useSaveGoalTargets } from '@/hooks/queries/useDashboards';
 import type { GoalMetricKey } from '@/types/dashboard.types';
-import { useDisplayFormats } from '@/utils/formats';
 import { dash, focusRing, type } from '../kit/dash';
 import { monthTitle, plural } from '../kit/numbers';
 import { EmptyNote, FailNote } from '../kit/States';
 import { useDesk } from '../records/desk';
-import { failureText } from '../screens/ScreenGate';
+import { failureText } from '../kit/failureText';
 import { DialogFrame } from './dialogs/DialogFrame';
 import { boxAt, GoalsGhost, GoalsTable } from './dialogs/GoalsTable';
 import { fillOf, goalsNow, readGoal, type TypedGoals } from './dialogs/goalText';
@@ -26,7 +25,6 @@ const SEARCH_FROM = 8;
  * stands from this month until it is changed, an empty box is no goal, and only what changed is saved.
  */
 export function SetGoalsDialog({ onClose }: { onClose: () => void }) {
-    useDisplayFormats();
     const desk = useDesk();
     const targets = useGoalTargets(true);
     const save = useSaveGoalTargets();

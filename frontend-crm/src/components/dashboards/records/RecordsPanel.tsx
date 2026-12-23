@@ -5,7 +5,7 @@ import { Box, Drawer, IconButton, useMediaQuery, useTheme } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
 import { useRecordsBehind } from '@/hooks/queries/useDashboardScreens';
-import type { DashboardFilters } from '@/types/dashboard.types';
+import type { ScreenInput } from '@/types/dashboard.types';
 import { fmtCount } from '@/utils/formats';
 import { MoreButton } from '../kit/Card';
 import { dash, staleSx, type } from '../kit/dash';
@@ -18,8 +18,8 @@ import { RecordRows } from './RecordRows';
 
 export interface RecordsPanelProps {
     ask: RecordsAsk;
-    /** The page's people and period: the number was counted under them. */
-    filters: DashboardFilters;
+    /** The people, days and conditions the number was counted for. */
+    input: ScreenInput;
     today: string;
     onClose: () => void;
 }
@@ -28,26 +28,28 @@ export interface RecordsPanelProps {
  * The records behind a number: exactly the ones it counts, a page at a time. What was pressed (a day, a stage, a person)
  * shows as chips that can be taken off again. A drawer at the side, a sheet from the bottom on phones.
  */
-export function RecordsPanel({ ask, filters, today, onClose }: RecordsPanelProps) {
+export function RecordsPanel({ ask, input, today, onClose }: RecordsPanelProps) {
     const phone = useMediaQuery(useTheme().breakpoints.down('sm'));
     const [days, setDays] = useState(ask.days ?? null);
     const [where, setWhere] = useState(ask.where ?? []);
     const { data, isError, isPending, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = useRecordsBehind({
-        ...filters,
+        people: input.people,
+        period: input.period,
+        ...(input.records ? { records: input.records } : {}),
         set: ask.set,
         ...(days ? { from: days.from, to: days.to } : {}),
         ...(where.length ? { where: where.map(({ field, value }) => ({ field, value })) } : {}),
     });
     const first = data?.pages[0];
-    const rows = data?.pages.flatMap((page) => page.rows) ?? [];
+    /** The newest count: a record can come in while more of them are read, and move the others on by one. */
+    const last = data?.pages.at(-1);
+    const rows = [...new Map(data?.pages.flatMap((page) => page.rows).map((row) => [row.key, row])).values()];
 
     return (
         <Drawer
             open
             anchor={phone ? 'bottom' : 'right'}
             onClose={onClose}
-            // Under the record drawers and dialogs its rows open.
-            sx={{ zIndex: 1290 }}
             slotProps={{
                 paper: {
                     role: 'dialog',
@@ -69,14 +71,14 @@ export function RecordsPanel({ ask, filters, today, onClose }: RecordsPanelProps
                             {ask.span && !days ? ` · ${ask.span}` : ''}
                         </Box>
                         <Box aria-live="polite" sx={{ display: 'flex', alignItems: 'baseline', gap: '10px', minHeight: 36 }}>
-                            {first ? (
+                            {last ? (
                                 <>
                                     <Box component="span" sx={type.value}>
-                                        {fmtCount(first.count)}
+                                        {fmtCount(last.count)}
                                     </Box>
-                                    {first.money && (
-                                        <Box component="span" data-tip={exactMoney(first.amount)}>
-                                            <Figure value={first.amount} money sx={{ ...type.title, color: dash.ink2 }} />
+                                    {last.money && (
+                                        <Box component="span" data-tip={exactMoney(last.amount)}>
+                                            <Figure value={last.amount} money sx={{ ...type.title, color: dash.ink2 }} />
                                         </Box>
                                     )}
                                 </>
@@ -114,14 +116,14 @@ export function RecordsPanel({ ask, filters, today, onClose }: RecordsPanelProps
                             <Ghost sx={{ width: 56, height: 12, ml: 'auto' }} />
                         </Box>
                     ))
-                ) : first && rows.length > 0 ? (
+                ) : first && last && rows.length > 0 ? (
                     <>
                         <RecordRows label={ask.title} rows={rows} lead="owner" asOf={first.asOf} today={today} amounts={first.money} />
                         {hasNextPage && (
                             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: '10px', py: '6px' }}>
-                                <MoreButton onClick={() => void fetchNextPage()}>{isFetchingNextPage ? 'Loading…' : `Show ${Math.min(first.limit, first.count - rows.length)} more`}</MoreButton>
+                                <MoreButton onClick={() => void fetchNextPage()}>{isFetchingNextPage ? 'Loading…' : `Show ${Math.min(last.limit, Math.max(1, last.count - rows.length))} more`}</MoreButton>
                                 <Box sx={{ ...type.small, pr: '10px' }}>
-                                    {fmtCount(rows.length)} of {plural(first.count, 'record')}
+                                    {fmtCount(rows.length)} of {plural(last.count, 'record')}
                                 </Box>
                             </Box>
                         )}

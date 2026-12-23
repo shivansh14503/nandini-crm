@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { prisma } from '../../config/prisma.js';
 import { auditService, type AuditEntry } from '../../services/audit.service.js';
+import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { runInTransaction } from '../shared/transactions.js';
@@ -116,6 +117,10 @@ function install() {
             for (const g of rows) Object.assign(g, data);
             return { count: rows.length };
         },
+        delete: async ({ where }: { where: { id: number } }) => {
+            writes++;
+            groups = groups.filter((g) => g.id !== where.id);
+        },
     };
     const securityGroupMember = {
         findMany: async () => members.map((m) => ({ groupId: m.groupId, user: { username: memberUser(m.userId).username } })),
@@ -132,6 +137,7 @@ function install() {
         },
     };
     const role = { findMany: async () => ROLES.map((r) => ({ ...r })) };
+    const ticket = { count: async () => 0, updateMany: async () => ({ count: 0 }) };
     stub('user', user);
     stub('securityGroup', securityGroup);
     stub('securityGroupMember', securityGroupMember);
@@ -139,7 +145,7 @@ function install() {
     stub('$transaction', async (fn: (tx: unknown) => Promise<unknown>) => {
         const snapshot = { groups: groups.map((g) => ({ ...g })), members: members.map((m) => ({ ...m })), audits: [...audits] };
         try {
-            return await fn({ user, securityGroup, securityGroupMember, role, $queryRaw: async () => [{ result: 0 }] });
+            return await fn({ user, securityGroup, securityGroupMember, role, ticket, $queryRaw: async () => [{ result: 0 }] });
         } catch (err) {
             groups = snapshot.groups;
             members = snapshot.members;
@@ -282,6 +288,26 @@ describe('applyUserGroups', () => {
         assert.deepEqual(groupIdsOf(9), [1, 2]);
         await setUserGroups(usersAdmin, 7, [1, 2, 3]);
         assert.deepEqual(groupIdsOf(7), [1, 2, 3]);
+    });
+});
+
+describe('securityGroupService and what is cached', () => {
+    it('applies every change to the dashboards at once: the access is read again, then what was kept under the old one goes', async () => {
+        const events: string[] = [];
+        stub('role', { findMany: async () => (events.push('access read'), ROLES.map((r) => ({ ...r }))) });
+        mock.method(cacheService, 'invalidateAreas', async (...areas: string[]) => void events.push(...areas));
+        const created = await securityGroupService.create(admin, { name: 'West', memberIds: [7] });
+        const writesOf: Record<string, () => Promise<unknown>> = {
+            archive: () => securityGroupService.update(admin, created.id, { isActive: false }),
+            'take a member out': () => securityGroupService.setMembers(admin, created.id, { memberIds: [] }),
+            delete: () => securityGroupService.remove(admin, created.id),
+        };
+        assert.deepEqual(events, ['access read', 'dashboard'], 'create');
+        for (const [name, write] of Object.entries(writesOf)) {
+            events.length = 0;
+            await write();
+            assert.deepEqual(events, ['access read', 'dashboard'], name);
+        }
     });
 });
 

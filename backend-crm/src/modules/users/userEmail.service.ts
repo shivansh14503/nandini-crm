@@ -109,11 +109,21 @@ export interface UserEmailRow {
 const USER_EMAIL_SELECT = { id: true, username: true, fullName: true, department: true, role: true, email: true, isActive: true, isGroupUser: true } as const;
 
 /**
- * Drops the cached user directory (the `lookups:users` cache area) after a write to a user commits, and re-reads the role
- * snapshot the access checks use (a new user, a changed role).
+ * After a write that changes who may see what (a role, a security group, a helpdesk team, who reports to whom): the access
+ * snapshot is read again, then the dashboards kept under the old one are dropped. In that order: a dashboard read in between
+ * would otherwise be kept with the access that was just taken away.
+ */
+export async function applyAccessChange(): Promise<void> {
+    await refreshRoles();
+    await cacheService.invalidateAreas('dashboard');
+}
+
+/**
+ * Drops the cached user directory (the `lookups:users` cache area) after a write to a user commits, and applies what it
+ * changed in the access checks (a new user, a changed role).
  */
 export async function invalidateUserCaches(): Promise<void> {
-    await Promise.all([cacheService.invalidateAreas('lookups:users'), refreshRoles()]);
+    await Promise.all([cacheService.invalidateAreas('lookups:users'), applyAccessChange()]);
 }
 
 const domainList = (domains: readonly string[]) => domains.map((d) => `@${d}`).join(', ');

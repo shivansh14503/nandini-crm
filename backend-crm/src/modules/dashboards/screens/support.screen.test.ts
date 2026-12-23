@@ -213,22 +213,28 @@ describe('how long customers wait', () => {
 
     it('counts the tickets of the period and compares with the ones before', () => {
         const tickets = [answered(10), answered(30), answered(200), answered(80, { part: 'before' }), answered(40, { part: 'before' }), resolved(300)];
-        assert.deepEqual(waitOf('response', tickets, minutes, NOW), { value: 30, previous: 60, count: 3, inTime: 2 });
+        assert.deepEqual(waitOf('response', tickets, minutes, NOW), { value: 30, previous: 60, count: 3, aimed: 3, inTime: 2 });
     });
 
     it('takes the time the clock stood still off a resolution, never under 0, and not off an answer', () => {
         const tickets = [resolved(300, { pausedMinutes: 120 }), resolved(50, { part: 'before', pausedMinutes: 90 }), answered(45, { pausedMinutes: 30 })];
-        assert.deepEqual(waitOf('resolution', tickets, minutes, NOW), { value: 180, previous: 0, count: 1, inTime: 1 });
+        assert.deepEqual(waitOf('resolution', tickets, minutes, NOW), { value: 180, previous: 0, count: 1, aimed: 1, inTime: 1 });
         assert.equal(waitOf('response', tickets, minutes, NOW).value, 45);
     });
 
     it('is in time when the clock was met: not after its due time, nor once it was stamped as missed', () => {
-        const tickets = [answered(60), answered(61), answered(30, { responseBreachedAt: after(20) }), answered(5, { responseDueAt: null })];
-        assert.deepEqual(waitOf('response', tickets, minutes, NOW), { value: 45, previous: null, count: 4, inTime: 1 });
+        const tickets = [answered(60), answered(61), answered(30, { responseBreachedAt: after(20) })];
+        assert.deepEqual(waitOf('response', tickets, minutes, NOW), { value: 60, previous: null, count: 3, aimed: 3, inTime: 1 });
+    });
+
+    it('measures a ticket without a target, and holds it against nobody', () => {
+        const free = { responseDueAt: null, responseWarnAt: null };
+        assert.deepEqual(waitOf('response', [answered(60), answered(61), answered(5, free)], minutes, NOW), { value: 60, previous: null, count: 3, aimed: 2, inTime: 1 });
+        assert.deepEqual(waitOf('response', [answered(10, free), answered(20, free)], minutes, NOW), { value: 15, previous: null, count: 2, aimed: 0, inTime: 0 });
     });
 
     it('says nothing without a ticket', () => {
-        assert.deepEqual(waitOf('resolution', [answered(10)], minutes, NOW), { value: null, previous: null, count: 0, inTime: 0 });
+        assert.deepEqual(waitOf('resolution', [answered(10)], minutes, NOW), { value: null, previous: null, count: 0, aimed: 0, inTime: 0 });
     });
 });
 

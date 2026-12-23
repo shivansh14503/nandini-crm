@@ -13,16 +13,16 @@ import { MakeDialog } from './dialogs/MakeDialog';
 const ScheduleDialog = dynamic(() => import('@/components/reports/schedules/ScheduleDialog').then((m) => m.ScheduleDialog), { ssr: false });
 const SetGoalsDialog = dynamic(() => import('./SetGoalsDialog').then((m) => m.SetGoalsDialog), { ssr: false });
 
-/** What the menus ask for: `copy` a dashboard, or `mine` to make one that can't be changed the viewer's own first. */
-export type DashboardAsk = 'new' | 'copy' | 'mine' | 'details' | 'schedule' | 'reset' | 'delete' | 'goals';
+/** What the menus ask for. */
+export type DashboardAsk = 'new' | 'copy' | 'details' | 'schedule' | 'reset' | 'delete' | 'goals';
 
 export interface DashboardDialogsProps {
     ask: DashboardAsk;
-    /** The open saved dashboard; null over a fixed screen. */
+    /** The open one; null while there is none. */
     dashboard: DashboardDto | null;
     onClose: () => void;
-    /** A dashboard was made: open it, ready to be arranged when it is empty or was copied for that. */
-    onMade: (id: string, arrange: boolean) => void;
+    /** A dashboard was made: open it, with something to put on it at hand while it is `empty`. */
+    onMade: (id: string, empty: boolean) => void;
     onDeleted: () => void;
 }
 
@@ -37,8 +37,7 @@ export function DashboardDialogs({ ask, dashboard, onClose, onMade, onDeleted }:
     if (!opened) return null;
     switch (ask) {
         case 'copy':
-        case 'mine':
-            return <MakeDialog kind={ask} source={opened} onClose={onClose} onMade={onMade} />;
+            return <MakeDialog kind="copy" source={opened} onClose={onClose} onMade={onMade} />;
         case 'details':
             return <DetailsDialog dashboard={opened} onClose={onClose} />;
         case 'schedule':

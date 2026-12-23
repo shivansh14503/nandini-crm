@@ -42,12 +42,14 @@ export function BarChart({ hue = 'accent', columns, money = false, ...frame }: B
                     {!!column.behind && (
                         <Box
                             aria-hidden
+                            data-ink
                             sx={{ position: 'absolute', bottom: 0, left: '50%', transform: 'translateX(-50%)', width: 'min(84%, 44px)', borderRadius: '5px 5px 0 0', backgroundColor: dash.track, transition: `height ${MORPH}`, ...stillSx }}
                             style={high(column.behind)}
                         />
                     )}
                     <Box
                         aria-hidden
+                        data-ink
                         data-tip-at
                         sx={{
                             position: 'absolute',

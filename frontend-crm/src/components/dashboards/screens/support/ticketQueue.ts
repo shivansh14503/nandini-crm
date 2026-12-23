@@ -1,9 +1,17 @@
-import type { RecordRowDto, RecordSetKey } from '@/types/dashboardScreens.types';
+import type { RecordField, RecordRowDto, RecordSetKey, SupportScreenDto } from '@/types/dashboardScreens.types';
+
+/** What the ticket dashlets share: the figures over the list, the parts of the open tickets, and what tickets are about. */
 
 /** From this many tickets on, a share or a change in percent says something. */
 export const ENOUGH = 5;
 
-/** What a tile of the Support screen narrows the queue to. */
+/** The figures, in the order they stand. */
+export const TICKET_TILES = ['late', 'soon', 'unassigned', 'open', 'response', 'resolution'] as const;
+export type TicketTile = (typeof TICKET_TILES)[number];
+/** The ones of `tiles` there are: without an SLA policy nothing measures how long customers wait. */
+export const openTicketTiles = ({ timed }: Pick<SupportScreenDto, 'timed'>, tiles: readonly TicketTile[]): TicketTile[] => tiles.filter((tile) => timed || (tile !== 'response' && tile !== 'resolution'));
+
+/** What a figure narrows the list to. */
 export type TicketPart = 'late' | 'soon' | 'unassigned';
 
 interface PartFace {
@@ -35,3 +43,13 @@ export const urgencyOf = (row: Pick<RecordRowDto, 'state' | 'tone'>): (typeof UR
  */
 export const queueRows = (queue: readonly RecordRowDto[], part: TicketPart | null): RecordRowDto[] =>
     part ? queue.filter(TICKET_PARTS[part].holds) : URGENCY.flatMap((urgency) => queue.filter((row) => urgencyOf(row) === urgency));
+export const MOST_ROWS = 10;
+
+/** What the tickets that were opened can be told apart by. */
+export const TICKET_TOPICS = {
+    natures: { label: 'Nature', field: 'nature', unset: 'No nature' },
+    organizations: { label: 'Organization', field: 'organization', unset: 'No organization' },
+    priorities: { label: 'Priority', field: 'priority', unset: 'No priority' },
+} as const satisfies Record<string, { label: string; field: RecordField; unset: string }>;
+export type TicketTopic = keyof typeof TICKET_TOPICS;
+export const TICKET_TOPIC_KEYS = Object.keys(TICKET_TOPICS) as TicketTopic[];

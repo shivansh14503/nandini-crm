@@ -14,7 +14,7 @@ import { useSubOpportunity } from '@/hooks/queries/useSubOpportunities';
 import { usePermissions } from '@/hooks/usePermissions';
 import { IN_PROCESS, type SubOpportunity, type SubOpportunityListRow } from '@/types/subOpportunity.types';
 import { subOpportunityLayoutRecord } from './subOpportunityLayoutRecord';
-import { withListOrigin } from '@/utils/listOrigin';
+import { withDashboardOrigin, withListOrigin } from '@/utils/listOrigin';
 import { SubOpportunityActions } from './SubOpportunityActions';
 import { subOpportunityOwner } from './subOpportunityUi';
 
@@ -46,7 +46,7 @@ export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose }: Su
     if (!sub) return null;
 
     const editable = sub.status === IN_PROCESS && canRecord('sub-opportunities', 'edit', subOpportunityOwner(sub));
-    const edit = () => router.push(ROUTES.SUB_OPPORTUNITY_EDIT(sub.id));
+    const edit = () => router.push(withDashboardOrigin(ROUTES.SUB_OPPORTUNITY_EDIT(sub.id)));
 
     return (
         <>

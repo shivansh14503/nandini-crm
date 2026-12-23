@@ -1,15 +1,39 @@
 'use client';
 
-import { Chip } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import { dash, tint } from './dash';
+import { Box } from '@mui/material';
+import { dash, ellipsis, HOVER, plainButton, stillSx, tint, type } from './dash';
 
-/** What a list is narrowed to, with a cross that takes it off again. */
+/** What a list is narrowed to; a press takes it off again. */
 export const FilterChip = ({ label, onClear }: { label: string; onClear: () => void }) => (
-    <Chip
-        label={label}
-        onDelete={onClear}
-        deleteIcon={<CloseIcon aria-label={`Clear ${label}`} />}
-        sx={{ height: 30, borderRadius: '9px', fontSize: '0.8125rem', fontWeight: 600, maxWidth: '100%', color: dash.ink, backgroundColor: tint(dash.accent, 11), '& .MuiChip-deleteIcon': { fontSize: 16, color: dash.muted, '&:hover': { color: dash.ink } } }}
-    />
+    <Box
+        component="button"
+        type="button"
+        onClick={onClear}
+        aria-label={`Clear ${label}`}
+        sx={{
+            ...plainButton,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            maxWidth: '100%',
+            height: 32,
+            pl: '11px',
+            pr: '8px',
+            borderRadius: '9px',
+            ...type.label,
+            fontWeight: 600,
+            color: dash.ink,
+            backgroundColor: tint(dash.accent, 11),
+            transition: `background-color ${HOVER}`,
+            '&:hover': { backgroundColor: tint(dash.accent, 19) },
+            '@media (pointer: coarse)': { height: 40 },
+            ...stillSx,
+        }}
+    >
+        <Box component="span" sx={ellipsis}>
+            {label}
+        </Box>
+        <CloseIcon aria-hidden sx={{ fontSize: 16, flexShrink: 0, color: dash.muted }} />
+    </Box>
 );

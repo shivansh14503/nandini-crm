@@ -19,8 +19,9 @@ export interface RenewalPeoplePanelProps {
     /** Whose what is, per list (`peopleLists`); at least one. */
     lists: readonly PeopleList[];
     stale: boolean;
-    /** People listed before "Show all"; six are as tall as the chart beside them. */
-    limit?: number;
+    title: string;
+    /** People listed before "Show all". */
+    limit: number;
 }
 
 const LISTS: Readonly<Record<PeopleKey, { label: string; tip: string }>> = {
@@ -29,7 +30,7 @@ const LISTS: Readonly<Record<PeopleKey, { label: string; tip: string }>> = {
 };
 
 /** Whose the money is that can slip, so one knows whom to ask. A press lists that person's records. */
-export function RenewalPeoplePanel({ data, lists, stale, limit = 6 }: RenewalPeoplePanelProps) {
+export function RenewalPeoplePanel({ data, lists, stale, title, limit }: RenewalPeoplePanelProps) {
     const desk = useDesk();
     const [key, setKey] = useStoredPick(
         'renewals-people',
@@ -50,8 +51,9 @@ export function RenewalPeoplePanel({ data, lists, stale, limit = 6 }: RenewalPeo
     };
     return (
         <Card
-            title={alone ? `${LISTS[key].label} by person` : 'By person'}
-            aside={!alone && <Segmented label="By person" items={lists.map((list) => ({ key: list.key, ...LISTS[list.key] }))} value={key} onChange={setKey} />}
+            title={title}
+            figure={alone && LISTS[key].label}
+            aside={!alone && <Segmented label={title} items={lists.map((list) => ({ key: list.key, ...LISTS[list.key] }))} value={key} onChange={setKey} />}
             stale={stale}
         >
             <Box component="ul" sx={{ m: 0, mx: '-10px', p: 0, listStyle: 'none' }}>

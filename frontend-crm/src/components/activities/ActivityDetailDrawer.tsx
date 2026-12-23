@@ -161,7 +161,28 @@ function PersonBlock({ username }: { username: string }) {
 
 // ── Mark complete ────────────────────────────────────────────────────────────
 
-export function CompleteDialog({ activity, onClose, onDone }: { activity: Activity; onClose: () => void; onDone: (message: string, error?: boolean) => void }) {
+/** Which activity a dialog is about, where it isn't opened from the activity's own drawer. */
+function AboutActivity({ activity }: { activity: Activity }) {
+    const clock = useBusinessClock();
+    return (
+        <Typography component="span" sx={{ display: 'block', mt: 0.25, fontSize: '0.82rem', fontWeight: 400, color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
+            {activity.subject} · {formatActivityWhen(activity, activity.timeZone || clock.timeZone, clock.now())}
+        </Typography>
+    );
+}
+
+export function CompleteDialog({
+    activity,
+    named = false,
+    onClose,
+    onDone,
+}: {
+    activity: Activity;
+    /** Says which activity it is about. */
+    named?: boolean;
+    onClose: () => void;
+    onDone: (message: string, error?: boolean) => void;
+}) {
     const config = useModuleFormConfig('activities');
     // The related lead's / opportunity's list, else the Activities list.
     const responseCategory = activityResponseCategory(activity.relatedModule);
@@ -189,8 +210,12 @@ export function CompleteDialog({ activity, onClose, onDone }: { activity: Activi
 
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="xs" slotProps={{ paper: { sx: { borderRadius: '12px', backgroundImage: 'none' } } }}>
-            <DialogTitle sx={{ fontSize: '1rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>Mark complete</DialogTitle>
-            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '4px !important' }}>
+            <DialogTitle sx={{ fontSize: '1rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>
+                Mark complete
+                {named && <AboutActivity activity={activity} />}
+            </DialogTitle>
+            {/* Room for the first field's label, which stands on its border. */}
+            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
                 {!responseField.hidden && (
                     <TextField
                         select
@@ -245,11 +270,14 @@ interface RescheduleValues {
 export function RescheduleDialog({
     activity,
     clock,
+    named = false,
     onClose,
     onDone,
 }: {
     activity: Activity;
     clock: BusinessClock;
+    /** Says which activity it is about. */
+    named?: boolean;
     onClose: () => void;
     onDone: (message: string, error?: boolean) => void;
 }) {
@@ -298,7 +326,10 @@ export function RescheduleDialog({
 
     return (
         <Dialog open onClose={onClose} fullWidth maxWidth="xs" slotProps={{ paper: { sx: { borderRadius: '12px', backgroundImage: 'none' } } }}>
-            <DialogTitle sx={{ fontSize: '1rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>Reschedule</DialogTitle>
+            <DialogTitle sx={{ fontSize: '1rem', fontWeight: 800, color: 'var(--crm-slate-900)' }}>
+                Reschedule
+                {named && <AboutActivity activity={activity} />}
+            </DialogTitle>
             <FormProvider {...methods}>
                 <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, pt: '4px !important' }}>
                     <RhfScheduleField<RescheduleValues>

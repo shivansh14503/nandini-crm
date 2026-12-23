@@ -40,7 +40,7 @@
 | My Profile | ✅ own name, mobile, office phone and photo; change password (signs out other sessions); list and sign out signed-in sessions; notification preferences, default reminder and out of office (2026-11-26) |
 | Users admin | ✅ Admin › Users (`/admin/users`): add, edit, deactivate / activate, reset password with must-change-password at next sign-in; job title and reports to (2026-11-26) |
 | Roles & permissions | ✅ Admin › Roles (`/admin/roles`, 2026-11-27): roles with View / Create / Edit / Delete / Export / Import per module at All, Group, Own or None and an admin panel switch, enforced on every module route, list and record; the app hides what a role can't do. ✅ Admin › Security Groups (2026-11-28): teams / branches with sub-groups and a Group level (records of anyone in the user's groups). Password policy settings and security settings are next (Phase 18) |
-| Dashboard | ✅ five fixed screens (Today, Sales, Support, Team, Renewals) and saved dashboards of report widgets and panels, for a person or a role (RPT-01; redesigned 2026-12-22) |
+| Dashboard | ✅ five built-in tabs (Today, Sales, Support, Team, Renewals) and saved dashboards, for a person or a role, each in a tab of its own; all of them boards of dashlets that everybody sets up for themselves (RPT-01; redesigned 2026-12-22, dashlets 2026-12-23) |
 | Tests | ⚠️ 100 backend unit test files (`node:test`); no API integration, no frontend, no E2E |
 | CI/CD, containers | ❌ none in repo |
 
@@ -1442,6 +1442,10 @@ stays. Earlier entries below that mention partner companies are history.
       library's widgets are panels of those screens now, saved dashboards and report widgets are drawn in the same style, and
       TV mode has a wall version of Sales, Support and Team. The 3D pipeline, the won-deal confetti, the goal rings and
       the count-up numbers are gone.
+      **Dashlets** (2026-12-23): every saved dashboard has a tab of its own, with "Saved" always the last; the built-in
+      tabs are boards like any other, which each person changes for themselves; each dashlet has its own name, refresh,
+      time (days ahead too), people, conditions, columns and rows; new ones from the records of any module; one change is
+      kept at once, with undo. No migration.
 - [x] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
       `/api/reports` (catalog, run, export, save / share with roles), table and summary reports on the list engine
       (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page

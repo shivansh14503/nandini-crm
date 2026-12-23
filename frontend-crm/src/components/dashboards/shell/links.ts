@@ -1,12 +1,20 @@
 import { ROUTES } from '@/config/constants';
+import type { DashboardFilterPick, DashboardSummaryDto } from '@/types/dashboard.types';
 import type { ScreenDto } from '@/types/dashboardScreens.types';
 import { SCREEN_KEYS, type ScreenKey } from '@/types/dashboardScreens.types';
-import type { DashboardSummaryDto } from '@/types/dashboard.types';
+import { linkPick } from '../filters/dashboardFilters';
 
 export const isScreenKey = (id: string | null): id is ScreenKey => SCREEN_KEYS.some((key) => key === id);
 
-/** The address of a screen (by its key) or a saved dashboard (by its id); `tv` alone on the whole display. */
+/** The address of a built-in tab (by its key) or a saved dashboard (by its id); `tv` alone on the whole display. */
 export const dashboardHref = (id: string, tv = false) => `${ROUTES.DASHBOARD}?id=${encodeURIComponent(id)}${tv ? '&tv=1' : ''}`;
+
+/** The same with the people and period in it: for an address that must go on showing what is on screen now. */
+export function pickedHref(id: string, pick: DashboardFilterPick, tv = false): string {
+    const params = new URLSearchParams();
+    linkPick(params, pick);
+    return `${dashboardHref(id, tv)}&${params}`;
+}
 
 /** What can be opened, as the tabs list it. */
 export interface DashboardsOpen {

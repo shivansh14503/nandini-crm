@@ -1,12 +1,19 @@
+import type { ConditionGroup } from '@/lib/conditions/conditions';
 import type { GlobalSearchCategory } from '@/services/globalSearch.service';
-import type { ScreenDto } from './dashboardScreens.types';
-import type { ReportChart, ReportKind, ReportModule, ReportResult } from './report.types';
+import type { ReportExportFormat } from '@/services/report.service';
+import type { QueueKind, ScreenDto } from './dashboardScreens.types';
+import type { ReportChart, ReportDefinition, ReportKind, ReportModule, ReportResult } from './report.types';
 
-/** The saved dashboards of the Dashboard page, and its people and period (RPT-01, Jira CRM-322): backend /api/dashboards (modules/dashboards). The fixed screens are in dashboardScreens.types.ts. */
+/**
+ * The boards of the Dashboard page (the built-in tabs and the dashboards people save) with their widgets, which people know as
+ * dashlets, and the page's people and period (RPT-01, Jira CRM-322): backend /api/dashboards (modules/dashboards). What the
+ * built-in tabs answer is in dashboardScreens.types.ts.
+ */
 
 export type WidgetView = 'number' | 'chart' | 'list';
 export type WidgetSize = 'small' | 'medium' | 'wide' | 'large';
-export type DashboardScope = 'personal' | 'role' | 'starter';
+/** `screen`: a built-in tab, whose id is its key. */
+export type DashboardScope = 'personal' | 'role' | 'starter' | 'screen';
 
 export const WIDGET_VIEWS: { value: WidgetView; label: string }[] = [
     { value: 'number', label: 'Number' },
@@ -21,10 +28,10 @@ export const WIDGET_SIZES: { value: WidgetSize; label: string }[] = [
     { value: 'large', label: 'The whole row' },
 ];
 
-/** Most widgets on one dashboard (backend MAX_WIDGETS). */
+/** Most widgets on one board, rows of one list and fields added to one list (backend dashboard.definition.ts). */
 export const MAX_WIDGETS = 24;
-/** The built-in dashboard's id: standard reports, read only. */
-export const STARTER_DASHBOARD_ID = 'starter';
+export const MAX_LIST_ROWS = 50;
+export const MAX_ROW_COLUMNS = 8;
 
 /** A saved or standard report. */
 export interface ReportWidgetSource {
@@ -32,8 +39,20 @@ export interface ReportWidgetSource {
     reportId: string;
 }
 
+/** Records of a module by a report definition that lives in the widget. */
+export interface OwnWidgetSource {
+    kind: 'own';
+    module: ReportModule;
+    definition: ReportDefinition;
+}
+
 /** The widgets of the library that draw themselves (backend BUILT_IN_WIDGET_KEYS, compared by contractSync.test.ts). */
 export const BUILT_IN_WIDGET_KEYS = [
+    'today-tiles',
+    'today-queue',
+    'next-up',
+    'week-ahead',
+    'my-goals',
     'today-schedule',
     'overdue-work',
     'approvals-waiting',
@@ -45,14 +64,23 @@ export const BUILT_IN_WIDGET_KEYS = [
     'sales-trend',
     'sales-pipeline',
     'deals-to-push',
+    'sales-sources',
+    'sales-people',
+    'sales-categories',
     'lead-sources',
     'product-categories',
+    'renewal-tiles',
     'contract-renewals',
     'renewal-calendar',
     'won-and-billed',
+    'renewal-people',
+    'ticket-tiles',
     'ticket-queue',
+    'ticket-load',
     'ticket-trend',
     'ticket-topics',
+    'team-tiles',
+    'team-table',
     'team-leaderboard',
     'team-workload',
     'system-health',
@@ -65,28 +93,57 @@ export interface BuiltInWidgetSource {
     widgetKey: BuiltInWidgetKey;
 }
 
-export type WidgetSource = ReportWidgetSource | BuiltInWidgetSource;
+export type WidgetSource = ReportWidgetSource | BuiltInWidgetSource | OwnWidgetSource;
+/** What runs a report definition: a report's, or the widget's own. */
+export type DefinitionSource = ReportWidgetSource | OwnWidgetSource;
 
-export const isReportSource = (source: WidgetSource): source is ReportWidgetSource => source.kind !== 'builtin';
+/** It shows a saved or a standard report. */
+export const isReportSource = (source: WidgetSource): source is ReportWidgetSource => source.kind === 'saved' || source.kind === 'standard';
+export const runsDefinition = (source: WidgetSource): source is DefinitionSource => source.kind !== 'builtin';
 
-/** One source, as text: the same widget always reads the same. */
-export const sourceKey = (source: WidgetSource): string => (isReportSource(source) ? `${source.kind}:${source.reportId}` : `builtin:${source.widgetKey}`);
+/** What a source shows, as text; a widget's own records go by their module, however their definition changes. */
+export const sourceKey = (source: WidgetSource): string => (source.kind === 'builtin' ? `builtin:${source.widgetKey}` : source.kind === 'own' ? `own:${source.module}` : `${source.kind}:${source.reportId}`);
+
+/** What can be set on a built-in widget; what one of them doesn't have is ignored (saved/dashlet/specs.ts says which has what). */
+export interface WidgetOptions {
+    /** What it shows of all it can (figures of a row of tiles, columns of a table, kinds of a list), in order; null = all of it, as it comes. */
+    parts: string[] | null;
+    /** The one figure it goes by; null = the one picked beside it on the board. */
+    measure: string | null;
+    /** Conditions the records it counts must meet, by their module. */
+    conditions: Partial<Record<ReportModule, ConditionGroup>>;
+    /** Fields its rows show besides the usual, by the module of the row. */
+    columns: Partial<Record<ReportModule, string[]>>;
+}
 
 export interface Widget {
     id: string;
     source: WidgetSource;
-    /** How a report widget shows its report; a built-in widget draws itself and doesn't use it. */
+    /** How a widget that runs a definition shows it; a built-in widget draws itself and doesn't use it. */
     view: WidgetView;
-    /** Shown instead of the report's or the widget's name; null = that name. */
+    /** Its own name; null = the name of what it shows. */
     title: string | null;
     size: WidgetSize;
-    /** A report widget follows the period picked on the page. */
+    /** It stands under the widget before it, in the same column, and is as wide as that one. */
+    under: boolean;
+    /** A period of its own, whatever the page shows; null = see `followsPeriod`. */
+    period: Period | null;
+    /** Without a period of its own: it follows the page's, or shows every date. */
     followsPeriod: boolean;
-    /** The date field of its report's module the period goes by; null = worked out from the report. */
+    /** The date field of its module the period goes by; null = worked out from the report. */
     periodField: string | null;
+    /** People of its own, whoever the page is narrowed to; null = the page's. */
+    people: PeopleChoice | null;
+    /** Rows of its list; null = as many as it is made for. */
+    rows: number | null;
+    options: WidgetOptions | null;
     /** A role dashboard's widget everyone keeps: on their own arrangement they can move and resize it only. */
     locked: boolean;
 }
+
+/** What a widget has besides what it shows, before anybody set anything. */
+export const PLAIN_WIDGET: Omit<Widget, 'id' | 'source' | 'view'> = { title: null, size: 'medium', under: false, period: null, followsPeriod: true, periodField: null, people: null, rows: null, options: null, locked: false };
+export const PLAIN_OPTIONS: WidgetOptions = { parts: null, measure: null, conditions: {}, columns: {} };
 
 /** A built-in widget as the library lists it. */
 export interface LibraryWidget {
@@ -111,7 +168,7 @@ export interface WidgetReport {
 }
 
 export interface WidgetDto extends Widget {
-    /** A report widget's report; null when it was deleted or isn't open to the viewer (and for a built-in widget). */
+    /** What a widget that runs a definition shows; null when it was deleted or isn't open to the viewer (and for a built-in widget). */
     report: WidgetReport | null;
     /** A built-in widget as the viewer may use it; null when they may not (and for a report widget). */
     builtin: LibraryWidget | null;
@@ -123,6 +180,10 @@ export interface DashboardSummaryDto {
     scope: DashboardScope;
     canEdit: boolean;
     isHome: boolean;
+    /** It stands among the tabs all the time: the viewer made it, or it was made for their role. */
+    tab: boolean;
+    /** Null for what is built in. */
+    createdAt: string | null;
 }
 
 export interface DashboardDto extends DashboardSummaryDto {
@@ -133,19 +194,22 @@ export interface DashboardDto extends DashboardSummaryDto {
     widgets: WidgetDto[];
     /** The period the page opens it on until the viewer picks another; null = all time. */
     defaultPeriod: DefaultPeriodPreset | null;
-    /** A role dashboard the viewer can't change: they arrange it for themselves instead. */
+    /** The viewer can't change it, but arrange it for themselves: a role's dashboard, and everything built in. */
     canPersonalize: boolean;
-    /** The widgets are the viewer's own arrangement of it, not the role's default. */
+    /** The widgets are the viewer's own arrangement of it, not the default. */
     personalized: boolean;
+    /** Null for what is built in. */
     updatedAt: string | null;
 }
 
 export interface DashboardListDto {
-    /** The fixed screens the viewer's role opens, in tab order. */
+    /** The built-in tabs the viewer's role opens, in order. */
     screens: ScreenDto[];
+    /** Those tabs as boards, each as the viewer arranged it or as everybody starts with it. */
+    boards: DashboardDto[];
     /** The saved dashboards they can open. */
     dashboards: DashboardSummaryDto[];
-    /** What the page opens on: a screen's key or a dashboard's id. */
+    /** What the page opens on: a tab's key or a dashboard's id. */
     homeId: string;
     /** They set somebody's monthly goals. */
     canSetGoals: boolean;
@@ -177,21 +241,30 @@ export type PeopleChoice = { kind: 'everyone' | 'me' | 'team' } | { kind: 'user'
 export type PeriodPreset =
     | 'all'
     | 'today'
+    | 'yesterday'
+    | 'tomorrow'
     | 'this_week'
+    | 'last_week'
+    | 'next_week'
     | 'this_month'
     | 'last_month'
+    | 'next_month'
     | 'this_quarter'
     | 'last_quarter'
+    | 'next_quarter'
     | 'this_year'
     | 'last_7_days'
     | 'last_30_days'
     | 'last_90_days'
+    | 'next_7_days'
+    | 'next_30_days'
+    | 'next_90_days'
     | 'custom';
 
-/** The periods a dashboard can open on: the ones counted from today. */
-export type DefaultPeriodPreset = Exclude<PeriodPreset, 'all' | 'custom'>;
+/** The periods a dashboard can open on: the ones counted from today that a whole page can go by. */
+export type DefaultPeriodPreset = 'today' | 'this_week' | 'this_month' | 'last_month' | 'this_quarter' | 'last_quarter' | 'this_year' | 'last_7_days' | 'last_30_days' | 'last_90_days';
 
-/** The period the page shows; `from` and `to` (`YYYY-MM-DD`) are a custom period's. */
+/** The period a page or a dashlet shows; `from` and `to` (`YYYY-MM-DD`) are a custom period's. */
 export interface Period {
     preset: PeriodPreset;
     from?: string | null;
@@ -234,11 +307,38 @@ export interface WidgetFilters {
     period: (PeriodRange & { field: string; label: string }) | null;
 }
 
-export interface WidgetRunInput extends DashboardFilters {
-    source: ReportWidgetSource;
+/** What a widget that runs a definition is asked for. */
+export interface WidgetAsk extends DashboardFilters {
+    source: DefinitionSource;
     view: WidgetView;
+    /** The period is the dashlet's own: it holds for a report that keeps dates of its own too. */
+    ownPeriod: boolean;
     followsPeriod: boolean;
     periodField: string | null;
+}
+export interface WidgetRunInput extends WidgetAsk {
+    rows?: number;
+}
+export interface WidgetExportInput extends WidgetAsk {
+    format: ReportExportFormat;
+    /** The file's name: what the widget is called. */
+    name: string;
+}
+
+/** What a dashlet asks of the records of one module, besides the people and the period. */
+export interface RecordsAsk {
+    conditions?: ConditionGroup | null;
+    /** Only those whose date `field` falls in `period`: for what shows how things stand now. */
+    within?: { field: string; period: Period } | null;
+    /** Fields their rows carry besides the usual (`RecordRowDto.cells`). */
+    columns?: string[];
+}
+
+/** What a built-in tab, or a part of it, is asked for: its people, its period when it has one, and what else a dashlet narrows it to. */
+export interface ScreenInput extends Partial<DashboardFilters> {
+    records?: Partial<Record<ReportModule, RecordsAsk>>;
+    /** Today's queue holds only these. */
+    kinds?: QueueKind[];
 }
 
 export interface WidgetRunDto {
@@ -294,4 +394,18 @@ export interface GoalTargetInput {
 }
 
 /** The saved part of a widget (drops the resolved report and library entry). */
-export const toWidget = ({ id, source, view, title, size, followsPeriod, periodField, locked }: Widget): Widget => ({ id, source, view, title, size, followsPeriod, periodField, locked });
+export const toWidget = ({ id, source, view, title, size, under, period, followsPeriod, periodField, people, rows, options, locked }: Widget): Widget => ({
+    id,
+    source,
+    view,
+    title,
+    size,
+    under,
+    period,
+    followsPeriod,
+    periodField,
+    people,
+    rows,
+    options,
+    locked,
+});

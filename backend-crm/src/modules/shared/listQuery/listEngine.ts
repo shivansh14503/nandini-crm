@@ -259,11 +259,13 @@ export type ListConditions = ConditionGroup | null | undefined;
  * paths its rows list: one row per record of each (relatedSql.ts). `drill` narrows the rows to one mark of the
  * report's chart (RPT-07): those whose grouping has that value, as `aggregate` keys it ('' = the empty group).
  * `narrow` are tests the reader adds on top of the report's own conditions, every one of which must hold (a
- * dashboard's people and period, CRM-595); like a condition, one that can't be tested holds for no record.
+ * dashboard's people and period, CRM-595); like a condition, one that can't be tested holds for no record. `ids` are the
+ * only records it reads, of those the user may view (the rows of a list that already found them).
  */
 export interface ReportScope {
     conditions: ListConditions;
     narrow?: readonly ConditionRule[];
+    ids?: readonly string[];
     links?: readonly RelatedLink[];
     shown?: readonly string[];
     totals?: readonly ChildTotal[];
@@ -405,7 +407,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         andAll([live, access(user, action), ...compileCriteria(criteria, parts.fields, parts.ctx)]);
 
     /** Live, visible to the user, and kept by a report's condition groups (and its chart mark, when drilled into). */
-    const conditionsWhere = (user: AuthUser, parts: ListParts<X>, { conditions, narrow = [], drill = [] }: Pick<ReportScope, 'conditions' | 'narrow' | 'drill'>) => {
+    const conditionsWhere = (user: AuthUser, parts: ListParts<X>, { conditions, narrow = [], drill = [], ids }: Pick<ReportScope, 'conditions' | 'narrow' | 'drill' | 'ids'>) => {
         const tree = compileConditionTree(conditions, parts.fields, parts.ctx);
         const narrowed = narrow.length ? compileConditionTree({ match: 'all', conditions: [...narrow] }, parts.fields, parts.ctx) : null;
         const offset = utcOffsetMinutes(parts.ctx.timeZone);
@@ -414,7 +416,8 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             // An unknown grouping matches nothing rather than everything.
             return expr ? Prisma.sql`${expr} = ${value}` : Prisma.sql`1 = 0`;
         });
-        return andAll([live, access(user), ...[tree, narrowed].flatMap((sql) => (sql ? [Prisma.sql`(${sql})`] : [])), ...marks]);
+        const listed = ids ? [inJsonList(col(A, 'id'), ids)] : [];
+        return andAll([live, access(user), ...listed, ...[tree, narrowed].flatMap((sql) => (sql ? [Prisma.sql`(${sql})`] : [])), ...marks]);
     };
 
     const pillWhere = (pill: string, user: AuthUser, parts: ListParts<X>) =>
@@ -872,6 +875,13 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             const parts = await loadParts(user);
             const { ids } = await idWindow(conditionsWhere(user, parts, { conditions }), Prisma.sql`${col(A, 'id')} ASC`, 0, take);
             return ids;
+        },
+
+        /** The ids of every record a report with these conditions reads, in no order: what the numbers of a dashboard are narrowed to. */
+        async conditionIds(scope: Pick<ReportScope, 'conditions' | 'narrow' | 'ids'>, user: AuthUser): Promise<string[]> {
+            const parts = await loadParts(user);
+            const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT ${col(A, 'id')} AS [id] FROM ${FROM} WHERE ${conditionsWhere(user, parts, scope)}`);
+            return rows.map((row) => row.id);
         },
 
         /**

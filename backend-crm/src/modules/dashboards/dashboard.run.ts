@@ -18,8 +18,7 @@ import { assignedToAny, ownerRule, ownersOf, periodFieldOf, periodFieldsOf, peri
 
 /**
  * How the Dashboard page runs a report for a widget (RPT-01; people and period, CRM-595): as the viewer, narrowed to
- * the people and period picked on the page, cached for a short while per user. The report widgets and the reader's own
- * monthly goals (dashboard.goals.ts) both run through here, so a figure is the same wherever it shows.
+ * the people and period of the page or of the widget itself, cached for a short while per user.
  */
 
 /** How long a widget's result is reused (every record write drops it sooner). */
@@ -38,9 +37,9 @@ export interface ResolvedSource {
 export const viewerCacheKey = (name: string, user: AuthUser, asked: unknown): string =>
     CACHE_KEYS.dashboard(`${name}:${user.username.trim().toLowerCase()}:${user.role}:${createHash('sha1').update(JSON.stringify(asked)).digest('hex')}`);
 
-/** The key of one user's cached report widget: their role, the report as it stands now and what the page narrows it to (pure). */
-export function widgetCacheKey(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view'], narrow: readonly ConditionRule[] = []): string {
-    return viewerCacheKey('widget', user, [module, definition, view, narrow]);
+/** The key of one user's cached report widget: their role, the report as it stands now, what the page narrows it to and how many rows it lists (pure). */
+export function widgetCacheKey(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view'], narrow: readonly ConditionRule[] = [], rows: number = LIST_WIDGET_ROWS): string {
+    return viewerCacheKey('widget', user, [module, definition, view, narrow, rows]);
 }
 
 /** The tables whose records are somebody's. */
@@ -80,10 +79,12 @@ export interface WidgetFiltersDto {
     period: (PeriodRange & { field: string; label: string }) | null;
 }
 
-/** What the page narrows a widget to, and the widget's own period settings (`Widget.followsPeriod`, `Widget.periodField`). */
+/** What a widget is narrowed to (the page's people and period, or its own), and its own period settings (`Widget.followsPeriod`, `Widget.periodField`). */
 export interface PageFilters {
     people: z.infer<typeof peopleSchema>;
     period: z.infer<typeof periodSchema>;
+    /** The period was picked for this widget (`Widget.period`): it holds for a report that keeps dates of its own too. */
+    ownPeriod?: boolean;
     followsPeriod: boolean;
     periodField?: string | null;
 }
@@ -105,7 +106,7 @@ export async function widgetNarrowing(report: Pick<ResolvedSource, 'module' | 'd
     const none: WidgetNarrowing = { narrow: [], previous: null, filters: { people: false, period: null } };
     if (!owners && !period) return none;
 
-    const field = period ? periodFieldOf(report.definition, periodFieldsOf(await formConfigService.getAllConfigs(true), report.module), input.periodField) : null;
+    const field = period ? periodFieldOf(report.definition, periodFieldsOf(await formConfigService.getAllConfigs(true), report.module), input.periodField, input.ownPeriod) : null;
     const wanted = [owners ? ownerRule(owners) : null, period && field ? periodRule(field.key, period.range) : null];
     const rules = wanted.filter((rule): rule is ConditionRule => rule !== null);
     if (rules.length === 0) return none;
@@ -115,20 +116,27 @@ export async function widgetNarrowing(report: Pick<ResolvedSource, 'module' | 'd
     const narrow = [people, dates].filter((rule): rule is ConditionRule => rule !== null);
     return {
         narrow,
-        previous: dates && period && field ? { ...period.previous, narrow: [...(people ? [people] : []), periodRule(field.key, period.previous)] } : null,
+        previous: dates && period?.previous && field ? { ...period.previous, narrow: [...(people ? [people] : []), periodRule(field.key, period.previous)] } : null,
         filters: { people: people !== null, period: dates && period && field ? { ...period.range, field: field.key, label: field.label } : null },
     };
 }
 
-/** A report's own condition for a built-in widget: the field holds one of `values` (`in`), or none of them (`not_in`). */
-export const holds = (field: string, op: 'in' | 'not_in', values: readonly string[]) => ({ match: 'all' as const, conditions: [{ field, op, values: [...values] }] });
-
 /**
  * Runs a report as the user with the page's tests on top, reusing a result for a short while: a table report's first
- * rows (one for a number), or a whole summary.
+ * rows (one for a number), or a whole summary. `fresh`: somebody pressed Refresh, so it is read again.
  */
-export function runNarrowed(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view'], narrow: readonly ConditionRule[]): Promise<ReportResult> {
-    return cacheService.getOrSetGuarded(widgetCacheKey(user, module, definition, view, narrow), WIDGET_CACHE_SECONDS, () =>
-        reportService.run({ module, definition, page: 1, limit: view === 'number' ? 1 : LIST_WIDGET_ROWS }, user, narrow),
+export function runNarrowed(
+    user: AuthUser,
+    module: ReportModule,
+    definition: ReportDefinition,
+    view: Widget['view'],
+    narrow: readonly ConditionRule[],
+    { rows = LIST_WIDGET_ROWS, fresh = false }: { rows?: number; fresh?: boolean } = {},
+): Promise<ReportResult> {
+    return cacheService.getOrSetGuarded(
+        widgetCacheKey(user, module, definition, view, narrow, rows),
+        WIDGET_CACHE_SECONDS,
+        () => reportService.run({ module, definition, page: 1, limit: view === 'number' ? 1 : rows }, user, narrow),
+        { refresh: fresh },
     );
 }

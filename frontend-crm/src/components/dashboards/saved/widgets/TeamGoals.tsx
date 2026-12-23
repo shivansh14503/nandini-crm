@@ -5,6 +5,7 @@ import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import { Box } from '@mui/material';
 import type { GoalKey, RecordSetKey, TeamCellDto, TeamRowDto, TeamScreenDto } from '@/types/dashboardScreens.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { Card } from '../../kit/Card';
 import { dash, ellipsis, HOVER, plainButton, pressedSx, tint, tnum, type } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
 import { exactFigure, monthTitle, plural, shareText } from '../../kit/numbers';
@@ -17,7 +18,6 @@ import { factOf, gapOf, goalOf, spanOf } from '../../screens/team/teamFigures';
 import { FactMark, TEAM_FLAGS, tonedSx } from '../../screens/team/TeamMarks';
 import { MoreRows, useRowLimit } from './MoreRows';
 import { columnsSx, Wide } from './reportForm';
-import { WidgetFrame } from './WidgetFrame';
 
 const GOALS: readonly { key: GoalKey; label: string; word: string; set: RecordSetKey; money: boolean }[] = [
     { key: 'won', label: 'Won', word: 'Won', set: 'won', money: true },
@@ -52,7 +52,7 @@ export function TeamGoals({ title, data, stale, href }: { title: string; data: T
     const rows = one ? people.filter((row) => row[one.key]?.target).sort((a, b) => reached(a[one.key]) - reached(b[one.key])) : people.filter(({ flags }) => flags.includes('behind')).sort((a, b) => worstGap(b) - worstGap(a));
     const [shown, more] = useRowLimit(rows, LIMIT);
     return (
-        <WidgetFrame title={title} href={href} figure={monthTitle(day).split(' ')[0]} aside={<SetGoals />} stale={stale}>
+        <Card title={title} href={href} figure={monthTitle(day).split(' ')[0]} aside={<SetGoals />} stale={stale}>
             {!set.length ? (
                 <EmptyNote Icon={FlagOutlinedIcon} title="No goals this month" />
             ) : (
@@ -118,7 +118,7 @@ export function TeamGoals({ title, data, stale, href }: { title: string; data: T
                     <MoreRows {...more} href={href} />
                 </Box>
             )}
-        </WidgetFrame>
+        </Card>
     );
 }
 

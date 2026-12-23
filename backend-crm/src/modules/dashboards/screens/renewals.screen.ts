@@ -8,7 +8,7 @@ import { canDo } from '../../shared/accessControl.js';
 import { col } from '../../shared/listQuery/criteriaSql.js';
 import { BILLABLE_SALES_STAGES, CLOSED_WON } from '../../sub-opportunities/subOpportunity.billing.js';
 import { splitOwners } from '../dashboard.filters.js';
-import { askedBy, assertLists, cachedScreen, dayOfSql, nowScreenSchema, seenSql, seesWorkOf, type Asked } from './screen.context.js';
+import { askedBy, assertLists, cachedScreen, dayOfSql, lookedUp, nowScreenSchema, seenSql, seesWorkOf, unnarrowed, type Asked } from './screen.context.js';
 import { loadPeople, type People } from './screen.people.js';
 import { addMoney, cutDays } from './screen.period.js';
 import { presentRows, withState } from './screen.rows.js';
@@ -23,6 +23,9 @@ import type { CountAmountDto, DaysDto, RecordListDto, RecordRowDto, RenewalsScre
  * Contracts and deals to bill are one set each (`endingRows`, `unbilledRows`; screen.tally.ts says what a set is). The
  * tiles, the bars, the people and the lists are all read from them, and the records panel lists them (`RENEWALS_SETS`).
  */
+
+/** The modules the screen counts. */
+const MODULES = ['contracts', 'opportunities'] as const;
 
 // ── Which days ───────────────────────────────────────────────────────────────
 
@@ -54,7 +57,7 @@ const UNBILLED_AGES: readonly UnbilledAge[] = ['open', 'week', 'month', 'older']
 // ── The two sets ─────────────────────────────────────────────────────────────
 
 /** Contracts whose End Date is one of `days`, the Expired ones left out, worth their Contract Value. A date has no time, so `[at]` is only there to sort by. */
-const endingRows = (asked: Asked, days: DaysDto): Prisma.Sql => Prisma.sql`
+export const endingRows = (asked: Asked, days: DaysDto): Prisma.Sql => Prisma.sql`
     SELECT [c].[id], CAST([c].[endDate] AS DATETIME2) AS [at], CONVERT(NVARCHAR(10), [c].[endDate], 23) AS [day], [c].[contractValue] AS [amount], [c].[assignedTo] AS [owner]
     FROM [dbo].[Contract] AS [c]
     WHERE [c].[isDeleted] = 0 AND [c].[status] <> ${CONTRACT_EXPIRED_STATUS} AND [c].[endDate] BETWEEN CAST(${days.from} AS DATE) AND CAST(${days.to} AS DATE)
@@ -142,7 +145,7 @@ type PersonRow = RenewalsScreenDto['people'][number];
  * Whose the contracts and the amounts to bill are (pure): the most money first, what nobody has last. `inFull` tells whose
  * work the viewer sees in full: of a colleague they may see a contract or two, which would read as all that colleague has.
  */
-export function peopleOf(ending: readonly OwnedGroup[], unbilled: readonly OwnedGroup[], get: People['get'], inFull: Record<'contracts' | 'opportunities', (username: string) => boolean>): PersonRow[] {
+export function peopleOf(ending: readonly OwnedGroup[], unbilled: readonly OwnedGroup[], get: People['get'], inFull: Record<(typeof MODULES)[number], (username: string) => boolean>): PersonRow[] {
     const [endingBy, unbilledBy] = [perOwner(ending, inFull.contracts), perOwner(unbilled, inFull.opportunities)];
     const worth = (row: PersonRow) => addMoney(row.ending.amount, row.unbilled.amount);
     const text = ({ person }: PersonRow) => (person ? `${person.name} ${person.username}` : '');
@@ -166,10 +169,10 @@ export function contractStands({ day, amount }: Found, today: string): Standing 
 export const dealStands = ({ day, amount }: Found, today: string): Standing => ({ state: 'unbilled', tone: day && day < agesFrom(today).month ? 'warn' : 'plain', day, amount });
 
 /** Records of a set as rows, in the set's order. */
-async function present(module: 'contracts' | 'opportunities', found: readonly FoundRow[], { user, clock }: Asked): Promise<RecordRowDto[]> {
+async function present(module: (typeof MODULES)[number], found: readonly FoundRow[], asked: Asked): Promise<RecordRowDto[]> {
     const stands = module === 'contracts' ? contractStands : dealStands;
-    const byId = new Map(found.map((row) => [row.id, stands(row, clock.day)]));
-    return (await presentRows(module, [...byId.keys()], user, clock)).map((row) => withState(row, byId.get(row.id)!));
+    const byId = new Map(found.map((row) => [row.id, stands(row, asked.clock.day)]));
+    return (await presentRows(module, [...byId.keys()], asked)).map((row) => withState(row, byId.get(row.id)!));
 }
 
 /** Rows a list holds of each window and of each age, so it can be filtered to any of them; the records panel has the rest. */
@@ -225,7 +228,7 @@ async function readUnbilled(asked: Asked): Promise<{ groups: UnbilledGroup[]; ro
 
 /** The viewer lists a contract or a deal at all, whoever's it is and however it stands. */
 async function listsAny(asked: Asked): Promise<boolean> {
-    const everyone = { ...asked, owners: null };
+    const everyone = unnarrowed(asked);
     const [{ found }] = await prisma.$queryRaw<{ found: number }[]>(Prisma.sql`
         SELECT CASE WHEN EXISTS (SELECT 1 FROM [dbo].[Contract] AS [c] WHERE [c].[isDeleted] = 0 AND ${seenSql(everyone, 'contracts', 'c')})
             OR EXISTS (SELECT 1 FROM [dbo].[Opportunity] AS [o] WHERE [o].[isDeleted] = 0 AND ${seenSql(everyone, 'opportunities', 'o')}) THEN 1 ELSE 0 END AS [found]`);
@@ -254,10 +257,10 @@ async function readRenewals(asked: Asked): Promise<RenewalsScreenDto> {
 
 /** What is about to slip among the page's people, as the user may see it. 403 for a role that lists neither contracts nor opportunities, or a person the user may not pick. */
 export async function loadRenewals(body: unknown, user: AuthUser, now = new Date()): Promise<RenewalsScreenDto> {
-    const { people } = nowScreenSchema.parse(body ?? {});
-    assertLists(user, 'contracts', 'opportunities');
-    const asked = await askedBy(user, people, now);
-    return cachedScreen('renewals', asked, null, () => readRenewals(asked));
+    const { people, ...rest } = nowScreenSchema.parse(body ?? {});
+    assertLists(user, ...MODULES);
+    const asked = await askedBy(user, people, now, { ...rest, modules: MODULES });
+    return cachedScreen('renewals', asked, null, async () => readRenewals(await lookedUp(asked)));
 }
 
 // ── The records behind the numbers ───────────────────────────────────────────

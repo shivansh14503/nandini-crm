@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import { prisma } from '../../../config/prisma.js';
 import { Prisma } from '../../../generated/prisma/client.js';
-import type { PermissionModule } from '../../roles/permissions.js';
 import { col, safeJson } from '../../shared/listQuery/criteriaSql.js';
 import { daySchema, peopleSchema, periodSchema } from '../dashboard.filters.js';
-import { DEFAULT_PERIOD, type Asked } from './screen.context.js';
+import { DEFAULT_PERIOD, recordsAsksSchema, type Asked, type CountedModule } from './screen.context.js';
 import type { ScreenPeriod } from './screen.period.js';
 import { RECORD_FIELDS, RECORD_SETS, type DaysDto, type RecordField, type RecordListDto } from './screen.types.js';
 
@@ -20,6 +19,8 @@ export const recordsSchema = z.object({
     set: z.enum(RECORD_SETS, { error: 'Unknown set of records.' }),
     people: peopleSchema.default({ kind: 'everyone' }),
     period: periodSchema.default(DEFAULT_PERIOD),
+    /** What the dashlet with the number asks of the records besides. */
+    records: recordsAsksSchema,
     /** Only these days of the set: a bar of a chart, a window of the renewals. */
     from: daySchema.nullish(),
     to: daySchema.nullish(),
@@ -45,8 +46,8 @@ export interface SetAsked extends Asked {
 }
 
 export interface RecordSet {
-    /** The modules whose View opens the set: any of them. */
-    modules: readonly PermissionModule[];
+    /** The modules of its records. The View of any of them opens the set. */
+    modules: readonly CountedModule[];
     /** Its records carry amounts. */
     money: boolean;
     /** What it can be narrowed by: the fields its records have. */

@@ -10,12 +10,13 @@ import { SplitListCard } from './SplitListCard';
 export interface UnbilledPanelProps {
     data: RenewalsScreenDto;
     stale: boolean;
-    /** Rows listed, at most 8; the records panel has the rest. */
-    limit?: number;
+    title: string;
+    /** Rows listed, as far as the answer holds them; the records panel has the rest. */
+    limit: number;
 }
 
 /** What was sold and not billed yet: how long it has been waiting, and the deals with the most left to bill. */
-export function UnbilledPanel({ data, stale, limit = 6 }: UnbilledPanelProps) {
+export function UnbilledPanel({ data, stale, title, limit }: UnbilledPanelProps) {
     const desk = useDesk();
     const [age, setAge] = useState<UnbilledAge | null>(null);
     const { unbilled, asOf, day } = data;
@@ -23,7 +24,7 @@ export function UnbilledPanel({ data, stale, limit = 6 }: UnbilledPanelProps) {
     const parts = ageParts(unbilled.ages);
     return (
         <SplitListCard
-            title="Not billed"
+            title={title}
             noun="deal"
             total={worthOf(unbilled)}
             tip="Grand Total minus what has been billed"

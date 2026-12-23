@@ -8,16 +8,16 @@ import { errorMessage, secondaryButtonSx } from '@/components/settings/form-cust
 import { usePermissions } from '@/hooks/usePermissions';
 import { exportCutNote } from '@/services/listQuery.service';
 import { reportService, type ReportExportFormat } from '@/services/report.service';
-import type { ReportWidgetSource } from '@/types/dashboard.types';
 import type { ReportDefinition, ReportModule } from '@/types/report.types';
 import { saveBlob } from '@/utils/csvExport';
 import { fmtCount } from '@/utils/formats';
 
 /**
  * The Export menu of a report (CRM-441): Excel, CSV or PDF of the report's rows or summary, with its conditions,
- * groupings, related columns and totals, through POST /api/reports/export. One menu for every place a report shows:
- * the report page, each card of the Reports list and each dashboard widget. Shown only with Export on the report's
- * module; the server still checks it and puts in the file only the records the reader's role can view.
+ * groupings, related columns and totals, through POST /api/reports/export. One menu for the report page and each card of
+ * the Reports list; a dashlet has the same formats in its own menu (components/dashboards/saved/dashlet/DashletTools.tsx).
+ * Shown only with Export on the report's module; the server still checks it and puts in the file only the records the
+ * reader's role can view.
  */
 
 export const REPORT_EXPORT_FORMATS: { format: ReportExportFormat; label: string }[] = [
@@ -26,12 +26,6 @@ export const REPORT_EXPORT_FORMATS: { format: ReportExportFormat; label: string 
     { format: 'pdf', label: 'PDF (.pdf)' },
 ];
 
-/** The definition to export: given, or loaded when the menu is used (a dashboard widget doesn't hold it). */
-export type ReportDefinitionSource = ReportDefinition | (() => Promise<ReportDefinition | null>);
-
-/** Loads a dashboard widget's report definition (saved or standard) as the viewer can open it. */
-export const widgetDefinition = (source: ReportWidgetSource) => async (): Promise<ReportDefinition | null> =>
-    source.kind === 'standard' ? (await reportService.standardOne(source.reportId)).definition : (await reportService.get(source.reportId)).definition;
 
 interface Toast {
     message: string;
@@ -60,8 +54,8 @@ export interface ReportExportMenuProps {
     /** The report's name: the file is named after it. */
     name?: string;
     /** Null when there is nothing to export (a saved report that needs rebuilding): the button is disabled. */
-    definition: ReportDefinitionSource | null;
-    /** `button` = an outlined Export button (report page); `icon` = a small icon button (list cards, widgets). */
+    definition: ReportDefinition | null;
+    /** `button` = an outlined Export button (report page); `icon` = a small icon button (list cards). */
     variant?: 'button' | 'icon';
     disabled?: boolean;
 }
@@ -78,18 +72,13 @@ export function ReportExportMenu({ module, name, definition, variant = 'button',
         if (!definition) return;
         setExporting(true);
         try {
-            const def = typeof definition === 'function' ? await definition() : definition;
-            if (!def) {
-                setToast({ message: 'This report needs rebuilding before it can be exported. Open it to fix it.', severity: 'error' });
-                return;
-            }
-            const file = await reportService.export({ module, definition: def, format, ...(name ? { name } : {}) });
+            const file = await reportService.export({ module, definition, format, ...(name ? { name } : {}) });
             if (file.rows === 0) {
                 setToast({ message: 'No records match this report, so there is nothing to export.', severity: 'success' });
                 return;
             }
             saveBlob(file.blob, file.fileName);
-            setToast(reportExportMessage(def.kind, format, file));
+            setToast(reportExportMessage(definition.kind, format, file));
         } catch (err) {
             setToast({ message: errorMessage(err, 'Could not export the report. Try again.'), severity: 'error' });
         } finally {

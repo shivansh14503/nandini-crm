@@ -46,6 +46,7 @@ import {
     parseDefinition,
     reportDefinitionSchema,
     reportModuleSchema,
+    tableDefinitionSchema,
     type ReportChart,
     type ReportDefinition,
     type ReportModule,
@@ -175,6 +176,15 @@ export interface TableReportResult {
     total: number;
     page: number;
     limit: number;
+}
+
+/** One column of a table report on one record. */
+export interface ReportCell {
+    key: string;
+    label: string;
+    type: string;
+    /** As in an export file; '' = nothing. */
+    text: string;
 }
 
 export interface SummaryReportResult {
@@ -426,13 +436,13 @@ function pdfChart(summary: SummaryReportResult, chart: ReportChart, display: (va
  * One report as a PDF section (CRM-336), showing what the report's view shows (RPT-07) unless `chart` / `table` say
  * otherwise: its chart in the report's chart type, and its table: a table report's first `maxRows` records (within the
  * role's export limit) with numbers in the company formats, or a summary's rows, subtotals and Total. `rows` / `total`
- * count records for a table report and lines for a summary, as the CSV / Excel export does.
+ * count records for a table report and lines for a summary, as the CSV / Excel export does. `narrow`: as in `run`.
  */
 export async function reportPdfSection(
     module: ReportModule,
     definition: ReportDefinition,
     kit: ReportPdfKit,
-    opts: { maxRows?: number; chart?: boolean; table?: boolean } = {},
+    opts: { maxRows?: number; chart?: boolean; table?: boolean; narrow?: readonly ConditionRule[] } = {},
 ): Promise<{ section: ReportPdfSection; rows: number; total: number; limitedBy: 'role' | 'system' | null; summary: SummaryReportResult | null }> {
     const { configs, ctx, formats, user } = kit;
     const maxRows = opts.maxRows ?? MAX_PDF_ROWS;
@@ -444,10 +454,10 @@ export async function reportPdfSection(
     const table = opts.table ?? (definition.view !== 'chart' || !plotted);
 
     if (definition.kind === 'table') {
-        const charted = plotted ? await runSummary(module, plotted, configs, user) : null;
+        const charted = plotted ? await runSummary(module, plotted, configs, user, opts.narrow) : null;
         const chart = charted && plotted ? pdfChart(charted, plotted.chart, number, count) : null;
         if (charted && !table) return { section: { chart, columns: [], rows: [] }, rows: charted.total.count, total: charted.total.count, limitedBy: null, summary: null };
-        const { columns, prepared } = await tableExport(module, definition, configs, user, 'xlsx');
+        const { columns, prepared } = await tableExport(module, definition, configs, user, 'xlsx', opts.narrow);
         const cut = prepared.ids.length > maxRows;
         const numeric = columns.map((c) => NUMERIC_TYPES.has(columnType(c)));
         const rows: ReportPdfRow[] = [];
@@ -480,7 +490,7 @@ export async function reportPdfSection(
         };
     }
 
-    const summary = await runSummary(module, definition, configs, user);
+    const summary = await runSummary(module, definition, configs, user, opts.narrow);
     const { groups, measures } = summary;
     const line = (labels: string[], records: number, values: (number | null)[], kind?: ReportPdfRow['kind']): ReportPdfRow => ({
         cells: [...labels, count(records), ...values.map((v, i) => number(v, measures[i].money))],
@@ -519,13 +529,13 @@ export interface ReportFile {
 
 export type ReportFileFormat = (typeof REPORT_FILE_FORMATS)[number];
 
-/** Builds a report's CSV, Excel or PDF file as `user` sees it (their records only, their export limit). */
-export async function buildReportFile(module: ReportModule, definition: ReportDefinition, name: string | null, format: ReportFileFormat, user: AuthUser): Promise<ReportFile> {
+/** Builds a report's CSV, Excel or PDF file as `user` sees it (their records only, their export limit). `narrow`: as in `run`. */
+export async function buildReportFile(module: ReportModule, definition: ReportDefinition, name: string | null, format: ReportFileFormat, user: AuthUser, narrow: readonly ConditionRule[] = []): Promise<ReportFile> {
     const configs = await formConfigService.getAllConfigs(true);
     const stem = name || module;
     if (format === 'pdf') {
         const [kit, logo] = await Promise.all([reportPdfKit(user, configs), companySettingsService.logoDataUri()]);
-        const part = await reportPdfSection(module, definition, kit);
+        const part = await reportPdfSection(module, definition, kit, { narrow });
         const data = await renderReportPdf({
             title: name || `${moduleTitle(module)} report`,
             subtitle: reportPdfSubtitle(kit, `${moduleTitle(module)} · ${definition.kind === 'table' ? 'table' : 'summary'} report`),
@@ -542,7 +552,7 @@ export async function buildReportFile(module: ReportModule, definition: ReportDe
             empty: part.summary ? part.summary.total.count === 0 : part.total === 0,
         };
     }
-    const tabular = await reportTabular(module, definition, configs, user, format, stem);
+    const tabular = await reportTabular(module, definition, configs, user, format, stem, narrow);
     const file = await tabularFileBuffer(tabular.file);
     return {
         data: file.data,
@@ -558,8 +568,8 @@ export async function buildReportFile(module: ReportModule, definition: ReportDe
 const noColumns = () => HttpError.badRequest('None of the report’s columns are on the form any more. Pick the columns again.');
 
 /** A table report's columns and the records an export file of it writes, their rows carrying the linked records the columns read. */
-async function tableExport(module: ReportModule, definition: TableDefinition, configs: FormConfigsPayload, user: AuthUser, format: ExportFileFormat) {
-    const run = await reportRun(module, definition, configs, user);
+async function tableExport(module: ReportModule, definition: TableDefinition, configs: FormConfigsPayload, user: AuthUser, format: ExportFileFormat, narrow: readonly ConditionRule[] = []) {
+    const run = await reportRun(module, definition, configs, user, [], narrow);
     const catalog = runColumns(configs, module, run);
     const columns = tableColumns(definition, catalog);
     if (columns.length === 0) throw noColumns();
@@ -576,13 +586,14 @@ async function reportTabular(
     user: AuthUser,
     format: ExportFileFormat,
     stem: string,
+    narrow: readonly ConditionRule[] = [],
 ): Promise<{ file: Omit<TabularFile, 'headers'>; total: number | null; limitedBy: 'role' | 'system' | null; truncated: boolean; empty: boolean }> {
     if (definition.kind === 'table') {
-        const { columns, prepared } = await tableExport(module, definition, configs, user, format);
+        const { columns, prepared } = await tableExport(module, definition, configs, user, format, narrow);
         const { file } = await listExportTabular({ ...prepared, columns, fileStem: stem });
         return { file, total: prepared.total, limitedBy: prepared.limitedBy, truncated: prepared.total > prepared.ids.length, empty: prepared.total === 0 };
     }
-    const summary = await runSummary(module, definition, configs, user);
+    const summary = await runSummary(module, definition, configs, user, narrow);
     const headers = [...summary.groups.map((g) => g.label), 'Records', ...summary.measures.map((m) => m.label)];
     const line = (labels: string[], count: number, values: (number | null)[]) => [...labels, String(count), ...values.map((v, i) => measureCell(v, summary.measures[i].money))];
     const cells = [
@@ -660,8 +671,9 @@ export const reportService = {
     /**
      * Sends a definition as a CSV or Excel file: a table report's every matching record (at most the role's export
      * limit and the file limit), or a summary report's rows with a Total row. Audited as a list export of the module.
+     * `narrow`: as in `run`.
      */
-    async export(res: Response, body: unknown, user: AuthUser): Promise<void> {
+    async export(res: Response, body: unknown, user: AuthUser, narrow: readonly ConditionRule[] = []): Promise<void> {
         const input = reportExportSchema.parse(body);
         const { definition, module, format } = input;
         assertCan(user, module, 'export');
@@ -681,7 +693,7 @@ export const reportService = {
             });
 
         if (format === 'pdf') {
-            const pdf = await buildReportFile(module, definition, input.name ?? null, 'pdf', user);
+            const pdf = await buildReportFile(module, definition, input.name ?? null, 'pdf', user, narrow);
             res.setHeader(EXPORT_HEADERS.rows, String(pdf.rows));
             res.setHeader(EXPORT_HEADERS.total, String(pdf.total));
             if (pdf.limitedBy) res.setHeader(EXPORT_HEADERS.limitedBy, pdf.limitedBy);
@@ -692,7 +704,7 @@ export const reportService = {
             return;
         }
 
-        const tabular = await reportTabular(module, definition, await formConfigService.getAllConfigs(true), user, format, stem);
+        const tabular = await reportTabular(module, definition, await formConfigService.getAllConfigs(true), user, format, stem, narrow);
         const rows = await sendTabularFile(res, {
             ...tabular.file,
             headers: (written) => ({
@@ -702,6 +714,41 @@ export const reportService = {
             }),
         });
         note(rows, tabular.total ?? rows, tabular.limitedBy, tabular.truncated);
+    },
+
+    /**
+     * What a table report with `columns` writes about each of the records `ids`, by id in lower case: the fields a dashlet
+     * adds to rows it has found itself. Only what the user may view is in it. A column the module doesn't have is left out,
+     * and so is one of a module of which many records link to one: a report has a row for each of them, and here a record is
+     * one row.
+     */
+    async cells(module: ReportModule, columns: readonly string[], ids: readonly string[], user: AuthUser): Promise<Map<string, ReportCell[]>> {
+        if (columns.length === 0 || ids.length === 0) return new Map();
+        const configs = await formConfigService.getAllConfigs(true);
+        const definition = tableDefinitionSchema.parse({ kind: 'table', columns });
+        const run = await reportRun(module, definition, configs, user);
+        const many = new Set(run.links.filter((path) => path.many).map((path) => path.key));
+        const single = (path: string) => !pathAndAncestors(path).some((token) => many.has(token));
+        const shown = tableColumns(definition, runColumns(configs, module, run)).filter((column) => !column.related || single(column.related.link));
+        if (shown.length === 0) return new Map();
+        const scope = { ...run.scope, shown: run.scope.shown?.filter(single), ids };
+        const [page, ctx] = await Promise.all([REPORT_QUERIES[module].fullPage({ ...scope, sortOrder: 'asc', page: 1, limit: ids.length }, user), loadCellContext(configs)]);
+        const records = await withOtherRecords(page.data, shown, module, run, user);
+        return new Map(
+            records.map((record) => {
+                const row = (record ?? {}) as Record<string, unknown>;
+                return [
+                    String(row.id ?? '').toLowerCase(),
+                    shown.map((c): ReportCell => ({ key: c.key, label: c.label, type: columnType(c), text: formatExportCell(c, readColumnValue(row, c, module), ctx) })),
+                ];
+            }),
+        );
+    },
+
+    /** Refuses a definition that can't run as written, as a save of a report does (a dashlet with a report of its own). */
+    async check(module: ReportModule, definition: ReportDefinition, user: AuthUser): Promise<void> {
+        assertCan(user, module, 'list');
+        await assertKnown(module, definition, user);
     },
 
     /** The saved reports the user may open: their own and those shared with their role, on modules they can view. */

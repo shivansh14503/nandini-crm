@@ -3,13 +3,13 @@
 import { Box } from '@mui/material';
 import type { PeriodRange } from '@/types/dashboard.types';
 import { fmtNumber, useDisplayFormats } from '@/utils/formats';
+import { Card } from '../../kit/Card';
 import { dash, focusRing, HOVER, plainButton, tint, type } from '../../kit/dash';
 import { Delta } from '../../kit/Delta';
 import { daysText, plural } from '../../kit/numbers';
 import { Sparkline } from '../../kit/Sparkline';
 import { askFor, ReportFigure, type ReportFormProps, type ReportTotal } from './reportForm';
 import { exactText } from './reportPoints';
-import { WidgetFrame } from './WidgetFrame';
 
 export interface NumberFormProps extends Omit<ReportFormProps, 'result'> {
     total: ReportTotal;
@@ -28,7 +28,7 @@ export function NumberForm({ frame, total, label, before = null, history = null,
     const said = value === null ? 'none' : exactText(value, plotted);
     const counted = plural(count, 'record');
     return (
-        <WidgetFrame {...frame}>
+        <Card {...frame}>
             <Box sx={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: '10px' }}>
                 <Box
                     component="button"
@@ -45,7 +45,7 @@ export function NumberForm({ frame, total, label, before = null, history = null,
             </Box>
             <Box sx={{ ...type.label, color: dash.muted, overflowWrap: 'anywhere' }}>{label}</Box>
             {history && <Sparkline values={history} color={dash.prev} height={34} sx={{ mt: 'auto', pt: '12px' }} />}
-        </WidgetFrame>
+        </Card>
     );
 }
 

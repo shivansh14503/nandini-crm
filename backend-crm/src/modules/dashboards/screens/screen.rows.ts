@@ -7,10 +7,11 @@ import { PLANNED_STATUS } from '../../activities/activity.schedule.js';
 import { BASE_CURRENCY } from '../../currencies/currency.catalog.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { canAccessTicket } from '../../helpdesk-teams/helpdeskTeam.access.js';
+import { reportService } from '../../reports/report.service.js';
 import { canAccessRecord, canDo } from '../../shared/accessControl.js';
-import { labelsOf, loadConfigs, type Clock } from './screen.context.js';
+import { labelsOf, loadConfigs, type Asked, type Clock, type CountedModule } from './screen.context.js';
 import { loadPeople } from './screen.people.js';
-import type { RecordRowDto, RowAction, RowModule } from './screen.types.js';
+import type { RecordRowDto, RowAction } from './screen.types.js';
 
 /**
  * Records as the dashboard lists them: one row shape for the queues, the lists beside the charts and the records panel,
@@ -18,10 +19,8 @@ import type { RecordRowDto, RowAction, RowModule } from './screen.types.js';
  * stands (`withState`). Record numbers show only for modules that have a Document Series.
  *
  * The callers pass ids they found within the viewer's access: nothing is checked again here except what the viewer may
- * do from the row.
+ * do from the row. The fields a dashlet adds to its rows (`cells`) are read as a report reads them, with its own access.
  */
-
-export type PresentableModule = Exclude<RowModule, 'approvals'>;
 
 /** What a row says besides its title, the empty parts left out. */
 export const joinParts = (...parts: (string | null | undefined)[]) => parts.map((part) => part?.trim()).filter(Boolean).join(' · ');
@@ -76,7 +75,7 @@ function activityActions(user: AuthUser, row: Prisma.ActivityGetPayload<{ select
     return (['done', 'move'] as const).filter((action) => !locked.has(action === 'done' ? 'status' : 'startAt'));
 }
 
-async function loadBuilt(module: PresentableModule, ids: string[], user: AuthUser, clock: Clock): Promise<Built[]> {
+async function loadBuilt(module: CountedModule, ids: string[], user: AuthUser, clock: Clock): Promise<Built[]> {
     const [shown, configs] = await Promise.all([shownNumberModules(), loadConfigs()]);
     const where = { id: { in: ids } };
     const plan: RowAction[] = canDo(user, 'activities', 'create') ? ['plan'] : [];
@@ -233,10 +232,11 @@ async function relatedPhones(rows: readonly { relatedModule: string | null; rela
     ]);
 }
 
-/** The records with these ids as rows, in the ids' order; one deleted meanwhile is left out. */
-export async function presentRows(module: PresentableModule, ids: readonly string[], user: AuthUser, clock: Clock): Promise<RecordRowDto[]> {
+/** The records with these ids as rows, in the ids' order, with the fields that were asked for; one deleted meanwhile is left out. */
+export async function presentRows(module: CountedModule, ids: readonly string[], { user, clock, records }: Pick<Asked, 'user' | 'clock' | 'records'>): Promise<RecordRowDto[]> {
     if (ids.length === 0) return [];
-    const built = await loadBuilt(module, [...new Set(ids)], user, clock);
+    const unique = [...new Set(ids)];
+    const [built, cells] = await Promise.all([loadBuilt(module, unique, user, clock), reportService.cells(module, records[module]?.columns ?? [], unique, user)]);
     const people = await loadPeople(
         built.map((row) => row.ownerText),
         clock.day,
@@ -246,7 +246,8 @@ export async function presentRows(module: PresentableModule, ids: readonly strin
         const row = byId.get(id.toLowerCase());
         if (!row) return [];
         const { ownerText, ...rest } = row;
-        return [{ ...rest, key: `${module}:${row.id}`, owner: people.ownerOf(ownerText), state: null, tone: 'plain' }];
+        const added = cells.get(row.id.toLowerCase());
+        return [{ ...rest, key: `${module}:${row.id}`, owner: people.ownerOf(ownerText), state: null, tone: 'plain', ...(added ? { cells: added } : {}) }];
     });
 }
 

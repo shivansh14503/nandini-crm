@@ -5,31 +5,45 @@ import { Box } from '@mui/material';
 import type { BuiltInWidgetKey } from '@/types/dashboard.types';
 import { dash, tint, type Sx } from '../../kit/dash';
 
-/** What a widget looks like, roughly: columns over time, a line, ranked rows, a list of records, a table or one figure. */
-export type Shape = 'bars' | 'line' | 'rank' | 'list' | 'table' | 'number';
+/** What a widget looks like, roughly: a row of figures, columns over time, a line, ranked rows, a list of records, a table or one figure. */
+export type Shape = 'tiles' | 'bars' | 'line' | 'rank' | 'list' | 'table' | 'number';
 
 /** The shape of each built-in panel; one that isn't named here is a list. */
 const PANEL_SHAPES: Partial<Record<BuiltInWidgetKey, Shape>> = {
+    'today-tiles': 'tiles',
+    'next-up': 'number',
+    'week-ahead': 'bars',
+    'my-goals': 'rank',
+    'monthly-goals': 'rank',
     'sales-trend': 'bars',
-    'ticket-trend': 'bars',
-    'renewal-calendar': 'bars',
     'sales-pipeline': 'rank',
+    'sales-sources': 'rank',
+    'sales-people': 'rank',
+    'sales-categories': 'rank',
     'lead-sources': 'rank',
     'product-categories': 'rank',
+    'renewal-tiles': 'tiles',
+    'renewal-calendar': 'bars',
+    'renewal-people': 'rank',
+    'ticket-tiles': 'tiles',
+    'ticket-load': 'rank',
+    'ticket-trend': 'bars',
     'ticket-topics': 'rank',
-    'monthly-goals': 'rank',
+    'team-tiles': 'tiles',
+    'team-table': 'table',
     'team-leaderboard': 'table',
     'team-workload': 'table',
 };
 export const panelShape = (key: BuiltInWidgetKey): Shape => PANEL_SHAPES[key] ?? 'list';
 
 /** Panels that count rupees wear the colour of money. */
-const MONEY_PANELS: ReadonlySet<BuiltInWidgetKey> = new Set(['sales-trend', 'sales-pipeline', 'deals-to-push', 'product-categories', 'won-and-billed', 'contract-renewals', 'renewal-calendar', 'my-renewals']);
+const MONEY_PANELS: ReadonlySet<BuiltInWidgetKey> = new Set(['sales-trend', 'sales-pipeline', 'deals-to-push', 'product-categories', 'won-and-billed', 'contract-renewals', 'renewal-calendar', 'renewal-tiles', 'renewal-people', 'my-renewals']);
 export const panelColor = (key: BuiltInWidgetKey): string => (MONEY_PANELS.has(key) ? dash.money : dash.accent);
 
 const rect = (x: number, y: number, width: number, height: number, fill: string, r = 1) => <rect key={`${x} ${y}`} x={x} y={y} width={width} height={height} rx={r} fill={fill} />;
 
 const DRAWN: Record<Shape, (color: string) => ReactNode> = {
+    tiles: (color) => [2, 12.5, 23].map((x, i) => [rect(x, 5, 7, 12, tint(color, i ? 22 : 60), 1.5), rect(x + 1.5, 8, 4, 2.5, i ? tint(color, 80) : dash.card, 0.75)]),
     bars: (color) => [8, 13, 10, 17, 14].map((height, i) => rect(2 + i * 6, 20 - height, 4, height, i === 3 ? color : tint(color, 45))),
     line: (color) => (
         <>

@@ -77,7 +77,8 @@ export const type = {
     small: { fontSize: '0.75rem', lineHeight: 1.35, color: dash.muted },
 } as const satisfies Record<string, Sx>;
 
-export const focusRing: Sx = { outline: 'none', '&:focus-visible': { boxShadow: `0 0 0 2px ${dash.card}, 0 0 0 4px ${tint(dash.accent, 70)}` } };
+/** Drawn as a shadow, which follows round corners. Windows' high contrast draws no shadows, but every outline, also one that can't be seen. */
+export const focusRing: Sx = { outline: 'none', '&:focus-visible': { outline: '2px solid transparent', boxShadow: `0 0 0 2px ${dash.card}, 0 0 0 4px ${tint(dash.accent, 70)}` } };
 
 /** A bare `<button>`. */
 export const plainButton: Sx = { appearance: 'none', m: 0, p: 0, border: 0, background: 'none', font: 'inherit', color: 'inherit', textAlign: 'inherit', cursor: 'pointer', ...focusRing };

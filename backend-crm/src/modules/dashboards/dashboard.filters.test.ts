@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
-import { zonedStartOfDay } from '../../utils/zonedTime.js';
+import { addDays, daysBetween, zonedStartOfDay } from '../../utils/zonedTime.js';
 import type { ReportDefinition } from '../reports/report.definition.js';
 import { standardReports } from '../reports/report.standard.js';
-import { assignedToAny, autoPeriodField, ownerRule, ownersOf, periodFieldOf, periodRule, periodSchema, resolvePeriod, splitOwners, usesFinancialYear, type Period } from './dashboard.filters.js';
+import {
+    assignedToAny,
+    autoPeriodField,
+    DEFAULT_PERIOD_PRESETS,
+    ownerRule,
+    ownersOf,
+    PERIOD_PRESETS,
+    periodFieldOf,
+    periodRule,
+    periodSchema,
+    resolvePeriod,
+    splitOwners,
+    usesFinancialYear,
+    type Period,
+} from './dashboard.filters.js';
 
 /** The Dashboard page's people and period (Jira CRM-595): the days a period covers, who a choice means, what a widget goes by. */
 
@@ -74,7 +88,96 @@ describe('dashboard period', () => {
         const longest = custom('1900-01-01', '2999-12-31');
         assert.equal(longest.success, true);
         const { range, previous } = resolvePeriod(longest.data!, TODAY, 4)!;
-        for (const day of [range.from, range.to, previous.from, previous.to]) assert.ok(!Number.isNaN(zonedStartOfDay(day, 'Asia/Kolkata').getTime()), day);
+        for (const day of [range.from, range.to, previous!.from, previous!.to]) assert.ok(!Number.isNaN(zonedStartOfDay(day, 'Asia/Kolkata').getTime()), day);
+    });
+});
+
+/** A dashlet's own time can lie behind or ahead of today too (dashlets, 2026-12-23). */
+describe('the periods around today', () => {
+    const days = (preset: Period['preset'], today = TODAY, fy = 4) => {
+        const { range, previous } = period(preset, today, fy)!;
+        return [range.from, range.to, previous && [previous.from, previous.to]];
+    };
+
+    it('are whole weeks, months and quarters, the finished ones compared with the one before', () => {
+        assert.deepEqual(days('yesterday'), ['2026-12-16', '2026-12-16', ['2026-12-15', '2026-12-15']]);
+        assert.deepEqual(days('last_week'), ['2026-12-07', '2026-12-13', ['2026-11-30', '2026-12-06']]);
+        assert.deepEqual(days('tomorrow'), ['2026-12-18', '2026-12-18', null]);
+        assert.deepEqual(days('next_week'), ['2026-12-21', '2026-12-27', null]);
+        assert.deepEqual(days('next_month'), ['2027-01-01', '2027-01-31', null]);
+        assert.deepEqual(days('next_quarter'), ['2027-01-01', '2027-03-31', null]);
+    });
+
+    it('count the next days from today on, as the Filter dialog does', () => {
+        assert.deepEqual(days('next_7_days'), [TODAY, '2026-12-23', null]);
+        assert.deepEqual(days('next_30_days'), [TODAY, '2027-01-15', null]);
+        assert.deepEqual(days('next_90_days'), [TODAY, '2027-03-16', null]);
+    });
+
+    it('turn over with the week: Monday begins one, Sunday ends it', () => {
+        assert.deepEqual(days('yesterday', '2026-12-14'), ['2026-12-13', '2026-12-13', ['2026-12-12', '2026-12-12']]);
+        for (const today of ['2026-12-14', '2026-12-20']) {
+            assert.deepEqual(days('last_week', today).slice(0, 2), ['2026-12-07', '2026-12-13'], today);
+            assert.deepEqual(days('next_week', today).slice(0, 2), ['2026-12-21', '2026-12-27'], today);
+        }
+        assert.deepEqual(days('next_week', '2026-12-21').slice(0, 2), ['2026-12-28', '2027-01-03']);
+    });
+
+    it('turn over with the month, however long the next one is', () => {
+        assert.deepEqual(days('tomorrow', '2026-12-31')[0], '2027-01-01');
+        assert.deepEqual(days('next_month', '2027-01-31').slice(0, 2), ['2027-02-01', '2027-02-28']);
+        assert.deepEqual(days('next_month', '2028-01-31').slice(0, 2), ['2028-02-01', '2028-02-29']);
+        assert.deepEqual(days('last_month', '2027-03-31'), ['2027-02-01', '2027-02-28', ['2027-01-01', '2027-01-31']]);
+        assert.deepEqual(days('yesterday', '2027-03-01')[0], '2027-02-28');
+    });
+
+    it('turn over with the quarter and the financial year', () => {
+        // The last day of the year that began in April, and the first of the next.
+        assert.deepEqual(days('this_year', '2027-03-31'), ['2026-04-01', '2027-03-31', ['2025-04-01', '2026-03-31']]);
+        assert.deepEqual(days('next_quarter', '2027-03-31'), ['2027-04-01', '2027-06-30', null]);
+        assert.deepEqual(days('this_year', '2027-04-01'), ['2027-04-01', '2028-03-31', ['2026-04-01', '2026-04-01']]);
+        assert.deepEqual(days('last_quarter', '2027-04-01').slice(0, 2), ['2027-01-01', '2027-03-31']);
+        // A company whose year begins in February has a quarter from November to January.
+        assert.deepEqual(days('next_quarter', TODAY, 2).slice(0, 2), ['2027-02-01', '2027-04-30']);
+        assert.deepEqual(days('next_quarter', '2027-01-31', 2).slice(0, 2), ['2027-02-01', '2027-04-30']);
+        for (const preset of ['last_quarter', 'this_quarter', 'next_quarter', 'this_year'] as const) assert.equal(usesFinancialYear(preset), true, preset);
+        for (const preset of ['last_month', 'next_month', 'next_week', 'next_90_days'] as const) assert.equal(usesFinancialYear(preset), false, preset);
+    });
+
+    it('fit together on every day of two years, wherever the financial year begins', () => {
+        const chains = [['yesterday', 'today', 'tomorrow'], ['last_week', 'this_week', 'next_week'], ['last_month', 'this_month', 'next_month'], ['last_quarter', 'this_quarter', 'next_quarter']] as const;
+        const ahead = new Set<string>(['tomorrow', 'next_week', 'next_month', 'next_quarter', 'next_7_days', 'next_30_days', 'next_90_days']);
+        for (let today = '2026-12-25'; today < '2029-01-05'; today = addDays(today, 1)) {
+            const fy = 1 + (Number(today.slice(8, 10)) % 12);
+            for (const [before, now, after] of chains) {
+                const [a, b, c] = [before, now, after].map((preset) => period(preset, today, fy)!.range);
+                assert.equal(addDays(a.to, 1), b.from, `${before} and ${now} on ${today}`);
+                assert.equal(addDays(b.to, 1), c.from, `${now} and ${after} on ${today}`);
+                assert.ok(b.from <= today && today <= b.to, `${now} holds ${today}`);
+            }
+            for (const preset of PERIOD_PRESETS) {
+                if (preset === 'all' || preset === 'custom') continue;
+                const { range, previous } = period(preset, today, fy)!;
+                assert.ok(range.from <= range.to, `${preset} on ${today}`);
+                // What is ahead is held against nothing; anything else against days that end before it, and while it runs, no more of them than it has had.
+                assert.equal(previous === null, ahead.has(preset), `${preset} on ${today}`);
+                if (!previous) continue;
+                assert.ok(previous.from <= previous.to && previous.to < range.from, `${preset} on ${today}`);
+                if (range.to > today) assert.ok(daysBetween(previous.from, previous.to) <= daysBetween(range.from, today), `${preset} on ${today}`);
+            }
+        }
+    });
+
+    it('compare dates of the viewer’s own with as many before them, unless they are still to come', () => {
+        const custom = (from: string, to: string) => resolvePeriod({ preset: 'custom', from, to }, TODAY, 4)!.previous;
+        assert.equal(custom('2026-12-18', '2026-12-31'), null);
+        assert.deepEqual(custom(TODAY, '2026-12-18'), { from: '2026-12-15', to: '2026-12-16' });
+        assert.deepEqual(custom('2026-12-16', '2026-12-16'), { from: '2026-12-15', to: '2026-12-15' });
+    });
+
+    it('are a dashlet’s: a whole page opens on none that lies ahead', () => {
+        for (const preset of PERIOD_PRESETS) assert.equal(periodSchema.safeParse({ preset }).success, preset !== 'custom', preset);
+        for (const preset of DEFAULT_PERIOD_PRESETS) assert.notEqual(period(preset)!.previous, null, preset);
     });
 });
 
@@ -164,5 +267,21 @@ describe('the date a widget goes by', () => {
         assert.deepEqual(periodFieldOf(standard('contract-renewals'), fields, 'closeDate'), fields[1]);
         assert.equal(periodFieldOf(standard('contract-renewals'), fields, null), null);
         assert.equal(periodFieldOf(summary(), [], null), null);
+    });
+
+    it('is there for a period somebody picked for this very report, also where the page’s leaves its dates alone', () => {
+        const fields = ['createdAt', 'updatedAt', 'closeDate', 'startAt', 'endDate'].map((key) => ({ key, label: key }));
+        const own = (definition: ReportDefinition, named: string | null = null) => periodFieldOf(definition, fields, named, true)?.key;
+        // Follow-ups against today go by their start, contracts of the next 90 days by their end.
+        assert.equal(own(standard('follow-ups-due')), 'startAt');
+        assert.equal(own(standard('contract-renewals')), 'endDate');
+        assert.equal(own(standard('activities-by-person')), 'startAt');
+        assert.equal(own(standard('contract-renewals'), 'closeDate'), 'closeDate');
+        const nested = { match: 'all' as const, conditions: [{ field: 'stage', op: 'in' as const, values: ['Won'] }, { match: 'any' as const, conditions: [{ field: 'closeDate', op: 'this_month' as const }] }] };
+        assert.equal(own(summary({ conditions: nested })), 'closeDate');
+        assert.equal(own(summary({ conditions: { match: 'all', conditions: [{ field: 'ageDays', op: 'gte', value: '30' }] } })), 'createdAt');
+        // Where the page's period has a date, a period of its own goes by the same one: the figure doesn't move.
+        for (const id of ['pipeline-by-stage', 'tickets-by-status', 'lost-reasons', 'quotation-win-rate']) assert.equal(own(standard(id)), periodFieldOf(standard(id), fields, null)?.key, id);
+        assert.equal(periodFieldOf(standard('follow-ups-due'), [], null, true), null);
     });
 });

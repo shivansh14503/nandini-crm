@@ -1,7 +1,6 @@
 'use client';
 
 import { Box } from '@mui/material';
-import { useDisplayFormats } from '@/utils/formats';
 import { dash, tnum, type Sx } from './dash';
 import { exactFigure, shortFigure } from './numbers';
 
@@ -18,7 +17,6 @@ export interface FigureProps {
  * font has no `₹`, so the device's own one would otherwise stand out next to large figures.
  */
 export function Figure({ value, money = false, exact = false, sx }: FigureProps) {
-    useDisplayFormats();
     const text = exact ? exactFigure(value, money) : shortFigure(value, money);
     const sign = money ? text.indexOf('₹') : -1;
     return (

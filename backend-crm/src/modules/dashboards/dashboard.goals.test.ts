@@ -1,35 +1,96 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { isConditionGroup, type ConditionGroup, type ConditionRule } from '../conditions/core/conditions.js';
-import { DEFAULT_FIELDS } from '../form-configs/formConfig.defaults.js';
-import { reportCatalog } from '../reports/report.catalog.js';
-import type { SummaryRow } from '../reports/report.run.js';
-import { unknownDefinitionKeys } from '../reports/report.service.js';
-import { BUILT_IN_FORM_CONFIGS } from '../reports/report.testing.js';
-import { periodFieldsOf } from './dashboard.filters.js';
-import { GOAL_METRICS, GOAL_REPORTS, goalChanges, goalMonth, goalTargetsSchema, resultOf, standingGoals } from './dashboard.goals.js';
+import { afterEach, describe, it, mock } from 'node:test';
+import { prisma } from '../../config/prisma.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { cacheService } from '../../services/cache.service.js';
+import { setSnapshotForTests } from '../roles/roleRegistry.js';
+import { broughtInSql, GOAL_METRICS, goalChanges, goalMonth, goalTargetsSchema, loadOwnGoals, standingGoals } from './dashboard.goals.js';
+import { askedBy } from './screens/screen.context.js';
+import { doneRows, leadRows, wonRows } from './screens/screen.facts.js';
 
 /** Monthly goals (Jira CRM-606): the month, the goal that stands in it, what is counted towards it, what a save changes. */
 
-const configs = BUILT_IN_FORM_CONFIGS;
-const rulesOf = (group: ConditionGroup | null | undefined): ConditionRule[] => (group?.conditions ?? []).flatMap((node) => (isConditionGroup(node) ? rulesOf(node) : [node]));
-const row = (owner: string, count: number, value: number | null = null): SummaryRow => ({ keys: [{ value: owner, label: owner }], count, values: value === null ? [] : [value] });
 const goal = (userId: number, metric: string, month: string, target: number | null) => ({ userId, metric, month, target });
 
-describe('monthly goals', () => {
-    it('counts each figure by fields the built-in forms have, by a date its module has', () => {
+describe('what a person brought in', () => {
+    afterEach(() => {
+        setSnapshotForTests(null);
+        mock.restoreAll();
+    });
+
+    const DECEMBER = { from: '2026-12-01', to: '2026-12-31' };
+    const ASHA = { id: 1, username: 'asha', role: 'Sales' };
+    /** `view` is what Asha's role shows her of the three modules; she shares some records with Ravi. */
+    const seeing = (view: string, modules = ['opportunities', 'leads', 'activities']) => {
+        setSnapshotForTests([{ name: 'Sales', adminPanel: false, permissions: Object.fromEntries(modules.map((module) => [module, { view }])) }], [[1, 'Sales']], [['asha', ['asha', 'meena']]]);
+        mock.method(cacheService, 'getOrSet', async () => ['ravi, asha', 'ravi, zoya']);
+    };
+    /** Asha asks for her own. */
+    const askedAt = (view: string) => {
+        seeing(view);
+        return askedBy(ASHA, { kind: 'me' }, new Date('2026-12-17T06:30:00.000Z'));
+    };
+
+    it('is one row per figure, out of the records the tabs count', async () => {
+        const asked = await askedAt('own');
+        const { sql, values } = broughtInSql(['won', 'leads', 'activities'], asked, DECEMBER);
+        const sets = [wonRows(asked, DECEMBER), leadRows(asked, DECEMBER), doneRows(asked, DECEMBER)];
+        const parts = sql.split(' UNION ALL ');
+        assert.equal(parts.length, 3);
+        sets.forEach((set, i) => assert.ok(parts[i].includes(set.sql), `${GOAL_METRICS[i].key} counts other records`));
+        assert.deepEqual(values, sets.flatMap((set, i) => [GOAL_METRICS[i].key, ...set.values]));
+        // Deals are worth their value; leads and activities are counted.
+        assert.match(parts[0], /SUM\(\[r\]\.\[amount\]\)/);
+        for (const part of parts.slice(1)) assert.match(part, /COUNT\(\*\)/);
+    });
+
+    it('never counts a record the role doesn’t show, nor somebody else’s', async () => {
         for (const { key } of GOAL_METRICS) {
-            const { module, definition, periodField } = GOAL_REPORTS[key];
-            assert.deepEqual(unknownDefinitionKeys(definition, reportCatalog(configs, module)), [], key);
-            const fieldKeys = new Set(DEFAULT_FIELDS.filter((field) => field.module === module).map((field) => field.fieldKey));
-            for (const rule of rulesOf(definition.conditions)) assert.ok(fieldKeys.has(rule.field), `${key}: filter on ${rule.field}`);
-            assert.ok(
-                periodFieldsOf(configs, module).some((field) => field.key === periodField),
-                `${key}: no date ${periodField}`,
-            );
+            const own = broughtInSql([key], await askedAt('own'), DECEMBER);
+            assert.match(own.sql, /\[createdBy\] IN/, `${key}: View Own`);
+            assert.ok(own.values.includes(JSON.stringify(['asha', 'ravi, asha'])), `${key}: whose`);
+            assert.ok(broughtInSql([key], await askedAt('group'), DECEMBER).values.includes('meena'), `${key}: View Group`);
+            assert.match(broughtInSql([key], await askedAt('none'), DECEMBER).sql, /1 = 0/, `${key}: View None`);
         }
     });
 
+    it('is held against the reader’s own goals of the month, for the figures their role shows', async () => {
+        const [findMany, queryRaw] = [prisma.userGoal.findMany, prisma.$queryRaw];
+        const put = (goals: unknown, query: unknown) => {
+            Object.defineProperty(prisma.userGoal, 'findMany', { value: goals, configurable: true, writable: true });
+            Object.defineProperty(prisma, '$queryRaw', { value: query, configurable: true, writable: true });
+        };
+        const asked: Prisma.Sql[] = [];
+        const count = async (sql: Prisma.Sql) => {
+            asked.push(sql);
+            return [{ key: 'won', total: 750 }, { key: 'leads', total: null }];
+        };
+        try {
+            put(async () => [goal(1, 'won', '2026-11', 1000), goal(1, 'leads', '2026-12', 5), goal(1, 'activities', '2026-12', 40)], count);
+            seeing('own', ['opportunities', 'leads']);
+            assert.deepEqual(await loadOwnGoals(ASHA, '2026-12-17'), {
+                day: 17,
+                days: 31,
+                rows: [
+                    { key: 'won', label: 'Won value', money: true, goal: 1000, actual: 750 },
+                    { key: 'leads', label: 'New leads', money: false, goal: 5, actual: 0 },
+                ],
+            });
+            // One question, about nobody but her.
+            assert.equal(asked.length, 1);
+            assert.equal(asked[0].sql, broughtInSql(['won', 'leads'], await askedAt('own'), DECEMBER).sql);
+            assert.ok(asked[0].values.includes(JSON.stringify(['asha', 'ravi, asha'])));
+            // Someone without a goal has nothing counted.
+            put(async () => [goal(1, 'won', '2026-11', 1000), goal(1, 'won', '2026-12', null)], count);
+            assert.deepEqual((await loadOwnGoals(ASHA, '2026-12-17')).rows, []);
+            assert.equal(asked.length, 1);
+        } finally {
+            put(findMany, queryRaw);
+        }
+    });
+});
+
+describe('monthly goals', () => {
     it('knows the running month', () => {
         assert.deepEqual(goalMonth('2026-12-17'), { key: '2026-12', from: '2026-12-01', to: '2026-12-31', days: 31, day: 17 });
         assert.deepEqual(goalMonth('2027-01-01'), { key: '2027-01', from: '2027-01-01', to: '2027-01-31', days: 31, day: 1 });
@@ -47,13 +108,6 @@ describe('monthly goals', () => {
 
     it('ignores a goal of nothing and a figure it no longer knows', () => {
         assert.deepEqual([...standingGoals([goal(1, 'won', '2026-12', 0), goal(1, 'visits', '2026-12', 5)], '2026-12')], []);
-    });
-
-    it('adds up what a person brought in, a shared record for each of its owners', () => {
-        const deals = [row('asha, ravi', 2, 500), row('Asha', 1, 300), row('meera', 4, 900), row('', 9, 9000)];
-        const amount = GOAL_REPORTS.won.read;
-        assert.deepEqual([resultOf(deals, amount, 'asha'), resultOf(deals, amount, 'Ravi '), resultOf(deals, amount, 'zoya')], [800, 500, 0]);
-        assert.equal(resultOf(deals, GOAL_REPORTS.leads.read, 'asha'), 3);
     });
 
     it('saves only what differs from the goal standing now, the last one asked', () => {

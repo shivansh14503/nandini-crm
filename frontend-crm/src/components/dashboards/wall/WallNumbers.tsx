@@ -4,7 +4,6 @@ import { useState, type ReactNode } from 'react';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { Box } from '@mui/material';
-import { useDisplayFormats } from '@/utils/formats';
 import type { GoalDto } from '@/types/dashboardScreens.types';
 import { dash, ellipsis, hueMark, hueText, stillSx, tint, tnum, wash, type Hue } from '../kit/dash';
 import { Delta, type DeltaProps } from '../kit/Delta';
@@ -54,7 +53,6 @@ export const faceOf = ({ label, value, money = false, big = false, tone, note, f
 
 /** The giant numbers. Together they answer the wall's question; at most one of them has a colour. */
 export function WallNumbers({ tiles, fit }: { tiles: readonly WallTile[]; fit: TileFit }) {
-    useDisplayFormats();
     const tallest = tiles.some((tile) => tile.big) ? fit.big : fit.number;
     return (
         <Box sx={{ display: 'grid', gap: `${TILE_GAP}px`, flexShrink: 0 }} style={{ gridTemplateColumns: fit.columns }}>

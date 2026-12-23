@@ -6,7 +6,7 @@ import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import WbSunnyOutlinedIcon from '@mui/icons-material/WbSunnyOutlined';
 import type { ScreenKey } from '@/types/dashboardScreens.types';
 
-/** The fixed screens' icons, on the phone's sheet and in the widget library. */
+/** The tabs' icons, on the phone's sheet of dashboards. */
 export const SCREEN_ICONS: Readonly<Record<ScreenKey, SvgIconComponent>> = {
     today: WbSunnyOutlinedIcon,
     sales: InsightsOutlinedIcon,

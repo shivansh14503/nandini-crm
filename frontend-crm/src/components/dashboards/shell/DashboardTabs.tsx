@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import type { SvgIconComponent } from '@mui/icons-material';
 import AddIcon from '@mui/icons-material/Add';
@@ -9,13 +9,14 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
 import { Box, Drawer, ListSubheader, Menu, MenuItem } from '@mui/material';
 import type { DashboardSummaryDto } from '@/types/dashboard.types';
-import { dash, ellipsis, focusRing, HOVER, pressedSx, stillSx, tint, type, type Sx } from '../kit/dash';
+import { dash, ellipsis, focusRing, HOVER, plainButton, pressedSx, stillSx, tint, type, type Sx } from '../kit/dash';
 import { PILL_HEIGHT, pillSx } from '../filters/pill';
 import { SCREEN_ICONS } from '../screens/icons';
 import { dashboardHref, isScreenKey, SAVED_GROUPS, type DashboardsOpen } from './links';
+import { tabsOf, tabsThatFit } from './tabRow';
 
 export interface DashboardTabsProps extends DashboardsOpen {
-    /** The screen or saved dashboard that is open, and its name. */
+    /** The built-in tab or saved dashboard that is open, and its name. */
     open: string;
     name: string;
     /** What a link to another one carries along: the people and period of a shared address. */
@@ -23,21 +24,89 @@ export interface DashboardTabsProps extends DashboardsOpen {
     onNew: () => void;
 }
 
-/** From here on every screen has its own tab; below, one button opens a sheet with all of them. */
+/** From here on every dashboard has its own tab; below, one button opens a sheet with all of them. */
 const WIDE = 'md';
+/** Between two tabs. */
+const GAP = 2;
+/** A long name is cut here; its tooltip says all of it. */
+const NAME_WIDTH = 170;
 
-/** The dashboards side by side: the fixed screens as tabs, the saved ones in a menu at the end. */
+/** The dashboards side by side: the built-in tabs, one for each saved dashboard, and the menu with all the saved ones at the end. */
 export function DashboardTabs(props: DashboardTabsProps) {
     return (
-        <Box component="nav" aria-label="Dashboards" sx={{ minWidth: 0, flex: { xs: '1 1 0', [WIDE]: '0 1 auto' } }}>
-            <Box sx={{ display: { xs: 'none', [WIDE]: 'flex' }, alignItems: 'center', gap: '2px', minWidth: 0 }}>
+        <Box component="nav" aria-label="Dashboards" sx={{ minWidth: 0, flex: { xs: '1 1 0', [WIDE]: '1 1 auto' } }}>
+            <Box sx={{ display: { xs: 'none', [WIDE]: 'flex' }, alignItems: 'center', gap: `${GAP}px`, minWidth: 0 }}>
                 {props.screens.map((screen) => (
                     <Tab key={screen.key} href={`${dashboardHref(screen.key)}${props.carry}`} label={screen.name} on={screen.key === props.open} />
                 ))}
-                <SavedMenu {...props} />
+                <SavedTabs {...props} />
             </Box>
             <Box sx={{ display: { xs: 'block', [WIDE]: 'none' } }}>
                 <TabsSheet {...props} />
+            </Box>
+        </Box>
+    );
+}
+
+/** How wide each saved dashboard's tab is by its name, and whether that was cut; `menu`: the button after them. */
+interface Widths {
+    room: number;
+    menu: number;
+    tabs: ReadonlyMap<string, { width: number; cut: boolean }>;
+}
+
+/** The saved dashboards' own tabs, as many as there is room for before the pickers, and the menu with all of them. */
+function SavedTabs(props: DashboardTabsProps) {
+    const { saved, open, homeId, carry } = props;
+    const room = useRef<HTMLDivElement>(null);
+    const ruler = useRef<HTMLDivElement>(null);
+    const [widths, setWidths] = useState<Widths | null>(null);
+    const tabs = tabsOf(saved, open, homeId);
+    const names = JSON.stringify(tabs.map(({ id, name }) => [id, name]));
+    // Before the first paint, and whenever the window, the names or the font change.
+    useLayoutEffect(() => {
+        const line = room.current;
+        const marks = Array.from(ruler.current?.children ?? []) as HTMLElement[];
+        if (!line) return;
+        const measure = () =>
+            setWidths({
+                room: line.offsetWidth,
+                menu: marks.at(-1)?.offsetWidth ?? 0,
+                tabs: new Map(marks.slice(0, -1).map((mark) => [mark.dataset.tab!, { width: mark.offsetWidth, cut: Array.from(mark.querySelectorAll('span span')).some((text) => text.scrollWidth > text.clientWidth) }])),
+            });
+        measure();
+        const watcher = new ResizeObserver(measure);
+        [line, ...marks].forEach((part) => watcher.observe(part));
+        return () => watcher.disconnect();
+    }, [names]);
+
+    const widthOf = (id: string) => widths?.tabs.get(id)?.width ?? 0;
+    const fit = tabsThatFit(
+        tabs.map(({ id }) => ({ id, width: widthOf(id) })),
+        widths ? widths.room - widths.menu : 0,
+        props,
+        GAP,
+    );
+    return (
+        <Box
+            ref={room}
+            // The open one and the menu always have their room: the pickers go to a line of their own first.
+            style={{ minWidth: widths ? widthOf(open) + GAP + widths.menu : undefined }}
+            sx={{ position: 'relative', flex: '1 1 0', width: 0, display: 'flex', alignItems: 'center', gap: `${GAP}px` }}
+        >
+            {tabs
+                .filter(({ id }) => fit.has(id))
+                .map(({ id, name }) => (
+                    <Tab key={id} href={`${dashboardHref(id)}${carry}`} label={name} on={id === open} tip={widths?.tabs.get(id)?.cut ? name : undefined} />
+                ))}
+            <SavedMenu {...props} />
+            <Box ref={ruler} aria-hidden sx={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden', visibility: 'hidden', display: 'flex' }}>
+                {tabs.map(({ id, name }) => (
+                    <Box key={id} component="span" data-tab={id} sx={tabSx(false)}>
+                        <TabLabel>{name}</TabLabel>
+                    </Box>
+                ))}
+                <SavedLabel />
             </Box>
         </Box>
     );
@@ -51,6 +120,7 @@ const tabSx = (on: boolean): Sx => ({
     alignItems: 'center',
     gap: '4px',
     height: PILL_HEIGHT,
+    flexShrink: 0,
     minWidth: 0,
     px: '13px',
     borderRadius: '10px',
@@ -69,13 +139,13 @@ const tabSx = (on: boolean): Sx => ({
 
 /** As wide when open as when not, though its letters get heavier: the other tabs stay where they are. */
 const TabLabel = ({ children }: { children: string }) => (
-    <Box component="span" data-label={children} sx={{ display: 'inline-grid', minWidth: 0, '& > span': ellipsis, '&::after': { content: 'attr(data-label)', height: 0, overflow: 'hidden', visibility: 'hidden', fontWeight: 600 } }}>
+    <Box component="span" data-label={children} sx={{ display: 'inline-grid', minWidth: 0, maxWidth: NAME_WIDTH, '& > span': ellipsis, '&::after': { content: 'attr(data-label)', height: 0, overflow: 'hidden', visibility: 'hidden', fontWeight: 600 } }}>
         <span>{children}</span>
     </Box>
 );
 
-const Tab = ({ href, label, on }: { href: string; label: string; on: boolean }) => (
-    <Box component={Link} href={href} aria-current={on ? 'page' : undefined} sx={tabSx(on)}>
+const Tab = ({ href, label, on, tip }: { href: string; label: string; on: boolean; tip?: string }) => (
+    <Box component={Link} href={href} aria-current={on ? 'page' : undefined} data-tip={tip} sx={tabSx(on)}>
         <TabLabel>{label}</TabLabel>
     </Box>
 );
@@ -92,19 +162,26 @@ const SavedName = ({ dashboard, home }: { dashboard: DashboardSummaryDto; home: 
 
 const groupsOf = (saved: readonly DashboardSummaryDto[]) => SAVED_GROUPS.map((group) => ({ ...group, list: saved.filter((dashboard) => dashboard.scope === group.scope) })).filter((group) => group.list.length > 0);
 
-function SavedMenu({ saved, open, name, homeId, carry, onNew }: DashboardTabsProps) {
+/** The face of the menu: always the same, whatever is open. */
+const SavedLabel = () => (
+    <Box component="span" sx={{ ...tabSx(false), pr: '8px' }}>
+        Saved
+        <ExpandMoreIcon sx={{ fontSize: 18, flexShrink: 0, color: dash.muted }} />
+    </Box>
+);
+
+/** Every saved dashboard by whose it is, and a new one. */
+function SavedMenu({ saved, open, homeId, carry, onNew }: DashboardTabsProps) {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const on = !isScreenKey(open);
     const close = () => setAnchor(null);
     return (
         <>
-            <Box component="button" type="button" aria-haspopup="menu" aria-expanded={Boolean(anchor)} aria-current={on ? 'page' : undefined} onClick={(event) => setAnchor(event.currentTarget)} sx={{ ...tabSx(on), pr: '8px', maxWidth: 260 }}>
-                <TabLabel>{on ? name : 'Saved'}</TabLabel>
-                <ExpandMoreIcon sx={{ fontSize: 18, flexShrink: 0, color: dash.muted }} />
+            <Box component="button" type="button" aria-haspopup="menu" aria-expanded={Boolean(anchor)} onClick={(event) => setAnchor(event.currentTarget)} sx={{ ...plainButton, flexShrink: 0, borderRadius: '10px', '&:hover > span': { backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' } }}>
+                <SavedLabel />
             </Box>
             <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={close} slotProps={{ paper: { sx: { mt: '6px', width: 280, maxWidth: 'calc(100vw - 16px)', borderRadius: '12px', boxShadow: dash.shadowPop } } }}>
                 {groupsOf(saved).flatMap((group) => [
-                    <ListSubheader key={group.scope} disableSticky sx={{ ...type.small, lineHeight: '28px', backgroundColor: 'transparent' }}>
+                    <ListSubheader key={`group:${group.scope}`} disableSticky sx={{ ...type.small, lineHeight: '28px', backgroundColor: 'transparent' }}>
                         {group.label}
                     </ListSubheader>,
                     ...group.list.map((dashboard) => (
@@ -128,7 +205,7 @@ function SavedMenu({ saved, open, name, homeId, carry, onNew }: DashboardTabsPro
     );
 }
 
-/** On a phone: the open dashboard's name, and a sheet with a grid of the screens and the saved dashboards under it. */
+/** On a phone: the open dashboard's name, and a sheet with a grid of the built-in tabs and the saved dashboards under it. */
 function TabsSheet({ screens, saved, open, name, homeId, carry, onNew }: DashboardTabsProps) {
     const [sheet, setSheet] = useState(false);
     const Icon = isScreenKey(open) ? SCREEN_ICONS[open] : DashboardCustomizeOutlinedIcon;

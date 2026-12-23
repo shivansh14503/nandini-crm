@@ -10,11 +10,13 @@ import { useDesk } from '../../records/desk';
 import { OwnerMark } from '../../records/RecordRows';
 
 export interface TicketLoadPanelProps {
-    data: SupportScreenDto;
+    data: Pick<SupportScreenDto, 'load'>;
     stale: boolean;
+    title: string;
+    /** Rows before "Show all". */
+    limit: number;
 }
 
-const LIMIT = 8;
 const nameOf = ({ person }: TicketLoadDto) => person?.name ?? 'Unassigned';
 
 /** The parts of a bar, the worst first, so the late ones start at one line and compare. */
@@ -25,17 +27,17 @@ const PARTS = [
 ] as const;
 
 /** Who has the open tickets, and whose are late: a bar for each person, all on one scale. A row lists that person's. */
-export function TicketLoadPanel({ data: { load }, stale }: TicketLoadPanelProps) {
+export function TicketLoadPanel({ data: { load }, stale, title, limit }: TicketLoadPanelProps) {
     const desk = useDesk();
     const [all, setAll] = useState(false);
     const max = Math.max(...load.map((row) => row.open));
     const people = load.filter((row) => row.person);
     const nobodys = load.filter((row) => !row.person);
     // One hidden row is worth its place more than a button that says so. What nobody has always shows.
-    const shown = all || load.length <= LIMIT + 1 ? load : [...people.slice(0, LIMIT - nobodys.length), ...nobodys];
+    const shown = all || load.length <= limit + 1 ? load : [...people.slice(0, Math.max(1, limit - nobodys.length)), ...nobodys];
     return (
         <Card
-            title="Load"
+            title={title}
             aside={PARTS.map(({ key, label, fill }) => (
                 <LegendItem key={key} mark={<Swatch sx={{ background: fill }} />}>
                     {label}

@@ -10,11 +10,11 @@ export const exactFigure = (value: number, money: boolean) => (money ? exactMone
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${fmtCount(count)} ${count === 1 ? one : many}`;
 
-/** A share of a total: `<0.1%` for a real but tiny one, no "0.0%" and no "1.0%". Null = there is no total. */
+/** A share of a total: `<0.1%` for a real but tiny one, no "0.0%" and no "1.0%", and no 100% before it is all of it. Null = there is no total. */
 export function shareText(part: number, total: number): string | null {
     if (!(total > 0)) return null;
     const share = (100 * part) / total;
-    return share === 0 ? '0%' : share < 0.1 ? '<0.1%' : share < 0.95 ? `${share.toFixed(1)}%` : `${Math.round(share)}%`;
+    return share === 0 ? '0%' : share < 0.1 ? '<0.1%' : share < 0.95 ? `${share.toFixed(1)}%` : `${share < 100 ? Math.min(99, Math.round(share)) : Math.round(share)}%`;
 }
 
 /** Zero and evenly spaced round steps that cover `max` (steps of 1, 2, 2.5 or 5 × 10ⁿ; whole steps for counts). */
@@ -40,6 +40,8 @@ export function minutesText(minutes: number, dayMinutes = 24 * 60): string {
 const DAY_MS = 86_400_000;
 export const daysApart = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 export const shiftDay = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+/** The days of a period there can be something to count on: up to today; one that hasn't begun, whole. */
+export const untilToday = ({ from, to }: DaysDto, today: string): DaysDto => ({ from, to: from <= today && today < to ? today : to });
 /** The month of a day, first to last. */
 export const monthOf = (day: string): DaysDto => ({ from: `${day.slice(0, 7)}-01`, to: new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).toISOString().slice(0, 10) });
 
@@ -61,8 +63,8 @@ export function daysText({ from, to }: DaysDto, today?: string): string {
 
 /** What a bar of a chart covers: a day, a week's days, a month or a year. */
 export function bucketText(bucket: DaysDto, unit: BucketUnit, today: string): string {
-    const whole = unit === 'month' && bucket.from.endsWith('-01') && shiftDay(bucket.to, 1).endsWith('-01');
-    if (whole) return monthName(bucket.from, today);
+    const month = monthOf(bucket.from);
+    if (unit === 'month' && bucket.from === month.from && bucket.to === month.to) return monthName(bucket.from, today);
     if (unit === 'year' && bucket.from.endsWith('-01-01') && bucket.to.endsWith('-12-31')) return bucket.from.slice(0, 4);
     return daysText(bucket, today);
 }

@@ -1,6 +1,6 @@
 /**
- * What the fixed screens of the Dashboard page answer: Today, Sales, Support, Team and Renewals, and the records behind
- * any number on them.
+ * What the built-in tabs of the Dashboard page answer: Today, Sales, Support, Team and Renewals, and the records behind
+ * any number on them. A dashlet that has people, days or conditions of its own asks for the same answer about those.
  *
  * `backend-crm/src/modules/dashboards/screens/screen.types.ts` and `frontend-crm/src/types/dashboardScreens.types.ts` are
  * the same text (validators/contractSync.test.ts compares them): change both together. Nothing is imported here.
@@ -111,6 +111,17 @@ export type GoalKey = 'won' | 'leads' | 'activities';
 
 // ── A record as a row ────────────────────────────────────────────────────────
 
+/** A field of a record that somebody added to its row. */
+export interface RowCellDto {
+    /** Its key, as reports name it. */
+    key: string;
+    label: string;
+    /** Its type (`date`, `amount`, `select`…), which says how to write it. */
+    type: string;
+    /** As in an export file; '' = nothing. */
+    text: string;
+}
+
 export type RowModule = 'activities' | 'approvals' | 'contracts' | 'leads' | 'opportunities' | 'quotations' | 'tickets';
 
 /** `bad` = already wrong, `warn` = about to be, `plain` = for information. */
@@ -153,6 +164,8 @@ export interface RecordRowDto {
     /** Who to call: null without a number, or when the contact asked not to be called. */
     contact: { name: string | null; phone: string } | null;
     actions: RowAction[];
+    /** The fields added to the list, in order; left out when there are none. */
+    cells?: RowCellDto[];
 }
 
 /** The first rows of a set, and the whole set's totals. */
@@ -162,11 +175,16 @@ export interface RecordListDto extends CountAmountDto {
 
 // ── Today ────────────────────────────────────────────────────────────────────
 
+/** `today`: planned for the days that are asked for, which are today unless a dashlet asks for others. */
 export type QueueGroup = 'late' | 'today' | 'waiting';
+
+/** What the queue holds, and can be narrowed to: `followups` are those of leads and opportunities. */
+export const QUEUE_KINDS = ['activities', 'followups', 'tickets', 'approvals', 'renewals'] as const;
+export type QueueKind = (typeof QUEUE_KINDS)[number];
 
 export interface QueueRowDto extends RecordRowDto {
     group: QueueGroup;
-    /** A contract that ends within 30 days, whatever brings it up today: those are what `renewals` counts. */
+    /** A contract that `renewals` counts, whatever else brings it up. */
     renewal: boolean;
 }
 
@@ -176,25 +194,34 @@ export interface OwnGoalDto extends GoalDto {
     money: boolean;
 }
 
-/** `POST /screens/today`: the viewer's own day. */
+/**
+ * `POST /screens/today`: the viewer's own day, or other days of theirs. On days without today in them nothing is late or
+ * waits: the queue is what is planned for them, with the tickets due and the contracts that end on them. A figure of a kind
+ * of work that wasn't asked for (`kinds`) is null.
+ */
 export interface TodayScreenDto extends ScreenBase {
+    /** The days `today` and the queue are about. */
+    days: DaysDto;
     /** Rows of the `late` group, listed or not. */
     late: number;
-    /** What is planned for today, and how much of it is done. */
+    /** What the calendar holds for those days, and how much of it is done. */
     today: { done: number; total: number };
-    /** Their open tickets; null when their role doesn't list tickets. */
+    /** Their open tickets, and those of them in the `late` group; of other days than today the late ones and the ones due on them. Null when their role doesn't list tickets. */
     tickets: { open: number; late: number } | null;
-    /** Approvals waiting for them; null while approvals are off. */
+    /** Approvals waiting for them; null while approvals are off, and on days without today. */
     approvals: number | null;
-    /** Their contracts ending in the next 30 days; null when their role doesn't list contracts. */
+    /** Their contracts ending in the next 30 days, or on the days asked for; null when their role doesn't list contracts. */
     renewals: number | null;
-    /** Late first, then today (what its time passed, the rest by time, what is done), then what waits; `late`, `today` and `waiting` rows follow each other. */
+    /**
+     * Late first, then what is planned, day by day (what its time passed, the rest by time, what is done), then what waits;
+     * `late`, `today` and `waiting` rows follow each other.
+     */
     queue: QueueRowDto[];
     /** Rows past the ones listed. */
     more: number;
     /** This month's own goals. */
     goals: OwnGoalDto[];
-    /** What is planned on each of the seven days after today. */
+    /** What is planned on each of the seven days after today; on each of the days when others are asked for, 31 at most. */
     week: { day: string; count: number }[];
 }
 
@@ -227,7 +254,7 @@ export interface SalesScreenDto extends ScreenBase {
     /** Only the picked people's records are counted. */
     narrowed: boolean;
     metrics: SalesMetricDto[];
-    /** The people's won goal; null without one, or when the period isn't made of whole months. */
+    /** The people's won goal; null without one, when the period isn't made of whole months, or when only some of the deals are counted. */
     goal: GoalDto | null;
     /** The open deals, stage by stage, whatever the period. */
     pipeline: (CountAmountDto & { stages: PipelineStageDto[] }) | null;
@@ -243,8 +270,9 @@ export interface MedianDto {
     /** Null when nothing was measured. */
     value: number | null;
     previous: number | null;
-    /** Tickets measured, and how many of them made their SLA time. */
+    /** Tickets measured; how many of them had a target for it (an SLA policy may set only one of the two); and how many of those made it. */
     count: number;
+    aimed: number;
     inTime: number;
 }
 

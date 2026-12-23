@@ -1,39 +1,46 @@
 'use client';
 
-import { useRef, type PointerEvent } from 'react';
+import { useRef, type CSSProperties, type PointerEvent } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { Box } from '@mui/material';
 import type { DashboardFilters, WidgetDto, WidgetSize } from '@/types/dashboard.types';
+import { DashletHeadProvider } from '../../kit/CardHeading';
 import { dash, HOVER, stillSx, tint, type Sx } from '../../kit/dash';
+import { DashletNotes } from '../dashlet/DashletNotes';
+import { DashletTools, type DashletActions } from '../dashlet/DashletTools';
 import { WidgetCard } from '../WidgetCard';
 import { widgetName } from '../widgetFace';
 import { CardTools, Grip, type Locks } from './CardTools';
-import { cellSx, nearestSize, pulledTo, UNDER_BARS } from './grid';
+import { nearestSize, pulledTo, UNDER_BARS } from './grid';
 
 /** Drawn over the whole card, and lets every press through. */
 const over: Sx = { content: '""', position: 'absolute', inset: 0, borderRadius: '16px', pointerEvents: 'none' };
 
 const placeSx: Sx = {
     position: 'relative',
+    // Its tools and its rows go by the width of the card, not of the window.
+    containerType: 'inline-size',
+    containerName: 'dashlet',
     borderRadius: '16px',
     scrollMarginTop: UNDER_BARS,
+    transition: `opacity ${HOVER}`,
     // A card that just came is tinted for a moment, so that the eye finds it.
     '&::after': { ...over, zIndex: 2, opacity: 0, backgroundColor: tint(dash.accent, 14), boxShadow: `inset 0 0 0 2px ${tint(dash.accent, 45)}`, transition: 'opacity 400ms ease-out', ...stillSx },
     '&[data-landed]::after': { opacity: 1, transition: 'none' },
-    // The card in the hand leaves the outline of the place it will take.
-    '&[data-lifted] > *': { visibility: 'hidden' },
-    '&[data-lifted]': { outline: `2px dashed ${tint(dash.accent, 55)}`, outlineOffset: '-2px', backgroundColor: tint(dash.accent, 6) },
+    ...stillSx,
 };
 /** A card's own heading ends here, also a taller one: what the tools leave of it would only be a cut line. */
 const HEADING = 56;
-/** While a dashboard is arranged, what a card shows is only there to know it by: still, and a shade lighter, whatever layers it has of its own. */
+/** While a board is arranged, what a card shows is only there to know it by: still, and a shade lighter, whatever layers it has of its own. */
 const veiledSx: Sx = { '& > *': { isolation: 'isolate' }, '&::after': { ...over, inset: '1px', borderRadius: '15px', background: `linear-gradient(${dash.card} ${HEADING}px, ${tint(dash.card, 42)} ${HEADING + 5}px)` } };
 
-/** What can be done with a card while its dashboard is arranged. */
-export interface CellActions {
+/** What can be done with a card while its board is arranged. */
+export interface CellArranging {
     locks: Locks;
     /** There is another card to change places with. */
     movable: boolean;
+    /** It stands under another one, whose width it has. */
+    under: boolean;
     /** It was moved a moment ago, and holds the focus until that leaves it (`onLeave`). */
     held: boolean;
     onLeave: () => void;
@@ -46,35 +53,50 @@ export interface CellActions {
 
 export interface BoardCellProps {
     widget: WidgetDto;
-    filters: DashboardFilters | null;
-    /** Its place on the board while a card is carried over it; otherwise the one it has in the list. */
-    place?: number;
+    page: DashboardFilters | null;
+    /** Where the board puts it. */
+    sx: Sx;
+    style?: CSSProperties;
     landed: boolean;
-    /** Null: the dashboard is only looked at. */
-    actions: CellActions | null;
+    /** Another card is being set up: this one stands back. */
+    dimmed: boolean;
+    /** It is in the hand; what is left here is only what the hand holds on to. */
+    lifted: boolean;
+    /** What can be done with it while the board is looked at; null = it can only be refreshed. */
+    actions: DashletActions | null;
+    /** Null: the board is only looked at. */
+    arranging: CellArranging | null;
 }
 
-/** A widget in its place on the board, with its tools over it while the dashboard is arranged. */
-export function BoardCell({ widget, filters, place, landed, actions }: BoardCellProps) {
-    const movable = Boolean(actions?.movable);
-    const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({ id: widget.id, disabled: !movable });
+/** A widget in its place on the board: with its tools in its own heading, or over it while the board is arranged. */
+export function BoardCell({ widget, page, sx, style, landed, dimmed, lifted, actions, arranging }: BoardCellProps) {
+    const movable = Boolean(arranging?.movable);
+    const { setNodeRef, setActivatorNodeRef, listeners } = useDraggable({ id: widget.id, disabled: !movable });
+    const name = widgetName(widget);
+    const head = {
+        name,
+        notes: <DashletNotes widget={widget} page={page} onSet={actions?.onSet ?? null} onEdit={actions?.onEdit ?? null} />,
+        tools: arranging ? null : <DashletTools widget={widget} page={page} actions={actions} kept={widget.locked && !actions} />,
+    };
     return (
-        <Box ref={setNodeRef} data-cell={widget.id} data-widget-cell data-lifted={isDragging || undefined} data-landed={landed || undefined} style={{ order: place }} sx={{ ...cellSx(widget.size), ...placeSx }}>
-            <Box inert={Boolean(actions)} sx={{ position: 'relative', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0, ...(actions ? veiledSx : {}) }}>
-                <WidgetCard widget={widget} filters={filters} />
+        <Box ref={setNodeRef} data-cell={widget.id} data-widget-cell data-lifted={lifted || undefined} data-landed={landed || undefined} style={style} sx={{ ...sx, ...placeSx, ...(dimmed ? { opacity: 0.45 } : {}) }}>
+            <Box inert={Boolean(arranging)} sx={{ position: 'relative', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0, ...(arranging ? veiledSx : {}) }}>
+                <DashletHeadProvider head={head}>
+                    <WidgetCard widget={widget} page={page} />
+                </DashletHeadProvider>
             </Box>
-            {actions && (
+            {arranging && (
                 <>
                     <CardTools
                         widget={widget}
-                        locks={actions.locks}
-                        grip={movable && <Grip name={widgetName(widget)} attach={setActivatorNodeRef} listeners={listeners} quiet={actions.held} onMove={actions.onMove} onBlur={actions.onLeave} />}
-                        onResize={actions.onResize}
-                        onEdit={actions.onEdit}
-                        onLock={actions.onLock}
-                        onRemove={actions.onRemove}
+                        locks={arranging.locks}
+                        grip={movable && <Grip name={name} attach={setActivatorNodeRef} listeners={listeners} quiet={arranging.held} onMove={arranging.onMove} onBlur={arranging.onLeave} />}
+                        onResize={arranging.onResize}
+                        onEdit={arranging.onEdit}
+                        onLock={arranging.onLock}
+                        onRemove={arranging.onRemove}
                     />
-                    <Edge size={widget.size} onResize={actions.onResize} />
+                    {!arranging.under && <Edge size={widget.size} onResize={arranging.onResize} />}
                 </>
             )}
         </Box>
@@ -82,16 +104,16 @@ export function BoardCell({ widget, filters, place, landed, actions }: BoardCell
 }
 
 /**
- * The right edge of a card: pulled sideways, the card takes the nearest width. From the width of a laptop on, where the
- * widths differ; the width menu does the same everywhere, by key too.
+ * The right edge of a card: pulled sideways, the card (and the ones under it) takes the nearest width. From the width of a
+ * laptop on, where the widths differ; the width menu does the same everywhere, by key too.
  */
 function Edge({ size, onResize }: { size: WidgetSize; onResize: (size: WidgetSize) => void }) {
     const pulling = useRef(false);
     const pull = ({ currentTarget, clientX }: PointerEvent<HTMLElement>) => {
-        const cell = currentTarget.parentElement;
-        const grid = cell?.parentElement;
-        if (!pulling.current || !cell || !grid) return;
-        const { columns, room } = pulledTo(grid, cell, clientX);
+        const place = currentTarget.closest<HTMLElement>('[data-place]');
+        const grid = place?.parentElement;
+        if (!pulling.current || !place || !grid) return;
+        const { columns, room } = pulledTo(grid, place, clientX);
         const next = nearestSize(columns, room);
         if (next !== size) onResize(next);
     };
@@ -111,7 +133,7 @@ function Edge({ size, onResize }: { size: WidgetSize; onResize: (size: WidgetSiz
             onPointerUp={letGo}
             onPointerCancel={letGo}
             sx={{
-                display: { xs: 'none', md: 'grid' },
+                display: { xs: 'none', lg: 'grid' },
                 placeItems: 'center',
                 position: 'absolute',
                 top: 0,

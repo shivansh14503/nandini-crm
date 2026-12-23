@@ -24,7 +24,8 @@ export interface Standing {
     tip: string;
 }
 
-export function standingOf(row: Pick<RecordRowDto, 'module' | 'state' | 'at' | 'day'>, now: Date, today: string): Standing | null {
+/** `underDay`: the row stands under the day it is planned for, so that its time is what is left to say. */
+export function standingOf(row: Pick<RecordRowDto, 'module' | 'state' | 'at' | 'day'>, now: Date, today: string, underDay = false): Standing | null {
     const wall = row.at ? businessWallClock(row.at) : null;
     const day = wall?.slice(0, 10) ?? row.day;
     const when = row.at ? fmtInstant(row.at, { weekday: true }) : day ? fmtShortDay(day, { weekday: true }) : '';
@@ -38,6 +39,7 @@ export function standingOf(row: Pick<RecordRowDto, 'module' | 'state' | 'at' | '
             return { text: `${row.at ? span(since) : `${Math.max(1, days)}d`} late`, tip: `Was due ${when}` };
         case 'due':
             if (!day) return { text: 'No deadline', tip: 'No Due Date and no SLA' };
+            if (underDay) return { text: wall ? fmtTime(wall.slice(11, 16)) : 'All day', tip: when };
             if (row.module === 'tickets' && row.at) return { text: since < 0 ? `${span(since)} left` : 'Now', tip: `Due ${when}` };
             if (days !== 0) return { text: fmtShortDay(day), tip: when };
             return { text: wall ? fmtTime(wall.slice(11, 16)) : 'Today', tip: when };

@@ -18,11 +18,13 @@ import {
     dayOfSql,
     labelsOf,
     loadConfigs,
+    lookedUp,
+    narrowedSql,
     onDaysSql,
     optionsOf,
-    ownersSql,
     screenSchema,
     seesWorkOf,
+    unnarrowed,
     type Asked,
     type Clock,
 } from './screen.context.js';
@@ -43,8 +45,8 @@ import type { BucketDto, DaysDto, MedianDto, RankRowDto, RecordField, RecordRowD
  * a set is): the figures count it and the records panel lists it (`SUPPORT_SETS`).
  */
 
-/** The tickets of the screen: the ones the viewer lists, those of their helpdesk teams included, of the picked people. */
-const seenTickets = ({ user, owners }: Asked): Prisma.Sql => Prisma.sql`[t].[isDeleted] = 0 AND ${ticketScopeSql(user, 't', 'list')} AND ${ownersSql(owners, 't')}`;
+/** The tickets of the screen: the ones the viewer lists, those of their helpdesk teams included, as far as the page is narrowed to them. */
+const seenTickets = (asked: Asked): Prisma.Sql => Prisma.sql`[t].[isDeleted] = 0 AND ${ticketScopeSql(asked.user, 't', 'list')} AND ${narrowedSql(asked, 'tickets', 't')}`;
 
 const CLOSED = Prisma.join([...TICKET_CLOSED_STATUSES]);
 
@@ -271,17 +273,20 @@ export interface TimedTicket extends TicketTimer {
 
 /**
  * How long one of the waits took (pure). The time the clock stood still is taken off a resolution only: nothing says
- * how much of it came before the first answer.
+ * how much of it came before the first answer. A ticket whose policy has no target for the wait is measured as well, and
+ * is no part of how many were in time (`aimed`).
  */
 export function waitOf(wait: Wait, tickets: readonly TimedTicket[], minutes: BusinessMinutes, now: Date): MedianDto {
     const took = ({ startedAt, at, pausedMinutes }: TimedTicket) => Math.max(0, minutes(startedAt, at) - (wait === 'resolution' ? pausedMinutes : 0));
     const ended = (part: TimedTicket['part']) => tickets.filter((ticket) => ticket.wait === wait && ticket.part === part);
     const inPeriod = ended('now');
+    const states = inPeriod.map((ticket) => clockState(ticket, ticket, WAITS[wait].clock, now));
     return {
         value: medianOf(inPeriod.map(took)),
         previous: medianOf(ended('before').map(took)),
         count: inPeriod.length,
-        inTime: inPeriod.filter((ticket) => clockState(ticket, ticket, WAITS[wait].clock, now) === 'met').length,
+        aimed: states.filter((state) => state !== 'none').length,
+        inTime: states.filter((state) => state === 'met').length,
     };
 }
 
@@ -314,14 +319,14 @@ async function readWaits(asked: Asked, period: ScreenPeriod): Promise<Record<Wai
 async function readBasics(asked: Asked): Promise<{ timed: boolean; empty: boolean }> {
     const [found] = await prisma.$queryRaw<{ timed: number; any: number }[]>(Prisma.sql`
         SELECT CASE WHEN EXISTS (SELECT 1 FROM [dbo].[SlaPolicy] WHERE [isActive] = 1) OR EXISTS (SELECT 1 FROM [dbo].[TicketSla]) THEN 1 ELSE 0 END AS [timed],
-            CASE WHEN EXISTS (SELECT 1 FROM [dbo].[Ticket] AS [t] WHERE ${seenTickets({ ...asked, owners: null })}) THEN 1 ELSE 0 END AS [any]`);
+            CASE WHEN EXISTS (SELECT 1 FROM [dbo].[Ticket] AS [t] WHERE ${seenTickets(unnarrowed(asked))}) THEN 1 ELSE 0 END AS [any]`);
     return { timed: found.timed === 1, empty: found.any === 0 };
 }
 
 /** Open tickets as rows, in their order. */
-async function presentOpen(tickets: readonly JudgedTicket[], { user, clock }: Asked): Promise<RecordRowDto[]> {
+async function presentOpen(tickets: readonly JudgedTicket[], asked: Asked): Promise<RecordRowDto[]> {
     const byId = new Map(tickets.map((ticket) => [ticket.id, ticket]));
-    return (await presentRows('tickets', [...byId.keys()], user, clock)).map((row) => {
+    return (await presentRows('tickets', [...byId.keys()], asked)).map((row) => {
         const { state, tone, at } = byId.get(row.id)!;
         return withState(row, { state, tone, at });
     });
@@ -380,13 +385,14 @@ async function readSupport(asked: Asked, period: ScreenPeriod): Promise<SupportS
 
 /** How customers are looked after, as the user may see it. 403 for a role that doesn't list tickets, or a person the user may not pick. */
 export async function loadSupport(body: unknown, user: AuthUser, now = new Date()): Promise<SupportScreenDto> {
-    const { people, period: picked } = screenSchema.parse(body ?? {});
+    const { people, period: picked, ...rest } = screenSchema.parse(body ?? {});
     assertLists(user, 'tickets');
-    const asked = await askedBy(user, people, now);
+    const asked = await askedBy(user, people, now, { ...rest, modules: ['tickets'] });
     // Kept by the period as it was picked: two dates of one's own can be the days of "This month" and still be compared with other days.
     return cachedScreen('support', asked, picked, async () => {
-        const span = picked.preset === 'all' ? await spanOf(openedRows(asked, null)) : null;
-        return readSupport(asked, await askedPeriod(picked, asked.clock, span));
+        const counted = await lookedUp(asked);
+        const span = picked.preset === 'all' ? await spanOf(openedRows(counted, null)) : null;
+        return readSupport(counted, await askedPeriod(picked, asked.clock, span));
     });
 }
 
@@ -423,7 +429,7 @@ const momentSet = (rowsOf: (asked: Asked, days: DaysDto) => Prisma.Sql): RecordS
     async list(asked) {
         const { count, amount, found } = await findRows(rowsOf(asked, asked.days ?? asked.period.dto), asked, 'newest');
         const atOf = new Map(found.map(({ id, at }) => [id, at?.toISOString() ?? null]));
-        const rows = await presentRows('tickets', [...atOf.keys()], asked.user, asked.clock);
+        const rows = await presentRows('tickets', [...atOf.keys()], asked);
         return { count, amount, rows: rows.map((row) => ({ ...row, at: atOf.get(row.id) ?? null })) };
     },
 });

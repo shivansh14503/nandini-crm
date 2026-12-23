@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
+import AddIcon from '@mui/icons-material/Add';
 import AnimationOutlinedIcon from '@mui/icons-material/AnimationOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomizeOutlined';
@@ -19,50 +20,62 @@ import { setReducedMotion, useReducedMotion } from '@/components/common/motion/m
 import { Navbar } from '@/components/layout/Navbar';
 import { primaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
-import { useDashboardPulse, useRefreshDashboard } from '@/hooks/queries/useDashboardScreens';
+import { useDashboardPulse, useRefreshNow } from '@/hooks/queries/useDashboardScreens';
 import { useDashboardMutations, useDashboardPeople, useDashboards, useSavedDashboard } from '@/hooks/queries/useDashboards';
-import type { DashboardFilters, DashboardListDto, DashboardPeople } from '@/types/dashboard.types';
+import type { DashboardDto, DashboardFilterPick, DashboardFilters, DashboardListDto, DashboardPeople } from '@/types/dashboard.types';
+import type { ScreenDto } from '@/types/dashboardScreens.types';
 import { useDisplayFormats } from '@/utils/formats';
 import { useBusinessToday } from '@/utils/userAvailability';
 import { ALL_TIME, carriedPick, EVERYONE, usableFilters } from './filters/dashboardFilters';
 import { canPickPeople, PeoplePill } from './filters/PeoplePill';
 import { PeriodPill } from './filters/PeriodPill';
 import { dash, srOnly, surface, type Sx } from './kit/dash';
+import { failureText } from './kit/failureText';
 import { EmptyNote, FailNote, Ghost, GhostCard } from './kit/States';
 import { TipLayer } from './kit/TipLayer';
 import { useDesk } from './records/desk';
 import { RecordsDesk } from './records/RecordsDesk';
+import { BESIDE_PANEL } from './saved/board/panelWidth';
 import type { DashboardAsk } from './saved/DashboardDialogs';
-import { SCREEN_VIEWS } from './screens/registry';
-import { failureText } from './screens/ScreenGate';
 import { DashboardTabs } from './shell/DashboardTabs';
-import { dashboardHref, isScreenKey } from './shell/links';
-import { clockText, MoreMenu, UpdatedPill, type MoreItem } from './shell/PagePills';
+import { dashboardHref, isScreenKey, pickedHref } from './shell/links';
+import { clockText, IconPill, MoreMenu, UpdatedPill, type MoreItem } from './shell/PagePills';
 import { usePicks } from './shell/usePicks';
 import { enterFullscreen, leaveFullscreen } from './tv/tvScreen';
 
-// A saved dashboard brings the report charts and drag and drop with it, the dialogs their forms.
-const SavedDashboard = dynamic(() => import('./saved/SavedDashboard').then((m) => m.SavedDashboard), { ssr: false, loading: () => <PageGhost /> });
+// The board brings the charts and drag and drop with it, the dialogs their forms.
+const BoardView = dynamic(() => import('./saved/BoardView').then((m) => m.BoardView), { ssr: false, loading: () => <PageGhost /> });
 const DashboardDialogs = dynamic(() => import('./saved/DashboardDialogs').then((m) => m.DashboardDialogs), { ssr: false });
 const DashboardWall = dynamic(() => import('./wall/DashboardWall').then((m) => m.DashboardWall), { ssr: false });
 
 /** Nobody to pick: what the people picker falls back to when they can't be read. */
 const NOBODY: DashboardPeople = { seesOthers: false, team: 0, users: [] };
-/** The fixed screens open on this month; what they count can't lie ahead of today. */
-const SCREENS_OPEN_ON = 'this_month';
+/** The built-in tabs open on this month; what they count can't lie ahead of today. */
+const TABS_OPEN_ON = 'this_month';
+
+interface DashboardPageProps {
+    id: string | null;
+    tv: boolean;
+}
 
 /**
- * The Dashboard page: five fixed screens, each answering one question (Today: what needs me? Sales: are we on track, and
+ * The Dashboard page: five built-in tabs, each answering one question (Today: what needs me? Sales: are we on track, and
  * what is driving it? Support: are customers waiting too long? Team: who is ahead, and who needs help? Renewals: what
- * money is about to slip?), and the dashboards people save for themselves or their roles. `?id=` opens a screen by its
- * key or a dashboard by its id, `&tv=1` puts it on a wall. Without an id it opens on what the viewer chose.
+ * money is about to slip?), and the dashboards people make for themselves or their roles, each in a tab of its own. All of
+ * them are boards of dashlets that everybody can set up for themselves. `?id=` opens a tab by its key or a dashboard by its
+ * id, `&tv=1` puts it on a wall. Without an id it opens on what the viewer chose.
  */
-export function DashboardPage({ id, tv }: { id: string | null; tv: boolean }) {
-    useDisplayFormats();
+export function DashboardPage(props: DashboardPageProps) {
+    // Amounts, times and dates are written as the company says. Another way of writing draws the page anew: the numbers
+    // themselves stay the same, and the React Compiler keeps every text whose number did.
+    return <Page key={JSON.stringify(useDisplayFormats())} {...props} />;
+}
+
+function Page({ id, tv }: DashboardPageProps) {
     const router = useRouter();
     const today = useBusinessToday();
     const [pick, setPick] = usePicks();
-    const list = useDashboards();
+    const list = useDashboards(tv);
     const peopleQuery = useDashboardPeople();
     const people = peopleQuery.data ?? (peopleQuery.isError ? NOBODY : undefined);
     const still = useReducedMotion();
@@ -71,59 +84,86 @@ export function DashboardPage({ id, tv }: { id: string | null; tv: boolean }) {
     const key = isScreenKey(open) ? open : null;
     const screen = list.data?.screens.find((other) => other.key === key);
     const saved = useSavedDashboard(key ? null : open, tv);
-    /** The dashboard being arranged. */
+    const board = key ? list.data?.boards.find((other) => other.id === key) : saved.data;
+    /** What is going on over the open dashboard: it is arranged, dashlets are added to it, or a dialog about it is open. */
     const [arranging, setArranging] = useState<string | null>(null);
+    const [adding, setAdding] = useState<string | null>(null);
     const [ask, setAsk] = useState<DashboardAsk | null>(null);
+    const [asked, setAsked] = useState(open);
+    if (asked !== open) {
+        // Back leads to another one; a dashboard that was just made opens with the library beside it.
+        setAsked(open);
+        if (adding !== open) setAdding(null);
+        setAsk(null);
+    }
 
-    const opensOn = key ? SCREENS_OPEN_ON : (saved.data?.defaultPeriod ?? null);
+    const opensOn = key ? TABS_OPEN_ON : (saved.data?.defaultPeriod ?? null);
     const usable = usableFilters(pick, people, opensOn);
-    // Today is always the viewer's own, and what stands open now has no period: the records behind a number are counted the same way.
-    const filters: DashboardFilters | null = screen && !(screen.people && screen.period) ? { people: screen.people ? (usable?.people ?? EVERYONE) : { kind: 'me' }, period: screen.period ? (usable?.period ?? ALL_TIME) : ALL_TIME } : usable;
+    const picks = { people: key ? Boolean(screen?.people) : true, period: key ? Boolean(screen?.period) : true };
+    const page = key ? tabFilters(screen, usable) : usable;
     const name = screen?.name ?? saved.data?.name ?? '';
 
-    if (tv && (key ? screen?.tv : saved.data)) {
+    if (tv && board && (!key || screen?.tv)) {
         const leave = () => {
             leaveFullscreen();
-            router.replace(dashboardHref(open!));
+            router.replace(pickedHref(open!, pick));
         };
-        return <DashboardWall name={name} show={key ? { screen: key } : { dashboard: saved.data! }} filters={filters} people={people} onExit={leave} />;
+        return <DashboardWall name={name} board={board} filters={page} people={people} onExit={leave} />;
     }
 
     // A wall display starts on an empty wall, not on the page with its bar and pickers.
-    if (tv && !list.isError && !(key ? list.data : saved.data ?? saved.isError)) return <Box aria-busy aria-label="Loading" sx={{ position: 'fixed', inset: 0, zIndex: 1250, backgroundColor: dash.page }} />;
+    if (tv && !list.isError && !(key ? list.data : (saved.data ?? saved.isError))) return <Box aria-busy aria-label="Loading" sx={{ position: 'fixed', inset: 0, zIndex: 1250, backgroundColor: dash.page }} />;
 
-    const editing = Boolean(saved.data && arranging === saved.data.id);
-    const View = key && screen ? SCREEN_VIEWS[key] : null;
+    const isArranging = Boolean(board && arranging === board.id);
+    const isAdding = Boolean(board && adding === board.id);
+    const changeable = Boolean(board && (board.canEdit || board.canPersonalize));
     return (
         <Box sx={pageSx} data-still={still || undefined}>
             <Navbar />
             <TipLayer>
-                <RecordsDesk filters={filters ?? { people: EVERYONE, period: ALL_TIME }} today={today}>
+                <RecordsDesk open={open}>
                     <Box component="main" sx={mainSx}>
                         <Box component="h1" sx={srOnly}>
                             {name ? `${name} dashboard` : 'Dashboard'}
                         </Box>
-                        {!editing && (
+                        {!isArranging && (
                             <Box component="header" sx={headerSx}>
                                 {list.data && open ? <OpenTabs list={list.data} open={open} name={name || 'Dashboards'} onNew={() => setAsk('new')} /> : <TabsGhost />}
-                                {/* On a phone the pickers take a row of their own, under the name and the two buttons. */}
+                                {/* On a phone the pickers take a row of their own, under the name and the buttons. */}
                                 <Box sx={{ order: { xs: 1, sm: 0 }, ml: 'auto' }}>
                                     <UpdatedPill />
                                 </Box>
                                 <Box sx={{ order: { xs: 2, sm: 0 }, display: 'flex', gap: '8px', flex: { xs: '1 1 100%', sm: '0 1 auto' }, minWidth: 0, '&:empty': { display: 'none' } }}>
-                                    {canPickPeople(people) && (key ? screen?.people : saved.data) && <PeoplePill people={people} value={usable?.people ?? EVERYONE} onChange={(next) => setPick({ people: next })} />}
-                                    {(key ? screen?.period : saved.data) && <PeriodPill value={pick.period} opensOn={opensOn} today={today} max={key ? today : null} onChange={(next) => setPick({ period: next })} />}
+                                    {board && picks.people && canPickPeople(people) && <PeoplePill people={people} value={usable?.people ?? EVERYONE} onChange={(next) => setPick({ people: next })} />}
+                                    {board && picks.period && <PeriodPill value={pick.period} opensOn={opensOn} today={today} max={key ? today : null} onChange={(next) => setPick({ period: next })} />}
                                 </Box>
-                                <Box sx={{ order: { xs: 1, sm: 0 }, '&:empty': { display: 'none' } }}>
-                                    {list.data && open && <PageMenu list={list.data} open={open} name={name} saved={saved.data} still={still} onAsk={setAsk} onArrange={setArranging} />}
-                                </Box>
+                                {board && open && list.data && (
+                                    <Box sx={{ order: { xs: 1, sm: 0 }, display: 'flex', gap: '8px' }}>
+                                        {changeable && (
+                                            <Box data-add sx={{ display: 'contents' }}>
+                                                <IconPill label="Add a dashlet" Icon={AddIcon} pressed={isAdding} onClick={() => setAdding(isAdding ? null : board.id)} />
+                                            </Box>
+                                        )}
+                                        <PageMenu list={list.data} board={board} pick={pick} tv={!key || Boolean(screen?.tv)} still={still} onAsk={setAsk} onArrange={() => setArranging(board.id)} />
+                                    </Box>
+                                )}
                             </Box>
                         )}
                         <NotRefreshed />
-                        {View ? (
-                            <View key={key} filters={filters} />
-                        ) : saved.data ? (
-                            <SavedDashboard key={saved.data.id} dashboard={saved.data} filters={filters} editing={editing} onEditing={(on) => setArranging(on ? saved.data.id : null)} />
+                        {board ? (
+                            <BoardView
+                                key={board.id}
+                                board={board}
+                                page={page}
+                                picks={picks}
+                                arranging={isArranging}
+                                onArranging={(on) => {
+                                    setAdding(null);
+                                    setArranging(on ? board.id : null);
+                                }}
+                                adding={isAdding}
+                                onAdding={(on) => setAdding(on ? board.id : null)}
+                            />
                         ) : list.isError && !list.data ? (
                             <FailNote onRetry={() => void list.refetch()}>Couldn’t open the dashboards.</FailNote>
                         ) : saved.isError || (key && list.data) ? (
@@ -135,12 +175,12 @@ export function DashboardPage({ id, tv }: { id: string | null; tv: boolean }) {
                     {ask && (
                         <DashboardDialogs
                             ask={ask}
-                            dashboard={saved.data ?? null}
+                            dashboard={board ?? null}
                             onClose={() => setAsk(null)}
-                            onMade={(made, arrange) => {
+                            onMade={(made, empty) => {
                                 setAsk(null);
-                                if (arrange) setArranging(made);
-                                router.push(dashboardHref(made));
+                                if (empty) setAdding(made);
+                                router.push(`${dashboardHref(made)}${carriedPick(new URLSearchParams(window.location.search))}`);
                             }}
                             onDeleted={() => {
                                 setAsk(null);
@@ -154,16 +194,41 @@ export function DashboardPage({ id, tv }: { id: string | null; tv: boolean }) {
     );
 }
 
+/**
+ * What the dashlets of a built-in tab go by where it has no picker: everybody whose records the viewer may see, and every
+ * date. What is always the viewer's own (all of Today) says so itself.
+ */
+function tabFilters(tab: ScreenDto | undefined, picked: DashboardFilters | null): DashboardFilters | null {
+    if (!tab || !(tab.people || tab.period)) return { people: EVERYONE, period: ALL_TIME };
+    return picked && { people: tab.people ? picked.people : EVERYONE, period: tab.period ? picked.period : ALL_TIME };
+}
+
 const pageSx: Sx = {
     minHeight: '100vh',
     backgroundColor: dash.page,
     // The bar above fades scrolled content into the page's own colour.
     '--crm-page-bg': dash.page,
+    // Windows' high contrast wipes out what is drawn as a background: bars, ticks and marks (`data-ink`) keep theirs.
+    '@media (forced-colors: active)': { '& [data-ink]': { forcedColorAdjust: 'none' } },
     // "Reduce motion" in the menu stills the page like the device's own setting does.
     '&[data-still] *, &[data-still] *::before, &[data-still] *::after': { transitionDuration: '1ms !important', animation: 'none !important' },
 };
 /** Grows with the window, up to where a row of cards would get hard to read across. */
-const mainSx: Sx = { maxWidth: 1688, mx: 'auto', px: { xs: '12px', sm: '16px', md: '24px' }, pt: { xs: '14px', md: '20px' }, pb: '40px', display: 'flex', flexDirection: 'column', gap: { xs: '12px', md: '16px' }, minWidth: 0 };
+const mainSx: Sx = {
+    maxWidth: 1688,
+    mx: 'auto',
+    px: { xs: '12px', sm: '16px', md: '24px' },
+    pt: { xs: '14px', md: '20px' },
+    pb: '40px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: { xs: '12px', md: '16px' },
+    minWidth: 0,
+    // The library or the editor of a dashlet stands beside the board.
+    '&:has([data-beside])': { pr: `calc(24px + ${BESIDE_PANEL})` },
+    // One thing at a time.
+    '&:has([data-editing]) [data-add]': { visibility: 'hidden' },
+};
 const headerSx: Sx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', minWidth: 0 };
 
 /** The tabs, with the picks of a shared address carried from one dashboard to the next. */
@@ -173,41 +238,37 @@ function OpenTabs({ list, open, name, onNew }: { list: DashboardListDto; open: s
 
 interface PageMenuProps {
     list: DashboardListDto;
-    open: string;
-    name: string;
-    saved: ReturnType<typeof useSavedDashboard>['data'];
+    board: DashboardDto;
+    pick: DashboardFilterPick;
+    /** It can hang on a wall. */
+    tv: boolean;
     still: boolean;
     onAsk: (ask: DashboardAsk) => void;
-    onArrange: (id: string) => void;
+    onArrange: () => void;
 }
 
 /** What else can be done with the open dashboard, the viewer's rights in mind. */
-function PageMenu({ list, open, name, saved, still, onAsk, onArrange }: PageMenuProps) {
+function PageMenu({ list, board, pick, tv, still, onAsk, onArrange }: PageMenuProps) {
     const router = useRouter();
     const desk = useDesk();
     const { setHome } = useDashboardMutations();
-    const own = saved && saved.id === open ? saved : null;
+    const { id, name, scope, canEdit, canPersonalize, personalized } = board;
     const makeHome = async () => {
         try {
-            await setHome.mutateAsync(open);
+            await setHome.mutateAsync(id);
             desk.say(`The Dashboard page opens on ${name} now.`);
         } catch (error) {
             desk.say(failureText(error, 'Couldn’t change it. Try again.'), true);
         }
     };
     const items: MoreItem[] = [
-        ...(own
-            ? [
-                  // Someone else's is arranged as the viewer's own version of it; the built-in one is copied first.
-                  { label: 'Customize', Icon: DashboardCustomizeOutlinedIcon, onClick: () => (own.canEdit || own.canPersonalize ? onArrange(own.id) : onAsk('mine')) },
-                  ...(own.canEdit ? [{ label: 'Details', Icon: EditOutlinedIcon, onClick: () => onAsk('details') }] : []),
-                  { label: 'Save a copy', Icon: ContentCopyOutlinedIcon, onClick: () => onAsk('copy') },
-                  { label: 'Send on a schedule', Icon: ScheduleSendOutlinedIcon, onClick: () => onAsk('schedule') },
-                  ...(own.personalized ? [{ label: 'Reset to my role’s default', Icon: RestartAltIcon, onClick: () => onAsk('reset') }] : []),
-              ]
-            : []),
+        ...(canEdit || canPersonalize ? [{ label: 'Customize', Icon: DashboardCustomizeOutlinedIcon, onClick: onArrange }] : []),
+        ...(canEdit ? [{ label: 'Details', Icon: EditOutlinedIcon, onClick: () => onAsk('details') }] : []),
+        { label: 'Save a copy', Icon: ContentCopyOutlinedIcon, onClick: () => onAsk('copy') },
+        ...(scope === 'screen' ? [] : [{ label: 'Send on a schedule', Icon: ScheduleSendOutlinedIcon, onClick: () => onAsk('schedule') }]),
+        ...(personalized ? [{ label: 'Reset to the default', Icon: RestartAltIcon, onClick: () => onAsk('reset') }] : []),
         ...(list.canSetGoals ? [{ label: 'Set monthly goals', Icon: FlagOutlinedIcon, onClick: () => onAsk('goals') }] : []),
-        ...(own || list.screens.some((screen) => screen.key === open && screen.tv)
+        ...(tv
             ? [
                   {
                       label: 'Show on a TV',
@@ -216,14 +277,14 @@ function PageMenu({ list, open, name, saved, still, onAsk, onArrange }: PageMenu
                       onClick: () => {
                           // The press is what lets the browser fill the display; a bookmarked address opens in the window as it is.
                           enterFullscreen();
-                          router.push(dashboardHref(open, true));
+                          router.push(pickedHref(id, pick, true));
                       },
                   },
               ]
             : []),
-        ...(open === list.homeId ? [] : [{ label: 'Open on this dashboard', Icon: HomeOutlinedIcon, onClick: () => void makeHome() }]),
+        ...(id === list.homeId ? [] : [{ label: 'Open on this dashboard', Icon: HomeOutlinedIcon, onClick: () => void makeHome() }]),
         { label: 'Reduce motion', Icon: AnimationOutlinedIcon, checked: still, onClick: () => setReducedMotion(!still) },
-        ...(own?.canEdit ? [{ label: 'Delete', Icon: DeleteOutlineIcon, danger: true, apart: true, onClick: () => onAsk('delete') }] : []),
+        ...(canEdit ? [{ label: 'Delete', Icon: DeleteOutlineIcon, danger: true, apart: true, onClick: () => onAsk('delete') }] : []),
     ];
     return <MoreMenu items={items} />;
 }
@@ -231,7 +292,7 @@ function PageMenu({ list, open, name, saved, still, onAsk, onArrange }: PageMenu
 /** The one line that says the numbers on the page are old because reading them again failed. */
 function NotRefreshed() {
     const { old, readAt } = useDashboardPulse();
-    const refresh = useRefreshDashboard();
+    const refresh = useRefreshNow();
     return old ? <FailNote onRetry={refresh}>Couldn’t refresh. These are the numbers from {clockText(readAt)}.</FailNote> : null;
 }
 

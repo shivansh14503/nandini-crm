@@ -44,6 +44,7 @@ export function WallFrame({ name, caption, down = false, pages, onExit, children
         <Box
             component="section"
             aria-label={`${name || 'Dashboard'} on a wall`}
+            data-wall
             data-still={still || undefined}
             sx={{
                 position: 'fixed',

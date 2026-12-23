@@ -1,34 +1,35 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { dashboardService } from '@/services/dashboard.service';
 import { reportService } from '@/services/report.service';
-import { sourceKey, type DashboardDto, type DashboardUpdateInput, type GoalTargetInput, type PeopleChoice, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
+import { sourceKey, toWidget, type DashboardDto, type DashboardListDto, type DashboardUpdateInput, type GoalTargetInput, type PeopleChoice, type WidgetDto, type WidgetRunInput } from '@/types/dashboard.types';
 import type { ReportCatalog, ReportModule } from '@/types/report.types';
-import { ATTENTION_KEY, DASHBOARD_LIVE, DASHBOARD_REFRESH_MS, RECENT_KEY, SCREEN_KEY, WIDGET_RUN_KEY } from './dashboardKeys';
+import { ATTENTION_KEY, DASHBOARD_LIVE, DASHBOARD_REFRESH_MS, isFresh, RECENT_KEY, SCREEN_KEY, WIDGET_RUN_KEY } from './dashboardKeys';
 
-/** The saved dashboards of the Dashboard page and what their widgets show (RPT-01, Jira CRM-322). The fixed screens are read in useDashboardScreens.ts. */
+/** The boards of the Dashboard page and what their widgets show (RPT-01, Jira CRM-322). What the built-in tabs count is read in useDashboardScreens.ts. */
 
 const DASHBOARDS_KEY = ['dashboards'] as const;
 const GOAL_TARGETS_KEY = ['dashboard-goal-targets'] as const;
 /** How often a wall screen reads the dashboard itself (its widgets and their places) again. */
 const DEFINITION_REFRESH_MS = 5 * DASHBOARD_REFRESH_MS;
+const LIST_KEY = [...DASHBOARDS_KEY, 'list'] as const;
 const dashboardKey = (id: string | null) => [...DASHBOARDS_KEY, 'one', id] as const;
 /** What couldn't be read is tried again by itself this often: nobody stands at a wall screen to press Retry. */
 const RETRY_MS = 60_000;
 
-/** The screens and dashboards the user can open, and the one the page opens on. */
-export function useDashboards() {
+/**
+ * The built-in tabs as the user has them, the saved dashboards they can open, and the one the page opens on. `keepFresh`: it
+ * is read again now and then, so that a wall screen in TV mode picks up a change to its widgets without a reload.
+ */
+export function useDashboards(keepFresh = false) {
     return useQuery({
-        queryKey: [...DASHBOARDS_KEY, 'list'],
+        queryKey: LIST_KEY,
         queryFn: () => dashboardService.list(),
         staleTime: 30_000,
-        refetchInterval: ({ state }) => (state.status === 'error' ? RETRY_MS : false),
+        refetchInterval: ({ state }) => (state.status === 'error' ? RETRY_MS : keepFresh && DEFINITION_REFRESH_MS),
     });
 }
 
-/**
- * A saved dashboard. Null: the page shows one of the fixed screens. `keepFresh`: it is read again now and then (a wall
- * screen in TV mode picks up a change to its widgets without a reload).
- */
+/** A saved dashboard; null = the page shows one of the built-in tabs, which come with the list. `keepFresh`: as above. */
 export function useSavedDashboard(id: string | null, keepFresh = false) {
     return useQuery({
         queryKey: dashboardKey(id),
@@ -64,14 +65,17 @@ export function usePeriodFields(module: ReportModule | null) {
     });
 }
 
+export const widgetRunKey = (input: WidgetRunInput | null) => [...WIDGET_RUN_KEY, input] as const;
+
 /**
- * One widget's report, run as the user for the page's people and period (the server reuses a result for up to two
- * minutes). Null: nothing to run (yet). The result on screen stays while another period or person is being read.
+ * What a widget that runs a definition shows, run as the user for its people and period (the server reuses a result for up
+ * to two minutes). Null: nothing to run (yet). The result on screen stays while another period or person is being read, or
+ * its own records with other columns.
  */
 export function useWidgetRun(input: WidgetRunInput | null) {
     return useQuery({
-        queryKey: [...WIDGET_RUN_KEY, input],
-        queryFn: ({ signal }) => dashboardService.runWidget(input!, signal),
+        queryKey: widgetRunKey(input),
+        queryFn: ({ signal, queryKey }) => dashboardService.runWidget(input!, { signal, fresh: isFresh(queryKey) }),
         enabled: input !== null,
         retry: false,
         // Only the same widget's own earlier result: a widget pointed at another report starts empty.
@@ -88,11 +92,13 @@ export function useRecentlyOpened() {
     return useQuery({ queryKey: RECENT_KEY, queryFn: ({ signal }) => dashboardService.recent(signal), ...DASHBOARD_LIVE });
 }
 
-/** The Needs attention widget for the page's people. Null: nothing to read yet. */
+export const attentionKey = (people: PeopleChoice | null) => [...ATTENTION_KEY, people] as const;
+
+/** The Needs attention widget for some people. Null: nothing to read yet. */
 export function useAttention(people: PeopleChoice | null) {
     return useQuery({
-        queryKey: [...ATTENTION_KEY, people],
-        queryFn: ({ signal }) => dashboardService.attention(people!, signal),
+        queryKey: attentionKey(people),
+        queryFn: ({ signal, queryKey }) => dashboardService.attention(people!, { signal, fresh: isFresh(queryKey) }),
         enabled: people !== null,
         retry: false,
         placeholderData: (previous) => previous,
@@ -114,10 +120,56 @@ export function useSaveGoalTargets() {
     });
 }
 
+// ── Changing a board ─────────────────────────────────────────────────────────
+
+/** A board as the cache has it: a built-in tab is part of the list, a saved dashboard stands by itself. */
+const cachedBoard = (queryClient: QueryClient, { id, scope }: Pick<DashboardDto, 'id' | 'scope'>): DashboardDto | undefined =>
+    scope === 'screen' ? queryClient.getQueryData<DashboardListDto>(LIST_KEY)?.boards.find((board) => board.id === id) : queryClient.getQueryData<DashboardDto>(dashboardKey(id));
+
+function putBoard(queryClient: QueryClient, board: DashboardDto): void {
+    if (board.scope === 'screen') queryClient.setQueryData<DashboardListDto>(LIST_KEY, (list) => list && { ...list, boards: list.boards.map((other) => (other.id === board.id ? board : other)) });
+    else queryClient.setQueryData(dashboardKey(board.id), board);
+}
+
+/**
+ * Keeps the widgets of a board: the dashboard itself for whoever may change it, the viewer's own version for anybody else.
+ * The board shows them at once, and goes back to what it was when they are refused. Changes to one board are sent one after
+ * the other, each on top of the version the one before it made.
+ */
+export function useSaveWidgets(board: DashboardDto) {
+    const queryClient = useQueryClient();
+    const scope = { id: `board:${board.id}` };
+    return useMutation({
+        scope,
+        mutationFn: (widgets: readonly WidgetDto[]) => {
+            const stored = widgets.map(toWidget);
+            return board.canEdit
+                ? dashboardService.update(board.id, { widgets: stored, updatedAt: (cachedBoard(queryClient, board) ?? board).updatedAt! })
+                : dashboardService.saveLayout(board.id, stored);
+        },
+        onMutate: async (widgets) => {
+            // An answer on its way would put the old widgets back.
+            await queryClient.cancelQueries({ queryKey: board.scope === 'screen' ? LIST_KEY : dashboardKey(board.id), exact: true });
+            const before = cachedBoard(queryClient, board);
+            if (before) putBoard(queryClient, { ...before, widgets: [...widgets], personalized: before.personalized || !before.canEdit });
+            return before;
+        },
+        onSuccess: (saved) => {
+            // Another change is on its way already: it goes on showing, on top of this version.
+            const others = queryClient.isMutating({ predicate: ({ options }) => options.scope?.id === scope.id }) > 1;
+            const shown = others && cachedBoard(queryClient, board);
+            putBoard(queryClient, shown ? { ...saved, widgets: shown.widgets } : saved);
+        },
+        onError: (_error, _widgets, before) => {
+            if (before) putBoard(queryClient, before);
+        },
+    });
+}
+
 export function useDashboardMutations() {
     const queryClient = useQueryClient();
     const refresh = (saved?: DashboardDto) => {
-        if (saved) queryClient.setQueryData(dashboardKey(saved.id), saved);
+        if (saved) putBoard(queryClient, saved);
         // The list and any other open copy may show it.
         return queryClient.invalidateQueries({ queryKey: DASHBOARDS_KEY });
     };
@@ -132,7 +184,6 @@ export function useDashboardMutations() {
             },
         }),
         setHome: useMutation({ mutationFn: (id: string | null) => dashboardService.setHome(id), onSuccess: () => refresh() }),
-        saveLayout: useMutation({ mutationFn: ({ id, widgets }: { id: string; widgets: Widget[] }) => dashboardService.saveLayout(id, widgets), onSuccess: refresh }),
         resetLayout: useMutation({ mutationFn: (id: string) => dashboardService.resetLayout(id), onSuccess: refresh }),
     };
 }

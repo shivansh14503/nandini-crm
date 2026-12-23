@@ -14,13 +14,14 @@ import { useDesk } from '../../records/desk';
 export interface PipelinePanelProps {
     pipeline: NonNullable<SalesScreenDto['pipeline']>;
     stale: boolean;
+    title: string;
 }
 
 /** Under this width of the card a stage's bar goes under its name. */
 const NARROW = '@container (max-width: 479px)';
 
 /** The open deals stage by stage, in the order of the Sales Stage dropdown; the striped end of a bar has gone quiet. */
-export function PipelinePanel({ pipeline, stale }: PipelinePanelProps) {
+export function PipelinePanel({ pipeline, stale, title }: PipelinePanelProps) {
     const desk = useDesk();
     const { stages, count, amount } = pipeline;
     // Deals without line items are worth nothing yet: then the bars follow how many there are.
@@ -32,10 +33,10 @@ export function PipelinePanel({ pipeline, stale }: PipelinePanelProps) {
 
     return (
         <Card
-            title="Pipeline"
+            title={title}
             figure={
                 count > 0 && (
-                    <span data-tip={`${exactMoney(amount)}\nGrand Total of the open deals, whatever the period`}>
+                    <span data-tip={`${exactMoney(amount)}\nGrand Total of the open deals, as they stand now`}>
                         {fmtCount(count)} · <Figure value={amount} money />
                     </span>
                 )

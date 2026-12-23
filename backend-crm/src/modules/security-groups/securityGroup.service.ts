@@ -4,10 +4,9 @@ import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
 import { assertTeamQueueEmpty } from '../helpdesk-teams/helpdeskTeam.service.js';
-import { refresh as refreshAccessSnapshot } from '../roles/roleRegistry.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { assertMayManageUser } from '../user-admin/manageGuard.js';
-import { invalidateUserCaches } from '../users/userEmail.service.js';
+import { applyAccessChange } from '../users/userEmail.service.js';
 import { descendantIds, wouldCreateCycle } from './securityGroup.tree.js';
 import type { CreateSecurityGroupInput, SetSecurityGroupMembersInput, UpdateSecurityGroupInput } from './securityGroup.validator.js';
 
@@ -15,8 +14,8 @@ import type { CreateSecurityGroupInput, SetSecurityGroupMembersInput, UpdateSecu
  * Admin › Security Groups (/api/admin/security-groups): teams / branches that a role's "Group" access level reads
  * (roles/permissions.ts, shared/accessControl.ts). Create, rename, move under a parent, archive and delete groups, and
  * set their members. Every write is audited (entity `SecurityGroup`, CONFIG), runs one at a time (so two moves can't
- * build a loop together) and refreshes the in-process access snapshot (roles/roleRegistry.ts), so the change applies to
- * signed-in users at once (other API instances within 15 s).
+ * build a loop together), refreshes the in-process access snapshot (roles/roleRegistry.ts) and drops the dashboards kept
+ * under the old one, so the change applies to signed-in users at once (other API instances within 15 s).
  *
  * Adding or removing a member follows the Admin › Users rule of who may manage whom (`assertMayManageUser`: 403
  * SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD), on this page and from the Add / Edit user drawer (`applyUserGroups`) alike.
@@ -276,7 +275,7 @@ export const securityGroupService = {
             });
             return created.id;
         });
-        await refreshAccessSnapshot();
+        await applyAccessChange();
         return this.get(id);
     },
 
@@ -303,7 +302,7 @@ export const securityGroupService = {
             await tx.securityGroup.update({ where: { id }, data: { name, description, parentId, isActive, updatedBy: actor.username } });
             await audit(tx, actor, id, 'UPDATE', changes);
         });
-        await refreshAccessSnapshot();
+        await applyAccessChange();
         return this.get(id);
     },
 
@@ -329,7 +328,7 @@ export const securityGroupService = {
                 ...(removed.length ? { membersRemoved: usernames(removed) } : {}),
             });
         });
-        await refreshAccessSnapshot();
+        await applyAccessChange();
         return this.get(id);
     },
 
@@ -360,7 +359,7 @@ export const securityGroupService = {
                 members: usernames(group.members.map((m) => m.user)),
             });
         });
-        await refreshAccessSnapshot();
+        await applyAccessChange();
         return { id };
     },
 };

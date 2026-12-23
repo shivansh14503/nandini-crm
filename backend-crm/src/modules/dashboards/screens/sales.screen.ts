@@ -11,7 +11,7 @@ import { canDo } from '../../shared/accessControl.js';
 import { col } from '../../shared/listQuery/criteriaSql.js';
 import { accessScopeSql } from '../../shared/listQuery/listQuery.js';
 import { splitOwners } from '../dashboard.filters.js';
-import { askedBy, askedPeriod, assertLists, cachedScreen, dayOfSql, labelsOf, loadConfigs, onDaysSql, optionsOf, screenSchema, seenSql, seesWorkOf, type Asked } from './screen.context.js';
+import { askedBy, askedPeriod, assertLists, cachedScreen, dayOfSql, labelsOf, loadConfigs, lookedUp, onDaysSql, optionsOf, screenSchema, seenSql, seesWorkOf, unnarrowed, type Asked } from './screen.context.js';
 import { leadRows, wonRows } from './screen.facts.js';
 import { goalsOf, goalStanding, type ActualOf } from './screen.goals.js';
 import { loadPeople } from './screen.people.js';
@@ -42,6 +42,8 @@ import type {
  * those same sets (`SALES_SETS`).
  */
 
+/** The modules the screen counts. */
+const MODULES = ['opportunities', 'leads', 'quotations'] as const;
 /** Rows of a breakdown at most, and of the two lists of what needs a push; the records panel has the rest. */
 const MOST_ROWS = 50;
 const FIRST_ROWS = 8;
@@ -69,8 +71,9 @@ const openRows = (asked: Asked): Prisma.Sql => Prisma.sql`
     WHERE ${OPEN} AND ${seenSql(asked, 'opportunities', 'o')}`;
 
 /**
- * The open deals that went quiet, `[at]` the moment they were last touched: no change, activity or email for
- * `QUIET_DAYS`, and nothing planned. One with a follow-up date isn't quiet: once the date passes it is overdue work.
+ * The open deals that went quiet, `[at]` the moment they were last touched: no change, activity or email (sent from the
+ * deal, or logged from a mailbox) for `QUIET_DAYS`, and nothing planned. One with a follow-up date isn't quiet: once the
+ * date passes it is overdue work.
  */
 function quietRows(asked: Asked): Prisma.Sql {
     const cutoff = new Date(asked.clock.now.getTime() - QUIET_DAYS * 86_400_000);
@@ -83,7 +86,8 @@ function quietRows(asked: Asked): Prisma.Sql {
             FROM (VALUES
                 ([o].[updatedAt]),
                 ((SELECT MAX([a].[updatedAt]) FROM [dbo].[Activity] AS [a] WHERE ${ofDeal('a', 'relatedModule', 'relatedId')} AND [a].[isDeleted] = 0)),
-                ((SELECT MAX([e].[createdAt]) FROM [dbo].[RecordEmail] AS [e] WHERE ${ofDeal('e', 'module', 'recordId')}))
+                ((SELECT MAX([e].[createdAt]) FROM [dbo].[RecordEmail] AS [e] WHERE ${ofDeal('e', 'module', 'recordId')})),
+                ((SELECT MAX([l].[sentAt]) FROM [dbo].[LoggedEmailLink] AS [l] WHERE ${ofDeal('l', 'module', 'recordId')}))
             ) AS [v]([at])
         ) AS [t]
         WHERE ${OPEN} AND [o].[updatedAt] < ${cutoff} AND [o].[nextFollowupDate] IS NULL AND [t].[touchedAt] < ${cutoff}
@@ -337,7 +341,7 @@ async function countStages(rows: Prisma.Sql): Promise<StageCount[]> {
 
 type Found = Awaited<ReturnType<typeof findRows>>;
 type Standing = Parameters<typeof withState>[1];
-type SalesModule = 'leads' | 'opportunities' | 'quotations';
+type SalesModule = (typeof MODULES)[number];
 
 /** A record that only shows when it came in or was won, and one that shows no date at all. */
 const atItsMoment = ({ at }: FoundRow): Standing => ({ state: null, tone: 'plain', at: at?.toISOString() ?? null });
@@ -348,10 +352,10 @@ const untouched = ({ day }: FoundRow): Standing => ({ state: 'quiet', tone: 'war
 export const quoteStands = ({ day }: Pick<FoundRow, 'day'>, today: string): Standing => (day !== null && day < today ? { state: 'lapsed', tone: 'bad', day } : { state: 'expires', tone: 'warn', day });
 
 /** What was found as rows, each worth what it was counted with: the rows of a list add up to its own total. */
-async function present(module: SalesModule, { count, amount, found }: Found, { user, clock }: Asked, stands: (row: FoundRow, today: string) => Standing): Promise<RecordListDto> {
+async function present(module: SalesModule, { count, amount, found }: Found, asked: Asked, stands: (row: FoundRow, today: string) => Standing): Promise<RecordListDto> {
     const byId = new Map(found.map((row) => [row.id, row]));
-    const rows = await presentRows(module, [...byId.keys()], user, clock);
-    return { count, amount, rows: rows.map((row): RecordRowDto => withState(row, { ...stands(byId.get(row.id)!, clock.day), amount: byId.get(row.id)!.amount })) };
+    const rows = await presentRows(module, [...byId.keys()], asked);
+    return { count, amount, rows: rows.map((row): RecordRowDto => withState(row, { ...stands(byId.get(row.id)!, asked.clock.day), amount: byId.get(row.id)!.amount })) };
 }
 
 /** A set listed from its SELECT. */
@@ -405,7 +409,7 @@ export const SALES_SETS: Record<'won' | 'leads' | 'opportunities' | 'quotations'
 
 /** Whether the viewer lists a lead, an opportunity or a quotation at all, whoever's it is and whenever it was made. */
 async function listsAny(asked: Asked): Promise<boolean> {
-    const everyone = { ...asked, owners: null };
+    const everyone = unnarrowed(asked);
     const [{ found }] = await prisma.$queryRaw<{ found: number }[]>(Prisma.sql`
         SELECT CASE WHEN EXISTS (SELECT 1 FROM [dbo].[Lead] AS [l] WHERE [l].[isDeleted] = 0 AND ${seenSql(everyone, 'leads', 'l')})
             OR EXISTS (SELECT 1 FROM [dbo].[Opportunity] AS [o] WHERE [o].[isDeleted] = 0 AND ${seenSql(everyone, 'opportunities', 'o')})
@@ -428,7 +432,7 @@ async function readDeals(asked: Asked, period: ScreenPeriod, months: readonly st
 async function readSales(asked: Asked, period: ScreenPeriod, months: readonly string[] | null): Promise<SalesScreenDto> {
     const { user, clock, owners } = asked;
     const first: SetAsked = { ...asked, period, days: null, where: [], page: 1, limit: FIRST_ROWS };
-    const [hasDeals, hasLeads, hasQuotes] = (['opportunities', 'leads', 'quotations'] as const).map((module) => canDo(user, module, 'list'));
+    const [hasDeals, hasLeads, hasQuotes] = MODULES.map((module) => canDo(user, module, 'list'));
     const [configs, deals, leads, quotes, quiet, expiring] = await Promise.all([
         loadConfigs(),
         hasDeals ? readDeals(asked, period, months) : null,
@@ -483,19 +487,23 @@ async function readSales(asked: Asked, period: ScreenPeriod, months: readonly st
 
 /** The days with a lead, opportunity, quotation or win the page counts; null without any. */
 function salesSpan(asked: Asked): Promise<DaysDto | null> {
-    const sets = [leadRows, dealRows, wonRows, quoteRows].map((rowsOf) => Prisma.sql`SELECT [s].[day] FROM (${rowsOf(asked, EVER)}) AS [s]`);
-    return cachedScreen('sales', asked, 'span', () => spanOf(Prisma.join(sets, ' UNION ALL ')));
+    return cachedScreen('sales', asked, 'span', async () => {
+        const counted = await lookedUp(asked);
+        const sets = [leadRows, dealRows, wonRows, quoteRows].map((rowsOf) => Prisma.sql`SELECT [s].[day] FROM (${rowsOf(counted, EVER)}) AS [s]`);
+        return spanOf(Prisma.join(sets, ' UNION ALL '));
+    });
 }
 
 /** The sales of the page's people in its period, as the user may see them. 403 for a role that lists none of the three modules, or a person the user may not pick. */
 export async function loadSales(body: unknown, user: AuthUser, now = new Date()): Promise<SalesScreenDto> {
-    const { people, period: picked } = screenSchema.parse(body ?? {});
-    assertLists(user, 'opportunities', 'leads', 'quotations');
-    const asked = await askedBy(user, people, now);
+    const { people, period: picked, ...rest } = screenSchema.parse(body ?? {});
+    assertLists(user, ...MODULES);
+    const asked = await askedBy(user, people, now, { ...rest, modules: MODULES });
     const all = picked.preset === 'all';
     const period = await askedPeriod(picked, asked.clock, all ? await salesSpan(asked) : null);
-    // Goals are monthly. "All time" has none, even on a day when it happens to be made of whole months.
-    const months = all ? null : wholeMonths(period.dto);
+    // Goals are monthly. "All time" has none, even on a day when it happens to be made of whole months; and some of a
+    // person's deals can't be held against a goal for all of them.
+    const months = all || asked.records.opportunities?.tests ? null : wholeMonths(period.dto);
     // The days before belong to the key: last month and the same days picked by hand are held against different ones.
-    return cachedScreen('sales', asked, [period.dto.from, period.dto.to, period.before], () => readSales(asked, period, months));
+    return cachedScreen('sales', asked, [period.dto.from, period.dto.to, period.before], async () => readSales(await lookedUp(asked), period, months));
 }

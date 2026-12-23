@@ -24,7 +24,7 @@ const at = (part: number, max: number) => `${max > 0 ? Math.max(0, Math.min(100,
 export function Bullet({ value, target, expected = null, max, behind = false, hue = 'accent', height = 14, sx }: BulletProps) {
     const color = behind ? dash.warn : hueMark(hue);
     return (
-        <Box aria-hidden sx={{ position: 'relative', height, borderRadius: '4px', backgroundColor: dash.track, overflow: 'hidden', ...sx }}>
+        <Box aria-hidden data-ink sx={{ position: 'relative', height, borderRadius: '4px', backgroundColor: dash.track, overflow: 'hidden', ...sx }}>
             {expected !== null && target !== null && <Box sx={{ position: 'absolute', inset: '0 auto 0 0', backgroundColor: dash.track }} style={{ width: at(expected, max) }} />}
             <Box
                 sx={{ position: 'absolute', left: 0, top: 'calc(50% - 3px)', height: 6, borderRadius: '0 3px 3px 0', background: behind ? hatch(color) : color, transition: `width ${MORPH}`, ...stillSx }}

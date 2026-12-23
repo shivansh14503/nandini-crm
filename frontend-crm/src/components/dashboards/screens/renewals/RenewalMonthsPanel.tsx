@@ -9,6 +9,7 @@ import { Card } from '../../kit/Card';
 import { dash } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
 import { daysText, exactMoney, monthName, monthTitle, plural } from '../../kit/numbers';
+import { Grow } from '../../kit/Layout';
 import { EmptyNote } from '../../kit/States';
 import { useDesk } from '../../records/desk';
 import { contractsOn, totalOf, worthOf } from './renewalParts';
@@ -16,16 +17,15 @@ import { contractsOn, totalOf, worthOf } from './renewalParts';
 export interface RenewalMonthsPanelProps {
     data: RenewalsScreenDto;
     stale: boolean;
-    /** Of the plot, from `md` up. */
-    height?: number;
+    title: string;
 }
 
 /** `January 2027`; the days that are left of this month: `22–31 Dec`. */
 const nameOf = (month: DaysDto, today: string) => (month.from.endsWith('-01') ? monthTitle(month.from) : daysText(month, today));
 const countOf = (count: number) => (count ? plural(count, 'contract') : 'No contracts');
 
-/** How much comes up for renewal in each month of the year ahead. A month that is pointed at lends its figures to the heading; a press lists its contracts. */
-export function RenewalMonthsPanel({ data, stale, height = 262 }: RenewalMonthsPanelProps) {
+/** How much comes up for renewal in each month of the year ahead, in a chart as tall as the card beside it. A month that is pointed at lends its figures to the heading; a press lists its contracts. */
+export function RenewalMonthsPanel({ data, stale, title }: RenewalMonthsPanelProps) {
     const desk = useDesk();
     const [point, setPoint] = useState<number | null>(null);
     const { contracts, day } = data;
@@ -54,20 +54,21 @@ export function RenewalMonthsPanel({ data, stale, height = 262 }: RenewalMonthsP
     };
 
     return (
-        <Card title="Next 12 months" figure={total.count > 0 && <Headline name={looked && nameOf(looked, day)} {...(looked ?? total)} money={money} />} stale={stale}>
+        <Card title={title} figure={total.count > 0 && <Headline name={looked && nameOf(looked, day)} {...(looked ?? total)} money={money} />} stale={stale}>
             {total.count === 0 ? (
                 <EmptyNote Icon={EventAvailableOutlinedIcon} title="Contracts that end within a year, month by month" />
             ) : (
-                <BarChart
-                    label="Contracts by the month they end"
-                    columns={months.map(columnOf)}
-                    money={money}
-                    hue={money ? 'money' : 'accent'}
-                    point={point}
-                    onPoint={setPoint}
-                    height={{ xs: 190, md: height }}
-                    onPick={(index) => desk.show(contractsOn(months[index], nameOf(months[index], day)))}
-                />
+                <Grow min={{ xs: 190, md: 262 }}>
+                    <BarChart
+                        label="Contracts by the month they end"
+                        columns={months.map(columnOf)}
+                        money={money}
+                        hue={money ? 'money' : 'accent'}
+                        point={point}
+                        onPoint={setPoint}
+                        onPick={(index) => desk.show(contractsOn(months[index], nameOf(months[index], day)))}
+                    />
+                </Grow>
             )}
         </Card>
     );

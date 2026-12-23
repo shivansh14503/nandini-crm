@@ -12,7 +12,7 @@ import type { BreadcrumbItem } from './AppBreadcrumbs';
 import { RecordAuditFooter, type RecordAuditStamp } from './Drawer/RecordAuditFooter';
 import { useDoubleClickCopy } from './useDoubleClickCopy';
 import { FormSectionsSkeleton, RecordHeaderSkeleton } from './skeletons';
-import { isDashboardOrigin, isSearchOrigin, useListOrigin } from '@/utils/listOrigin';
+import { isDashboardOrigin, isSearchOrigin, useListOrigin, withDashboardOrigin } from '@/utils/listOrigin';
 import { useListPathVisible } from '@/hooks/useRecordReturn';
 
 export interface RecordDetailTab {
@@ -257,7 +257,7 @@ export function CommonRecordDetailView({
                         <Tooltip title={editDisabled ? editDisabledTooltip ?? '' : ''}>
                             <span>
                                 <Button
-                                    {...(editDisabled ? {} : { component: Link, href: editHref })}
+                                    {...(editDisabled ? {} : { component: Link, href: withDashboardOrigin(editHref, backTo) })}
                                     disabled={editDisabled}
                                     variant="contained"
                                     startIcon={<EditOutlinedIcon sx={{ fontSize: 16 }} />}

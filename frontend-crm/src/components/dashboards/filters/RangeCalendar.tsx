@@ -31,14 +31,15 @@ export interface RangeCalendarProps {
  */
 export function RangeCalendar({ from, to, today, max, onChange }: RangeCalendarProps) {
     const grid = useRef<HTMLDivElement>(null);
-    const [month, setMonth] = useState(() => monthOf(to || from || today));
+    const [month, setMonth] = useState(() => monthOf([to || from || today, max ?? ''].filter(Boolean).sort()[0]));
     const [over, setOver] = useState('');
     const lead = weekday(month);
     // Always six weeks, so the footer under it doesn't jump from month to month.
     const days = Array.from({ length: 42 }, (_, i) => shiftDay(month, i - lead));
     const end = to || (from && over > from ? over : '');
     const inMonth = (day: string) => day.slice(0, 7) === month.slice(0, 7);
-    const first = inMonth(to) ? to : inMonth(from) ? from : inMonth(today) ? today : month;
+    /** The day the Tab key lands on: one that can be picked. */
+    const first = [to, from, today].find((day) => inMonth(day) && !(max && day > max)) ?? month;
 
     const pick = (day: string) => (!from || to || day < from ? onChange(day, '') : onChange(from, day));
     const move = (event: KeyboardEvent<HTMLElement>) => {
@@ -101,7 +102,7 @@ export function RangeCalendar({ from, to, today, max, onChange }: RangeCalendarP
                                 data-day={day}
                                 disabled={max !== null && day > max}
                                 tabIndex={day === first ? 0 : -1}
-                                aria-pressed={solid}
+                                aria-pressed={start || day === to}
                                 aria-label={fmtLongDay(day)}
                                 onClick={() => pick(day)}
                                 onPointerEnter={() => setOver(day)}

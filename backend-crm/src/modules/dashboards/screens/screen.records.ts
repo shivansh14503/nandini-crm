@@ -3,7 +3,7 @@ import { HttpError } from '../../../utils/httpError.js';
 import { canDo } from '../../shared/accessControl.js';
 import { RENEWALS_SETS } from './renewals.screen.js';
 import { SALES_SETS } from './sales.screen.js';
-import { askedBy, askedPeriod, assertLists, type Asked } from './screen.context.js';
+import { askedBy, askedPeriod, assertLists, lookedUp, type Asked } from './screen.context.js';
 import { OVERDUE_SET } from './screen.overdue.js';
 import { ALL_TIME } from './screen.period.js';
 import { recordsSchema, type RecordSet } from './screen.sets.js';
@@ -22,8 +22,9 @@ function pressedDays(from: string | null | undefined, to: string | null | undefi
 }
 
 /**
- * One page of the records a number counts, under the same people and period, narrowed to what was pressed. 403 for a
- * role that lists none of the set's modules, or a person the viewer may not pick; 400 for a field its records don't have.
+ * One page of the records a number counts, under the same people, period and conditions, narrowed to what was pressed. 403
+ * for a role that lists none of the set's modules, or a person the viewer may not pick; 400 for a field its records don't
+ * have.
  */
 export async function loadRecords(body: unknown, user: AuthUser, now = new Date()): Promise<RecordsDto> {
     const input = recordsSchema.parse(body ?? {});
@@ -31,7 +32,7 @@ export async function loadRecords(body: unknown, user: AuthUser, now = new Date(
     assertLists(user, ...set.modules);
     const unknown = input.where.find(({ field }) => !set.fields.includes(field));
     if (unknown) throw HttpError.badRequest(`These records can’t be narrowed by ${unknown.field}.`);
-    const asked = await askedBy(user, input.people, now);
+    const asked = await lookedUp(await askedBy(user, input.people, now, { records: input.records, modules: set.modules }));
     const period = input.period.preset === 'all' ? ALL_TIME : await askedPeriod(input.period, asked.clock);
     const { page, limit, where } = input;
     const { count, amount, rows } = await set.list({ ...asked, period, days: pressedDays(input.from, input.to), where, page, limit });

@@ -7,30 +7,34 @@ import { ModuleIconTile, SEARCH_CATEGORY_META } from '@/components/search/search
 import { relativeTime } from '@/components/settings/audit-log/auditLogUi';
 import { useRecentlyOpened } from '@/hooks/queries/useDashboards';
 import { useDisplayFormats } from '@/utils/formats';
+import { Card } from '../../kit/Card';
 import { dash, ellipsis, type } from '../../kit/dash';
-import { EmptyNote, FailNote } from '../../kit/States';
+import { failureText } from '../../kit/failureText';
+import { EmptyNote, FailNote, GhostRows } from '../../kit/States';
 import { useNow } from '../../records/useNow';
-import { failureText } from '../../screens/ScreenGate';
+import type { BuiltInProps } from '../builtins';
+import { limitOf } from '../dashlet/settings';
 import { lineListSx, lineRowSx, pressRowSx, wholeRowSx } from './lineList';
+import { MoreRows, useRowLimit } from './MoreRows';
 import { Wide } from './reportForm';
 import { useOpenRecord } from './useOpenRecord';
-import { GhostRows, WidgetFrame } from './WidgetFrame';
 
 /** The records the viewer opened last, across modules: a press opens one again. */
-export function RecentlyOpened({ title }: { title: string }) {
+export function RecentlyOpened({ widget, name: title }: BuiltInProps) {
     useDisplayFormats();
     const now = useNow().getTime();
     const open = useOpenRecord();
     const { data, error, refetch } = useRecentlyOpened();
-    if (!data) return <WidgetFrame title={title}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read these records.')}</FailNote> : <GhostRows rows={6} height={56} />}</WidgetFrame>;
+    const [shown, more] = useRowLimit(data ?? [], limitOf(widget));
+    if (!data) return <Card title={title}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read these records.')}</FailNote> : <GhostRows rows={6} height={56} />}</Card>;
     return (
-        <WidgetFrame title={title} flush>
+        <Card title={title} flush>
             {data.length === 0 ? (
                 <EmptyNote Icon={HistoryIcon} title="Records you open show here" />
             ) : (
                 <Wide>
                     <Box component="ul" aria-label={title} sx={lineListSx}>
-                        {data.map(({ module, recordId, title: name, subtitle, meta, href, openedAt }) => (
+                        {shown.map(({ module, recordId, title: name, subtitle, meta, href, openedAt }) => (
                             <Box component="li" key={`${module}:${recordId}`} onClick={() => open(module, recordId)} sx={{ ...lineRowSx, ...pressRowSx, cursor: 'pointer' }}>
                                 <Box component="span" role="img" aria-label={SEARCH_CATEGORY_META[module].singular} data-tip={SEARCH_CATEGORY_META[module].singular} sx={{ position: 'relative', zIndex: 1, display: 'inline-flex' }}>
                                     <ModuleIconTile category={module} size={32} />
@@ -56,6 +60,7 @@ export function RecentlyOpened({ title }: { title: string }) {
                     </Box>
                 </Wide>
             )}
-        </WidgetFrame>
+            <MoreRows {...more} sx={{ mx: { xs: '6px', md: '10px' } }} />
+        </Card>
     );
 }

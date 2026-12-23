@@ -14,7 +14,7 @@ import { BAR_TOP } from './grid';
 
 export interface ArrangeBarProps {
     dashboard: DashboardDto;
-    /** How many widgets it holds now. */
+    /** How many dashlets it holds now. */
     count: number;
     dirty: boolean;
     saving: boolean;
@@ -28,7 +28,6 @@ export interface ArrangeBarProps {
     addButton: Ref<HTMLButtonElement>;
 }
 
-const RESET_TIP = 'Reset\nBack to your role’s default';
 
 /**
  * The bar over a dashboard that is being arranged, in place of the page's header and just as tall, so that nothing under
@@ -38,8 +37,12 @@ export function ArrangeBar({ dashboard, count, dirty, saving, onSave, onCancel, 
     const compact = useMediaQuery(useTheme().breakpoints.down('md'));
     const bar = useRef<HTMLDivElement>(null);
     // The menu that started it left with the header: the keyboard goes on from here.
-    useEffect(() => bar.current?.focus({ preventScroll: true }), []);
+    useEffect(() => {
+        // The grip of the dashlet whose Move was picked keeps it.
+        if (!document.activeElement?.matches('[data-grip]')) bar.current?.focus({ preventScroll: true });
+    }, []);
 
+    const reset = dashboard.scope === 'role' ? 'Back to your role’s default' : 'Back to the default';
     // Somebody's own version can come to hold more than fit: the ones locked later are added to it.
     const over = count - MAX_WIDGETS;
     const whose = !dashboard.canEdit ? { label: 'Your version', tip: 'Your version\nOnly you see this arrangement' } : dashboard.scope === 'role' ? { label: 'For its roles', tip: 'For its roles\nEveryone in them sees this, except in a version of their own' } : null;
@@ -71,7 +74,7 @@ export function ArrangeBar({ dashboard, count, dirty, saving, onSave, onCancel, 
                 </Box>
                 <Box
                     component="span"
-                    data-tip={over > 0 ? `${count} widgets\nA dashboard holds ${MAX_WIDGETS} at most` : `${plural(count, 'widget')}\n${MAX_WIDGETS} fit on a dashboard`}
+                    data-tip={over > 0 ? `${count} dashlets\nA dashboard holds ${MAX_WIDGETS} at most` : `${plural(count, 'dashlet')}\n${MAX_WIDGETS} fit on a dashboard`}
                     sx={{ ...type.label, ...tnum, whiteSpace: 'nowrap', color: over > 0 ? dash.warnText : dash.muted, fontWeight: over > 0 ? 600 : 400 }}
                 >
                     {count} of {MAX_WIDGETS}
@@ -87,8 +90,8 @@ export function ArrangeBar({ dashboard, count, dirty, saving, onSave, onCancel, 
                         type="button"
                         onClick={onReset}
                         disabled={saving}
-                        aria-label="Reset to your role’s default"
-                        data-tip={RESET_TIP}
+                        aria-label={`Reset: ${reset.toLowerCase()}`}
+                        data-tip={`Reset\n${reset}`}
                         sx={{ appearance: 'none', font: 'inherit', cursor: 'pointer', ...pillSx, width: PILL_HEIGHT, p: 0, ml: 'auto', display: 'inline-grid', placeItems: 'center', flexShrink: 0, color: dash.ink2, '@media (pointer: coarse)': { width: 40, height: 40 }, ...focusRing }}
                     >
                         <RestartAltIcon sx={{ fontSize: 18 }} />
@@ -101,8 +104,8 @@ export function ArrangeBar({ dashboard, count, dirty, saving, onSave, onCancel, 
                 saving={saving}
                 saveLabel={compact ? 'Save' : undefined}
                 saveDisabled={!dirty}
-                saveDisabledReason={over > 0 ? `A dashboard holds ${MAX_WIDGETS} widgets at most: remove ${over}.` : null}
-                reset={!compact && dashboard.personalized ? { onClick: onReset, label: 'Reset', tooltip: 'Back to your role’s default' } : undefined}
+                saveDisabledReason={over > 0 ? `A dashboard holds ${MAX_WIDGETS} dashlets at most: remove ${over}.` : null}
+                reset={!compact && dashboard.personalized ? { onClick: onReset, label: 'Reset', tooltip: reset } : undefined}
                 extra={
                     <Button
                         ref={addButton}
@@ -114,7 +117,7 @@ export function ArrangeBar({ dashboard, count, dirty, saving, onSave, onCancel, 
                         aria-expanded={adding}
                         sx={{ ...secondaryButtonSx, ...saveActionButtonSx, ...(adding ? { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' } : {}) }}
                     >
-                        Add widget
+                        Add dashlet
                     </Button>
                 }
                 sx={{ flexShrink: 0, flexWrap: 'nowrap' }}

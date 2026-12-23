@@ -1,29 +1,34 @@
 'use client';
 
-import type { RecordField, SalesMetricDto, SalesScreenDto } from '@/types/dashboardScreens.types';
+import type { SalesMetricKey, SalesScreenDto } from '@/types/dashboardScreens.types';
 import { Card } from '../../kit/Card';
-import { daysText } from '../../kit/numbers';
+import { daysText, untilToday } from '../../kit/numbers';
 import { RankList } from '../../kit/RankList';
+import { useStoredPick } from '../../kit/useStoredPick';
 import { useDesk } from '../../records/desk';
-import { SALES_METRICS } from './salesMetrics';
-
-const PARTS = {
-    sources: { title: 'Sources', field: 'source', unset: 'No source' },
-    people: { title: 'People', field: 'owner', unset: 'Unassigned' },
-    categories: { title: 'Categories', field: 'category', unset: 'No category' },
-} as const satisfies Record<string, { title: string; field: RecordField; unset: string }>;
+import { BREAKDOWNS, SALES_METRICS, type BreakdownKey } from './salesMetrics';
 
 export interface BreakdownPanelProps {
-    by: keyof typeof PARTS;
-    metric: SalesMetricDto;
-    data: Pick<SalesScreenDto, 'period' | 'day'>;
+    data: Pick<SalesScreenDto, 'metrics' | 'period' | 'day'>;
     stale: boolean;
+    title: string;
+    by: BreakdownKey;
+    /** The figure it breaks down; null = the one picked in "Sales over time". */
+    measure: SalesMetricKey | null;
+    /** Rows before "Show all". */
+    limit: number;
 }
 
-/** Where a figure of the strip comes from: its sources, its people or its product categories. A row lists its records. */
-export function BreakdownPanel({ by, metric, data: { period, day }, stale }: BreakdownPanelProps) {
+/** Where a sales figure comes from: its sources, its people or its product categories. A row lists its records. */
+export function BreakdownPanel({ data: { metrics, period, day }, stale, title, by, measure, limit }: BreakdownPanelProps) {
     const desk = useDesk();
-    const { title, field, unset } = PARTS[by];
+    const [picked] = useStoredPick(
+        'sales-metric',
+        metrics.map(({ key }) => key),
+    );
+    const metric = metrics.find(({ key }) => key === (measure ?? picked));
+    if (!metric) return null;
+    const { field, unset } = BREAKDOWNS[by];
     const face = SALES_METRICS[metric.key];
     const rows = metric[by];
     // A record several people share, or of several categories, counts in each: then the rows aren't parts of a whole.
@@ -37,7 +42,8 @@ export function BreakdownPanel({ by, metric, data: { period, day }, stale }: Bre
                 hue={metric.money ? 'money' : 'accent'}
                 unset={unset}
                 empty={`No ${face.noun} in this period`}
-                onPick={({ key, label }) => desk.show({ title: face.label, set: face.set, span: daysText({ from: period.from, to: period.to < day ? period.to : day }, day), where: [{ field, value: key, label: key ? label : unset }] })}
+                limit={limit}
+                onPick={({ key, label }) => desk.show({ title: face.label, set: face.set, span: daysText(untilToday(period, day), day), where: [{ field, value: key, label: key ? label : unset }] })}
             />
         </Card>
     );

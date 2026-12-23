@@ -12,6 +12,8 @@ import {
     type RecipientResult,
     type ScheduleTiming,
 } from './schedule.core.js';
+import { DEFAULT_DISPLAY_FORMATS } from '../company-formats/core/displayFormats.js';
+import { narrowedTo } from './schedule.files.js';
 import { parseRecipients, targetPath } from './schedule.runner.js';
 import { scheduleCreateSchema, scheduleTestSchema } from './schedule.validator.js';
 
@@ -119,6 +121,23 @@ describe('schedule validation', () => {
         assert.equal(issue({ recipients: { users: [], roleIds: [] } }), 'recipients.users');
         assert.equal(issue({ hour: 24 }), 'hour');
         assert.equal(scheduleTestSchema.safeParse({ name: 'x', targetKind: 'dashboard', targetId: 'd1', format: 'csv' }).success, false);
+    });
+});
+
+describe('what an emailed dashlet says about itself', () => {
+    const reader = { user: { id: 1, username: 'Asha.Rao', role: 'Sales' }, ctx: { userNames: new Map([['asha.rao', 'Asha Rao'], ['ravi', 'Ravi Kumar']]) }, formats: DEFAULT_DISPLAY_FORMATS };
+    const days = (from: string, to: string) => ({ from, to, field: 'startAt', label: 'Start' });
+
+    it('is whose records it shows and which days, when it was narrowed to some', () => {
+        assert.deepEqual(narrowedTo({ kind: 'me' }, { people: true, period: days('2026-12-24', '2026-12-24') }, reader), ['Asha Rao', '24 Dec 2026 by Start']);
+        assert.deepEqual(narrowedTo({ kind: 'user', username: 'Ravi' }, { people: true, period: null }, reader), ['Ravi Kumar']);
+        assert.deepEqual(narrowedTo({ kind: 'user', username: 'gone' }, { people: true, period: null }, reader), ['gone']);
+        assert.deepEqual(narrowedTo({ kind: 'team' }, { people: true, period: days('2026-12-28', '2027-01-03') }, reader), ['Asha Rao and their team', '28 Dec 2026 – 03 Jan 2027 by Start']);
+    });
+
+    it('is nothing where nothing was narrowed: nobody was picked, or its records have no owner', () => {
+        assert.deepEqual(narrowedTo({ kind: 'everyone' }, { people: false, period: null }, reader), []);
+        assert.deepEqual(narrowedTo({ kind: 'me' }, { people: false, period: null }, reader), []);
     });
 });
 

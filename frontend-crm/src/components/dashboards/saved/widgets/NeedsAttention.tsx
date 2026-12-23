@@ -4,16 +4,16 @@ import { useState } from 'react';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import { ROUTES } from '@/config/constants';
 import { useAttention } from '@/hooks/queries/useDashboards';
-import type { DashboardFilters } from '@/types/dashboard.types';
-import type { AttentionKind } from '@/types/dashboardScreens.types';
+import { ATTENTION_KINDS, type AttentionKind } from '@/types/dashboardScreens.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
-import { Card, MoreButton, Segmented, type Segment } from '../../kit/Card';
-import { EmptyNote, FailNote } from '../../kit/States';
+import { Card, MoreButton, type Segment, Segmented } from '../../kit/Card';
+import { failureText } from '../../kit/failureText';
+import { EmptyNote, FailNote, GhostRows } from '../../kit/States';
 import { useDesk } from '../../records/desk';
 import { RecordRows } from '../../records/RecordRows';
-import { failureText } from '../../screens/ScreenGate';
+import type { BuiltInProps } from '../builtins';
+import { limitOf, partsOf } from '../dashlet/settings';
 import { MoreLink } from './MoreRows';
-import { GhostRows, WidgetFrame } from './WidgetFrame';
 
 interface KindFace {
     label: string;
@@ -23,7 +23,7 @@ interface KindFace {
     none: string;
 }
 
-/** The problems by the names, and by the rules, the screens have for them. */
+/** The problems by the names, and by the rules, the tabs have for them. */
 const KINDS: Readonly<Record<AttentionKind, KindFace>> = {
     tickets: { label: 'Tickets', title: 'Tickets late or due soon', rule: 'Past their deadline, at their SLA warning, or due within 24 hours', none: 'No ticket is late or due within 24 hours' },
     overdue: { label: 'Overdue', title: 'Overdue', rule: 'Activities and follow-ups due before today', none: 'Nothing is overdue' },
@@ -31,33 +31,34 @@ const KINDS: Readonly<Record<AttentionKind, KindFace>> = {
     deals: { label: 'Quiet', title: 'Quiet deals', rule: 'Open, untouched for 14 days, with nothing planned', none: 'Every open deal was touched in the last 14 days or has something planned' },
 };
 
-const LIMIT = 6;
-
 /** What is slipping, kind by kind: tickets late or due soon, overdue work, approvals that wait for the viewer, and deals gone quiet. */
-export function NeedsAttention({ title, filters }: { title: string; filters: DashboardFilters | null }) {
+export function NeedsAttention({ widget, name: title, filters }: BuiltInProps) {
     useDisplayFormats();
     const desk = useDesk();
     const { data, error, isPlaceholderData, refetch } = useAttention(filters && filters.people);
     const [picked, setPicked] = useState<AttentionKind | null>(null);
-    if (!data) return <WidgetFrame title={title}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read what needs attention.')}</FailNote> : <GhostRows rows={LIMIT} height={56} />}</WidgetFrame>;
+    const limit = limitOf(widget);
+    if (!data) return <Card title={title}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read what needs attention.')}</FailNote> : <GhostRows rows={limit} height={56} />}</Card>;
 
+    // In the order somebody gave them, else the most pressing first, as the server has them.
+    const groups = widget.options?.parts ? partsOf(widget, ATTENTION_KINDS).flatMap((kind) => data.groups.find((group) => group.kind === kind) ?? []) : data.groups;
     // Until one is picked, the first kind that has something.
-    const shown = data.groups.find(({ kind }) => kind === picked) ?? data.groups.find(({ count }) => count > 0) ?? data.groups[0];
+    const shown = groups.find(({ kind }) => kind === picked) ?? groups.find(({ count }) => count > 0) ?? groups[0];
     if (!shown) {
         return (
-            <WidgetFrame title={title}>
+            <Card title={title}>
                 <EmptyNote Icon={TaskAltIcon} title="What is slipping shows here" />
-            </WidgetFrame>
+            </Card>
         );
     }
     const { kind, set, count } = shown;
     const face = KINDS[kind];
     // One hidden row is worth its place more than a button that says so.
-    const rows = shown.rows.slice(0, count === LIMIT + 1 ? count : LIMIT);
-    const items = data.groups.map((group): Segment<AttentionKind> => ({ key: group.kind, label: KINDS[group.kind].label, count: group.count, tip: `${KINDS[group.kind].title}\n${KINDS[group.kind].rule}` }));
+    const rows = shown.rows.slice(0, count === limit + 1 ? count : limit);
+    const items = groups.map((group): Segment<AttentionKind> => ({ key: group.kind, label: KINDS[group.kind].label, count: group.count, tip: `${KINDS[group.kind].title}\n${KINDS[group.kind].rule}` }));
     const moreSx = { mx: { xs: '6px', md: '10px' } };
     return (
-        <Card title={title} figure={items.length === 1 && count > 0 && fmtCount(count)} aside={items.length > 1 && <Segmented label={title} items={items} value={kind} onChange={setPicked} />} stale={isPlaceholderData} flush>
+        <Card title={title} figure={items.length === 1 && [face.title, count > 0 && fmtCount(count)].filter(Boolean).join(' · ')} aside={items.length > 1 && <Segmented label={title} items={items} value={kind} onChange={setPicked} />} stale={isPlaceholderData} flush>
             {count === 0 ? (
                 <EmptyNote Icon={TaskAltIcon} title={face.none} />
             ) : (

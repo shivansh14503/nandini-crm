@@ -1,6 +1,7 @@
 import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
 import { prisma } from '../../config/prisma.js';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
+import { cacheService } from '../../services/cache.service.js';
 import { MAIL_DISABLED_MESSAGE, queueMail, type MailAttachment } from '../../services/mail.service.js';
 import { userMailboxStore } from '../user-mailbox/userMailbox.store.js';
 import { addDays } from '../../utils/zonedTime.js';
@@ -357,6 +358,8 @@ async function sendEmail(run: ActionRun, action: Extract<WorkflowAction, { type:
                 templateId: template.id,
             },
         });
+        // As when somebody sends it: the dashboards stop calling the deal quiet.
+        await cacheService.invalidateAreas('dashboard');
     }
     const from = sender ? ` from ${sender.email}` : viaCompany;
     return result.status === 'failed' ? failed('sendEmail', `The email to ${list} could not be queued.`) : done('sendEmail', `Emailed ${list}${from}: “${subject}”${note}`);

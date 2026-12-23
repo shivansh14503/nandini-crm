@@ -7,37 +7,38 @@ import type { DashboardPeople, PeopleChoice } from '@/types/dashboard.types';
 import { dash } from '../kit/dash';
 import { pillFieldSx } from './pill';
 
-interface PeopleOption {
+export interface PeopleOption {
     key: string;
     choice: PeopleChoice;
     label: string;
     group: '' | 'One person';
 }
 
-const keyOf = (choice: PeopleChoice) => (choice.kind === 'user' ? `user:${choice.username.toLowerCase()}` : choice.kind);
+export const peopleKey = (choice: PeopleChoice) => (choice.kind === 'user' ? `user:${choice.username.toLowerCase()}` : choice.kind);
 
-const optionsOf = (people: DashboardPeople): PeopleOption[] => [
+/** Whom a page or a dashlet can be narrowed to. */
+export const peopleOptions = (people: DashboardPeople): PeopleOption[] => [
     { key: 'everyone', choice: { kind: 'everyone' }, label: 'Everyone', group: '' },
     { key: 'me', choice: { kind: 'me' }, label: 'Me', group: '' },
     ...(people.team > 0 ? [{ key: 'team', choice: { kind: 'team' }, label: `My team (${people.team + 1})`, group: '' } satisfies PeopleOption] : []),
-    ...people.users.map((user): PeopleOption => ({ key: keyOf({ kind: 'user', username: user.username }), choice: { kind: 'user', username: user.username }, label: user.name, group: 'One person' })),
+    ...people.users.map((user): PeopleOption => ({ key: peopleKey({ kind: 'user', username: user.username }), choice: { kind: 'user', username: user.username }, label: user.name, group: 'One person' })),
 ];
 
 /** Picking people changes nothing for someone who only sees their own records. */
 export const canPickPeople = (people: DashboardPeople | undefined): people is DashboardPeople => Boolean(people && (people.seesOthers || people.users.length > 0));
 
 /** What a pick is called: `Everyone`, `Me`, `My team (6)`, a name. */
-export const peopleLabel = (people: DashboardPeople, choice: PeopleChoice) => optionsOf(people).find((option) => option.key === keyOf(choice))?.label ?? 'Everyone';
+export const peopleLabel = (people: DashboardPeople, choice: PeopleChoice) => peopleOptions(people).find((option) => option.key === peopleKey(choice))?.label ?? 'Everyone';
 
 /** Whose records a dashboard counts. */
 export function PeoplePill({ people, value, onChange }: { people: DashboardPeople; value: PeopleChoice; onChange: (choice: PeopleChoice) => void }) {
-    const options = optionsOf(people);
+    const options = peopleOptions(people);
     return (
         <Autocomplete
             size="small"
             disableClearable
             options={options}
-            value={options.find((option) => option.key === keyOf(value)) ?? options[0]}
+            value={options.find((option) => option.key === peopleKey(value)) ?? options[0]}
             groupBy={(option) => option.group}
             getOptionLabel={(option) => option.label}
             isOptionEqualToValue={(a, b) => a.key === b.key}

@@ -21,7 +21,7 @@ export interface TickBarProps {
 /** Progress to a goal as a row of thin ticks, with one taller dark tick where an even pace would be. Decorative: say the numbers beside it. */
 export function TickBar({ share, pace = null, hue = 'accent', height = 26, sx }: TickBarProps) {
     return (
-        <Box aria-hidden sx={{ position: 'relative', height, ...sx }}>
+        <Box aria-hidden data-ink sx={{ position: 'relative', height, ...sx }}>
             <Box sx={{ position: 'absolute', inset: '3px 0', backgroundImage: ticks(dash.lineStrong), opacity: 0.75 }} />
             <Box sx={{ position: 'absolute', inset: '3px auto 3px 0', backgroundImage: ticks(hueMark(hue)), transition: `width ${MORPH}`, ...stillSx }} style={{ width: reachedTo(share) }} />
             {pace !== null && pace > 0 && pace < 1 && (

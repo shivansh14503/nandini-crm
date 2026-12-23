@@ -1,19 +1,23 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { keepPreviousData, notifyManager, useInfiniteQuery, useQuery, useQueryClient, type QueryCache } from '@tanstack/react-query';
-import { dashboardService, type RecordsInput, type ScreenInput } from '@/services/dashboard.service';
+import { dashboardService, type RecordsInput } from '@/services/dashboard.service';
+import type { ScreenInput } from '@/types/dashboard.types';
 import type { ScreenKey, ScreenDtos } from '@/types/dashboardScreens.types';
-import { DASHBOARD_LIVE, isDashboardLive, RECORDS_KEY, SCREEN_KEY } from './dashboardKeys';
+import { askFresh, DASHBOARD_LIVE, isDashboardLive, isFresh, RECORDS_KEY, SCREEN_KEY } from './dashboardKeys';
 
-/** The fixed screens of the Dashboard page and the records behind their numbers. */
+/** What the built-in tabs of the Dashboard page count, and the records behind their numbers. */
+
+export const screenKey = (key: ScreenKey, input: ScreenInput | null) => [...SCREEN_KEY, key, input] as const;
 
 /**
- * What a screen shows for the page's people and period. Null: nothing to read yet. The numbers on screen stay
- * (`isPlaceholderData`: dim them) while others are read; an answer to an older pick is never shown over a newer one.
+ * What a built-in tab counts for the people, days and conditions asked for: everything on a board that asks the same shares
+ * the one answer. Null: nothing to read yet. The numbers on screen stay (`isPlaceholderData`: dim them) while others are
+ * read; an answer to an older pick is never shown over a newer one.
  */
 export function useScreen<K extends ScreenKey>(key: K, input: ScreenInput | null) {
     return useQuery<ScreenDtos[K]>({
-        queryKey: [...SCREEN_KEY, key, input],
-        queryFn: ({ signal }) => dashboardService.screen(key, input!, signal),
+        queryKey: screenKey(key, input),
+        queryFn: ({ signal, queryKey }) => dashboardService.screen(key, input!, { signal, fresh: isFresh(queryKey) }),
         enabled: input !== null,
         retry: 1,
         placeholderData: keepPreviousData,
@@ -31,6 +35,7 @@ export function useRecordsBehind(input: RecordsInput | null) {
         enabled: input !== null,
         retry: 1,
         staleTime: 30_000,
+        refetchOnWindowFocus: true,
     });
 }
 
@@ -39,7 +44,7 @@ export interface DashboardPulse {
     reading: boolean;
     /** When the oldest number on the page was read (ms); 0 before the first one. */
     readAt: number;
-    /** Something couldn't be read the last time. */
+    /** Something couldn't be read the last time, or waits for the network. */
     failed: boolean;
     /** Numbers of `readAt` are still shown because reading them again failed. */
     old: boolean;
@@ -50,7 +55,7 @@ function pulseOf(cache: QueryCache): string {
     const read = cache.findAll({ predicate: isDashboardLive, type: 'active' });
     const shown = read.filter(({ state }) => state.data !== undefined);
     const reading = read.some(({ state }) => state.fetchStatus === 'fetching');
-    const broke = ({ state }: (typeof read)[number]) => state.status === 'error';
+    const broke = ({ state }: (typeof read)[number]) => state.status === 'error' || state.fetchStatus === 'paused';
     const pulse: DashboardPulse = { reading, readAt: shown.length ? Math.min(...shown.map(({ state }) => state.dataUpdatedAt)) : 0, failed: !reading && read.some(broke), old: !reading && shown.some(broke) };
     return JSON.stringify(pulse);
 }
@@ -71,4 +76,13 @@ export function useDashboardPulse(): DashboardPulse {
 export function useRefreshDashboard(): () => void {
     const queryClient = useQueryClient();
     return () => void queryClient.invalidateQueries({ predicate: isDashboardLive });
+}
+
+/** What the "Refresh now" of the page does: everything on it is counted again, also what the server has kept. */
+export function useRefreshNow(): () => void {
+    const queryClient = useQueryClient();
+    return () => {
+        for (const { queryKey } of queryClient.getQueryCache().findAll({ predicate: isDashboardLive, type: 'active' })) askFresh(queryKey);
+        void queryClient.invalidateQueries({ predicate: isDashboardLive });
+    };
 }

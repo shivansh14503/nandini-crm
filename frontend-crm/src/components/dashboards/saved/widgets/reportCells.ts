@@ -43,8 +43,9 @@ export function readCell(raw: string, { key, type }: { key: string; type: string
     return as(raw, raw.length > LONG ? (raw.length > TIP ? `${raw.slice(0, TIP)}…` : raw) : undefined);
 }
 
+const NUMBER = 'record.number';
 /** The column that names the record: its number, else the first one. */
-export const linkColumn = (columns: TableReportResult['columns']) => Math.max(0, columns.findIndex(({ key }) => key === 'record.number'));
+export const linkColumn = (columns: TableReportResult['columns']) => Math.max(0, columns.findIndex(({ key }) => key === NUMBER));
 
 /** A record of a report in two lines: its name, what else is known; at the end its amount and its date. */
 export interface RecordLine {
@@ -58,16 +59,16 @@ export interface RecordLine {
 
 /** `dated`: the column of the date the page's period goes by. */
 export function linesOf({ columns, rows }: TableReportResult, module: ReportModule, today: string, dated: string | undefined): RecordLine[] {
-    const link = linkColumn(columns);
+    const numberAt = columns.findIndex(({ key }) => key === NUMBER);
     const amountAt = columns.findIndex(({ type }) => type === 'amount');
     const whenAt = columns.findIndex(({ key }) => key === dated);
     const last = (cell: ReportCell, { label }: { label: string }): ReportCell => ({ ...cell, tip: `${cell.tip ?? cell.text}\n${label}` });
     return rows.map(({ id, cells }) => {
         const read = (i: number) => readCell(cells[i] ?? '', columns[i], module, today);
-        const texts = columns.map((_, i) => i).filter((i) => i !== link && i !== amountAt && i !== whenAt && read(i).text);
+        const texts = columns.map((_, i) => i).filter((i) => i !== numberAt && i !== amountAt && i !== whenAt && read(i).text);
         // What a record is called stands in its first field of words; its number comes after it.
         const name = texts.find((i) => !isNumeric(columns[i].type) && !DATED.test(cells[i]));
-        const number = cells[link] ?? '';
+        const number = cells[numberAt] ?? '';
         return {
             id,
             title: name === undefined ? number || '—' : read(name).text,

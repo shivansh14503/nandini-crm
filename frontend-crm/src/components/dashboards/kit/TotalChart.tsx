@@ -61,8 +61,8 @@ export function TotalChart({ hue = 'accent', columns, money = false, goal = null
                     )}
                     {lit && (
                         <>
-                            <Box sx={{ position: 'absolute', top: 0, bottom: 0, width: '1px', ml: '-0.5px', backgroundColor: dash.lineStrong }} style={{ left: lit.left }} />
-                            <Box sx={{ position: 'absolute', width: 11, height: 11, m: '-5.5px', borderRadius: '50%', backgroundColor: color, border: `2px solid ${dash.card}` }} style={lit} />
+                            <Box data-ink sx={{ position: 'absolute', top: 0, bottom: 0, width: '1px', ml: '-0.5px', backgroundColor: dash.lineStrong }} style={{ left: lit.left }} />
+                            <Box data-ink sx={{ position: 'absolute', width: 11, height: 11, m: '-5.5px', borderRadius: '50%', backgroundColor: color, border: `2px solid ${dash.card}` }} style={lit} />
                         </>
                     )}
                 </Box>

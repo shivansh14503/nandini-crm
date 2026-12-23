@@ -7,16 +7,16 @@ import { Box } from '@mui/material';
 import type { WidgetFilters } from '@/types/dashboard.types';
 import { useDisplayFormats } from '@/utils/formats';
 import { BarChart, type BarColumn } from '../../kit/BarChart';
-import { MoreButton } from '../../kit/Card';
+import { Card, MoreButton } from '../../kit/Card';
 import { type as text } from '../../kit/dash';
+import { Grow } from '../../kit/Layout';
 import { plural } from '../../kit/numbers';
 import { EmptyNote } from '../../kit/States';
 import { LineChart } from './LineChart';
 import { NumberForm } from './NumberForm';
-import { askFor, Grow, Headline, totalOf, type ReportFormProps } from './reportForm';
+import { askFor, Headline, totalOf, type ReportFormProps } from './reportForm';
 import { exactText, marksOf, plottedOf, pointsOf, undrawable } from './reportPoints';
 import { cutText, slotAxis, slotName, timelineOf, type TimeBucket, type Timeline } from './timeline';
-import { WidgetFrame } from './WidgetFrame';
 
 /** From this many bars on they are too thin to be told apart: a line says it better. */
 const MOST_BARS = 45;
@@ -74,7 +74,7 @@ export function TimeForm({ frame, result, period, line, label, today, onOpen }: 
         },
     };
     return (
-        <WidgetFrame {...frame} figure={at ? <Headline name={slotName(time.slots[point!], bucket, today)} value={at.value} plotted={plotted} /> : <Headline value={total.value} plotted={plotted} />}>
+        <Card {...frame} figure={at ? <Headline name={slotName(time.slots[point!], bucket, today)} value={at.value} plotted={plotted} /> : <Headline value={total.value} plotted={plotted} />}>
             {!columns.length ? (
                 <EmptyNote Icon={EventBusyOutlinedIcon} title="No dates set" />
             ) : problem ? (
@@ -83,7 +83,7 @@ export function TimeForm({ frame, result, period, line, label, today, onOpen }: 
                 <Grow>{line || columns.length > MOST_BARS ? <LineChart {...chart} /> : <BarChart {...chart} />}</Grow>
             )}
             <TimeNotes time={time} bucket={bucket} undated={undated?.count ?? 0} onUndated={() => onOpen(askFor([{ mark: marksOf([group], [''])[0], label: `${group.label}: none` }], undated?.value ?? null, plotted))} />
-        </WidgetFrame>
+        </Card>
     );
 }
 

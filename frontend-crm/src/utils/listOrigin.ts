@@ -51,11 +51,13 @@ export function getListOrigin(): string {
     return firstSegment ? `/${firstSegment}` : '/';
 }
 
+const carrying = (href: string, origin: string) => `${href}${href.includes('?') ? '&' : '?'}${LIST_ORIGIN_PARAM}=${encodeURIComponent(origin)}`;
+
 /** A record's detail href that remembers which list the user started from. */
-export function withListOrigin(href: string): string {
-    const separator = href.includes('?') ? '&' : '?';
-    return `${href}${separator}${LIST_ORIGIN_PARAM}=${encodeURIComponent(getListOrigin())}`;
-}
+export const withListOrigin = (href: string): string => carrying(href, getListOrigin());
+
+/** A form's href that leads back to the dashboard the user started from (read at click time unless it is known); started from anywhere else, it stays as it is. */
+export const withDashboardOrigin = (href: string, origin: string = getListOrigin()): string => (isDashboardOrigin(origin) ? carrying(href, origin) : href);
 
 /** The list this detail page was reached from, else `fallback` (the record's own module list). */
 export function useListOrigin(fallback: string): string {

@@ -1,22 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Widget } from './dashboard.definition.js';
+import { PLAIN_WIDGET, type Widget } from './dashboard.definition.js';
 import { personalLayout, personalWidgets, withoutLocks } from './dashboard.personal.js';
 
 /** Jira CRM-596: a role dashboard as one person arranged it, and what stays the admin's. */
 
-const widget = (id: string, extra: Partial<Widget> = {}): Widget => ({
-    id,
-    source: { kind: 'saved', reportId: `report-${id}` },
-    view: 'chart',
-    title: null,
-    size: 'medium',
-    followsPeriod: true,
-    periodField: null,
-    locked: false,
-    ...extra,
-});
+const widget = (id: string, extra: Partial<Widget> = {}): Widget => ({ ...PLAIN_WIDGET, id, source: { kind: 'saved', reportId: `report-${id}` }, view: 'chart', ...extra });
 const ids = (widgets: Widget[]) => widgets.map((w) => w.id);
+/** Each widget's id, with ^ for one that stands under the one before it. */
+const places = (widgets: Widget[]) => widgets.map((w) => `${w.under ? '^' : ''}${w.id}`);
 
 describe('a personal layout of a role dashboard', () => {
     const base = [widget('target', { locked: true, title: 'Team target' }), widget('pipeline'), widget('tickets')];
@@ -58,6 +50,37 @@ describe('a personal layout of a role dashboard', () => {
         const stored = personalLayout(base, [widget('target', { title: 'Hacked', source: { kind: 'saved', reportId: 'secret' }, size: 'wide' }), widget('mine', { locked: true })]);
         assert.deepEqual(stored[0], { ...base[0], size: 'wide' });
         assert.equal(stored[1].locked, false);
+    });
+
+    it('keeps what the admin set on a locked widget: its time, its people, its rows and its conditions', () => {
+        const set: Partial<Widget> = {
+            locked: true,
+            period: { preset: 'tomorrow' },
+            periodField: 'startAt',
+            people: { kind: 'me' },
+            rows: 5,
+            options: { parts: ['activities'], measure: null, conditions: { activities: { match: 'all', conditions: [{ field: 'status', op: 'in', values: ['Planned'] }] } }, columns: {} },
+        };
+        const mine = widget('target', { period: { preset: 'all' }, periodField: null, people: { kind: 'everyone' }, rows: 50, options: null, size: 'large' });
+        const [stored] = personalLayout([widget('target', set)], [mine]);
+        assert.deepEqual(stored, widget('target', { ...set, size: 'large' }));
+        // Set another way since: it is the default's word, not the one kept with the layout.
+        assert.deepEqual(personalWidgets([widget('target', { ...set, period: { preset: 'next_week' } })], [stored])[0].period, { preset: 'next_week' });
+    });
+
+    it('lets a locked widget stand where its owner put it, under another one or in a column of its own', () => {
+        const [target, tickets] = [widget('target', { locked: true, under: true }), widget('tickets', { locked: true })];
+        const mine = personalLayout([widget('pipeline'), target, tickets], [widget('target'), widget('tickets', { under: true })]);
+        assert.deepEqual(places(mine), ['target', '^tickets']);
+        assert.deepEqual(places(personalWidgets([widget('pipeline'), target, tickets], mine)), ['target', '^tickets']);
+    });
+
+    it('closes a column when a widget goes from it, and leaves nothing under nothing', () => {
+        const mine = [widget('gone', { locked: true }), widget('a', { under: true }), widget('b', { under: true }), widget('c')];
+        assert.deepEqual(places(personalWidgets([], mine)), ['a', '^b', 'c']);
+        // The admin locked a column: what stood under one that isn't locked leads it.
+        const base = [widget('free'), widget('one', { locked: true, under: true }), widget('two', { locked: true, under: true })];
+        assert.deepEqual(places(personalWidgets(base, [widget('mine')])), ['one', '^two', 'mine']);
     });
 
     it('has no locks on a dashboard nobody arranges for themselves', () => {

@@ -4,38 +4,53 @@ import { accessLevel, canDo, hasAdminArea } from '../shared/accessControl.js';
 import type { WidgetSize } from './dashboard.definition.js';
 
 /**
- * The widget library (Jira CRM-594): widgets that draw themselves, offered beside the report widgets. Most are a panel of
- * one of the fixed screens (screens/screen.registry.ts), fed by the same request, so a saved dashboard and a screen never
- * show two answers to one question. Each is listed here once (its key, name, what it shows, the module whose colour it
- * wears, who may use it) and drawn by the frontend registry (`components/dashboards/saved/builtins.tsx`).
+ * The widget library (Jira CRM-594): widgets that draw themselves, offered beside the report widgets. Most are a part of
+ * one of the built-in tabs (screens/screen.registry.ts, laid out in dashboard.tabs.ts), fed by the same request, so a saved
+ * dashboard and a tab never show two answers to one question. Each is listed here once (its key, name, what it shows, the
+ * module whose colour it wears, who may use it) and drawn by the frontend registry (`components/dashboards/saved/builtins.tsx`).
  *
  * A key is what dashboards were saved with: rename a widget by its `name`, never by its key, and take a key out only when
- * its widget may disappear from everyone's dashboards.
+ * its widget may disappear from everyone's dashboards. The name is the heading its card has until somebody gives it another.
  *
  * Five groups: **My work** (the user's own day, what needs attention, the records they opened last), **Sales**,
  * **Support**, **Team** (people side by side, for whoever sees other people's records) and **Admin** (the system's state,
  * for the admins of that area).
  */
 
-/** The user's own day, a kind at a time: each is a part of the Today screen's queue. */
-const MY_DAY_KEYS = ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-tickets', 'my-renewals'] as const;
-
 export const BUILT_IN_WIDGET_KEYS = [
-    ...MY_DAY_KEYS,
+    'today-tiles',
+    'today-queue',
+    'next-up',
+    'week-ahead',
+    'my-goals',
+    'today-schedule',
+    'overdue-work',
+    'approvals-waiting',
+    'my-tickets',
+    'my-renewals',
     'needs-attention',
     'recently-opened',
     'monthly-goals',
     'sales-trend',
     'sales-pipeline',
     'deals-to-push',
+    'sales-sources',
+    'sales-people',
+    'sales-categories',
     'lead-sources',
     'product-categories',
+    'renewal-tiles',
     'contract-renewals',
     'renewal-calendar',
     'won-and-billed',
+    'renewal-people',
+    'ticket-tiles',
     'ticket-queue',
+    'ticket-load',
     'ticket-trend',
     'ticket-topics',
+    'team-tiles',
+    'team-table',
     'team-leaderboard',
     'team-workload',
     'system-health',
@@ -81,6 +96,13 @@ const seesTeam = (user: Pick<AuthUser, 'role'>, ...modules: PermissionModule[]) 
         return level === 'all' || level === 'group';
     });
 
+/** The modules the Team tab counts. */
+const TEAM_MODULES = ['opportunities', 'leads', 'activities', 'tickets'] as const satisfies readonly PermissionModule[];
+const seesSales = (user: Pick<AuthUser, 'role'>) => lists(user, 'opportunities', 'leads', 'quotations');
+const seesTickets = (user: Pick<AuthUser, 'role'>) => lists(user, 'tickets');
+/** The figures a goal is set for (dashboard.goals.ts) are counted in these modules. */
+const seesGoals = (user: Pick<AuthUser, 'role'>) => lists(user, 'opportunities', 'leads', 'activities');
+
 const MY_WORK = 'My work';
 const SALES = 'Sales';
 const SUPPORT = 'Support';
@@ -88,6 +110,51 @@ const TEAM = 'Team';
 const ADMIN = 'Admin';
 
 export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
+    {
+        key: 'today-tiles',
+        name: 'My day',
+        description: 'How much is late, planned for today and waiting for you. A figure narrows the list beside it.',
+        category: MY_WORK,
+        module: null,
+        defaultSize: 'large',
+        available: () => true,
+    },
+    {
+        key: 'today-queue',
+        name: 'To do',
+        description: 'What needs you, in the order to work through it: late first, then the day by time, then what waits. It can show another day too, such as tomorrow.',
+        category: MY_WORK,
+        module: null,
+        defaultSize: 'wide',
+        available: () => true,
+    },
+    {
+        key: 'next-up',
+        name: 'Next up',
+        description: 'The next thing with a time today, and how long until then.',
+        category: MY_WORK,
+        module: 'activities',
+        defaultSize: 'small',
+        available: seesAgenda,
+    },
+    {
+        key: 'week-ahead',
+        name: 'Coming up',
+        description: 'How much is planned on each of the next days.',
+        category: MY_WORK,
+        module: 'activities',
+        defaultSize: 'small',
+        available: seesAgenda,
+    },
+    {
+        key: 'my-goals',
+        name: 'My goals',
+        description: 'Your own goals of this month, and what is left to do.',
+        category: MY_WORK,
+        module: null,
+        defaultSize: 'small',
+        available: seesGoals,
+    },
     {
         key: 'today-schedule',
         name: 'Today’s schedule',
@@ -159,8 +226,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         category: SALES,
         module: null,
         defaultSize: 'medium',
-        // The figures a goal is set for (dashboard.goals.ts) are counted in these modules.
-        available: (user) => lists(user, 'opportunities', 'leads', 'activities'),
+        available: seesGoals,
     },
     {
         key: 'sales-trend',
@@ -169,7 +235,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         category: SALES,
         module: 'opportunities',
         defaultSize: 'large',
-        available: (user) => lists(user, 'opportunities', 'leads', 'quotations'),
+        available: seesSales,
     },
     {
         key: 'sales-pipeline',
@@ -190,6 +256,33 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         available: (user) => lists(user, 'opportunities', 'quotations'),
     },
     {
+        key: 'sales-sources',
+        name: 'Sales by source',
+        description: 'Where a sales figure comes from: the one picked in “Sales over time”, or one of its own.',
+        category: SALES,
+        module: 'opportunities',
+        defaultSize: 'small',
+        available: seesSales,
+    },
+    {
+        key: 'sales-people',
+        name: 'Sales by person',
+        description: 'Who a sales figure comes from: the one picked in “Sales over time”, or one of its own.',
+        category: SALES,
+        module: 'opportunities',
+        defaultSize: 'small',
+        available: seesSales,
+    },
+    {
+        key: 'sales-categories',
+        name: 'Sales by category',
+        description: 'Which product categories a sales figure is for: the one picked in “Sales over time”, or one of its own.',
+        category: SALES,
+        module: 'opportunities',
+        defaultSize: 'small',
+        available: seesSales,
+    },
+    {
         key: 'lead-sources',
         name: 'Lead sources',
         description: 'Where the new leads of the period came from.',
@@ -206,6 +299,15 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         module: 'products',
         defaultSize: 'small',
         available: (user) => lists(user, 'opportunities'),
+    },
+    {
+        key: 'renewal-tiles',
+        name: 'About to slip',
+        description: 'The contracts that ended or end within 30 days and the deals still to bill, as amounts. A figure narrows the list beside it.',
+        category: SALES,
+        module: 'contracts',
+        defaultSize: 'large',
+        available: (user) => lists(user, 'contracts', 'opportunities'),
     },
     {
         key: 'contract-renewals',
@@ -235,13 +337,40 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         available: (user) => lists(user, 'opportunities'),
     },
     {
+        key: 'renewal-people',
+        name: 'Renewals by person',
+        description: 'Whose the contracts that end and the amounts to bill are.',
+        category: SALES,
+        module: 'contracts',
+        defaultSize: 'small',
+        available: (user) => lists(user, 'contracts', 'opportunities'),
+    },
+    {
+        key: 'ticket-tiles',
+        name: 'Tickets now',
+        description: 'How many tickets are late, due soon, unassigned and open, and how long an answer and a solution take. A figure narrows the list beside it.',
+        category: SUPPORT,
+        module: 'tickets',
+        defaultSize: 'large',
+        available: seesTickets,
+    },
+    {
         key: 'ticket-queue',
-        name: 'Ticket queue',
+        name: 'Open tickets',
         description: 'The open tickets, the least time left first, to take, assign or work on.',
         category: SUPPORT,
         module: 'tickets',
         defaultSize: 'wide',
-        available: (user) => lists(user, 'tickets'),
+        available: seesTickets,
+    },
+    {
+        key: 'ticket-load',
+        name: 'Tickets by person',
+        description: 'Who has the open tickets, and whose are late.',
+        category: SUPPORT,
+        module: 'tickets',
+        defaultSize: 'small',
+        available: seesTickets,
     },
     {
         key: 'ticket-trend',
@@ -250,7 +379,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         category: SUPPORT,
         module: 'tickets',
         defaultSize: 'wide',
-        available: (user) => lists(user, 'tickets'),
+        available: seesTickets,
     },
     {
         key: 'ticket-topics',
@@ -259,7 +388,25 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         category: SUPPORT,
         module: 'tickets',
         defaultSize: 'small',
-        available: (user) => lists(user, 'tickets'),
+        available: seesTickets,
+    },
+    {
+        key: 'team-tiles',
+        name: 'The team',
+        description: 'What the team won and did over the period, what is overdue and who is behind a goal.',
+        category: TEAM,
+        module: 'opportunities',
+        defaultSize: 'large',
+        available: (user) => seesTeam(user, ...TEAM_MODULES),
+    },
+    {
+        key: 'team-table',
+        name: 'Team overview',
+        description: 'Everyone’s figures side by side: what they brought in against their goals, what they did lately and what they have open.',
+        category: TEAM,
+        module: 'activities',
+        defaultSize: 'large',
+        available: (user) => seesTeam(user, ...TEAM_MODULES),
     },
     {
         key: 'team-leaderboard',

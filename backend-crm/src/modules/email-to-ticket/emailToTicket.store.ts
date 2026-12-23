@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { auditService } from '../../services/audit.service.js';
+import { cacheService } from '../../services/cache.service.js';
 import { fileAad, fileCipher } from '../../services/fileCipher.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
@@ -14,8 +15,9 @@ import { FINAL_STATUS, freshMailboxRow, REOPEN_STATUS, type AttachmentSkipReason
 
 /**
  * The database side of email to ticket (SVC-02): mailbox rows and their lease, the lookups a message needs, and the
- * writes of a new email ticket, a reply and an acknowledgement (each one transaction). Behind an interface so the
- * engine's tests run on an in-memory double (emailToTicket.engine.test.ts).
+ * writes of a new email ticket, a reply and an acknowledgement (each one transaction; one that opens or reopens a ticket
+ * drops the tickets' caches, as a save in the CRM does). Behind an interface so the engine's tests run on an in-memory
+ * double (emailToTicket.engine.test.ts).
  */
 
 /** A team whose support mailbox is read, with where its reading stands. */
@@ -354,7 +356,7 @@ export const prismaTicketMailStore: TicketMailStore = {
 
     async saveOpened(input, email, attachments, actor) {
         try {
-            return await runInTransaction(async (tx) => {
+            const opened = await runInTransaction(async (tx) => {
                 const ticket = await createTicketRecord(tx, input, actor);
                 const emailId = await insertEmail(tx, ticket.id, 'opened', email, attachments, actor);
                 return {
@@ -364,6 +366,8 @@ export const prismaTicketMailStore: TicketMailStore = {
                     emailId,
                 };
             });
+            await cacheService.invalidateEntityCaches('tickets');
+            return opened;
         } catch (err) {
             if (isUniqueViolation(err)) return null;
             throw err;
@@ -372,7 +376,7 @@ export const prismaTicketMailStore: TicketMailStore = {
 
     async saveReply(ticketId, email, attachments, actor) {
         try {
-            return await runInTransaction(async (tx) => {
+            const saved = await runInTransaction(async (tx) => {
                 await lockRecords(tx, 'ticket', [ticketId]);
                 const ticket = await tx.ticket.findFirst({
                     where: { id: ticketId, isDeleted: false },
@@ -409,6 +413,8 @@ export const prismaTicketMailStore: TicketMailStore = {
                 const emailId = await insertEmail(tx, ticketId, reopened ? 'reopened' : 'reply', email, attachments, actor);
                 return { emailId, reopened, assignedTo: ticket.assignedTo };
             });
+            if (saved?.reopened) await cacheService.invalidateEntityCaches('tickets');
+            return saved;
         } catch (err) {
             // Another run stored the same message first.
             if (isUniqueViolation(err)) return null;

@@ -5,11 +5,12 @@ import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted';
 import { Box } from '@mui/material';
 import type { BucketUnit, DaysDto, SalesMetricKey, SalesScreenDto } from '@/types/dashboardScreens.types';
 import { BarChart } from '../../kit/BarChart';
-import { LegendItem, MoreButton, Segmented, Swatch } from '../../kit/Card';
+import { Card, LegendItem, MoreButton, Segmented, Swatch } from '../../kit/Card';
 import { barColumns, columnName, totalColumns } from '../../kit/columns';
-import { dash, hueMark, staleSx, surface, type Hue } from '../../kit/dash';
+import { dash, hueMark, type Hue } from '../../kit/dash';
+import { Grow } from '../../kit/Layout';
 import { MetricStrip, MetricTile, type MetricTileProps } from '../../kit/MetricStrip';
-import { bucketText, daysText } from '../../kit/numbers';
+import { bucketText, daysText, untilToday } from '../../kit/numbers';
 import { TotalChart } from '../../kit/TotalChart';
 import { useStoredPick } from '../../kit/useStoredPick';
 import { useDesk } from '../../records/desk';
@@ -18,24 +19,34 @@ import { SALES_METRICS } from './salesMetrics';
 export interface SalesTrendPanelProps {
     data: Pick<SalesScreenDto, 'metrics' | 'period' | 'goal' | 'day'>;
     stale: boolean;
-    metric: SalesMetricKey;
-    onMetric: (key: SalesMetricKey) => void;
+    title: string;
+    /** Which figures stand over the chart, in order; what the role doesn't list is left out. */
+    figures: readonly SalesMetricKey[];
 }
 
+/** Under this width of the card the legend goes under the buttons. */
+const NARROW = '@container (max-width: 559px)';
 const DRAWN = ['each', 'total'] as const;
 const EACH: Readonly<Record<BucketUnit, string>> = { day: 'Each day', week: 'Each week', month: 'Each month', year: 'Each year' };
 
 /**
  * How sales go: the headline figures, and the picked one through the period against the period before. A bar that is
- * pointed at lends its figure to the headline; a press lists its records.
+ * pointed at lends its figure to the headline; a press lists its records. The pick is remembered on the device: the
+ * breakdowns on the same board go by it too.
  */
-export function SalesTrendPanel({ data, stale, metric, onMetric }: SalesTrendPanelProps) {
+export function SalesTrendPanel({ data, stale, title, figures }: SalesTrendPanelProps) {
     const desk = useDesk();
+    const metrics = figures.flatMap((key) => data.metrics.find((metric) => metric.key === key) ?? []);
+    const [picked, setPicked] = useStoredPick(
+        'sales-metric',
+        metrics.map(({ key }) => key),
+    );
     const [drawn, setDrawn] = useStoredPick('sales-drawn', DRAWN);
     const [point, setPoint] = useState<number | null>(null);
-    const { metrics, period, day } = data;
+    const shown = metrics.find(({ key }) => key === picked);
+    if (!shown) return null;
+    const { period, day } = data;
     const { buckets, unit } = period;
-    const shown = metrics.find(({ key }) => key === metric) ?? metrics[0];
     const { money, series } = shown;
     const face = SALES_METRICS[shown.key];
     const hue: Hue = money ? 'money' : 'accent';
@@ -48,11 +59,15 @@ export function SalesTrendPanel({ data, stale, metric, onMetric }: SalesTrendPan
     const at = point !== null && point < buckets.length ? point : null;
     const looked = at === null ? null : (each ? bars : totals)[at];
     /** From the first day up to the end of a bar, or up to today inside the running one. */
-    const upTo = (end: string): DaysDto => ({ from: period.from, to: end < day ? end : day });
+    const upTo = (end: string): DaysDto => untilToday({ from: period.from, to: end }, day);
+    /** How many deals the amount won before is made of: a change from a handful of them says nothing. */
+    const deals = data.metrics.find(({ key }) => key === 'deals');
+    const earlier = deals?.series.previous ?? [];
+    const base = !money || at === null ? undefined : (each ? earlier[at] : earlier.slice(0, at + 1).reduce<number>((sum, count) => sum + (count ?? 0), 0)) ?? undefined;
     const headline: MetricTileProps['point'] =
-        at === null || !looked || looked.value === null ? null : { label: each ? bucketText(buckets[at], unit, day) : `to ${daysText({ ...upTo(buckets[at].to), from: upTo(buckets[at].to).to }, day)}`, value: looked.value, previous: looked.behind ?? null };
+        at === null || !looked || looked.value === null ? null : { label: each ? bucketText(buckets[at], unit, day) : `to ${daysText({ ...upTo(buckets[at].to), from: upTo(buckets[at].to).to }, day)}`, value: looked.value, previous: looked.behind ?? null, base };
 
-    const soFar = upTo(period.to);
+    const soFar = untilToday(period, day);
     const before = buckets.flatMap((bucket) => bucket.before ?? []);
     const against = period.previous ? daysText(period.previous, day) : undefined;
     // The goal counts only the people who hold one: its pace says something about this line only when that is everyone.
@@ -64,8 +79,8 @@ export function SalesTrendPanel({ data, stale, metric, onMetric }: SalesTrendPan
     const chart = { label: `${face.label}, ${EACH[unit].toLowerCase()}`, money, hue, point: at, onPoint: setPoint, onPick: open };
 
     return (
-        <Box component="section" aria-label="Sales over time" sx={{ ...surface, overflow: 'hidden' }}>
-            <Box sx={staleSx(stale)}>
+        <Card title={title} stale={stale} flush>
+            <Box sx={{ borderBlock: `1px solid ${dash.line}` }}>
                 <MetricStrip label="Figures" columns={metrics.length}>
                     {metrics.map(({ key, value, previous, money: isMoney, series: history }) => (
                         <MetricTile
@@ -75,47 +90,48 @@ export function SalesTrendPanel({ data, stale, metric, onMetric }: SalesTrendPan
                             previous={previous}
                             money={isMoney}
                             hue={isMoney ? 'money' : 'accent'}
+                            base={isMoney ? (deals?.previous ?? undefined) : undefined}
                             against={against}
                             history={history.values}
                             goal={key === 'won' ? data.goal : null}
                             tip={SALES_METRICS[key].tip}
                             selected={key === shown.key}
-                            onSelect={() => onMetric(key)}
+                            onSelect={() => setPicked(key)}
                             point={key === shown.key ? headline : null}
                         />
                     ))}
                 </MetricStrip>
-                <Box sx={{ borderTop: `1px solid ${dash.line}`, px: { xs: '14px', md: '20px' }, pt: '14px', pb: { xs: '14px', md: '16px' } }}>
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: '14px', rowGap: '8px' }}>
-                        {buckets.length > 1 && (
-                            <Segmented
-                                label="Draw"
-                                items={[
-                                    { key: 'each', label: EACH[unit] },
-                                    { key: 'total', label: 'Running total' },
-                                ]}
-                                value={drawn}
-                                onChange={setDrawn}
-                            />
-                        )}
-                        <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: '14px', order: { xs: 1, sm: 0 }, width: { xs: '100%', sm: 'auto' }, ml: { sm: 'auto' } }}>
-                            <LegendItem mark={<Swatch sx={{ backgroundColor: hueMark(hue) }} />}>{daysText(soFar, day)}</LegendItem>
-                            {before.length > 0 && (
-                                <LegendItem mark={<Swatch sx={each ? { backgroundColor: dash.track } : { width: 14, height: 0, borderRadius: 0, borderTop: `2px dashed ${dash.prev}` }} />}>
-                                    {bucketText({ from: before[0].from, to: before[before.length - 1].to }, 'month', day)}
-                                </LegendItem>
-                            )}
-                            {!each && goal && <LegendItem mark={<Swatch sx={{ width: 14, height: 0, borderRadius: 0, borderTop: `2px dotted ${dash.ink2}` }} />}>Goal pace</LegendItem>}
-                        </Box>
-                        <MoreButton press onClick={() => desk.show({ title: face.label, set: face.set, span: daysText(soFar, day) })} sx={{ mt: 0, ml: { xs: 'auto', sm: 0 }, alignSelf: 'center', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                            <FormatListBulletedIcon aria-hidden sx={{ fontSize: 16 }} />
-                            Records
-                        </MoreButton>
-                    </Box>
-                    {/* A single bar would only repeat the tile above. */}
-                    {buckets.length > 1 && (each ? <BarChart {...chart} columns={bars} /> : <TotalChart {...chart} columns={totals} goal={goal} />)}
-                </Box>
             </Box>
-        </Box>
+            <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', px: { xs: '14px', md: '20px' }, pt: '14px', pb: { xs: '6px', md: '8px' } }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: '14px', rowGap: '8px' }}>
+                    {buckets.length > 1 && (
+                        <Segmented
+                            label="Draw"
+                            items={[
+                                { key: 'each', label: EACH[unit] },
+                                { key: 'total', label: 'Running total' },
+                            ]}
+                            value={drawn}
+                            onChange={setDrawn}
+                        />
+                    )}
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: '14px', ml: 'auto', [NARROW]: { order: 1, width: '100%', ml: 0 } }}>
+                        <LegendItem mark={<Swatch sx={{ backgroundColor: hueMark(hue) }} />}>{daysText(soFar, day)}</LegendItem>
+                        {before.length > 0 && (
+                            <LegendItem mark={<Swatch sx={each ? { backgroundColor: dash.track } : { width: 14, height: 0, borderRadius: 0, borderTop: `2px dashed ${dash.prev}` }} />}>
+                                {bucketText({ from: before[0].from, to: before[before.length - 1].to }, 'month', day)}
+                            </LegendItem>
+                        )}
+                        {!each && goal && <LegendItem mark={<Swatch sx={{ width: 14, height: 0, borderRadius: 0, borderTop: `2px dotted ${dash.ink2}` }} />}>Goal pace</LegendItem>}
+                    </Box>
+                    <MoreButton press onClick={() => desk.show({ title: face.label, set: face.set, span: daysText(soFar, day) })} sx={{ mt: 0, alignSelf: 'center', display: 'inline-flex', alignItems: 'center', gap: '6px', [NARROW]: { ml: 'auto' } }}>
+                        <FormatListBulletedIcon aria-hidden sx={{ fontSize: 16 }} />
+                        Records
+                    </MoreButton>
+                </Box>
+                {/* A single bar would only repeat the figure above. */}
+                {buckets.length > 1 && <Grow min={{ xs: 190, md: 250 }}>{each ? <BarChart {...chart} columns={bars} /> : <TotalChart {...chart} columns={totals} goal={goal} />}</Grow>}
+            </Box>
+        </Card>
     );
 }

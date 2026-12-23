@@ -1,102 +1,110 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
-import { Box } from '@mui/material';
 import { chartDrawn } from '@/components/reports/reportChart';
-import { ReportExportMenu, widgetDefinition } from '@/components/reports/ReportExportMenu';
 import { ROUTES } from '@/config/constants';
 import { useWidgetRun } from '@/hooks/queries/useDashboards';
 import { ApiClientError } from '@/services/apiClient';
-import type { DashboardFilters, ReportWidgetSource, WidgetDto, WidgetFilters, WidgetReport, WidgetRunDto } from '@/types/dashboard.types';
+import type { DashboardFilters, DefinitionSource, WidgetDto, WidgetFilters, WidgetReport, WidgetRunDto, WidgetRunInput } from '@/types/dashboard.types';
 import { reportModuleLabel, type ReportChart, type SummaryReportResult } from '@/types/report.types';
 import { useDisplayFormats } from '@/utils/formats';
 import { useBusinessToday } from '@/utils/userAvailability';
-import { HOVER, stillSx } from '../../kit/dash';
+import { Card, NoteChip, QuietCard, type CardProps } from '../../kit/Card';
+import { failureText } from '../../kit/failureText';
 import { daysText } from '../../kit/numbers';
-import { EmptyNote, FailNote, Ghost } from '../../kit/States';
-import { failureText } from '../../screens/ScreenGate';
+import { EmptyNote, FailNote, Ghost, GhostRows } from '../../kit/States';
+import { runOf } from '../dashlet/asks';
 import { widgetName } from '../widgetFace';
 import { NumberForm } from './NumberForm';
 import { RecordTable } from './RecordTable';
 import { totalOf, type ReportAsk } from './reportForm';
 import { plottedOf } from './reportPoints';
-import { keepsDates } from './recordsTable';
 import { ReportRecords } from './ReportRecords';
 import { ROWS } from './room';
 import { RowsForm } from './RowsForm';
 import { SplitForm } from './SplitForm';
 import { SummaryTable } from './SummaryTable';
 import { TimeForm, timeOf } from './TimeForm';
-import { useWidgetDefinition } from './useReportRecords';
-import { GhostRows, NoteChip, QuietCard, WidgetFrame, type WidgetFrameProps } from './WidgetFrame';
+
+type DefinitionWidget = WidgetDto & { source: DefinitionSource; report: WidgetReport };
 
 export interface ReportWidgetProps {
-    widget: WidgetDto & { source: ReportWidgetSource; report: WidgetReport };
+    widget: DefinitionWidget;
     /** The people and period of the page; null while it isn't known yet whom the viewer may pick. */
-    filters: DashboardFilters | null;
+    page: DashboardFilters | null;
 }
 
-export const reportPage = ({ kind, reportId }: ReportWidgetSource) => (kind === 'standard' ? ROUTES.REPORT_STANDARD(reportId) : ROUTES.REPORT_DETAIL(reportId));
+/** The page of the report it shows; records by a definition of the dashlet's own have none. */
+const pageOf = (source: DefinitionSource): string | undefined => (source.kind === 'standard' ? ROUTES.REPORT_STANDARD(source.reportId) : source.kind === 'saved' ? ROUTES.REPORT_DETAIL(source.reportId) : undefined);
 
-/** A report on a dashboard, narrowed to the page's people and period: as a figure, a chart or a list. */
-export function ReportWidget({ widget, filters }: ReportWidgetProps) {
+/** Rows of a list until somebody says how many. */
+const LIST_ROWS = 10;
+
+/** Records by a report's definition, or by one of the dashlet's own, narrowed to its people and period or the page's: as a figure, a chart or a list. */
+export function ReportWidget({ widget, page }: ReportWidgetProps) {
     useDisplayFormats();
     const today = useBusinessToday();
-    const { source, view, report, followsPeriod, periodField } = widget;
-    const [asked, setAsked] = useState<{ ask: ReportAsk; n: number } | null>(null);
-    const { data, error, isPlaceholderData, refetch } = useWidgetRun(filters && { source, view, ...filters, followsPeriod, periodField });
+    const { source, report } = widget;
+    const asked = runOf(widget, page);
+    const [opened, setOpened] = useState<{ ask: ReportAsk; n: number } | null>(null);
+    const { data, error, isPlaceholderData, refetch } = useWidgetRun(asked);
     const title = widgetName(widget);
-    const href = reportPage(source);
+    const href = pageOf(source);
 
     // Deleted, or taken back from the viewer's role, since the dashboard was opened.
-    if (error instanceof ApiClientError && error.status === 404) return <GoneCard title={title} />;
+    if (error instanceof ApiClientError && error.status === 404) return <GoneCard title={title} own={source.kind === 'own'} />;
 
-    const frame: Omit<WidgetFrameProps, 'children' | 'figure' | 'flush'> = {
+    const frame: Omit<CardProps, 'children' | 'figure' | 'flush'> = {
         title,
         href,
-        tip: [data ? whatOf(data) : reportModuleLabel(report.module), data ? daysOf(data.filters, today) : '', title === report.name ? '' : `Report: ${report.name}`].filter(Boolean).join('\n'),
-        notes: data && filters && <Notes widget={widget} filters={filters} reached={data.filters} />,
-        aside: (
-            // Quiet until the card is looked at; on a touch screen there is no such moment.
-            <Box sx={{ mr: '-6px', opacity: 0.55, transition: `opacity ${HOVER}`, 'section:hover &, section:focus-within &': { opacity: 1 }, '@media (hover: none)': { opacity: 1 }, '[inert] &': { visibility: 'hidden' }, ...stillSx }}>
-                <ReportExportMenu module={report.module} name={title} definition={widgetDefinition(source)} variant="icon" />
-            </Box>
-        ),
+        tip: [data ? whatOf(data, report) : reportModuleLabel(report.module), data ? daysOf(data.filters, today) : '', !href || title === report.name ? '' : `Report: ${report.name}`].filter(Boolean).join('\n'),
+        notes: data && asked && <Notes asked={asked} reached={data.filters} />,
         stale: isPlaceholderData,
     };
-    const onOpen = (ask: ReportAsk) => setAsked((before) => ({ ask, n: (before?.n ?? 0) + 1 }));
+    const onOpen = (ask: ReportAsk) => setOpened((before) => ({ ask, n: (before?.n ?? 0) + 1 }));
     return (
         <>
             {data ? (
                 <ReportForm widget={widget} data={data} frame={frame} href={href} today={today} onOpen={onOpen} />
             ) : (
-                <WidgetFrame {...frame}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read this report.')}</FailNote> : <FormGhost widget={widget} />}</WidgetFrame>
+                <Card {...frame}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read these records.')}</FailNote> : <FormGhost widget={widget} />}</Card>
             )}
-            {asked && data && filters && (
-                <ReportRecords key={asked.n} title={title} href={href} ask={asked.ask} today={today} source={source} module={report.module} filters={filters} reached={data.filters} onClose={() => setAsked(null)} />
+            {opened && data && asked && (
+                <ReportRecords key={opened.n} title={title} href={href} ask={opened.ask} today={today} source={source} module={report.module} people={asked.people} reached={data.filters} onClose={() => setOpened(null)} />
             )}
         </>
     );
 }
 
-export const GoneCard = ({ title }: { title: string }) => (
-    <QuietCard title={title} Icon={LinkOffIcon}>
-        This report was deleted or isn’t shared with you any more
+/** What it shows is gone; `own`: records of a module the viewer's role doesn't list. */
+export const GoneCard = ({ title, own }: { title: string; own: boolean }) => (
+    <QuietCard title={title} Icon={own ? LockOutlinedIcon : LinkOffIcon}>
+        {own ? 'These records aren’t open to your role' : 'This report was deleted or isn’t shared with you any more'}
     </QuietCard>
 );
 
+/** The type of the chart, as the definition stands right now; null = there is nothing to plot. */
+function chartOf({ source, report }: DefinitionWidget): ReportChart | null {
+    if (source.kind !== 'own') return report.chart;
+    const { definition } = source;
+    return definition.kind === 'table' && !definition.chartBy ? null : definition.chart;
+}
+
 interface FormProps extends Pick<ReportWidgetProps, 'widget'> {
     data: WidgetRunDto;
-    frame: Omit<WidgetFrameProps, 'children' | 'figure' | 'flush'>;
-    href: string;
+    frame: Omit<CardProps, 'children' | 'figure' | 'flush'>;
+    /** The report's page. */
+    href?: string;
     today: string;
     onOpen: (ask: ReportAsk) => void;
 }
 
-/** The form that shows best what the report holds, whatever chart it was given on the Reports page. */
-function ReportForm({ widget: { view, size, report }, data: { result, filters: reached, previous }, frame, href, today, onOpen }: FormProps) {
+/** The form that shows best what the definition holds, whatever chart it was given. */
+function ReportForm({ widget, data: { result, filters: reached, previous }, frame, href, today, onOpen }: FormProps) {
+    const { view, size, rows, report } = widget;
     const { module } = report;
     const period = reached.period;
     const total = totalOf(result);
@@ -106,18 +114,18 @@ function ReportForm({ widget: { view, size, report }, data: { result, filters: r
         const history = result.kind === 'summary' && result.groups.length === 1 && overTime(result) ? timeOf({ result, period, today }).columns.map(({ value }) => value) : null;
         return <NumberForm frame={frame} total={total} label={label} before={previous && { total: totalOf(previous.result), days: previous }} history={history} today={today} onOpen={onOpen} />;
     }
-    if (result.kind === 'table') return <RecordTable frame={frame} result={result} module={module} href={href} today={today} />;
-    const drawn = chartDrawn(report.chart ?? 'bar', { groups: result.groups.length, fn: result.measures[0]?.fn ?? null });
+    if (result.kind === 'table') return <RecordTable frame={frame} result={result} module={module} href={href} today={today} onOpen={onOpen} />;
+    const drawn = chartDrawn(chartOf(widget) ?? 'bar', { groups: result.groups.length, fn: result.measures[0]?.fn ?? null });
     if (!result.groups.length || (view === 'chart' && drawn === 'number')) return <NumberForm frame={frame} total={total} label={label} today={today} onOpen={onOpen} />;
     if (result.total.count === 0) {
         return (
-            <WidgetFrame {...frame}>
+            <Card {...frame}>
                 <EmptyNote Icon={SearchOffIcon} title="Nothing found" />
-            </WidgetFrame>
+            </Card>
         );
     }
     const form = { frame, result, today, onOpen, href, limit: ROWS[size] };
-    if (view === 'list') return <SummaryTable {...form} limit={10} />;
+    if (view === 'list') return <SummaryTable {...form} limit={rows ?? LIST_ROWS} />;
     if (drawn === 'stacked') return <SplitForm {...form} period={period} />;
     if (overTime(result)) return <TimeForm {...form} period={period} line={drawn === 'line' || drawn === 'area'} label={label} />;
     return <RowsForm {...form} as={drawn === 'pie' || drawn === 'donut' ? 'parts' : drawn === 'funnel' ? 'steps' : 'ranks'} />;
@@ -126,8 +134,8 @@ function ReportForm({ widget: { view, size, report }, data: { result, filters: r
 const overTime = ({ groups: [first] }: Pick<SummaryReportResult, 'groups'>) => Boolean(first?.bucket) && first.bucket !== 'due';
 
 /** `Sum of Grand Total by Sales Stage`, `Opportunities`: what the card's figures are. */
-function whatOf({ result, view }: WidgetRunDto): string {
-    if (result.kind === 'table') return 'Records';
+function whatOf({ result, view }: WidgetRunDto, { module }: WidgetReport): string {
+    if (result.kind === 'table') return reportModuleLabel(module);
     const { label } = plottedOf(result);
     return view === 'number' || !result.groups.length ? label : `${label} by ${result.groups.map((group) => group.label).join(' and ')}`;
 }
@@ -139,26 +147,21 @@ function daysOf({ period }: WidgetFilters, today: string): string {
     return `${daysText({ from, to: field === 'createdAt' && from <= today && today < to ? today : to }, today)} by ${label}`;
 }
 
-/** Says that a pick of the page didn't reach this report, and why. Nothing when both did. */
-function Notes({ widget: { source, followsPeriod }, filters, reached }: { widget: ReportWidgetProps['widget']; filters: DashboardFilters; reached: WidgetFilters }): ReactNode {
-    const datesLeft = filters.period.preset !== 'all' && !reached.period;
-    const everyone = filters.people.kind !== 'everyone' && !reached.people;
-    // A report that was told not to follow the page can still have dates of its own.
-    const { definition, failed } = useWidgetDefinition(source, datesLeft && !followsPeriod);
-    const own = followsPeriod || (definition ? keepsDates(definition) : failed);
-    return (
-        <>
-            {datesLeft && (own || definition !== undefined) && <NoteChip label={own ? 'Own dates' : 'All dates'} tip={followsPeriod ? 'The report keeps its own dates, not the page’s' : 'This widget doesn’t follow the page’s period'} />}
-            {everyone && <NoteChip label="Everyone" tip="These records aren’t assigned to anyone" />}
-        </>
-    );
-}
+/** Says that the people or the days that are picked didn't reach these records, and why. Nothing when both did. */
+const Notes = ({ asked, reached }: { asked: WidgetRunInput; reached: WidgetFilters }) => (
+    <>
+        {asked.followsPeriod && asked.period.preset !== 'all' && !reached.period && <NoteChip label="Own dates" tip="It keeps dates of its own, not the page’s" />}
+        {asked.people.kind !== 'everyone' && !reached.people && <NoteChip label="Everyone" tip="These records aren’t assigned to anyone" />}
+    </>
+);
 
 const CHARTS_OVER_TIME: ReadonlySet<ReportChart> = new Set(['line', 'area', 'column']);
 
 /** As tall as what is coming, as far as that can be known. */
-function FormGhost({ widget: { view, size, report } }: Pick<ReportWidgetProps, 'widget'>) {
-    if (view === 'number' || report.chart === 'number') {
+function FormGhost({ widget }: Pick<ReportWidgetProps, 'widget'>) {
+    const { view, size, rows } = widget;
+    const chart = chartOf(widget);
+    if (view === 'number' || chart === 'number') {
         return (
             <>
                 <Ghost sx={{ width: 110, height: 30, mt: '3px', mb: '10px' }} />
@@ -166,7 +169,7 @@ function FormGhost({ widget: { view, size, report } }: Pick<ReportWidgetProps, '
             </>
         );
     }
-    if (view === 'list') return <GhostRows rows={10} height={40} />;
-    if (report.chart && CHARTS_OVER_TIME.has(report.chart)) return <Ghost sx={{ flex: 1, minHeight: { xs: 232, md: 262 } }} />;
+    if (view === 'list') return <GhostRows rows={rows ?? LIST_ROWS} height={40} />;
+    if (chart && CHARTS_OVER_TIME.has(chart)) return <Ghost sx={{ flex: 1, minHeight: { xs: 232, md: 262 } }} />;
     return <GhostRows rows={ROWS[size]} />;
 }

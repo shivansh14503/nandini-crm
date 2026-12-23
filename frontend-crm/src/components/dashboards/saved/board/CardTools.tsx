@@ -11,7 +11,7 @@ import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import { Box, ListSubheader, Menu, MenuItem, useMediaQuery, useTheme } from '@mui/material';
-import { isReportSource, WIDGET_SIZES, type WidgetDto, type WidgetSize } from '@/types/dashboard.types';
+import { WIDGET_SIZES, type WidgetDto, type WidgetSize } from '@/types/dashboard.types';
 import { reportModuleLabel } from '@/types/report.types';
 import { dash, ellipsis, HOVER, plainButton, tint, type, type Sx } from '../../kit/dash';
 import { widgetName } from '../widgetFace';
@@ -39,7 +39,8 @@ const toolSx: Sx = {
 const dangerHover = { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)' } as const;
 
 /** What the card is, for its name's tooltip. */
-const aboutWidget = ({ builtin, report, source }: WidgetDto) => builtin?.description ?? (report ? `Report · ${reportModuleLabel(report.module)}` : isReportSource(source) ? 'Report not available' : 'Not open to your role');
+const aboutWidget = ({ builtin, report, source }: WidgetDto) =>
+    builtin?.description ?? (report ? (source.kind === 'own' ? `Records of ${reportModuleLabel(report.module)}` : `Report · ${reportModuleLabel(report.module)}`) : source.kind === 'saved' || source.kind === 'standard' ? 'Report not available' : 'Not open to your role');
 
 interface Tool {
     label: string;
@@ -74,12 +75,12 @@ export function CardTools({ widget, locks, grip, onResize, onEdit, onLock, onRem
     const narrowScreen = useMediaQuery(useTheme().breakpoints.down('md'));
     const name = widgetName(widget);
     const width = WIDGET_SIZES.find(({ value }) => value === widget.size)?.label ?? '';
-    // The admin's widget on somebody's own version: it stays, as the admin made it.
+    // The admin's dashlet on somebody's own version: it stays, as the admin made it.
     const kept = locks === 'obey' && widget.locked;
     const tools: Tool[] = [
-        ...(kept || !isReportSource(widget.source) ? [] : [{ label: 'Change', Icon: EditOutlinedIcon, run: onEdit }]),
+        ...(kept ? [] : [{ label: 'Edit', Icon: EditOutlinedIcon, run: onEdit }]),
         ...(locks === 'set'
-            ? [{ label: 'Lock', menuLabel: 'Lock for its roles', Icon: widget.locked ? LockOutlinedIcon : LockOpenOutlinedIcon, on: widget.locked, tip: `${widget.locked ? 'Locked' : 'Lock'}\nEveryone in its roles keeps this widget`, run: () => onLock(!widget.locked) }]
+            ? [{ label: 'Lock', menuLabel: 'Lock for its roles', Icon: widget.locked ? LockOutlinedIcon : LockOpenOutlinedIcon, on: widget.locked, tip: `${widget.locked ? 'Locked' : 'Lock'}\nEveryone in its roles keeps this dashlet`, run: () => onLock(!widget.locked) }]
             : []),
         // A press of Enter or Space is a click without a pointer behind it.
         ...(kept ? [] : [{ label: 'Remove', Icon: CloseIcon, danger: true, run: (event: MouseEvent) => onRemove(event.detail === 0) }]),
@@ -119,7 +120,7 @@ export function CardTools({ widget, locks, grip, onResize, onEdit, onLock, onRem
                         aria-haspopup="menu"
                         aria-expanded={Boolean(menu && !menu.all)}
                         aria-label={`Width of ${name}: ${width}`}
-                        data-tip={`Width\n${width}`}
+                        data-tip={widget.under ? 'Width\nOf the whole column' : `Width\n${width}`}
                         onClick={(event) => setMenu({ at: event.currentTarget, all: false })}
                         sx={{ ...toolSx, width: 38, '@media (pointer: coarse)': { width: 40, height: 36 } }}
                     >

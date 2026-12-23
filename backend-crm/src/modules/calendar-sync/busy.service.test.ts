@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { prisma } from '../../config/prisma.js';
 import { configureSecretBox } from '../../services/secretBox.js';
 import type { AuthUser } from '../../types/user.types.js';
+import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { GRAPH_API } from '../integrations/integration.constants.js';
 import { BUSY_PROVIDER_CALL_BUDGET } from './busy.constants.js';
 import { busyActivityWhere, activityBusyBlock, busyService, busyTimes, gridWindow, outcomeOfError, requesterSpecific, resetBusyMemo, setBusyDeadlineForTests } from './busy.service.js';
@@ -81,9 +82,9 @@ function configsWithTypes() {
             id: 'cat-ft',
             key: 'shared_followup_type',
             options: [
-                { value: 'Meeting', meta: { durationMinutes: 60, icon: 'meeting' }, isActive: true },
-                { value: 'Site Visit', meta: { durationMinutes: 120, icon: 'visit' }, isActive: true },
-                { value: 'Call', meta: { durationMinutes: 15, icon: 'call' }, isActive: true },
+                { value: 'Meeting', label: 'Meeting', meta: { durationMinutes: 60, icon: 'meeting' }, isActive: true },
+                { value: 'Site Visit', label: 'Site Visit', meta: { durationMinutes: 120, icon: 'visit' }, isActive: true },
+                { value: 'Call', label: 'Call', meta: { durationMinutes: 15, icon: 'call' }, isActive: true },
             ],
         },
     ];
@@ -101,6 +102,7 @@ const personOf = (answer: Awaited<ReturnType<typeof busyTimes>>, username: strin
 const blocks = (p: { busy: { start: string; end: string; kind: string }[] }) => p.busy.map((b) => `${b.kind} ${b.start.slice(11, 16)}-${b.end.slice(11, 16)}`);
 
 beforeEach(() => {
+    setSnapshotForTests([{ name: 'Sales Executive', adminPanel: false, permissions: { activities: { view: 'own' } } }], [], [], [], []);
     resetFakeProvider();
     resetProviderPauses();
     resetBusyMemo();
@@ -113,6 +115,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    setSnapshotForTests(null);
     restoreConnectionDouble();
     Object.defineProperty(prisma, 'activity', { configurable: true, writable: true, value: realActivity });
     setFakeProviderEnabledForTests(null);

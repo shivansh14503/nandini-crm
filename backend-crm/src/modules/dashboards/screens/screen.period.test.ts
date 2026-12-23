@@ -57,6 +57,26 @@ describe('dashboard screen period', () => {
         assert.ok(ahead.dto.buckets.every((bucket) => bucket.state === 'ahead' && bucket.before === null));
     });
 
+    it('has nothing to hold days ahead against, also while they begin today', () => {
+        for (const preset of ['tomorrow', 'next_week', 'next_month', 'next_quarter', 'next_7_days', 'next_30_days', 'next_90_days'] as const) {
+            const { dto, before, reach } = on(preset);
+            assert.deepEqual([dto.previous, before, reach], [null, null, { from: dto.from, to: dto.to }], preset);
+            assert.ok(dto.buckets.every((bucket) => bucket.before === null && bucket.state !== 'done'), preset);
+        }
+        assert.deepEqual([on('tomorrow').dto.from, on('tomorrow').dto.to, on('tomorrow').dto.buckets.length], ['2026-12-23', '2026-12-23', 1]);
+        assert.deepEqual(on('next_7_days').dto.buckets.map(({ state }) => state), ['running', ...Array(6).fill('ahead')]);
+        // Weeks run from Monday to Sunday, quarters with the financial year.
+        assert.deepEqual([on('next_week').dto.from, on('next_quarter').dto.to], ['2026-12-28', '2027-03-31']);
+        // Nothing is drawn of what hasn't begun.
+        assert.deepEqual(figureOf(on('next_month'), new Map([['2026-12-22', 5]])), { value: 0, previous: null });
+        assert.equal(seriesOf(on('next_month'), new Map()).previous, null);
+    });
+
+    it('compares yesterday with the day before, and last week with the whole one before', () => {
+        assert.deepEqual(on('yesterday').dto.previous, { from: '2026-12-20', to: '2026-12-20' });
+        assert.deepEqual([on('last_week').dto.from, on('last_week').dto.to, on('last_week').dto.previous], ['2026-12-14', '2026-12-20', { from: '2026-12-07', to: '2026-12-13' }]);
+    });
+
     it('gives the last bar what is left of a longer period before', () => {
         const november = on('last_month');
         assert.deepEqual(november.before, { from: '2026-10-01', to: '2026-10-31' });

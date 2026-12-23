@@ -1,6 +1,6 @@
 import type { RecordSetKey, TeamCellDto, TeamFlag, TeamRowDto, TeamScreenDto } from '@/types/dashboardScreens.types';
 import { fmtShortDay } from '@/utils/formats';
-import { daysText, exactFigure, plural } from '../../kit/numbers';
+import { daysText, exactFigure, plural, untilToday } from '../../kit/numbers';
 import { isBehind } from '../../kit/Tiles';
 import type { RecordsAsk } from '../../records/desk';
 
@@ -23,6 +23,13 @@ export const COLUMN_FACES: Readonly<Record<TeamColumn, { label: string; tip: str
     openDeals: { label: 'Open deals', tip: 'Deals that are not won or lost yet' },
     tickets: { label: 'Tickets', tip: 'Tickets that are not Resolved or Closed yet' },
 };
+
+/** The team's own figures, in the order they stand over the table. */
+export const TEAM_TILES = ['won', 'activities', 'overdue', 'behind'] as const;
+export type TeamTile = (typeof TEAM_TILES)[number];
+/** The ones of `tiles` there are: the role may not list what one counts, and one person's goals say it themselves. */
+export const openTeamTiles = ({ won, activities, overdue, withGoal, people }: TeamScreenDto, tiles: readonly TeamTile[]): TeamTile[] =>
+    tiles.filter((tile) => ({ won: won !== null, activities: activities !== null, overdue: overdue !== null, behind: withGoal > 0 && people.length > 1 })[tile]);
 
 /** A figure that is one number and one list of records. Late tickets stand beside the open ones. */
 export type TeamFactKey = Exclude<TeamColumn, 'days'> | 'late';
@@ -77,7 +84,7 @@ export interface TeamFact {
 type Asked = Pick<TeamScreenDto, 'period' | 'day'>;
 
 /** The days the period has covered so far, as text. */
-export const spanOf = ({ period, day }: Asked) => (period ? daysText({ from: period.from, to: period.to < day ? period.to : day }, day) : 'All time');
+export const spanOf = ({ period, day }: Asked) => (period ? daysText(untilToday(period, day), day) : 'All time');
 /** The days it is compared with; undefined = nothing to compare with. */
 export const againstOf = ({ period, day }: Asked) => (period?.previous ? daysText(period.previous, day) : undefined);
 

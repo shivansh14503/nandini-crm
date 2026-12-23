@@ -13,28 +13,23 @@ import { EmptyNote } from '../../kit/States';
 import { DayLegend } from './DayCells';
 import { SetGoals } from './SetGoals';
 import { TeamBlocks } from './TeamBlocks';
-import { COLUMN_FACES, goalOf, numberOf, roomFor, rowsOf, TEAM_COLUMNS, type TeamColumn, type TeamSort } from './teamFigures';
+import { COLUMN_FACES, goalOf, numberOf, roomFor, rowsOf, type TeamColumn, type TeamSort } from './teamFigures';
 import { TEAM_FLAG_KEYS, TEAM_FLAGS } from './TeamMarks';
 import { TeamTable } from './TeamTable';
-
-export type { TeamColumn } from './teamFigures';
 
 export interface TeamTablePanelProps {
     data: TeamScreenDto;
     stale: boolean;
     title: string;
-    /** Only these columns, in this order; all of them without it. A column nobody has a figure for is left out by itself. */
-    columns?: readonly TeamColumn[];
+    /** These columns, in this order. One nobody has a figure for is left out by itself. */
+    columns: readonly TeamColumn[];
     /** Only the people with this problem; null = everyone. */
-    flag?: TeamFlag | null;
+    flag: TeamFlag | null;
     /** Shows the filter by problem in the card's heading. */
     onFlag?: (flag: TeamFlag | null) => void;
-    /** The table is long and the page scrolls: its headings stay in sight under the app's bar. */
-    docked?: boolean;
+    /** People before "Show all". */
+    limit: number;
 }
-
-/** People before "Show all". */
-const LIMIT = 10;
 
 /**
  * Who is ahead, and who needs help: everyone's numbers side by side, the most of the first column on top, with what is
@@ -42,24 +37,26 @@ const LIMIT = 10;
  *
  * While the pointer is on the list its rows stay where they are, also when the numbers are read again.
  */
-export function TeamTablePanel({ data, stale, title, columns, flag = null, onFlag, docked = false }: TeamTablePanelProps) {
+export function TeamTablePanel({ data, stale, title, columns, flag: picked, onFlag, limit }: TeamTablePanelProps) {
     useDisplayFormats();
-    const [picked, setPicked] = useState<TeamSort | null>(null);
+    const [order, setOrder] = useState<TeamSort | null>(null);
     const [all, setAll] = useState(false);
     /** The numbers as they were when the pointer came onto the list; null = it isn't on it. */
     const [held, setHeld] = useState<TeamScreenDto | null>(null);
 
     const { people } = data;
-    const shown = (columns ?? TEAM_COLUMNS).filter((column) => people.some((row) => numberOf(row, column) !== null));
-    const sort: TeamSort = picked && (picked.by === 'name' || shown.includes(picked.by)) ? picked : { by: shown[0] ?? 'name', up: shown.length === 0 };
+    // Nobody may have that problem any more.
+    const flag = picked && people.some(({ flags }) => flags.includes(picked)) ? picked : null;
+    const shown = columns.filter((column) => people.some((row) => numberOf(row, column) !== null));
+    const sort: TeamSort = order && (order.by === 'name' || shown.includes(order.by)) ? order : { by: shown[0] ?? 'name', up: shown.length === 0 };
     const sortBy = (by: TeamSort['by']) => {
-        setPicked({ by, up: sort.by === by ? !sort.up : by === 'name' });
+        setOrder({ by, up: sort.by === by ? !sort.up : by === 'name' });
         if (held) setHeld(data);
     };
 
     const rows = rowsOf(data, held, flag, sort);
     // One hidden person is worth their place more than a button that says so.
-    const listed = all || rows.length <= LIMIT + 1 ? rows : rows.slice(0, LIMIT);
+    const listed = all || rows.length <= limit + 1 ? rows : rows.slice(0, limit);
 
     const room = roomFor(shown);
     const narrow = `@container (max-width: ${room.table - 1}px)`;
@@ -95,7 +92,7 @@ export function TeamTablePanel({ data, stale, title, columns, flag = null, onFla
                     )}
                     {people.length > 1 && (
                         <Box sx={inBlocks}>
-                            <SortPick columns={shown} by={sort.by} onPick={(by) => setPicked({ by, up: by === 'name' })} />
+                            <SortPick columns={shown} by={sort.by} onPick={(by) => setOrder({ by, up: by === 'name' })} />
                         </Box>
                     )}
                 </>
@@ -108,7 +105,7 @@ export function TeamTablePanel({ data, stale, title, columns, flag = null, onFla
             )}
             {rows.length ? (
                 <Box onPointerEnter={(event) => event.pointerType === 'mouse' && setHeld(data)} onPointerLeave={() => setHeld(null)}>
-                    <TeamTable {...list} sort={sort} onSort={sortBy} docked={docked} />
+                    <TeamTable {...list} sort={sort} onSort={sortBy} />
                     <TeamBlocks {...list} />
                 </Box>
             ) : (

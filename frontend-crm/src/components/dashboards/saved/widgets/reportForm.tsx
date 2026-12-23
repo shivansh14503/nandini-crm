@@ -3,9 +3,9 @@
 import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import type { ReportDrillMark, ReportResult, SummaryReportResult } from '@/types/report.types';
+import type { CardProps } from '../../kit/Card';
 import { dash, focusRing, HOVER, plainButton, tint, tnum, type, type Sx } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
-import type { WidgetFrameProps } from './WidgetFrame';
 import { plottedOf, shortText, wholeOf, type Plotted } from './reportPoints';
 
 /** What the forms a report can take on a card have in common. */
@@ -20,7 +20,7 @@ export interface ReportAsk {
 
 export interface ReportFormProps {
     /** The card around it. */
-    frame: Omit<WidgetFrameProps, 'children' | 'figure' | 'flush'>;
+    frame: Omit<CardProps, 'children' | 'figure' | 'flush'>;
     result: SummaryReportResult;
     /** The business day. */
     today: string;
@@ -67,13 +67,6 @@ export const Headline = ({ name, value, plotted }: { name?: string | null; value
     </>
 );
 
-/** Around one `ChartFrame`: it takes the height that is left on its card, so that beside a taller card it leaves no hole under itself. */
-export const growSx: Sx = {
-    '& [role="group"]': { flex: 1, display: 'flex', flexDirection: 'column' },
-    // The plot; the labels under it keep their height.
-    '& [role="group"] > :first-of-type': { flex: '1 0 auto', height: 'auto', minHeight: { xs: 190, md: 236 } },
-};
-export const Grow = ({ children }: { children: ReactNode }) => <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', ...growSx }}>{children}</Box>;
 
 /** Around rows that stand in columns on a wide card. */
 export const Wide = ({ children, sx }: { children: ReactNode; sx?: Sx }) => <Box sx={{ containerType: 'inline-size', minWidth: 0, ...sx }}>{children}</Box>;

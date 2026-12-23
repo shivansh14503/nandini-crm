@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
+import { cacheService } from '../../services/cache.service.js';
 import { MAIL_DISABLED_MESSAGE, sendMail, type MailAttachment, type MailResult } from '../../services/mail.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -331,6 +332,8 @@ export const customerEmailService = {
                 templateId,
             },
         });
+        // Somebody wrote to the customer: the dashboards stop calling the deal quiet.
+        await cacheService.invalidateAreas('dashboard');
         logger.info({ module, recordId, status: result.status, recipients: to.length + cc.length, attachments: attachments.length }, 'Customer email sent from a record');
         const [dto] = await toDtos([row]);
         return { email: dto, message: outcomeMessage(result) };

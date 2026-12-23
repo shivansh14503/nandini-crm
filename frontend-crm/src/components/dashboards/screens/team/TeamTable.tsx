@@ -28,8 +28,6 @@ export interface TeamRowsProps {
 export interface TeamTableProps extends TeamRowsProps {
     sort: TeamSort;
     onSort: (by: TeamSort['by']) => void;
-    /** The headings stay in sight under the app's bar while the page scrolls. */
-    docked: boolean;
 }
 
 /** The amounts stand in a column of their own, before their bullets; late tickets after the open ones. */
@@ -41,8 +39,8 @@ const SMALL_BULLET = 84;
 /** A number's button takes the space around it, and its digits stay in line with the heading. */
 const hitSx: Sx = { px: 'var(--hit)', mx: 'calc(-1 * var(--hit))', minHeight: 28, fontSize: '0.875rem', fontWeight: 500, '@media (pointer: coarse)': { minHeight: 40 } };
 
-/** Just under the edge of the app's bar, so that no row shows between them. */
-const dockSx: Sx = { position: 'sticky', top: FLOAT_INSET + NAVBAR_HEIGHT - 1, zIndex: 1, backgroundColor: dash.card, boxShadow: `0 1px 0 ${dash.line}`, '&:focus-within': { zIndex: 2 } };
+/** The headings of a long table stay in sight while the page scrolls: just under the edge of the app's bar, so that no row shows between them. A wall has no such bar, and turns its pages. */
+const dockSx: Sx = { position: 'sticky', top: FLOAT_INSET + NAVBAR_HEIGHT - 1, zIndex: 1, backgroundColor: dash.card, boxShadow: `0 1px 0 ${dash.line}`, '&:focus-within': { zIndex: 2 }, '[inert] &': { position: 'static' } };
 
 /** Its label stands over the amounts, and it keeps the place of the bullets where nobody below has one. */
 const wonHeadSx: Sx = {
@@ -57,7 +55,7 @@ const cellSx: Sx = { p: 0, px: 'var(--pad)', height: 52, borderTop: `1px solid $
  * The team side by side: a row a person, a column a figure, each number opening its records. A press on a heading sorts by
  * it. It lays itself out by the width of its card, and makes way for `TeamBlocks` where that is too narrow for it.
  */
-export function TeamTable({ title, rows, columns, data, top, room, sort, onSort, docked }: TeamTableProps) {
+export function TeamTable({ title, rows, columns, data, top, room, sort, onSort }: TeamTableProps) {
     /** Too narrow to stand at ease: the bullet goes under its amount. */
     const tight = `@container (max-width: ${room.ease - 1}px)`;
     const last = columns.length - 1;
@@ -84,7 +82,7 @@ export function TeamTable({ title, rows, columns, data, top, room, sort, onSort,
                 '@media (pointer: coarse)': { '--day': '32px', '--hit': '12px' },
                 [`@container (max-width: ${room.words - 1}px)`]: { '& .word': { display: 'none' } },
                 [`@container (max-width: ${room.table - 1}px)`]: { display: 'none' },
-                ...(docked ? { '& thead th': dockSx } : {}),
+                '& thead th': dockSx,
                 '& tbody tr > *': { transition: `background-color ${HOVER}`, ...stillSx },
                 '& tbody tr:hover > *': { backgroundColor: tint(dash.accent, 4) },
             }}

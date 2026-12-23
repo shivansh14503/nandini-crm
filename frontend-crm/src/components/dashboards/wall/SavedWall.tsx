@@ -4,6 +4,7 @@ import SpaceDashboardOutlinedIcon from '@mui/icons-material/SpaceDashboardOutlin
 import { Box } from '@mui/material';
 import { useReducedMotion } from '@/components/common/motion/motionPreference';
 import type { DashboardDto, DashboardFilters } from '@/types/dashboard.types';
+import { shownBoard } from '../saved/widgetFace';
 import { WidgetGrid } from '../saved/WidgetGrid';
 import { useTvScale } from '../tv/tvScreen';
 import { useTvPages } from '../tv/useTvPages';
@@ -18,7 +19,8 @@ export interface SavedWallProps extends Pick<WallFrameProps, 'name' | 'caption' 
 }
 
 /** A saved dashboard on a wall: its widgets as they are, drawn larger the wider the screen is, a screenful at a time. */
-export function SavedWall({ dashboard: { widgets }, filters, ...frame }: SavedWallProps) {
+export function SavedWall({ dashboard, filters, ...frame }: SavedWallProps) {
+    const { widgets } = shownBoard(dashboard);
     const scale = useTvScale();
     const { form, zoom } = useWallSize();
     const { x, bottom } = EDGE[form];
@@ -26,7 +28,7 @@ export function SavedWall({ dashboard: { widgets }, filters, ...frame }: SavedWa
     return (
         <WallFrame {...frame} pages={{ count, index, step }}>
             {widgets.length === 0 ? (
-                <WallNote Icon={SpaceDashboardOutlinedIcon} title="No widgets yet" />
+                <WallNote Icon={SpaceDashboardOutlinedIcon} title="No dashlets yet" />
             ) : (
                 <Box
                     ref={attach}
@@ -48,7 +50,7 @@ export function SavedWall({ dashboard: { widgets }, filters, ...frame }: SavedWa
                 >
                     {/* Nobody presses anything on a wall, and no key ends up in a widget: the buttons that say nothing by themselves are left out. */}
                     <Box inert sx={{ '& [data-press]': { display: 'none' } }} style={{ zoom: scale, paddingTop: (GAP * zoom) / scale, paddingBottom: (bottom * zoom) / scale }}>
-                        <WidgetGrid widgets={widgets} filters={filters} />
+                        <WidgetGrid widgets={widgets} page={filters} />
                     </Box>
                 </Box>
             )}

@@ -45,10 +45,23 @@ export interface SplitListCardProps<K extends string> {
     stale: boolean;
 }
 
+/** The rows up to where the answer, which holds the first few of every part, begins to leave some out. */
+function unbroken<K extends string>(rows: readonly RecordRowDto[], parts: readonly MoneyPart<K>[], partOf: (row: RecordRowDto) => K | null): readonly RecordRowDto[] {
+    const left = new Map(parts.map(({ key }) => [key, rows.filter((row) => partOf(row) === key).length]));
+    const cut = new Set(parts.filter(({ key, count }) => left.get(key)! < count).map(({ key }) => key));
+    const end = rows.findIndex((row) => {
+        const part = partOf(row);
+        if (!part) return false;
+        left.set(part, left.get(part)! - 1);
+        return cut.has(part) && left.get(part) === 0;
+    });
+    return end < 0 ? rows : rows.slice(0, end + 1);
+}
+
 /** An amount that can slip: how it is spread over a few parts in order, and its records, which a part narrows. */
 export function SplitListCard<K extends string>({ title, noun, total, tip, parts, value, onChange, rows, partOf, limit, onAll, empty, Icon, asOf, today, stale }: SplitListCardProps<K>) {
     const picked = parts.find(({ key }) => key === value);
-    const listed = picked ? rows.filter((row) => partOf(row) === picked.key) : rows;
+    const listed = picked ? rows.filter((row) => partOf(row) === picked.key) : unbroken(rows, parts, partOf);
     const { count } = picked ?? total;
     // One hidden row is worth its place more than a button that says so.
     const shown = count <= limit + 1 && listed.length === count ? listed : listed.slice(0, limit);
@@ -76,7 +89,7 @@ export function SplitListCard<K extends string>({ title, noun, total, tip, parts
                         <EmptyNote Icon={Icon} title={picked?.none ?? empty} />
                     ) : (
                         // Rows as tall as a narrow card's, so that two of these cards side by side line up.
-                        <RecordRows key={value ?? 'all'} label={picked ? `${title}, ${picked.label}` : title} rows={shown} lead="owner" asOf={asOf} today={today} amounts sx={{ '& > ul > li': { minHeight: 61 } }} />
+                        <RecordRows key={value ?? 'all'} label={picked ? `${title}, ${picked.label}` : title} rows={shown} lead="owner" asOf={asOf} today={today} amounts sx={{ '& > ul > li:not([aria-hidden])': { minHeight: 61 } }} />
                     )}
                     {count > shown.length && (
                         <MoreButton onClick={onAll} sx={{ mx: { xs: '6px', md: '10px' } }}>

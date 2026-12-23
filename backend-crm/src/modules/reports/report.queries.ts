@@ -16,11 +16,12 @@ import type { ReportModule } from './report.definition.js';
 /**
  * What reports use of a module's list engine: its row access, table pages, summaries, export files and condition
  * check; as the far side of a link (RPT-06) or the child records of a total (RPT-08), its table and fields
- * (`relatedSource`) and rows by id (`fullRows`); and its records' totals of child records (`childTotalValues`).
+ * (`relatedSource`) and rows by id (`fullRows`); its records' totals of child records (`childTotalValues`); and the
+ * records a condition keeps, for the numbers of the dashboards (`conditionIds`).
  */
 export type ReportQueries = Pick<
     ListQueries,
-    'permissionModule' | 'fullPage' | 'aggregate' | 'prepareExportFile' | 'conditionProblems' | 'relatedSource' | 'fullRows' | 'childTotalValues'
+    'permissionModule' | 'fullPage' | 'aggregate' | 'prepareExportFile' | 'conditionProblems' | 'conditionIds' | 'relatedSource' | 'fullRows' | 'childTotalValues'
 >;
 
 /** Each report module's list engine (RPT-02). */

@@ -1,6 +1,47 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { duplicateEmailsAmong, emailDomainOf, emailIssueFor, isCompanyEmail, normalizeUserEmail, userEmailBodySchema } from './userEmail.service.js';
+import { afterEach, describe, it, mock } from 'node:test';
+import { prisma } from '../../config/prisma.js';
+import { cacheService } from '../../services/cache.service.js';
+import { setSnapshotForTests } from '../roles/roleRegistry.js';
+import { applyAccessChange, duplicateEmailsAmong, emailDomainOf, emailIssueFor, invalidateUserCaches, isCompanyEmail, normalizeUserEmail, userEmailBodySchema } from './userEmail.service.js';
+
+describe('a write that changes who may see what', () => {
+    const real = { role: prisma.role, user: prisma.user, securityGroup: prisma.securityGroup, securityGroupMember: prisma.securityGroupMember };
+    const put = (name: keyof typeof real, value: unknown) => Object.defineProperty(prisma, name, { value, configurable: true, writable: true });
+
+    afterEach(() => {
+        for (const name of Object.keys(real) as (keyof typeof real)[]) put(name, real[name]);
+        mock.restoreAll();
+        setSnapshotForTests(null);
+    });
+
+    /** What happens, in order: the roles are read again (they take their time), cache areas are dropped. */
+    function watch(): string[] {
+        const events: string[] = [];
+        for (const name of Object.keys(real) as (keyof typeof real)[]) put(name, { findMany: async () => [] });
+        put('role', {
+            findMany: async () => {
+                await new Promise((resolve) => setTimeout(resolve, 5));
+                events.push('access read');
+                return [];
+            },
+        });
+        mock.method(cacheService, 'invalidateAreas', async (...areas: string[]) => void events.push(...areas.map((area) => `${area} dropped`)));
+        return events;
+    }
+
+    it('drops the dashboards only once the access is read again: one counted in between would be kept with the old access', async () => {
+        const events = watch();
+        await applyAccessChange();
+        assert.deepEqual(events, ['access read', 'dashboard dropped']);
+    });
+
+    it('is what a save of a role or a user does, besides the user directory', async () => {
+        const events = watch();
+        await invalidateUserCaches();
+        assert.deepEqual(events, ['lookups:users dropped', 'access read', 'dashboard dropped']);
+    });
+});
 
 describe('company email rule', () => {
     it('normalizes: trimmed, lower-cased, blank → null', () => {

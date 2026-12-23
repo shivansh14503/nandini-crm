@@ -6,6 +6,7 @@ import { RecordLink } from '@/components/common/RecordLink';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import type { ReportModule, TableReportResult } from '@/types/report.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { Card, MoreButton } from '../../kit/Card';
 import { dash, ellipsis } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
 import { EmptyNote } from '../../kit/States';
@@ -14,25 +15,24 @@ import { isNumeric, linkColumn, readCell } from './reportCells';
 import type { ReportFormProps } from './reportForm';
 import { scrollSx, tableSx } from './tableSx';
 import { useOpenRecord } from './useOpenRecord';
-import { WidgetFrame } from './WidgetFrame';
 
-export interface RecordTableProps extends Pick<ReportFormProps, 'frame' | 'today'> {
+export interface RecordTableProps extends Pick<ReportFormProps, 'frame' | 'today' | 'onOpen'> {
     result: TableReportResult;
     module: ReportModule;
-    /** The report, which has all the rows. */
-    href: string;
+    /** The report, which has all the rows; without one the records drawer lists them. */
+    href?: string;
 }
 
 const classOf = (type: string, at: number) => [at === 0 && 'lead', isNumeric(type) && 'number'].filter(Boolean).join(' ') || undefined;
 
-/** The first records of a report with its own columns. A press on a row opens the record. */
-export function RecordTable({ frame, result, module, href, today }: RecordTableProps) {
+/** The first records, with the columns of the definition. A press on a row opens the record. */
+export function RecordTable({ frame, result, module, href, today, onOpen }: RecordTableProps) {
     useDisplayFormats();
     const open = useOpenRecord();
     const { columns, rows, total } = result;
     const link = linkColumn(columns);
     return (
-        <WidgetFrame {...frame} figure={total > 0 && fmtCount(total)} flush>
+        <Card {...frame} figure={total > 0 && fmtCount(total)} flush>
             {rows.length === 0 ? (
                 <EmptyNote Icon={SearchOffIcon} title="Nothing found" />
             ) : (
@@ -76,11 +76,17 @@ export function RecordTable({ frame, result, module, href, today }: RecordTableP
                     </Box>
                 </Box>
             )}
-            {total > rows.length && rows.length > 0 && (
-                <MoreLink href={href} sx={{ mx: { xs: '6px', md: '10px' } }}>
-                    See all {fmtCount(total)}
-                </MoreLink>
-            )}
-        </WidgetFrame>
+            {total > rows.length &&
+                rows.length > 0 &&
+                (href ? (
+                    <MoreLink href={href} sx={{ mx: { xs: '6px', md: '10px' } }}>
+                        See all {fmtCount(total)}
+                    </MoreLink>
+                ) : (
+                    <MoreButton onClick={() => onOpen({ marks: [] })} sx={{ mx: { xs: '6px', md: '10px' } }}>
+                        Show all {fmtCount(total)}
+                    </MoreButton>
+                ))}
+        </Card>
     );
 }

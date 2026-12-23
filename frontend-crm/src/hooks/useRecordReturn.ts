@@ -27,6 +27,12 @@ export interface RecordReturn {
     leave(listPath: string, recordId?: string | null): void;
 }
 
+/** The address before this one in the tab's history, where the browser tells. */
+function pageBefore(): string | null {
+    const { navigation } = window as { navigation?: { currentEntry: { index: number } | null; entries: () => { url: string | null }[] } };
+    return navigation?.entries()[(navigation.currentEntry?.index ?? 0) - 1]?.url ?? null;
+}
+
 /**
  * Where a record form of `module` goes when it is done. A user without View on the module (no list, CRM-480) never
  * lands on its hidden list or in its drawer: records of a module whose list they can't see open on their own page.
@@ -42,11 +48,16 @@ export function useRecordReturn(module: PermissionModule): RecordReturn {
             if (window.history.length > 1) router.back();
             else router.push(ROUTES.DASHBOARD);
         };
+        /** Back in the history where the dashboard is the page before: it then stands where it was scrolled to. */
+        const toDashboard = (path: string) => {
+            if (pageBefore() === new URL(path, window.location.href).href) router.back();
+            else router.push(path);
+        };
         const leaveSaved = (flash: SaveFlash) => {
             const dashboard = getDashboardOrigin();
             if (dashboard) {
                 if (flash.message) setSaveFlash({ ...flash, listPath: ROUTES.DASHBOARD });
-                router.push(dashboard);
+                toDashboard(dashboard);
                 return;
             }
             const page = listed ? null : pageOf(flash.recordId);
@@ -71,7 +82,7 @@ export function useRecordReturn(module: PermissionModule): RecordReturn {
             leave(listPath, recordId) {
                 const dashboard = getDashboardOrigin();
                 if (dashboard) {
-                    router.push(dashboard);
+                    toDashboard(dashboard);
                     return;
                 }
                 if (listed) {

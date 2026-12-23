@@ -1421,7 +1421,7 @@ default reminder, not out of office), which is the behaviour before this table, 
 | `outOfOfficeFrom`, `outOfOfficeTo` | DATE NULL | Inclusive business-timezone days, stored at UTC midnight like `Holiday` / `Contract` dates; both set or both NULL. At most 365 days; a new or changed range can't end in the past or start more than 365 days ahead (`preferences.rules.ts`). While today is in range: no morning summary, and "Out of office until …" next to the user in pickers and Admin › Users. Bell notifications keep arriving. An ended range stays stored but reads as none |
 | `outOfOfficeMessage` | NVARCHAR(200) NULL | Optional; shown as the tooltip of the away label |
 | `emailSignature` | NVARCHAR(MAX) NULL | Plain text added under the emails the user sends from a record (COM-01, migration `20270214090000_customer_emails`); may hold merge fields (`{{sender.phone}}`); no limit; NULL = none |
-| `homeDashboardId` | NVARCHAR(50) NULL | What the Dashboard page opens on (RPT-01, migration `20270210100000_dashboards`): a `Dashboard.id`, or since 2026-12-22 a fixed screen's key (`today`, `sales`, `support`, `team`, `renewals`; `starter`, from before, means `today`); NULL = the first dashboard of the user's role, else Today. Not a foreign key: a dashboard the user can no longer open falls back the same way, and deleting a dashboard clears it |
+| `homeDashboardId` | NVARCHAR(50) NULL | What the Dashboard page opens on (RPT-01, migration `20270210100000_dashboards`): the `Dashboard.id` of a saved dashboard, or a built-in tab's key (`today`, `sales`, `support`, `team`, `renewals`; `starter`, "the built-in one", means `today`); NULL = the first dashboard of the user's role, else Today. Not a foreign key: a tab or dashboard the user can no longer open falls back the same way, and deleting a dashboard clears it |
 | `createdAt`, `updatedAt` | DATETIME2 | |
 
 No extra index: reads are by primary key, by a batch of usernames through the `Users` join (the bell producer, at
@@ -2080,34 +2080,39 @@ Indexes: unique `(owner, name)`.
 ### 4.50 `Dashboard`, `DashboardPersonalLayout`, `UserGoal` (the Dashboard page, RPT-01)
 
 Saved dashboards (migration `20270210100000_dashboards`, Jira CRM-322; `modules/dashboards`; api-plan §2.21): a page of
-widgets, each showing one saved report (§4.49) or standard report as a number, a chart or a list, or a panel of the
-page's fixed screens. Widgets run with the viewer's own access, so one role dashboard shows each person their own records.
-The five fixed screens (system-design §8.33) are in code and store nothing: they count the CRM's own tables.
-Not audited (like saved reports). `Dashboard` has no foreign keys.
+widgets, which people know as dashlets. Each shows one saved report (§4.49) or standard report, or records by a report
+definition of its own, as a number, a chart or a list, or is a built-in widget that draws itself. Widgets run with the
+viewer's own access, so one role dashboard shows each person their own records. What is built in, the five tabs (Today,
+Sales, Support, Team, Renewals; system-design §8.33) and the "Standard reports" (`starter`), is in code
+(`dashboard.tabs.ts`, `dashboard.definition.ts`): a row stands for it only once somebody arranged it for themselves, so
+that their `DashboardPersonalLayout` has something to hang on. Not audited (like saved reports). `Dashboard` has no
+foreign keys.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `id` | NVARCHAR(50) PK | uuid |
+| `id` | NVARCHAR(50) PK | uuid; scope `screen`: what it stands for (`today`, `sales`, `support`, `team`, `renewals` or `starter`) |
 | `name` | NVARCHAR(120) | Not unique |
 | `description` | NVARCHAR(MAX) NULL | Long text, no limit |
-| `scope` | NVARCHAR(10) | `personal` (only the owner sees and changes it) or `role` (shown to `roleIdsJson`; admins with the Users & roles area see and change every one). Fixed once saved |
-| `owner` | NVARCHAR(50) | Username of who made it |
+| `scope` | NVARCHAR(10) | `personal` (only the owner sees and changes it), `role` (shown to `roleIdsJson`; admins with the Users & roles area see and change every one) or `screen` (something built in that somebody arranged for themselves: never listed, opened or changed as a dashboard; the row carries people's own versions and nothing of it is shown). Fixed once saved |
+| `owner` | NVARCHAR(50) | Username of who made it; '' for scope `screen` |
 | `roleIdsJson` | NVARCHAR(MAX) NULL | Role dashboards: `Roles.id` values (JSON array) whose users see it; NULL = none yet (only the admins) |
-| `widgetsJson` | NVARCHAR(MAX) | `dashboards/dashboard.definition.ts`: `[{ id, source: { kind: 'saved' \| 'standard', reportId } \| { kind: 'builtin', widgetKey }, view: 'number' \| 'chart' \| 'list', title (NULL = the report's name), size: 'small' \| 'medium' \| 'wide' \| 'large', followsPeriod, periodField (NULL = worked out from the report), locked }]`, at most 24, in page order. `locked` (role dashboards only, CRM-596): the widget stays on everyone's own arrangement. A widget whose report was deleted or isn't open to the viewer shows as unavailable; one whose `widgetKey` the library no longer has is left out |
+| `widgetsJson` | NVARCHAR(MAX) | `dashboards/dashboard.definition.ts`: `[{ id, source: { kind: 'saved' \| 'standard', reportId } \| { kind: 'builtin', widgetKey } \| { kind: 'own', module, definition (as `Report.definitionJson`, §4.49) }, view: 'number' \| 'chart' \| 'list', title (NULL = the name of what it shows), size: 'small' \| 'medium' \| 'wide' \| 'large', under (it stands under the one before it), period: { preset, from, to } (a time of its own; NULL = see followsPeriod), followsPeriod, periodField (NULL = worked out), people (its own; NULL = the page's), rows (of its list; NULL = as many as it is made for), options: { parts, measure, conditions, columns } (built-in widgets; NULL = as they come), locked }]`, at most 24, in page order; `[]` for scope `screen`. A key that is missing reads as its default. `locked` (role dashboards only, CRM-596): the widget stays on everyone's own arrangement. A widget whose report was deleted, or whose records aren't open to the viewer, shows as unavailable; one whose `widgetKey` the library doesn't have is left out |
 | `defaultPeriod` | NVARCHAR(20) NULL | The period the page opens it on until the viewer picks another (CRM-596): `today`, `this_week`, `this_month`, `last_month`, `this_quarter`, `last_quarter`, `this_year`, `last_7_days`, `last_30_days` or `last_90_days`; NULL = all time |
 | `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` is the optimistic-lock token of PUT (409 `STALE_WRITE`) |
 
-Indexes: `(owner)`, `(scope)`. The built-in dashboard (`starter`, standard reports only) is in code, not a row.
+Indexes: `(owner)`, `(scope)`.
 
 **`DashboardPersonalLayout`** (migration `20270327090000_dashboard_personal_layouts`, Jira CRM-596): one user's own
-arrangement of a role dashboard they can't change (`dashboard.personal.ts`). While the row exists its owner sees it in
-place of the role's default, with the default's locked widgets always in it; "Reset to my role's default" deletes it.
+arrangement of a built-in tab, of the standard reports, or of a role dashboard they can't change
+(`dashboard.personal.ts`). While the row exists its owner sees it in place of the default, with a role dashboard's locked
+widgets always in it; "Reset to default" deletes it. It stays when their role stops opening the tab or the dashboard, and
+is theirs again when it does.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `dashboardId` | NVARCHAR(50) PK, FK → `Dashboard.id` | ON DELETE CASCADE: goes with its dashboard |
+| `dashboardId` | NVARCHAR(50) PK, FK → `Dashboard.id` | A tab's key, `starter` or a role dashboard. ON DELETE CASCADE: goes with its dashboard |
 | `owner` | NVARCHAR(50) PK | Username of whose arrangement it is |
-| `widgetsJson` | NVARCHAR(MAX) | Like `Dashboard.widgetsJson`: the widgets the user kept, added, moved and resized. A `locked` entry keeps only its place and width; what it shows is read from the dashboard |
+| `widgetsJson` | NVARCHAR(MAX) | Like `Dashboard.widgetsJson`: the widgets the user kept, added, changed, moved and resized. A `locked` entry keeps only its place (`under` included) and width; what it shows, and for which time, people and conditions, is read from the dashboard |
 | `createdAt`, `updatedAt` | DATETIME2 | |
 
 Primary key `(dashboardId, owner)`: one arrangement per user and dashboard.

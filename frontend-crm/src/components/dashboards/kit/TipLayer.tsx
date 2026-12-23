@@ -1,19 +1,23 @@
 'use client';
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Box } from '@mui/material';
 import { dash, tnum } from './dash';
 
+const TAP_STAYS_MS = 4_000;
+
 /**
  * The one tooltip of the dashboards. Any element inside with `data-tip` shows it on hover, on a tap and on keyboard focus:
- * the first line large (usually the exact figure), the lines after a line break small and muted. Give the element an
+ * the first line large (usually the exact figure), the lines after a line break small and muted. What a tap shows stays a
+ * while, unless the element does something of its own: that is what the tap was for. Give the element an
  * `aria-label` of its own; the tooltip is for eyes only. `data-tip-at` on something inside it (the bar of a full-height
  * column) moves the tooltip there; `data-tip-below` puts it under the element instead of over it.
  */
 export function TipLayer({ children }: { children: ReactNode }) {
     const box = useRef<HTMLDivElement>(null);
     const shown = useRef<Element | null>(null);
+    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const mounted = useSyncExternalStore(
         () => () => undefined,
         () => true,
@@ -21,11 +25,19 @@ export function TipLayer({ children }: { children: ReactNode }) {
     );
 
     const hide = () => {
+        clearTimeout(timer.current);
         shown.current = null;
         if (box.current) box.current.style.opacity = '0';
     };
 
+    const leave = ({ pointerType }: PointerEvent) => {
+        if (pointerType === 'mouse' || shown.current?.closest('button, a')) return hide();
+        // The finger is up already.
+        timer.current = setTimeout(hide, TAP_STAYS_MS);
+    };
+
     const show = (target: EventTarget | null) => {
+        clearTimeout(timer.current);
         const el = target instanceof Element ? target.closest('[data-tip]') : null;
         const tip = box.current;
         const text = el?.getAttribute('data-tip');
@@ -71,7 +83,7 @@ export function TipLayer({ children }: { children: ReactNode }) {
         <Box
             sx={{ display: 'contents' }}
             onPointerOver={(event) => show(event.target)}
-            onPointerLeave={hide}
+            onPointerLeave={leave}
             onFocus={(event) => event.target instanceof Element && event.target.matches(':focus-visible') && show(event.target)}
             onBlur={hide}
         >

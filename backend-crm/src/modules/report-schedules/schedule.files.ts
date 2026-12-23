@@ -1,11 +1,11 @@
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { companySettingsService } from '../company-settings/companySettings.service.js';
-import type { ResolvedSource } from '../dashboards/dashboard.run.js';
-import { dashboardService } from '../dashboards/dashboard.service.js';
+import { widgetNarrowing, type PageFilters, type WidgetFiltersDto } from '../dashboards/dashboard.run.js';
+import { dashboardService, type ScheduledWidget } from '../dashboards/dashboard.service.js';
 import type { WidgetView } from '../dashboards/dashboard.definition.js';
 import { exportFileName } from '../exports/listExportFile.js';
-import { formatCurrency, formatNumber } from '../pdf/format.js';
+import { formatCurrency, formatDate, formatNumber } from '../pdf/format.js';
 import { renderReportPdf, type ReportPdfSection } from '../reports/report.pdf.js';
 import { chartSummary } from '../reports/report.chart.js';
 import { moduleTitle, type ReportDefinition, type ReportModule } from '../reports/report.definition.js';
@@ -27,7 +27,7 @@ export interface ScheduleTargetRef {
 
 export type ResolvedTarget =
     | { kind: 'report'; name: string; module: ReportModule; definition: ReportDefinition }
-    | { kind: 'dashboard'; name: string; widgets: { title: string; view: WidgetView; report: ResolvedSource | null }[] };
+    | { kind: 'dashboard'; name: string; widgets: ScheduledWidget[] };
 
 /** The report or dashboard as `owner` opens it; null when it was deleted or isn't open to them any more. */
 export async function resolveTarget(ref: ScheduleTargetRef, owner: AuthUser): Promise<ResolvedTarget | null> {
@@ -69,23 +69,37 @@ export async function buildRecipientFile(target: ResolvedTarget, format: Schedul
     return { ok: true, data: file.data, fileName: file.fileName, mimeType: file.mimeType, empty: file.empty, details: `${target.name} (${FORMAT_LABELS[format]}, ${what}).` };
 }
 
-/** A widget as a PDF section, the way the dashboard shows it; `empty` when its report matched no record. */
-async function widgetSection(
-    widget: { title: string; view: WidgetView; report: ResolvedSource | null },
-    kit: ReportPdfKit,
-): Promise<{ section: ReportPdfSection; empty: boolean }> {
-    const heading = widget.title;
-    const noteOnly = (note: string) => ({ section: { heading, note, columns: [], rows: [] }, empty: true });
+/** Who reads the file, the names of the people in it, and how days are written. */
+type Reader = Pick<ReportPdfKit, 'formats' | 'user'> & { ctx: Pick<ReportPdfKit['ctx'], 'userNames'> };
+
+/**
+ * What a widget is narrowed to by itself, to stand after its name: whose records, and the days with the date they go by.
+ * Without them, a figure of one person or of tomorrow would read as everybody's of all time. Pure.
+ */
+export function narrowedTo(people: PageFilters['people'], { people: narrowed, period }: WidgetFiltersDto, { ctx, formats, user }: Reader): string[] {
+    const name = (username: string) => ctx.userNames.get(username.toLowerCase()) ?? username;
+    const day = (value: string) => formatDate(value, formats);
+    const said: string[] = [];
+    if (narrowed) said.push(people.kind === 'user' ? name(people.username) : people.kind === 'team' ? `${name(user.username)} and their team` : name(user.username));
+    if (period) said.push(`${period.from === period.to ? day(period.from) : `${day(period.from)} – ${day(period.to)}`} by ${period.label}`);
+    return said;
+}
+
+/** A widget as a PDF section, the way the dashboard shows it (with the people and period it was given itself); `empty` when its report matched no record. */
+async function widgetSection(widget: ScheduledWidget, kit: ReportPdfKit): Promise<{ section: ReportPdfSection; empty: boolean }> {
+    const noteOnly = (note: string) => ({ section: { heading: widget.title, note, columns: [], rows: [] }, empty: true });
     const report = widget.report;
-    if (!report) return noteOnly('This widget’s report was deleted or is no longer shared with the dashboard’s owner.');
+    if (!report) return noteOnly('What this dashlet shows was deleted, or isn’t open to the dashboard’s owner any more.');
     const { module, definition } = report;
     if (!canDo(kit.user, REPORT_QUERIES[module].permissionModule, 'list')) return noteOnly(`Not included: you can’t view ${moduleTitle(module)}.`);
 
     // As on the dashboard: a chart widget of a report with nothing to plot (a table report without "Chart by") shows its list.
     const view: WidgetView = widget.view === 'chart' && !chartSummary(definition) ? 'list' : widget.view;
     try {
+        const { narrow, filters } = await widgetNarrowing(report, widget.filters, kit.user);
+        const heading = [widget.title, ...narrowedTo(widget.filters.people, filters, kit)].join(' · ');
         if (view === 'number') {
-            const part = await reportPdfSection(module, definition, kit, { table: false, chart: false });
+            const part = await reportPdfSection(module, definition, kit, { table: false, chart: false, narrow });
             const summary = part.summary;
             const measure = summary?.measures[0];
             const records = summary ? summary.total.count : part.total;
@@ -99,13 +113,13 @@ async function widgetSection(
             return { section: { heading, stat: { label: measure ? measure.label : records === 1 ? 'record' : 'records', value }, columns: [], rows: [] }, empty: records === 0 };
         }
         if (view === 'chart') {
-            const part = await reportPdfSection(module, definition, kit, { chart: true, table: false });
+            const part = await reportPdfSection(module, definition, kit, { chart: true, table: false, narrow });
             return { section: { ...part.section, heading }, empty: (part.summary ? part.summary.total.count : part.total) === 0 };
         }
-        const part = await reportPdfSection(module, definition, kit, { chart: false, maxRows: DASHBOARD_LIST_ROWS });
+        const part = await reportPdfSection(module, definition, kit, { chart: false, maxRows: widget.rows ?? DASHBOARD_LIST_ROWS, narrow });
         return { section: { ...part.section, heading }, empty: part.summary ? part.summary.total.count === 0 : part.total === 0 };
     } catch (err) {
-        return noteOnly(`Could not run this widget’s report: ${(err as Error).message}`);
+        return noteOnly(`Could not run this dashlet’s report: ${(err as Error).message}`);
     }
 }
 
@@ -117,7 +131,7 @@ async function dashboardFile(target: Extract<ResolvedTarget, { kind: 'dashboard'
     const data = await renderReportPdf({
         title: target.name,
         subtitle: reportPdfSubtitle(kit, 'Dashboard'),
-        sections: parts.length ? parts.map((p) => p.section) : [{ note: 'This dashboard has no widgets.', columns: [], rows: [] }],
+        sections: parts.length ? parts.map((p) => p.section) : [{ note: 'This dashboard has no dashlets that a file can hold.', columns: [], rows: [] }],
         logoDataUri: logo.dataUri,
     });
     return {
@@ -126,6 +140,6 @@ async function dashboardFile(target: Extract<ResolvedTarget, { kind: 'dashboard'
         fileName: exportFileName(target.name, 'pdf'),
         mimeType: 'application/pdf',
         empty: parts.every((p) => p.empty),
-        details: `${target.name} (PDF, ${count(target.widgets.length, 'widget', 'widgets')}).`,
+        details: `${target.name} (PDF, ${count(target.widgets.length, 'dashlet', 'dashlets')}).`,
     };
 }

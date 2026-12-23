@@ -1,38 +1,78 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { Children, isValidElement, type ReactNode } from 'react';
 import { Box } from '@mui/material';
-import type { Sx } from './dash';
+import { CardHeading, useCardName } from './CardHeading';
+import { staleSx, type, type Sx } from './dash';
 
 /** Between the cards of a dashboard, both ways. */
 export const GAP = { xs: '12px', md: '16px' } as const;
 
-export interface ColumnsProps {
-    /** How wide each card is next to the others: `[7, 5]`. */
-    parts: readonly number[];
-    /** The screen width from which they stand side by side; below it they stack. */
-    from?: 'sm' | 'md' | 'lg';
+/** The room a tile needs to read well, with the gap beside it (px). */
+const TILE = 187;
+const roomFor = (tiles: number) => `@container (min-width: ${tiles * TILE}px)`;
+const rowOf = (tiles: number) => ({ gridTemplateColumns: `repeat(${tiles}, minmax(0, 1fr))` });
+/** Every tile as wide as the others, whatever the rule before said. */
+const EVEN: Sx = { '& > :nth-of-type(n)': { gridColumn: 'auto' } };
+
+/**
+ * Where `count` tiles stand by the width of their dashlet: all in one row, else three and three, else two by two as on a
+ * phone. What doesn't fill a row stands first, and wider, so that no row has a hole.
+ */
+const tilesSx = (count: number): Sx => ({
+    ...rowOf(2),
+    ...(count % 2 ? { '& > :first-of-type': { gridColumn: '1 / -1' } } : {}),
+    ...(count === 5 ? { [roomFor(3)]: { ...rowOf(6), '& > :nth-of-type(n)': { gridColumn: 'span 2' }, '& > :nth-of-type(-n + 2)': { gridColumn: 'span 3' } } } : {}),
+    ...(count === 6 ? { [roomFor(3)]: rowOf(3) } : {}),
+    [roomFor(count)]: { ...rowOf(count), ...EVEN },
+});
+
+export interface GrowProps {
     children: ReactNode;
-    sx?: Sx;
+    /** The least the plot takes (px). */
+    min?: { xs: number; md: number };
 }
 
-/** A row of cards. Give it as many children as it has parts. */
-export const Columns = ({ parts, from = 'lg', children, sx }: ColumnsProps) => (
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', [from]: parts.map((part) => `minmax(0, ${part}fr)`).join(' ') }, gap: GAP, ...sx }}>{children}</Box>
-);
-
-/** Headline tiles side by side; two by two on phones, where the first takes the whole row when their number is odd. */
-export const TileRow = ({ count, label, children }: { count: number; label: string; children: ReactNode }) => (
+/** Around one `ChartFrame`: its plot takes the height that is left on the card, so that beside a taller card it leaves no hole under itself. */
+export const Grow = ({ children, min = { xs: 190, md: 236 } }: GrowProps) => (
     <Box
-        role="group"
-        aria-label={label}
         sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: `repeat(${count > 4 ? 3 : Math.max(1, count)}, minmax(0, 1fr))`, lg: `repeat(${Math.max(1, count)}, minmax(0, 1fr))` },
-            gap: GAP,
-            ...(count % 2 ? { '& > :first-of-type': { gridColumn: { xs: '1 / -1', md: 'auto' } } } : {}),
+            flex: 1,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            '& [role="group"]': { flex: 1, display: 'flex', flexDirection: 'column' },
+            // The plot; the labels under it keep their height.
+            '& [role="group"] > :first-of-type': { flex: '1 0 auto', height: 'auto', minHeight: min },
         }}
     >
         {children}
     </Box>
 );
+
+export interface TileRowProps {
+    /** What the row is called where no board gives it a name. */
+    title: string;
+    /** Old numbers while others are being read. */
+    stale?: boolean;
+    /** One tile after the other. */
+    children: ReactNode;
+}
+
+/** A dashlet of headline tiles: a slim line with its name over them, and no card around them, for each of them is one. */
+export function TileRow({ title, stale = false, children }: TileRowProps) {
+    const tiles = Children.toArray(children);
+    return (
+        <Box component="section" aria-label={useCardName(title)} sx={{ minWidth: 0, containerType: 'inline-size' }}>
+            <CardHeading title={title} sx={{ mb: '4px', px: '4px', '& h2': { ...type.label, fontWeight: 600 } }} />
+            <Box sx={{ display: 'grid', gap: GAP, ...tilesSx(tiles.length), ...staleSx(stale) }}>
+                {tiles.map((tile, i) => (
+                    // Each in a box: some tiles are buttons and some are not, and the grid counts them by their place.
+                    <Box key={isValidElement(tile) ? tile.key : i} sx={{ display: 'grid', minWidth: 0 }}>
+                        {tile}
+                    </Box>
+                ))}
+            </Box>
+        </Box>
+    );
+}

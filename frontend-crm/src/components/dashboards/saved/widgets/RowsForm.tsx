@@ -3,7 +3,7 @@
 import QueryStatsIcon from '@mui/icons-material/QueryStats';
 import { Box } from '@mui/material';
 import { useDisplayFormats } from '@/utils/formats';
-import { Swatch } from '../../kit/Card';
+import { Card, Swatch } from '../../kit/Card';
 import { dash, ellipsis, hatch, HOVER, hueMark, MORPH, stillSx, tnum } from '../../kit/dash';
 import { plural, shareText } from '../../kit/numbers';
 import { EmptyNote } from '../../kit/States';
@@ -11,7 +11,6 @@ import { MoreRows, useRowLimit } from './MoreRows';
 import { askFor, columnsSx, Headline, ReportFigure, rowSx, totalOf, Wide, type ReportFormProps } from './reportForm';
 import { byValue, exactText, isDue, marksOf, OVERDUE, pointsOf, undrawable, type ReportPoint } from './reportPoints';
 import { MOST_SERIES, OTHER_COLOR, useSeriesColors } from './seriesColors';
-import { WidgetFrame } from './WidgetFrame';
 
 export interface RowsFormProps extends ReportFormProps {
     /** `parts`: shares of a whole (a pie, a donut). `steps`: stages in their order, each against the first while none is larger than the one before. */
@@ -19,7 +18,7 @@ export interface RowsFormProps extends ReportFormProps {
     /** Rows before "Show all". */
     limit: number;
     /** The report, where a very long list is read in full. */
-    href: string;
+    href?: string;
 }
 
 /** The groups of a report as rows: the name, the figure and its share, and a slim bar to compare them by. */
@@ -39,9 +38,9 @@ export function RowsForm({ frame, result, as, limit, href, onOpen }: RowsFormPro
     const problem = undrawable(rows.map(({ value }) => value));
     if (problem) {
         return (
-            <WidgetFrame {...frame}>
+            <Card {...frame}>
                 <EmptyNote Icon={QueryStatsIcon} title={problem} />
-            </WidgetFrame>
+            </Card>
         );
     }
 
@@ -56,7 +55,7 @@ export function RowsForm({ frame, result, as, limit, href, onOpen }: RowsFormPro
     const fill = hueMark(plotted.money ? 'money' : 'accent');
 
     return (
-        <WidgetFrame {...frame} figure={<Headline value={total.value} plotted={plotted} />}>
+        <Card {...frame} figure={<Headline value={total.value} plotted={plotted} />}>
             {as === 'parts' && <ShareBar rows={rows} named={largest.length} colorOf={colorOf} />}
             <Wide>
                 <Box component="ul" sx={{ m: 0, mx: '-10px', p: 0, listStyle: 'none', ...columnsSx }}>
@@ -103,7 +102,7 @@ export function RowsForm({ frame, result, as, limit, href, onOpen }: RowsFormPro
                 </Box>
             </Wide>
             <MoreRows {...more} href={href} />
-        </WidgetFrame>
+        </Card>
     );
 }
 

@@ -8,7 +8,7 @@ import type { DashboardDto } from '@/types/dashboard.types';
 import { dash, type, type Sx } from '../../kit/dash';
 import { plural } from '../../kit/numbers';
 import { useDesk } from '../../records/desk';
-import { failureText } from '../../screens/ScreenGate';
+import { failureText } from '../../kit/failureText';
 import { saidName } from './DetailsFields';
 import { DialogFrame } from './DialogFrame';
 
@@ -20,8 +20,14 @@ export interface ConfirmProps {
 const NARROW = 420;
 const textSx: Sx = { ...type.body, color: dash.ink2, overflowWrap: 'anywhere' };
 
-/** Drops the viewer's own arrangement of a role dashboard. */
-export function ResetDialog({ dashboard, onClose }: ConfirmProps) {
+/** What a dashboard is reset to: what the admin made for the role, or what is built in. */
+const RESETS = {
+    role: { title: 'Reset to your role’s default?', text: (name: string) => `Your own version of “${name}” goes, and your role’s comes back.` },
+    built: { title: 'Reset to the default?', text: (name: string) => `Your own version of “${name}” goes, and the one everybody starts with comes back.` },
+} as const;
+
+/** Drops the viewer's own version of a dashboard; `onReset` when it is gone. */
+export function ResetDialog({ dashboard, onClose, onReset }: ConfirmProps & { onReset?: () => void }) {
     const desk = useDesk();
     const { resetLayout } = useDashboardMutations();
     const [error, setError] = useState<string | null>(null);
@@ -29,15 +35,17 @@ export function ResetDialog({ dashboard, onClose }: ConfirmProps) {
         setError(null);
         try {
             await resetLayout.mutateAsync(dashboard.id);
-            desk.say('Back to your role’s default');
+            desk.say(dashboard.scope === 'role' ? 'Back to your role’s default' : 'Back to the default');
+            onReset?.();
             onClose();
         } catch (failure) {
             setError(failureText(failure, 'Couldn’t reset it. Try again.'));
         }
     };
+    const { title, text } = dashboard.scope === 'role' ? RESETS.role : RESETS.built;
     return (
-        <DialogFrame title="Reset to your role’s default?" action="Reset" doing="Resetting…" confirm busy={resetLayout.isPending} width={NARROW} error={error} onSubmit={() => void reset()} onClose={onClose}>
-            <Box sx={textSx}>Your own version of “{dashboard.name}” goes, and your role’s comes back.</Box>
+        <DialogFrame title={title} action="Reset" doing="Resetting…" confirm busy={resetLayout.isPending} width={NARROW} error={error} onSubmit={() => void reset()} onClose={onClose}>
+            <Box sx={textSx}>{text(dashboard.name)}</Box>
         </DialogFrame>
     );
 }

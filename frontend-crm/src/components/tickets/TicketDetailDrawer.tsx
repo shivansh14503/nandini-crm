@@ -6,7 +6,7 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
-import { withListOrigin } from '@/utils/listOrigin';
+import { withDashboardOrigin, withListOrigin } from '@/utils/listOrigin';
 import type { Ticket } from '@/types/ticket.types';
 import { useTicket } from '@/hooks/queries';
 import { AssignmentWhy } from '@/components/common/AssignmentWhy';
@@ -36,7 +36,7 @@ export function TicketDetailDrawer({ ticket, open, onClose, onEdit, hideBackdrop
 
     if (!t) return null;
 
-    const handleEdit = () => (onEdit ? onEdit(t.id) : router.push(ROUTES.TICKET_EDIT(t.id)));
+    const handleEdit = () => (onEdit ? onEdit(t.id) : router.push(withDashboardOrigin(ROUTES.TICKET_EDIT(t.id))));
 
     // The SLA timer (AUT-04), then "Why was this assigned?" (AUT-02 + F-05), under the first tab.
     const firstTab = view.formTabs[0]?.id;

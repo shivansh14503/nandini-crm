@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { buildMergeCatalog } from '../merge-fields/core/mergeFields.js';
 import { MAX_RECIPIENTS } from './customerEmail.constants.js';
 import { addressSourceOf, blockedRecipients, decodeFile } from './customerEmail.service.js';
@@ -10,6 +13,17 @@ import { canEditTemplate, templateFieldErrors } from './customerEmailTemplate.se
 /** Super Admin holds every admin area whatever is stored; a role the table lacks holds none. */
 const ADMIN_ROLE = 'Super Admin';
 const USER_ROLE = 'Sales';
+
+describe('an email kept on a record', () => {
+    it('drops the dashboards wherever it is written: a deal somebody wrote to isn’t quiet', () => {
+        const modules = fileURLToPath(new URL('..', import.meta.url));
+        const writers = readdirSync(modules, { recursive: true, encoding: 'utf8' })
+            .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+            .flatMap((file) => readFileSync(join(modules, file), 'utf8').split('prisma.recordEmail.create(').slice(1).map((after) => ({ file, after: after.slice(0, 1500) })));
+        assert.ok(writers.length >= 2, 'somebody sends it, or a workflow rule does');
+        for (const { file, after } of writers) assert.match(after, /cacheService\.invalidateAreas\('dashboard'\)/, file);
+    });
+});
 
 describe('textToEmailHtml', () => {
     it('escapes the text, keeps paragraphs and line breaks and links web addresses', () => {

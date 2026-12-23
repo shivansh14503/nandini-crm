@@ -3,32 +3,53 @@
 import type { ReactNode } from 'react';
 import type { SvgIconComponent } from '@mui/icons-material';
 import { useScreen } from '@/hooks/queries/useDashboardScreens';
-import type { ScreenInput } from '@/services/dashboard.service';
+import type { ScreenInput } from '@/types/dashboard.types';
 import type { ScreenDtos, ScreenKey } from '@/types/dashboardScreens.types';
-import { FailNote, GhostCard } from '../../kit/States';
-import { failureText } from '../../screens/ScreenGate';
-import { QuietCard, WidgetFrame } from './WidgetFrame';
+import { Card, QuietCard } from '../../kit/Card';
+import { failureText } from '../../kit/failureText';
+import { TileRow } from '../../kit/Layout';
+import { FailNote, Ghost, GhostCard, GhostRows } from '../../kit/States';
+
+/** The shape of a dashlet while it is read for the first time, as tall as what is coming. */
+export type Shape =
+    /** A list: how many rows, and how tall each is. */
+    | { rows: number; height: number }
+    /** One block: a chart, a figure. */
+    | { height: number | { xs: number; md: number } }
+    /** A row of tiles. */
+    | { tiles: number; height: number };
+
+function Coming({ title, shape }: { title: string; shape: Shape }) {
+    if ('tiles' in shape) {
+        return (
+            <TileRow title={title}>
+                {Array.from({ length: shape.tiles }, (_, i) => (
+                    <GhostCard key={i} height={shape.height} />
+                ))}
+            </TileRow>
+        );
+    }
+    return <Card title={title}>{'rows' in shape ? <GhostRows {...shape} /> : <Ghost sx={{ height: shape.height }} />}</Card>;
+}
 
 export interface ScreenWidgetProps<K extends ScreenKey> {
-    /** The screen the panel is a part of. */
+    /** The built-in tab the panel is a part of. */
     screen: K;
-    /** What the screen is asked for; null = not yet. */
+    /** What the tab is asked for; null = not yet. */
     input: ScreenInput | null;
-    /** The card's heading while there is only a note on it. */
     title: string;
-    /** Rows of the shape that is shown while it is read for the first time; none = one block, for a chart. */
-    rows?: number;
+    shape: Shape;
     Icon: SvgIconComponent;
     /** What will show here once there is something to count. */
     none: string;
     /** Whether the answer holds what the panel draws; without it the note is shown. */
     has?: (data: ScreenDtos[K]) => boolean;
-    /** The panel. `stale`: its numbers are still those of the people or period picked before. */
+    /** The panel. `stale`: its numbers are still those of what was picked before. */
     children: (data: ScreenDtos[K], stale: boolean) => ReactNode;
 }
 
-/** A panel of a fixed screen on a saved dashboard. All panels of a screen share its one request, with the screen itself too: they can't disagree. */
-export function ScreenWidget<K extends ScreenKey>({ screen, input, title, rows, Icon, none, has, children }: ScreenWidgetProps<K>) {
+/** A panel drawn from the answer of a built-in tab. All panels that ask the same share the one request: they can't disagree. */
+export function ScreenWidget<K extends ScreenKey>({ screen, input, title, shape, Icon, none, has, children }: ScreenWidgetProps<K>) {
     const { data, error, isPlaceholderData, refetch } = useScreen(screen, input);
     if (data)
         return data.empty || (has && !has(data)) ? (
@@ -40,9 +61,9 @@ export function ScreenWidget<K extends ScreenKey>({ screen, input, title, rows, 
         );
     if (error)
         return (
-            <WidgetFrame title={title}>
+            <Card title={title}>
                 <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read these numbers.')}</FailNote>
-            </WidgetFrame>
+            </Card>
         );
-    return <GhostCard rows={rows} sx={{ minHeight: rows ? undefined : 330 }} />;
+    return <Coming title={title} shape={shape} />;
 }

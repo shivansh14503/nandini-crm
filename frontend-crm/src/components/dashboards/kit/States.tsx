@@ -29,6 +29,20 @@ export function GhostCard({ height, rows = 0, sx }: { height?: number | string |
     );
 }
 
+/** Rows that are still being read for the first time. */
+export function GhostRows({ rows, height = 44, sx }: { rows: number; height?: number; sx?: Sx }) {
+    return (
+        <Box aria-hidden sx={sx}>
+            {Array.from({ length: rows }, (_, i) => (
+                <Box key={i} sx={{ display: 'flex', alignItems: 'center', gap: '12px', height }}>
+                    <Ghost sx={{ height: 12, flex: 1, maxWidth: `${64 - ((i * 17) % 30)}%` }} />
+                    <Ghost sx={{ width: 52, height: 12, ml: 'auto' }} />
+                </Box>
+            ))}
+        </Box>
+    );
+}
+
 export interface EmptyNoteProps {
     Icon: SvgIconComponent;
     /** What will show here. */

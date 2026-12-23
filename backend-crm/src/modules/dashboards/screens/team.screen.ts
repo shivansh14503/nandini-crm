@@ -3,18 +3,15 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import type { AuthUser } from '../../../types/user.types.js';
 import { addDays } from '../../../utils/zonedTime.js';
 import { activityScopeWhere } from '../../activities/activity.access.js';
-import { activityAccessSql } from '../../activities/activity.listQuery.js';
-import { COMPLETED_STATUS } from '../../activities/activity.schedule.js';
 import { businessCalendar } from '../../business-hours/businessHours.service.js';
 import { isBusinessDay, type BusinessCalendar } from '../../business-hours/businessTime.js';
 import { ticketScopeWhere } from '../../helpdesk-teams/helpdeskTeam.access.js';
 import { CLOSED_SALES_STAGES } from '../../opportunities/opportunity.validator.js';
 import { buildAccessScopeWhere, canDo } from '../../shared/accessControl.js';
-import { col } from '../../shared/listQuery/criteriaSql.js';
 import { TICKET_CLOSED_STATUSES } from '../../tickets/ticket.validator.js';
 import { splitOwners } from '../dashboard.filters.js';
-import { askedBy, askedPeriod, assertLists, cachedScreen, dayOfSql, onDaysSql, ownersSql, screenSchema, seesWorkOf, type Asked } from './screen.context.js';
-import { leadRows, wonRows } from './screen.facts.js';
+import { askedBy, askedPeriod, assertLists, cachedScreen, screenSchema, seesWorkOf, type Asked } from './screen.context.js';
+import { doneRows, leadRows, wonRows } from './screen.facts.js';
 import { GOAL_MODULE, goalsOf, goalStanding, isBehind, type PersonGoal } from './screen.goals.js';
 import { overdueCounts } from './screen.overdue.js';
 import { loadPeople, type People } from './screen.people.js';
@@ -268,13 +265,6 @@ export function teamFigures(facts: TeamFacts): TeamFigures {
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-/** Activities done on `days`: Completed ones, by their start, as goals count them. A note has no start and never counts. */
-const doneRows = (asked: Asked, days: DaysDto): Prisma.Sql => Prisma.sql`
-    SELECT [a].[id], [a].[startAt] AS [at], ${dayOfSql(col('a', 'startAt'), asked.clock)} AS [day], CAST(NULL AS DECIMAL(18, 2)) AS [amount], [a].[assignedTo] AS [owner]
-    FROM [dbo].[Activity] AS [a]
-    WHERE [a].[isDeleted] = 0 AND [a].[status] = ${COMPLETED_STATUS} AND ${onDaysSql(col('a', 'startAt'), days, asked.clock)}
-        AND ${activityAccessSql(asked.user, 'list')} AND ${ownersSql(asked.owners, 'a')}`;
-
 /** A set by owner and month, in one pass: the totals, the people and the months of their goals are the same records. */
 async function countSet(rows: Prisma.Sql, period: ScreenPeriod): Promise<TeamFigure> {
     const found = await prisma.$queryRaw<(Omit<OwnerMonth, 'amount'> & { amount: Prisma.Decimal | null })[]>(Prisma.sql`
@@ -404,11 +394,14 @@ async function readTeam(asked: Asked, picked: ScreenPeriod | null): Promise<Team
     };
 }
 
-/** The team over the picked period, as the viewer may see it. 403 for a role that lists none of its modules, or a person the viewer may not pick. */
+/**
+ * The team over the picked period, as the viewer may see it: always all of its work, whatever is asked of the records. 403 for
+ * a role that lists none of its modules, or a person the viewer may not pick.
+ */
 export async function loadTeam(body: unknown, user: AuthUser, now = new Date()): Promise<TeamScreenDto> {
-    const { people, period: picked } = screenSchema.parse(body ?? {});
+    const { people, period: picked, fresh } = screenSchema.parse(body ?? {});
     assertLists(user, 'opportunities', 'leads', 'activities', 'tickets');
-    const asked = await askedBy(user, people, now);
+    const asked = await askedBy(user, people, now, { fresh });
     const period = picked.preset === 'all' ? null : await askedPeriod(picked, asked.clock);
     // The same days can be compared with others: "Last month" with the month before, the viewer's own dates with as many days before them.
     return cachedScreen('team', asked, period ? [period.dto.from, period.dto.to, period.dto.previous] : 'all', () => readTeam(asked, period));
@@ -427,8 +420,7 @@ export const TEAM_SETS: Readonly<Record<'activities-done', RecordSet>> = {
             const rows = await presentRows(
                 'activities',
                 found.map((row) => row.id),
-                asked.user,
-                asked.clock,
+                asked,
             );
             return { count, amount, rows: rows.map((row) => withState(row, { state: 'done', tone: 'plain' })) };
         },

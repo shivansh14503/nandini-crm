@@ -2,46 +2,52 @@
 
 import { useState } from 'react';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
-import type { RecordListDto, SalesScreenDto } from '@/types/dashboardScreens.types';
+import type { SalesScreenDto } from '@/types/dashboardScreens.types';
 import { fmtCount } from '@/utils/formats';
 import { Card, MoreButton, Segmented, type Segment } from '../../kit/Card';
 import { EmptyNote } from '../../kit/States';
 import { useDesk } from '../../records/desk';
 import { RecordRows } from '../../records/RecordRows';
+import { openPushLists, type PushList } from './salesMetrics';
 
 export interface PushPanelProps {
     data: Pick<SalesScreenDto, 'quiet' | 'expiring' | 'asOf' | 'day'>;
     stale: boolean;
-    /** Rows listed, at most 8; the records panel has the rest. */
-    limit?: number;
+    title: string;
+    /** Which lists, in order. */
+    lists: readonly PushList[];
+    /** Rows listed, as far as the answer holds them; the records panel has the rest. */
+    limit: number;
 }
 
-const LISTS = {
+const FACES = {
     quiet: { label: 'Quiet', title: 'Quiet deals', set: 'quiet-deals', tip: 'Quiet deals\nOpen, untouched for 14 days, with nothing planned', none: 'Every open deal was touched in the last 14 days or has something planned' },
     expiring: { label: 'Expiring', title: 'Expiring quotations', set: 'expiring-quotes', tip: 'Expiring quotations\nOpen, and valid until a day of this week or the last', none: 'No open quotation ends within a week' },
-} as const;
-type ListKey = keyof typeof LISTS;
+} as const satisfies Record<PushList, object>;
 
 /** What is about to slip away: deals nobody has touched for two weeks, and quotations that expire this week. Each row can be called or planned from here. */
-export function PushPanel({ data, stale, limit = 6 }: PushPanelProps) {
+export function PushPanel({ data, stale, title, lists, limit }: PushPanelProps) {
     const desk = useDesk();
-    const [picked, setPicked] = useState<ListKey | null>(null);
-    const lists = (Object.keys(LISTS) as ListKey[]).flatMap((key): { key: ListKey; list: RecordListDto }[] => (data[key] ? [{ key, list: data[key] }] : []));
+    const [picked, setPicked] = useState<PushList | null>(null);
+    const open = openPushLists(data, lists).flatMap((key) => (data[key] ? [{ key, list: data[key] }] : []));
     // Until one is picked, the first that has something.
-    const shown = lists.find(({ key }) => key === picked) ?? lists.find(({ list }) => list.count > 0) ?? lists[0];
+    const shown = open.find(({ key }) => key === picked) ?? open.find(({ list }) => list.count > 0) ?? open[0];
     if (!shown) return null;
     const { key, list } = shown;
-    const { title, set, none } = LISTS[key];
-    const items = lists.map((other): Segment<ListKey> => ({ key: other.key, label: LISTS[other.key].label, count: other.list.count, tip: LISTS[other.key].tip }));
+    const face = FACES[key];
+    const several = open.length > 1;
+    const items = open.map((other): Segment<PushList> => ({ key: other.key, label: FACES[other.key].label, count: other.list.count, tip: FACES[other.key].tip }));
+    // One hidden row is worth its place more than a button that says so.
+    const rows = list.rows.slice(0, list.count === limit + 1 ? list.count : limit);
     return (
-        <Card title={lists.length > 1 ? 'Needs a push' : title} figure={lists.length > 1 ? undefined : fmtCount(list.count)} aside={lists.length > 1 && <Segmented label="Needs a push" items={items} value={key} onChange={setPicked} />} stale={stale} flush>
+        <Card title={title} figure={several ? undefined : `${face.title} · ${fmtCount(list.count)}`} aside={several && <Segmented label={title} items={items} value={key} onChange={setPicked} />} stale={stale} flush>
             {list.count === 0 ? (
-                <EmptyNote Icon={TaskAltIcon} title={none} />
+                <EmptyNote Icon={TaskAltIcon} title={face.none} />
             ) : (
                 <>
-                    <RecordRows key={key} label={title} rows={list.rows.slice(0, limit)} lead="owner" asOf={data.asOf} today={data.day} amounts />
-                    {list.count > limit && (
-                        <MoreButton onClick={() => desk.show({ title, set })} sx={{ mx: { xs: '6px', md: '10px' } }}>
+                    <RecordRows key={key} label={face.title} rows={rows} lead="owner" asOf={data.asOf} today={data.day} amounts />
+                    {list.count > rows.length && (
+                        <MoreButton onClick={() => desk.show({ title: face.title, set: face.set })} sx={{ mx: { xs: '6px', md: '10px' } }}>
                             Show all {fmtCount(list.count)}
                         </MoreButton>
                     )}

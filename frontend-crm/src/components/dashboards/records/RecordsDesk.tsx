@@ -14,13 +14,12 @@ import { useActivity } from '@/hooks/queries/useActivities';
 import { useRefreshDashboard } from '@/hooks/queries/useDashboardScreens';
 import { useUpdateTicket } from '@/hooks/queries/useTickets';
 import { activityService } from '@/services/activity.service';
+import { ticketService } from '@/services/ticket.service';
 import { COMPLETED_STATUS, TASK_TYPE, type ActivityRelatedModule } from '@/types/activity.types';
-import type { DashboardFilters } from '@/types/dashboard.types';
 import type { RecordRowDto, RowAction } from '@/types/dashboardScreens.types';
 import { withListOrigin } from '@/utils/listOrigin';
 import { useSaveFlash } from '@/utils/saveFlash';
-import { DeskContext, type Desk, type RecordsAsk } from './desk';
-import { RecordsPanel } from './RecordsPanel';
+import { DeskContext, type Desk } from './desk';
 
 // The record drawers bring every module's drawer with them: loaded when the first one is opened.
 const RelatedRecordDrawer = dynamic(() => import('@/components/activities/relatedRecord').then((m) => m.RelatedRecordDrawer), { ssr: false });
@@ -30,14 +29,17 @@ const RescheduleDialog = dynamic(() => import('@/components/activities/ActivityD
 const ActivityQuickCreateDialog = dynamic(() => import('@/components/activities/ActivityQuickCreateDialog').then((m) => m.ActivityQuickCreateDialog), { ssr: false });
 const ApprovalRequestDialog = dynamic(() => import('@/components/approvals/ApprovalRequestDialog').then((m) => m.ApprovalRequestDialog), { ssr: false });
 
+const CANT_OPEN = 'Couldn’t open this record.';
 const messageOf = (error: unknown, otherwise: string) => (error instanceof Error && error.message ? error.message : otherwise);
 
 /**
- * Does what the rows and marks of a dashboard ask for, over the page: opens records in their own drawers, lists the
- * records behind a number, completes and moves activities, plans new ones, takes and assigns tickets, decides approvals.
- * A row that was dealt with says so at once; the numbers are then read again.
+ * Does what the rows of a dashboard ask for, over the page: opens records in their own drawers, completes and moves
+ * activities, plans new ones, takes and assigns tickets, decides approvals. A row says while its record is read, and at once
+ * when it was dealt with; the numbers are then read again. The records behind a number are listed by the dashlet it stands on (`PinnedDesk`). What lies
+ * over the page belongs to the dashboard it was opened from (`open`) and closes with it: Back leads to another one, and
+ * the page keeps what is on it while a form or a record's own page is open.
  */
-export function RecordsDesk({ filters, today, children }: { filters: DashboardFilters; today: string; children: ReactNode }) {
+export function RecordsDesk({ open, children }: { open: string | null; children: ReactNode }) {
     const router = useRouter();
     const clock = useBusinessClock();
     const { user } = useAuth();
@@ -45,10 +47,22 @@ export function RecordsDesk({ filters, today, children }: { filters: DashboardFi
     const updateTicket = useUpdateTicket();
     const [record, setRecord] = useState<Pick<RecordRowDto, 'module' | 'id'> | null>(null);
     const [step, setStep] = useState<{ action: RowAction; row: RecordRowDto } | null>(null);
-    const [panel, setPanel] = useState<{ ask: RecordsAsk; n: number } | null>(null);
     const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
     const [settled, setSettled] = useState<ReadonlyMap<string, { word: string; at: number }>>(new Map());
     const [toast, setToast] = useState({ open: false, message: '', failed: false });
+    const [over, setOver] = useState(open);
+    if (over !== open) {
+        setOver(open);
+        setRecord(null);
+        setStep(null);
+    }
+    useEffect(
+        () => () => {
+            setRecord(null);
+            setStep(null);
+        },
+        [],
+    );
 
     const say = (message: string, failed = false) => setToast({ open: true, message, failed });
     // A form opened from a row comes back here once it is saved (hooks/useRecordReturn).
@@ -81,11 +95,22 @@ export function RecordsDesk({ filters, today, children }: { filters: DashboardFi
         }
     };
 
+    /** Gives a ticket to somebody, unless a colleague was faster: the list on screen can be minutes old. */
+    const assign = async (row: RecordRowDto, username: string) => {
+        const ticket = await ticketService.getById(row.id);
+        if (!ticket) throw new Error(CANT_OPEN);
+        if (ticket.assignedTo && !row.owner) {
+            refresh();
+            throw new Error('Somebody has it already.');
+        }
+        await updateTicket.mutateAsync({ id: row.id, data: { assignedTo: username } });
+    };
+
     const act: Desk['act'] = (action, row) => {
         if (running.has(row.key)) return;
         // A task has nothing to say about how it went.
         if (action === 'done' && row.type === TASK_TYPE) void run(row, () => activityService.update(row.id, { status: COMPLETED_STATUS }), 'Done', `Done: ${row.title}`);
-        else if (action === 'take') void (user && run(row, () => updateTicket.mutateAsync({ id: row.id, data: { assignedTo: user.username } }), 'Yours', `Yours now: ${row.title}`));
+        else if (action === 'take') void (user && run(row, () => assign(row, user.username), 'Yours', `Yours now: ${row.title}`));
         else if (action === 'followup') router.push(withListOrigin(relatedRecordEditHref(row.module as ActivityRelatedModule, row.id)));
         else setStep({ action, row });
     };
@@ -97,8 +122,7 @@ export function RecordsDesk({ filters, today, children }: { filters: DashboardFi
             const done = settled.get(key);
             return done && Date.parse(asOf) <= done.at ? done.word : null;
         },
-        // A new number is a new panel, with its own chips.
-        show: (ask) => setPanel((before) => ({ ask, n: (before?.n ?? 0) + 1 })),
+        show: () => undefined,
         say,
     };
 
@@ -112,18 +136,38 @@ export function RecordsDesk({ filters, today, children }: { filters: DashboardFi
     return (
         <DeskContext value={desk}>
             {children}
-            {panel && <RecordsPanel key={panel.n} ask={panel.ask} filters={filters} today={today} onClose={() => setPanel(null)} />}
-            {record?.module === 'activities' ? (
-                <ActivityDetailDrawer activityId={record.id} open onClose={closeRecord} onEdit={(id) => router.push(withListOrigin(ROUTES.ACTIVITY_EDIT(id)))} />
-            ) : record?.module === 'approvals' ? (
+            {record?.module === 'approvals' ? (
                 <ApprovalRequestDialog requestId={record.id} onClose={closeRecord} onDone={(message) => say(message)} />
             ) : (
-                record && <RelatedRecordDrawer module={record.module} id={record.id} onClose={closeRecord} />
+                record && (
+                    <OpenRecord
+                        key={`${record.module}:${record.id}`}
+                        module={record.module}
+                        id={record.id}
+                        onBusy={mark}
+                        onClose={closeRecord}
+                        onFail={() => {
+                            setRecord(null);
+                            say(CANT_OPEN, true);
+                        }}
+                    />
+                )
             )}
             {step && (step.action === 'done' || step.action === 'move') && (
-                <ActivityStep key={step.row.key} action={step.action} row={step.row} onBusy={mark} onClose={closeStep} onDone={(message, failed) => (failed ? say(message, true) : settle(step.row, step.action === 'done' ? 'Done' : 'Moved', message))} />
+                <ActivityStep
+                    key={step.row.key}
+                    action={step.action}
+                    row={step.row}
+                    onBusy={mark}
+                    onClose={closeStep}
+                    onDone={(message, failed) => {
+                        if (failed) say(message, true);
+                        else if (step.action === 'done') settle(step.row, 'Done', `Done: ${step.row.title}`);
+                        else settle(step.row, 'Moved', `Moved: ${step.row.title}`);
+                    }}
+                />
             )}
-            {step?.action === 'plan' && <PlanStep key={step.row.key} row={step.row} onBusy={mark} onClose={closeStep} onFail={() => say('Couldn’t open this record.', true)} onSaved={() => settle(step.row, 'Planned', `Planned: ${step.row.title}`)} />}
+            {step?.action === 'plan' && <PlanStep key={step.row.key} row={step.row} onBusy={mark} onClose={closeStep} onFail={() => say(CANT_OPEN, true)} onSaved={() => settle(step.row, 'Planned', `Planned: ${step.row.title}`)} />}
             {step?.action === 'review' && (
                 <ApprovalRequestDialog
                     requestId={step.row.id}
@@ -140,7 +184,7 @@ export function RecordsDesk({ filters, today, children }: { filters: DashboardFi
                 onSelect={(picked) => {
                     if (!step) return;
                     closeStep();
-                    void run(step.row, () => updateTicket.mutateAsync({ id: step.row.id, data: { assignedTo: picked.username } }), 'Assigned', `Assigned to ${picked.name}`);
+                    void run(step.row, () => assign(step.row, picked.username), 'Assigned', `Assigned to ${picked.name}`);
                 }}
             />
             <AppToast open={toast.open} message={toast.message} severity={toast.failed ? 'error' : 'success'} onClose={() => setToast((before) => ({ ...before, open: false }))} />
@@ -165,6 +209,20 @@ function useStepLoad(key: string, { ready, failed }: { ready: boolean; failed: b
     }, [key, ready, failed]);
 }
 
+/** A record in its own drawer, once it has been read. */
+function OpenRecord({ module, id, onBusy, onClose, onFail }: { module: Exclude<RecordRowDto['module'], 'approvals'>; id: string; onBusy: (key: string, on: boolean) => void; onClose: () => void; onFail: () => void }) {
+    const router = useRouter();
+    const isActivity = module === 'activities';
+    const activity = useActivity(isActivity ? id : undefined);
+    const related = useRelatedRecord(isActivity ? undefined : module, id);
+    const ready = Boolean(isActivity ? activity.data : related.record);
+    const reading = isActivity ? activity.isLoading : related.loading;
+    useStepLoad(`${module}:${id}`, { ready, failed: !ready && !reading }, onBusy, onFail);
+    if (!ready) return null;
+    if (isActivity) return <ActivityDetailDrawer activityId={id} open onClose={onClose} onEdit={(edited) => router.push(withListOrigin(ROUTES.ACTIVITY_EDIT(edited)))} />;
+    return <RelatedRecordDrawer module={module} id={id} onClose={onClose} />;
+}
+
 /** The drawer's own "Mark complete" and "Reschedule" dialogs, once the activity has been read. */
 function ActivityStep({
     action,
@@ -182,11 +240,11 @@ function ActivityStep({
     const clock = useBusinessClock();
     const { data, isError } = useActivity(row.id);
     useStepLoad(row.key, { ready: Boolean(data), failed: isError }, onBusy, () => {
-        onDone('Couldn’t open this activity.', true);
+        onDone(CANT_OPEN, true);
         onClose();
     });
     if (!data) return null;
-    return action === 'done' ? <CompleteDialog activity={data} onClose={onClose} onDone={onDone} /> : <RescheduleDialog activity={data} clock={clock} onClose={onClose} onDone={onDone} />;
+    return action === 'done' ? <CompleteDialog activity={data} named onClose={onClose} onDone={onDone} /> : <RescheduleDialog activity={data} clock={clock} named onClose={onClose} onDone={onDone} />;
 }
 
 /** A new activity about the row's record, which is read first so that its organization and contact come along. */

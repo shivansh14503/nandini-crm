@@ -9,7 +9,7 @@ import { overdueActivitiesWhere } from '../../notifications/morningSummary.servi
 import { canAccessRecord } from '../../shared/accessControl.js';
 import { splitOwners } from '../dashboard.filters.js';
 import { assignedToOf } from '../dashboard.run.js';
-import type { Asked } from './screen.context.js';
+import { countedOf, type Asked } from './screen.context.js';
 import { presentRows, withState } from './screen.rows.js';
 import type { RecordSet } from './screen.sets.js';
 import type { RecordRowDto } from './screen.types.js';
@@ -20,7 +20,8 @@ import type { RecordRowDto } from './screen.types.js';
  * put on the calendar). Today, Team and the records panel all count it here.
  */
 
-export type OverdueModule = 'activities' | 'leads' | 'opportunities';
+const OVERDUE_MODULES = ['activities', 'leads', 'opportunities'] as const;
+export type OverdueModule = (typeof OVERDUE_MODULES)[number];
 
 export interface OverdueItem {
     module: OverdueModule;
@@ -74,24 +75,68 @@ export async function overdueCounts(asked: Asked): Promise<{ total: number; byOw
     return { total: groups.reduce((sum, group) => sum + group._count._all, 0), byOwner: counts };
 }
 
-/** The overdue work, the oldest first, and how much there is. */
-export async function overdueItems(asked: Asked): Promise<{ total: number; items: OverdueItem[] }> {
+interface Read<Row> {
+    total: number;
+    /** The first `OVERDUE_SCAN` of them. */
+    rows: Row[];
+}
+
+/**
+ * The overdue work of one module. What was asked of its records is no part of the `where` it is read with, so then all of it
+ * is read, and only what counts is kept.
+ */
+async function readOverdue<Row extends { id: string }>(asked: Asked, module: OverdueModule, count: () => Promise<number>, read: (take?: number) => Promise<Row[]>): Promise<Read<Row>> {
+    if (!asked.records[module]?.tests) {
+        const [total, rows] = await Promise.all([count(), read(OVERDUE_SCAN)]);
+        return { total, rows };
+    }
+    const all = await read();
+    const counts = await countedOf(
+        asked,
+        module,
+        all.map(({ id }) => id),
+    );
+    const rows = all.filter(({ id }) => counts(id));
+    return { total: rows.length, rows: rows.slice(0, OVERDUE_SCAN) };
+}
+
+/** The overdue work of `modules`, the oldest first, and how much there is. */
+export async function overdueItems(asked: Asked, modules: readonly OverdueModule[] = OVERDUE_MODULES): Promise<{ total: number; items: OverdueItem[] }> {
     const where = await overdueWheres(asked);
     const select = { id: true, assignedTo: true, createdBy: true, followupType: true } as const;
-    const oldest = { orderBy: [{ nextFollowupDate: 'asc' as const }, { id: 'asc' as const }], take: OVERDUE_SCAN };
-    const [activityTotal, leadTotal, dealTotal, activities, leads, deals] = await Promise.all([
-        prisma.activity.count({ where: where.activities }),
-        prisma.lead.count({ where: where.leads }),
-        prisma.opportunity.count({ where: where.opportunities }),
-        prisma.activity.findMany({ where: where.activities, select: { ...select, startAt: true, allDay: true }, orderBy: [{ startAt: 'asc' }, { id: 'asc' }], take: OVERDUE_SCAN }),
-        prisma.lead.findMany({ where: where.leads, select: { ...select, nextFollowupDate: true }, ...oldest }),
-        prisma.opportunity.findMany({ where: where.opportunities, select: { ...select, nextFollowupDate: true }, ...oldest }),
+    const orderBy = [{ nextFollowupDate: 'asc' as const }, { id: 'asc' as const }];
+    const none = { total: 0, rows: [] };
+    const [activities, leads, deals] = await Promise.all([
+        modules.includes('activities')
+            ? readOverdue(
+                  asked,
+                  'activities',
+                  () => prisma.activity.count({ where: where.activities }),
+                  (take) => prisma.activity.findMany({ where: where.activities, select: { ...select, startAt: true, allDay: true }, orderBy: [{ startAt: 'asc' }, { id: 'asc' }], take }),
+              )
+            : none,
+        modules.includes('leads')
+            ? readOverdue(
+                  asked,
+                  'leads',
+                  () => prisma.lead.count({ where: where.leads }),
+                  (take) => prisma.lead.findMany({ where: where.leads, select: { ...select, nextFollowupDate: true }, orderBy, take }),
+              )
+            : none,
+        modules.includes('opportunities')
+            ? readOverdue(
+                  asked,
+                  'opportunities',
+                  () => prisma.opportunity.count({ where: where.opportunities }),
+                  (take) => prisma.opportunity.findMany({ where: where.opportunities, select: { ...select, nextFollowupDate: true }, orderBy, take }),
+              )
+            : none,
     ]);
     const followup =
         (module: OverdueModule) =>
-        (row: (typeof leads)[number]): OverdueItem => ({ module, id: row.id, owner: row.assignedTo, createdBy: row.createdBy, at: null, day: toDateOnly(row.nextFollowupDate), type: row.followupType });
+        (row: (typeof leads.rows)[number]): OverdueItem => ({ module, id: row.id, owner: row.assignedTo, createdBy: row.createdBy, at: null, day: toDateOnly(row.nextFollowupDate), type: row.followupType });
     const items: OverdueItem[] = [
-        ...activities.map((row): OverdueItem => ({
+        ...activities.rows.map((row): OverdueItem => ({
             module: 'activities',
             id: row.id,
             owner: row.assignedTo,
@@ -101,10 +146,10 @@ export async function overdueItems(asked: Asked): Promise<{ total: number; items
             day: row.startAt ? zonedDayOf(row.startAt, asked.clock.timeZone) : asked.clock.day,
             type: row.followupType,
         })),
-        ...leads.map(followup('leads')),
-        ...deals.map(followup('opportunities')),
+        ...leads.rows.map(followup('leads')),
+        ...deals.rows.map(followup('opportunities')),
     ];
-    return { total: activityTotal + leadTotal + dealTotal, items: items.sort((a, b) => a.day.localeCompare(b.day) || (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0) || a.id.localeCompare(b.id)) };
+    return { total: activities.total + leads.total + deals.total, items: items.sort((a, b) => a.day.localeCompare(b.day) || (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0) || a.id.localeCompare(b.id)) };
 }
 
 /**
@@ -118,16 +163,14 @@ export function asFollowup(row: RecordRowDto, item: Pick<OverdueItem, 'module' |
 }
 
 /** Overdue items as rows, in the items' order. */
-export async function presentOverdue(items: readonly OverdueItem[], { user, clock }: Asked): Promise<RecordRowDto[]> {
-    const modules: OverdueModule[] = ['activities', 'leads', 'opportunities'];
+export async function presentOverdue(items: readonly OverdueItem[], asked: Asked): Promise<RecordRowDto[]> {
     const rows = (
         await Promise.all(
-            modules.map((module) =>
+            OVERDUE_MODULES.map((module) =>
                 presentRows(
                     module,
                     items.filter((item) => item.module === module).map((item) => item.id),
-                    user,
-                    clock,
+                    asked,
                 ),
             ),
         )
@@ -135,7 +178,7 @@ export async function presentOverdue(items: readonly OverdueItem[], { user, cloc
     const rowOf = new Map(rows.map((row) => [row.key.toLowerCase(), row]));
     return items.flatMap((item) => {
         const row = rowOf.get(`${item.module}:${item.id}`.toLowerCase());
-        return row ? [withState(asFollowup(row, item, user), { state: 'late', tone: 'bad', at: item.at?.toISOString() ?? null, day: item.at ? null : item.day })] : [];
+        return row ? [withState(asFollowup(row, item, asked.user), { state: 'late', tone: 'bad', at: item.at?.toISOString() ?? null, day: item.at ? null : item.day })] : [];
     });
 }
 
@@ -148,7 +191,7 @@ async function narrowOwners(owners: string[] | null, where: readonly { field: st
 }
 
 export const OVERDUE_SET: RecordSet = {
-    modules: ['activities', 'leads', 'opportunities'],
+    modules: OVERDUE_MODULES,
     money: false,
     fields: ['owner'],
     async list(asked) {

@@ -1,26 +1,27 @@
 import { z } from 'zod';
+import { ENV } from '../../config/env.js';
 import { prisma } from '../../config/prisma.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
-import { addDays } from '../../utils/zonedTime.js';
+import { addDays, zonedStartOfDay } from '../../utils/zonedTime.js';
 import { businessToday } from '../../validators/notInPast.js';
-import { COMPLETED_STATUS } from '../activities/activity.schedule.js';
-import { CLOSED_WON_AT_FIELD, CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
-import { summaryDefinitionSchema, type ReportModule, type SummaryDefinition } from '../reports/report.definition.js';
-import { REPORT_QUERIES } from '../reports/report.queries.js';
-import type { SummaryRow } from '../reports/report.run.js';
+import type { PermissionModule } from '../roles/permissions.js';
 import { reportsOf } from '../roles/roleRegistry.js';
 import { canDo, hasAdminArea } from '../shared/accessControl.js';
-import { OWNER_FIELD, usernameSchema } from './dashboard.filters.js';
-import { holds, ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing } from './dashboard.run.js';
+import { usernameSchema } from './dashboard.filters.js';
+import { ROLE_DASHBOARD_AREA } from './dashboard.run.js';
+import { askedBy, type Asked } from './screens/screen.context.js';
+import { doneRows, leadRows, wonRows } from './screens/screen.facts.js';
+import type { DaysDto } from './screens/screen.types.js';
 
 /**
  * Monthly goals (dashboard redesign, Jira CRM-606): what a person is to bring in each month, and how far they are.
  *
  * - **Three figures**: the value of the deals won (by Closed Won On), new leads (Created On) and activities done (Start),
- *   by Assigned To, with the viewer's access. The Sales and Team screens count them the same way (screens/screen.tally.ts).
+ *   by Assigned To, with the viewer's access. The Sales and Team tabs count the same records (screens/screen.facts.ts).
  * - **A goal stands until it is changed**: it is saved with the month it applies from (`UserGoal`), and a month's goal
  *   is the newest one at or before it. Earlier months keep the goal they had.
  * - **Who sets them**: a person's manager (anyone above them in Reports to) and admins with Users & roles, who can set
@@ -28,7 +29,7 @@ import { holds, ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing } from './dash
  * - **Who sees them**: everyone their own; a manager their team's; those admins everyone's. The screens show them
  *   (screens/screen.goals.ts); the morning summary email has the reader's own (`loadOwnGoals`).
  *
- * The pure parts (`goalMonth`, `standingGoals`, `resultOf`, `goalChanges`) are unit tested in dashboard.goals.test.ts.
+ * The pure parts (`goalMonth`, `standingGoals`, `broughtInSql`, `goalChanges`) are unit tested in dashboard.goals.test.ts.
  */
 
 /** The figures a goal can be set for. */
@@ -107,41 +108,27 @@ export function standingGoals(rows: readonly GoalRow[], month: string): Map<numb
 
 // ── What was brought in ──────────────────────────────────────────────────────
 
-/** How a figure is counted: a summary of its module's records by Assigned To, by the date they count on. */
-interface GoalReport {
-    module: ReportModule;
-    periodField: string;
-    definition: SummaryDefinition;
-    /** What a row of the summary adds to the figure. */
-    read: (row: SummaryRow) => number;
-}
-
-const byOwner = (definition: Partial<Pick<SummaryDefinition, 'measures' | 'conditions'>>): SummaryDefinition =>
-    summaryDefinitionSchema.parse({ kind: 'summary', groups: [{ fieldKey: OWNER_FIELD }], measures: [], conditions: null, ...definition });
-
-export const GOAL_REPORTS: Readonly<Record<GoalMetricKey, GoalReport>> = {
-    won: {
-        module: 'opportunities',
-        periodField: CLOSED_WON_AT_FIELD,
-        definition: byOwner({ measures: [{ fn: 'sum', fieldKey: 'builtin.grandTotal' }], conditions: holds('salesStage', 'in', [CLOSED_WON_STAGE]) }),
-        read: (row) => row.values[0] ?? 0,
-    },
-    leads: { module: 'leads', periodField: 'createdAt', definition: byOwner({}), read: (row) => row.count },
-    activities: { module: 'activities', periodField: 'startAt', definition: byOwner({ conditions: holds('status', 'in', [COMPLETED_STATUS]) }), read: (row) => row.count },
+const COUNT = Prisma.sql`COUNT(*)`;
+/** The records a figure counts, as the tabs count them, and what they come to. */
+const FIGURES: Readonly<Record<GoalMetricKey, { module: PermissionModule; rows: (asked: Asked, days: DaysDto) => Prisma.Sql; total: Prisma.Sql }>> = {
+    won: { module: 'opportunities', rows: wonRows, total: Prisma.sql`SUM([r].[amount])` },
+    leads: { module: 'leads', rows: leadRows, total: COUNT },
+    activities: { module: 'activities', rows: doneRows, total: COUNT },
 };
 
-/** What a person brought in, out of a figure's rows (pure): a record several people share counts for each of them. */
-export function resultOf(rows: readonly SummaryRow[], read: GoalReport['read'], username: string): number {
-    const person = username.trim().toLowerCase();
-    return rows.filter((row) => (row.keys[0]?.value ?? '').split(',').some((owner) => owner.trim().toLowerCase() === person)).reduce((sum, row) => sum + read(row), 0);
-}
+/** One row per figure: what the asked people brought in on `days`, as the asking user may see it. Pure. */
+export const broughtInSql = (keys: readonly GoalMetricKey[], asked: Asked, days: DaysDto): Prisma.Sql =>
+    Prisma.join(
+        keys.map((key) => Prisma.sql`SELECT ${key} AS [key], ${FIGURES[key].total} AS [total] FROM (${FIGURES[key].rows(asked, days)}) AS [r]`),
+        ' UNION ALL ',
+    );
 
-/** What the user brought in for a figure over the month. */
-async function ownResult(metric: GoalMetricKey, { from, to }: GoalMonth, user: AuthUser): Promise<number> {
-    const { module, definition, periodField, read } = GOAL_REPORTS[metric];
-    const { narrow } = await widgetNarrowing({ module, definition }, { people: { kind: 'me' }, period: { preset: 'custom', from, to }, followsPeriod: true, periodField }, user);
-    const result = await runNarrowed(user, module, definition, 'list', narrow);
-    return result.kind === 'summary' ? resultOf(result.rows, read, user.username) : 0;
+/** What the user brought in over the month of `today`; the records they share with somebody count in full. */
+async function ownResults(keys: readonly GoalMetricKey[], { from, to }: GoalMonth, today: string, user: AuthUser): Promise<ReadonlyMap<string, number>> {
+    if (keys.length === 0) return new Map();
+    const asked = await askedBy(user, { kind: 'me' }, zonedStartOfDay(today, ENV.BUSINESS_TIMEZONE));
+    const rows = await prisma.$queryRaw<{ key: string; total: Prisma.Decimal | null }[]>(broughtInSql(keys, asked, { from, to }));
+    return new Map(rows.map(({ key, total }) => [key, Number(total ?? 0)]));
 }
 
 /** A goal of the user's own, and what they brought in so far. */
@@ -168,20 +155,25 @@ const nameOf = (user: { username: string; fullName: string }) => user.fullName.t
 const toGoalRow = (row: { userId: number; metric: string; month: string; target: { toString(): string } | null }): GoalRow => ({ ...row, target: row.target === null ? null : Number(row.target) });
 
 /**
- * The user's own goals of `today`'s month and how far they are, for the morning summary email; no rows for someone
+ * The user's own goals of `today`'s month and how far they are, for Today and the morning summary email; no rows for someone
  * without a goal (the usual case: one small read, nothing counted).
  */
 export async function loadOwnGoals(user: AuthUser, today: string): Promise<{ day: number; days: number; rows: OwnGoal[] }> {
     const month = goalMonth(today);
     const set = await prisma.userGoal.findMany({ where: { userId: user.id, month: { lte: month.key } }, select: { userId: true, metric: true, month: true, target: true } });
     const goals = standingGoals(set.map(toGoalRow), month.key).get(user.id);
-    // A figure the user's role can't list is left out, as on the screens.
+    // A figure the user's role can't list is left out, as on the tabs.
     const held = GOAL_METRICS.flatMap(({ key, label }) => {
         const goal = goals?.get(key);
-        return goal && canDo(user, REPORT_QUERIES[GOAL_REPORTS[key].module].permissionModule, 'list') ? [{ key, label, money: key === MONEY_METRIC, goal }] : [];
+        return goal && canDo(user, FIGURES[key].module, 'list') ? [{ key, label, money: key === MONEY_METRIC, goal }] : [];
     });
-    const rows = await Promise.all(held.map(async (own) => ({ ...own, actual: await ownResult(own.key, month, user) })));
-    return { day: month.day, days: month.days, rows };
+    const results = await ownResults(
+        held.map(({ key }) => key),
+        month,
+        today,
+        user,
+    );
+    return { day: month.day, days: month.days, rows: held.map((own) => ({ ...own, actual: results.get(own.key) ?? 0 })) };
 }
 
 // ── Setting goals ────────────────────────────────────────────────────────────

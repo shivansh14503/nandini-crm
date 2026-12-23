@@ -27,9 +27,12 @@ async function approvals(asked: Asked): Promise<RecordListDto | null> {
     return waiting && { count: waiting.count, amount: 0, rows: waiting.rows.slice(0, ATTENTION_ROWS) };
 }
 
+const attentionSchema = nowScreenSchema.pick({ people: true, fresh: true });
+
 /** What needs attention among the page's people, as the viewer may see it. 403 for a person they may not pick. */
 export async function loadAttention(body: unknown, user: AuthUser, now = new Date()): Promise<AttentionDto> {
-    const asked = await askedBy(user, nowScreenSchema.parse(body ?? {}).people, now);
+    const { people, fresh } = attentionSchema.parse(body ?? {});
+    const asked = await askedBy(user, people, now, { fresh });
     return cachedScreen('attention', asked, null, async () => {
         const groups = await Promise.all(
             ATTENTION_KINDS.map(async (kind) => {

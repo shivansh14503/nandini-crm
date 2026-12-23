@@ -9,31 +9,32 @@ import { ROUTES } from '@/config/constants';
 import { DASHBOARD_REFRESH_MS } from '@/hooks/queries/dashboardKeys';
 import { useAdminSessions } from '@/hooks/queries/useSessionsAdmin';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { Card, type CardProps } from '../../kit/Card';
 import { ellipsis, type } from '../../kit/dash';
+import { failureText } from '../../kit/failureText';
 import { plural } from '../../kit/numbers';
-import { EmptyNote, FailNote } from '../../kit/States';
+import { EmptyNote, FailNote, GhostRows } from '../../kit/States';
 import { useNow } from '../../records/useNow';
-import { failureText } from '../../screens/ScreenGate';
+import type { BuiltInProps } from '../builtins';
 import { lineListSx, lineRowSx } from './lineList';
 import { MoreLink } from './MoreRows';
 import { Wide } from './reportForm';
-import { GhostRows, WidgetFrame, type WidgetFrameProps } from './WidgetFrame';
 
 const LIMIT = 6;
 
 /** Who has a live session, the one who did something last first. Signing someone out is done on the Sessions page. */
-export function SignedInNow({ title }: { title: string }) {
+export function SignedInNow({ name: title }: BuiltInProps) {
     useDisplayFormats();
     const now = useNow().getTime();
     const { data, error, refetch } = useAdminSessions(DASHBOARD_REFRESH_MS);
-    const frame: Omit<WidgetFrameProps, 'children'> = { title, href: ROUTES.ADMIN_SESSIONS };
-    if (!data) return <WidgetFrame {...frame}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read who is signed in.')}</FailNote> : <GhostRows rows={LIMIT} height={56} />}</WidgetFrame>;
+    const frame: Omit<CardProps, 'children'> = { title, href: ROUTES.ADMIN_SESSIONS };
+    if (!data) return <Card {...frame}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read who is signed in.')}</FailNote> : <GhostRows rows={LIMIT} height={56} />}</Card>;
     const people = groupByPerson(data.sessions);
     // The server lists the latest sessions only: past those there are more.
     const orMore = data.more ? '+' : '';
     const shown = people.length <= LIMIT + 1 ? people : people.slice(0, LIMIT);
     return (
-        <WidgetFrame {...frame} tip={data.available ? `${plural(data.sessions.length, 'session')}${orMore && ' or more'}` : undefined} figure={people.length > 0 && `${fmtCount(people.length)}${orMore}`} flush>
+        <Card {...frame} tip={data.available ? `${plural(data.sessions.length, 'session')}${orMore && ' or more'}` : undefined} figure={people.length > 0 && `${fmtCount(people.length)}${orMore}`} flush>
             {!people.length ? (
                 <EmptyNote Icon={LoginIcon} title={data.available ? 'Nobody is signed in' : 'Sessions can’t be read right now'} />
             ) : (
@@ -61,6 +62,6 @@ export function SignedInNow({ title }: { title: string }) {
                     {orMore}
                 </MoreLink>
             )}
-        </WidgetFrame>
+        </Card>
     );
 }

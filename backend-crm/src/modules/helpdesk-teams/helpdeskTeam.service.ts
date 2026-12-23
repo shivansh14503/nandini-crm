@@ -3,11 +3,12 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { auditService } from '../../services/audit.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
-import { helpdeskTeamsOf, refresh as refreshAccessSnapshot } from '../roles/roleRegistry.js';
+import { helpdeskTeamsOf } from '../roles/roleRegistry.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
 import { freshMailboxRow } from '../email-to-ticket/emailToTicket.constants.js';
 import { mailProviderFor } from '../email-to-ticket/emailToTicket.provider.js';
+import { applyAccessChange } from '../users/userEmail.service.js';
 import type { HelpdeskTeamSaveInput } from './helpdeskTeam.validator.js';
 
 /**
@@ -208,7 +209,7 @@ export const helpdeskTeamService = {
             } else if (!emailToTicket && changes.emailToTicket) await tx.helpdeskMailbox.deleteMany({ where: { teamId: id } });
             await auditService.record(tx, { entityType: 'SecurityGroup', entityId: String(id), action: 'UPDATE', changedBy: actor.username, changes });
         });
-        await refreshAccessSnapshot();
+        await applyAccessChange();
         return this.adminList();
     },
 
@@ -237,7 +238,7 @@ export const helpdeskTeamService = {
                 },
             });
         });
-        await refreshAccessSnapshot();
+        await applyAccessChange();
         return this.adminList();
     },
 

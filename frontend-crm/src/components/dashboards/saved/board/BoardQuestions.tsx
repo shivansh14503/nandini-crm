@@ -2,9 +2,8 @@
 
 import { useState } from 'react';
 import { Box } from '@mui/material';
-import type { DashboardDto } from '@/types/dashboard.types';
 import { dash, type, type Sx } from '../../kit/dash';
-import { failureText } from '../../screens/ScreenGate';
+import { failureText } from '../../kit/failureText';
 import { DialogFrame } from '../dialogs/DialogFrame';
 
 interface QuestionProps {
@@ -39,11 +38,6 @@ function Question({ title, text, action, doing, run, otherwise, onClose }: Quest
         </DialogFrame>
     );
 }
-
-/** Before somebody's own version of a role dashboard goes. */
-export const ResetQuestion = ({ dashboard, onReset, onClose }: { dashboard: DashboardDto; onReset: () => Promise<unknown>; onClose: () => void }) => (
-    <Question title="Reset to your role’s default?" text={`Your own version of “${dashboard.name}” goes, and your role’s comes back.`} action="Reset" doing="Resetting…" run={onReset} otherwise="Couldn’t reset it. Try again." onClose={onClose} />
-);
 
 /** The save was refused: a newer version is stored than the one these changes were made to. */
 export const NewerQuestion = ({ onLoad, onClose }: { onLoad: () => Promise<unknown>; onClose: () => void }) => (

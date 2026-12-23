@@ -11,14 +11,15 @@ import { ROUTES } from '@/config/constants';
 import { useDiagnostics } from '@/hooks/queries/useSystemHealth';
 import type { ServiceStatus } from '@/types/systemHealth.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { Card, type CardProps } from '../../kit/Card';
 import { dash, ellipsis, hueText, tint, type } from '../../kit/dash';
+import { failureText } from '../../kit/failureText';
 import { plural } from '../../kit/numbers';
-import { FailNote } from '../../kit/States';
+import { FailNote, GhostRows } from '../../kit/States';
 import { useNow } from '../../records/useNow';
-import { failureText } from '../../screens/ScreenGate';
+import type { BuiltInProps } from '../builtins';
 import { lineListSx, lineRowSx, pressRowSx, wholeRowSx } from './lineList';
 import { Wide } from './reportForm';
-import { GhostRows, WidgetFrame, type WidgetFrameProps } from './WidgetFrame';
 
 /** Every read runs all the checks: less often than the rest of the dashboard. */
 const READ_AGAIN_MS = 5 * 60_000;
@@ -38,12 +39,12 @@ interface Check {
 }
 
 /** What the CRM runs on: what is down or needs a look first, in its colour; what works in grey. A press opens the page that says more. */
-export function SystemHealth({ title }: { title: string }) {
+export function SystemHealth({ name: title }: BuiltInProps) {
     useDisplayFormats();
     const now = useNow().getTime();
     const { data, error, refetch } = useDiagnostics(true, READ_AGAIN_MS);
-    const frame: Omit<WidgetFrameProps, 'children'> = { title, href: ROUTES.ADMIN_SYSTEM_HEALTH };
-    if (!data) return <WidgetFrame {...frame}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t run the checks.')}</FailNote> : <GhostRows rows={7} height={44} />}</WidgetFrame>;
+    const frame: Omit<CardProps, 'children'> = { title, href: ROUTES.ADMIN_SYSTEM_HEALTH };
+    if (!data) return <Card {...frame}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t run the checks.')}</FailNote> : <GhostRows rows={7} height={44} />}</Card>;
     const checks = data.services.map(({ key, label, status, summary, detail }): Check => ({ key, label, status, text: summary, tip: detail && detail !== summary ? `${summary}\n${detail}` : undefined })).sort((a, b) => STATUS[a.status].rank - STATUS[b.status].rank);
     const problems = checks.filter(({ status }) => status !== 'ok');
     const worst = problems[0] && STATUS[problems[0].status].tone;
@@ -51,7 +52,7 @@ export function SystemHealth({ title }: { title: string }) {
     const settings = data.readiness.filter(({ status }) => status === 'warning');
     if (settings.length) checks.splice(problems.length, 0, { key: 'settings', label: 'Settings', status: 'warning', text: `${fmtCount(settings.length)} to check`, tip: ['Settings to check', ...settings.map(({ label }) => label)].join('\n') });
     return (
-        <WidgetFrame
+        <Card
             {...frame}
             tip={`Checked ${relativeTime(data.checkedAt, now).toLowerCase()}`}
             figure={
@@ -85,6 +86,6 @@ export function SystemHealth({ title }: { title: string }) {
                     })}
                 </Box>
             </Wide>
-        </WidgetFrame>
+        </Card>
     );
 }

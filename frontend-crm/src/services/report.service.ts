@@ -23,6 +23,24 @@ export type ReportExportFormat = ExportFileFormat | 'pdf';
 const BASE = '/api/reports';
 const EXPORT_TIMEOUT_MS = 5 * 60 * 1000;
 
+/** Asks for a report as a CSV / Excel / PDF file, and says how many records are in it. */
+export async function reportFile(endpoint: string, body: { format: ReportExportFormat }): Promise<ExportFileResult> {
+    const res = await fetchBinary(
+        endpoint,
+        { method: 'POST', accept: 'text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/pdf', body: JSON.stringify(body) },
+        { timeoutMs: EXPORT_TIMEOUT_MS, timeoutMessage: 'The export took too long. Narrow the filter and try again.' }
+    );
+    const limitedBy = res.headers.get('X-Export-Limited-By');
+    const rows = Number(res.headers.get('X-Export-Rows') ?? 0);
+    return {
+        blob: await res.blob(),
+        fileName: parseContentDispositionFileName(res.headers.get('Content-Disposition'), `report.${body.format}`),
+        rows,
+        total: Math.max(Number(res.headers.get('X-Export-Total') ?? rows), rows),
+        limitedBy: limitedBy === 'role' || limitedBy === 'system' ? limitedBy : null,
+    };
+}
+
 export const reportService = {
     /** A module's fields, then those of the related modules at the end of `paths` (path tokens). */
     catalog: async (module: ReportModule, paths: readonly string[] = []): Promise<ReportCatalog> => {
@@ -35,22 +53,7 @@ export const reportService = {
     run: async (body: { module: ReportModule; definition: ReportDefinition; page?: number; limit?: number; drill?: ReportDrillMark[] }, signal?: AbortSignal): Promise<ReportResult> =>
         (await apiClient.post<ApiResponse<ReportResult>>(`${BASE}/run`, body, { signal })).data,
     /** The report as a CSV / Excel / PDF file (needs Export on the module; capped like a list export, a PDF at 2,000 records). */
-    export: async (body: { module: ReportModule; definition: ReportDefinition; format: ReportExportFormat; name?: string }): Promise<ExportFileResult> => {
-        const res = await fetchBinary(
-            `${BASE}/export`,
-            { method: 'POST', accept: 'text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/pdf', body: JSON.stringify(body) },
-            { timeoutMs: EXPORT_TIMEOUT_MS, timeoutMessage: 'The export took too long. Narrow the filter and try again.' }
-        );
-        const limitedBy = res.headers.get('X-Export-Limited-By');
-        const rows = Number(res.headers.get('X-Export-Rows') ?? 0);
-        return {
-            blob: await res.blob(),
-            fileName: parseContentDispositionFileName(res.headers.get('Content-Disposition'), `report.${body.format}`),
-            rows,
-            total: Math.max(Number(res.headers.get('X-Export-Total') ?? rows), rows),
-            limitedBy: limitedBy === 'role' || limitedBy === 'system' ? limitedBy : null,
-        };
-    },
+    export: (body: { module: ReportModule; definition: ReportDefinition; format: ReportExportFormat; name?: string }): Promise<ExportFileResult> => reportFile(`${BASE}/export`, body),
     shareRoles: async (): Promise<{ id: number; name: string }[]> => (await apiClient.get<ApiResponse<{ id: number; name: string }[]>>(`${BASE}/share-roles`)).data,
     /** Standard reports (RPT-03) on modules the user can view. */
     standard: async (): Promise<StandardReportDto[]> => (await apiClient.get<ApiResponse<StandardReportDto[]>>(`${BASE}/standard`)).data,

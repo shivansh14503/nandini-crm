@@ -35,7 +35,7 @@ import { isShownField } from '@/utils/recordNumbers';
 import { usePermissions } from '@/hooks/usePermissions';
 import { isPermissionModule } from '@/utils/permissions';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
-import { withListOrigin } from '@/utils/listOrigin';
+import { withDashboardOrigin, withListOrigin } from '@/utils/listOrigin';
 
 export interface SecondaryDrawerEntity {
     type: string;
@@ -93,7 +93,7 @@ export function RelatedSecondaryDrawer({
                     activity={data as unknown as Activity}
                     open
                     onClose={onClose}
-                    onEdit={(id) => router.push(ROUTES.ACTIVITY_EDIT(id))}
+                    onEdit={(id) => router.push(withDashboardOrigin(ROUTES.ACTIVITY_EDIT(id)))}
                 />
             );
 
@@ -109,7 +109,7 @@ export function RelatedSecondaryDrawer({
                     contract={data as unknown as Contract}
                     open
                     onClose={onClose}
-                    onEdit={(id) => router.push(ROUTES.CONTRACT_EDIT(id))}
+                    onEdit={(id) => router.push(withDashboardOrigin(ROUTES.CONTRACT_EDIT(id)))}
                 />
             );
 
@@ -119,7 +119,7 @@ export function RelatedSecondaryDrawer({
                     lead={data as unknown as Lead}
                     open
                     onClose={onClose}
-                    onEdit={(id) => router.push(ROUTES.LEAD_EDIT(id))}
+                    onEdit={(id) => router.push(withDashboardOrigin(ROUTES.LEAD_EDIT(id)))}
                 />
             );
 
@@ -129,7 +129,7 @@ export function RelatedSecondaryDrawer({
                     opportunity={data as unknown as Opportunity}
                     open
                     onClose={onClose}
-                    onEdit={(id) => router.push(ROUTES.OPPORTUNITY_EDIT(id))}
+                    onEdit={(id) => router.push(withDashboardOrigin(ROUTES.OPPORTUNITY_EDIT(id)))}
                 />
             );
 
@@ -142,7 +142,7 @@ export function RelatedSecondaryDrawer({
                     quotation={data as unknown as Quotation}
                     open
                     onClose={onClose}
-                    onEdit={(id) => router.push(ROUTES.QUOTATION_EDIT(id))}
+                    onEdit={(id) => router.push(withDashboardOrigin(ROUTES.QUOTATION_EDIT(id)))}
                 />
             );
 
@@ -155,7 +155,7 @@ export function RelatedSecondaryDrawer({
                     organization={data as unknown as ExtendedOrganization}
                     open
                     onClose={onClose}
-                    onEdit={(id) => router.push(ROUTES.ORGANIZATION_EDIT(id))}
+                    onEdit={(id) => router.push(withDashboardOrigin(ROUTES.ORGANIZATION_EDIT(id)))}
                 />
             );
 

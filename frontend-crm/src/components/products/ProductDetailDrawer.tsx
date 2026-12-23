@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 
 import { ROUTES } from '@/config/constants';
-import { withListOrigin } from '@/utils/listOrigin';
+import { withDashboardOrigin, withListOrigin } from '@/utils/listOrigin';
 import type { Product } from '@/types/product.types';
 import { useProduct } from '@/hooks/queries';
 import { EntityDetailDrawer, copyToClipboard } from '@/components/common/Drawer';
@@ -38,7 +38,7 @@ export function ProductDetailDrawer({ product, open, onClose, onEdit }: ProductD
         if (onEdit) {
             onEdit(p.id);
         } else {
-            router.push(ROUTES.PRODUCT_EDIT(p.id));
+            router.push(withDashboardOrigin(ROUTES.PRODUCT_EDIT(p.id)));
         }
     };
 

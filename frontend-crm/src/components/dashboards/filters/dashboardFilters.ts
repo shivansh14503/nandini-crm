@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { DashboardFilterPick, DashboardFilters, DashboardPeople, DefaultPeriodPreset, PeopleChoice, Period, PeriodPreset } from '@/types/dashboard.types';
+import { daysText } from '../kit/numbers';
 
 /**
  * Whose records and which period the Dashboard page shows (CRM-595). The pick stays on this device between visits,
@@ -13,23 +14,34 @@ export const EVERYONE: PeopleChoice = { kind: 'everyone' };
 export const ALL_TIME: Period = { preset: 'all' };
 const NO_PICK: DashboardFilterPick = { people: EVERYONE, period: null };
 
-/** The periods the page offers, in the order its picker lists them. */
-const PERIOD_OPTIONS: { value: PeriodPreset; label: string }[] = [
-    { value: 'all', label: 'All time' },
-    { value: 'today', label: 'Today' },
-    { value: 'this_week', label: 'This week' },
-    { value: 'this_month', label: 'This month' },
-    { value: 'last_month', label: 'Last month' },
-    { value: 'this_quarter', label: 'This quarter' },
-    { value: 'last_quarter', label: 'Last quarter' },
-    { value: 'this_year', label: 'This financial year' },
-    { value: 'last_7_days', label: 'Last 7 days' },
-    { value: 'last_30_days', label: 'Last 30 days' },
-    { value: 'last_90_days', label: 'Last 90 days' },
-    { value: 'custom', label: 'Custom dates' },
-];
+const PRESET_LABELS: Readonly<Record<PeriodPreset, string>> = {
+    all: 'All time',
+    today: 'Today',
+    yesterday: 'Yesterday',
+    tomorrow: 'Tomorrow',
+    this_week: 'This week',
+    last_week: 'Last week',
+    next_week: 'Next week',
+    this_month: 'This month',
+    last_month: 'Last month',
+    next_month: 'Next month',
+    this_quarter: 'This quarter',
+    last_quarter: 'Last quarter',
+    next_quarter: 'Next quarter',
+    this_year: 'This financial year',
+    last_7_days: 'Last 7 days',
+    last_30_days: 'Last 30 days',
+    last_90_days: 'Last 90 days',
+    next_7_days: 'Next 7 days',
+    next_30_days: 'Next 30 days',
+    next_90_days: 'Next 90 days',
+    custom: 'Custom dates',
+};
 
-const PRESETS = new Set<string>(PERIOD_OPTIONS.map((o) => o.value));
+/** The periods a whole page can go by and a dashboard can open on: the ones counted from today that don't lie ahead. */
+const DEFAULT_PERIODS: readonly DefaultPeriodPreset[] = ['today', 'this_week', 'this_month', 'last_month', 'this_quarter', 'last_quarter', 'this_year', 'last_7_days', 'last_30_days', 'last_90_days'];
+/** What the page's own picker offers; a dashlet's time can be any of them all. */
+const PRESETS = new Set<string>(['all', ...DEFAULT_PERIODS, 'custom']);
 /** A day the server counts (backend `daySchema`): a real one, between these years. */
 function isDay(v: unknown): v is string {
     if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v < '1900-01-01' || v > '2999-12-31') return false;
@@ -37,6 +49,9 @@ function isDay(v: unknown): v is string {
     // 30 February reads as 2 March.
     return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(v);
 }
+
+/** Two days as a period, whichever of them comes first; null when one of them isn't a day. */
+const customOf = (from: unknown, to: unknown): Period | null => (isDay(from) && isDay(to) ? { preset: 'custom', from: from < to ? from : to, to: from < to ? to : from } : null);
 
 /** What was stored, as far as it still reads; anything else is the default. */
 function parse(raw: string | null): DashboardFilterPick {
@@ -49,7 +64,7 @@ function parse(raw: string | null): DashboardFilterPick {
         const preset = stored.period?.preset;
         const { from, to } = stored.period ?? {};
         const period: Period | null =
-            preset === 'custom' ? (isDay(from) && isDay(to) ? { preset, from, to } : null) : typeof preset === 'string' && PRESETS.has(preset) ? { preset: preset as PeriodPreset } : null;
+            preset === 'custom' ? customOf(from, to) : typeof preset === 'string' && PRESETS.has(preset) ? { preset: preset as PeriodPreset } : null;
         return { people, period };
     } catch {
         return NO_PICK;
@@ -116,9 +131,7 @@ export function linkedPick(params: Pick<URLSearchParams, 'get'>): Partial<Dashbo
     const username = who.startsWith('user:') ? who.slice(5).trim() : '';
     const people: PeopleChoice | null = who === 'everyone' || who === 'me' || who === 'team' ? { kind: who } : username ? { kind: 'user', username } : null;
     const preset = params.get('period') ?? '';
-    const from = params.get('from');
-    const to = params.get('to');
-    const period: Period | null = preset === 'custom' ? (isDay(from) && isDay(to) ? { preset, from, to } : null) : PRESETS.has(preset) ? { preset: preset as PeriodPreset } : null;
+    const period: Period | null = preset === 'custom' ? customOf(params.get('from'), params.get('to')) : PRESETS.has(preset) ? { preset: preset as PeriodPreset } : null;
     return { ...(people ? { people } : {}), ...(period || preset === OPENS_ON ? { period } : {}) };
 }
 
@@ -158,8 +171,9 @@ export function usableFilters(pick: DashboardFilterPick, people: DashboardPeople
     return { people: allowed ? choice : EVERYONE, period };
 }
 
-export const presetLabel = (preset: PeriodPreset): string => PERIOD_OPTIONS.find((o) => o.value === preset)?.label ?? 'All time';
-export const periodLabel = (period: Period): string => presetLabel(period.preset);
+export const presetLabel = (preset: PeriodPreset): string => PRESET_LABELS[preset];
+/** What a period is called: its preset, or the two days that were picked. */
+export const periodText = ({ preset, from, to }: Period, today: string): string => (preset === 'custom' && from && to ? daysText({ from, to }, today) : presetLabel(preset));
 
-/** The periods a dashboard can open on: the ones counted from today. */
-export const DEFAULT_PERIOD_OPTIONS = PERIOD_OPTIONS.filter((o): o is { value: DefaultPeriodPreset; label: string } => o.value !== 'all' && o.value !== 'custom');
+/** The periods a dashboard can open on. */
+export const DEFAULT_PERIOD_OPTIONS = DEFAULT_PERIODS.map((value) => ({ value, label: presetLabel(value) }));

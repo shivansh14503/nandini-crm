@@ -4,13 +4,13 @@ import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import type { SummaryReportResult } from '@/types/report.types';
 import { useDisplayFormats } from '@/utils/formats';
+import { Card } from '../../kit/Card';
 import { dash, ellipsis, HOVER, plainButton, tint } from '../../kit/dash';
 import { MoreRows, useRowLimit } from './MoreRows';
 import { askFor, ReportFigure, type ReportAsk, type ReportFormProps } from './reportForm';
 import { exactText, marksOf, pointsOf, splitOf, wholeOf, type Plotted } from './reportPoints';
 import { MOST_SERIES } from './seriesColors';
 import { scrollSx, stepInRow, tableSx } from './tableSx';
-import { WidgetFrame } from './WidgetFrame';
 
 interface Cell {
     value: number | null;
@@ -67,13 +67,13 @@ function tableOf(result: SummaryReportResult): { columns: Column[]; rows: { key:
 }
 
 /** A grouped report as a small table. A row lists its group's records, a figure only the ones it counts. */
-export function SummaryTable({ frame, result, limit, href, onOpen }: ReportFormProps & { limit: number; href: string }) {
+export function SummaryTable({ frame, result, limit, href, onOpen }: ReportFormProps & { limit: number; href?: string }) {
     useDisplayFormats();
     const { columns, rows } = tableOf(result);
     const [shown, more] = useRowLimit(rows, limit);
     const [group] = result.groups;
     return (
-        <WidgetFrame {...frame} flush>
+        <Card {...frame} flush>
             <Box sx={scrollSx}>
                 <Box component="table" aria-label={frame.title} sx={tableSx}>
                     <thead>
@@ -125,7 +125,7 @@ export function SummaryTable({ frame, result, limit, href, onOpen }: ReportFormP
             <Box sx={{ px: { xs: '16px', md: '20px' } }}>
                 <MoreRows {...more} href={href} />
             </Box>
-        </WidgetFrame>
+        </Card>
     );
 }
 

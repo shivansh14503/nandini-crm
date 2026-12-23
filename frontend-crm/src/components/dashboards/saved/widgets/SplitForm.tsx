@@ -6,19 +6,19 @@ import { Box } from '@mui/material';
 import type { WidgetFilters } from '@/types/dashboard.types';
 import { useDisplayFormats } from '@/utils/formats';
 import type { BarColumn } from '../../kit/BarChart';
-import { Swatch } from '../../kit/Card';
+import { Card, Swatch } from '../../kit/Card';
 import { ChartFrame } from '../../kit/ChartFrame';
 import { dash, ellipsis, focusRing, HOVER, MORPH, plainButton, stillSx, tint, type } from '../../kit/dash';
+import { Grow } from '../../kit/Layout';
 import { axisTicks } from '../../kit/numbers';
 import { EmptyNote } from '../../kit/States';
 import { MoreRows, useRowLimit } from './MoreRows';
-import { askFor, columnsSx, Grow, Headline, ReportFigure, totalOf, Wide, type ReportFormProps } from './reportForm';
+import { askFor, columnsSx, Headline, ReportFigure, totalOf, Wide, type ReportFormProps } from './reportForm';
 import { byValue, exactText, marksOf, splitOf, undrawable, type Plotted, type Series, type SplitPoint } from './reportPoints';
 import { MOST_SERIES, useSeriesColors } from './seriesColors';
 import { TimeNotes, timeOf } from './TimeForm';
 import { stepInRow } from './tableSx';
 import { slotName } from './timeline';
-import { WidgetFrame } from './WidgetFrame';
 
 /** A report grouped twice, drawn as groups split into the values of its second grouping. */
 
@@ -27,7 +27,7 @@ export interface SplitFormProps extends ReportFormProps {
     /** Rows before "Show all". */
     limit: number;
     /** The report, where a very long list is read in full. */
-    href: string;
+    href?: string;
 }
 
 const DIM = 0.2;
@@ -40,9 +40,9 @@ export function SplitForm(props: SplitFormProps) {
     const problem = undrawable(points.flatMap(({ parts }) => parts));
     if (problem) {
         return (
-            <WidgetFrame {...frame}>
+            <Card {...frame}>
                 <EmptyNote Icon={QueryStatsIcon} title={problem} />
-            </WidgetFrame>
+            </Card>
         );
     }
     const drawn = { ...props, points, series, colorOf, lit: series.some(({ key }) => key === lit) ? lit : null, onLit: setLit };
@@ -109,7 +109,7 @@ function SplitRows(props: SplitProps) {
     const [shown, more] = useRowLimit(rows, limit);
     const max = Math.max(...rows.map(({ value }) => value ?? 0));
     return (
-        <WidgetFrame {...frame} figure={<Headline value={total.value} plotted={plotted} />}>
+        <Card {...frame} figure={<Headline value={total.value} plotted={plotted} />}>
             <Legend {...props} />
             <Wide>
                 <Box component="ul" sx={{ m: 0, mx: '-10px', p: 0, listStyle: 'none', ...columnsSx }}>
@@ -152,7 +152,7 @@ function SplitRows(props: SplitProps) {
                 </Box>
             </Wide>
             <MoreRows {...more} href={href} />
-        </WidgetFrame>
+        </Card>
     );
 }
 
@@ -206,7 +206,7 @@ function SplitColumns(props: SplitProps) {
         return { ...column, tip: [...column.tip.split('\n').slice(0, 2), ...parts.toReversed()].join('\n'), say: [column.say, ...parts].join(', ') };
     });
     return (
-        <WidgetFrame {...frame} figure={at ? <Headline name={slotName(time.slots[point!], bucket, today)} value={at.value} plotted={plotted} /> : <Headline value={total.value} plotted={plotted} />}>
+        <Card {...frame} figure={at ? <Headline name={slotName(time.slots[point!], bucket, today)} value={at.value} plotted={plotted} /> : <Headline value={total.value} plotted={plotted} />}>
             <Legend {...props} />
             <Grow>
                 <ChartFrame<BarColumn>
@@ -248,7 +248,7 @@ function SplitColumns(props: SplitProps) {
                 />
             </Grow>
             <TimeNotes time={time} bucket={bucket} undated={undated?.count ?? 0} onUndated={() => onOpen(askFor([{ mark: marksOf([group], [''])[0], label: `${group.label}: none` }], undated?.value ?? null, plotted))} />
-        </WidgetFrame>
+        </Card>
     );
 }
 
