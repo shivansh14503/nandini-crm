@@ -24,14 +24,32 @@ import type {
     WidgetRunDto,
     WidgetRunInput,
 } from '../types/dashboard.types';
+import type { RecordField, RecordsDto, RecordSetKey, ScreenDtos, ScreenKey } from '../types/dashboardScreens.types';
 import { apiClient } from './apiClient';
 
 /** The Dashboard page (RPT-01, Jira CRM-322; CRM-594, CRM-595, CRM-596, CRM-598, CRM-599, CRM-606, CRM-670): backend /api/dashboards (modules/dashboards/dashboard.routes.ts). */
+
+/** What a fixed screen is asked for: its people, and its period when it has one. */
+export type ScreenInput = Partial<DashboardFilters>;
+
+/** Which records a number counts: the set, the page's filters, and what was pressed on it. */
+export interface RecordsInput extends ScreenInput {
+    set: RecordSetKey;
+    from?: string | null;
+    to?: string | null;
+    where?: { field: RecordField; value: string }[];
+    page?: number;
+}
 
 const BASE = '/api/dashboards';
 const path = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
 
 export const dashboardService = {
+    /** A fixed screen (Today, Sales, Support, Team, Renewals). */
+    screen: async <K extends ScreenKey>(key: K, body: ScreenInput, signal?: AbortSignal): Promise<ScreenDtos[K]> =>
+        (await apiClient.post<ApiResponse<ScreenDtos[K]>>(`${BASE}/screens/${key}`, body, { signal })).data,
+    /** A page of the records behind a number. */
+    records: async (body: RecordsInput, signal?: AbortSignal): Promise<RecordsDto> => (await apiClient.post<ApiResponse<RecordsDto>>(`${BASE}/records`, body, { signal })).data,
     list: async (): Promise<DashboardListDto> => (await apiClient.get<ApiResponse<DashboardListDto>>(BASE)).data,
     home: async (): Promise<DashboardDto> => (await apiClient.get<ApiResponse<DashboardDto>>(`${BASE}/home`)).data,
     get: async (id: string): Promise<DashboardDto> => (await apiClient.get<ApiResponse<DashboardDto>>(path(id))).data,

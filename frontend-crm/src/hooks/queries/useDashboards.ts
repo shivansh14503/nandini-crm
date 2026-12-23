@@ -1,6 +1,7 @@
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { dashboardService } from '@/services/dashboard.service';
 import { reportService } from '@/services/report.service';
+import { SCREEN_KEY } from './dashboardKeys';
 import { ADMIN_SESSIONS_QUERY_KEY } from './useSessionsAdmin';
 import { systemHealthKeys } from './useSystemHealth';
 import { sourceKey, type DashboardDto, type DashboardFilters, type DashboardUpdateInput, type GoalProgressInput, type GoalTargetInput, type PeopleChoice, type TeamBoardInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
@@ -56,6 +57,20 @@ export function useDashboard(id: string | null, keepFresh = false) {
     return useQuery({
         queryKey: dashboardKey(id),
         queryFn: () => (id ? dashboardService.get(id) : dashboardService.home()),
+        staleTime: 30_000,
+        refetchInterval: keepFresh ? DASHBOARD_DEFINITION_REFRESH_MS : false,
+    });
+}
+
+/**
+ * A saved dashboard. Null: the page shows one of the fixed screens. `keepFresh`: it is read again now and then (a wall
+ * screen in TV mode picks up a change to its widgets without a reload).
+ */
+export function useSavedDashboard(id: string | null, keepFresh = false) {
+    return useQuery({
+        queryKey: dashboardKey(id),
+        queryFn: () => dashboardService.get(id!),
+        enabled: id !== null,
         staleTime: 30_000,
         refetchInterval: keepFresh ? DASHBOARD_DEFINITION_REFRESH_MS : false,
     });
@@ -204,12 +219,12 @@ export function useGoalTargets(enabled: boolean) {
     return useQuery({ queryKey: GOAL_TARGETS_KEY, queryFn: () => dashboardService.goalTargets(), enabled, staleTime: 0, gcTime: 0 });
 }
 
-/** Sets goals from this month on; every Monthly goals widget reads its progress again. */
+/** Sets goals from this month on; whatever shows a goal is read again. */
 export function useSaveGoalTargets() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (goals: GoalTargetInput[]) => dashboardService.saveGoalTargets(goals),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: GOAL_PROGRESS_KEY }),
+        onSuccess: () => Promise.all([GOAL_PROGRESS_KEY, SCREEN_KEY].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
     });
 }
 

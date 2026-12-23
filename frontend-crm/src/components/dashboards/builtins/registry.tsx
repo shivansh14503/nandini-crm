@@ -32,7 +32,7 @@ const myDay = (sectionKey: MyDayKey): BuiltInRenderer => ({
     Action: () => <MyDayWidgetAction sectionKey={sectionKey} />,
 });
 
-export const BUILT_IN_RENDERERS: Record<BuiltInWidgetKey, BuiltInRenderer> = {
+export const BUILT_IN_RENDERERS: Partial<Record<BuiltInWidgetKey, BuiltInRenderer>> = {
     'today-schedule': myDay('today-schedule'),
     'overdue-work': myDay('overdue-work'),
     'approvals-waiting': myDay('approvals-waiting'),

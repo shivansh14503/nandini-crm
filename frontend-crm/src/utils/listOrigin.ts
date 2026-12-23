@@ -17,22 +17,36 @@ export function sanitizeListOrigin(value: string | null | undefined): string | n
 
 /** The global search results page (`/search?q=…`). */
 const SEARCH_PATH = '/search';
+/** The Dashboard page, whose address says which dashboard is open (`/dashboard?id=sales`). */
+const DASHBOARD_PATH = '/dashboard';
+
+const isPage = (origin: string | null | undefined, path: string) => Boolean(origin) && (origin === path || origin!.startsWith(`${path}?`));
 
 /** True when the user started from the global search results page rather than a module list. */
-export function isSearchOrigin(origin: string | null | undefined): boolean {
-    return Boolean(origin) && (origin === SEARCH_PATH || origin!.startsWith(`${SEARCH_PATH}?`));
+export const isSearchOrigin = (origin: string | null | undefined): boolean => isPage(origin, SEARCH_PATH);
+/** True when the user started from a dashboard. */
+export const isDashboardOrigin = (origin: string | null | undefined): boolean => isPage(origin, DASHBOARD_PATH);
+
+/** The origin carried in the current address, read at click time. */
+const carriedOrigin = () => sanitizeListOrigin(new URLSearchParams(window.location.search).get(LIST_ORIGIN_PARAM));
+
+/** The dashboard a form was opened from (an action on one of its rows); null when it was opened from anywhere else. */
+export function getDashboardOrigin(): string | null {
+    const carried = typeof window === 'undefined' ? null : carriedOrigin();
+    return isDashboardOrigin(carried) ? carried : null;
 }
 
 /**
  * The list to come back to, read at click time: the origin already carried in the URL, else the current page's
- * module list (`/leads/123` → `/leads`, `/leads` → `/leads`). From the search results page it is that page with its
- * query (`/search?q=9811`), so returning there shows the same results.
+ * module list (`/leads/123` → `/leads`, `/leads` → `/leads`). From the search results page or a dashboard it is that page
+ * with its query (`/search?q=9811`), so returning there shows the same.
  */
 export function getListOrigin(): string {
     if (typeof window === 'undefined') return '/';
-    const carried = sanitizeListOrigin(new URLSearchParams(window.location.search).get(LIST_ORIGIN_PARAM));
+    const carried = carriedOrigin();
     if (carried) return carried;
-    if (window.location.pathname === SEARCH_PATH) return `${SEARCH_PATH}${window.location.search}`;
+    const { pathname, search } = window.location;
+    if (pathname === SEARCH_PATH || pathname === DASHBOARD_PATH) return `${pathname}${search}`;
     const firstSegment = window.location.pathname.split('/').filter(Boolean)[0];
     return firstSegment ? `/${firstSegment}` : '/';
 }

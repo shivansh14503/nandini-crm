@@ -15,6 +15,10 @@ describe('utcOffsetMinutes', () => {
         assert.equal(utcOffsetMinutes('UTC', new Date('2026-12-08T10:00:00Z')), 0);
         assert.equal(utcOffsetMinutes('Europe/London', new Date('2026-07-01T10:00:00Z')), 60);
     });
+
+    it('is the same in every second of a minute', () => {
+        for (const second of ['01', '29', '30', '31', '59']) assert.equal(utcOffsetMinutes('Asia/Kolkata', new Date(`2026-12-08T10:00:${second}.500Z`)), 330);
+    });
 });
 
 describe('dayTextSql', () => {

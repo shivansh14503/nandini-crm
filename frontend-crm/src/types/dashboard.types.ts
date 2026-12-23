@@ -1,4 +1,5 @@
 import type { GlobalSearchCategory } from '@/services/globalSearch.service';
+import type { ScreenDto } from './dashboardScreens.types';
 import type { ReportChart, ReportKind, ReportModule, ReportResult } from './report.types';
 
 /** Dashboards (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; personal layouts, CRM-596): backend /api/dashboards (modules/dashboards). */
@@ -35,19 +36,33 @@ export interface ReportWidgetSource {
 export type MyDayKey = 'today-schedule' | 'overdue-work' | 'approvals-waiting' | 'my-tickets' | 'my-renewals';
 /** The team widgets (backend TEAM_BOARDS): people side by side. */
 export type TeamBoard = 'leaderboard' | 'workload';
-/** A widget of the library that draws itself (backend BUILT_IN_WIDGET_KEYS). */
-export type BuiltInWidgetKey =
-    | MyDayKey
-    | 'needs-attention'
-    | 'recently-opened'
-    | 'sales-pipeline'
-    | 'won-and-billed'
-    | 'contract-renewals'
-    | 'monthly-goals'
-    | 'team-leaderboard'
-    | 'team-workload'
-    | 'system-health'
-    | 'signed-in-now';
+/** The widgets of the library that draw themselves (backend BUILT_IN_WIDGET_KEYS, compared by contractSync.test.ts). */
+export const BUILT_IN_WIDGET_KEYS = [
+    'today-schedule',
+    'overdue-work',
+    'approvals-waiting',
+    'my-tickets',
+    'my-renewals',
+    'needs-attention',
+    'recently-opened',
+    'monthly-goals',
+    'sales-trend',
+    'sales-pipeline',
+    'deals-to-push',
+    'lead-sources',
+    'product-categories',
+    'contract-renewals',
+    'renewal-calendar',
+    'won-and-billed',
+    'ticket-queue',
+    'ticket-trend',
+    'ticket-topics',
+    'team-leaderboard',
+    'team-workload',
+    'system-health',
+    'signed-in-now',
+] as const;
+export type BuiltInWidgetKey = (typeof BUILT_IN_WIDGET_KEYS)[number];
 
 export interface BuiltInWidgetSource {
     kind: 'builtin';
@@ -130,8 +145,14 @@ export interface DashboardDto extends DashboardSummaryDto {
 }
 
 export interface DashboardListDto {
+    /** The fixed screens the viewer's role opens, in tab order. */
+    screens: ScreenDto[];
+    /** The saved dashboards they can open. */
     dashboards: DashboardSummaryDto[];
+    /** What the page opens on: a screen's key or a dashboard's id. */
     homeId: string;
+    /** They set somebody's monthly goals. */
+    canSetGoals: boolean;
 }
 
 export interface DashboardCreateInput {

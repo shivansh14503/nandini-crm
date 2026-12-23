@@ -18,9 +18,10 @@ export type DateStorage = 'timestamp' | 'day' | 'text';
 
 /** Minutes `timeZone` is ahead of UTC at `instant` (330 for Asia/Kolkata). */
 export function utcOffsetMinutes(timeZone: string, instant: Date = new Date()): number {
-    const wall = instantToZonedWallClock(instant, timeZone);
-    const seconds = Math.floor(instant.getTime() / 1000) * 1000;
-    return Math.round((Date.parse(`${wall.slice(0, 19)}Z`) - seconds) / 60_000);
+    // The wall clock has no seconds, so it is read at the whole minute: held against the seconds of `instant`, it came out
+    // a minute short in the second half of every minute, and what happened at midnight fell on the day before.
+    const minute = Math.floor(instant.getTime() / 60_000) * 60_000;
+    return Math.round((Date.parse(`${instantToZonedWallClock(new Date(minute), timeZone)}Z`) - minute) / 60_000);
 }
 
 /**
