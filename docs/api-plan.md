@@ -2129,7 +2129,8 @@ that isn't approved on to Negotiation, Confirmed or an admin's own Quote Stage (
 Closing a deal as won (CRM-682): `POST /api/opportunities` and `PUT /api/opportunities/:id` that make a deal Closed Won
 over a limit answer `409 APPROVAL_REQUIRED` with `approval: { reasons: string[] }` and save nothing. The same body with
 `sendForApproval: true` saves it at Sales Stage Approval Pending and sends it for approval (the flag does nothing
-otherwise). `salesStage: 'Approval Pending'` typed by a client is a `400` on `salesStage`.
+otherwise). With the workflow rule `opportunity.askApproval` off, or its conditions not met, the deal
+closes without it (CRM-683). `salesStage: 'Approval Pending'` typed by a client is a `400` on `salesStage`.
 
 Approval Status (CRM-652): list, export and report rows of the approval modules carry `approvalStatus` (`Needs
 Approval` | `Waiting for Approval` | `Approved` | `Rejected` | `Recalled` | `''` none); `criteria` filter and `sortBy`

@@ -121,7 +121,7 @@ export function ApprovalsAdminView() {
                         Approvals
                     </Typography>
                     <Typography sx={{ mt: 0.5, fontSize: '0.85rem', color: 'var(--mui-palette-text-secondary)', maxWidth: 820 }}>
-                        Records that must be approved before they go further, for example a quotation with a large discount. The person who saves one is asked to send it for approval; while a request waits, the record
+                        Records that must be approved before they go further, for example a quotation with a large discount. The person who saves one is asked to send it for approval (an opportunity only when it is changed to Closed Won); while a request waits, the record
                         can&apos;t be changed, and a quotation&apos;s PDF and emails are held until it is approved. Approvers decide from their notifications, the
                         Approvals page or the record.
                     </Typography>

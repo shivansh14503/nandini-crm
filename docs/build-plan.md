@@ -1876,6 +1876,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
 - [x] A recall by an admin notifies the requester; approval outcomes open the record's drawer (CRM-681).
 - [x] A won deal sent for approval waits at **Approval Pending**, closes when approved and goes back when rejected or
       recalled, as built-in workflow rules (CRM-682; system design §8.43).
+- [x] An opportunity is asked about only when it is changed to **Closed Won**, set by a built-in workflow rule; the
+      dialog opens on the form it was saved from (CRM-683).
 
 ## Part 3 — Keeping these documents current
 

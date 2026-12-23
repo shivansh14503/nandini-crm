@@ -202,8 +202,7 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
                 listPath: ROUTES.SUB_OPPORTUNITY_DETAIL(result.id),
                 message: create ? `Sub-opportunity ${result.subOpportunityCode} created as In Process.` : 'Sub-opportunity updated successfully!',
             });
-            askForApproval('sub-opportunities', result.id);
-            router.push(ROUTES.SUB_OPPORTUNITY_DETAIL(result.id));
+            askForApproval('sub-opportunities', result.id, () => router.push(ROUTES.SUB_OPPORTUNITY_DETAIL(result.id)));
         } catch (err) {
             // A refused Invoice No is marked under the field.
             const invoiceError = err instanceof ApiClientError ? (err.details?.errors ?? []).find((e) => e.path?.[0] === 'invoiceNo') : undefined;

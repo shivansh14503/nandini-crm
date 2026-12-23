@@ -17,15 +17,17 @@ import { syncOpportunityTallySerials } from './opportunity.tallySerials.js';
 import { CLOSED_SALES_STAGES, opportunityInputSchema, type OpportunityInput } from './opportunity.validator.js';
 
 /**
- * The Sales Stage of a won deal that waits for approval (CRM-682), driven by three built-in workflow rules an admin
+ * The Sales Stage of a won deal that waits for approval (CRM-682), driven by built-in workflow rules an admin
  * sets in Admin › Workflows › Opportunities:
  *
+ *  • `opportunity.askApproval` (CRM-683): a deal that needs approval is asked about only when it is saved as Closed Won.
+ *    Off or its conditions not met: it closes without approval;
  *  • `opportunity.approvalPending`: a Closed Won deal that is sent for approval waits at Approval Pending. The stage it
  *    came from is kept on the request (`ApprovalRequest.returnStage`), which is what the other two act on;
  *  • `opportunity.approvedClosedWon`: approved, it closes as won (opportunity.approvalClose.ts);
  *  • `opportunity.approvalReturn`: rejected, recalled or cancelled, it goes back to the stage it came from.
  *
- * With the first rule off a deal keeps its earlier stage until it is approved, and someone then closes it.
+ * With `approvalPending` off a deal keeps its earlier stage until it is approved, and someone then closes it.
  */
 
 type Db = TransactionClient | typeof prisma;
@@ -148,20 +150,29 @@ export interface WaitingDeal {
 /**
  * A save that closes a deal as won (or changes a won one). Null: it may. A deal its approval process holds is refused
  * (409 APPROVAL_REQUIRED with the reasons, which the form turns into its Send for approval dialog), unless the person
- * chose to send it: it is then saved at Approval Pending, or at its earlier stage while that rule is off.
+ * chose to send it: it is then saved at Approval Pending, or at its earlier stage while that rule is off. The
+ * `opportunity.askApproval` rule decides whether it is held at all.
  */
 export async function waitForApproval(tx: TransactionClient, stored: OpportunityDto | null, deal: Record<string, unknown>, send: boolean): Promise<WaitingDeal | null> {
     const wasWon = isClosedWon(stored?.salesStage);
     const hold = await dealClosingHold(stored?.id ?? null, deal, stored && wasWon ? { ...stored, updatedBy: deal.updatedBy } : undefined);
     if (!hold) return null;
+    const record = () => deal;
+    const previous = stored ? { ...stored } : undefined;
+    const ask = await inSaveRule(tx, 'opportunity.askApproval', { record, previous });
+    if (!ask) return null;
     if (!send) {
         throw new HttpError(heldText(hold.state, 'opportunity', 'closedWon'), StatusCodes.CONFLICT, { code: 'APPROVAL_REQUIRED', approval: { reasons: hold.reasons } });
     }
-    const record = () => deal;
-    const rule = await inSaveRule(tx, 'opportunity.approvalPending', { record, previous: stored ? { ...stored } : undefined });
+    const sendDeal = async (sendTx: TransactionClient, saved: OpportunityDto, user: AuthUser, returnTo: string | null): Promise<SentDeal> => {
+        const sent = await hold.send(sendTx, asClosedWon({ ...saved }), user.username, returnTo);
+        await ask.log(sendTx, saved, `Sent for approval to be ${CLOSED_WON_STAGE}`, user);
+        return sent;
+    };
+    const rule = await inSaveRule(tx, 'opportunity.approvalPending', { record, previous });
     if (!rule) {
         const stage = stored?.salesStage ?? (await stageWithoutHistory(tx, record));
-        return { stage, send: (sendTx, saved, user) => hold.send(sendTx, asClosedWon({ ...saved }), user.username, null) };
+        return { stage, send: (sendTx, saved, user) => sendDeal(sendTx, saved, user, null) };
     }
     const stage = optionOf(rule.settings) ?? APPROVAL_PENDING_STAGE;
     const returnStage = !stored
@@ -172,11 +183,16 @@ export async function waitForApproval(tx: TransactionClient, stored: Opportunity
     return {
         stage,
         async send(sendTx, saved, user) {
-            const sent = await hold.send(sendTx, asClosedWon({ ...saved }), user.username, returnStage);
+            const sent = await sendDeal(sendTx, saved, user, returnStage);
             await rule.log(sendTx, saved, `Moved to ${stage} until it is approved to be ${CLOSED_WON_STAGE}`, user);
             return sent;
         },
     };
+}
+
+/** Whether closing this deal as won is held while it isn't approved: the `opportunity.askApproval` rule applies to it. */
+export async function closingNeedsApproval(db: Db, deal: Record<string, unknown>): Promise<boolean> {
+    return (await inSaveRule(db, 'opportunity.askApproval', { record: () => asClosedWon(deal), previous: deal })) !== null;
 }
 
 /** Approval Pending is set by the CRM when a won deal is sent for approval, never picked (as a lead's Converted status). */
