@@ -4,7 +4,7 @@ import { useState } from 'react';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import { Box } from '@mui/material';
 import type { GoalKey, RecordSetKey, TeamCellDto, TeamRowDto, TeamScreenDto } from '@/types/dashboardScreens.types';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
 import { Card } from '../../kit/Card';
 import { dash, ellipsis, HOVER, plainButton, pressedSx, tint, tnum, type } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
@@ -39,7 +39,6 @@ const reached = (cell: TeamCellDto | null) => {
  * behind on theirs, the furthest first; or, once a goal is pressed, everyone who shares it.
  */
 export function TeamGoals({ title, data, stale, href }: { title: string; data: TeamScreenDto; stale: boolean; href: string }) {
-    useDisplayFormats();
     const desk = useDesk();
     const [picked, setPicked] = useState<GoalKey | null>(null);
     const { goals, people, behind, withGoal, day } = data;

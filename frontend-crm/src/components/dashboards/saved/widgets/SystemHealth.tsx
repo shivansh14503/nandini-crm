@@ -10,7 +10,7 @@ import { relativeTime } from '@/components/settings/audit-log/auditLogUi';
 import { ROUTES } from '@/config/constants';
 import { useDiagnostics } from '@/hooks/queries/useSystemHealth';
 import type { ServiceStatus } from '@/types/systemHealth.types';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
 import { Card, type CardProps } from '../../kit/Card';
 import { dash, ellipsis, hueText, tint, type } from '../../kit/dash';
 import { failureText } from '../../kit/failureText';
@@ -40,7 +40,6 @@ interface Check {
 
 /** What the CRM runs on: what is down or needs a look first, in its colour; what works in grey. A press opens the page that says more. */
 export function SystemHealth({ name: title }: BuiltInProps) {
-    useDisplayFormats();
     const now = useNow().getTime();
     const { data, error, refetch } = useDiagnostics(true, READ_AGAIN_MS);
     const frame: Omit<CardProps, 'children'> = { title, href: ROUTES.ADMIN_SYSTEM_HEALTH };

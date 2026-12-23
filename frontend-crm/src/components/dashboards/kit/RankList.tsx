@@ -71,7 +71,7 @@ export function RankList({ rows, total, money = false, hue = 'accent', onPick, u
                                     ...focusRing,
                                 }}
                             >
-                                <Box aria-hidden sx={{ position: 'absolute', left: 10, right: 10, bottom: 5, height: 3, borderRadius: '2px', backgroundColor: dash.track, overflow: 'hidden' }}>
+                                <Box aria-hidden data-ink sx={{ position: 'absolute', left: 10, right: 10, bottom: 5, height: 3, borderRadius: '2px', backgroundColor: dash.track, overflow: 'hidden' }}>
                                     <Box
                                         className="rank-bar"
                                         sx={{ height: '100%', borderRadius: '2px', backgroundColor: hueMark(hue), opacity: 0.8, transition: `width ${MORPH}, opacity ${HOVER}`, ...stillSx }}

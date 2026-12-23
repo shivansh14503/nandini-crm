@@ -5,7 +5,7 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import SwapVertIcon from '@mui/icons-material/SwapVert';
 import { Box, InputAdornment, MenuItem, TextField } from '@mui/material';
 import type { TeamFlag, TeamScreenDto } from '@/types/dashboardScreens.types';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
 import { pillFieldSx } from '../../filters/pill';
 import { Card, CARD_PAD, MoreButton, Segmented } from '../../kit/Card';
 import { dash, type Sx } from '../../kit/dash';
@@ -38,7 +38,6 @@ export interface TeamTablePanelProps {
  * While the pointer is on the list its rows stay where they are, also when the numbers are read again.
  */
 export function TeamTablePanel({ data, stale, title, columns, flag: picked, onFlag, limit }: TeamTablePanelProps) {
-    useDisplayFormats();
     const [order, setOrder] = useState<TeamSort | null>(null);
     const [all, setAll] = useState(false);
     /** The numbers as they were when the pointer came onto the list; null = it isn't on it. */

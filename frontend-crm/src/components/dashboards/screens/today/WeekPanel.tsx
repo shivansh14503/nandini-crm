@@ -64,7 +64,7 @@ function Bars({ days }: { days: readonly Day[] }) {
                             <Box component="span" sx={{ ...type.label, fontWeight: 600, color: count ? dash.ink : dash.muted, ...tnum }}>
                                 {count || '–'}
                             </Box>
-                            <Box component="span" aria-hidden data-tip-at sx={{ width: 22, borderRadius: '4px 4px 2px 2px', backgroundColor: count ? tint(dash.accent, 28) : dash.track, borderTop: count ? `3px solid ${dash.accent}` : 0, transition: `height ${MORPH}`, ...stillSx }} style={{ height: count ? Math.max(6, Math.round(((PLOT - 22) * count) / max)) : 3 }} />
+                            <Box component="span" aria-hidden data-ink data-tip-at sx={{ width: 22, borderRadius: '4px 4px 2px 2px', backgroundColor: count ? tint(dash.accent, 28) : dash.track, borderTop: count ? `3px solid ${dash.accent}` : 0, transition: `height ${MORPH}`, ...stillSx }} style={{ height: count ? Math.max(6, Math.round(((PLOT - 22) * count) / max)) : 3 }} />
                         </Box>
                         <Box component="span" sx={{ ...type.small, textAlign: 'center' }}>
                             {WEEKDAYS[weekdayOf(day)]}

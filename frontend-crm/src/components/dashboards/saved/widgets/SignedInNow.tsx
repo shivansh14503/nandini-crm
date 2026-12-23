@@ -8,7 +8,7 @@ import { groupByPerson } from '@/components/settings/sessions/sessionPeople';
 import { ROUTES } from '@/config/constants';
 import { DASHBOARD_REFRESH_MS } from '@/hooks/queries/dashboardKeys';
 import { useAdminSessions } from '@/hooks/queries/useSessionsAdmin';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
 import { Card, type CardProps } from '../../kit/Card';
 import { ellipsis, type } from '../../kit/dash';
 import { failureText } from '../../kit/failureText';
@@ -24,7 +24,6 @@ const LIMIT = 6;
 
 /** Who has a live session, the one who did something last first. Signing someone out is done on the Sessions page. */
 export function SignedInNow({ name: title }: BuiltInProps) {
-    useDisplayFormats();
     const now = useNow().getTime();
     const { data, error, refetch } = useAdminSessions(DASHBOARD_REFRESH_MS);
     const frame: Omit<CardProps, 'children'> = { title, href: ROUTES.ADMIN_SESSIONS };

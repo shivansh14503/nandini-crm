@@ -5,7 +5,7 @@ import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import { ROUTES } from '@/config/constants';
 import { useAttention } from '@/hooks/queries/useDashboards';
 import { ATTENTION_KINDS, type AttentionKind } from '@/types/dashboardScreens.types';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
 import { Card, MoreButton, type Segment, Segmented } from '../../kit/Card';
 import { failureText } from '../../kit/failureText';
 import { EmptyNote, FailNote, GhostRows } from '../../kit/States';
@@ -33,7 +33,6 @@ const KINDS: Readonly<Record<AttentionKind, KindFace>> = {
 
 /** What is slipping, kind by kind: tickets late or due soon, overdue work, approvals that wait for the viewer, and deals gone quiet. */
 export function NeedsAttention({ widget, name: title, filters }: BuiltInProps) {
-    useDisplayFormats();
     const desk = useDesk();
     const { data, error, isPlaceholderData, refetch } = useAttention(filters && filters.people);
     const [picked, setPicked] = useState<AttentionKind | null>(null);

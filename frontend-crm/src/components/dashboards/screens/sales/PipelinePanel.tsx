@@ -91,7 +91,7 @@ export function PipelinePanel({ pipeline, stale, title }: PipelinePanelProps) {
                                     <Box component="span" sx={{ gridArea: 'name', ...type.body, ...ellipsis, ...(stage.count ? {} : { color: dash.muted }) }}>
                                         {stage.label}
                                     </Box>
-                                    <Box component="span" aria-hidden data-tip-at sx={{ gridArea: 'bar', height: 14, display: 'flex', gap: '2px', borderRadius: '4px', '& > span': { borderRadius: '4px', transition: `width ${MORPH}`, ...stillSx }, [NARROW]: { height: 8 } }}>
+                                    <Box component="span" aria-hidden data-ink data-tip-at sx={{ gridArea: 'bar', height: 14, display: 'flex', gap: '2px', borderRadius: '4px', '& > span': { borderRadius: '4px', transition: `width ${MORPH}`, ...stillSx }, [NARROW]: { height: 8 } }}>
                                         <Box component="span" sx={{ backgroundColor: dash.money }} style={{ width: wide(weigh(stage) - weigh(stage.quiet)) }} />
                                         <Box component="span" style={{ width: wide(weigh(stage.quiet)), background: hatch(dash.warn) }} />
                                     </Box>

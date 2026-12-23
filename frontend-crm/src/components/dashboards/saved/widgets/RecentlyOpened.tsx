@@ -6,7 +6,6 @@ import { RecordLink } from '@/components/common/RecordLink';
 import { ModuleIconTile, SEARCH_CATEGORY_META } from '@/components/search/searchCategories';
 import { relativeTime } from '@/components/settings/audit-log/auditLogUi';
 import { useRecentlyOpened } from '@/hooks/queries/useDashboards';
-import { useDisplayFormats } from '@/utils/formats';
 import { Card } from '../../kit/Card';
 import { dash, ellipsis, type } from '../../kit/dash';
 import { failureText } from '../../kit/failureText';
@@ -21,7 +20,6 @@ import { useOpenRecord } from './useOpenRecord';
 
 /** The records the viewer opened last, across modules: a press opens one again. */
 export function RecentlyOpened({ widget, name: title }: BuiltInProps) {
-    useDisplayFormats();
     const now = useNow().getTime();
     const open = useOpenRecord();
     const { data, error, refetch } = useRecentlyOpened();

@@ -10,7 +10,6 @@ import { useWidgetRun } from '@/hooks/queries/useDashboards';
 import { ApiClientError } from '@/services/apiClient';
 import type { DashboardFilters, DefinitionSource, WidgetDto, WidgetFilters, WidgetReport, WidgetRunDto, WidgetRunInput } from '@/types/dashboard.types';
 import { reportModuleLabel, type ReportChart, type SummaryReportResult } from '@/types/report.types';
-import { useDisplayFormats } from '@/utils/formats';
 import { useBusinessToday } from '@/utils/userAvailability';
 import { Card, NoteChip, QuietCard, type CardProps } from '../../kit/Card';
 import { failureText } from '../../kit/failureText';
@@ -45,7 +44,6 @@ const LIST_ROWS = 10;
 
 /** Records by a report's definition, or by one of the dashlet's own, narrowed to its people and period or the page's: as a figure, a chart or a list. */
 export function ReportWidget({ widget, page }: ReportWidgetProps) {
-    useDisplayFormats();
     const today = useBusinessToday();
     const { source, report } = widget;
     const asked = runOf(widget, page);

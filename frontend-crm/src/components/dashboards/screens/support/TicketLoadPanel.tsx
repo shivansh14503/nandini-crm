@@ -107,7 +107,7 @@ function LoadRow({ row, max, onPick }: { row: TicketLoadDto; max: number; onPick
                     {person?.away && <Box component="span" sx={{ ...type.small, flexShrink: 0 }}>On leave</Box>}
                     {late > 0 && <Box component="span" sx={{ ...type.small, flexShrink: 0, ml: 'auto', fontWeight: 600, color: dash.badText }}>{fmtCount(late)} late</Box>}
                 </Box>
-                <Box component="span" aria-hidden data-tip-at sx={{ gridArea: 'bar', height: 6, display: 'flex', gap: '2px', '& > span': { borderRadius: '3px', transition: `width ${MORPH}`, ...stillSx } }}>
+                <Box component="span" aria-hidden data-ink data-tip-at sx={{ gridArea: 'bar', height: 6, display: 'flex', gap: '2px', '& > span': { borderRadius: '3px', transition: `width ${MORPH}`, ...stillSx } }}>
                     {PARTS.map(({ key, fill, count }) => count(row) > 0 && <Box key={key} component="span" style={{ width: `max(${((100 * count(row)) / max).toFixed(2)}%, 4px)`, background: fill }} />)}
                 </Box>
                 <Box component="span" sx={{ gridArea: 'open', textAlign: 'right', ...type.body, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>

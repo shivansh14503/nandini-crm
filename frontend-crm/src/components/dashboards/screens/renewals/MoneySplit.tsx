@@ -50,7 +50,7 @@ export function MoneySplit<K extends string>({ label, parts, noun, value, onChan
     return (
         <Box role="group" aria-label={label} sx={{ containerType: 'inline-size', mb: '10px' }}>
             {/* The buttons below say and do the same: for the keyboard and screen readers those are enough. */}
-            <Box aria-hidden sx={{ display: 'flex', gap: '4px', height: 10, mb: '8px' }}>
+            <Box aria-hidden data-ink sx={{ display: 'flex', gap: '4px', height: 10, mb: '8px' }}>
                 {filled.length ? (
                     filled.map((part) => (
                         <Box
@@ -89,7 +89,7 @@ export function MoneySplit<K extends string>({ label, parts, noun, value, onChan
                             sx={{ ...plainButton, minWidth: 0, px: '8px', py: '6px', borderRadius: '10px', transition: `background-color ${HOVER}`, '&:hover': { backgroundColor: tint(dash.accent, 6) }, ...(on ? pressedSx('accent') : {}) }}
                         >
                             <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: '6px', ...type.small, ...(on ? { color: dash.ink, fontWeight: 600 } : {}) }}>
-                                <Box component="span" aria-hidden sx={{ width: 9, height: 9, borderRadius: '3px', flexShrink: 0 }} style={{ background: part.fill }} />
+                                <Box component="span" aria-hidden data-ink sx={{ width: 9, height: 9, borderRadius: '3px', flexShrink: 0 }} style={{ background: part.fill }} />
                                 <Box component="span" sx={ellipsis}>
                                     {part.label}
                                 </Box>

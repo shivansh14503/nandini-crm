@@ -4,7 +4,7 @@ import AssignmentLateOutlinedIcon from '@mui/icons-material/AssignmentLateOutlin
 import EmojiEventsOutlinedIcon from '@mui/icons-material/EmojiEventsOutlined';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import type { TeamFlag, TeamScreenDto } from '@/types/dashboardScreens.types';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
 import type { Sx } from '../../kit/dash';
 import { Delta } from '../../kit/Delta';
 import { TileRow } from '../../kit/Layout';
@@ -31,7 +31,6 @@ export interface TeamTilesProps {
 
 /** What the team brought in, against the days before and its goals, what is overdue, and how many are behind. */
 export function TeamTiles({ data, stale, title, tiles, flag, onFlag }: TeamTilesProps) {
-    useDisplayFormats();
     const desk = useDesk();
     const { won, activities, overdue, goals, withGoal, behind, people } = data;
     const span = spanOf(data);
