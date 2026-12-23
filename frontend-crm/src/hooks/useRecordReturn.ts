@@ -17,7 +17,7 @@ export interface RecordReturn {
      * After a save: back to the module's list, which shows the toast and opens the saved record's drawer; when the
      * user's role hides that list (View None, CRM-492), on to the saved record's own page, which shows the toast. A form
      * opened from a dashboard's row goes back to that dashboard, which shows it. An empty `message` shows no toast. A
-     * saved record that now needs approval asks to be sent for it (CRM-679).
+     * saved record that now needs approval first asks, on the form, to be sent for it (CRM-679, CRM-683).
      */
     afterSave(flash: SaveFlash): void;
     /**
@@ -42,29 +42,31 @@ export function useRecordReturn(module: PermissionModule): RecordReturn {
             if (window.history.length > 1) router.back();
             else router.push(ROUTES.DASHBOARD);
         };
+        const leaveSaved = (flash: SaveFlash) => {
+            const dashboard = getDashboardOrigin();
+            if (dashboard) {
+                if (flash.message) setSaveFlash({ ...flash, listPath: ROUTES.DASHBOARD });
+                router.push(dashboard);
+                return;
+            }
+            const page = listed ? null : pageOf(flash.recordId);
+            if (!page) {
+                if (!listed) {
+                    // Hidden list and no saved record to show (nothing here does that today): just go back.
+                    goBack();
+                    return;
+                }
+                if (flash.message) setSaveFlash(flash);
+                router.push(flash.listPath);
+                return;
+            }
+            if (flash.message) setSaveFlash({ ...flash, listPath: page, recordPage: true });
+            router.push(page);
+        };
         return {
             listed,
             afterSave(flash) {
-                askForApproval(module, flash.recordId);
-                const dashboard = getDashboardOrigin();
-                if (dashboard) {
-                    if (flash.message) setSaveFlash({ ...flash, listPath: ROUTES.DASHBOARD });
-                    router.push(dashboard);
-                    return;
-                }
-                const page = listed ? null : pageOf(flash.recordId);
-                if (!page) {
-                    if (!listed) {
-                        // Hidden list and no saved record to show (nothing here does that today): just go back.
-                        goBack();
-                        return;
-                    }
-                    if (flash.message) setSaveFlash(flash);
-                    router.push(flash.listPath);
-                    return;
-                }
-                if (flash.message) setSaveFlash({ ...flash, listPath: page, recordPage: true });
-                router.push(page);
+                askForApproval(module, flash.recordId, () => leaveSaved(flash));
             },
             leave(listPath, recordId) {
                 const dashboard = getDashboardOrigin();

@@ -47,7 +47,11 @@ export function DiscountPolicyHint({ module }: { module: DiscountPolicyModule })
             <Typography sx={{ fontSize: '0.8rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
                 {limits.length > 0 ? `Discount policy for your role: ${limits.join('; ')}. ` : 'Discount policy: '}
                 {products && `${products} `}
-                {data.action === 'approval' ? `Over that, the ${noun} needs approval: you are asked to send it, or to change the discount.` : `Over that, the ${noun} can't be saved.`}
+                {data.action !== 'approval'
+                    ? `Over that, the ${noun} can't be saved.`
+                    : module === 'opportunities'
+                      ? 'Over that, you are asked to send the opportunity for approval when you change it to Closed Won.'
+                      : `Over that, the ${noun} needs approval: you are asked to send it, or to change the discount.`}
             </Typography>
         </Box>
     );

@@ -38,7 +38,7 @@ const ACTION_CHOICES: Record<DiscountPolicyAction, { label: string; hint: string
     block: { label: "Don't allow the save", hint: 'The person sees which line or discount is over their limit and must lower it, or ask someone with a higher limit to enter it.' },
     approval: {
         label: 'Save it, then ask to send it for approval',
-        hint: 'The record is saved, and the person is asked to send it for approval (Admin › Automation › Approvals) or to change the discount. Nothing is sent until they click Send for approval; once sent, the record can’t be changed until it is decided. Until it is approved, what its approval process holds waits (a quotation’s PDF and emails, closing a deal as won).',
+        hint: 'The record is saved. The person is asked to send it for approval (Admin › Automation › Approvals) or to change the discount: a quotation once it is saved, an opportunity only when it is changed to Closed Won (a built-in rule in Workflows › Opportunities). Nothing is sent until they click Send for approval; once sent, the record can’t be changed until it is decided. Until it is approved, what its approval process holds waits (a quotation’s PDF and emails, closing a deal as won).',
     },
 };
 

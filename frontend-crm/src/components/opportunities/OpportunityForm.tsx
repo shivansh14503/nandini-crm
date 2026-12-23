@@ -294,10 +294,6 @@ export default function OpportunityForm({
     // A lead conversion lands on the new opportunity's detail page with its message (see ConvertLeadForm).
     // Also a sub-opportunity deleted from its page lands here (CRM-473).
     useSaveFlash(opportunityId ? ROUTES.OPPORTUNITY_DETAIL(opportunityId) : '', (flash) => showToast(flash.message, flash.severity));
-    // "Go back and change it" of the Send for approval dialog opens the saved opportunity on its Line Items (CRM-679).
-    useSaveFlash(opportunityId ? ROUTES.OPPORTUNITY_EDIT(opportunityId) : '', (flash) => {
-        if (flash.formTab) setActiveTab(flash.formTab as OpportunityTabKey);
-    });
 
     // ── Submit Logic with Validation ──────────────────────────────────────────
     /** A deal closed as won that needs approval: why. Nothing is saved until the user sends it or changes it (CRM-682). */

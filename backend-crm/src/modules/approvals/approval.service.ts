@@ -5,6 +5,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import type { ConditionField } from '../conditions/core/conditions.js';
 import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from '../workflows/workflow.modules.js';
+import { closingNeedsApproval } from '../opportunities/opportunity.approvalStage.js';
 import { canAccessRecord, hasAdminArea } from '../shared/accessControl.js';
 import { canEditRecord, VIEW_ONLY_RECORD_MESSAGE, type EditableRow } from '../shared/recordEditAccess.js';
 import { APPROVAL_USER, type ApprovalModule, type HoldAction, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
@@ -274,6 +275,9 @@ export const approvalService = {
         const rows = await prisma.approvalRequest.findMany({ where: { module, entityId }, include: { tasks: true }, orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }], take: 11 });
         if (!standing.enabled && rows.length === 0) return { enabled: false, state: 'open', request: null, history: [], canSubmit: false, holds: [], reasons: [] };
         const dtos = await toDtos(rows, user);
+        const holds = standing.enabled && standing.state !== 'open' ? await holdsOf(module, standing) : [];
+        // A deal the workflow rule doesn't ask about can be closed as won (CRM-683).
+        const closesFreely = module === 'opportunities' && holds.includes('closedWon') && !(await closingNeedsApproval(prisma, { ...dto }));
         const current = standing.request ? (dtos.find((d) => d.id === standing.request?.id) ?? null) : null;
         return {
             enabled: standing.enabled,
@@ -282,7 +286,7 @@ export const approvalService = {
             history: dtos.filter((d) => d.id !== current?.id).slice(0, 10),
             // Only someone who may edit the record asks for its approval (CRM-489).
             canSubmit: (standing.state === 'needed' || standing.state === 'rejected' || standing.state === 'recalled') && canEdit(user, module, dto),
-            holds: standing.enabled && standing.state !== 'open' ? await holdsOf(module, standing) : [],
+            holds: closesFreely ? holds.filter((hold) => hold !== 'closedWon') : holds,
             reasons: standing.state === 'open' ? [] : standing.reasons,
         };
     },

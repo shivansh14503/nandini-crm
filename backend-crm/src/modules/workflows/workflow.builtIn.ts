@@ -22,6 +22,7 @@ export const BUILT_IN_RULE_KEYS = [
     'quotation.reviseEarlier',
     'opportunity.quoteStages',
     'opportunity.quotationsFollowOwner',
+    'opportunity.askApproval',
     'opportunity.approvalPending',
     'opportunity.approvedClosedWon',
     'opportunity.approvalReturn',
@@ -156,6 +157,19 @@ export const BUILT_IN_RULES: readonly BuiltInRuleInfo[] = [
         trigger: { type: 'ownerChanged' },
         when: "An opportunity's Assigned To changes",
         does: "Changes Assigned To on the quotations the previous owner held",
+        settings: [],
+    }),
+    rule({
+        key: 'opportunity.askApproval',
+        module: 'opportunities',
+        entityType: 'Opportunity',
+        codeKey: 'opportunityCode',
+        name: 'Ask to send an opportunity for approval when it is changed to Closed Won',
+        description:
+            'Only for an opportunity that needs approval (Admin › Approvals, for example a discount over the limit). Saving it at any other Sales Stage asks nothing. Off, or when the conditions set here are not met: the opportunity closes as won without approval.',
+        trigger: { type: 'fieldChanged', fields: ['salesStage'] },
+        when: 'An opportunity that needs approval is saved as Closed Won',
+        does: 'Holds the save and asks to send it for approval, or to go back and change it',
         settings: [],
     }),
     rule({

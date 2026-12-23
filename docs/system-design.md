@@ -6152,7 +6152,8 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     stored, so the Quote Stage rows keep following the options' `quoteStageRule` meta; a stored one follows a renamed
     dropdown option (`renameOptionInBuiltInRules`, called by `changeOptionValue`). A setting whose option was removed
     does nothing.
-  - **Approvals of won deals (CRM-682)**: *a Closed Won opportunity sent for approval waits at Approval Pending*, *it
+  - **Approvals of won deals (CRM-682, CRM-683)**: *an opportunity changed to Closed Won is asked to be sent for
+    approval*, *a Closed Won opportunity sent for approval waits at Approval Pending*, *it
     becomes Closed Won when approved* and *goes back to its previous Sales Stage when rejected or recalled* (§8.43).
   - **Left in code on purpose** (owner's choice 2026-12-19): Convert Lead's own steps, the follow-up cleared when a
     deal closes, Tally serials on Closed Won.
@@ -6443,11 +6444,12 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   the Approval Status current. The requester is the person who sent it. A request stores a **fingerprint**: the values
   of the fields its entry conditions read. A record whose values are the same as when it was approved needs no new
   request; a changed value (a higher discount) needs approval again, and so does a record after a rejection or recall.
-- **The question after a save (CRM-679).** When a saved record needs approval and the user can send it, the shared
-  dialog (`SendForApprovalDialog`, asked for by every record form through `useRecordReturn` → `askForApproval`, shown by
-  `SavedRecordApproval` in the root layout) gives the reasons (`reasons` of `GET …/record`) and two ways on: **Send for
-  approval** or **Go back and change it**, which reopens the form (its Line Items tab for opportunities and
-  quotations). It isn't shown again after a rejection or recall with the same values; the banner's button is there.
+- **The question after a save (CRM-679, CRM-683).** When a saved record needs approval and the user can send it, the
+  shared dialog (`SendForApprovalDialog`, asked for by every record form through `useRecordReturn` → `askForApproval`,
+  shown by `SavedRecordApproval` in the root layout) opens **over the form, before it leaves its screen**, with the
+  reasons (`reasons` of `GET …/record`) and two ways on: **Send for approval**, which then goes on to the list, or **Go
+  back and change it**, which leaves the user on the form (a new record's form is replaced by its edit form, so it isn't
+  created twice). **An opportunity is not asked about here**, only when it is closed as won, below. It isn't shown again after a rejection or recall with the same values; the banner's button is there.
 - **While pending.** Only a record that was sent is locked; one that needs approval can still be edited. Its service's update and delete (form, import, mass update, workflow
   rules), Revise Quotation and a sub-opportunity's Mark as Closed Won answer `409 APPROVAL_PENDING`
   (`approval.lock.ts`, one unique-key lookup on `openKey`).
@@ -6467,11 +6469,14 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   reads on a won one, is measured on the values being saved (`waitForApproval`, `closingHold`), on create too; imports
   and Convert Lead are not held. Over a limit it answers `409 APPROVAL_REQUIRED` with `approval: { reasons }` and
   nothing is saved; the form shows the dialog above, and **Send for approval** saves again with `sendForApproval:
-  true`. Three built-in workflow rules (Admin › Workflows › Opportunities, §8.37's built-in rules) then move the deal
-  (`opportunity.approvalStage.ts`, `opportunity.approvalClose.ts`):
+  true`. At any other Sales Stage a save asks nothing (CRM-683). Four built-in workflow rules (Admin › Workflows ›
+  Opportunities, §8.37's built-in rules) decide this and move the deal (`opportunity.approvalStage.ts`,
+  `opportunity.approvalClose.ts`):
+  - *changed to Closed Won → ask to send for approval* (`opportunity.askApproval`). Off, or its conditions not met: the
+    deal closes as won without approval, and the banner no longer lists closing as held (`closingNeedsApproval`).
   - *sent for approval → Approval Pending* (setting: the stage). The stage it came from is kept on the request
     (`ApprovalRequest.returnStage`). A deal that was already Closed Won keeps the last open stage of its history; one
-    created as Closed Won gets the third rule's setting, else the dropdown's default stage. Off: the deal keeps its
+    created as Closed Won gets the last rule's setting, else the dropdown's default stage. Off: the deal keeps its
     stage while it waits and someone closes it once approved.
   - *approved → Closed Won*, as a normal save by the workflow actor, so quotations, serials and Closed Won On follow. A
     save that is refused (e.g. a required field) is logged as failed and the requester is told.
@@ -6540,8 +6545,9 @@ Code: `modules/discount-policy` (`discountPolicy.core.ts` is pure).
   `lumpSumDiscount`). Only what the save **raises** counts: a discount already on the record (given by someone with a
   higher limit) stays when another person edits the rest. A new quotation is measured against its opportunity's
   discounts, a revision against the version it revises.
-- **`approval`.** The save goes through and the person is asked to send the record for approval or change the discount
-  (nothing is sent by itself, CRM-678). The approvals engine (§8.43) works out what the record has over the limits
+- **`approval`.** The save goes through and the person is asked to send the record for approval or change the discount:
+  a quotation once it is saved, an opportunity only when it is changed to Closed Won (CRM-683). Nothing is sent by
+  itself (CRM-678). The approvals engine (§8.43) works out what the record has over the limits
   of the person who last saved it (`discountBreachText`) and offers it as the Yes / No condition field
   `discountPolicyBreach` ("Over the Discount Policy", Yes when anything is over; CRM-668, before that a text field
   tested with "is not empty"). A process with "Over the Discount Policy is Yes" asks for approval, the policy's words
