@@ -5,13 +5,13 @@ import type { GoalKey, RecordSetKey, TodayScreenDto } from '@/types/dashboardScr
 import { Card } from '../../kit/Card';
 import { dash, focusRing, HOVER, plainButton, tint, type, type Sx } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
-import { exactFigure, monthTitle } from '../../kit/numbers';
+import { exactFigure, monthOf, monthTitle } from '../../kit/numbers';
 import { GoalBar } from '../../kit/Tiles';
 import { useDesk } from '../../records/desk';
 
 const SETS: Readonly<Record<GoalKey, RecordSetKey>> = { won: 'won', leads: 'leads', activities: 'activities-done' };
 
-/** The viewer's own goals of this month, each with what is left to do. A press lists what counted so far. */
+/** The viewer's own goals of this month, each with what is left to do. A press lists what counts: also what was finished ahead of its day. */
 export function OwnGoalsPanel({ data, stale, sx }: { data: Pick<TodayScreenDto, 'goals' | 'day'>; stale: boolean; sx?: Sx }) {
     const desk = useDesk();
     const { goals, day } = data;
@@ -26,7 +26,7 @@ export function OwnGoalsPanel({ data, stale, sx }: { data: Pick<TodayScreenDto, 
                             component="button"
                             type="button"
                             disabled={goal.actual === 0}
-                            onClick={() => desk.show({ title: goal.label, set: SETS[goal.key], days: { from: `${day.slice(0, 7)}-01`, to: day, label: month } })}
+                            onClick={() => desk.show({ title: goal.label, set: SETS[goal.key], days: { ...monthOf(day), label: month } })}
                             aria-label={`${goal.label}: ${exactFigure(goal.actual, goal.money)} of ${exactFigure(goal.target, goal.money)}`}
                             sx={{ ...plainButton, width: '100%', px: '10px', py: '8px', borderRadius: '10px', transition: `background-color ${HOVER}`, '&:disabled': { cursor: 'default' }, '&:not(:disabled):hover': { backgroundColor: tint(dash.accent, 6) }, ...focusRing }}
                         >

@@ -19,5 +19,5 @@ export const QUEUE_PARTS: Readonly<Record<QueuePart, PartFace>> = {
     today: { label: 'Today', count: (data) => data.today.total, holds: (row) => row.group === 'today', none: 'Nothing is planned for today' },
     tickets: { label: 'Tickets', count: (data) => data.tickets?.open ?? 0, holds: (row) => row.module === 'tickets', none: 'No ticket is open for you' },
     approvals: { label: 'Approvals', count: (data) => data.approvals ?? 0, holds: (row) => row.module === 'approvals', none: 'Nothing waits for your approval' },
-    renewals: { label: 'Renewals', count: (data) => data.renewals ?? 0, holds: (row) => row.module === 'contracts', none: 'None of your contracts ends in the next 30 days' },
+    renewals: { label: 'Renewals', count: (data) => data.renewals ?? 0, holds: (row) => row.renewal, none: 'None of your contracts ends in the next 30 days' },
 };

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { formatDayLabel, useBusinessClock } from '@/components/activities/activityTime';
 import type { CrmUser } from '@/types/user.types';
 import { isOutOfOfficeOn } from './notificationPreferences';
@@ -44,30 +44,34 @@ export function userAwayStatus(user: Pick<CrmUser, 'onLeave' | 'outOfOffice'> | 
 }
 
 /**
- * Today (`YYYY-MM-DD`) on the business-timezone calendar, from the server-synced business clock. Worked out on every
- * render, and a timer set for the next business midnight (plus a check when the tab becomes visible again) re-renders
- * the caller, so a page left open overnight moves to the new day by itself. The meta query is never refetched on its
- * own (`staleTime: Infinity`), so the clock object alone can't be relied on to change.
+ * Today (`YYYY-MM-DD`) on the business-timezone calendar, from the server-synced business clock. It is looked at again
+ * just after the next business midnight and when the tab becomes visible, so a page left open overnight moves to the new
+ * day by itself. The day is read as a store's value, never in the render: the clock object stays the same all along (its
+ * meta query has `staleTime: Infinity`), so the React Compiler would keep the day the page was opened on.
  */
 export function useBusinessToday(): string {
     const clock = useBusinessClock();
-    const [, setTick] = useState(0);
-    const today = zonedDayOf(clock.now(), clock.timeZone);
-
-    useEffect(() => {
-        const bump = () => setTick((n) => n + 1);
-        const nextMidnight = zonedStartOfDay(addDays(today, 1), clock.timeZone).getTime();
-        // A second past midnight, so the new day has started on the business clock when the timer fires.
-        const timer = window.setTimeout(bump, Math.max(nextMidnight - clock.now().getTime(), 0) + 1000);
-        const onVisible = () => {
-            if (document.visibilityState === 'visible' && zonedDayOf(clock.now(), clock.timeZone) !== today) bump();
-        };
-        document.addEventListener('visibilitychange', onVisible);
-        return () => {
-            window.clearTimeout(timer);
-            document.removeEventListener('visibilitychange', onVisible);
-        };
-    }, [clock, today]);
-
-    return today;
+    const subscribe = useCallback(
+        (changed: () => void) => {
+            let timer = 0;
+            const waitForMidnight = () => {
+                const now = clock.now();
+                const midnight = zonedStartOfDay(addDays(zonedDayOf(now, clock.timeZone), 1), clock.timeZone);
+                // A second past midnight, so the new day has started on the business clock when the timer fires.
+                timer = window.setTimeout(() => {
+                    changed();
+                    waitForMidnight();
+                }, midnight.getTime() - now.getTime() + 1000);
+            };
+            waitForMidnight();
+            document.addEventListener('visibilitychange', changed);
+            return () => {
+                window.clearTimeout(timer);
+                document.removeEventListener('visibilitychange', changed);
+            };
+        },
+        [clock]
+    );
+    const today = () => zonedDayOf(clock.now(), clock.timeZone);
+    return useSyncExternalStore(subscribe, today, today);
 }

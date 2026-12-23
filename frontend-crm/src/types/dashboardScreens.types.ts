@@ -166,6 +166,8 @@ export type QueueGroup = 'late' | 'today' | 'waiting';
 
 export interface QueueRowDto extends RecordRowDto {
     group: QueueGroup;
+    /** A contract that ends within 30 days, whatever brings it up today: those are what `renewals` counts. */
+    renewal: boolean;
 }
 
 export interface OwnGoalDto extends GoalDto {

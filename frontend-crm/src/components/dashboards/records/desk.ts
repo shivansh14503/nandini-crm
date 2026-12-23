@@ -18,8 +18,8 @@ export interface Desk {
     /** Opens a record's drawer over the dashboard. */
     open: (row: Pick<RecordRowDto, 'module' | 'id'>) => void;
     act: (action: RowAction, row: RecordRowDto) => void;
-    /** The row whose action is running. */
-    busy: string | null;
+    /** An action of this row is running: a second press does nothing. */
+    busy: (key: string) => boolean;
     /** What was done to a row since `asOf`, in one word: the list hasn't been counted again yet. */
     settled: (key: string, asOf: string) => string | null;
     /** Lists the records behind a number. */
@@ -28,7 +28,7 @@ export interface Desk {
     say: (message: string, failed?: boolean) => void;
 }
 
-const NOWHERE: Desk = { open: () => undefined, act: () => undefined, busy: null, settled: () => null, show: () => undefined, say: () => undefined };
+const NOWHERE: Desk = { open: () => undefined, act: () => undefined, busy: () => false, settled: () => null, show: () => undefined, say: () => undefined };
 
 export const DeskContext = createContext<Desk>(NOWHERE);
 export const useDesk = (): Desk => useContext(DeskContext);

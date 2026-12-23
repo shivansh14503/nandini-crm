@@ -3,7 +3,7 @@ import { prisma } from '../../../config/prisma.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import type { PermissionModule } from '../../roles/permissions.js';
 import { col, safeJson } from '../../shared/listQuery/criteriaSql.js';
-import { peopleSchema, periodSchema } from '../dashboard.filters.js';
+import { daySchema, peopleSchema, periodSchema } from '../dashboard.filters.js';
 import { DEFAULT_PERIOD, type Asked } from './screen.context.js';
 import type { ScreenPeriod } from './screen.period.js';
 import { RECORD_FIELDS, RECORD_SETS, type DaysDto, type RecordField, type RecordListDto } from './screen.types.js';
@@ -15,8 +15,6 @@ import { RECORD_FIELDS, RECORD_SETS, type DaysDto, type RecordField, type Record
  */
 
 export const RECORDS_PAGE = 25;
-
-const daySchema = z.iso.date({ error: 'A day must be YYYY-MM-DD.' });
 
 export const recordsSchema = z.object({
     set: z.enum(RECORD_SETS, { error: 'Unknown set of records.' }),

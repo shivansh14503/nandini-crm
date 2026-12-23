@@ -30,7 +30,13 @@ const PERIOD_OPTIONS: { value: PeriodPreset; label: string }[] = [
 ];
 
 const PRESETS = new Set<string>(PERIOD_OPTIONS.map((o) => o.value));
-const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+/** A day the server counts (backend `daySchema`): a real one, between these years. */
+function isDay(v: unknown): v is string {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v < '1900-01-01' || v > '2999-12-31') return false;
+    const day = new Date(`${v}T00:00:00Z`);
+    // 30 February reads as 2 March.
+    return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(v);
+}
 
 /** What was stored, as far as it still reads; anything else is the default. */
 function parse(raw: string | null): DashboardFilterPick {

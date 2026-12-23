@@ -49,6 +49,8 @@ type RecordOwners = Pick<OverdueItem, 'owner' | 'createdBy'>;
 export interface QueueEntry extends Standing, Pick<QueueRowDto, 'group' | 'module' | 'id'> {
     /** Set when the record is listed for its follow-up (`asFollowup`). */
     followup?: Pick<OverdueItem, 'module' | 'type'> & RecordOwners;
+    /** Set on a contract that ends soon (`QueueRowDto.renewal`). */
+    renewal?: boolean;
 }
 
 /** What the queue is made of. */
@@ -175,6 +177,7 @@ export function lineUp(parts: QueueParts, clock: Clock): Queue {
         { ways: waiting.map((entry) => [entry]), unread: approvals.count - approvals.rows.length },
     ];
 
+    const renewals = new Set(contracts.map(({ id }) => refOf({ module: 'contracts', id })));
     const listed = new Set<string>();
     /** Takes the record for this entry; false when an earlier one has it. */
     const claim = (entry: QueueEntry) => {
@@ -185,7 +188,7 @@ export function lineUp(parts: QueueParts, clock: Clock): Queue {
     const entries: QueueEntry[] = [];
     let more = 0;
     for (const { ways, unread } of groups) {
-        const rows = ways.flatMap((way) => way.find(claim) ?? []);
+        const rows = ways.flatMap((way) => way.find(claim) ?? []).map((entry) => (renewals.has(refOf(entry)) ? { ...entry, renewal: true } : entry));
         entries.push(...rows.slice(0, QUEUE_ROWS));
         // A record that came in between the count and the list must not make this negative.
         more += Math.max(0, rows.length - QUEUE_ROWS) + Math.max(0, unread);
@@ -278,11 +281,11 @@ async function presentQueue(entries: readonly QueueEntry[], approvals: readonly 
     const idsOf = (module: RowModule) => entries.filter((entry) => entry.module === module).map(({ id }) => id);
     const rows = (await Promise.all(RECORD_MODULES.map((module) => presentRows(module, idsOf(module), user, clock)))).flat();
     const rowOf = new Map([...rows, ...approvals].map((row) => [refOf(row), row]));
-    return entries.flatMap(({ group, module, id, followup, ...standing }): QueueRowDto[] => {
+    return entries.flatMap(({ group, module, id, followup, renewal, ...standing }): QueueRowDto[] => {
         const found = rowOf.get(refOf({ module, id }));
         if (!found) return [];
         const row = withState(followup ? asFollowup(found, followup, user) : found, standing);
-        return [{ ...row, group, contact: invitedOnly(user, row) ? null : row.contact, actions: standing.state === 'done' ? [] : row.actions }];
+        return [{ ...row, group, renewal: renewal === true, contact: invitedOnly(user, row) ? null : row.contact, actions: standing.state === 'done' ? [] : row.actions }];
     });
 }
 

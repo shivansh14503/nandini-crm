@@ -46,10 +46,13 @@ export const DEFAULT_PERIOD_PRESETS = PERIOD_PRESETS.filter((preset): preset is 
 /** A stored default period as far as it still reads; null = none. */
 export const defaultPeriodOf = (stored: string | null): DefaultPeriodPreset | null => DEFAULT_PERIOD_PRESETS.find((preset) => preset === stored) ?? null;
 
-const daySchema = z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'A date must be YYYY-MM-DD.' })
-    .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), { message: 'That date does not exist.' });
+/**
+ * A day named in a request: of the period, or of what was pressed on a chart. Within these years on purpose: the period
+ * before a longer one would start before the year 1, where neither a date nor SQL Server can follow.
+ */
+export const daySchema = z.iso
+    .date({ error: 'A date must be a real day, YYYY-MM-DD.' })
+    .refine((day) => day >= '1900-01-01' && day <= '2999-12-31', { error: 'Pick a date between the years 1900 and 2999.' });
 
 /** The period the page shows: a preset counted from today, or the viewer's own two dates (either order). */
 export const periodSchema = z

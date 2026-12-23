@@ -46,7 +46,7 @@ export function RecordsDesk({ filters, today, children }: { filters: DashboardFi
     const [record, setRecord] = useState<Pick<RecordRowDto, 'module' | 'id'> | null>(null);
     const [step, setStep] = useState<{ action: RowAction; row: RecordRowDto } | null>(null);
     const [panel, setPanel] = useState<{ ask: RecordsAsk; n: number } | null>(null);
-    const [busy, setBusy] = useState<string | null>(null);
+    const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
     const [settled, setSettled] = useState<ReadonlyMap<string, { word: string; at: number }>>(new Map());
     const [toast, setToast] = useState({ open: false, message: '', failed: false });
 
@@ -62,19 +62,27 @@ export function RecordsDesk({ filters, today, children }: { filters: DashboardFi
         say(message);
         refresh();
     };
+    const mark = (key: string, on: boolean) =>
+        setRunning((before) => {
+            const after = new Set(before);
+            if (on) after.add(key);
+            else after.delete(key);
+            return after;
+        });
     const run = async (row: RecordRowDto, work: () => Promise<unknown>, word: string, message: string) => {
-        setBusy(row.key);
+        mark(row.key, true);
         try {
             await work();
             settle(row, word, message);
         } catch (error) {
             say(messageOf(error, 'That didn’t work. Try again.'), true);
         } finally {
-            setBusy(null);
+            mark(row.key, false);
         }
     };
 
     const act: Desk['act'] = (action, row) => {
+        if (running.has(row.key)) return;
         // A task has nothing to say about how it went.
         if (action === 'done' && row.type === TASK_TYPE) void run(row, () => activityService.update(row.id, { status: COMPLETED_STATUS }), 'Done', `Done: ${row.title}`);
         else if (action === 'take') void (user && run(row, () => updateTicket.mutateAsync({ id: row.id, data: { assignedTo: user.username } }), 'Yours', `Yours now: ${row.title}`));
@@ -84,7 +92,7 @@ export function RecordsDesk({ filters, today, children }: { filters: DashboardFi
     const desk: Desk = {
         open: ({ module, id }) => setRecord({ module, id }),
         act,
-        busy,
+        busy: (key) => running.has(key),
         settled: (key, asOf) => {
             const done = settled.get(key);
             return done && Date.parse(asOf) <= done.at ? done.word : null;
@@ -113,9 +121,9 @@ export function RecordsDesk({ filters, today, children }: { filters: DashboardFi
                 record && <RelatedRecordDrawer module={record.module} id={record.id} onClose={closeRecord} />
             )}
             {step && (step.action === 'done' || step.action === 'move') && (
-                <ActivityStep key={step.row.key} action={step.action} row={step.row} onBusy={setBusy} onClose={closeStep} onDone={(message, failed) => (failed ? say(message, true) : settle(step.row, step.action === 'done' ? 'Done' : 'Moved', message))} />
+                <ActivityStep key={step.row.key} action={step.action} row={step.row} onBusy={mark} onClose={closeStep} onDone={(message, failed) => (failed ? say(message, true) : settle(step.row, step.action === 'done' ? 'Done' : 'Moved', message))} />
             )}
-            {step?.action === 'plan' && <PlanStep key={step.row.key} row={step.row} onBusy={setBusy} onClose={closeStep} onFail={() => say('Couldn’t open this record.', true)} onSaved={() => settle(step.row, 'Planned', `Planned: ${step.row.title}`)} />}
+            {step?.action === 'plan' && <PlanStep key={step.row.key} row={step.row} onBusy={mark} onClose={closeStep} onFail={() => say('Couldn’t open this record.', true)} onSaved={() => settle(step.row, 'Planned', `Planned: ${step.row.title}`)} />}
             {step?.action === 'review' && (
                 <ApprovalRequestDialog
                     requestId={step.row.id}
@@ -141,7 +149,7 @@ export function RecordsDesk({ filters, today, children }: { filters: DashboardFi
 }
 
 /** Says once when what a step needs has been read, or couldn't be, and marks the row while it is. */
-function useStepLoad(key: string, { ready, failed }: { ready: boolean; failed: boolean }, onBusy: (key: string | null) => void, onFail: () => void) {
+function useStepLoad(key: string, { ready, failed }: { ready: boolean; failed: boolean }, onBusy: (key: string, on: boolean) => void, onFail: () => void) {
     const on = useRef({ onBusy, onFail });
     useEffect(() => {
         on.current = { onBusy, onFail };
@@ -152,8 +160,8 @@ function useStepLoad(key: string, { ready, failed }: { ready: boolean; failed: b
             on.current.onFail();
             return;
         }
-        on.current.onBusy(key);
-        return () => on.current.onBusy(null);
+        on.current.onBusy(key, true);
+        return () => on.current.onBusy(key, false);
     }, [key, ready, failed]);
 }
 
@@ -167,7 +175,7 @@ function ActivityStep({
 }: {
     action: 'done' | 'move';
     row: RecordRowDto;
-    onBusy: (key: string | null) => void;
+    onBusy: (key: string, on: boolean) => void;
     onClose: () => void;
     onDone: (message: string, failed?: boolean) => void;
 }) {
@@ -182,7 +190,7 @@ function ActivityStep({
 }
 
 /** A new activity about the row's record, which is read first so that its organization and contact come along. */
-function PlanStep({ row, onBusy, onClose, onFail, onSaved }: { row: RecordRowDto; onBusy: (key: string | null) => void; onClose: () => void; onFail: () => void; onSaved: () => void }) {
+function PlanStep({ row, onBusy, onClose, onFail, onSaved }: { row: RecordRowDto; onBusy: (key: string, on: boolean) => void; onClose: () => void; onFail: () => void; onSaved: () => void }) {
     const relatedModule = row.module as ActivityRelatedModule;
     const { target, loading } = useRelatedRecord(relatedModule, row.id);
     useStepLoad(row.key, { ready: Boolean(target), failed: !loading && !target }, onBusy, () => {

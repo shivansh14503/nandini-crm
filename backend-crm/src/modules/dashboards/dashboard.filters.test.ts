@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
+import { zonedStartOfDay } from '../../utils/zonedTime.js';
 import type { ReportDefinition } from '../reports/report.definition.js';
 import { standardReports } from '../reports/report.standard.js';
 import { assignedToAny, autoPeriodField, ownerRule, ownersOf, periodFieldOf, periodRule, periodSchema, resolvePeriod, splitOwners, usesFinancialYear, type Period } from './dashboard.filters.js';
@@ -63,6 +64,17 @@ describe('dashboard period', () => {
         assert.equal(periodSchema.safeParse({ preset: 'custom', from: '2026-13-01', to: '2026-12-10' }).success, false);
         assert.equal(periodSchema.safeParse({ preset: 'this_month' }).success, true);
         assert.equal(periodSchema.safeParse({ preset: 'next_year' }).success, false);
+        assert.equal(periodSchema.safeParse({ preset: 'custom', from: '2026-02-30', to: '2026-12-10' }).success, false);
+    });
+
+    it('takes no day so far out that the period before it can’t be counted', () => {
+        const custom = (from: string, to: string) => periodSchema.safeParse({ preset: 'custom', from, to });
+        for (const [from, to] of [['0202-01-01', '2026-12-23'], ['1899-12-31', '2026-12-23'], ['2026-01-01', '3000-01-01'], ['9999-12-31', '9999-12-31']]) assert.equal(custom(from, to).success, false, `${from} to ${to}`);
+        // The longest one there is.
+        const longest = custom('1900-01-01', '2999-12-31');
+        assert.equal(longest.success, true);
+        const { range, previous } = resolvePeriod(longest.data!, TODAY, 4)!;
+        for (const day of [range.from, range.to, previous.from, previous.to]) assert.ok(!Number.isNaN(zonedStartOfDay(day, 'Asia/Kolkata').getTime()), day);
     });
 });
 

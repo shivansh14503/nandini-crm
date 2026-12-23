@@ -1,4 +1,5 @@
-import { keepPreviousData, useInfiniteQuery, useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { keepPreviousData, notifyManager, useInfiniteQuery, useQuery, useQueryClient, type QueryCache } from '@tanstack/react-query';
 import { dashboardService, type RecordsInput, type ScreenInput } from '@/services/dashboard.service';
 import type { ScreenKey, ScreenDtos } from '@/types/dashboardScreens.types';
 import { DASHBOARD_LIVE, isDashboardLive, RECORDS_KEY, SCREEN_KEY } from './dashboardKeys';
@@ -38,24 +39,32 @@ export interface DashboardPulse {
     reading: boolean;
     /** When the oldest number on the page was read (ms); 0 before the first one. */
     readAt: number;
-    /** The numbers of that moment are still shown because reading them again failed. */
+    /** Something couldn't be read the last time. */
     failed: boolean;
+    /** Numbers of `readAt` are still shown because reading them again failed. */
+    old: boolean;
 }
 
-/** How fresh what the page shows is. */
+/** How fresh what is on the page is, as text: the same as long as nothing changed. */
+function pulseOf(cache: QueryCache): string {
+    const read = cache.findAll({ predicate: isDashboardLive, type: 'active' });
+    const shown = read.filter(({ state }) => state.data !== undefined);
+    const reading = read.some(({ state }) => state.fetchStatus === 'fetching');
+    const broke = ({ state }: (typeof read)[number]) => state.status === 'error';
+    const pulse: DashboardPulse = { reading, readAt: shown.length ? Math.min(...shown.map(({ state }) => state.dataUpdatedAt)) : 0, failed: !reading && read.some(broke), old: !reading && shown.some(broke) };
+    return JSON.stringify(pulse);
+}
+const UNREAD = JSON.stringify({ reading: false, readAt: 0, failed: false, old: false } satisfies DashboardPulse);
+
+/** How fresh what the page shows is. It follows the cache itself: a screen opened from it wasn't read just now. */
 export function useDashboardPulse(): DashboardPulse {
-    const queryClient = useQueryClient();
-    // Every start and end of a read renders the caller again, so what is taken from the cache below is current.
-    const reading = useIsFetching({ predicate: isDashboardLive }) > 0;
-    const shown = queryClient
-        .getQueryCache()
-        .findAll({ predicate: isDashboardLive, type: 'active' })
-        .filter(({ state }) => state.data !== undefined);
-    return {
-        reading,
-        readAt: shown.length ? Math.min(...shown.map(({ state }) => state.dataUpdatedAt)) : 0,
-        failed: !reading && shown.some(({ state }) => state.status === 'error'),
-    };
+    const cache = useQueryClient().getQueryCache();
+    const pulse = useSyncExternalStore(
+        useCallback((changed: () => void) => cache.subscribe(notifyManager.batchCalls(changed)), [cache]),
+        () => pulseOf(cache),
+        () => UNREAD,
+    );
+    return useMemo(() => JSON.parse(pulse) as DashboardPulse, [pulse]);
 }
 
 /** Reads what the page shows again: after an action on a row, or a record closed that may have been changed. */

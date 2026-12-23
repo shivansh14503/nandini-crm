@@ -230,9 +230,9 @@ function PageMenu({ list, open, name, saved, still, onAsk, onArrange }: PageMenu
 
 /** The one line that says the numbers on the page are old because reading them again failed. */
 function NotRefreshed() {
-    const { failed, readAt } = useDashboardPulse();
+    const { old, readAt } = useDashboardPulse();
     const refresh = useRefreshDashboard();
-    return failed ? <FailNote onRetry={refresh}>Couldn’t refresh. These are the numbers from {clockText(readAt)}.</FailNote> : null;
+    return old ? <FailNote onRetry={refresh}>Couldn’t refresh. These are the numbers from {clockText(readAt)}.</FailNote> : null;
 }
 
 const NotOpen = ({ text, onHome }: { text: string; onHome: () => void }) => (

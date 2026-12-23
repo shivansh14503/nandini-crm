@@ -118,7 +118,7 @@ export function RowActions({ row }: { row: RecordRowDto }) {
     const { contact, actions } = row;
     const whatsapp = contact ? whatsappHref(contact.phone) : null;
     const who = contact?.name ? `${contact.name}\n${contact.phone}` : contact?.phone;
-    const running = desk.busy === row.key;
+    const running = desk.busy(row.key);
     const [main, ...others] = actions;
     return (
         <Box component="span" data-press sx={{ gridArea: 'acts', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '2px', position: 'relative', zIndex: 1 }}>
@@ -135,13 +135,14 @@ export function RowActions({ row }: { row: RecordRowDto }) {
             {others.map((action) => {
                 const { label, Icon, tip } = ACTIONS[action];
                 return (
-                    <Box key={action} component="button" type="button" disabled={running} onClick={() => desk.act(action, row)} aria-label={`${label}: ${row.title}`} data-tip={tip} sx={{ ...iconAction, [NARROW]: { display: 'none' } }}>
+                    <Box key={action} component="button" type="button" aria-disabled={running || undefined} onClick={() => desk.act(action, row)} aria-label={`${label}: ${row.title}`} data-tip={tip} sx={{ ...iconAction, [NARROW]: { display: 'none' } }}>
                         <Icon sx={{ fontSize: 17 }} />
                     </Box>
                 );
             })}
             {main && (
-                <Box component="button" type="button" disabled={running} onClick={() => desk.act(main, row)} aria-label={`${ACTIONS[main].label}: ${row.title}`} data-tip={ACTIONS[main].tip} sx={{ ...mainAction, ml: '4px' }}>
+                // Never `disabled`: the button would lose the focus, which a dialog gives back to it.
+                <Box component="button" type="button" aria-disabled={running || undefined} onClick={() => desk.act(main, row)} aria-label={`${ACTIONS[main].label}: ${row.title}`} data-tip={ACTIONS[main].tip} sx={{ ...mainAction, ml: '4px' }}>
                     {running ? <CircularProgress size={14} color="inherit" /> : <MainIcon action={main} />}
                     <span className="word">{ACTIONS[main].label}</span>
                 </Box>
