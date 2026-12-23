@@ -8,7 +8,7 @@ import { COMPLETED_STATUS } from '../../activities/activity.schedule.js';
 import { calendarQuerySchema } from '../../activities/activity.validator.js';
 import { ticketScopeWhere } from '../../helpdesk-teams/helpdeskTeam.access.js';
 import { contractsEndingWhere } from '../../notifications/morningSummary.service.js';
-import { buildAccessScopeWhere, canAccessRecord, canDo } from '../../shared/accessControl.js';
+import { buildAccessScopeWhere, canDo } from '../../shared/accessControl.js';
 import { TICKET_CLOSED_STATUSES } from '../../tickets/ticket.validator.js';
 import { loadOwnGoals } from '../dashboard.goals.js';
 import { waitingApprovals, type WaitingApprovals } from './screen.approvals.js';
@@ -269,12 +269,6 @@ async function ownsNothing(asked: Asked): Promise<boolean> {
 
 const RECORD_MODULES: readonly PresentableModule[] = ['activities', 'contracts', 'leads', 'opportunities', 'tickets'];
 
-/**
- * An activity the viewer sees only because they are invited comes without the number to call: it is a customer's, and
- * the invitation doesn't open that customer's record to them.
- */
-const invitedOnly = (user: AuthUser, row: RecordRowDto) => row.module === 'activities' && !canAccessRecord(user, { assignedTo: row.owner?.username }, 'activities', 'list');
-
 /** The listed entries as rows, in their order. What is done has nothing left to do from its row. */
 async function presentQueue(entries: readonly QueueEntry[], approvals: readonly RecordRowDto[], asked: Asked): Promise<QueueRowDto[]> {
     const { user, clock } = asked;
@@ -285,7 +279,7 @@ async function presentQueue(entries: readonly QueueEntry[], approvals: readonly 
         const found = rowOf.get(refOf({ module, id }));
         if (!found) return [];
         const row = withState(followup ? asFollowup(found, followup, user) : found, standing);
-        return [{ ...row, group, renewal: renewal === true, contact: invitedOnly(user, row) ? null : row.contact, actions: standing.state === 'done' ? [] : row.actions }];
+        return [{ ...row, group, renewal: renewal === true, actions: standing.state === 'done' ? [] : row.actions }];
     });
 }
 

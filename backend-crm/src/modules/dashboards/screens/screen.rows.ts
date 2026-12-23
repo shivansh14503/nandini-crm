@@ -7,7 +7,7 @@ import { PLANNED_STATUS } from '../../activities/activity.schedule.js';
 import { BASE_CURRENCY } from '../../currencies/currency.catalog.js';
 import { shownNumberModules } from '../../document-series/documentSeries.service.js';
 import { canAccessTicket } from '../../helpdesk-teams/helpdeskTeam.access.js';
-import { canDo } from '../../shared/accessControl.js';
+import { canAccessRecord, canDo } from '../../shared/accessControl.js';
 import { labelsOf, loadConfigs, type Clock } from './screen.context.js';
 import { loadPeople } from './screen.people.js';
 import type { RecordRowDto, RowAction, RowModule } from './screen.types.js';
@@ -38,6 +38,12 @@ export const rupeesOf = (amount: Prisma.Decimal, currency: string, rate: Prisma.
     currency === BASE_CURRENCY ? Number(amount) : rate ? Math.round(Number(amount.times(rate)) * 100) / 100 : 0;
 
 const CONTACT_SELECT = { select: { mobile: true, doNotCall: true } } as const;
+
+/**
+ * Whether an activity's row may carry the number to call. Not for somebody who only sees it because they are invited: the
+ * number is a customer's, and the invitation doesn't open that customer's record to them.
+ */
+export const mayCall = (user: AuthUser, activity: { assignedTo: string; createdBy: string }): boolean => canAccessRecord(user, activity, 'activities', 'list');
 
 /** What a row needs of an activity: also read by the Today screen, which finds its activities itself. */
 export const ACTIVITY_ROW_SELECT = {
@@ -195,7 +201,7 @@ async function loadBuilt(module: PresentableModule, ids: string[], user: AuthUse
         }
         case 'activities': {
             const rows = await prisma.activity.findMany({ where, select: ACTIVITY_ROW_SELECT });
-            const phoneOf = await relatedPhones(rows);
+            const phoneOf = await relatedPhones(rows.filter((row) => mayCall(user, row)));
             return rows.map((row) => ({
                 module,
                 id: row.id,
@@ -205,7 +211,7 @@ async function loadBuilt(module: PresentableModule, ids: string[], user: AuthUse
                 amount: null,
                 at: row.startAt && !row.allDay ? row.startAt.toISOString() : null,
                 day: row.startAt && row.allDay ? zonedDayOf(row.startAt, clock.timeZone) : null,
-                contact: row.contactRecord ? contactOf(row.contact, row.contactRecord.mobile, row.contactRecord.doNotCall) : (phoneOf.get(`${row.relatedModule}:${row.relatedId}`) ?? null),
+                contact: !mayCall(user, row) ? null : row.contactRecord ? contactOf(row.contact, row.contactRecord.mobile, row.contactRecord.doNotCall) : (phoneOf.get(`${row.relatedModule}:${row.relatedId}`) ?? null),
                 actions: activityActions(user, row),
                 ownerText: row.assignedTo,
             }));
