@@ -27,11 +27,13 @@ export class HttpError extends Error {
      * the live survivor's, `fromCode` the requested record's, so the app can open the survivor instead.
      */
     merged?: MergedPointer;
+    /** 409 APPROVAL_REQUIRED of a save that would close a deal as won (CRM-682): why it needs approval, for the form's dialog. */
+    approval?: { reasons: string[] };
 
     constructor(
         message: string,
         statusCode: number = StatusCodes.INTERNAL_SERVER_ERROR,
-        options: { code?: string; errors?: ApiFieldError[]; duplicates?: DuplicatePayload; merged?: MergedPointer } = {},
+        options: { code?: string; errors?: ApiFieldError[]; duplicates?: DuplicatePayload; merged?: MergedPointer; approval?: { reasons: string[] } } = {},
     ) {
         super(message);
         this.statusCode = statusCode;
@@ -39,6 +41,7 @@ export class HttpError extends Error {
         this.errors = options.errors;
         this.duplicates = options.duplicates;
         this.merged = options.merged;
+        this.approval = options.approval;
         Object.setPrototypeOf(this, new.target.prototype);
     }
 

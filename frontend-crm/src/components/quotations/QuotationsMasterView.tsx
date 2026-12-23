@@ -20,6 +20,7 @@ import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
 import { DataImportModal } from '../common/import';
 import { wasModified } from '../common/Drawer/RecordAuditFooter';
+import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
 import type { CsvColumn } from '@/utils/csvExport';
 import { exportDate, exportDateTime, exportList, exportMoney, exportNumber, exportUser, exportYesNo, selectedOrAll } from '@/utils/exportCells';
@@ -512,6 +513,7 @@ export function QuotationsMasterView() {
                 entity="quotations"
                 onClose={() => setImportOpen(false)}
             />
+            {!embeddedInSearch && <RecordDrawerLink module="quotations" open={setDrawerQuotationId} />}
         </CommonMasterView>
     );
 }

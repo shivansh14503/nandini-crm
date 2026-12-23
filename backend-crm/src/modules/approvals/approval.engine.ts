@@ -3,6 +3,7 @@ import { logger } from '../../config/logger.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { ApprovalRequest } from '../../generated/prisma/client.js';
 import { auditService } from '../../services/audit.service.js';
+import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
@@ -14,6 +15,9 @@ import { evaluateConditions } from '../conditions/core/conditions.js';
 import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from '../workflows/workflow.modules.js';
 import { recordLabel } from '../mass-actions/massAction.runner.js';
 import { notify, type NotificationInput } from '../notifications/notification.producer.js';
+import { closeApprovedDeal } from '../opportunities/opportunity.approvalClose.js';
+import { holdWonDeal } from '../opportunities/opportunity.approvalStage.js';
+import { APPROVAL_PENDING_STAGE, asClosedWon, isClosedWon } from '../opportunities/opportunity.closedWon.js';
 import type { RecordEvent, RecordEventHandler } from '../record-events/recordEvents.handlers.js';
 import { normalizeRole, SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
 import { adminRoleNames } from '../roles/roleRegistry.js';
@@ -31,9 +35,11 @@ import { loadApprovals } from './approval.setting.js';
 
 /**
  * The approvals engine (AUT-03). A record of an approval module needs approval when approvals are on and the first
- * active process whose entry conditions hold has not approved the record's present values. The request is made after
- * the save by the record events worker (or at once by a gated action that comes first), runs step by step, and ends
- * approved, rejected, recalled or cancelled. While it is pending the record is locked (approval.lock.ts).
+ * active process whose entry conditions hold has not approved the record's present values. The request is made only when
+ * a person sends the record for approval (CRM-678: a save, or a held action, never makes one), runs step by step, and
+ * ends approved, rejected, recalled or cancelled. While it is pending the record is locked (approval.lock.ts); a record
+ * that needs approval but wasn't sent stays editable. An opportunity sent while Closed Won waits at another Sales Stage
+ * meanwhile (CRM-682, opportunity.approvalStage.ts).
  */
 
 /** Reads records with full access; the audit `changedBy` of what the engine does by itself. */
@@ -62,29 +68,23 @@ export interface ApprovalStanding {
     request: ApprovalRequest | null;
     /** The process that applies to the record now (null: none, or a request is pending). */
     process: ApprovalProcessDef | null;
+    /** Why the process applies, in words (empty: none does, or a request is pending). */
+    reasons: string[];
 }
 
-const OPEN = (enabled: boolean): ApprovalStanding => ({ enabled, state: 'open', request: null, process: null });
-
-export interface StandingOptions {
-    /** Make the request when one is needed. */
-    create?: boolean;
-    /** Ask again although the last request for these values was rejected or recalled ("Send for approval"). */
-    force?: boolean;
-    /** Who asks, when it isn't the person who last saved the record. */
-    submitter?: string;
-}
+const OPEN = (enabled: boolean): ApprovalStanding => ({ enabled, state: 'open', request: null, process: null, reasons: [] });
 
 /** Days-since figures move by themselves: they never make an approval stale. */
 const DRIFTING_FIELDS: ReadonlySet<string> = new Set(['ageDays', 'unmodifiedDays']);
 const steadyValue = (record: unknown, key: string): unknown => (DRIFTING_FIELDS.has(key) ? null : recordValue(record, key));
 
 /**
- * Where the record stands with approvals; with `create`, the request it needs is made on the way. The record's Approval
- * Status (CRM-652) is brought in line with what was found, so a save that makes a process apply or stop applying shows.
+ * Where the record stands with approvals. With `sendBy` (the person who sends it for approval) the request it needs is
+ * made on the way, also after one for the same values was rejected or recalled. The record's Approval Status (CRM-652)
+ * is brought in line with what was found, so a save that makes a process apply or stop applying shows.
  */
-export async function approvalStanding(module: ApprovalModule, entityId: string, options: StandingOptions = {}): Promise<ApprovalStanding> {
-    const standing = await standingOf(module, entityId, options);
+export async function approvalStanding(module: ApprovalModule, entityId: string, sendBy?: string): Promise<ApprovalStanding> {
+    const standing = await standingOf(module, entityId, sendBy);
     if (standing.enabled) {
         const { request } = standing;
         await syncApprovalStatus({
@@ -99,61 +99,78 @@ export async function approvalStanding(module: ApprovalModule, entityId: string,
     return standing;
 }
 
-async function standingOf(module: ApprovalModule, entityId: string, options: StandingOptions): Promise<ApprovalStanding> {
+/** A process that applies to a record's values, and where the record stands with it. */
+interface Assessment {
+    process: ApprovalProcessDef;
+    state: GateState;
+    /** The values the process reads, as an approval would cover them. */
+    fingerprint: string;
+    reasons: string[];
+    /** The newest request of this process for the record. */
+    last: ApprovalRequest | null;
+}
+
+/** A record as the entry conditions read it, and what it has over the discount policy, in words. */
+async function readable(module: ApprovalModule, raw: Record<string, unknown>, now: Date): Promise<{ record: ReturnType<typeof conditionRecord>; breach: string }> {
+    // Whether the record is over the discount policy (SAL-03) is a Yes / No condition field like the line item figures.
+    const breach = LINE_ITEM_MODULES.has(module) ? await discountBreachText(module, raw) : '';
+    const values = approvalRecord(module, { ...raw, [DISCOUNT_BREACH_FIELD]: breach !== '' });
+    return { record: conditionRecord(values, text(raw.createdBy) || APPROVAL_USER, now), breach };
+}
+
+/** What an approval of these values by `process` covers. The policy's words, not just Yes, so a changed discount over the policy asks for approval again. */
+const coveredValues = (process: ApprovalProcessDef, { record, breach }: Awaited<ReturnType<typeof readable>>): string =>
+    fingerprintOf(process.conditions, record, (r, key) => (key === DISCOUNT_BREACH_FIELD ? breach : steadyValue(r, key)));
+
+/** The first process that applies to these values of a record (`entityId` null: not saved yet), or null when none does. */
+async function assess(module: ApprovalModule, entityId: string | null, raw: Record<string, unknown>, processes: readonly ApprovalProcessDef[]): Promise<Assessment | null> {
+    const fields = await approvalConditionFields(module);
+    const read = await readable(module, raw, new Date());
+    const context = businessConditionContext(recordValue);
+    for (const process of processes) {
+        const evaluation = evaluateConditions(process.conditions, read.record, fields, context);
+        if (!evaluation.matched) continue;
+        let reasons = matchedReasons(process.conditions, evaluation.rules, fields);
+        // The policy's own words say more than "Over the Discount Policy is Yes".
+        if (read.breach && conditionFieldKeys(process.conditions).includes(DISCOUNT_BREACH_FIELD)) {
+            reasons = [...reasons.filter((r) => !r.startsWith(DISCOUNT_BREACH_LABEL)), ...read.breach.split('; ')];
+        }
+        const fingerprint = coveredValues(process, read);
+        const last = entityId ? await prisma.approvalRequest.findFirst({ where: { module, entityId, processId: process.id }, orderBy: { submittedAt: 'desc' } }) : null;
+        const state = gateState(true, fingerprint, last ? { status: last.status as RequestStatus, fingerprint: last.fingerprint } : null);
+        return { process, state, fingerprint, reasons, last };
+    }
+    return null;
+}
+
+async function standingOf(module: ApprovalModule, entityId: string, sendBy: string | undefined): Promise<ApprovalStanding> {
     const settings = await loadApprovals();
     if (!settings.enabled) return OPEN(false);
     const pending = await prisma.approvalRequest.findUnique({ where: { openKey: openKeyOf(module, entityId) } });
-    if (pending) return { enabled: true, state: 'pending', request: pending, process: null };
+    if (pending) return { enabled: true, state: 'pending', request: pending, process: null, reasons: [] };
     const processes = await activeProcesses(prisma, module);
     if (processes.length === 0) return OPEN(true);
-    const raw = await loadRecord(module, entityId);
-    if (!raw) return OPEN(true);
-    // Whether the record is over the discount policy (SAL-03) is a Yes / No condition field like the line item figures.
-    const breach = LINE_ITEM_MODULES.has(module) ? await discountBreachText(module, raw) : '';
-    raw[DISCOUNT_BREACH_FIELD] = breach !== '';
+    const stored = await loadRecord(module, entityId);
+    if (!stored) return OPEN(true);
+    // A deal waiting at Approval Pending is asked about as the won deal it becomes (CRM-682).
+    const raw = module === 'opportunities' && stored.salesStage === APPROVAL_PENDING_STAGE ? asClosedWon(stored) : stored;
+    const found = await assess(module, entityId, raw, processes);
+    if (!found) return OPEN(true);
+    const { process, state, reasons, fingerprint, last } = found;
+    if (!sendBy || state === 'open' || state === 'pending') return { enabled: true, state, request: state === 'needed' ? null : last, process, reasons };
 
-    const fields = await approvalConditionFields(module);
-    const now = new Date();
-    const record = conditionRecord(approvalRecord(module, raw), text(raw.createdBy) || APPROVAL_USER, now);
-    const context = businessConditionContext(recordValue);
-    let process: ApprovalProcessDef | null = null;
-    let reasons: string[] = [];
-    for (const candidate of processes) {
-        const evaluation = evaluateConditions(candidate.conditions, record, fields, context);
-        if (!evaluation.matched) continue;
-        process = candidate;
-        reasons = matchedReasons(candidate.conditions, evaluation.rules, fields);
-        // The policy's own words say more than "Over the Discount Policy is Yes".
-        if (breach && conditionFieldKeys(candidate.conditions).includes(DISCOUNT_BREACH_FIELD)) {
-            reasons = [...reasons.filter((r) => !r.startsWith(DISCOUNT_BREACH_LABEL)), ...breach.split('; ')];
-        }
-        break;
-    }
-    if (!process) return OPEN(true);
-
-    // The policy's words, not just Yes, so a changed discount over the policy asks for approval again.
-    const fingerprint = fingerprintOf(process.conditions, record, (r, key) => (key === DISCOUNT_BREACH_FIELD ? breach : steadyValue(r, key)));
-    const last = await prisma.approvalRequest.findFirst({ where: { module, entityId, processId: process.id }, orderBy: { submittedAt: 'desc' } });
-    const state = gateState(true, fingerprint, last ? { status: last.status as RequestStatus, fingerprint: last.fingerprint } : null);
-    const wanted = state === 'needed' ? options.create : options.force && (state === 'rejected' || state === 'recalled');
-    if (!wanted) return { enabled: true, state, request: state === 'needed' ? null : last, process };
-
-    const submitter = options.submitter ?? (await submitterOf(raw));
-    const request = await createRequest({ process, module, entityId, label: recordLabel(WORKFLOW_MODULE_INFO[module], entityId, raw), fingerprint, reasons, submitter, now });
+    const request = await createRequest({
+        process,
+        module,
+        entityId,
+        label: recordLabel(WORKFLOW_MODULE_INFO[module], entityId, raw),
+        fingerprint,
+        reasons,
+        submitter: sendBy,
+        wonDeal: module === 'opportunities' && isClosedWon(text(stored.salesStage)) ? stored : undefined,
+    });
     const made: GateState = request.status === 'approved' ? 'open' : request.status === 'pending' || request.status === 'rejected' ? request.status : state;
-    return { enabled: true, state: made, request, process };
-}
-
-/** Who asks for the approval: the person who last saved the record, else its creator, else its owner. */
-async function submitterOf(record: Record<string, unknown>): Promise<string> {
-    const candidates = [text(record.updatedBy), text(record.createdBy), text(record.assignedTo)].filter(Boolean);
-    if (candidates.length === 0) return APPROVAL_USER;
-    const users = await prisma.user.findMany({ where: { username: { in: candidates }, isActive: true, isGroupUser: false }, select: { username: true } });
-    for (const candidate of candidates) {
-        const user = users.find((u) => same(u.username, candidate));
-        if (user) return user.username;
-    }
-    return candidates[0];
+    return { enabled: true, state: made, request, process, reasons };
 }
 
 // ── People ───────────────────────────────────────────────────────────────────
@@ -240,16 +257,18 @@ function askNotice(request: ApprovalRequest, approver: string, submitterName: st
     };
 }
 
+const DECISION_LEADS: Readonly<Record<string, string>> = { approved: 'Approved', rejected: 'Rejected', recalled: 'Approval request recalled' };
+
+/** Tells the requester how their request ended, unless they ended it themselves. It opens the record (CRM-681). */
 function decisionNotice(request: ApprovalRequest, by: string, byName: string): NotificationInput | null {
     if (same(request.submittedBy, by) || same(request.submittedBy, APPROVAL_USER)) return null;
-    const verb = request.status === 'approved' ? 'Approved' : request.status === 'rejected' ? 'Rejected' : 'Approval cancelled';
     return {
         username: request.submittedBy,
         kind: 'approval_decision',
-        title: `${verb}: ${what(request)}`,
+        title: `${DECISION_LEADS[request.status] ?? 'Approval cancelled'}: ${what(request)}`,
         body: [`By ${byName}`, request.closeComment].filter(Boolean).join(' · '),
-        entityModule: APPROVALS_ENTITY_MODULE,
-        entityId: request.id,
+        entityModule: request.module,
+        entityId: request.entityId,
         actor: by,
         dedupeKey: `approval:${request.id}:${request.status}`,
     };
@@ -335,55 +354,123 @@ interface NewRequest {
     fingerprint: string;
     reasons: string[];
     submitter: string;
-    now: Date;
+    /** The Closed Won opportunity being sent, which waits at Approval Pending meanwhile (CRM-682). */
+    wonDeal?: Record<string, unknown>;
+    /** Set when the caller's save already put the deal at Approval Pending: the stage it goes back to. */
+    returnStage?: string | null;
 }
 
-/** Makes the request and starts its first step. Two callers at once: the second gets the first one's request. */
+/** Makes the request and starts its first step, in the caller's transaction. */
+async function openRequest(tx: TransactionClient, input: NewRequest, notices: NotificationInput[]): Promise<ApprovalRequest> {
+    const { process, module, entityId } = input;
+    const now = new Date();
+    const returnStage = input.wonDeal ? await holdWonDeal(tx, entityId, input.wonDeal, input.submitter) : (input.returnStage ?? null);
+    const created = await tx.approvalRequest.create({
+        data: {
+            processId: process.id,
+            processName: process.name,
+            module,
+            entityType: WORKFLOW_MODULE_INFO[module].entityType,
+            entityId,
+            recordLabel: input.label.slice(0, 300),
+            openKey: openKeyOf(module, entityId),
+            status: 'pending',
+            stepsJson: JSON.stringify(process.steps),
+            step: 1,
+            stepStartedAt: now,
+            fingerprint: input.fingerprint,
+            reasonsJson: JSON.stringify(input.reasons),
+            returnStage,
+            submittedBy: input.submitter,
+            submittedAt: now,
+        },
+    });
+    await auditService.record(tx, {
+        entityType: 'ApprovalRequest',
+        entityId: created.id,
+        action: 'CREATE',
+        changedBy: input.submitter,
+        changes: { recordLabel: created.recordLabel, module, process: process.name, reasons: input.reasons },
+    });
+    const started = await advance(tx, created, 1, APPROVAL_USER, null, notices, now);
+    if (started.status === 'pending') {
+        await setApprovalStatus(tx, { module, entityId, status: 'Waiting for Approval', processId: process.id, requestId: created.id, by: input.submitter });
+    }
+    return started;
+}
+
+/** What follows once a request's change is committed: the notices, and an approved deal closing as won (CRM-682). */
+async function settle(request: ApprovalRequest, notices: NotificationInput[]): Promise<void> {
+    await send(notices);
+    if (request.returnStage === null) return;
+    // The deal's Sales Stage moved with the request.
+    await cacheService.invalidateEntityCaches('opportunities');
+    if (request.status === 'approved') await closeApprovedDeal(request);
+}
+
+/** `openRequest` in a transaction of its own. Two callers at once: the second gets the first one's request. */
 async function createRequest(input: NewRequest): Promise<ApprovalRequest> {
-    const { process, module, entityId, now } = input;
     const notices: NotificationInput[] = [];
     try {
-        const request = await runInTransaction(async (tx) => {
-            const created = await tx.approvalRequest.create({
-                data: {
-                    processId: process.id,
-                    processName: process.name,
-                    module,
-                    entityType: WORKFLOW_MODULE_INFO[module].entityType,
-                    entityId,
-                    recordLabel: input.label.slice(0, 300),
-                    openKey: openKeyOf(module, entityId),
-                    status: 'pending',
-                    stepsJson: JSON.stringify(process.steps),
-                    step: 1,
-                    stepStartedAt: now,
-                    fingerprint: input.fingerprint,
-                    reasonsJson: JSON.stringify(input.reasons),
-                    submittedBy: input.submitter,
-                    submittedAt: now,
-                },
-            });
-            await auditService.record(tx, {
-                entityType: 'ApprovalRequest',
-                entityId: created.id,
-                action: 'CREATE',
-                changedBy: input.submitter,
-                changes: { recordLabel: created.recordLabel, module, process: process.name, reasons: input.reasons },
-            });
-            const started = await advance(tx, created, 1, APPROVAL_USER, null, notices, now);
-            if (started.status === 'pending') {
-                await setApprovalStatus(tx, { module, entityId, status: 'Waiting for Approval', processId: process.id, requestId: created.id, by: input.submitter });
-            }
-            return started;
-        });
-        await send(notices);
+        const request = await runInTransaction((tx) => openRequest(tx, input, notices));
+        await settle(request, notices);
         return request;
     } catch (err) {
         if (!isUniqueViolation(err)) throw err;
-        const pending = await prisma.approvalRequest.findUnique({ where: { openKey: openKeyOf(module, entityId) } });
+        const pending = await prisma.approvalRequest.findUnique({ where: { openKey: openKeyOf(input.module, input.entityId) } });
         if (!pending) throw err;
         return pending;
     }
+}
+
+// ── Closing a deal as won (CRM-682) ──────────────────────────────────────────
+
+/** A deal sent for approval by its save. */
+export interface SentDeal {
+    /** False when the request ended at once (nobody to ask): the deal's stage moved on, so the save's answer is read again. */
+    waiting: boolean;
+    /** Once the save is committed: notifies the approvers and closes a deal approved at once. */
+    finish(): Promise<void>;
+}
+
+/** A deal about to be saved as Closed Won that isn't approved: why, and what sends it for approval with the save. */
+export interface ClosingHold {
+    state: Exclude<GateState, 'open'>;
+    reasons: string[];
+    /**
+     * Sends the saved deal for approval in the save's own transaction. `won`: the saved record as the won deal it
+     * becomes; `returnStage`: where it goes back to unless it is approved (null: its stage doesn't follow the request).
+     * `finish` follows once the save is committed.
+     */
+    send(tx: TransactionClient, won: Record<string, unknown> & { id: string }, submitter: string, returnStage: string | null): Promise<SentDeal>;
+}
+
+/**
+ * Whether a deal may be saved as Closed Won with these values: null when it may. `before` is the deal as it was saved,
+ * when it is Closed Won already: an edit that changes nothing the process reads isn't held.
+ */
+export async function closingHold(entityId: string | null, deal: Record<string, unknown>, before?: Record<string, unknown>): Promise<ClosingHold | null> {
+    if (!(await loadApprovals()).enabled) return null;
+    const processes = await activeProcesses(prisma, 'opportunities');
+    if (processes.length === 0) return null;
+    const found = await assess('opportunities', entityId, deal, processes);
+    if (!found || found.state === 'open' || !found.process.holds.includes('closedWon')) return null;
+    const { process, state, reasons, fingerprint } = found;
+    if (before) {
+        const was = await assess('opportunities', entityId, before, processes);
+        if (was?.process.id === process.id && was.fingerprint === fingerprint) return null;
+    }
+    return {
+        state,
+        reasons,
+        async send(tx, won, submitter, returnStage) {
+            const notices: NotificationInput[] = [];
+            const covered = coveredValues(process, await readable('opportunities', won, new Date()));
+            const label = recordLabel(WORKFLOW_MODULE_INFO.opportunities, won.id, won);
+            const request = await openRequest(tx, { process, module: 'opportunities', entityId: won.id, label, fingerprint: covered, reasons, submitter, returnStage }, notices);
+            return { waiting: request.status === 'pending', finish: () => settle(request, notices) };
+        },
+    };
 }
 
 // ── Decisions ────────────────────────────────────────────────────────────────
@@ -424,20 +511,27 @@ export async function decideRequest(id: string, user: AuthUser, approve: boolean
         await tx.approvalTask.updateMany({ where: { requestId: id, step: request.step, status: 'waiting' }, data: { status: 'closed', decidedAt: now } });
         return advance(tx, request, request.step + 1, user.username, comment, notices, now);
     });
-    await send(notices);
+    if (result.status === 'pending') await send(notices);
+    else await settle(result, notices);
     return result;
 }
 
-/** The requester (or an Automation admin) takes the request back: the record can be changed again. */
+/** The requester (or an Automation admin, and then the requester is told) takes the request back: the record can be changed again. */
 export async function recallRequest(id: string, user: AuthUser, comment: string | null): Promise<ApprovalRequest> {
-    return runInTransaction(async (tx) => {
+    const notices: NotificationInput[] = [];
+    const recalled = await runInTransaction(async (tx) => {
         await acquireLocks(tx, [`approval-request:${id}`]);
         const request = await tx.approvalRequest.findUnique({ where: { id } });
         if (!request) throw HttpError.notFound('Approval request not found');
         if (request.status !== 'pending') throw alreadyClosed(request.status);
         if (!same(request.submittedBy, user.username) && !hasAdminArea(user, 'automation')) throw HttpError.forbidden('Only the person who asked for the approval can recall it.');
-        return closeRequest(tx, request, 'recalled', user.username, comment);
+        const closed = await closeRequest(tx, request, 'recalled', user.username, comment);
+        const notice = decisionNotice(closed, user.username, await nameOf(tx, user.username));
+        if (notice) notices.push(notice);
+        return closed;
     });
+    await settle(recalled, notices);
+    return recalled;
 }
 
 // ── Held actions ────────────────────────────────────────────────────────────
@@ -451,10 +545,10 @@ export async function holdsOf(module: ApprovalModule, standing: ApprovalStanding
     return parseHolds(module, row?.holdsJson ?? null);
 }
 
-/** Whether a record is held from `hold`: approvals on, its process holds it, and it isn't approved. Makes the request it needs. */
+/** Whether a record is held from `hold`: approvals on, its process holds it, and it isn't approved. */
 export async function approvalHold(module: string, entityId: string, hold: HoldAction): Promise<{ state: Exclude<GateState, 'open'> } | null> {
     if (!isApprovalModule(module) || !MODULE_HOLDS[module].includes(hold)) return null;
-    const standing = await approvalStanding(module, entityId, { create: true });
+    const standing = await approvalStanding(module, entityId);
     if (standing.state === 'open') return null;
     if (!(await holdsOf(module, standing)).includes(hold)) return null;
     return { state: standing.state };
@@ -462,8 +556,7 @@ export async function approvalHold(module: string, entityId: string, hold: HoldA
 
 /**
  * A held action (CRM-653): a record's PDF, its customer email, converting a lead, closing a deal as won. 409
- * APPROVAL_REQUIRED unless the record needs no approval, has it, or its process doesn't hold that action. A record that
- * needs one and has no request yet gets it here, so the action never slips past the worker.
+ * APPROVAL_REQUIRED unless the record needs no approval, has it, or its process doesn't hold that action.
  */
 export async function assertApproved(module: string, entityId: string, hold: HoldAction): Promise<void> {
     const held = await approvalHold(module, entityId, hold);
@@ -473,12 +566,15 @@ export async function assertApproved(module: string, entityId: string, hold: Hol
 
 // ── Record events ────────────────────────────────────────────────────────────
 
-/** The record events handler (registered by the `crm-events` worker): a saved record gets the request it needs. */
+/**
+ * The record events handler (registered by the `crm-events` worker): a saved record's Approval Status follows its new
+ * values. It never sends the record for approval (CRM-678).
+ */
 export const approvalRecordEventHandler: RecordEventHandler = {
     name: 'approvals',
     accepts: (event: RecordEvent) => (event.type === 'created' || event.type === 'updated') && isApprovalModule(event.module),
     handle: async (event: RecordEvent) => {
-        if (isApprovalModule(event.module)) await approvalStanding(event.module, event.entityId, { create: true });
+        if (isApprovalModule(event.module)) await approvalStanding(event.module, event.entityId);
     },
 };
 

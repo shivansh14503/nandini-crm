@@ -13,6 +13,7 @@ import { useAuth } from '@/context/AuthContext';
 import { CommonMasterView } from '../common/CommonMasterView';
 import { useTableFilter } from '../common/TableFilter';
 import { AppToast } from '../common/AppToast';
+import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
 import { MasterHeaderActions, type MasterExportConfig } from '../common/MasterHeaderActions';
@@ -535,6 +536,7 @@ export function OrganizationsMasterView() {
                 entity="organizations"
                 onClose={() => setImportOpen(false)}
             />
+            {!embeddedInSearch && <RecordDrawerLink module="organizations" open={setDrawerOrgId} />}
         </CommonMasterView>
     );
 }

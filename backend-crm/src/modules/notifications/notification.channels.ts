@@ -49,7 +49,7 @@ export async function deliverChannels(rows: readonly NotificationInput[], center
             const user = byName.get(userKey(row.username));
             if (!user?.isActive) continue;
             const plan = channelsFor(row.kind, settings[row.kind], parseNotificationChoices(user.preference?.notificationsJson));
-            const path = notificationHref(row.entityModule ?? null, row.entityId ?? null);
+            const path = notificationHref(row.entityModule ?? null, row.entityId ?? null, row.kind);
             if (plan.push && pushOn) pushes.push({ username: user.username, message: { title: row.title, body: row.body ?? '', url: path, tag: row.dedupeKey } });
             if (plan.email && user.email) {
                 try {

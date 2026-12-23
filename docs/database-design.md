@@ -2328,6 +2328,7 @@ record's. Audited on `ApprovalProcess` (module `approvals`).
 | `fingerprint` | NVARCHAR(MAX) | JSON of the values the entry conditions read; the same values need no second approval |
 | `reasonsJson` | NVARCHAR(MAX) | The entry conditions that held, as sentences |
 | `submittedBy`, `submittedAt`, `closedAt`, `closedBy`, `closeComment` | | `closedBy` = `approval` when the engine ended it |
+| `returnStage` | NVARCHAR(50) NULL | Opportunities: the Sales Stage a won deal goes back to unless it is approved; null when the request moved no stage. Migration `20270421090000_approval_pending_stage` (CRM-682), which also adds the system Sales Stage option Approval Pending |
 
 **`ApprovalTask`**: one person asked on a step. `requestId` FK (cascade), `step`, `approver`, `status` (`waiting` \|
 `approved` \| `rejected` \| `closed`), `source` (`step` \| `fallback` \| `admins` \| `escalation`), `comment` NVARCHAR(MAX) NULL,

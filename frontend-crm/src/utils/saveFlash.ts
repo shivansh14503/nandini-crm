@@ -19,6 +19,8 @@ export interface SaveFlash {
      * `RecordPageSaveFlash` shows its toast there, and a page's own `useSaveFlash` doesn't take it.
      */
     recordPage?: boolean;
+    /** Left for a record form (its path as `listPath`): the tab to open it on. */
+    formTab?: string;
 }
 
 /** Kept in memory: client-side navigation keeps the JS runtime, and a stale flash must not survive a reload. */

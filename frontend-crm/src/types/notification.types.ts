@@ -38,8 +38,9 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * entity id; opens Admin › Jobs Monitor. `development-projects`: dev_project_update (a step of a development project:
  * created, question, version sent, test result…) and dev_project_reminder (a version waiting for its test, a project past
  * its Expected Close Date); opens the project. workflow_alert (AUT-01, a workflow rule's "Notify people") is about a
- * record of any CRM module (`leads`, `opportunities`…) and opens it. `approvals`: approval_request / approval_decision
- * (AUT-03), the entity id is the approval request; opens the Approvals page on it. sla_alert (AUT-04, a ticket's SLA at
+ * record of any CRM module (`leads`, `opportunities`…) and opens it. `approvals`: approval_request (AUT-03),
+ * the entity id is the approval request; opens the Approvals page on it. approval_decision (how the request ended) is
+ * about the record itself and opens its drawer (CRM-681). sla_alert (AUT-04, a ticket's SLA at
  * 75% or breached) is about a ticket (`tickets`) and opens it. ticket_email (SVC-02, a new email ticket or a customer's
  * reply) opens the ticket. `helpdesk-teams`: helpdesk_mailbox_issue (SVC-02, a support mailbox can't be read), the
  * entity id is the team; opens Admin › Service setup › Helpdesk Teams.

@@ -1926,7 +1926,7 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
 | `security_alert` (SEC-12) | a security alert rule fires (§3.6); entityModule `audit-log`, entityId the alert id: opens `/admin/audit-log?tab=alerts&alert=<id>` | every active, non-group user whose role holds the Monitoring admin area | `security_alert:<alertId>:<username lower-cased>` |
 | `system_health` (DAT-07 / DAT-08) | the hourly check raises a storage (70% / 85% of the Express cap) or backup (last full backup too old) warning (§3.6a); entityModule `system-health`, entityId `storage` \| `backups`: opens `/admin/system-health?tab=<tab>` | every active, non-group user whose role holds the Monitoring admin area | `system_health:<warningId>:<username lower-cased>` |
 | `workflow_alert` (AUT-01) | a workflow rule's "Notify people" action ran on a record (§8.37); entityModule the record's module, entityId the record: opens `/<module>/<id>` | the people the rule names: the record's owner, the owner's manager, picked users, members of picked roles (active, non-group) | `workflow:<ruleId>:<recordId>:<run>:<action>:<username lower-cased>` |
-| `approval_request` / `approval_decision` (AUT-03) | a record waits for the person's approval (also each reminder and the escalation); the requester's request was approved or rejected (§8.43); entityModule `approvals`, entityId the request: opens `/approvals?request=<id>` | the people asked on the step; the requester | `approval:<requestId>:s<step>[:r<time> \| :esc]:<username lower-cased>`; `approval:<requestId>:<status>` |
+| `approval_request` / `approval_decision` (AUT-03) | a record waits for the person's approval (also each reminder and the escalation); the requester's request was approved, rejected or recalled by someone else (§8.43); a request opens `/approvals?request=<id>` (entityModule `approvals`), a decision the record's drawer, `/<module>?record=<id>` (entityModule the record's, CRM-681) | the people asked on the step; the requester | `approval:<requestId>:s<step>[:r<time> \| :esc]:<username lower-cased>`; `approval:<requestId>:<status>` |
 | `workers_down` (SYS-02) | no background worker has beaten for 3 minutes while Redis is up (§3.6c), once per outage; entityModule `jobs`, no entityId: opens `/admin/jobs` | every active, non-group user whose role holds the Monitoring admin area | `workers_down:<outage start ISO>:<username lower-cased>` |
 | `dev_project_update` (CRM-310) | a committed development project step (`announceDevProject`, devProject.notify.ts): created; question / answer in the Discussion; Customization Requirement Checklist changed; developer changed; version sent; test result; On Hold / Resume / Cancel; Close / Reopen (CRM-311). entityModule `development-projects`: opens `/development-projects/<id>` | created → creator and developer; question → creator; answer → who asked; requirements → developer; developer changed → new and old developer; version sent → creator; test result, hold / resume / cancel / close / reopen → developer; never the person who did it (except on create) | `dev_project:<projectId>:<event>:<comment / version id or time>:<username lower-cased>` |
 | `dev_project_reminder` (CRM-310) | the reminder sweep on a business day (`sweepDevProjectReminders`, built-in workflow rules `devProject.testingReminder` / `devProject.overdueReminder`): a version Waiting for its test ≥ 2 working days (the rule's setting), or a running project past its Expected Close Date | creator (testing); creator and developer (overdue) | `dev_project_testing:<versionId>:<username>` / `dev_project_overdue:<projectId>:<business date>:<username>` |
@@ -6174,6 +6174,8 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     stored, so the Quote Stage rows keep following the options' `quoteStageRule` meta; a stored one follows a renamed
     dropdown option (`renameOptionInBuiltInRules`, called by `changeOptionValue`). A setting whose option was removed
     does nothing.
+  - **Approvals of won deals (CRM-682)**: *a Closed Won opportunity sent for approval waits at Approval Pending*, *it
+    becomes Closed Won when approved* and *goes back to its previous Sales Stage when rejected or recalled* (§8.43).
   - **Left in code on purpose** (owner's choice 2026-12-19): Convert Lead's own steps, the follow-up cleared when a
     deal closes, Tally serials on Closed Won.
   - **Notification rules (CRM-643)** are asked the same way by the code that sends them (`loadBuiltInRule(db, key)`
@@ -6457,13 +6459,18 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   other. A step that names one person (the manager alone, or one named person) has no choice to make. Quotations and opportunities also offer Highest Line Discount %, Total Discount %,
   Lump Sum Discount, Grand Total (₹) (`approval.core.ts` `approvalRecord`) and Over the Discount Policy (Yes / No, §8.44). The first active process, in order,
   whose conditions hold is the record's.
-- **When a request is made.** After a save, by the record events worker (handler `approvals`, after `workflows`, so it
-  sees what a rule changed): `approvalStanding(module, id, { create: true })`. The requester is whoever last saved the
-  record (else its creator, else its owner). A request stores a **fingerprint**: the values of the fields its entry
-  conditions read. A record whose values are the same as when it was approved needs no new request; a changed value
-  (a higher discount) asks again. The same holds after a rejection or recall: changing a tested value asks again by
-  itself, and "Send for approval" asks again for unchanged values.
-- **While pending.** The record is locked: its service's update and delete (form, import, mass update, workflow
+- **When a request is made (CRM-678).** Only when someone presses **Send for approval** (or closes a deal as won and
+  chooses to send it): `approvalStanding(module, id, sendBy)`; without `sendBy` nothing is ever created. The record
+  events worker (handler `approvals`, after `workflows`, so it sees what a rule changed) and a held action only keep
+  the Approval Status current. The requester is the person who sent it. A request stores a **fingerprint**: the values
+  of the fields its entry conditions read. A record whose values are the same as when it was approved needs no new
+  request; a changed value (a higher discount) needs approval again, and so does a record after a rejection or recall.
+- **The question after a save (CRM-679).** When a saved record needs approval and the user can send it, the shared
+  dialog (`SendForApprovalDialog`, asked for by every record form through `useRecordReturn` → `askForApproval`, shown by
+  `SavedRecordApproval` in the root layout) gives the reasons (`reasons` of `GET …/record`) and two ways on: **Send for
+  approval** or **Go back and change it**, which reopens the form (its Line Items tab for opportunities and
+  quotations). It isn't shown again after a rejection or recall with the same values; the banner's button is there.
+- **While pending.** Only a record that was sent is locked; one that needs approval can still be edited. Its service's update and delete (form, import, mass update, workflow
   rules), Revise Quotation and a sub-opportunity's Mark as Closed Won answer `409 APPROVAL_PENDING`
   (`approval.lock.ts`, one unique-key lookup on `openKey`).
 - **Held until approved (CRM-653, CRM-654).** Each process picks what a record it applies to can't do while it needs
@@ -6471,15 +6478,29 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   `MODULE_HOLDS`): `pdf` (the record PDF, every PDF module), `email` (customer email: leads, contacts, opportunities,
   quotations, tickets), `convert` (Convert Lead), `closedWon` (an opportunity's Sales Stage moving to Closed Won, a
   sub-opportunity's Mark as Closed Won) and `quoteStage` (quotations). `assertApproved(module, id, hold)` in
-  `pdfRenderService.renderRecordPdf`, `customerEmailService.send`, `convertLead`, `opportunityService.update` and
-  `subOpportunityService.markClosedWon` (the last three through `assertActionApproved`, which loads the engine on first
-  use) answers `409 APPROVAL_REQUIRED` naming the state and the action, and makes the request on the spot when the
-  worker hasn't yet. Quote Stage: when an opportunity's Sales Stage would move its quotations to Negotiation,
+  `pdfRenderService.renderRecordPdf`, `customerEmailService.send`, `convertLead` and
+  `subOpportunityService.markClosedWon` (the last two through `assertActionApproved`, which loads the engine on first
+  use) answers `409 APPROVAL_REQUIRED` naming the state and the action. Quote Stage: when an opportunity's Sales Stage would move its quotations to Negotiation,
   Confirmed or an admin's own stage, a quotation whose Approval Status isn't Approved and whose process holds the
   Quote Stage refuses the opportunity's save (`409 APPROVAL_REQUIRED`, "This quotation QT-… is waiting for approval…";
   `heldByStatus` inside the save's transaction, `quotation.stageRules.ts`). Draft, On Hold, Closed Lost and Revised
-  are never held. The checks read the stored record: a save that changes values and closes the deal at once is
-  measured on the values before it.
+  are never held. Creating a quotation is never held (owner's choice, 2026-12-23).
+- **Closing a deal as won (CRM-682).** An opportunity save that makes the deal Closed Won, or changes what its process
+  reads on a won one, is measured on the values being saved (`waitForApproval`, `closingHold`), on create too; imports
+  and Convert Lead are not held. Over a limit it answers `409 APPROVAL_REQUIRED` with `approval: { reasons }` and
+  nothing is saved; the form shows the dialog above, and **Send for approval** saves again with `sendForApproval:
+  true`. Three built-in workflow rules (Admin › Workflows › Opportunities, §8.37's built-in rules) then move the deal
+  (`opportunity.approvalStage.ts`, `opportunity.approvalClose.ts`):
+  - *sent for approval → Approval Pending* (setting: the stage). The stage it came from is kept on the request
+    (`ApprovalRequest.returnStage`). A deal that was already Closed Won keeps the last open stage of its history; one
+    created as Closed Won gets the third rule's setting, else the dropdown's default stage. Off: the deal keeps its
+    stage while it waits and someone closes it once approved.
+  - *approved → Closed Won*, as a normal save by the workflow actor, so quotations, serials and Closed Won On follow. A
+    save that is refused (e.g. a required field) is logged as failed and the requester is told.
+  - *rejected, recalled or cancelled → back to the stage it came from*.
+  These moves leave `updatedBy` alone: the discount policy measures the last editor's limits. "Approval Pending" is a
+  system Sales Stage option that can't be picked by hand (`400`), and a quotation created meanwhile leaves the waiting
+  deal's stage alone.
 - **Approval Status (CRM-652).** Table `ApprovalStatus` (one row per record an approval applies to; no row: none
   applies) holds the record's `Needs Approval`, `Waiting for Approval`, `Approved`, `Rejected` or `Recalled`
   (`approval.status.ts`). Written when a request is made (Waiting) or ends (`closeRequest`; a cancelled request leaves
@@ -6507,8 +6528,10 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   once (`escalatedAt`).
 - **Turning things off.** A process turned off or deleted, or approvals switched off, cancels the pending requests
   (`cancelPendingRequests`), so no record stays locked; switching approvals off also clears every Approval Status.
-- **Notifications.** `approval_request` to the people asked (also reminders and escalations) and `approval_decision`
-  to the requester; entityModule `approvals`, entityId the request: opens `/approvals?request=<id>`.
+- **Notifications.** `approval_request` to the people asked (also reminders and escalations) (opens
+  `/approvals?request=<id>`) and `approval_decision` to the requester when it is approved, rejected or recalled by someone
+  else (CRM-681): entityModule and entityId the record, opens its **drawer** (`/<module>?record=<id>`,
+  `RecordDrawerLink` on each list).
 - **Audit.** Processes on `ApprovalProcess`; a request's creation, each decision, escalation and end on
   `ApprovalRequest` (module `approvals`). What the engine does by itself is the user `approval`.
 - **Screens.** Admin › Automation › Approvals (`/admin/approvals`, `components/settings/approvals`): the on / off
@@ -6539,7 +6562,8 @@ Code: `modules/discount-policy` (`discountPolicy.core.ts` is pure).
   `lumpSumDiscount`). Only what the save **raises** counts: a discount already on the record (given by someone with a
   higher limit) stays when another person edits the rest. A new quotation is measured against its opportunity's
   discounts, a revision against the version it revises.
-- **`approval`.** The save goes through. The approvals engine (§8.43) works out what the record has over the limits
+- **`approval`.** The save goes through and the person is asked to send the record for approval or change the discount
+  (nothing is sent by itself, CRM-678). The approvals engine (§8.43) works out what the record has over the limits
   of the person who last saved it (`discountBreachText`) and offers it as the Yes / No condition field
   `discountPolicyBreach` ("Over the Discount Policy", Yes when anything is over; CRM-668, before that a text field
   tested with "is not empty"). A process with "Over the Discount Policy is Yes" asks for approval, the policy's words

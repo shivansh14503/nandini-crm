@@ -3844,6 +3844,9 @@ model ApprovalRequest {
   fingerprint   String    @db.NVarChar(Max)
   /// The entry conditions that held, as sentences (JSON string[]), shown to the approver.
   reasonsJson   String    @db.NVarChar(Max)
+  /// The Sales Stage an opportunity goes back to unless this request is approved, set while it waits at Approval
+  /// Pending to be Closed Won (CRM-682); null: the request moves no stage.
+  returnStage   String?   @db.NVarChar(50)
   submittedBy   String    @db.NVarChar(50)
   submittedAt   DateTime  @default(now())
   closedAt      DateTime?

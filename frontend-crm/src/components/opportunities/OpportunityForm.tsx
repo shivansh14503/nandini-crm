@@ -21,6 +21,7 @@ import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
 import { useSaveFlash } from '@/utils/saveFlash';
 import { useRecordReturn } from '@/hooks/useRecordReturn';
+import { SendForApprovalDialog } from '@/components/approvals/SendForApprovalDialog';
 import { useFollowUpActivitiesOn, withFollowUpActivityFlash } from '@/utils/followUpActivities';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { type FormTabDefinition } from '../common/Drawer';
@@ -293,17 +294,27 @@ export default function OpportunityForm({
     // A lead conversion lands on the new opportunity's detail page with its message (see ConvertLeadForm).
     // Also a sub-opportunity deleted from its page lands here (CRM-473).
     useSaveFlash(opportunityId ? ROUTES.OPPORTUNITY_DETAIL(opportunityId) : '', (flash) => showToast(flash.message, flash.severity));
+    // "Go back and change it" of the Send for approval dialog opens the saved opportunity on its Line Items (CRM-679).
+    useSaveFlash(opportunityId ? ROUTES.OPPORTUNITY_EDIT(opportunityId) : '', (flash) => {
+        if (flash.formTab) setActiveTab(flash.formTab as OpportunityTabKey);
+    });
 
     // ── Submit Logic with Validation ──────────────────────────────────────────
+    /** A deal closed as won that needs approval: why. Nothing is saved until the user sends it or changes it (CRM-682). */
+    const [closingHold, setClosingHold] = useState<string[] | null>(null);
+    const sendForApproval = useRef(false);
     const handleSave = createSubmitHandler(async (values) => {
+        // Once per click: a later plain save asks again.
+        const approval = sendForApproval.current ? { sendForApproval: true } : {};
+        sendForApproval.current = false;
         // Only the record itself is saved over, never values built from its lean list row (no line items).
         if (!load.complete) return;
         try {
-            let saved: { id: string; productCategory?: string[]; removedProductCategories?: string[] } | undefined;
+            let saved: { id: string; salesStage?: string; productCategory?: string[]; removedProductCategories?: string[] } | undefined;
             let message = '';
             if (mode === 'create') {
                 const { closed } = followUpKind(values, responseRules);
-                saved = await opportunityService.create(closed ? { ...values, nextFollowupDate: '', nextFollowupTime: '' } : values);
+                saved = await opportunityService.create({ ...values, ...(closed ? { nextFollowupDate: '', nextFollowupTime: '' } : {}), ...approval });
                 // The save created the opportunity's follow-up activity (P2-4) when it has a next follow-up.
                 message = withFollowUpActivityFlash('Opportunity created successfully! Added to your sales pipeline.', followUpActivities, !closed && Boolean(values.nextFollowupDate));
             } else if (mode === 'edit' && opportunityId) {
@@ -319,13 +330,15 @@ export default function OpportunityForm({
                           : noFollowUp
                             ? { ...values, nextFollowupDate: '', nextFollowupTime: '' }
                             : values;
-                saved = await opportunityService.update(opportunityId, withFreshLinks(payload, formState.defaultValues ?? {}));
+                saved = await opportunityService.update(opportunityId, { ...withFreshLinks(payload, formState.defaultValues ?? {}), ...approval });
                 message = withFollowUpActivityFlash(
                     recorded ? 'Follow-up recorded.' : 'Opportunity details updated successfully!',
                     followUpActivities,
                     recorded && !noFollowUp && Boolean(values.nextFollowupDate)
                 );
             }
+
+            if (approval.sendForApproval && saved?.salesStage !== values.salesStage) message = `${message} It was sent for approval.`;
 
             // A selected Product Category without a line was dropped by the save (CRM-191): the form and the message follow.
             const removed = saved?.removedProductCategories ?? [];
@@ -341,6 +354,10 @@ export default function OpportunityForm({
             // 400 responses that name a line item's field (e.g. a Tally Serial No required at Closed Won, CRM-391): shown
             // under that field, on the Line Items tab.
             if (err instanceof ApiClientError) {
+                if (err.details?.code === 'APPROVAL_REQUIRED' && err.details.approval) {
+                    setClosingHold(err.details.approval.reasons);
+                    return;
+                }
                 const lineErrors = (err.details?.errors ?? []).filter((e) => e.path?.[0] === 'lineItems' && e.path.length >= 3);
                 lineErrors.forEach((fieldErr) => {
                     methods.setError(fieldErr.path.join('.') as Path<OpportunityFormData>, { type: serverFieldErrorType(err), message: fieldErr.message });
@@ -360,6 +377,15 @@ export default function OpportunityForm({
             showToast(message, 'error');
         }
     });
+
+    const sendClosing = () => {
+        sendForApproval.current = true;
+        // Closed first: a save refused for another reason shows on the form.
+        void Promise.resolve(handleSave()).finally(() => {
+            sendForApproval.current = false;
+            setClosingHold(null);
+        });
+    };
 
     const handleDiscard = () => recordReturn.leave(ROUTES.OPPORTUNITIES, opportunityId);
 
@@ -404,12 +430,26 @@ export default function OpportunityForm({
                     mode={mode}
                     disableContentPadding
                     toast={
-                        <AppToast
-                            open={toast.open}
-                            message={toast.message}
-                            severity={toast.severity}
-                            onClose={closeToast}
-                        />
+                        <>
+                            <AppToast
+                                open={toast.open}
+                                message={toast.message}
+                                severity={toast.severity}
+                                onClose={closeToast}
+                            />
+                            <SendForApprovalDialog
+                                open={closingHold !== null}
+                                message="This opportunity needs approval before it can be Closed Won. It isn't saved yet."
+                                reasons={closingHold ?? []}
+                                sending={isSubmitting}
+                                error={null}
+                                onSend={sendClosing}
+                                onChange={() => {
+                                    setClosingHold(null);
+                                    setActiveTab('line_items');
+                                }}
+                            />
+                        </>
                     }
                 >
                     <div hidden={activeTab !== 'basic'}>

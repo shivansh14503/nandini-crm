@@ -1,6 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import { approvalService, type ApprovalLogQuery } from '@/services/approval.service';
-import type { ApprovalModule, ApprovalProcess, ApprovalProcessInput, MyApprovalsTab } from '@/types/approval.types';
+import { notifyCrmUpdate } from '@/services/crmSync';
+import type { ApprovalModule, ApprovalProcess, ApprovalProcessInput, ApprovalRequest, MyApprovalsTab, RecordApproval } from '@/types/approval.types';
 
 /** Approvals (AUT-03): the admin's processes and log, a person's requests, a record's standing. */
 export const APPROVALS_KEY = ['approvals'] as const;
@@ -69,14 +71,34 @@ export function useRecordApproval(module: ApprovalModule | null, entityId: strin
     });
 }
 
-/** Approve, reject, recall and "Send for approval": every approvals list and standing refreshes after each. */
+/** A record's standing as it is now, asked once (after its save); null while approvals are off. */
+export function useFetchRecordApproval() {
+    const queryClient = useQueryClient();
+    return useCallback(
+        async (module: ApprovalModule, entityId: string): Promise<RecordApproval | null> => {
+            const summary = await queryClient.fetchQuery({ queryKey: [...APPROVALS_KEY, 'summary'], queryFn: () => approvalService.summary(), staleTime: 60_000 });
+            if (!summary.enabled) return null;
+            return queryClient.fetchQuery({ queryKey: [...APPROVALS_KEY, 'record', module, entityId], queryFn: () => approvalService.record(module, entityId), staleTime: 0 });
+        },
+        [queryClient],
+    );
+}
+
+/**
+ * Approve, reject, recall and "Send for approval": every approvals list and standing refreshes after each, and the
+ * record itself, whose Approval Status changed and, on a won deal, its Sales Stage too (CRM-682).
+ */
 export function useApprovalActions() {
     const queryClient = useQueryClient();
-    const refresh = () => queryClient.invalidateQueries({ queryKey: APPROVALS_KEY });
+    const refreshRecord = (module: ApprovalModule, entityId: string) => {
+        notifyCrmUpdate(`/api/${module}`, entityId);
+        return queryClient.invalidateQueries({ queryKey: APPROVALS_KEY });
+    };
+    const refresh = (request: ApprovalRequest) => refreshRecord(request.module, request.entityId);
     return {
         approve: useMutation({ mutationFn: ({ id, comment }: { id: string; comment: string | null }) => approvalService.approve(id, comment), onSuccess: refresh }),
         reject: useMutation({ mutationFn: ({ id, comment }: { id: string; comment: string }) => approvalService.reject(id, comment), onSuccess: refresh }),
         recall: useMutation({ mutationFn: ({ id, comment }: { id: string; comment: string | null }) => approvalService.recall(id, comment), onSuccess: refresh }),
-        submit: useMutation({ mutationFn: ({ module, entityId }: { module: ApprovalModule; entityId: string }) => approvalService.submit(module, entityId), onSuccess: refresh }),
+        submit: useMutation({ mutationFn: ({ module, entityId }: { module: ApprovalModule; entityId: string }) => approvalService.submit(module, entityId), onSuccess: (_, { module, entityId }) => refreshRecord(module, entityId) }),
     };
 }

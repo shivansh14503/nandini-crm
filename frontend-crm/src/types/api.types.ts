@@ -46,6 +46,8 @@ export interface ApiError {
      * the survivor (`useMergedRecordRedirect` opens it).
      */
     merged?: { module: string; id: string; code: string; fromCode: string };
+    /** 409 APPROVAL_REQUIRED of a save that would close a deal as won (CRM-682): why it needs approval first. */
+    approval?: { reasons: string[] };
 }
 
 export interface ApiResponse<T> {

@@ -1,4 +1,5 @@
-import { assertActionApproved, assertNotAwaitingApproval } from '../approvals/approval.lock.js';
+import type { SentDeal } from '../approvals/approval.engine.js';
+import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 import { assertDiscountPolicy } from '../discount-policy/discountPolicy.service.js';
 import { ENV } from '../../config/env.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
@@ -21,10 +22,12 @@ import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefet
 import { assertReference } from '../shared/references.js';
 import { assertNotInPast, businessNow, nextFollowupCheck, type PastCheck } from '../../validators/notInPast.js';
 import { CLOSED_STAGES, isClosedStage, loadResponseRules, opportunityEditFollowUp, planOpportunityFollowUp, REMARKS_NEED_RESPONSE, type FollowUpPlan } from './opportunity.followUp.js';
+import { assertStageNotApprovalPending, dealToClose, waitForApproval, type WaitingDeal } from './opportunity.approvalStage.js';
 import { closedWonAtFor, isClosedWon } from './opportunity.closedWon.js';
 import { assertLineSerials, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
 import { codeSearchPrefix, phoneSearch, phoneWhere } from '../shared/searchTerms.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
+import { WORKFLOW_ACTOR } from '../workflows/workflow.constants.js';
 import { inSaveRule } from '../workflows/workflow.inSave.js';
 import { activityOnlyTypeIssues } from '../shared/followupTypes.js';
 import { resolveReferredBy, type ReferredByValue } from '../shared/referredBy.js';
@@ -58,6 +61,16 @@ import {
     type OpportunityInput,
 } from './opportunity.validator.js';
 import { loadCommissionDefault } from './opportunity.defaults.js';
+
+/**
+ * A save the person also sends for approval (`sendForApproval: true` in the body, CRM-682): one that would close the
+ * deal as won and is held until approved. Any other save ignores it.
+ */
+const takeSendForApproval = <T extends object>(body: T): { send: boolean; values: T } => {
+    if (!body || typeof body !== 'object') return { send: false, values: body };
+    const { sendForApproval, ...values } = body as Record<string, unknown>;
+    return { send: sendForApproval === true, values: values as T };
+};
 
 /** What a full opportunity row loads (line items, the Documentation document): the record, search hits and the CSV export. */
 export const opportunityInclude = { lineItems: lineItemsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE } as const;
@@ -226,7 +239,10 @@ export async function createOpportunityRecord(
     /** Convert Lead: the lead's own Referred By, which carries over even when it is a legacy typed name. */
     referredByFrom?: ReferredByValue,
     followUp?: OpportunityFollowUpWrite,
+    /** The form: a deal created as Closed Won waits for the approval it needs (imports and Convert Lead aren't held). */
+    closing?: { send: boolean; sent?: SentDeal },
 ): Promise<OpportunityDto> {
+    assertStageNotApprovalPending(null, input.salesStage);
     // Code first: its counter row lock queues concurrent creates before they take any other lock.
     const opportunityCode = await generateEntityCode(tx, 'OPP');
     const assignedTo = (await assertAssigneeValid(tx, input.assignedTo, { activeUsernames: lookups.activeUsernames, actor: user, assignScope: lookups.assignScope, inherited: lookups.inheritedAssignee })) ?? user.username;
@@ -245,6 +261,12 @@ export async function createOpportunityRecord(
     // GST: IGST or CGST + SGST by the organization's state and the company's (Summary Breakdown, CRM-111).
     const gstType = await opportunityGstType(tx, links.organization.id);
     const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
+    let waiting: WaitingDeal | null = null;
+    if (closing && isClosedWon(input.salesStage)) {
+        const values = { input, organizationName: links.organization.name, contact: links.contact.name, assignedTo, computed, gstType };
+        waiting = await waitForApproval(tx, null, dealToClose(null, values, { createdBy: user.username, savedBy: '' }), closing.send);
+        if (waiting) input.salesStage = waiting.stage;
+    }
 
     const row = await tx.opportunity.create({
         data: {
@@ -273,6 +295,7 @@ export async function createOpportunityRecord(
         };
         followUp.rows.push(...(await reconcileRecordFollowUp(tx, target, NO_OUTCOME, user.username, now, followUp, { isNew: !followUp.relinkFrom, known })).rows);
     }
+    if (waiting && closing) closing.sent = await waiting.send(tx, dto, user);
     return removedProductCategories.length > 0 ? { ...dto, removedProductCategories } : dto;
 }
 
@@ -358,7 +381,8 @@ export const opportunityService = {
         return toOpportunityDto(row);
     },
 
-    async create(body: unknown, user: AuthUser): Promise<OpportunityDto> {
+    async create(sentBody: unknown, user: AuthUser): Promise<OpportunityDto> {
+        const { send, values: body } = takeSendForApproval(asPayload(sentBody));
         const input = opportunityInputSchema.parse(body);
         // A Commission left out starts on the admin's default, as the form pre-selects it (none: stays empty, CRM-495).
         input.commission ??= await loadCommissionDefault();
@@ -366,7 +390,7 @@ export const opportunityService = {
         // Sales Stage → Customer Response → follow-up (opportunity.followUp.ts): a closed stage stores neither.
         const plan = planOpportunityFollowUp(input, Boolean(input.customerResponse?.trim()), await loadResponseRules(prisma), businessNow());
         applyFollowUpPlan(input, plan);
-        input.customFields = await validateModulePayload('opportunities', { ...asPayload(body), ...plan, ...ruleDerivedValues(input) }, input.customFields, {
+        input.customFields = await validateModulePayload('opportunities', { ...body, ...plan, ...ruleDerivedValues(input) }, input.customFields, {
             notRequired: createNotRequiredKeys(plan, input.salesStage),
             clearInto: input,
         });
@@ -375,16 +399,19 @@ export const opportunityService = {
         throwFieldIssues(activityOnlyTypeIssues(input.followupType));
         const context = await loadFollowUpContext();
         const followProductCategory = followsProductCategory(await loadModuleFieldConfig('opportunities'));
-        const { created, rows } = await retryOnceOnUniqueViolation(() =>
+        const { created, rows, request } = await retryOnceOnUniqueViolation(() =>
             runInTransaction(async (tx) => {
                 const rows: ActivityCommitRow[] = [];
-                const created = await createOpportunityRecord(tx, input, user, { followProductCategory }, undefined, { context, notify: true, rows });
-                return { created, rows };
+                const closing: { send: boolean; sent?: SentDeal } = { send };
+                // A retried transaction starts from the same input: the record writer may change it (its stage, its lines).
+                const created = await createOpportunityRecord(tx, { ...input }, user, { followProductCategory }, undefined, { context, notify: true, rows }, closing);
+                return { created, rows, request: closing.sent };
             }),
         );
         await cacheService.invalidateEntityCaches('opportunities');
         await afterFollowUpCommit(rows, user);
-        return created;
+        await request?.finish();
+        return request && !request.waiting ? opportunityService.getById(created.id, user) : created;
     },
 
     /**
@@ -392,19 +419,19 @@ export const opportunityService = {
      * row is written) or changes details only (no response: the stored response, remarks and next follow-up stay).
      * Moving to Closed Won / Closed Lost clears both and takes its remarks without a response. See
      * `opportunityEditFollowUp` (CRM-608) and docs/api-plan.md, Opportunities.
+     *
+     * A deal that isn't approved is closed as won only once it is, when its approval process holds that (CRM-653). Tested
+     * on the values this edit saves; with `sendForApproval` it is saved at Approval Pending and sent (CRM-682).
+     * `approved`: the approvals engine closes the deal its request was approved for, which keeps its last editor.
      */
-    async update(id: string, body: Record<string, unknown>, user: AuthUser): Promise<OpportunityDto> {
+    async update(id: string, sentBody: Record<string, unknown>, user: AuthUser, { approved = false } = {}): Promise<OpportunityDto> {
+        const { send, values: body } = takeSendForApproval(sentBody);
         const responseRecorded = typeof body.customerResponse === 'string' && body.customerResponse.trim() !== '';
         // A details-only edit keeps the stored Customer Response (an empty one sent is not a cleared response).
         const sent = responseRecorded ? body : omitKeys(body, ['customerResponse']);
-        // A deal that isn't approved is closed as won only once it is, when its approval process holds that (CRM-653).
-        if ('salesStage' in body && isClosedWon(String(body.salesStage ?? ''))) {
-            const stored = await prisma.opportunity.findFirst({ where: { id, isDeleted: false }, select: { salesStage: true } });
-            if (stored && !isClosedWon(stored.salesStage)) await assertActionApproved('opportunities', id, 'closedWon');
-        }
         const fieldConfig = await loadModuleFieldConfig('opportunities');
         const context = await loadFollowUpContext();
-        const { updated, rows, quotationsMoved } = await retryOnceOnUniqueViolation(() => runInTransaction(async (tx) => {
+        const { updated, rows, quotationsMoved, request } = await retryOnceOnUniqueViolation(() => runInTransaction(async (tx) => {
             await lockRecords(tx, 'opportunity', [id]);
             const existing = await tx.opportunity.findFirst({ where: { id, isDeleted: false }, include });
             if (!existing) throw notFound();
@@ -425,6 +452,7 @@ export const opportunityService = {
             if ('contact' in patch && !('contactId' in patch)) delete merged.contactId;
             if ('referredBy' in patch && !('referredById' in patch)) delete merged.referredById;
             const input = opportunityInputSchema.parse(merged);
+            assertStageNotApprovalPending(before.salesStage, input.salesStage);
             // An edit that sends line items (the form always does) needs one; other edits (stage changes, follow-ups, …)
             // still go through on opportunities saved without products (Convert Lead, imports, older records).
             if ('lineItems' in patch) assertHasLineItems(input.lineItems, 'opportunity');
@@ -493,12 +521,26 @@ export const opportunityService = {
             // The GST split follows the organization's and the company's state at every save.
             const gstType = await opportunityGstType(tx, links.organization.id);
             const computed = calculateLineItems(input.lineItems, { lumpSumDiscount: input.lumpSumDiscount, roundOff: input.roundOff, gstType });
+            let waiting: WaitingDeal | null = null;
+            if (isClosedWon(input.salesStage) && !approved) {
+                const values = { input, organizationName: links.organization.name, contact: links.contact.name, assignedTo, computed, gstType };
+                // A change the CRM makes by itself (a workflow rule) is measured by the limits of the person who saved it last.
+                const savedBy = user.id === WORKFLOW_ACTOR.id ? before.updatedBy : user.username;
+                waiting = await waitForApproval(tx, before, dealToClose(before, values, { createdBy: before.createdBy, savedBy }), send);
+                if (waiting) {
+                    // Still open meanwhile: it keeps the follow-up a closed deal would drop.
+                    input.salesStage = waiting.stage;
+                    input.customerResponse = before.customerResponse;
+                    input.nextFollowupDate = before.nextFollowupDate || undefined;
+                    input.nextFollowupTime = before.nextFollowupTime;
+                }
+            }
             await tx.opportunity.update({
                 where: { id },
                 data: {
                     ...toOpportunityData({ ...input, assignedTo }, links, computed.totals, gstType),
                     closedWonAt: closedWonAtFor(input, existing, new Date(), ENV.BUSINESS_TIMEZONE),
-                    updatedBy: user.username,
+                    ...(approved ? {} : { updatedBy: user.username }),
                 },
             });
             if (lines) await writeLineItems(tx, id, computed, lines.knownProductIds);
@@ -546,13 +588,15 @@ export const opportunityService = {
             );
             const target = { ...opportunityFollowUpTarget(saved), derivedSubjectBefore: followUpSubject(opportunityFollowUpTarget(existing)) };
             const { rows } = await reconcileRecordFollowUp(tx, target, outcome, user.username, new Date(), { context, notify: true });
-            return { updated: removedProductCategories.length > 0 ? { ...after, removedProductCategories } : after, rows, quotationsMoved };
+            const request = waiting ? await waiting.send(tx, after, user) : null;
+            return { updated: removedProductCategories.length > 0 ? { ...after, removedProductCategories } : after, rows, quotationsMoved, request };
         }));
 
         await cacheService.invalidateEntityCaches('opportunities');
         if (quotationsMoved > 0) await cacheService.invalidateEntityCaches('quotations');
         await afterFollowUpCommit(rows, user);
-        return updated;
+        await request?.finish();
+        return request && !request.waiting ? opportunityService.getById(id, user) : updated;
     },
 
     async remove(id: string, user: AuthUser): Promise<void> {

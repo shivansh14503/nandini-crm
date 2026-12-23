@@ -28,3 +28,12 @@ export function closedWonAtFor(
     const invoiced = next.invoiceDate ? zonedStartOfDay(next.invoiceDate, timeZone) : now;
     return invoiced < now ? invoiced : now;
 }
+
+/**
+ * Where a deal closed as won waits while its approval request is pending (CRM-682): a system Sales Stage the CRM sets
+ * and nobody picks. The built-in workflow rules decide when a deal moves there and where it goes afterwards.
+ */
+export const APPROVAL_PENDING_STAGE = 'Approval Pending';
+
+/** An opportunity as it will read once it is Closed Won (a closed deal keeps no response and no follow-up): what its approval covers. */
+export const asClosedWon = <T extends object>(deal: T) => ({ ...deal, salesStage: CLOSED_WON_STAGE, customerResponse: '', nextFollowupDate: '', nextFollowupTime: '' });

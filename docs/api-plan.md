@@ -64,7 +64,8 @@
   "merged": { "module": "leads", "id": "<survivor id>", "code": "LD-0007", "fromCode": "LD-0012" } }
 ```
 
-`duplicates` (409 `DUPLICATE_RECORD` / `DUPLICATE_WARNING`, §2.9) and `merged` (404 `RECORD_MERGED`, §2.10) are the
+`duplicates` (409 `DUPLICATE_RECORD` / `DUPLICATE_WARNING`, §2.9), `merged` (404 `RECORD_MERGED`, §2.10) and
+`approval` (`{ reasons }`, 409 `APPROVAL_REQUIRED` when closing a deal as won, §2.27) are the
 optional extras of the error body.
 
 ### 1.1a Long text
@@ -2109,8 +2110,8 @@ canDecide, canRecall }`.
 | POST | `/requests/:id/approve` | `{ comment? }` → the request. `403` unless asked on the current step; `409 APPROVAL_CLOSED` when it already ended |
 | POST | `/requests/:id/reject` | `{ comment }` (required) |
 | POST | `/requests/:id/recall` | `{ comment? }`: the requester or an Automation admin |
-| GET | `/records/:module/:id` | `{ enabled, state: open \| pending \| needed \| rejected \| recalled, request, history (≤ 10), canSubmit, holds }`; View access to the record. `holds`: what it can't do until approved (empty while open) |
-| POST | `/records/:module/:id/submit` | "Send for approval" for the record as it is now → the same shape. Needs Edit on the record (CRM-489, `403` otherwise); `canSubmit` is false for a user who can't edit it |
+| GET | `/records/:module/:id` | `{ enabled, state: open \| pending \| needed \| rejected \| recalled, request, history (≤ 10), reasons, canSubmit, holds }`; View access to the record. `holds`: what it can't do until approved (empty while open); `reasons`: why it needs approval, as sentences (while `needed`, `rejected` or `recalled`). Never makes a request |
+| POST | `/records/:module/:id/submit` | "Send for approval" for the record as it is now, the only way a request is made besides `sendForApproval` below (CRM-678). A Closed Won opportunity moves to Approval Pending → the same shape. Needs Edit on the record (CRM-489, `403` otherwise); `canSubmit` is false for a user who can't edit it |
 
 Effects on other endpoints: `PUT / PATCH / DELETE /api/<module>/:id`, `POST /bulk-delete`, `POST
 /api/quotations/:id/revise` and a sub-opportunity's Mark as Closed Won answer `409 APPROVAL_PENDING` while the record
@@ -2119,6 +2120,11 @@ APPROVAL_REQUIRED` answers: the record's PDF (`GET /api/<module>/:id/pdf`), its 
 /api/record-emails/:module/:id/send`), `POST /api/leads/:id/convert`, an opportunity update to Sales Stage Closed
 Won, a sub-opportunity's Mark as Closed Won, and an opportunity update whose new Sales Stage would move a quotation
 that isn't approved on to Negotiation, Confirmed or an admin's own Quote Stage (the message names the quotation).
+
+Closing a deal as won (CRM-682): `POST /api/opportunities` and `PUT /api/opportunities/:id` that make a deal Closed Won
+over a limit answer `409 APPROVAL_REQUIRED` with `approval: { reasons: string[] }` and save nothing. The same body with
+`sendForApproval: true` saves it at Sales Stage Approval Pending and sends it for approval (the flag does nothing
+otherwise). `salesStage: 'Approval Pending'` typed by a client is a `400` on `salesStage`.
 
 Approval Status (CRM-652): list, export and report rows of the approval modules carry `approvalStatus` (`Needs
 Approval` | `Waiting for Approval` | `Approved` | `Rejected` | `Recalled` | `''` none); `criteria` filter and `sortBy`

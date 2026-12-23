@@ -1860,6 +1860,15 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       its Download name are the admin's File names format, for every record PDF. Template choice stays in the Print /
       PDF menu (system design §8.61; Shivansh 2026-12-16).
 
+### Phase 32 — Opportunity approval flow (epic CRM-677, 2026-12-23)
+
+- [x] Records go for approval only from **Send for approval**, never by saving; only a sent record is locked (CRM-678).
+- [x] A dialog after a save over a limit: send it for approval, or go back and change it (CRM-679).
+- [x] A quotation can always be created; it leaves the stage of a deal waiting for approval alone (CRM-680).
+- [x] A recall by an admin notifies the requester; approval outcomes open the record's drawer (CRM-681).
+- [x] A won deal sent for approval waits at **Approval Pending**, closes when approved and goes back when rejected or
+      recalled, as built-in workflow rules (CRM-682; system design §8.43).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):

@@ -1,4 +1,4 @@
-import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
+import { assertNotAwaitingApproval, isAwaitingApproval } from '../approvals/approval.lock.js';
 import { assertDiscountPolicy, type DiscountedLines } from '../discount-policy/discountPolicy.service.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -227,7 +227,8 @@ async function replaceLineItems(
 
 /**
  * Quoting moves an open opportunity to "Proposal/Price Quote" (`stage`: the Sales Stage an admin set on the built-in
- * rule instead, CRM-642). A closed opportunity, one already there, or a stage that is no longer an option: nothing moves.
+ * rule instead, CRM-642). A closed opportunity, one already there, one that waits for approval (its Sales Stage follows
+ * the request, CRM-682), or a stage that is no longer an option: nothing moves.
  */
 async function advanceOpportunityStage(tx: TransactionClient, opportunityId: string, user: AuthUser, stage: string): Promise<boolean> {
     // Same lock as an opportunity edit, so a concurrent edit can't write back a stale stage.
@@ -235,7 +236,7 @@ async function advanceOpportunityStage(tx: TransactionClient, opportunityId: str
     const opportunity = await tx.opportunity.findUnique({ where: { id: opportunityId }, select: { salesStage: true, isDeleted: true } });
     if (!opportunity || opportunity.isDeleted) return false;
     const terminal: readonly string[] = [...CLOSED_SALES_STAGES, stage];
-    if (terminal.includes(opportunity.salesStage)) return false;
+    if (terminal.includes(opportunity.salesStage) || (await isAwaitingApproval(tx, 'opportunities', opportunityId))) return false;
     if (stage !== QUOTE_SALES_STAGE) {
         const option = await tx.dropdownOption.findFirst({ where: { value: stage, isActive: true, category: { key: 'opportunity_sales_stage', deletedAt: null } }, select: { id: true } });
         if (!option) return false;

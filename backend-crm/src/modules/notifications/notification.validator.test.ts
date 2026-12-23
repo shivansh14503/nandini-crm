@@ -55,6 +55,14 @@ describe('notificationHref', () => {
         assert.equal(notificationHref('activities', null), '');
     });
 
+    it("opens an approval's outcome in the record's drawer on its list (CRM-681)", () => {
+        assert.equal(notificationHref('opportunities', 'o 1', 'approval_decision'), '/opportunities?record=o%201');
+        assert.equal(notificationHref('quotations', 'q1', 'approval_decision'), '/quotations?record=q1');
+        assert.equal(notificationHref('activities', 'a1', 'approval_decision'), '/calendar?activity=a1');
+        assert.equal(notificationHref('sub-opportunities', 's1', 'approval_decision'), '/sub-opportunities/s1');
+        assert.equal(notificationHref('opportunities', 'o1'), '/opportunities/o1');
+    });
+
     it('opens calendar_sync_issue on Admin › Integrations, or its People tab filtered to calendar problems for the digest', () => {
         assert.equal(notificationHref('admin-integrations', 'google'), '/admin/integrations?tab=calendar');
         assert.equal(notificationHref('admin-integrations', null), '/admin/integrations?tab=calendar');

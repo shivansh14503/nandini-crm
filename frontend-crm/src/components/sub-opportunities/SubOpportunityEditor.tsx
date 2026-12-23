@@ -19,6 +19,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { ApiClientError } from '@/services/apiClient';
 import { subOpportunityService } from '@/services/subOpportunity.service';
 import { IN_PROCESS, type BillableParentLine, type SubOpportunity, type SubOpportunityDetails, type SubOpportunityLineInput } from '@/types/subOpportunity.types';
+import { askForApproval } from '@/utils/approvalPrompt';
 import { setSaveFlash } from '@/utils/saveFlash';
 import { joinSerials, splitSerials } from '@/utils/tallySerial';
 import { SubOpportunityLinesEditor, draftOf, isMultiSerial, type SubLineDraft } from './SubOpportunityLinesEditor';
@@ -201,6 +202,7 @@ export function SubOpportunityEditor({ mode, opportunityId: parentIdProp, subOpp
                 listPath: ROUTES.SUB_OPPORTUNITY_DETAIL(result.id),
                 message: create ? `Sub-opportunity ${result.subOpportunityCode} created as In Process.` : 'Sub-opportunity updated successfully!',
             });
+            askForApproval('sub-opportunities', result.id);
             router.push(ROUTES.SUB_OPPORTUNITY_DETAIL(result.id));
         } catch (err) {
             // A refused Invoice No is marked under the field.

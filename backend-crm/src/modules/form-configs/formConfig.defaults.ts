@@ -595,11 +595,11 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         label: 'Sales Stage',
         module: 'opportunities',
         description:
-            "'Proposal/Price Quote' is set when a quotation is raised; 'Closed Won' / 'Closed Lost' close the deal; 'PO' needs a document (Add Document Yes). Negotiation / On Hold / Closed Won / Closed Lost move the opportunity's quotations to Negotiation / On Hold / Confirmed / Closed Lost.",
+            "A quotation sets 'Proposal/Price Quote'; 'Closed Won' / 'Closed Lost' close the deal; 'PO' needs a document; 'Approval Pending' is a Closed Won deal waiting for approval. Negotiation / On Hold / Closed Won / Closed Lost move the quotations to Negotiation / On Hold / Confirmed / Closed Lost.",
         options: withSystem(
-            ['Qualification', 'Demo', 'Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO', 'Advance Received'],
+            ['Qualification', 'Demo', 'Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO', 'Advance Received', 'Approval Pending'],
             // Advance Received (with PO and Closed Won) offers "Create Development Project" (CRM-315).
-            ['Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO', 'Advance Received'],
+            ['Proposal/Price Quote', 'Negotiation', 'On Hold', 'Closed Won', 'Closed Lost', 'PO', 'Advance Received', 'Approval Pending'],
         ),
     },
     {

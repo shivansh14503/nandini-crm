@@ -140,7 +140,11 @@ export const OPPORTUNITY_SALES_STAGES: string[] = [
     'Closed Lost',
     'PO',
     'Advance Received',
+    'Approval Pending',
 ];
+
+/** Set by the CRM while a Closed Won opportunity waits for approval (Admin › Workflows), never picked by hand (CRM-682). */
+export const APPROVAL_PENDING_STAGE = 'Approval Pending';
 
 export const OPPORTUNITY_TYPES: string[] = [
     'Existing Business',
