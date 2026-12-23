@@ -58,8 +58,9 @@
  */
 /**
  * `approval_request` / `approval_decision` (AUT-03 approvals, approvals/approval.engine.ts): a record waits for the
- * person's approval (also its reminders and escalation), and the requester's request was approved or rejected.
- * entityModule `approvals`, entityId the request: opens the Approvals page on it. System kinds: no preference switch,
+ * person's approval (also its reminders and escalation; entityModule `approvals`, entityId the request: opens the
+ * Approvals page on it), and the requester's request was approved, rejected, or recalled or cancelled by someone else
+ * (entityModule the record's module, entityId the record: opens its drawer, CRM-681). System kinds: no preference switch,
  * always delivered (an approval nobody hears about keeps a record locked).
  */
 /**

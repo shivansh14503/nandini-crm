@@ -43,6 +43,7 @@ import { useProductCategoryLineGuard } from '@/components/forms/rhf/useProductCa
 import type { Contact } from '@/types/contact.types';
 import type { OpportunityFormData } from '@/types/opportunity.types';
 import {
+    APPROVAL_PENDING_STAGE,
     OPPORTUNITY_SALES_STAGES,
     OPPORTUNITY_TYPES,
     OPPORTUNITY_COMMISSIONS,
@@ -415,6 +416,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
                         required
                         hint="Pipeline phase"
                         options={getOptions('opportunity_sales_stage', OPPORTUNITY_SALES_STAGES)}
+                        disabledOptions={[APPROVAL_PENDING_STAGE]}
                         placeholder="Select Sales Stage"
                         onValueChange={onStageChange}
                     />

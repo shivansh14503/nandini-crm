@@ -66,7 +66,7 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
     def('records_transferred', 'Records', 'Records transferred', 'Records of a user who left were moved to a new owner.', 'Each new owner'),
     def('workflow_alert', 'Records', 'Workflow alerts', 'A workflow rule notifies people about a record (Admin › Automation › Workflows).', 'The people the rule names'),
     def('approval_request', 'Records', 'Approval requests', 'A record waits for approval, with reminders and escalation (Admin › Automation › Approvals).', 'The people asked to approve'),
-    def('approval_decision', 'Records', 'Approval decisions', 'An approval request is approved or rejected.', 'The person who asked'),
+    def('approval_decision', 'Records', 'Approval decisions', 'An approval request is approved, rejected, or recalled by someone else.', 'The person who asked'),
     def('sla_alert', 'Records', 'SLA warnings', "A ticket's first response or resolution reaches 75% of its SLA time, or misses it (Admin › Service setup › SLA Policies).", "The assignee, the team lead and the assignee's manager"),
     def('ticket_email', 'Records', 'Email tickets and replies', "An email to a helpdesk team's support address opens a ticket, or a customer replies on a ticket by email.", "The team's lead and members for a new ticket; the assignee (else the team) for a reply"),
     def('dev_project_update', 'Development Projects', 'Project updates', 'Something happens on a development project: created, question, version sent or tested, on hold, cancelled.', 'The creator and the developer', DEV_PROJECT_EMAIL),

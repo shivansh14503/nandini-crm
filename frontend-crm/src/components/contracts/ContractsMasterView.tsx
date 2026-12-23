@@ -23,6 +23,7 @@ import { DataImportModal } from '../common/import';
 import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
 import { type DataTableFilterItem } from '../common/DataTable';
+import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
@@ -393,6 +394,7 @@ export function ContractsMasterView({ view: initialView }: ContractsMasterViewPr
                 entity="contracts"
                 onClose={() => setImportOpen(false)}
             />
+            {!embeddedInSearch && <RecordDrawerLink module="contracts" open={setDrawerContractId} />}
         </CommonMasterView>
     );
 }

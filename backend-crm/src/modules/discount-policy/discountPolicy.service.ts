@@ -29,7 +29,7 @@ import { loadDiscountPolicy } from './discountPolicy.setting.js';
 
 /**
  * The discount policy at work (SAL-03): a save over the saver's limits is refused (`block`), or goes through and the
- * record is sent for approval (`approval`: the approvals engine reads what is over the policy as a condition field).
+ * record needs approval, which its editor is asked to send it for (`approval`: the approvals engine reads what is over the policy as a condition field).
  */
 
 type Db = TransactionClient | typeof prisma;

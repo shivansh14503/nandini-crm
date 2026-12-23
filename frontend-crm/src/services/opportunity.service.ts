@@ -12,7 +12,12 @@ export type OpportunityListQuery = ListQuery<OpportunityListPill, OpportunityLis
 export type OpportunityListSummaryQuery = ListSummaryQuery<OpportunityListPill>;
 export type OpportunityListSummary = ListSummary<OpportunityListPill>;
 
-const baseOpportunityService = createCrudService<Opportunity, OpportunityFormData, Partial<OpportunityFormData>>('/api/opportunities');
+/** `sendForApproval`: a deal closed as won that needs approval is saved and sent for it, instead of refused (CRM-682). */
+interface SendForApproval {
+    sendForApproval?: boolean;
+}
+
+const baseOpportunityService = createCrudService<Opportunity, OpportunityFormData & SendForApproval, Partial<OpportunityFormData> & SendForApproval>('/api/opportunities');
 
 export const opportunityService = {
     ...baseOpportunityService,

@@ -15,6 +15,7 @@ import { useTableFilter } from '../common/TableFilter';
 import { MasterHeaderActions, type MasterExportConfig } from '../common/MasterHeaderActions';
 import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
+import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
 import { DataImportModal } from '../common/import';
 import { type DataTableFilterItem } from '../common/DataTable';
@@ -493,6 +494,7 @@ export function LeadsMasterView() {
                 entity="leads"
                 onClose={() => setImportOpen(false)}
             />
+            {!embeddedInSearch && <RecordDrawerLink module="leads" open={setDrawerLeadId} />}
         </CommonMasterView>
     );
 }

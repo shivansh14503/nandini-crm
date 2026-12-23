@@ -15,6 +15,7 @@ import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
+import { useSaveFlash } from '@/utils/saveFlash';
 import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { BreadcrumbsSkeleton, FormCardSkeleton, RecordDetailSkeleton } from '../common/skeletons';
@@ -558,6 +559,11 @@ export function CreateQuoteForm({
     };
 
     const handleSave = handleSubmit(onValidSubmit, onInvalidSubmit);
+
+    // "Go back and change it" of the Send for approval dialog opens the saved quotation on its Line Items (CRM-679).
+    useSaveFlash(quotationId ? ROUTES.QUOTATION_EDIT(quotationId) : '', (flash) => {
+        if (flash.formTab) setActiveTab(flash.formTab as QuotationTabKey);
+    });
 
     // A new quotation is started from its opportunity: Cancel goes back there (its list, or its page when the list is hidden).
     const handleDiscard = () =>

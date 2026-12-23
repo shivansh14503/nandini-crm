@@ -78,6 +78,8 @@ export interface RecordApprovalDto {
     canSubmit: boolean;
     /** What the record can't do until it is approved (CRM-653); empty while it is approved or needs no approval. */
     holds: HoldAction[];
+    /** Why it needs approval, in words, while "Send for approval" is offered (CRM-679); a pending request has its own. */
+    reasons: string[];
 }
 
 type RequestWithTasks = ApprovalRequest & { tasks: ApprovalTask[] };
@@ -270,7 +272,7 @@ export const approvalService = {
         const dto = (await WORKFLOW_RUNTIME[module].service.getById(entityId, user)) as EditableRow;
         const standing = await approvalStanding(module, entityId);
         const rows = await prisma.approvalRequest.findMany({ where: { module, entityId }, include: { tasks: true }, orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }], take: 11 });
-        if (!standing.enabled && rows.length === 0) return { enabled: false, state: 'open', request: null, history: [], canSubmit: false, holds: [] };
+        if (!standing.enabled && rows.length === 0) return { enabled: false, state: 'open', request: null, history: [], canSubmit: false, holds: [], reasons: [] };
         const dtos = await toDtos(rows, user);
         const current = standing.request ? (dtos.find((d) => d.id === standing.request?.id) ?? null) : null;
         return {
@@ -281,13 +283,14 @@ export const approvalService = {
             // Only someone who may edit the record asks for its approval (CRM-489).
             canSubmit: (standing.state === 'needed' || standing.state === 'rejected' || standing.state === 'recalled') && canEdit(user, module, dto),
             holds: standing.enabled && standing.state !== 'open' ? await holdsOf(module, standing) : [],
+            reasons: standing.state === 'open' ? [] : standing.reasons,
         };
     },
 
     /** "Send for approval": asks (again) for the record as it is now. The user must be able to edit this record (CRM-489). */
     async submit(module: ApprovalModule, entityId: string, user: AuthUser): Promise<RecordApprovalDto> {
         if (!canEdit(user, module, (await WORKFLOW_RUNTIME[module].service.getById(entityId, user)) as EditableRow)) throw HttpError.forbidden(VIEW_ONLY_RECORD_MESSAGE);
-        const standing = await approvalStanding(module, entityId, { create: true, force: true, submitter: user.username });
+        const standing = await approvalStanding(module, entityId, user.username);
         if (!standing.enabled) throw HttpError.conflict('Approvals are switched off.');
         return this.record(module, entityId, user);
     },

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ROUTES } from '@/config/constants';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import { usePermissions } from '@/hooks/usePermissions';
+import { askForApproval } from '@/utils/approvalPrompt';
 import { isPermissionModule, type PermissionModule } from '@/utils/permissions';
 import { setSaveFlash, type SaveFlash } from '@/utils/saveFlash';
 
@@ -14,7 +15,7 @@ export interface RecordReturn {
     /**
      * After a save: back to the module's list, which shows the toast and opens the saved record's drawer; when the
      * user's role hides that list (View None, CRM-492), on to the saved record's own page, which shows the toast. An
-     * empty `message` shows no toast.
+     * empty `message` shows no toast. A saved record that now needs approval asks to be sent for it (CRM-679).
      */
     afterSave(flash: SaveFlash): void;
     /**
@@ -42,6 +43,7 @@ export function useRecordReturn(module: PermissionModule): RecordReturn {
         return {
             listed,
             afterSave(flash) {
+                askForApproval(module, flash.recordId);
                 const page = listed ? null : pageOf(flash.recordId);
                 if (!page) {
                     if (!listed) {

@@ -14,6 +14,7 @@ import { MasterHeaderActions, type MasterExportConfig } from '../../common/Maste
 import { DataImportModal } from '../../common/import';
 import { buildExtendedSearchConfig } from '../../common/buildExtendedSearchConfig';
 import { AppToast } from '../../common/AppToast';
+import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
 import { type DataTableFilterItem } from '../../common/DataTable';
 import { ROUTES } from '@/config/constants';
@@ -366,6 +367,7 @@ export function ReferralsMasterView() {
             }
         >
             <DataImportModal open={importOpen} entity="referrals" onClose={() => setImportOpen(false)} />
+            {!embeddedInSearch && <RecordDrawerLink module="referrals" open={setDrawerId} />}
         </CommonMasterView>
     );
 }

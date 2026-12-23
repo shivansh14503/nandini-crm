@@ -15,6 +15,7 @@ import { TabSelectsDropdownOption } from "@/components/common/TabSelectsDropdown
 import { PreventFileDropNavigation } from "@/components/common/PreventFileDropNavigation";
 import { BackgroundImports } from "@/components/common/import/BackgroundImports";
 import { AdminRecentPagesTracker } from "@/components/settings/admin-home/AdminRecentPagesTracker";
+import { SavedRecordApproval } from "@/components/approvals/SavedRecordApproval";
 import { RecordPageSaveFlash } from "@/components/common/RecordPageSaveFlash";
 import { AppFreshness } from "@/components/common/AppFreshness";
 import { APP_CONFIG } from "@/config/constants";
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Suspense fallback={null}>
                 <AdminRecentPagesTracker />
                 <RecordPageSaveFlash />
+                <SavedRecordApproval />
               </Suspense>
               {/* A session that ends while unsaved edits are on screen: sign in again without leaving the page.
                   The dialog itself loads on demand the first time it is needed. */}

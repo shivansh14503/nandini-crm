@@ -23,6 +23,7 @@ import { MasterHeaderActions, type MasterExportConfig } from '../common/MasterHe
 import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
 import { type DataTableFilterItem } from '../common/DataTable';
+import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
@@ -378,6 +379,8 @@ export function DevelopmentProjectsMasterView({ view: initialView }: Development
                     onClose={() => setToast((prev) => ({ ...prev, open: false }))}
                 />
             }
-        />
+        >
+            <RecordDrawerLink module="development-projects" open={setDrawerId} />
+        </CommonMasterView>
     );
 }

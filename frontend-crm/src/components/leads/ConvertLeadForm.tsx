@@ -17,6 +17,7 @@ import PublishedWithChangesIcon from '@mui/icons-material/PublishedWithChanges';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
+import { askForApproval } from '@/utils/approvalPrompt';
 import { setSaveFlash } from '@/utils/saveFlash';
 import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { CommonFormLayout } from '../common/CommonFormLayout';
@@ -275,6 +276,7 @@ export function ConvertLeadForm({ leadId, breadcrumbItems }: ConvertLeadFormProp
                 // Straight to the new opportunity's detail page, which shows the message.
                 const detailPath = ROUTES.OPPORTUNITY_DETAIL(result.opportunity.id);
                 setSaveFlash({ listPath: detailPath, message, severity: 'success' });
+                askForApproval('opportunities', result.opportunity.id);
                 router.push(detailPath);
             } else {
                 leadReturn.afterSave({ listPath: ROUTES.LEADS, message, severity: 'success', recordId: leadId });

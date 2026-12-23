@@ -176,6 +176,8 @@ export interface RecordApproval {
     canSubmit: boolean;
     /** What the record can't do until it is approved; empty while approved or needing no approval. */
     holds: HoldAction[];
+    /** Why it needs approval, in words, until it is sent; a pending request has its own. */
+    reasons: string[];
 }
 
 /** Approvals are on; requests waiting for the reader's decision. */

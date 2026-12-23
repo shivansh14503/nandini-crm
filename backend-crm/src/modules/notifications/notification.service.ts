@@ -66,9 +66,10 @@ export interface NotificationPage {
  * first: `admin-integrations` → Admin › Integrations › Calendar & email (calendar_sync_issue, integration_secret_expiring; the People tab filtered to calendar
  * problems for the daily digest); `audit-log` → Admin › Audit Log's Alerts tab with the alert open (security_alert);
  * `system-health` → Admin › System Health on the warning's tab (system_health; entityId `storage` | `backups`);
- * `jobs` → Admin › Jobs Monitor (workers_down); `approvals` → the Approvals page with the request open (approval_request,
- * approval_decision); `helpdesk-teams` → Admin › Service setup › Helpdesk Teams (helpdesk_mailbox_issue). A CRM record
- * opens its page (workflow_alert: any module).
+ * `jobs` → Admin › Jobs Monitor (workers_down); `approvals` → the Approvals page with the request open
+ * (approval_request); `helpdesk-teams` → Admin › Service setup › Helpdesk Teams (helpdesk_mailbox_issue). A CRM record
+ * opens its page (workflow_alert: any module), except that how an approval request ended (approval_decision, CRM-681)
+ * opens the record's drawer on its list: `/<module>?record=<id>`.
  */
 /** CRM modules whose records have their own page (`/<module>/<id>`). */
 const RECORD_PAGE_MODULES: ReadonlySet<string> = new Set([
@@ -84,7 +85,7 @@ const RECORD_PAGE_MODULES: ReadonlySet<string> = new Set([
     'development-projects',
 ]);
 
-export function notificationHref(entityModule: string | null, entityId: string | null): string {
+export function notificationHref(entityModule: string | null, entityId: string | null, kind?: string): string {
     if (entityModule === ADMIN_INTEGRATIONS_ENTITY_MODULE) {
         return entityId === PEOPLE_CALENDAR_PROBLEMS_ENTITY_ID ? `${ADMIN_INTEGRATIONS_PAGE}?tab=people&issue=calendar_problem` : `${ADMIN_INTEGRATIONS_PAGE}?tab=calendar`;
     }
@@ -96,6 +97,9 @@ export function notificationHref(entityModule: string | null, entityId: string |
     if (!entityId) return '';
     const id = encodeURIComponent(entityId);
     if (entityModule === 'activities') return `/calendar?activity=${id}`;
+    // Sub-opportunities' decisions open their page: their list's drawer opens only from its rows.
+    if (kind === 'approval_decision' && entityModule === 'sub-opportunities') return `/sub-opportunities/${id}`;
+    if (kind === 'approval_decision' && entityModule && RECORD_PAGE_MODULES.has(entityModule)) return `/${entityModule}?record=${id}`;
     if (entityModule && RECORD_PAGE_MODULES.has(entityModule)) return `/${entityModule}/${id}`;
     return '';
 }
@@ -112,7 +116,7 @@ export function toNotificationDto(row: Notification): NotificationDto {
         actor: text(row.actor),
         readAt: row.readAt ? toIso(row.readAt) : '',
         createdAt: toIso(row.createdAt),
-        href: notificationHref(row.entityModule, row.entityId),
+        href: notificationHref(row.entityModule, row.entityId, row.kind),
     };
 }
 

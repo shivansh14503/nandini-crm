@@ -37,8 +37,8 @@ const LEAVE_MESSAGE = 'You have unsaved discount policy changes. Leave this page
 const ACTION_CHOICES: Record<DiscountPolicyAction, { label: string; hint: string }> = {
     block: { label: "Don't allow the save", hint: 'The person sees which line or discount is over their limit and must lower it, or ask someone with a higher limit to enter it.' },
     approval: {
-        label: 'Save it and send it for approval',
-        hint: 'The record is saved and waits for approval (Admin › Automation › Approvals). Until it is approved it can’t be changed, and a quotation’s PDF and emails are held.',
+        label: 'Save it, then ask to send it for approval',
+        hint: 'The record is saved, and the person is asked to send it for approval (Admin › Automation › Approvals) or to change the discount. Nothing is sent until they click Send for approval; once sent, the record can’t be changed until it is decided. Until it is approved, what its approval process holds waits (a quotation’s PDF and emails, closing a deal as won).',
     },
 };
 
@@ -146,7 +146,7 @@ function LimitsRow({ name, limits, disabled, onChange, onRemove }: LimitsRowProp
 /**
  * Admin › Sales setup › Discount policy (SAL-03, Jira CRM-424): the highest discount each role may give on a line item
  * and as a Lump Sum Discount, whether it may sell below a product's MSP, the modules it covers and what happens over
- * the limit (the save is refused, or the record is saved and sent for approval). One company setting, off by default.
+ * the limit (the save is refused, or the record is saved and needs approval, which its editor is asked to send it for). One company setting, off by default.
  */
 export function DiscountPolicyView() {
     const queryClient = useQueryClient();

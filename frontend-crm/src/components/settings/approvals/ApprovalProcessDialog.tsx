@@ -360,7 +360,7 @@ export function ApprovalProcessDialog({ module, process, options, saving, onSave
                         emptyText={`No conditions: every ${noun} needs this approval.`}
                     />
                     <Typography sx={hintSx}>
-                        A {noun} is checked each time it is saved. Once approved, it needs approval again only when one of the values tested here changes.
+                        A {noun} is checked each time it is saved, and its editor is asked to send it for approval. Once approved, it needs approval again only when one of the values tested here changes.
                     </Typography>
                 </Section>
 

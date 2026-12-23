@@ -19,6 +19,7 @@ const STAGE_COLORS: Readonly<Record<string, string>> = {
     'Closed Lost': 'Red',
     PO: 'Sky',
     'Advance Received': 'Teal',
+    'Approval Pending': 'Amber',
 };
 
 /** A deal's Actual (Before Tax): Total Taxable Amount − Lump Sum Discount (the list's "Actual (Before Tax)" column). */

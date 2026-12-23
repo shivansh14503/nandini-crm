@@ -3,6 +3,8 @@ import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
 import { closesLeadFromMeta } from '../leads/lead.rating.js';
 import { CONVERTED_STATUS, IN_PROCESS_STATUS, NEW_STATUS } from '../leads/lead.validator.js';
 import { REOPEN_STATUS } from '../email-to-ticket/emailToTicket.constants.js';
+import { startingSalesStage } from '../opportunities/opportunity.approvalStage.js';
+import { APPROVAL_PENDING_STAGE } from '../opportunities/opportunity.closedWon.js';
 import { CLOSED_SALES_STAGES, QUOTE_SALES_STAGE } from '../opportunities/opportunity.validator.js';
 import { TICKET_CLOSED_STATUSES } from '../tickets/ticket.validator.js';
 import { builtInQuoteStagePairs, loadQuoteStageConfig } from '../quotations/quotation.stageRules.js';
@@ -70,9 +72,16 @@ async function settingChoices(db: Db, info: BuiltInRuleInfo, setting: BuiltInSet
             const options = (await activeOptions(db, setting.dropdown)).filter((o) => o.value !== NEW_STATUS && o.value !== CONVERTED_STATUS && !closesLeadFromMeta(metaOf(o.metaJson)));
             return { builtInValue: IN_PROCESS_STATUS, options: plain(options), toOptions: [] };
         }
-        case 'quotation.advanceOpportunity:stage': {
+        case 'quotation.advanceOpportunity:stage':
+        case 'opportunity.approvalReturn:stage': {
+            // An open stage people work in: Approval Pending is only for a deal whose request is waiting.
+            const left: readonly string[] = [...CLOSED_SALES_STAGES, APPROVAL_PENDING_STAGE];
+            const options = plain((await activeOptions(db, setting.dropdown)).filter((o) => !left.includes(o.value)));
+            return { builtInValue: info.key === 'opportunity.approvalReturn' ? await startingSalesStage(db) : QUOTE_SALES_STAGE, options, toOptions: [] };
+        }
+        case 'opportunity.approvalPending:stage': {
             const closed: readonly string[] = CLOSED_SALES_STAGES;
-            return { builtInValue: QUOTE_SALES_STAGE, options: plain((await activeOptions(db, setting.dropdown)).filter((o) => !closed.includes(o.value))), toOptions: [] };
+            return { builtInValue: APPROVAL_PENDING_STAGE, options: plain((await activeOptions(db, setting.dropdown)).filter((o) => !closed.includes(o.value))), toOptions: [] };
         }
         case 'opportunity.quoteStages:stages': {
             const [config, from, to] = await Promise.all([loadQuoteStageConfig(db), activeOptions(db, setting.fromDropdown), activeOptions(db, setting.toDropdown)]);

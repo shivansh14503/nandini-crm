@@ -4,6 +4,8 @@ import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { ApprovalRequest } from '../../generated/prisma/client.js';
 import { auditService } from '../../services/audit.service.js';
 import { HttpError } from '../../utils/httpError.js';
+import { cacheService } from '../../services/cache.service.js';
+import { returnUnapprovedDeal } from '../opportunities/opportunity.approvalStage.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { APPROVAL_USER, isApprovalModule, type RequestStatus } from './approval.constants.js';
 import { statusOfRequest } from './approval.core.js';
@@ -12,7 +14,9 @@ import { setApprovalStatus } from './approval.status.js';
 /**
  * How an approval request ends (AUT-03): approved, rejected, recalled by its requester, or cancelled because its
  * process or approvals were turned off. Ending frees the record (`openKey` becomes the row's own id) and closes the
- * tasks still waiting, and sets the record's Approval Status (CRM-652). Free of the engine, so the process store and the on / off setting can cancel requests.
+ * tasks still waiting, sets the record's Approval Status (CRM-652), and moves a deal that waited at Approval Pending
+ * back to its earlier Sales Stage unless it was approved (CRM-682; the engine closes an approved one as won once this is
+ * committed). Free of the engine, so the process store and the on / off setting can cancel requests.
  */
 
 export type ClosedStatus = Exclude<RequestStatus, 'pending'>;
@@ -49,12 +53,14 @@ export async function closeRequest(tx: TransactionClient, request: ApprovalReque
     if (isApprovalModule(request.module)) {
         await setApprovalStatus(tx, { module: request.module, entityId: request.entityId, status: statusOfRequest(status), processId: request.processId, requestId: request.id, by });
     }
+    if (request.returnStage !== null && status !== 'approved') await returnUnapprovedDeal(tx, request.entityId, request.returnStage, status, by);
     return { ...request, status, openKey: request.id, closedAt: now, closedBy: by, closeComment: comment };
 }
 
 /** Cancels every pending request (of one process), one transaction each. Returns how many. */
 export async function cancelPendingRequests(where: { processId?: string }, reason: string): Promise<number> {
     let cancelled = 0;
+    let dealsMoved = false;
     for (;;) {
         const batch = await prisma.approvalRequest.findMany({ where: { status: 'pending', ...where }, orderBy: { submittedAt: 'asc' }, take: 200 });
         if (batch.length === 0) break;
@@ -63,6 +69,7 @@ export async function cancelPendingRequests(where: { processId?: string }, reaso
             try {
                 await runInTransaction((tx) => closeRequest(tx, request, 'cancelled', APPROVAL_USER, reason));
                 cancelled++;
+                dealsMoved ||= request.returnStage !== null;
                 progressed = true;
             } catch (err) {
                 // Decided meanwhile: it is no longer pending, so the next batch doesn't hold it.
@@ -72,5 +79,6 @@ export async function cancelPendingRequests(where: { processId?: string }, reaso
         }
         if (!progressed) break;
     }
+    if (dealsMoved) await cacheService.invalidateEntityCaches('opportunities');
     return cancelled;
 }
