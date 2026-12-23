@@ -61,7 +61,7 @@ export const MODULE_HOLDS: Readonly<Record<ApprovalModule, readonly HoldAction[]
     leads: ['pdf', 'email', 'convert'],
     contacts: ['pdf', 'email'],
     organizations: ['pdf'],
-    opportunities: ['pdf', 'email', 'closedWon'],
+    opportunities: ['closedWon'],
     'sub-opportunities': ['closedWon'],
     quotations: ['pdf', 'email', 'quoteStage'],
     contracts: ['pdf'],

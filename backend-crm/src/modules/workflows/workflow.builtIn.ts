@@ -166,7 +166,7 @@ export const BUILT_IN_RULES: readonly BuiltInRuleInfo[] = [
         codeKey: 'opportunityCode',
         name: 'Ask to send an opportunity for approval when it is changed to Closed Won',
         description:
-            'Only for an opportunity that needs approval (Admin › Approvals, for example a discount over the limit). Saving it at any other Sales Stage asks nothing. Off, or when the conditions set here are not met: the opportunity closes as won without approval.',
+            'Only for an opportunity that needs approval (Admin › Approvals, for example a discount over the limit). This is the only way an opportunity is sent for approval: at any other Sales Stage it asks nothing and nothing is held. Off, or when the conditions set here are not met: the opportunity closes as won without approval.',
         trigger: { type: 'fieldChanged', fields: ['salesStage'] },
         when: 'An opportunity that needs approval is saved as Closed Won',
         does: 'Holds the save and asks to send it for approval, or to go back and change it',
@@ -181,7 +181,7 @@ export const BUILT_IN_RULES: readonly BuiltInRuleInfo[] = [
         description:
             'A deal closed as won that needs approval (Admin › Approvals) waits at this Sales Stage while its request is pending. Off: the deal keeps the Sales Stage it had, and someone closes it once it is approved.',
         trigger: { type: 'fieldChanged', fields: ['approvalStatus'] },
-        when: 'An opportunity is sent for approval as it is marked Closed Won, or while it is Closed Won',
+        when: 'An opportunity is sent for approval as it is saved as Closed Won',
         does: 'Sets the Sales Stage until the request is decided',
         settings: [{ key: 'stage', kind: 'option', label: 'Set Sales Stage to', dropdown: 'opportunity_sales_stage' }],
     }),

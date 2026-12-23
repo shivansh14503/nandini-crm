@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
 import type { TransactionClient } from '../../config/prisma.js';
 import { auditService } from '../../services/audit.service.js';
+import type { AuthUser } from '../../types/user.types.js';
+import { HttpError } from '../../utils/httpError.js';
+import { approvalService } from '../approvals/approval.service.js';
 import { builtInRule } from '../workflows/workflow.builtIn.js';
 import { asClosedWon, APPROVAL_PENDING_STAGE } from './opportunity.closedWon.js';
-import { assertStageNotApprovalPending, closingNeedsApproval, returnUnapprovedDeal, startingSalesStage } from './opportunity.approvalStage.js';
+import { assertStageNotApprovalPending, returnUnapprovedDeal, startingSalesStage } from './opportunity.approvalStage.js';
 
 /** A transaction that holds one opportunity, and the "back to its previous stage" rule (on unless `ruleOn` is false). */
 function dealAt(salesStage: string, { ruleOn = true, isDeleted = false } = {}) {
@@ -60,10 +63,9 @@ describe('Approval Pending stage (CRM-682)', () => {
         assert.equal(await startingSalesStage(options([])), 'Qualification');
     });
 
-    it('holds closing as won only while the "ask" rule is on (CRM-683)', async () => {
-        const deal = { id: 'o1', salesStage: 'Demo' };
-        assert.equal(await closingNeedsApproval(dealAt('Demo').tx, deal), true);
-        assert.equal(await closingNeedsApproval(dealAt('Demo', { ruleOn: false }).tx, deal), false);
+    it('is sent for approval only by closing it as won, never by the Send for approval action (CRM-684)', async () => {
+        const user: AuthUser = { id: 1, username: 'admin', role: 'Super Admin' };
+        await assert.rejects(approvalService.submit('opportunities', 'o1', user), (err: unknown) => err instanceof HttpError && err.statusCode === 409 && /changed to Closed Won/.test(err.message));
     });
 
     it('measures a waiting deal as the Closed Won deal it asks to be', () => {

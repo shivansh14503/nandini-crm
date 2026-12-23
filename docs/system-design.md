@@ -6438,8 +6438,10 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   other. A step that names one person (the manager alone, or one named person) has no choice to make. Quotations and opportunities also offer Highest Line Discount %, Total Discount %,
   Lump Sum Discount, Grand Total (₹) (`approval.core.ts` `approvalRecord`) and Over the Discount Policy (Yes / No, §8.44). The first active process, in order,
   whose conditions hold is the record's.
-- **When a request is made (CRM-678).** Only when someone presses **Send for approval** (or closes a deal as won and
-  chooses to send it): `approvalStanding(module, id, sendBy)`; without `sendBy` nothing is ever created. The record
+- **When a request is made (CRM-678).** Only when someone presses **Send for approval**:
+  `approvalStanding(module, id, sendBy)`; without `sendBy` nothing is ever created. **An opportunity has no such button
+  (CRM-684):** the dialog on its change to Closed Won, below, is the only way to send it (`submit` answers `409`), and
+  until then it stands `open`: no banner, no Needs Approval status. The record
   events worker (handler `approvals`, after `workflows`, so it sees what a rule changed) and a held action only keep
   the Approval Status current. The requester is the person who sent it. A request stores a **fingerprint**: the values
   of the fields its entry conditions read. A record whose values are the same as when it was approved needs no new
@@ -6455,7 +6457,7 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   (`approval.lock.ts`, one unique-key lookup on `openKey`).
 - **Held until approved (CRM-653, CRM-654).** Each process picks what a record it applies to can't do while it needs
   approval, waits, or was rejected or recalled ("Until it is approved"; `holdsJson`, null = all of the module's,
-  `MODULE_HOLDS`): `pdf` (the record PDF, every PDF module), `email` (customer email: leads, contacts, opportunities,
+  `MODULE_HOLDS`): `pdf` (the record PDF, every PDF module but opportunities), `email` (customer email: leads, contacts,
   quotations, tickets), `convert` (Convert Lead), `closedWon` (an opportunity's Sales Stage moving to Closed Won, a
   sub-opportunity's Mark as Closed Won) and `quoteStage` (quotations). `assertApproved(module, id, hold)` in
   `pdfRenderService.renderRecordPdf`, `customerEmailService.send`, `convertLead` and
@@ -6464,7 +6466,8 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   Confirmed or an admin's own stage, a quotation whose Approval Status isn't Approved and whose process holds the
   Quote Stage refuses the opportunity's save (`409 APPROVAL_REQUIRED`, "This quotation QT-… is waiting for approval…";
   `heldByStatus` inside the save's transaction, `quotation.stageRules.ts`). Draft, On Hold, Closed Lost and Revised
-  are never held. Creating a quotation is never held (owner's choice, 2026-12-23).
+  are never held. Creating a quotation is never held, nor an opportunity's PDF and customer emails (owner's choices,
+  2026-12-23).
 - **Closing a deal as won (CRM-682).** An opportunity save that makes the deal Closed Won, or changes what its process
   reads on a won one, is measured on the values being saved (`waitForApproval`, `closingHold`), on create too; imports
   and Convert Lead are not held. Over a limit it answers `409 APPROVAL_REQUIRED` with `approval: { reasons }` and
@@ -6473,7 +6476,7 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   Opportunities, §8.37's built-in rules) decide this and move the deal (`opportunity.approvalStage.ts`,
   `opportunity.approvalClose.ts`):
   - *changed to Closed Won → ask to send for approval* (`opportunity.askApproval`). Off, or its conditions not met: the
-    deal closes as won without approval, and the banner no longer lists closing as held (`closingNeedsApproval`).
+    deal closes as won without approval.
   - *sent for approval → Approval Pending* (setting: the stage). The stage it came from is kept on the request
     (`ApprovalRequest.returnStage`). A deal that was already Closed Won keeps the last open stage of its history; one
     created as Closed Won gets the last rule's setting, else the dropdown's default stage. Off: the deal keeps its
@@ -6488,7 +6491,8 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   applies) holds the record's `Needs Approval`, `Waiting for Approval`, `Approved`, `Rejected` or `Recalled`
   (`approval.status.ts`). Written when a request is made (Waiting) or ends (`closeRequest`; a cancelled request leaves
   none) and by every `approvalStanding` (each save, record banner, held action) so a save that makes a process apply
-  or stop applying shows. Each change is a `STATUS_CHANGE` audit row on the record (`approvalStatus` from → to), so its
+  or stop applying shows. An opportunity never holds `Needs Approval` (CRM-684; migration
+  `20270422090000_opportunity_needs_approval` removed those rows). Each change is a `STATUS_CHANGE` audit row on the record (`approvalStatus` from → to), so its
   record event lets workflow rules react ("Approval Status changed to Approved") and the record's history shows it.
   Field `approvalStatus` (Approval Status) of every approval module: a list filter and sort (`moduleFilterFields`,
   `sortScalar`, the subquery `approvalStatusSql`), a report column and grouping (record trailer, `exportColumns.ts`),
@@ -6525,7 +6529,7 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   `?request=<id>` opens a request), a navbar button with the waiting count (`ApprovalsNavButton`, shown while approvals
   are on or something waits, from `GET /api/approvals/summary`), and `RecordApprovalBanner` at the top of a record's
   drawer (`EntityDetailDrawer`, by `auditEntity`) and record page: where the record stands, the steps, Approve / Reject
-  / Recall and "Send for approval", and what is held (`holds` of `GET …/record`). The banner asks for a record's
+  / Recall and "Send for approval" (not on an opportunity), and what is held (`holds` of `GET …/record`). The banner asks for a record's
   standing only while approvals are on. The Filter dialog of every approval module lists Approval Status.
 
 ### 8.44 Discount policy (SAL-03, CRM-424)

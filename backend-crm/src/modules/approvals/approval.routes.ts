@@ -92,7 +92,7 @@ approvalAdminRouter.get('/requests', async (req: Request, res: Response) => {
  *   POST /requests/:id/reject          { comment }
  *   POST /requests/:id/recall          { comment? } (the requester or an Automation admin)
  *   GET  /records/:module/:id          → the record's standing: state, request, history (View access to the record)
- *   POST /records/:module/:id/submit   → "Send for approval" for the record as it is now
+ *   POST /records/:module/:id/submit   → "Send for approval" for the record as it is now (409 for an opportunity: only closing it as won sends it)
  */
 export const approvalRouter = Router();
 approvalRouter.use(authenticate);

@@ -4,8 +4,8 @@ import type { ApprovalRequest, ApprovalTask } from '../../generated/prisma/clien
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import type { ConditionField } from '../conditions/core/conditions.js';
+import { CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
 import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from '../workflows/workflow.modules.js';
-import { closingNeedsApproval } from '../opportunities/opportunity.approvalStage.js';
 import { canAccessRecord, hasAdminArea } from '../shared/accessControl.js';
 import { canEditRecord, VIEW_ONLY_RECORD_MESSAGE, type EditableRow } from '../shared/recordEditAccess.js';
 import { APPROVAL_USER, type ApprovalModule, type HoldAction, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
@@ -75,7 +75,7 @@ export interface RecordApprovalDto {
     request: ApprovalRequestDto | null;
     /** The record's earlier requests, newest first (at most 10). */
     history: ApprovalRequestDto[];
-    /** "Send for approval" is offered: approval is needed, or the last request was rejected or recalled. */
+    /** "Send for approval" is offered: approval is needed, or the last request was rejected or recalled. Never for an opportunity (CRM-684). */
     canSubmit: boolean;
     /** What the record can't do until it is approved (CRM-653); empty while it is approved or needs no approval. */
     holds: HoldAction[];
@@ -276,23 +276,22 @@ export const approvalService = {
         if (!standing.enabled && rows.length === 0) return { enabled: false, state: 'open', request: null, history: [], canSubmit: false, holds: [], reasons: [] };
         const dtos = await toDtos(rows, user);
         const holds = standing.enabled && standing.state !== 'open' ? await holdsOf(module, standing) : [];
-        // A deal the workflow rule doesn't ask about can be closed as won (CRM-683).
-        const closesFreely = module === 'opportunities' && holds.includes('closedWon') && !(await closingNeedsApproval(prisma, { ...dto }));
         const current = standing.request ? (dtos.find((d) => d.id === standing.request?.id) ?? null) : null;
         return {
             enabled: standing.enabled,
             state: standing.state,
             request: current,
             history: dtos.filter((d) => d.id !== current?.id).slice(0, 10),
-            // Only someone who may edit the record asks for its approval (CRM-489).
-            canSubmit: (standing.state === 'needed' || standing.state === 'rejected' || standing.state === 'recalled') && canEdit(user, module, dto),
-            holds: closesFreely ? holds.filter((hold) => hold !== 'closedWon') : holds,
+            // Only someone who may edit the record asks for its approval (CRM-489); an opportunity's only by closing it as won (CRM-684).
+            canSubmit: module !== 'opportunities' && (standing.state === 'needed' || standing.state === 'rejected' || standing.state === 'recalled') && canEdit(user, module, dto),
+            holds,
             reasons: standing.state === 'open' ? [] : standing.reasons,
         };
     },
 
     /** "Send for approval": asks (again) for the record as it is now. The user must be able to edit this record (CRM-489). */
     async submit(module: ApprovalModule, entityId: string, user: AuthUser): Promise<RecordApprovalDto> {
+        if (module === 'opportunities') throw HttpError.conflict(`An opportunity is sent for approval when its Sales Stage is changed to ${CLOSED_WON_STAGE}.`);
         if (!canEdit(user, module, (await WORKFLOW_RUNTIME[module].service.getById(entityId, user)) as EditableRow)) throw HttpError.forbidden(VIEW_ONLY_RECORD_MESSAGE);
         const standing = await approvalStanding(module, entityId, user.username);
         if (!standing.enabled) throw HttpError.conflict('Approvals are switched off.');

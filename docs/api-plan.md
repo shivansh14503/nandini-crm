@@ -2115,8 +2115,8 @@ canDecide, canRecall }`.
 | POST | `/requests/:id/approve` | `{ comment? }` → the request. `403` unless asked on the current step; `409 APPROVAL_CLOSED` when it already ended |
 | POST | `/requests/:id/reject` | `{ comment }` (required) |
 | POST | `/requests/:id/recall` | `{ comment? }`: the requester or an Automation admin |
-| GET | `/records/:module/:id` | `{ enabled, state: open \| pending \| needed \| rejected \| recalled, request, history (≤ 10), reasons, canSubmit, holds }`; View access to the record. `holds`: what it can't do until approved (empty while open); `reasons`: why it needs approval, as sentences (while `needed`, `rejected` or `recalled`). Never makes a request |
-| POST | `/records/:module/:id/submit` | "Send for approval" for the record as it is now, the only way a request is made besides `sendForApproval` below (CRM-678). A Closed Won opportunity moves to Approval Pending → the same shape. Needs Edit on the record (CRM-489, `403` otherwise); `canSubmit` is false for a user who can't edit it |
+| GET | `/records/:module/:id` | `{ enabled, state: open \| pending \| needed \| rejected \| recalled, request, history (≤ 10), reasons, canSubmit, holds }`; View access to the record. `holds`: what it can't do until approved (empty while open); `reasons`: why it needs approval, as sentences (while `needed`, `rejected` or `recalled`). An opportunity is never `needed`: it reads `open` until it is sent (CRM-684). Never makes a request |
+| POST | `/records/:module/:id/submit` | "Send for approval" for the record as it is now, the only way a request is made besides `sendForApproval` below (CRM-678) → the same shape. `409` for an opportunity: only `sendForApproval` sends one (CRM-684). Needs Edit on the record (CRM-489, `403` otherwise); `canSubmit` is false for a user who can't edit it and for every opportunity |
 
 Effects on other endpoints: `PUT / PATCH / DELETE /api/<module>/:id`, `POST /bulk-delete`, `POST
 /api/quotations/:id/revise` and a sub-opportunity's Mark as Closed Won answer `409 APPROVAL_PENDING` while the record

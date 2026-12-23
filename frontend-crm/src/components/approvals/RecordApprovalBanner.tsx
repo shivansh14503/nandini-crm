@@ -36,19 +36,23 @@ function heldSentence(holds: readonly HoldAction[]): string {
     return ` ${list[0].toUpperCase()}${list.slice(1)} ${phrases.length === 1 && !list.endsWith('s') ? 'is' : 'are'} held until it is approved.`;
 }
 
+const SEND_DEAL_AGAIN = 'To send it again, change the Sales Stage to Closed Won.';
+
 /** What the banner says for the record's standing; null when there is nothing to say. */
 function messageOf(standing: RecordApproval, module: ApprovalModule): { tone: Tone; text: string } | null {
     const noun = recordNounOf(module);
-    const held = heldSentence(standing.holds ?? []);
+    // An opportunity is sent only by changing it to Closed Won, the one thing held (CRM-684): nothing more to list.
+    const isDeal = module === 'opportunities';
+    const held = isDeal ? '' : heldSentence(standing.holds ?? []);
     switch (standing.state) {
         case 'pending':
             return { tone: 'warning', text: `This ${noun} is waiting for approval and can't be changed until it is approved, rejected or recalled.${held}` };
         case 'needed':
             return { tone: 'warning', text: `This ${noun} needs approval.${held}` };
         case 'rejected':
-            return { tone: 'error', text: `The approval was rejected. Change the ${noun} or send it for approval again.${held}` };
+            return { tone: 'error', text: isDeal ? `The approval was rejected. ${SEND_DEAL_AGAIN}` : `The approval was rejected. Change the ${noun} or send it for approval again.${held}` };
         case 'recalled':
-            return { tone: 'neutral', text: `The approval request was recalled. Send the ${noun} for approval when it is ready.${held}` };
+            return { tone: 'neutral', text: isDeal ? `The approval request was recalled. ${SEND_DEAL_AGAIN}` : `The approval request was recalled. Send the ${noun} for approval when it is ready.${held}` };
         case 'open':
             return standing.request?.status === 'approved' ? { tone: 'success', text: `This ${noun} was approved as it is now.` } : null;
     }
@@ -64,8 +68,8 @@ interface RecordApprovalBannerProps {
 
 /**
  * Where a record stands with approvals (AUT-03), in its drawer and on its page: waiting, needed, rejected, recalled
- * or approved, with the request's steps, Approve / Reject / Recall for whoever may, and "Send for approval". Shows
- * nothing while approvals are off or no process applies to the record.
+ * or approved, with the request's steps, Approve / Reject / Recall for whoever may, and "Send for approval" (never on an
+ * opportunity: changing it to Closed Won asks, CRM-684). Shows nothing while approvals are off or no process applies.
  */
 export function RecordApprovalBanner({ module, entityId, page = false }: RecordApprovalBannerProps) {
     const approvalModule = isApprovalModule(module) ? module : null;
