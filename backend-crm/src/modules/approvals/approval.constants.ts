@@ -101,7 +101,8 @@ export type ApprovalStatusValue = (typeof APPROVAL_STATUS_VALUES)[number];
 
 /**
  * What a record that isn't approved (needs approval, waiting, rejected or recalled) can't do until it is (CRM-653,
- * CRM-654). Each process picks from its module's list; all of them by default.
+ * CRM-654). Each process picks from its module's list; all of them by default. An opportunity is held only from closing
+ * as won: before that it works like any other (CRM-684).
  *   pdf         download or print the record's PDF
  *   email       email the record to the customer
  *   convert     convert the lead
@@ -115,7 +116,7 @@ export const MODULE_HOLDS: Readonly<Record<ApprovalModule, readonly HoldAction[]
     leads: ['pdf', 'email', 'convert'],
     contacts: ['pdf', 'email'],
     organizations: ['pdf'],
-    opportunities: ['pdf', 'email', 'closedWon'],
+    opportunities: ['closedWon'],
     'sub-opportunities': ['closedWon'],
     quotations: ['pdf', 'email', 'quoteStage'],
     contracts: ['pdf'],

@@ -8,7 +8,6 @@ import type { SentDeal } from '../approvals/approval.engine.js';
 import { dealClosingHold } from '../approvals/approval.lock.js';
 import type { calculateLineItems } from '../shared/lineItems.js';
 import type { GstType } from '../shared/lineItemMath.js';
-import { lockRecords } from '../shared/transactions.js';
 import type { BuiltInSettings } from '../workflows/workflow.builtIn.js';
 import { inSaveRule, storedRecord } from '../workflows/workflow.inSave.js';
 import { APPROVAL_PENDING_STAGE, asClosedWon, CLOSED_WON_STAGE, isClosedWon } from './opportunity.closedWon.js';
@@ -84,20 +83,6 @@ async function moveDeal(tx: TransactionClient, id: string, from: string, to: str
     await auditService.record(tx, { entityType: 'Opportunity', entityId: id, action: 'UPDATE', changedBy: by, changes: { salesStage: { from, to }, reason } });
     // Out of Closed Won: the serials it put on its organization are taken back (CRM-392).
     if (isClosedWon(from)) await syncOpportunityTallySerials(tx, [id], by);
-}
-
-/** A saved Closed Won deal is sent for approval: moves it to Approval Pending. Returns the stage it goes back to, or null when the rule is off or doesn't apply. */
-export async function holdWonDeal(tx: TransactionClient, id: string, record: Record<string, unknown>, by: string): Promise<string | null> {
-    await lockRecords(tx, 'opportunity', [id]);
-    const current = await tx.opportunity.findUnique({ where: { id }, select: { salesStage: true } });
-    if (!current || !isClosedWon(current.salesStage)) return null;
-    const rule = await inSaveRule(tx, 'opportunity.approvalPending', { record: () => record });
-    if (!rule) return null;
-    const stage = optionOf(rule.settings) ?? APPROVAL_PENDING_STAGE;
-    const returnStage = await stageBeforeWon(tx, id, () => record);
-    await moveDeal(tx, id, current.salesStage, stage, by, 'Sent for approval');
-    await rule.log(tx, { ...record, id }, `Moved to ${stage} until it is approved`, { username: by });
-    return returnStage;
 }
 
 /** Its request ended without an approval: the deal goes back to the stage it came from. */
@@ -188,11 +173,6 @@ export async function waitForApproval(tx: TransactionClient, stored: Opportunity
             return sent;
         },
     };
-}
-
-/** Whether closing this deal as won is held while it isn't approved: the `opportunity.askApproval` rule applies to it. */
-export async function closingNeedsApproval(db: Db, deal: Record<string, unknown>): Promise<boolean> {
-    return (await inSaveRule(db, 'opportunity.askApproval', { record: () => asClosedWon(deal), previous: deal })) !== null;
 }
 
 /** Approval Pending is set by the CRM when a won deal is sent for approval, never picked (as a lead's Converted status). */

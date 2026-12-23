@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270420090000_updated_at_milliseconds` (Jira CRM-676: data only, §7), as of 2026-12-22. Before it
+> `20270422090000_opportunity_needs_approval` (Jira CRM-684: data only, drops the `Needs Approval` status rows of
+> opportunities, §4.55), as of 2026-12-23. Before it `20270420090000_updated_at_milliseconds` (Jira CRM-676: data only, §7), as of 2026-12-22. Before it
 > `20270419090000_opportunity_closed_won_at` (Jira CRM-671: `Opportunity.closedWonAt`, when a deal was won, filled for
 > deals already won, §4.5), as of 2026-12-22. Before it `20270418090000_product_max_discount` (Jira CRM-669: `Product.maxDiscount` (default `Follow the policy`) and
 > `Product.maxDiscountPercent`, a product's own line discount limit for the Discount Policy; products field rule), as of
@@ -2344,7 +2345,7 @@ is also a `STATUS_CHANGE` audit row on the record (field `approvalStatus`). Swit
 | `module`, `entityId` | NVARCHAR(30), NVARCHAR(50) | PK `(module, entityId)` |
 | `status` | NVARCHAR(30) | `Needs Approval` \| `Waiting for Approval` \| `Approved` \| `Rejected` \| `Recalled`. Index `(module, status)` |
 | `processId` | NVARCHAR(50) NULL | The process behind it (its holds decide what the record can't do) |
-| `requestId` | NVARCHAR(50) NULL | The request it comes from (none for Needs Approval) |
+| `requestId` | NVARCHAR(50) NULL | The request it comes from (none for Needs Approval, which an opportunity never has: migration `20270422090000_opportunity_needs_approval`, CRM-684) |
 | `updatedAt` | DATETIME2 | |
 
 The migration fills it, while approvals are on, from each record's last request that wasn't cancelled.

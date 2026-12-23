@@ -361,7 +361,7 @@ export function ApprovalProcessDialog({ module, process, options, saving, onSave
                     />
                     <Typography sx={hintSx}>
                         {module === 'opportunities'
-                            ? 'Whoever changes an opportunity to Closed Won is asked to send it for approval first (a built-in rule in Workflows › Opportunities).'
+                            ? 'Whoever changes an opportunity to Closed Won is asked to send it for approval first (a built-in rule in Workflows › Opportunities). Before that it works as usual: nothing is held.'
                             : `A ${noun} is checked each time it is saved, and its editor is asked to send it for approval.`}{' '}
                         Once approved, it needs approval again only when one of the values tested here changes.
                     </Typography>

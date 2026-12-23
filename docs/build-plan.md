@@ -1878,6 +1878,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       recalled, as built-in workflow rules (CRM-682; system design §8.43).
 - [x] An opportunity is asked about only when it is changed to **Closed Won**, set by a built-in workflow rule; the
       dialog opens on the form it was saved from (CRM-683).
+- [x] That dialog is the only way to send an opportunity: no banner, button or Needs Approval status before it, and its
+      PDF and customer emails are never held (CRM-684).
 
 ## Part 3 — Keeping these documents current
 

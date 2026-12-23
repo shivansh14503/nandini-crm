@@ -16,8 +16,7 @@ import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from '../workflows/workflow.mo
 import { recordLabel } from '../mass-actions/massAction.runner.js';
 import { notify, type NotificationInput } from '../notifications/notification.producer.js';
 import { closeApprovedDeal } from '../opportunities/opportunity.approvalClose.js';
-import { holdWonDeal } from '../opportunities/opportunity.approvalStage.js';
-import { APPROVAL_PENDING_STAGE, asClosedWon, isClosedWon } from '../opportunities/opportunity.closedWon.js';
+import { APPROVAL_PENDING_STAGE, asClosedWon } from '../opportunities/opportunity.closedWon.js';
 import type { RecordEvent, RecordEventHandler } from '../record-events/recordEvents.handlers.js';
 import { normalizeRole, SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
 import { adminRoleNames } from '../roles/roleRegistry.js';
@@ -38,8 +37,8 @@ import { loadApprovals } from './approval.setting.js';
  * active process whose entry conditions hold has not approved the record's present values. The request is made only when
  * a person sends the record for approval (CRM-678: a save, or a held action, never makes one), runs step by step, and
  * ends approved, rejected, recalled or cancelled. While it is pending the record is locked (approval.lock.ts); a record
- * that needs approval but wasn't sent stays editable. An opportunity sent while Closed Won waits at another Sales Stage
- * meanwhile (CRM-682, opportunity.approvalStage.ts).
+ * that needs approval but wasn't sent stays editable. An opportunity is sent only by the save that closes it as won
+ * (`closingHold`, CRM-684) and waits at another Sales Stage meanwhile (CRM-682, opportunity.approvalStage.ts).
  */
 
 /** Reads records with full access; the audit `changedBy` of what the engine does by itself. */
@@ -157,6 +156,8 @@ async function standingOf(module: ApprovalModule, entityId: string, sendBy: stri
     const found = await assess(module, entityId, raw, processes);
     if (!found) return OPEN(true);
     const { process, state, reasons, fingerprint, last } = found;
+    // Asked about only by the save that closes it as won (CRM-684): until then it needs nothing.
+    if (module === 'opportunities' && state === 'needed') return OPEN(true);
     if (!sendBy || state === 'open' || state === 'pending') return { enabled: true, state, request: state === 'needed' ? null : last, process, reasons };
 
     const request = await createRequest({
@@ -167,7 +168,6 @@ async function standingOf(module: ApprovalModule, entityId: string, sendBy: stri
         fingerprint,
         reasons,
         submitter: sendBy,
-        wonDeal: module === 'opportunities' && isClosedWon(text(stored.salesStage)) ? stored : undefined,
     });
     const made: GateState = request.status === 'approved' ? 'open' : request.status === 'pending' || request.status === 'rejected' ? request.status : state;
     return { enabled: true, state: made, request, process, reasons };
@@ -354,9 +354,7 @@ interface NewRequest {
     fingerprint: string;
     reasons: string[];
     submitter: string;
-    /** The Closed Won opportunity being sent, which waits at Approval Pending meanwhile (CRM-682). */
-    wonDeal?: Record<string, unknown>;
-    /** Set when the caller's save already put the deal at Approval Pending: the stage it goes back to. */
+    /** Set when the caller's save put a deal at Approval Pending: the stage it goes back to (CRM-682). */
     returnStage?: string | null;
 }
 
@@ -364,7 +362,6 @@ interface NewRequest {
 async function openRequest(tx: TransactionClient, input: NewRequest, notices: NotificationInput[]): Promise<ApprovalRequest> {
     const { process, module, entityId } = input;
     const now = new Date();
-    const returnStage = input.wonDeal ? await holdWonDeal(tx, entityId, input.wonDeal, input.submitter) : (input.returnStage ?? null);
     const created = await tx.approvalRequest.create({
         data: {
             processId: process.id,
@@ -380,7 +377,7 @@ async function openRequest(tx: TransactionClient, input: NewRequest, notices: No
             stepStartedAt: now,
             fingerprint: input.fingerprint,
             reasonsJson: JSON.stringify(input.reasons),
-            returnStage,
+            returnStage: input.returnStage ?? null,
             submittedBy: input.submitter,
             submittedAt: now,
         },
