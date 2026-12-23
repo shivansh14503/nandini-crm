@@ -195,13 +195,13 @@ export function todayActivitiesWhere(user: AuthUser, dayStart: Date, dayEnd: Dat
     };
 }
 
-/** Contracts (not Expired) of the user ending between today and ENDING_SOON_DAYS from now. */
-export function contractsEndingWhere(user: AuthUser, today: string): Prisma.ContractWhereInput {
+/** Contracts (not Expired) of the user, or of those Assigned To values, ending between today and ENDING_SOON_DAYS from now. */
+export function contractsEndingWhere(user: AuthUser, today: string, owners: readonly string[] = [user.username]): Prisma.ContractWhereInput {
     return {
         AND: [
             { isDeleted: false },
             buildAccessScopeWhere(user, 'assignedTo', 'contracts', 'list'),
-            { assignedTo: user.username },
+            { assignedTo: { in: [...owners] } },
             { status: { not: CONTRACT_EXPIRED_STATUS } },
             { endDate: { gte: fromDateOnly(today), lte: fromDateOnly(addDays(today, ENDING_SOON_DAYS)) } },
         ],

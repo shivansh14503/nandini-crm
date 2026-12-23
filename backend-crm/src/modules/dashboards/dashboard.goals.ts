@@ -1,33 +1,37 @@
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
+import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { addDays } from '../../utils/zonedTime.js';
 import { businessToday } from '../../validators/notInPast.js';
+import { COMPLETED_STATUS } from '../activities/activity.schedule.js';
+import { CLOSED_WON_AT_FIELD, CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
-import type { PermissionModule } from '../roles/permissions.js';
+import { summaryDefinitionSchema, type ReportModule, type SummaryDefinition } from '../reports/report.definition.js';
+import { REPORT_QUERIES } from '../reports/report.queries.js';
+import type { SummaryRow } from '../reports/report.run.js';
 import { reportsOf } from '../roles/roleRegistry.js';
-import { hasAdminArea } from '../shared/accessControl.js';
-import { ownersOf, peopleSchema, usernameSchema } from './dashboard.filters.js';
-import { ROLE_DASHBOARD_AREA } from './dashboard.run.js';
-import { tallyBoard, type TeamColumnDto, type TeamPerson } from './dashboard.team.js';
+import { canDo, hasAdminArea } from '../shared/accessControl.js';
+import { OWNER_FIELD, usernameSchema } from './dashboard.filters.js';
+import { holds, ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing } from './dashboard.run.js';
 
 /**
  * Monthly goals (dashboard redesign, Jira CRM-606): what a person is to bring in each month, and how far they are.
  *
- * - **Three figures**, the team leaderboard's own (dashboard.team.ts), so a goal is measured exactly as the leaderboard
- *   counts: the value of the deals won, new leads, activities done, by Assigned To, with the viewer's access.
+ * - **Three figures**: the value of the deals won (by Closed Won On), new leads (Created On) and activities done (Start),
+ *   by Assigned To, with the viewer's access. The Sales and Team screens count them the same way (screens/screen.tally.ts).
  * - **A goal stands until it is changed**: it is saved with the month it applies from (`UserGoal`), and a month's goal
  *   is the newest one at or before it. Earlier months keep the goal they had.
  * - **Who sets them**: a person's manager (anyone above them in Reports to) and admins with Users & roles, who can set
  *   anyone's. Nobody else sets a goal, their own included.
- * - **Who sees them**: everyone their own; a manager their team's; those admins everyone's.
+ * - **Who sees them**: everyone their own; a manager their team's; those admins everyone's. The screens show them
+ *   (screens/screen.goals.ts); the morning summary email has the reader's own (`loadOwnGoals`).
  *
- * The pure parts (`goalMonth`, `standingGoals`, `goalProgress`, `goalChanges`) are unit tested in
- * dashboard.goals.test.ts.
+ * The pure parts (`goalMonth`, `standingGoals`, `resultOf`, `goalChanges`) are unit tested in dashboard.goals.test.ts.
  */
 
-/** The figures a goal can be set for: each is a column of the team leaderboard, by its key. */
+/** The figures a goal can be set for. */
 export const GOAL_METRICS = [
     { key: 'won', label: 'Won value' },
     { key: 'leads', label: 'New leads' },
@@ -38,17 +42,8 @@ const METRIC_KEYS = GOAL_METRICS.map((metric) => metric.key) as [GoalMetricKey, 
 /** The figure counted in rupees; the others are whole numbers. */
 const MONEY_METRIC: GoalMetricKey = 'won';
 
-/** People the widget lists; the rest are counted (`more`) and still in the totals. */
-export const GOAL_ROWS = 10;
 /** The largest goal that can be saved (Decimal(18, 2) holds more; nobody's month does). */
 const MAX_TARGET = 999_999_999_999;
-
-export const goalProgressSchema = z.object({
-    /** Whose goals; default everyone's the viewer may see. */
-    people: peopleSchema.default({ kind: 'everyone' }),
-    /** The running month, or the one before it. */
-    month: z.enum(['this', 'last']).default('this'),
-});
 
 export const goalTargetsSchema = z.object({
     /** The goals to set from this month on; null (or 0) ends a goal. */
@@ -70,17 +65,15 @@ export interface GoalMonth {
     from: string;
     to: string;
     days: number;
-    /** How many of its days have begun: today's date in the running month, all of them in a past one. */
+    /** How many of its days have begun: today's date. */
     day: number;
 }
 
-/** The month of `today` (`YYYY-MM-DD`), or the one `back` months before it (pure). */
-export function goalMonth(today: string, back = 0): GoalMonth {
-    const first = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - back, 1));
-    const next = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1));
-    const from = first.toISOString().slice(0, 10);
-    const days = Math.round((next.getTime() - first.getTime()) / 86_400_000);
-    return { key: from.slice(0, 7), from, to: addDays(from, days - 1), days, day: back === 0 ? Number(today.slice(8, 10)) : days };
+/** The month of `today` (`YYYY-MM-DD`). Pure. */
+export function goalMonth(today: string): GoalMonth {
+    const from = `${today.slice(0, 7)}-01`;
+    const days = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();
+    return { key: from.slice(0, 7), from, to: addDays(from, days - 1), days, day: Number(today.slice(8, 10)) };
 }
 
 // ── Goals ────────────────────────────────────────────────────────────────────
@@ -112,95 +105,53 @@ export function standingGoals(rows: readonly GoalRow[], month: string): Map<numb
     return goals;
 }
 
-export interface GoalCell {
-    goal: number;
-    actual: number;
+// ── What was brought in ──────────────────────────────────────────────────────
+
+/** How a figure is counted: a summary of its module's records by Assigned To, by the date they count on. */
+interface GoalReport {
+    module: ReportModule;
+    periodField: string;
+    definition: SummaryDefinition;
+    /** What a row of the summary adds to the figure. */
+    read: (row: SummaryRow) => number;
 }
 
-export interface GoalMetricDto {
+const byOwner = (definition: Partial<Pick<SummaryDefinition, 'measures' | 'conditions'>>): SummaryDefinition =>
+    summaryDefinitionSchema.parse({ kind: 'summary', groups: [{ fieldKey: OWNER_FIELD }], measures: [], conditions: null, ...definition });
+
+export const GOAL_REPORTS: Readonly<Record<GoalMetricKey, GoalReport>> = {
+    won: {
+        module: 'opportunities',
+        periodField: CLOSED_WON_AT_FIELD,
+        definition: byOwner({ measures: [{ fn: 'sum', fieldKey: 'builtin.grandTotal' }], conditions: holds('salesStage', 'in', [CLOSED_WON_STAGE]) }),
+        read: (row) => row.values[0] ?? 0,
+    },
+    leads: { module: 'leads', periodField: 'createdAt', definition: byOwner({}), read: (row) => row.count },
+    activities: { module: 'activities', periodField: 'startAt', definition: byOwner({ conditions: holds('status', 'in', [COMPLETED_STATUS]) }), read: (row) => row.count },
+};
+
+/** What a person brought in, out of a figure's rows (pure): a record several people share counts for each of them. */
+export function resultOf(rows: readonly SummaryRow[], read: GoalReport['read'], username: string): number {
+    const person = username.trim().toLowerCase();
+    return rows.filter((row) => (row.keys[0]?.value ?? '').split(',').some((owner) => owner.trim().toLowerCase() === person)).reduce((sum, row) => sum + read(row), 0);
+}
+
+/** What the user brought in for a figure over the month. */
+async function ownResult(metric: GoalMetricKey, { from, to }: GoalMonth, user: AuthUser): Promise<number> {
+    const { module, definition, periodField, read } = GOAL_REPORTS[metric];
+    const { narrow } = await widgetNarrowing({ module, definition }, { people: { kind: 'me' }, period: { preset: 'custom', from, to }, followsPeriod: true, periodField }, user);
+    const result = await runNarrowed(user, module, definition, 'list', narrow);
+    return result.kind === 'summary' ? resultOf(result.rows, read, user.username) : 0;
+}
+
+/** A goal of the user's own, and what they brought in so far. */
+export interface OwnGoal {
     key: GoalMetricKey;
     label: string;
     /** `goal` and `actual` are rupee amounts. */
     money: boolean;
-    /** The module it counts (its identity colour marks the figure). */
-    module: PermissionModule;
-    /** The listed people's goals together; null when none of them has one for this figure. */
-    goal: number | null;
-    /** What the people with this goal brought in. */
+    goal: number;
     actual: number;
-}
-
-export interface GoalPerson {
-    username: string;
-    name: string;
-    /** One per figure, in the figures' order; null = no goal for it. */
-    cells: (GoalCell | null)[];
-}
-
-export interface GoalPersonDto extends GoalPerson {
-    photoUrl: string | null;
-}
-
-interface GoalHolder {
-    username: string;
-    name: string;
-    goals: ReadonlyMap<GoalMetricKey, number>;
-}
-
-/** How far a person is, all their goals together: the mean share reached, each counted to its goal at most. */
-const reached = (person: GoalPerson): number => {
-    const cells = person.cells.filter((cell): cell is GoalCell => cell !== null);
-    return cells.length === 0 ? 0 : cells.reduce((sum, cell) => sum + Math.min(1, cell.actual / cell.goal), 0) / cells.length;
-};
-
-/**
- * The goals against what was counted (pure): the figures the viewer's role can count (`columns`: the leaderboard's),
- * each with the holders' goals and results together, and the holders who have a goal for one of them, the furthest
- * along first.
- */
-export function goalProgress(columns: readonly TeamColumnDto[], counted: readonly TeamPerson[], holders: readonly GoalHolder[]): { metrics: GoalMetricDto[]; people: GoalPerson[] } {
-    const figures = GOAL_METRICS.flatMap((metric) => {
-        const index = columns.findIndex((column) => column.key === metric.key);
-        return index < 0 ? [] : [{ ...metric, index, column: columns[index] }];
-    });
-    const countedOf = new Map(counted.map((person) => [person.username.toLowerCase(), person]));
-    const people = holders
-        .map((holder): GoalPerson => {
-            const cells = countedOf.get(holder.username.toLowerCase())?.cells;
-            return {
-                username: holder.username,
-                name: holder.name,
-                cells: figures.map((figure) => {
-                    const goal = holder.goals.get(figure.key);
-                    return goal ? { goal, actual: cells?.[figure.index].value ?? 0 } : null;
-                }),
-            };
-        })
-        .filter((person) => person.cells.some((cell) => cell !== null))
-        .sort((a, b) => reached(b) - reached(a) || a.name.localeCompare(b.name));
-    const metrics = figures.map((figure, i): GoalMetricDto => {
-        const cells = people.flatMap((person) => person.cells[i] ?? []);
-        return {
-            key: figure.key,
-            label: figure.label,
-            money: figure.column.money,
-            module: figure.column.module,
-            goal: cells.length ? cells.reduce((sum, cell) => sum + cell.goal, 0) : null,
-            actual: cells.reduce((sum, cell) => sum + cell.actual, 0),
-        };
-    });
-    return { metrics, people };
-}
-
-export interface GoalProgressDto {
-    month: GoalMonth;
-    metrics: GoalMetricDto[];
-    /** The first people with a goal, the furthest along first. */
-    people: GoalPersonDto[];
-    /** People with a goal past the ones listed (they are in the totals). */
-    more: number;
-    /** The viewer may set goals (GET / PUT /goals). */
-    canSet: boolean;
 }
 
 /** Whose goals the user may set: everyone's (an admin who manages users) or the people below them in Reports to; null = nobody's. */
@@ -210,50 +161,27 @@ function settable(user: AuthUser): { everyone: boolean; reports: string[] } | nu
     return everyone || reports.length > 0 ? { everyone, reports } : null;
 }
 
+/** Whether the user sets anybody's goals. */
+export const setsGoals = (user: AuthUser): boolean => settable(user) !== null;
+
 const nameOf = (user: { username: string; fullName: string }) => user.fullName.trim() || user.username;
 const toGoalRow = (row: { userId: number; metric: string; month: string; target: { toString(): string } | null }): GoalRow => ({ ...row, target: row.target === null ? null : Number(row.target) });
-
-/** The goals of a month against what was brought in, for the page's people, as the user may see them. 403 for a person the user may not pick. */
-export async function loadGoalProgress(body: unknown, user: AuthUser): Promise<GoalProgressDto> {
-    const { people, month: which } = goalProgressSchema.parse(body);
-    const scope = settable(user);
-    const owners = ownersOf(people, user.username, scope?.reports ?? [], scope?.everyone ?? false);
-    // "Everyone" is everyone whose goals the viewer may see: all of them for an admin, else their own and their team's.
-    const visible = owners ?? (scope?.everyone ? null : [user.username, ...(scope?.reports ?? [])]);
-    const month = goalMonth(businessToday(), which === 'last' ? 1 : 0);
-    const [rows, tally] = await Promise.all([
-        prisma.userGoal.findMany({
-            where: { month: { lte: month.key }, user: { isActive: true, ...(visible ? { username: { in: visible } } : {}) } },
-            select: { userId: true, metric: true, month: true, target: true, user: { select: { username: true, fullName: true, photo: { select: { id: true } } } } },
-        }),
-        tallyBoard('leaderboard', people, { preset: 'custom', from: month.from, to: month.to }, user),
-    ]);
-    const userOf = new Map(rows.map((row) => [row.userId, row.user]));
-    const holders = [...standingGoals(rows.map(toGoalRow), month.key)].map(([userId, goals]) => ({ username: userOf.get(userId)!.username, name: nameOf(userOf.get(userId)!), goals }));
-    const { metrics, people: everyone } = goalProgress(tally.columns, tally.everyone, holders);
-    const photoOf = new Map(rows.map((row) => [row.user.username.toLowerCase(), photoUrlOf(row.user.photo?.id)]));
-    return {
-        month,
-        metrics,
-        people: everyone.slice(0, GOAL_ROWS).map((person) => ({ ...person, photoUrl: photoOf.get(person.username.toLowerCase()) ?? null })),
-        more: Math.max(0, everyone.length - GOAL_ROWS),
-        canSet: scope !== null,
-    };
-}
 
 /**
  * The user's own goals of `today`'s month and how far they are, for the morning summary email; no rows for someone
  * without a goal (the usual case: one small read, nothing counted).
  */
-export async function loadOwnGoals(user: AuthUser, today: string): Promise<{ day: number; days: number; rows: (GoalCell & { label: string; money: boolean })[] }> {
+export async function loadOwnGoals(user: AuthUser, today: string): Promise<{ day: number; days: number; rows: OwnGoal[] }> {
     const month = goalMonth(today);
-    const { day, days } = month;
     const set = await prisma.userGoal.findMany({ where: { userId: user.id, month: { lte: month.key } }, select: { userId: true, metric: true, month: true, target: true } });
     const goals = standingGoals(set.map(toGoalRow), month.key).get(user.id);
-    if (!goals) return { day, days, rows: [] };
-    const tally = await tallyBoard('leaderboard', { kind: 'me' }, { preset: 'custom', from: month.from, to: month.to }, user);
-    const { metrics } = goalProgress(tally.columns, tally.everyone, [{ username: user.username, name: user.username, goals }]);
-    return { day, days, rows: metrics.flatMap(({ label, money, goal, actual }) => (goal === null ? [] : [{ label, money, goal, actual }])) };
+    // A figure the user's role can't list is left out, as on the screens.
+    const held = GOAL_METRICS.flatMap(({ key, label }) => {
+        const goal = goals?.get(key);
+        return goal && canDo(user, REPORT_QUERIES[GOAL_REPORTS[key].module].permissionModule, 'list') ? [{ key, label, money: key === MONEY_METRIC, goal }] : [];
+    });
+    const rows = await Promise.all(held.map(async (own) => ({ ...own, actual: await ownResult(own.key, month, user) })));
+    return { day: month.day, days: month.days, rows };
 }
 
 // ── Setting goals ────────────────────────────────────────────────────────────
@@ -329,6 +257,8 @@ export async function saveGoalTargets(body: unknown, user: AuthUser): Promise<Go
                 prisma.userGoal.upsert({ where: { userId_metric_month: { userId, metric, month } }, create: { userId, metric, month, target, ...stamp }, update: { target, ...stamp } }),
             ),
         );
+        // The screens show how far along the goals are, and keep their numbers for a while.
+        await cacheService.invalidateAreas('dashboard');
     }
     return loadGoalTargets(user);
 }

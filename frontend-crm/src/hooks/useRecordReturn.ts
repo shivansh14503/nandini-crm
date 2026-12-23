@@ -6,6 +6,7 @@ import { ROUTES } from '@/config/constants';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import { usePermissions } from '@/hooks/usePermissions';
 import { askForApproval } from '@/utils/approvalPrompt';
+import { getDashboardOrigin } from '@/utils/listOrigin';
 import { isPermissionModule, type PermissionModule } from '@/utils/permissions';
 import { setSaveFlash, type SaveFlash } from '@/utils/saveFlash';
 
@@ -14,13 +15,14 @@ export interface RecordReturn {
     listed: boolean;
     /**
      * After a save: back to the module's list, which shows the toast and opens the saved record's drawer; when the
-     * user's role hides that list (View None, CRM-492), on to the saved record's own page, which shows the toast. An
-     * empty `message` shows no toast. A saved record that now needs approval asks to be sent for it (CRM-679).
+     * user's role hides that list (View None, CRM-492), on to the saved record's own page, which shows the toast. A form
+     * opened from a dashboard's row goes back to that dashboard, which shows it. An empty `message` shows no toast. A
+     * saved record that now needs approval asks to be sent for it (CRM-679).
      */
     afterSave(flash: SaveFlash): void;
     /**
-     * Cancel / Discard: back to `listPath`; when the list is hidden, to the record's own page (`recordId`, an edit) or
-     * the page the user came from (a new record).
+     * Cancel / Discard: back to `listPath`, or the dashboard the form was opened from; when the list is hidden, to the
+     * record's own page (`recordId`, an edit) or the page the user came from (a new record).
      */
     leave(listPath: string, recordId?: string | null): void;
 }
@@ -44,6 +46,12 @@ export function useRecordReturn(module: PermissionModule): RecordReturn {
             listed,
             afterSave(flash) {
                 askForApproval(module, flash.recordId);
+                const dashboard = getDashboardOrigin();
+                if (dashboard) {
+                    if (flash.message) setSaveFlash({ ...flash, listPath: ROUTES.DASHBOARD });
+                    router.push(dashboard);
+                    return;
+                }
                 const page = listed ? null : pageOf(flash.recordId);
                 if (!page) {
                     if (!listed) {
@@ -59,6 +67,11 @@ export function useRecordReturn(module: PermissionModule): RecordReturn {
                 router.push(page);
             },
             leave(listPath, recordId) {
+                const dashboard = getDashboardOrigin();
+                if (dashboard) {
+                    router.push(dashboard);
+                    return;
+                }
                 if (listed) {
                     router.push(listPath);
                     return;

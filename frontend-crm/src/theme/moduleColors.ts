@@ -69,12 +69,6 @@ export const moduleKeyFrom = (id: string | undefined): ModuleKey | undefined => 
     return (Object.keys(CSS_NAME) as ModuleKey[]).find((key) => key.replace(/-/g, '') === compact);
 };
 
-/** The colour a chart mark of a module is drawn in: its identity hue, or the brand accent for an id that is no module. */
-export const moduleMarkColor = (id: string | undefined): string => {
-    const key = moduleKeyFrom(id);
-    return key ? getModuleColor(key).main : 'var(--mui-palette-primary-main)';
-};
-
 /**
  * CSS variables that tint a DataTable rendered inside this element (DataTable reads them, falling back to its
  * neutral colors). Spread into the wrapper's `sx`: only the header takes the module tint; rows stay on the plain surface.

@@ -1,7 +1,8 @@
 import type { GlobalSearchCategory } from '@/services/globalSearch.service';
+import type { ScreenDto } from './dashboardScreens.types';
 import type { ReportChart, ReportKind, ReportModule, ReportResult } from './report.types';
 
-/** Dashboards (RPT-01, Jira CRM-322; widget library and My Day, CRM-594; people and period, CRM-595; personal layouts, CRM-596): backend /api/dashboards (modules/dashboards). */
+/** The saved dashboards of the Dashboard page, and its people and period (RPT-01, Jira CRM-322): backend /api/dashboards (modules/dashboards). The fixed screens are in dashboardScreens.types.ts. */
 
 export type WidgetView = 'number' | 'chart' | 'list';
 export type WidgetSize = 'small' | 'medium' | 'wide' | 'large';
@@ -22,7 +23,7 @@ export const WIDGET_SIZES: { value: WidgetSize; label: string }[] = [
 
 /** Most widgets on one dashboard (backend MAX_WIDGETS). */
 export const MAX_WIDGETS = 24;
-/** The starter dashboard's id: standard reports, read only. */
+/** The built-in dashboard's id: standard reports, read only. */
 export const STARTER_DASHBOARD_ID = 'starter';
 
 /** A saved or standard report. */
@@ -31,23 +32,33 @@ export interface ReportWidgetSource {
     reportId: string;
 }
 
-/** The widgets of My Day (backend MY_DAY_KEYS): each is a tile of the strip and a widget of the library. */
-export type MyDayKey = 'today-schedule' | 'overdue-work' | 'approvals-waiting' | 'my-tickets' | 'my-renewals';
-/** The team widgets (backend TEAM_BOARDS): people side by side. */
-export type TeamBoard = 'leaderboard' | 'workload';
-/** A widget of the library that draws itself (backend BUILT_IN_WIDGET_KEYS). */
-export type BuiltInWidgetKey =
-    | MyDayKey
-    | 'needs-attention'
-    | 'recently-opened'
-    | 'sales-pipeline'
-    | 'won-and-billed'
-    | 'contract-renewals'
-    | 'monthly-goals'
-    | 'team-leaderboard'
-    | 'team-workload'
-    | 'system-health'
-    | 'signed-in-now';
+/** The widgets of the library that draw themselves (backend BUILT_IN_WIDGET_KEYS, compared by contractSync.test.ts). */
+export const BUILT_IN_WIDGET_KEYS = [
+    'today-schedule',
+    'overdue-work',
+    'approvals-waiting',
+    'my-tickets',
+    'my-renewals',
+    'needs-attention',
+    'recently-opened',
+    'monthly-goals',
+    'sales-trend',
+    'sales-pipeline',
+    'deals-to-push',
+    'lead-sources',
+    'product-categories',
+    'contract-renewals',
+    'renewal-calendar',
+    'won-and-billed',
+    'ticket-queue',
+    'ticket-trend',
+    'ticket-topics',
+    'team-leaderboard',
+    'team-workload',
+    'system-health',
+    'signed-in-now',
+] as const;
+export type BuiltInWidgetKey = (typeof BUILT_IN_WIDGET_KEYS)[number];
 
 export interface BuiltInWidgetSource {
     kind: 'builtin';
@@ -130,8 +141,14 @@ export interface DashboardDto extends DashboardSummaryDto {
 }
 
 export interface DashboardListDto {
+    /** The fixed screens the viewer's role opens, in tab order. */
+    screens: ScreenDto[];
+    /** The saved dashboards they can open. */
     dashboards: DashboardSummaryDto[];
+    /** What the page opens on: a screen's key or a dashboard's id. */
     homeId: string;
+    /** They set somebody's monthly goals. */
+    canSetGoals: boolean;
 }
 
 export interface DashboardCreateInput {
@@ -232,47 +249,7 @@ export interface WidgetRunDto {
     previous: (PeriodRange & { result: ReportResult }) | null;
 }
 
-// ── My Day (backend dashboard.myDay.ts) ──────────────────────────────────────
-
-/** The page a row opens: a record's module, or the Approvals page. */
-export type MyDayRowModule = 'activities' | 'leads' | 'opportunities' | 'contracts' | 'tickets' | 'approvals';
-export type MyDayTone = 'default' | 'done' | 'warning' | 'danger';
-
-export interface MyDayRow {
-    /** Unique in its section. */
-    key: string;
-    module: MyDayRowModule;
-    recordId: string;
-    title: string;
-    subtitle: string;
-    /** The moment the row is about, ISO; null when it only has a day. */
-    at: string | null;
-    /** `YYYY-MM-DD` of an all-day or date-only row; null otherwise. */
-    day: string | null;
-    tone: MyDayTone;
-    /** A short state shown as a chip ("SLA breached"); null for none. */
-    tag: string | null;
-}
-
-export interface MyDaySection {
-    key: MyDayKey;
-    /** What is still open. */
-    count: number;
-    /** How many of those need attention now (late, breached, ending soon). */
-    alert: number;
-    /** The next moment something of the section is due, ISO; null when nothing is timed. */
-    nextAt: string | null;
-    /** The first rows; `count` counts them all. */
-    rows: MyDayRow[];
-}
-
-export interface MyDayDto {
-    /** The business day the sections are for, `YYYY-MM-DD`. */
-    day: string;
-    timeZone: string;
-    /** Only the sections the viewer may see, in the strip's order. */
-    sections: MyDaySection[];
-}
+// ── What the widgets with an answer of their own show ───────────────────────
 
 /** One record of the "Recently opened" widget (CRM-598), shown as the search box shows a result. */
 export interface RecentlyOpenedRow {
@@ -287,163 +264,7 @@ export interface RecentlyOpenedRow {
     openedAt: string;
 }
 
-export interface TeamBoardInput extends DashboardFilters {
-    board: TeamBoard;
-}
-
-export interface TeamCell {
-    /** Records counted. */
-    count: number;
-    /** What the column shows: the records' value for a money column, else their count. */
-    value: number;
-}
-
-export interface TeamColumn {
-    key: string;
-    label: string;
-    /** The module it counts (its identity colour marks the column). */
-    module: string;
-    /** `value` is a rupee amount (and `count` the records behind it). */
-    money: boolean;
-    /** Needs attention when above zero (overdue work). */
-    alert: boolean;
-    /** The days it counts and the date it goes by; null when it counts every date. */
-    period: (PeriodRange & { label: string }) | null;
-}
-
-export interface TeamPerson {
-    username: string;
-    name: string;
-    photoUrl: string | null;
-    /** One per column, in the columns' order. */
-    cells: TeamCell[];
-}
-
-/** A team widget's people side by side (CRM-598), counted with the viewer's access. */
-export interface TeamBoardDto {
-    board: TeamBoard;
-    columns: TeamColumn[];
-    /** The first people, the largest first column first. */
-    people: TeamPerson[];
-    /** People past the ones listed. */
-    more: number;
-    /** Only the picked people's records are counted (false: everyone the viewer can see). */
-    narrowed: boolean;
-}
-
-export interface PipelineFigure {
-    /** Deals. */
-    count: number;
-    /** Their Grand Total, in rupees. */
-    amount: number;
-}
-
-export interface PipelineStage extends PipelineFigure {
-    value: string;
-    label: string;
-}
-
-/** A deal won lately, as the search box shows it. */
-export interface PipelineWin {
-    id: string;
-    title: string;
-    subtitle: string;
-    href: string;
-    amount: number;
-    /** Who it is assigned to. */
-    ownerName: string;
-    /** When its stage became Closed Won, ISO. */
-    wonAt: string;
-}
-
-/** The Pipeline widget (CRM-599): open deals stage by stage, what was won, the latest wins. */
-export interface PipelineDto {
-    /** Every open Sales Stage in the dropdown's order, an empty one too. */
-    stages: PipelineStage[];
-    open: PipelineFigure;
-    won: PipelineFigure & {
-        /** The days it covers and the date it goes by; null when it covers every date. */
-        period: (PeriodRange & { label: string }) | null;
-    };
-    /** Newest first, of the last days. */
-    wins: PipelineWin[];
-    /** Only the picked people's deals are counted (false: everyone's the viewer can see). */
-    narrowed: boolean;
-}
-
-// ── What is slipping, billing and renewals (CRM-670) ─────────────────────────
-
-/** The kinds of the Needs attention widget (backend ATTENTION_KINDS). */
-export type AttentionKind = 'tickets' | 'followups' | 'approvals' | 'deals';
-
-export interface AttentionGroup {
-    kind: AttentionKind;
-    count: number;
-    /** The first rows, the most urgent first; `count` counts them all. */
-    rows: MyDayRow[];
-}
-
-export interface AttentionDto {
-    /** The business day it is worked out for, `YYYY-MM-DD`. */
-    day: string;
-    /** Only the kinds the viewer may see. */
-    groups: AttentionGroup[];
-}
-
-/** A deal with an amount to bill. */
-export interface BillingDeal {
-    id: string;
-    code: string;
-    organizationName: string;
-    salesStage: string;
-    ownerName: string;
-    /** Its Grand Total, in rupees. */
-    amount: number;
-    billed: number;
-    /** On sub-opportunities whose invoice isn't raised yet; part of `unbilled`. */
-    inProcess: number;
-    unbilled: number;
-}
-
-/** The Won and billed widget (CRM-673). */
-export interface BillingDto {
-    /** The deals won in the period, and how much of them is billed. */
-    won: PipelineFigure & { billed: number };
-    /** The days `won` covers; null when it covers every date. */
-    period: PeriodRange | null;
-    /** Every deal that still has an amount to bill, whatever the period. */
-    unbilled: PipelineFigure;
-    /** The largest amounts to bill first. */
-    deals: BillingDeal[];
-}
-
-export interface RenewalContract {
-    id: string;
-    contractNumber: string;
-    contractTitle: string;
-    organizationName: string;
-    ownerName: string;
-    /** `YYYY-MM-DD`. */
-    endDate: string;
-    /** 0 = ends today. */
-    daysLeft: number;
-    /** In rupees; null when the contract has no value. */
-    value: number | null;
-}
-
-/** The contracts that end within some days. */
-export interface RenewalWindow extends PeriodRange {
-    count: number;
-    /** Their Contract Value together, in rupees. */
-    value: number;
-    /** The soonest first. */
-    contracts: RenewalContract[];
-}
-
-/** The Contract renewals widget (CRM-674): the next 30 days, 31 to 60, 61 to 90. */
-export interface RenewalsDto {
-    windows: RenewalWindow[];
-}
+// ── Monthly goals ────────────────────────────────────────────────────────────
 
 /** A figure a monthly goal is set for (backend GOAL_METRICS). */
 export type GoalMetricKey = 'won' | 'leads' | 'activities';
@@ -456,50 +277,6 @@ export interface GoalMonth {
     days: number;
     /** How many of its days have begun: today's date in the running month, all of them in a past one. */
     day: number;
-}
-
-export interface GoalCell {
-    goal: number;
-    actual: number;
-}
-
-export interface GoalMetric {
-    key: GoalMetricKey;
-    label: string;
-    /** `goal` and `actual` are rupee amounts. */
-    money: boolean;
-    /** The module it counts (its identity colour marks the figure). */
-    module: string;
-    /** The listed people's goals together; null when none of them has one for this figure. */
-    goal: number | null;
-    /** What the people with this goal brought in. */
-    actual: number;
-}
-
-export interface GoalPerson {
-    username: string;
-    name: string;
-    photoUrl: string | null;
-    /** One per figure, in the figures' order; null = no goal for it. */
-    cells: (GoalCell | null)[];
-}
-
-export interface GoalProgressInput {
-    people: PeopleChoice;
-    /** The running month, or the one before it. */
-    month: 'this' | 'last';
-}
-
-/** The Monthly goals widget (CRM-606): a month's goals against what was brought in. */
-export interface GoalProgressDto {
-    month: GoalMonth;
-    metrics: GoalMetric[];
-    /** The first people with a goal, the furthest along first. */
-    people: GoalPerson[];
-    /** People with a goal past the ones listed (they are in the totals). */
-    more: number;
-    /** The viewer may set goals. */
-    canSet: boolean;
 }
 
 /** The people whose goals the viewer may set, with the goals they have this month. */

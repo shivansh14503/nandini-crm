@@ -10,8 +10,8 @@ import { BUILT_IN_WIDGET_KEYS } from './dashboard.builtins.js';
  * - `{ kind: 'saved' | 'standard', reportId }`: one report (RPT-02 / RPT-03) as a number tile (the record count, or a
  *   summary's first total), a chart (the report's chart, in its chart type: a summary's, or a table report's
  *   "Chart by") or a list (a table report's first rows, or a summary's rows).
- * - `{ kind: 'builtin', widgetKey }`: a widget of the library (dashboard.builtins.ts) that draws itself; its `view`
- *   is not used.
+ * - `{ kind: 'builtin', widgetKey }`: a widget of the library (dashboard.builtins.ts), mostly a panel of one of the
+ *   fixed screens; it draws itself, and its `view` is not used.
  * `size` is its width on a wide screen: a third, half, two thirds or the whole row.
  * `followsPeriod` says whether a report widget follows the period picked on the Dashboard page (CRM-595), and
  * `periodField` the date field of its report's module it goes by; none = worked out from the report
@@ -73,19 +73,26 @@ export type ReportWidgetSource = z.infer<typeof reportSourceSchema>;
 
 export const isReportSource = (source: WidgetSource): source is ReportWidgetSource => source.kind !== 'builtin';
 
-/** The saved widgets, or [] when the JSON no longer reads. */
+/** The saved widgets. One that no longer reads (a key the library doesn't have any more) is left out; the others stay. */
 export function parseWidgets(json: string): Widget[] {
+    let saved: unknown;
     try {
-        const result = widgetsSchema.safeParse(JSON.parse(json));
-        return result.success ? result.data : [];
+        saved = JSON.parse(json);
     } catch {
         return [];
     }
+    const ids = new Set<string>();
+    return (Array.isArray(saved) ? saved : []).flatMap((item): Widget[] => {
+        const { success, data } = widgetSchema.safeParse(item);
+        if (!success || ids.has(data.id)) return [];
+        ids.add(data.id);
+        return [data];
+    });
 }
 
 /**
- * The starter dashboard: what the Dashboard page shows someone with no dashboard of their own or of their role. Standard
- * reports only (RPT-03); widgets on modules the user can't view are left out.
+ * The built-in dashboard: the standard reports (RPT-03) as widgets, for everyone. It can't be changed, only copied;
+ * widgets on modules the user can't view are left out. Its id stays 'starter': schedules and sent emails link to it.
  */
 const starter = (id: string, reportId: string, view: WidgetView): Widget => ({
     id: `starter-${id}`,
@@ -106,4 +113,4 @@ export const STARTER_WIDGETS: readonly Widget[] = [
     starter('renewals', 'contract-renewals', 'list'),
 ];
 export const STARTER_DASHBOARD_ID = 'starter';
-export const STARTER_DASHBOARD_NAME = 'Starter dashboard';
+export const STARTER_DASHBOARD_NAME = 'Standard reports';

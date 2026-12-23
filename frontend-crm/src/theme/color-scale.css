@@ -479,6 +479,32 @@
   --crm-chart-series-5: #EE7FAC;
   --crm-chart-series-6: #008A17;
   --crm-chart-other: #A8B3C2;
+
+  /* Dashboards (components/dashboards/kit/dash.ts). Text steps are at least 4.5:1 on cards, on the page and on soft
+     surfaces; marks at least 3:1 on cards, except -prev (the period before), which always has a label or a legend.
+     Accent and money are never the only difference between two marks. */
+  --crm-dash-ink: #0F172A;
+  --crm-dash-ink-2: #334155;
+  --crm-dash-muted: #586A82;
+  --crm-dash-soft: #F1F5F9;
+  --crm-dash-line: rgb(15 23 42 / 0.09);
+  --crm-dash-line-strong: rgb(15 23 42 / 0.18);
+  --crm-dash-track: rgb(15 23 42 / 0.075);
+  --crm-dash-accent: #2563EB;
+  --crm-dash-accent-text: #1D4ED8;
+  --crm-dash-money: #0F766E;
+  --crm-dash-money-text: #0F766E;
+  --crm-dash-warn: #D97706;
+  --crm-dash-warn-text: #9A4A06;
+  --crm-dash-bad: #DC2626;
+  --crm-dash-bad-text: #C81E1E;
+  --crm-dash-good-text: #15803D;
+  --crm-dash-prev: #94A3B8;
+  --crm-dash-tip: #1B2333;
+  --crm-dash-tip-ink: #FFFFFF;
+  --crm-dash-tip-muted: #B4BFCE;
+  --crm-dash-shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 1px rgb(15 23 42 / 0.02);
+  --crm-dash-shadow-pop: 0 16px 40px -12px rgb(15 23 42 / 0.24), 0 0 0 1px rgb(15 23 42 / 0.06);
 }
 
 .dark {
@@ -548,4 +574,29 @@
   --crm-chart-series-5: #E24D8B;
   --crm-chart-series-6: #0AAC23;
   --crm-chart-other: #4B5A70;
+
+  /* Dashboards: brand green and red look alike to red-green colour-blind readers, so a problem also has a shape (a
+     hatch, an underline, an icon) wherever these are used. */
+  --crm-dash-ink: #F1F5F9;
+  --crm-dash-ink-2: #CBD5E1;
+  --crm-dash-muted: #94A3B8;
+  --crm-dash-soft: #1E2A3D;
+  --crm-dash-line: rgb(255 255 255 / 0.08);
+  --crm-dash-line-strong: rgb(255 255 255 / 0.18);
+  --crm-dash-track: rgb(255 255 255 / 0.09);
+  --crm-dash-accent: #7ABD54;
+  --crm-dash-accent-text: #8FD16A;
+  --crm-dash-money: #2DBFAE;
+  --crm-dash-money-text: #3CCBB9;
+  --crm-dash-warn: #FBBF24;
+  --crm-dash-warn-text: #FBBF24;
+  --crm-dash-bad: #F87171;
+  --crm-dash-bad-text: #F98080;
+  --crm-dash-good-text: #4ADE80;
+  --crm-dash-prev: #64748B;
+  --crm-dash-tip: #2F3C52;
+  --crm-dash-tip-ink: #FFFFFF;
+  --crm-dash-tip-muted: #B9C5D6;
+  --crm-dash-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --crm-dash-shadow-pop: 0 18px 44px -12px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.09);
 }

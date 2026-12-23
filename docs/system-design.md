@@ -1,6 +1,6 @@
 # Nandini CRM — System Design
 
-> **Status:** living document. Describes the system as built (code as of 2026-12-16: record PDF Preview in the browser's own viewer, titled by the file name, CRM-578 (§8.61); Admin › Global Search settings, CRM-574, fields users can search by, CRM-583 / CRM-584 (§8.60); document file names, CRM-572 (§8.58); picker fills taken back with the pick, CRM-568 (§8.57); as of 2026-12-08: Development Projects from a won opportunity, CRM-315; Close Project, Reopen and Timeline, CRM-311; emails, bell alerts and reminders, CRM-310; version loop, CRM-309, screens, CRM-308, and backend foundation, CRM-307 (§8.31); company profile, logo, financial year start and time zone, ORG-01 (§8.30); currencies and exchange rates on quotations, ORG-04 (§8.29); as of 2026-12-07: jobs monitor and worker heartbeat, SYS-02 (§3.6c); web-to-lead forms, SAL-05 (§8.28); IndiaMART enquiries into leads, INT-01 (§8.25); one Admin › Integrations page with All integrations, Calendar & email and People tabs, INT-07 + CRM-275 (§8.25, §8.5); as of 2026-12-05: auto-assignment engine and rule run log, AUT-02 + F-05: engine, admin page, "Why was this assigned?" and the blank Assigned To on the lead form (§8.22); business hours and the business time core, ORG-02 (§8.21); recycle bin and purge after N days, DAT-06 (§8.20); server-built CSV / Excel list exports and export field sets, DAT-05 PR B (§8.19); export limit per role and Export history, DAT-05 PR A (§8.19); saved column mappings, DAT-04 PR E (§8.18); import preview, DAT-04 PR C (§5 Import flow); update existing records by import, DAT-04 PR B / CRM-261 (§5 Import flow); "Undo this import", DAT-04 PR D / CRM-261 (§5.11, the `crm-import-undo` queue, resume in the §5.10 sweep); import runs and read-only Import history, DAT-04 PR A / CRM-261 (§5 Import flow, §5.10 interrupted import sweep, §8.18); as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
+> **Status:** living document. Describes the system as built (code as of 2026-12-22: the redesigned Dashboard page (§8.33); as of 2026-12-16: record PDF Preview in the browser's own viewer, titled by the file name, CRM-578 (§8.61); Admin › Global Search settings, CRM-574, fields users can search by, CRM-583 / CRM-584 (§8.60); document file names, CRM-572 (§8.58); picker fills taken back with the pick, CRM-568 (§8.57); as of 2026-12-08: Development Projects from a won opportunity, CRM-315; Close Project, Reopen and Timeline, CRM-311; emails, bell alerts and reminders, CRM-310; version loop, CRM-309, screens, CRM-308, and backend foundation, CRM-307 (§8.31); company profile, logo, financial year start and time zone, ORG-01 (§8.30); currencies and exchange rates on quotations, ORG-04 (§8.29); as of 2026-12-07: jobs monitor and worker heartbeat, SYS-02 (§3.6c); web-to-lead forms, SAL-05 (§8.28); IndiaMART enquiries into leads, INT-01 (§8.25); one Admin › Integrations page with All integrations, Calendar & email and People tabs, INT-07 + CRM-275 (§8.25, §8.5); as of 2026-12-05: auto-assignment engine and rule run log, AUT-02 + F-05: engine, admin page, "Why was this assigned?" and the blank Assigned To on the lead form (§8.22); business hours and the business time core, ORG-02 (§8.21); recycle bin and purge after N days, DAT-06 (§8.20); server-built CSV / Excel list exports and export field sets, DAT-05 PR B (§8.19); export limit per role and Export history, DAT-05 PR A (§8.19); saved column mappings, DAT-04 PR E (§8.18); import preview, DAT-04 PR C (§5 Import flow); update existing records by import, DAT-04 PR B / CRM-261 (§5 Import flow); "Undo this import", DAT-04 PR D / CRM-261 (§5.11, the `crm-import-undo` queue, resume in the §5.10 sweep); import runs and read-only Import history, DAT-04 PR A / CRM-261 (§5 Import flow, §5.10 interrupted import sweep, §8.18); as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
 > Update it in the same change that alters architecture, infrastructure, Redis usage, queues or security.
 > Related: [Database design](database-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
@@ -570,7 +570,8 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   belongs to the list, so a list-less user always gets a record's own page. After a save or Cancel the record forms go
   through `useRecordReturn(module)` (`hooks/useRecordReturn.ts`): with the list, back to it (the saved record's drawer
   opens there); without it, on to the saved record's page, whose toast `RecordPageSaveFlash` (root layout) shows from a
-  `recordPage` save flash, and Cancel goes to the record's page (an edit) or back (a new record). A related-list row,
+  `recordPage` save flash, and Cancel goes to the record's page (an edit) or back (a new record). A form opened from
+  a dashboard's row (`?from=/dashboard…`) goes back to that dashboard either way (§8.33). A related-list row,
   an activity's Related To or a calendar link of such a module opens its page (`RelatedSecondaryDrawer`), and record
   pages hide "Back to List" / "Close & return to list" when that list is hidden (`useListPathVisible`). A converted
   lead's opportunity opens when the role may open opportunities.
@@ -1666,8 +1667,9 @@ commands fail immediately instead of hanging, and reconnects in the background (
 
 ¹ Read with `cacheService.getOrSetGuarded`, so the key briefly holds a `pending:<uuid>` placeholder while it is read
 (§4.2). `cache:dashboard:widget:<username>:<role>:<sha1>` holds one user's dashboard widget result (RPT-01, §8.33) for 120 s
-and `cache:dashboard:my-day:<username>:<role>:<day>` their My Day for 60 s (CRM-594, §8.33);
-every `invalidateEntityCaches` drops them all. Keys of a versioned area (search, dashboards, entity lookups, form
+and `cache:dashboard:screen:<screen>:<username>:<role>:<sha1>` one of their fixed screens for 60 s (Today, Support) or
+120 s; `cache:dashboard:attention:…` is their Needs attention panel (60 s). Every `invalidateEntityCaches`, a saved goal and a
+decided approval drop them all. Keys of a versioned area (search, dashboards, entity lookups, form
 configs) are stored as `cache:{area}@{generation}…` (§4.2); the table shows their logical names.
 
 ### 4.2 Cache invalidation
@@ -2006,7 +2008,7 @@ where-builders and access rules (`morningSummary.service.ts` / `.sections.ts` / 
 | Follow-ups due today | Open leads and opportunities assigned to the user with `nextFollowupDate` today, with the time when set; at most 50 per module listed, the full counts in the headline and "and N more leads / opportunities" links to that day's calendar agenda (`/calendar?view=agenda&date=<day>`, which shows the user's own follow-ups of the day; the lead / opportunity lists can't be filtered to them by URL) |
 | Overdue follow-ups | The same with `nextFollowupDate` before today; count + the 10 oldest + "and N more" (to `/leads`, `/opportunities`) |
 | Contract renewals | The user's contracts (not Expired) whose renewal reminder is today or whose end date is within 30 days, one row each; at most 50 listed (soonest end first), the full count in the headline and "and N more" to the contracts list on its "Expiring in 30 Days" pill (`/contracts?view=expiring_soon`) |
-| This month's goals (CRM-675) | The user's own monthly goals, as the Dashboard's Monthly goals widget counts them (§8.33, `loadOwnGoals`): the share reached, what was brought in of what, what is left and whether it keeps the month's pace. Last in the email; left out without a goal |
+| This month's goals (CRM-675) | The user's own monthly goals, as the Dashboard page counts them (§8.33, `loadOwnGoals`): the share reached, what was brought in of what, what is left and whether it keeps the month's pace. Last in the email; left out without a goal |
 
 - **Email:** a headline with the counts ("3 meetings today · 5 follow-ups due · 2 overdue"), an "Open the CRM" button
   (`${APP_PUBLIC_URL}/calendar`), rows linking to their record pages (activities `/activities/<id>`), and a footer
@@ -5147,7 +5149,7 @@ makes every browser subscribe again.
 | --- | --- |
 | Deactivation / role changes vs untracked tokens | Admin › Users revokes a user's Redis sessions on deactivation or a role change, but an untracked token (Redis down at sign-in) or any token while Redis is down is trusted until it expires (8 h by default): the request path doesn't read `Users.isActive` / `role`. A revocation that failed because Redis was unreachable at that moment isn't recorded, so the tracked sessions survive the outage too (retry from Admin › Users). A per-request database check, or a durable `sessionsValidAfter` timestamp checked against the token's `iat` (or a short token TTL with refresh) would close it. |
 | Sessions opened while Redis was down | They are untracked: not in the My Profile list and not signed out by a password change; they last until their JWT expires (8 h by default). |
-| Dashboard widgets can lag | A widget result is cached for 120 s per user. Record writes drop it, but changes that don't go through `invalidateEntityCaches` (a role's permissions, Documents) show after the 120 s. |
+| Dashboards can lag | A screen or widget is cached for up to 120 s per user. Record writes, goals and approvals drop it, but changes that don't go through `invalidateEntityCaches` (a role's permissions, Documents, a dropdown's labels) show after the 120 s. |
 | No automated frontend tests | Backend has 114 `node:test` files (pure logic: validators, numbering, PDF document, access control, audit, time zones, activities (P2-4: the follow-up planner, write path, locks, feed and backfill check against the in-memory activity double), referrals, documents, notifications, mail, cache, integrations: secret box, URL redaction, probes against recorded provider answers, a fake Prisma for the integrations service; profile, password rules, sessions; Admin › Users: username and role rules, reports-to cycles, admin guards; set-password links: tokens, the email, send / verify / accept against Prisma doubles, the link rate limit; calendar connections: the connect → callback → refresh → disconnect flow against the fake provider and replayed Google / Microsoft answers, token refresh races, `providerFetch`; My Profile › Notifications: preference validation, out-of-office rules (contract-tested against the frontend mirror), the preferences DTO and service, per-kind muting in the producer, morning-summary skip reasons; user lookups' away fields; P2-3b calendar push: the outbox and push end to end against the fake provider and the in-memory activity double, Google / Graph event writes against recorded answers, the planner, three-way merge, keys, time-zone mapping, lease and worker helpers). The guarded cache read's Redis tests (Lua compare-and-set, `SCAN` + `UNLINK`, placeholder expiry, 2 MB values) run only with `REDIS_TEST_URL` set. No integration/E2E tests. |
 | Notifications are polled, not pushed | The bell asks every minute (§8.4), so a reminder can show up to a minute late; background tabs don't poll. SSE through Redis pub/sub is the upgrade path. Browser notifications (COM-02, §8.35) arrive at once, but only on devices where the user turned them on. |
 | Reminders depend on a worker | No worker running = no reminders, renewals or morning email (§9.1). Off-hours contract renewals wait for the 07:00 sweep. With Redis down the fallback polls the database every minute. |
@@ -5582,8 +5584,8 @@ and the role's export limit apply exactly as on the list screen.
   - *Everywhere else.* `reportPdfSection` follows the view unless told otherwise and draws the report's chart type
     (`report.chartSvg.ts`: inline SVG for print in the light steps of the chart tokens, values written out, a legend
     for stacked parts, a pie's parts named with value and share); a dashboard chart widget runs `chartSummary` of its
-    report, so a table report with "Chart By" can be a chart widget and each widget draws its report's type; a
-    scheduled report's PDF and a scheduled dashboard go through the same two paths. CSV / Excel always hold the rows.
+    report, so a table report with "Chart By" can be a chart widget, and draws it in the dashboard's own forms (§8.33);
+    a scheduled report's PDF and a scheduled dashboard go through the same two paths. CSV / Excel always hold the rows.
 
 - **Table reports** use the engine's `fullPage` (one page of full rows, sorted by any column) and the export columns
   (`exports/exportColumns.ts`: Form Builder fields plus record number and created / modified by and at), so a cell
@@ -5644,258 +5646,234 @@ win rate and value, lost reasons (Closed Lost opportunities by Customer Response
 renewals (ending in the next 90 days). "Sign-ins by user" reads the sign-in history instead of a module, so the page
 builds it for Monitoring admins from the Audit Log's users summary.
 
-### 8.33 Dashboards (RPT-01, CRM-322; redesign epic CRM-593)
+### 8.33 Dashboards (RPT-01, CRM-322; redesigned 2026-12-22)
 
-The Dashboard page opens on a **dashboard** (`Dashboard` table, `modules/dashboards`, api-plan §2.21): widgets, each
-showing one saved report (§8.32) or standard report as a **number** (the record count, or a summary's first total), a
-**chart** (the report's chart in its chart type, §8.32: a summary's, or a table report's "Chart By") or a **list** (a table report's first 10 records, or the summary rows), or a **built-in widget** of the
-widget library that draws itself (below). A widget is a third, half, two thirds or the whole row wide on a large
-screen (one column on phones).
+The Dashboard page (`/dashboard`; `components/dashboards/DashboardPage.tsx`, `modules/dashboards`, api-plan §2.21) holds
+five **fixed screens**, each answering one question, and the **saved dashboards** that people make for themselves or for
+roles. Tabs switch between them. The address says what is open: `?id=<screen key or dashboard id>`, and `&tv=1` shows it
+on a wall.
 
-- **Who sees what.** A personal dashboard is its owner's. A role dashboard is shown to the roles it names and is made
-  and changed by admins with the Users & roles area. Someone with neither sees the **starter dashboard** (in code:
-  six standard-report widgets, those on modules they can't view left out), which they can copy.
-- **Home.** The page opens on the user's chosen home (`UserPreference.homeDashboardId`) while they can still open it,
-  else the first (by name) dashboard of their role, else the starter.
-- **Access per viewer.** A widget runs its report through `reportService.run` as the viewer, so one role dashboard
-  shows each person the records their role lets them view; a widget on a report that was deleted, isn't shared with
-  them, or is on a module they can't view shows as unavailable. Saving needs every added widget's report to be open to
-  the saver, and every added built-in widget to be one they may use (widgets already there are kept as they are).
-- **Cache.** `POST /api/dashboards/widget-run` caches each result for 120 s under
-  `cache:dashboard:widget:<username>:<role>:<sha1 of module, definition, view and the page's filters>` (guarded read); every record write's
-  `invalidateEntityCaches` drops all of them, and a standard report's date window is part of the key, so it moves on at
-  midnight.
+| Screen | Its question | What it shows | Who has the tab |
+| --- | --- | --- | --- |
+| `today` Today | What needs me today? | the viewer's own queue (late, today, waiting), their goals, their next seven days | everyone |
+| `sales` Sales | Are we on track, and what is driving it? | won against the goal, leads, opportunities, quotations and deals over the period; pipeline by stage; deals and quotations that need a push; sources, people, categories | lists opportunities, leads or quotations |
+| `support` Support | Are customers waiting too long? | open tickets by the time they have left, load per person, response and resolution times, opened against closed, what the tickets are about | lists tickets |
+| `team` Team | Who is ahead, and who needs help? | one row per person: won, leads, activities against their goals, the last seven working days, overdue work, open deals and tickets | View is All or Group on opportunities, leads, activities or tickets |
+| `renewals` Renewals | What money is about to slip? | contracts that ended or end within 90 days, deals not billed yet, what ends in the next twelve months, whose it is | lists contracts or opportunities |
 
-**The page** (`/dashboard`, `/dashboard?id=<id>`; `components/dashboards`): a greeting by the business clock, the
-**My Day** strip, then the dashboard: its name, a picker (My dashboards, Role dashboards, Starter), Customize, New
-dashboard, and a menu with "Open on this dashboard" (home), Save a copy, Details, Delete and Reduce motion. Widgets sit
-on a 12-column grid (a third, half, two thirds or the whole row on a laptop; small ones in pairs on a tablet; one column
-on a phone) and reuse the Reports page's pieces: `SummaryChart` (the report's own chart type, a bar chart for a
-summary saved without one), `SummaryTableView`, and `TableResultView` without its pager. A chart of a report with
-nothing to chart falls back to its number or list. New dashboards are personal; admins with Users & roles may make
-them for roles instead.
+- **People and period** (below) narrow Sales, Support and Team; Renewals takes people only (it shows how things stand
+  now); Today is always the viewer's own. The fixed screens open on this month.
+- **Home.** The page opens on what the user chose ("Open on this dashboard", `UserPreference.homeDashboardId`: a screen
+  or a dashboard) while they can still open it, else the first (by name) dashboard of their role, else Today. A stored
+  `starter` means "the built-in one" and opens Today too.
+- **The built-in dashboard** "Standard reports" (id `starter`, in code) holds six standard reports as widgets. It can be
+  copied, not changed. Its id stays `starter`: schedules and emails already sent point at it.
 
-**Widget library (CRM-594).** A widget's `source` is a report (`{ kind: 'saved' | 'standard', reportId }`) or a
-built-in widget (`{ kind: 'builtin', widgetKey }`). Built-in widgets are listed once on the server
-(`dashboard.builtins.ts`: key, name, description, category, the module whose colour it wears, default width, and
-`available(user, context)`: the role lists the module, or Approvals are on) and drawn by the frontend registry
-(`components/dashboards/builtins/registry.tsx`, key → `{ Body, Action }`), so a new widget is added in those two
-places. `GET /api/dashboards/library` returns the ones the viewer may use; a saved built-in widget the viewer may not
-use comes back with `builtin: null` and shows as not open to their role. Scheduled dashboard files (RPT-04) leave
-built-in widgets out: they show the viewer's own day. The library lists them in four groups: **My work** (My Day's
-five, Needs attention and Recently opened), **Sales** (the Pipeline, Won and billed, Contract renewals and Monthly
-goals), **Team** and **Admin** (below).
+**One definition per number.** A figure is counted by one set of records (`screens/screen.tally.ts`: one SELECT with the
+viewer's access and the page's people in it), and every tile, chart, breakdown, tooltip, saved widget and record list
+that shows the figure reads that set.
 
-**Team, admin and Recently opened widgets (CRM-598).**
+- *Sales.* Won = the Grand Total of deals at Closed Won, by Closed Won On (below). New leads, opportunities and
+  quotations go by the day they were created; a quotation's revisions are left out. The pipeline is every deal that is
+  not Closed Won or Closed Lost, as it stands now, in the dropdown's own stage order. In the breakdown by category a
+  deal's value is split over its line items' categories, while a count takes a record once in each of its categories.
+- *Support.* An open ticket goes by the SLA deadline it is waiting on (the first answer, then the solution), else by its
+  Due Date, and is late once that moment has passed (`standingOf` in `screens/screen.tickets.ts`, one rule for Support,
+  Today, Team and Needs attention). A first answer that came late doesn't keep a ticket late; the ticket list's "SLA
+  breached" pill still finds it. First response and time to resolve are medians in business minutes over the tickets
+  answered or resolved in the period, from the SLA timer; tickets already answered when the timer began are left out,
+  and without an SLA policy the two are not shown. Closed goes by the moment the ticket last became closed (the SLA
+  timer, else the audit log). The CRM has no satisfaction score, so none is shown.
+- *Team.* The same wins and leads as Sales, activities Completed by their Start, and overdue work: planned activities
+  that ended before today and the past follow-up dates of open leads and opportunities.
+- *Renewals.* Contracts by End Date, Expired ones left out; the value is Contract Value, and contracts without one are
+  counted apart. Not billed: deals at PO, Advance Received or Closed Won whose Grand Total is above what is billed (a
+  deal with its own Invoice No in full, any other by its Closed Won sub-opportunities).
+- *Figures about one person* are shown only when the viewer sees that person's work in the module in full
+  (`seesWorkOf`): one deal of a colleague the viewer happens to see would read as that colleague's whole month. The lead
+  of a helpdesk team sees all its tickets, so its members' tickets are shown to them. Totals stay everything the viewer
+  sees. A record several people share counts for each of them and once in the total.
 
-- **Team leaderboard** and **Team workload** (`dashboard.team.ts`, `POST /api/dashboards/team-board`): people side by
-  side. The leaderboard counts, over the page's period, deals won (value and count, by Closed Won On, below), new
-  leads (Created On) and activities done (Start); it ranks by the first column, with a bar against the
-  leader. Workload is what each person has open now, whatever the period: overdue and planned activities, open
-  tickets and open deals, as one bar in the modules' colours with overdue work called out. Each column is a summary
-  report by Assigned To run as the viewer through the report widgets' own run (`dashboard.run.ts`: `widgetNarrowing`
-  + `runNarrowed`, same cache), so the viewer's access applies, the page's people pick narrows it (picked people are
-  listed even with nothing), and a figure matches a report widget of the same records. A record of several owners
-  counts for each. The first 10 people are listed (`more` counts the rest); a column of a module the role doesn't list
-  is left out. Offered to roles whose View on one of the board's modules is All or Group: with only their own records
-  there is nobody to put beside them.
-- **Recently opened** (`dashboard.recent.ts`, `GET /api/dashboards/recent`): the last 8 records the user opened,
-  across the eight modules with a search card, from `RecentView` (§8.54; opening a lead, quotation, ticket or contract
-  is now recorded too, for this widget only: pickers still open on their five modules). Each shows as the search box
-  shows a result (`searchService.cards`: the admin's title and subtitle, the state, the link) and only while the user
-  may still open it.
-- **System health** (Monitoring admins) and **Signed in now** (Users & roles admins) have no endpoint of their own:
-  they read what Admin › System Health › Diagnostics (§3.6e) and Admin › Sessions (SEC-02) read, through the same
-  hooks. The checks run again every 5 minutes while the widget is on screen (every read runs them all); sessions at
-  the dashboard's pace. Signing someone out and the fixes stay on those pages.
+**What counts as a problem.** Each is flagged on the data it is about (a warm hatch, a red word, never colour alone),
+with what to do about it on the row.
 
-**Closed Won On (CRM-671).** Every won figure (leaderboard, goals, Pipeline, Billing) counts a deal by
-`Opportunity.closedWonAt`, the moment its Sales Stage became Closed Won, so editing a won deal later never moves it to
-another month. The system sets it (`opportunity.closedWon.ts`, database-design §4.5); nobody can type it, so goals
-can't be steered with it. It is a record column like Date Created: the list column, sort and Filter field Closed Won On,
-the export and report column, a date grouping of report summaries, a workflow condition and date rule ("30 days after
-Closed Won On"), a Drawer Layout value, and a stamp in the footer of the drawer and record page while the deal is won.
+| Problem | Rule | Action |
+| --- | --- | --- |
+| Behind the goal | more than a tenth of the goal under an even pace, and not reached | Set goals, for whoever may |
+| Quiet deal | open, no change, activity or email for 14 days, nothing planned, no follow-up date (`QUIET_DAYS`) | call, WhatsApp, Plan |
+| Quotation expiring | open by its stage's rule, Valid Until within 7 days ahead or 7 days ago | call, WhatsApp, Plan |
+| Ticket late / due soon | past its moment / within 24 hours of it, or at the SLA's warning point | open it, Plan |
+| Ticket nobody has | Assigned To is empty | Take, Assign |
+| A lot overdue | five or more overdue items of one person | open the list |
+| Silent | no activity done on the last two working days, by someone whose work it is (an activity goal, an open deal, or one done in the last 30 days) and who is not away, nor was out of office on one of those days | open the list |
+| Contract ending / ended | End Date within 30 days / in the last 90 days | call, WhatsApp, Plan |
+| Won, not billed | won more than 30 days ago | call, WhatsApp, Plan |
 
-**Pipeline (CRM-599).** The built-in **Pipeline** widget (`sales-pipeline`, category Sales, for roles that list
-opportunities; `dashboard.pipeline.ts`, `POST /api/dashboards/pipeline`) is the page's one 3D piece.
+**How a screen is answered** (`modules/dashboards/screens`). `POST /api/dashboards/screens/<key>` runs one loader per
+screen (`<key>.screen.ts`), registered with who may open it in `screen.registry.ts`. A loader reads its body, checks
+what the role lists and who may be picked, and only then looks in the cache (60 s for Today and Support, 120 s for the
+others, per user, role, day and pick), so nobody is answered from a cache they may not read. Every part of a screen is
+counted against one moment. A part the role doesn't list is null and its panel is left out. Every record write drops the
+cached screens; so do a saved goal and a decided approval.
 
-- **Stages**: every open Sales Stage as a block as wide as the Grand Total of its deals, in the **dropdown's own
-  order** (Admin › Dropdown Manager; an empty stage shows as an outline, and a stage deals still hold that the
-  dropdown no longer offers is listed after them). What is open now, whatever the page's period.
-- **Won**: the deals won in the page's period, by Closed Won On (as the team leaderboard counts them), on the same
-  scale as the stages.
-- **Latest wins**: the deals won in the last 7 days (Closed Won On), of the picked people and open to the viewer
-  (`searchService.cards`). Up to 5 are returned, 3 are listed. Cached with the
-  widget results (120 s per user, role and people; any record write drops it).
-- The two figures are summary reports by Sales Stage run as the viewer through the report widgets' run
-  (`dashboard.run.ts`), so the viewer's access and the page's people apply and they match a report widget.
-- **3D without a library** (`builtins/pipeline/Block3D.tsx`): a block is three absolutely placed faces (front, top,
-  side) under `transform-style: preserve-3d`, tipped and turned with CSS transforms; a soft glow under it is drawn
-  once. While the dashboard moves, blocks drop in one after another and sway slowly (a `transform` animation only);
-  with motion off they stand still, and a browser without CSS 3D draws flat bars (`@supports not`).
-- **A won deal is celebrated** (`winCelebration.ts`, `WinCelebration.tsx`): when a refresh brings a win newer than
-  the newest one this user was shown on this device (`localStorage` `crm:dashboard:last-win:<username>`), the widget
-  shows a "Deal won" banner (deal, value, owner, how many more; it closes itself after 30 s) and, while motion is
-  on, one burst of confetti over the page (CSS, in the chart colours). The first visit only starts the clock, so old
-  wins are never celebrated; each win is celebrated once per user and device.
+- **A period and the one before** (`screen.period.ts`): the period is cut into bars (days, weeks, months or years, by
+  its length); the last begun bar is unfinished and drawn dashed; later ones are empty. A figure is compared with the
+  same number of days of the period before, so a month that has just begun is never held against a full one. "All time"
+  starts on the first record's day, takes in records dated ahead, and has nothing to compare with.
+- **The records behind a number** (`POST /api/dashboards/records`, `screen.sets.ts`, `screen.records.ts`): each figure
+  names its set (`won`, `late-tickets`, `overdue-work`, … `RECORD_SETS`); the answer is that set, a page at a time,
+  under the same people and period, narrowed to the bar, stage, person or category that was pressed. A list opened from
+  a number therefore holds exactly what the number counted.
+- The contract is one file, kept twice: `screens/screen.types.ts` and the frontend's `types/dashboardScreens.types.ts`
+  (`contractSync.test.ts` compares them).
 
-**Needs attention, Won and billed, Contract renewals (CRM-670).** Three built-in widgets that follow the page's
-people and run with the viewer's own access (`pickedOwners`, `viewerCacheKey` in `dashboard.run.ts`).
+**The page.** One row on top: the tabs (on a phone one button that opens a sheet with all of them) and the pills
+Updated, People, Period and More. Below it the screen: figures first, then the list or chart where problems show, then
+breakdowns.
 
-- **Needs attention** (`needs-attention`, My work, CRM-672; `dashboard.attention.ts`, `POST /api/dashboards/attention`,
-  cached 60 s): a figure per kind, and the first 8 rows of the picked one (it opens on the first kind with something).
-  A kind the role doesn't list is left out. Other people's rows name their owner.
-  - *Tickets near SLA*: open tickets with a running first response or resolution clock at or past its warning point
-    (75%), or past its deadline; paused clocks are left out.
-  - *Missed follow-ups*: My Day's Overdue for several people (`missedWork`: planned activities due before today and the
-    past follow-up dates of open leads and opportunities, no follow-up twice).
-  - *Approvals*: requests that wait for the viewer's own decision, whoever the page shows.
-  - *Quiet deals*: open opportunities with no change, activity or sent email for 14 days (`QUIET_DAYS`), no planned
-    activity and no follow-up date. One whose follow-up date passed is a missed follow-up, so it is never listed twice.
-- **Won and billed** (`won-and-billed`, Sales, CRM-673; `dashboard.billing.ts`, `POST /api/dashboards/billing`): the
-  Grand Total of the deals won in the page's period (Closed Won On) and how much of it is billed, then every deal that
-  still has an amount to bill, whatever the period, the largest first. Billed is the opportunity's own Billing summary
-  (a deal with its own Invoice No in full, any other by its Closed Won sub-opportunities). The list takes Closed Won,
-  PO and Advance Received deals; what is on an In Process sub-opportunity counts as not billed yet and is named on the
-  row, so "Not billed yet" is the record's Left to bill plus its In Process part.
-- **Contract renewals** (`contract-renewals`, Sales, CRM-674; `dashboard.renewals.ts`, `POST /api/dashboards/renewals`):
-  contracts whose End Date falls in the next 30, 31 to 60 and 61 to 90 days (Expired ones left out), with their count and
-  Contract Value; a window lists its soonest 6. The first window is the Contracts list's Expiring soon.
+- **Pressing a number, bar, stage or row of a breakdown** opens the **records panel** (`records/RecordsPanel`, a drawer;
+  a bottom sheet on a phone) with those records. A row opens the record's own drawer over the page, so the viewer keeps
+  their place.
+- **Actions sit on the row** (`records/RecordsDesk`): call, WhatsApp, Done, Move, Plan (a new activity on the record),
+  Take, Assign, Review. They use the same dialogs as the record's own pages, and are offered only where the viewer may
+  do them. The row then says so at once ("Done", "Yours"), a toast confirms, and the numbers are read again.
+- **A pick is remembered** on the device (`localStorage` `crm:dashboard:filters`) and written into the address
+  (`people`, `period`, `from`, `to`), so an address can be passed on as it is; what a link says wins.
+- **Fresh numbers**: everything is read again every two minutes while the tab is in front (`DASHBOARD_REFRESH_MS`). The
+  Updated pill says when, and reads it now when pressed. While new numbers load, the old ones stay, dimmed; if a read
+  fails, one line under the header says from when they are.
+- **Empty accounts** are told what will show and how to start it, never "all clear".
 
-**Monthly goals (CRM-606).** The built-in **Monthly goals** widget (`monthly-goals`, category Sales, for roles that
-list opportunities, leads or activities; `dashboard.goals.ts`, table `UserGoal`).
+**How it looks** (`components/dashboards/kit`). Every panel is built from the same small set: `Card`, `StatTile`,
+`MetricTile`, `GoalBar`, `BarChart`, `TotalChart`, `RankList`, `Bullet`, `Sparkline`, `Delta`, `Figure`, `TipLayer`, and
+the states in `States.tsx`. Keep to it when adding a panel:
 
-- **Three figures**, the team leaderboard's own columns, so a goal is measured exactly as the leaderboard counts: the
-  value of the deals won (by Closed Won On), new leads (Created On) and activities done (Completed, by
-  Start), by Assigned To, over the calendar month, with the viewer's access (`tallyBoard`, the leaderboard's run and
-  cache). No forecast fields: targets and forecast (SAL-04) stay dropped.
-- **A goal stands until it is changed.** A row says from which month it applies; a month's goal is the newest row at
-  or before it (`standingGoals`), so last month keeps the goal it had. Setting a goal writes (or updates) the running
+- **Colours** are the `--crm-dash-*` tokens of `color-scale.css` (through `dash` in `kit/dash.ts`): the brand accent for
+  people and counts, `money` for amounts, `warn` and `bad` only for problems, grey for the period before. Problems also
+  have a shape or a word, because green and red look alike to some readers.
+- **Numbers** are short on the screen and cut off, never rounded up (`₹12.4L`, `₹1.2Cr`; `fmtMoneyCompact`), and exact
+  in the tooltip. No data is `—`. A change from fewer than 5 is said in grey ("was 3"), not as a percentage.
+- **Words**: names, numbers, units and one- or two-word baselines. Explanations live in tooltips (`data-tip`, also shown
+  on keyboard focus); sentences only in empty and failed states.
+- **Motion** shows a change and nothing else: bars move to their new size, a press answers at once. Values never count
+  up. It is off under the device's "reduce motion" setting and the menu's **Reduce motion** (`crm:dashboard:motion`,
+  which also stills the Reports page charts).
+
+**Closed Won On (CRM-671).** Every won figure counts a deal by `Opportunity.closedWonAt`, the moment its Sales Stage
+became Closed Won, so editing a won deal later never moves it to another month. The system sets it
+(`opportunity.closedWon.ts`, database-design §4.5); nobody can type it, so goals can't be steered with it. It is a
+record column like Date Created: the list column, sort and Filter field Closed Won On, the export and report column, a
+date grouping of report summaries, a workflow condition and date rule ("30 days after Closed Won On"), a Drawer Layout
+value, and a stamp in the footer of the drawer and record page while the deal is won.
+
+**Monthly goals (CRM-606).** Three figures (`dashboard.goals.ts`, table `UserGoal`): the value of the deals won, new
+leads and activities done, by Assigned To, over the calendar month.
+
+- **A goal stands until it is changed.** A row says from which month it applies; a month's goal is the newest row at or
+  before it (`standingGoals`), so last month keeps the goal it had. Setting a goal writes (or updates) the running
   month's row; an empty box or 0 ends it from this month on.
 - **Who sets them**: anyone above the person in Reports to (every level), and admins with Users & roles, who set
-  anyone's, their own included. Nobody else sets a goal. `GET` / `PUT /api/dashboards/goals`; the widget's **Set
-  goals** button opens the dialog (one row per person, a box per figure, a search from 8 people on; only the boxes
-  that changed are saved).
-- **Who sees them**: everyone their own, a manager their team's, those admins everyone's. The widget follows the
-  page's people (not its period: it has a This month / Last month switch of its own). `POST /api/dashboards/goals/progress`
-  answers each figure's goals and results together (only of the people who hold that goal) and the first 10 people,
-  the furthest along first.
-- **The widget** (`builtins/goals/`): a ring per figure in its module's colour (`GoalRing`, SVG) with the share
-  reached, what is left, and a notch where it should stand today to end the month on the goal ("on pace" / "behind
-  pace"); a team shows each person below with a bar per figure. A figure of a module the viewer's role doesn't list is
-  left out.
+  anyone's, their own included: **Set monthly goals** in the page's menu and on Team (`GET` / `PUT
+  /api/dashboards/goals`; one row per person, a box per figure; only the boxes that changed are saved).
+- **Who sees them**: everyone their own, a manager their team's, those admins everyone's; a goal of a person whose
+  records the viewer can't see is left out, because against records they can't see it would look missed.
+- **Against a period** (`screens/screen.goals.ts`): Sales and Team show the goals of the people in view added up when
+  the period is made of whole months. What counts towards them is only what the people who hold a goal brought in, in
+  the months they hold it for, so it can be lower than Won. The mark on the bar is where an even pace would be today.
+- The morning summary email has the reader's own (`loadOwnGoals`, §5.2). Targets and forecast (SAL-04) stay dropped.
 
-**My Day (CRM-594).** `GET /api/dashboards/my-day` (`dashboard.myDay.ts`) returns, for the business day, one section
-per thing that waits for the signed-in user: today's schedule, overdue work, approvals waiting on them, their open
-tickets and their contract renewals. Each section has `count` (what is open), `alert` (late, past due, ending within 7
-days), `nextAt` and its first 25 rows. The sections reuse the rules of the screens they summarize, so a number matches
-the page it opens: the calendar feed of the day (§8.3), the morning summary's overdue activities, follow-ups and
-contracts ending (§5.2), the Approvals page's "Waiting for me" (§8.43), and the ticket list's SLA timer (§8.46; a
-ticket's moment is its running SLA deadline, else its Due Date; breached and late first). Every query runs with the viewer's
-own access, and only the sections whose built-in widget is `available` are returned. Cached 60 s per user and day
-under `cache:dashboard:my-day:<username>:<role>:<day>` (guarded read; every record write drops it with the widget
-results). The strip on top of the page shows a tile per section (tap: a drawer with the rows, a bottom sheet on a
-phone, each row opening its record) and the five "My work" widgets of the library read the same request, so the two
-always agree.
+**Saved dashboards** (`Dashboard` table; `components/dashboards/saved`): up to 24 widgets on a 12-column grid (a third,
+half, two thirds or the whole row; one column on a phone), each a **report** or a **panel** of the library.
 
-**Customize.** Customize turns the grid into its own editor (`DashboardGrid.tsx` `DashboardGridEditor`, dnd-kit
-sortable): a widget is dragged by its grip to another place (touch too; **Alt + arrow keys** from the keyboard,
-§8.39), resized by dragging its right edge (it snaps to 4, 6, 8 or 12 columns) or from its width menu, changed (report
-widgets: report, view, width, title, Dashboard Period) and removed; Add widget opens the library (a searchable panel, a bottom sheet on
-a phone: built-in widgets by category, then standard and saved reports; at most 24 widgets). Save / Cancel are the
-shared `SaveActions` in the page header (§8.62); 409 `STALE_WRITE` when someone else saved first. The starter
-dashboard is customized as a personal copy ("Make this dashboard yours"); a role dashboard, as the user's own
-arrangement of it (below).
+- **Who sees what.** A personal dashboard is its owner's. A role dashboard is shown to the roles it names and is made
+  and changed by admins with the Users & roles area.
+- **Report widgets** show a saved report (§8.32) or a standard one as a number (the record count, or a summary's first
+  total), a chart or a list (a table report's first 10 records, or the summary's rows). They run through
+  `reportService.run` as the viewer, so one role dashboard shows each person the records their role lets them view; a
+  report that was deleted, isn't shared with them, or is on a module they can't view shows as unavailable. The dashboard
+  draws every report in the forms of the kit, whatever chart type the report picked: parts of a whole as a share bar
+  with ranked rows instead of a pie, a funnel as ranked rows. The report's own page keeps its chart type (§8.32).
+- **Panels** (`source: { kind: 'builtin', widgetKey }`, `dashboard.builtins.ts`) are the panels of the fixed screens,
+  drawn by the same components from the same answer, so a widget and a screen can't disagree. Four more have an answer
+  of their own: Needs attention, Recently opened, System health and Signed in now. The library (`GET
+  /api/dashboards/library`) offers those the viewer's role gives something to show, in five groups (My work, Sales,
+  Support, Team, Admin). A saved panel the viewer may not use shows as not open to their role; one the library no longer
+  has is left out and the rest of the dashboard stays.
+- **Needs attention** (CRM-672; `dashboard.attention.ts`): the problems of the screens in one list, by the same rules
+  and with the same rows and actions: tickets late or due soon, overdue work, approvals waiting for the viewer's own
+  decision, quiet deals. Up to 8 rows of each, for the page's people; a kind the role doesn't list is left out.
+- **Recently opened** (CRM-598; `dashboard.recent.ts`): the last 8 records the user opened, from `RecentView` (§8.54),
+  shown as the search box shows a result and only while the user may still open them. **System health** (Monitoring
+  admins) and **Signed in now** (Users & roles admins) read what Admin › System Health › Diagnostics (§3.6e) and Admin ›
+  Sessions (SEC-02) read; signing someone out and the fixes stay on those pages.
+- **Cache.** `POST /api/dashboards/widget-run` keeps each report widget's result for 120 s per user (§4.1); a standard
+  report's date window is part of the key, so it moves on at midnight.
+- **Schedules** (§8.38) send the report widgets; panels show the viewer's own day and are left out of the file.
 
-**Role defaults and personal arrangements (CRM-596).** A role dashboard is the role's **default**: the admin with
-Users & roles designs it and, while customizing, **locks** the widgets everyone must keep (`Widget.locked`, the lock
-button of a widget's tools). Everyone else of its roles customizes an arrangement of their own
-(`DashboardPersonalLayout`, one row per user and dashboard; `dashboard.personal.ts`, pure and unit tested): they add,
-remove, move and resize widgets, and it is saved with `PUT /api/dashboards/:id/layout` without touching the
-dashboard. The dashboard keeps its id, so home, the picker and scheduled files are unchanged; `DashboardDto` says
-`canPersonalize` and `personalized` (badge "Arranged by you").
+**Customize** turns the grid into its own editor: a widget is dragged by its grip (touch too; **Alt + arrow keys** from
+the keyboard, §8.39), resized by dragging its right edge or from its width menu, changed (report widgets: report, view,
+width, title, Dashboard Period) and removed; **Add widget** opens the library. Reset, Cancel and Save are the shared
+`SaveActions` (§8.62); 409 `STALE_WRITE` when someone else saved first. The built-in dashboard is customized as a
+personal copy.
 
-- A **locked** widget stays the admin's on every arrangement: its owner can move and resize it, not change or remove
-  it, and it always shows what the default shows now. One the admin locks later is put back, first, where its owner had
+**Role defaults and personal arrangements (CRM-596).** A role dashboard is the role's **default**: its admin designs it
+and **locks** the widgets everyone must keep (`Widget.locked`). Everyone else of its roles arranges their own version of
+it (`DashboardPersonalLayout`, one row per user and dashboard; `dashboard.personal.ts`, pure and unit tested), saved
+with `PUT /api/dashboards/:id/layout` without touching the dashboard. The dashboard keeps its id, so home, the tabs and
+scheduled files are unchanged; `DashboardDto` says `canPersonalize` and `personalized` ("Arranged by you").
+
+- A **locked** widget stays the admin's on every arrangement: its owner can move and resize it, not change or remove it,
+  and it always shows what the default shows now. One the admin locks later is put back, first, where its owner had
   removed it; one the admin removes from the default goes; one the admin unlocks becomes its owner's.
-- Everything else on an arrangement is its owner's, so later changes to the default's unlocked widgets don't reach
-  it. **Reset to my role's default** (the customize bar's Reset, and the More menu; `DELETE /api/dashboards/:id/layout`)
-  drops the arrangement after a confirmation.
+- Everything else on an arrangement is its owner's, so later changes to the default's unlocked widgets don't reach it.
+  **Reset to my role's default** (`DELETE /api/dashboards/:id/layout`) drops the arrangement after a confirmation.
 - Widgets a user adds must be open to them, as on their own dashboards. A personal dashboard has no locks (the flag is
   cleared on save), and admins who can change the role dashboard always see and edit the default itself.
-- **Default period**: any saved dashboard can name the period the page opens it on (`Dashboard.defaultPeriod`, a
-  preset counted from today; Dashboard details › Default Period). It applies until the viewer picks a period; the
-  picker then lists "Default: <period>" as the way back.
+- **Default period**: a saved dashboard can name the period the page opens it on (`Dashboard.defaultPeriod`, a preset
+  counted from today; Details › Default Period). It applies until the viewer picks a period.
 
-**Motion and refresh.** Everything on the page is read again every two minutes while the tab is in front
-(`DASHBOARD_REFRESH_MS`, react-query `refetchInterval`; the Refresh button reads it now, the admin widgets' reads
-included). The page moves through
-`components/common/motion`: cards rise in one after another, numbers count up (`CountUp`), a tile whose number
-changed on a refresh glows once, and chart marks draw in and glide to new sizes (`chartMotionSx` over the `data-mark`
-attributes `ReportChart` puts on its bars, columns, lines and slices). The Reports page charts move the same way
-(CRM-610): `ReportChart` wears `chartMotionSx` itself and its Number counts up, so a report's page (`ReportBuilder`,
-the Sign-ins by user report) only puts its chart under `PageMotion`, which turns motion on unless it is reduced. It is
-CSS on `transform`, `opacity` and `clip-path` only, no animation library; the Pipeline's 3D blocks and the confetti
-of a won deal (CRM-599, above) follow the same switch. Motion is off under the device's "reduce
-motion" setting and with the menu's **Reduce motion** switch (kept on the device in `localStorage`
-`crm:dashboard:motion`; it stills the Reports page charts too), and while the dashboard is being customized.
+**People and period (CRM-595; `dashboard.filters.ts`).** One pick for every dashboard the user opens.
 
-**TV mode (CRM-609).** The TV button beside Refresh shows the dashboard alone on the whole screen, for an office
-display (`components/dashboards/tv`). The address keeps it (`/dashboard?id=<dashboard>&tv=1`), so a wall screen's
-bookmark opens straight into it; the button also asks the browser for full screen (a bookmark can't, so the screen's
-browser runs in kiosk mode or someone presses **F** once).
+- **People**: Everyone (what the viewer's role shows them, the default), Me, My team (the viewer and everyone below them
+  in Reports to, every level, from the role registry's `reportsOf`) or one person: a manager picks among their reports,
+  an admin with Users & roles among every active user (`GET /api/dashboards/people`; 403 for anyone else). The pill is
+  shown only to someone it changes anything for. A record is a person's by its **Assigned To** field (`assignedTo`,
+  whatever the module's form calls it); one that names several people (older records; the forms take one) is each one's
+  (`splitOwners`, `assignedToOf`). A report on a module without the field (products) keeps showing everyone's, and its
+  widget says so.
+- **Period**: all time, today, this week, this / last month, this / last quarter, this financial year (quarters and the
+  year follow Company Settings' financial year start), the last 7 / 30 / 90 days, or two dates picked on a calendar.
+- **On report widgets**: each goes by one date field of its report's module: the one its **Dashboard Period** setting
+  names (`Widget.periodField`), else, on Automatic, the date the report groups by, else the day the record was created.
+  On Automatic a report that keeps dates of its own is left alone, and a widget can be told not to follow the period
+  (`Widget.followsPeriod`). A widget the page's pick did not reach says so. Both picks become condition rules added on
+  top of the report's own (`ReportScope.narrow` in the list engine, every one must hold), so they only ever narrow what
+  the viewer's access already shows. A number widget is compared with the period before as the screens are. Export and
+  "Open the report" give the whole report.
 
-- **What it shows**: a full-screen dialog over the page with the company logo, the dashboard's name, whose records
-  and which period it shows (the people and period picked on that device, else the dashboard's default period), a
-  Live mark with the time of the last read, and the clock and day in business time. No menu, no My Day strip and
-  nothing to change: only the widgets, drawn by the same `DashboardGrid` as the page.
-- **Size**: the dashboard is laid out for 1440 px and drawn larger on a wider screen (CSS `zoom`, the screen's width
-  over 1440 in steps of 0.05, at most 2), so a 1080p wall shows it at 1.35 and a 4K one at 2. On a phone or a tablet
-  it is the page's own one- and two-column layout.
-- **Screens**: a dashboard taller than the screen moves on by itself, a screenful every 20 seconds and back to the
-  top after the last (`useTvPages`; a smooth scroll that settles on a row of widgets through CSS scroll snap, a jump
-  under Reduce motion). Dots in the header say which screen is showing.
-- **Keys** (a keyboard or a TV remote): arrows, Page Up / Down and Space step through the screens, **F** fills the
-  display, **Esc** leaves. The Full screen and Leave buttons and the pointer go away after four seconds without the
-  mouse; the buttons come back on a move of the mouse or when reached with Tab.
-- **Staying on**: the screen is kept awake (Screen Wake Lock, asked again whenever the tab comes back; a browser
-  without it leaves the display's own sleep setting in charge). The widgets are read again every two minutes like the
-  page's, and the dashboard itself (its widgets and their places) every ten minutes, so a change made at a desk
-  reaches the wall without a reload.
-- **Signed in as someone**: the screen shows what its signed-in user may see, and is signed out when that user's
-  session ends (§3.6 Session rules: eight hours unless the rule for their role says otherwise). A wall screen's user
-  gets a role with a long session and View rights only.
+**TV mode (CRM-609; `components/dashboards/wall`, `tv`).** "Show on a TV" puts Sales, Support, Team or a saved dashboard
+alone on the whole display. The address keeps it (`&tv=1`), so a wall screen's bookmark opens straight into it; the
+button also asks the browser for full screen (a bookmark can't, so the screen's browser runs in kiosk mode or someone
+presses **F** once).
 
-**People and period (CRM-595).** Two pickers beside the dashboard's name narrow its report widgets
-(`dashboard.filters.ts`), its team widgets (CRM-598), the Pipeline (CRM-599: people for everything, the period
-for its Won figure) and Monthly goals (CRM-606: people only); the built-in "My work" widgets and My Day are always the
-viewer's own. The pick is kept on the
-device (`localStorage` `crm:dashboard:filters`) and is the same for every dashboard the user opens; with no period
-picked, each dashboard shows its own default period (CRM-596), else all time.
+- **A screen on a wall** is laid out to be read from across a room: a few very large figures, each over a faint line of
+  how it got there, and two charts below; one colour for what is normal and one for the figure that is wrong; no
+  controls.
+- **A saved dashboard** taller than the display moves on by itself, a screenful every 20 seconds (`useTvPages`; a jump
+  under Reduce motion). Arrows, Page Up / Down and Space step through it.
+- **Keys**: **F** fills the display, **Esc** leaves. The buttons and the pointer go away after a few seconds without the
+  mouse.
+- **Staying on**: the display is kept awake (Screen Wake Lock, asked again whenever the tab comes back). Numbers are
+  read again every two minutes, the dashboard itself every ten, so a change made at a desk reaches the wall. After an
+  update of the CRM a wall screen has to be reloaded once.
+- **Signed in as someone**: it shows what its signed-in user may see and is signed out when that session ends (§3.6
+  Session rules). A wall screen's user gets a role with a long session and View rights only.
 
-- **People**: Everyone (what the viewer's role shows them, the default), Me, My team (the viewer and everyone below
-  them in Reports to, every level, from the role registry's `reportsOf`) or one person: a manager picks among their
-  reports, an admin with Users & roles among every active user (`GET /api/dashboards/people`; 403 for anyone else).
-  The picker is shown only to someone it changes anything for (a role that lists other people's records in some
-  module, a manager, or that admin). A record is a person's by its **Assigned To** field (`assignedTo`, whatever the
-  module's form calls it); a module without one (products) keeps showing everyone's, and the widget says so.
-- **Period**: All time (default), today, this week, this / last month, this / last quarter, this financial year (the
-  quarters and the year follow Company Settings' financial year start), the last 7 / 30 / 90 days, or two dates. Each
-  widget goes by one date field of its report's module: the one its **Dashboard Period** setting names
-  (`Widget.periodField`), else, on Automatic, the date the report groups by, else the day the record was created. On
-  Automatic a report that keeps dates of its own (a condition on a date, or an Overdue / Today grouping) is left
-  alone, and a widget can be told not to follow the period at all (`Widget.followsPeriod`). Its caption says what
-  reached it ("This month by Created On", "Period not applied").
-- **Compare**: a number widget under a period also shows how it moved against the period before (up / down in
-  percent, "New" from nothing, with the earlier figure in its tooltip). A calendar period is whole (dates still ahead
-  count) and, while it runs, is compared with as many days of the one before ("1 to 17 December" against "1 to 17
-  November"); a finished one with the whole one before; a run of days with as many days just before it.
-- **How it runs**: both become condition rules the widget's run adds on top of the report's own conditions
-  (`ReportScope.narrow` in the list engine, every one must hold: `assignedTo` is any of the owners, the date field
-  between the two days), so they only ever narrow what the viewer's own access already shows. A rule the module
-  can't test (the field is not on its form) is left out rather than emptying the widget, and the run's `filters` says
-  what was applied. The rules are part of the result's cache key. The widget's Export and "Open the report" still give
-  the whole report.
+**Adding to it.** A **screen**: `SCREEN_KEYS` and its answer in `screen.types.ts` (both copies), `<key>.screen.ts`,
+`screen.registry.ts`, and `components/dashboards/screens/registry.ts`. A **panel** for saved dashboards:
+`dashboard.builtins.ts` and `components/dashboards/saved/builtins.tsx`. A **number**: a set in the screen's `*_SETS`
+first, then the tile that names it, so its records open from the start. A **problem**: its rule as a named constant
+beside the loader, a shape and a word on the data, and the action on the row.
 
 ### 8.34 Issuing company's quotation PDF template (CRM-355)
 

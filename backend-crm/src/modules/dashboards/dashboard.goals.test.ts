@@ -1,24 +1,38 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { GOAL_METRICS, goalChanges, goalMonth, goalProgress, goalProgressSchema, goalTargetsSchema, standingGoals } from './dashboard.goals.js';
-import { TEAM_BOARD_QUERIES, type TeamColumnDto, type TeamPerson } from './dashboard.team.js';
+import { isConditionGroup, type ConditionGroup, type ConditionRule } from '../conditions/core/conditions.js';
+import { DEFAULT_FIELDS } from '../form-configs/formConfig.defaults.js';
+import { reportCatalog } from '../reports/report.catalog.js';
+import type { SummaryRow } from '../reports/report.run.js';
+import { unknownDefinitionKeys } from '../reports/report.service.js';
+import { BUILT_IN_FORM_CONFIGS } from '../reports/report.testing.js';
+import { periodFieldsOf } from './dashboard.filters.js';
+import { GOAL_METRICS, GOAL_REPORTS, goalChanges, goalMonth, goalTargetsSchema, resultOf, standingGoals } from './dashboard.goals.js';
 
-/** Monthly goals (Jira CRM-606): the month, the goal that stands in it, progress against the leaderboard's figures, what a save changes. */
+/** Monthly goals (Jira CRM-606): the month, the goal that stands in it, what is counted towards it, what a save changes. */
 
-const column = (key: string, money = false): TeamColumnDto => ({ key, label: key, module: 'leads', money, alert: false, period: null });
-const counted = (username: string, ...values: number[]): TeamPerson => ({ username, name: username, cells: values.map((value) => ({ count: value, value })) });
+const configs = BUILT_IN_FORM_CONFIGS;
+const rulesOf = (group: ConditionGroup | null | undefined): ConditionRule[] => (group?.conditions ?? []).flatMap((node) => (isConditionGroup(node) ? rulesOf(node) : [node]));
+const row = (owner: string, count: number, value: number | null = null): SummaryRow => ({ keys: [{ value: owner, label: owner }], count, values: value === null ? [] : [value] });
 const goal = (userId: number, metric: string, month: string, target: number | null) => ({ userId, metric, month, target });
 
 describe('monthly goals', () => {
-    it('sets goals only for figures the team leaderboard counts', () => {
-        const columns = TEAM_BOARD_QUERIES.leaderboard.flatMap((query) => query.columns.map((c) => c.key));
-        for (const metric of GOAL_METRICS) assert.ok(columns.includes(metric.key), metric.key);
+    it('counts each figure by fields the built-in forms have, by a date its module has', () => {
+        for (const { key } of GOAL_METRICS) {
+            const { module, definition, periodField } = GOAL_REPORTS[key];
+            assert.deepEqual(unknownDefinitionKeys(definition, reportCatalog(configs, module)), [], key);
+            const fieldKeys = new Set(DEFAULT_FIELDS.filter((field) => field.module === module).map((field) => field.fieldKey));
+            for (const rule of rulesOf(definition.conditions)) assert.ok(fieldKeys.has(rule.field), `${key}: filter on ${rule.field}`);
+            assert.ok(
+                periodFieldsOf(configs, module).some((field) => field.key === periodField),
+                `${key}: no date ${periodField}`,
+            );
+        }
     });
 
-    it('knows the running month and the one before it, across a year’s start', () => {
+    it('knows the running month', () => {
         assert.deepEqual(goalMonth('2026-12-17'), { key: '2026-12', from: '2026-12-01', to: '2026-12-31', days: 31, day: 17 });
-        assert.deepEqual(goalMonth('2026-12-17', 1), { key: '2026-11', from: '2026-11-01', to: '2026-11-30', days: 30, day: 30 });
-        assert.deepEqual(goalMonth('2027-01-05', 1), { key: '2026-12', from: '2026-12-01', to: '2026-12-31', days: 31, day: 31 });
+        assert.deepEqual(goalMonth('2027-01-01'), { key: '2027-01', from: '2027-01-01', to: '2027-01-31', days: 31, day: 1 });
         assert.equal(goalMonth('2028-02-29').days, 29);
     });
 
@@ -35,35 +49,11 @@ describe('monthly goals', () => {
         assert.deepEqual([...standingGoals([goal(1, 'won', '2026-12', 0), goal(1, 'visits', '2026-12', 5)], '2026-12')], []);
     });
 
-    it('measures each holder against what the leaderboard counted, the furthest along first', () => {
-        const columns = [column('won', true), column('leads'), column('activities')];
-        const tally = [counted('ravi', 600, 5, 9), counted('meena', 900, 30, 0), counted('nogoal', 100, 100, 100)];
-        const holders = [
-            { username: 'Ravi', name: 'Ravi Kumar', goals: new Map([['won', 1000], ['leads', 10]] as const) },
-            { username: 'meena', name: 'Meena Shah', goals: new Map([['won', 900]] as const) },
-            { username: 'new', name: 'New Person', goals: new Map([['activities', 20]] as const) },
-        ];
-        const { metrics, people } = goalProgress(columns, tally, holders);
-        assert.deepEqual(people.map((p) => p.username), ['meena', 'Ravi', 'new']);
-        assert.deepEqual(people[1].cells, [{ goal: 1000, actual: 600 }, { goal: 10, actual: 5 }, null]);
-        assert.deepEqual(people[2].cells, [null, null, { goal: 20, actual: 0 }]);
-        // Totals count only the people who have that goal: nobody's results pad another's.
-        assert.deepEqual(metrics.map((m) => [m.key, m.goal, m.actual, m.money]), [['won', 1900, 1500, true], ['leads', 10, 5, false], ['activities', 20, 0, false]]);
-    });
-
-    it('leaves out a figure the viewer’s role cannot count, and people whose only goals are for it', () => {
-        const { metrics, people } = goalProgress([column('leads')], [counted('ravi', 4)], [
-            { username: 'ravi', name: 'Ravi', goals: new Map([['won', 1000], ['leads', 8]] as const) },
-            { username: 'meena', name: 'Meena', goals: new Map([['won', 500]] as const) },
-        ]);
-        assert.deepEqual(metrics.map((m) => m.key), ['leads']);
-        assert.deepEqual(people, [{ username: 'ravi', name: 'Ravi', cells: [{ goal: 8, actual: 4 }] }]);
-    });
-
-    it('says a figure has no goal when nobody listed holds one', () => {
-        const { metrics, people } = goalProgress([column('won', true), column('leads')], [], [{ username: 'ravi', name: 'Ravi', goals: new Map([['leads', 8]] as const) }]);
-        assert.deepEqual(metrics.map((m) => m.goal), [null, 8]);
-        assert.equal(people.length, 1);
+    it('adds up what a person brought in, a shared record for each of its owners', () => {
+        const deals = [row('asha, ravi', 2, 500), row('Asha', 1, 300), row('meera', 4, 900), row('', 9, 9000)];
+        const amount = GOAL_REPORTS.won.read;
+        assert.deepEqual([resultOf(deals, amount, 'asha'), resultOf(deals, amount, 'Ravi '), resultOf(deals, amount, 'zoya')], [800, 500, 0]);
+        assert.equal(resultOf(deals, GOAL_REPORTS.leads.read, 'asha'), 3);
     });
 
     it('saves only what differs from the goal standing now, the last one asked', () => {
@@ -96,6 +86,5 @@ describe('monthly goals', () => {
         assert.equal(save('visits', 3), false);
         assert.equal(save('won', null), true);
         assert.equal(goalTargetsSchema.safeParse({ goals: [] }).success, false);
-        assert.deepEqual(goalProgressSchema.parse({}), { people: { kind: 'everyone' }, month: 'this' });
     });
 });

@@ -40,7 +40,7 @@
 | My Profile | ✅ own name, mobile, office phone and photo; change password (signs out other sessions); list and sign out signed-in sessions; notification preferences, default reminder and out of office (2026-11-26) |
 | Users admin | ✅ Admin › Users (`/admin/users`): add, edit, deactivate / activate, reset password with must-change-password at next sign-in; job title and reports to (2026-11-26) |
 | Roles & permissions | ✅ Admin › Roles (`/admin/roles`, 2026-11-27): roles with View / Create / Edit / Delete / Export / Import per module at All, Group, Own or None and an admin panel switch, enforced on every module route, list and record; the app hides what a role can't do. ✅ Admin › Security Groups (2026-11-28): teams / branches with sub-groups and a Group level (records of anyone in the user's groups). Password policy settings and security settings are next (Phase 18) |
-| Dashboard | ❌ static page, no data |
+| Dashboard | ✅ five fixed screens (Today, Sales, Support, Team, Renewals) and saved dashboards of report widgets and panels, for a person or a role (RPT-01; redesigned 2026-12-22) |
 | Tests | ⚠️ 100 backend unit test files (`node:test`); no API integration, no frontend, no E2E |
 | CI/CD, containers | ❌ none in repo |
 
@@ -156,9 +156,11 @@ Exit: the critical flows above run in CI.
 
 ### Phase 8 — Dashboard & reporting (P2)
 
-- [ ] `GET /api/dashboard/*` aggregates (pipeline by stage, follow-ups due today/overdue, open tickets by priority,
-      conversion rate, quotations this month), cached under `cache:dashboard:*` (invalidation already wired).
-- [ ] Dashboard page with charts; respects row-level scope.
+- [x] Dashboard aggregates (pipeline by stage, follow-ups due today / overdue, open tickets by priority, quotations this
+      month), cached under `cache:dashboard:*`: `POST /api/dashboards/screens/:key` (RPT-01).
+- [ ] Conversion rate of leads on the Sales screen (`Lead.convertedAt` holds it). Quotations have none: nothing records
+      when one was confirmed.
+- [x] Dashboard page with charts; respects row-level scope (RPT-01).
 - [x] List export (CSV) honouring filters and scope (2026-11-28): every CRM list has an Export button (Admin › Roles
       Export permission) that writes the selected rows, else every row matching the filters, from the rows the role may
       view. Not yet: XLSX, a server-side export for lists larger than what the browser holds.
@@ -1434,6 +1436,12 @@ stays. Earlier entries below that mention partner companies are history.
       behind every won figure instead of the day it was last changed; CRM-672, CRM-673 and CRM-674 done, the widgets
       Needs attention, Won and billed and Contract renewals (system-design §8.33); CRM-675 done, the user's monthly
       goals in the morning summary email (§5.2). Epic complete.
+      **Second redesign** (2026-12-22; system-design §8.33, api-plan §2.21): five fixed screens, each answering one
+      question, take the place of the greeting, the My Day strip and the starter dashboard. Problems are flagged on the
+      data with their action on the row; every number opens the records it counts (`POST /api/dashboards/records`). The
+      library's widgets are panels of those screens now, saved dashboards and report widgets are drawn in the same style, and
+      TV mode has a wall version of Sales, Support and Team. The 3D pipeline, the won-deal confetti, the goal rings and
+      the count-up numbers are gone.
 - [x] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
       `/api/reports` (catalog, run, export, save / share with roles), table and summary reports on the list engine
       (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page

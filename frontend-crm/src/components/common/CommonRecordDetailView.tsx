@@ -12,7 +12,7 @@ import type { BreadcrumbItem } from './AppBreadcrumbs';
 import { RecordAuditFooter, type RecordAuditStamp } from './Drawer/RecordAuditFooter';
 import { useDoubleClickCopy } from './useDoubleClickCopy';
 import { FormSectionsSkeleton, RecordHeaderSkeleton } from './skeletons';
-import { isSearchOrigin, useListOrigin } from '@/utils/listOrigin';
+import { isDashboardOrigin, isSearchOrigin, useListOrigin } from '@/utils/listOrigin';
 import { useListPathVisible } from '@/hooks/useRecordReturn';
 
 export interface RecordDetailTab {
@@ -128,7 +128,7 @@ export function CommonRecordDetailView({
                 },
             }}
         >
-            {backLabel}
+            {isDashboardOrigin(backTo) ? 'Back to dashboard' : backLabel}
         </Button>
     ) : null;
 

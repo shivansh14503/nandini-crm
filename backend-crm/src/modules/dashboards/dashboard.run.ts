@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { z } from 'zod';
+import { prisma } from '../../config/prisma.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { CACHE_KEYS, cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { businessToday } from '../../validators/notInPast.js';
@@ -12,16 +14,16 @@ import { reportService, type ReportResult } from '../reports/report.service.js';
 import { reportsOf } from '../roles/roleRegistry.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { LIST_WIDGET_ROWS, type Widget } from './dashboard.definition.js';
-import { ownerRule, ownersOf, periodFieldOf, periodFieldsOf, periodRule, resolvePeriod, usesFinancialYear, type peopleSchema, type periodSchema, type PeriodRange } from './dashboard.filters.js';
+import { assignedToAny, ownerRule, ownersOf, periodFieldOf, periodFieldsOf, periodRule, resolvePeriod, usesFinancialYear, type peopleSchema, type periodSchema, type PeriodRange } from './dashboard.filters.js';
 
 /**
  * How the Dashboard page runs a report for a widget (RPT-01; people and period, CRM-595): as the viewer, narrowed to
- * the people and period picked on the page, cached for a short while per user. The report widgets and the team widgets
- * (dashboard.team.ts) both run through here, so a figure is the same wherever it shows.
+ * the people and period picked on the page, cached for a short while per user. The report widgets and the reader's own
+ * monthly goals (dashboard.goals.ts) both run through here, so a figure is the same wherever it shows.
  */
 
 /** How long a widget's result is reused (every record write drops it sooner). */
-export const WIDGET_CACHE_SECONDS = 120;
+const WIDGET_CACHE_SECONDS = 120;
 /** The admin area that manages role dashboards, and may narrow a dashboard to anyone (Admin › Users & roles). */
 export const ROLE_DASHBOARD_AREA = 'users';
 
@@ -41,9 +43,28 @@ export function widgetCacheKey(user: AuthUser, module: ReportModule, definition:
     return viewerCacheKey('widget', user, [module, definition, view, narrow]);
 }
 
-/** The owners the page's people come to for the viewer; null = everyone they can see. 403 for a person they may not pick. */
-export const pickedOwners = (people: PageFilters['people'], user: AuthUser): string[] | null =>
-    ownersOf(people, user.username, reportsOf(user.username), hasAdminArea(user, ROLE_DASHBOARD_AREA));
+/** The tables whose records are somebody's. */
+const OWNED = ['Lead', 'Opportunity', 'Quotation', 'Organization', 'Contact', 'Referral', 'Activity', 'Ticket', 'Contract', 'DevelopmentProject'];
+const SHARED_OWNERS_SECONDS = 600;
+
+/** The Assigned To values that name several people, as stored. */
+const sharedOwners = (): Promise<string[]> =>
+    cacheService.getOrSet(CACHE_KEYS.sharedOwners, SHARED_OWNERS_SECONDS, async () => {
+        const tables = OWNED.map((table) => Prisma.sql`SELECT [assignedTo] FROM ${Prisma.raw(`[dbo].[${table}]`)} WHERE [assignedTo] LIKE '%,%'`);
+        return (await prisma.$queryRaw<{ assignedTo: string }[]>(Prisma.join(tables, ' UNION '))).map((row) => row.assignedTo);
+    });
+
+/** What Assigned To holds on the records of `owners`, the ones they share with somebody included. */
+export const assignedToOf = async (owners: readonly string[]): Promise<string[]> => assignedToAny(owners, await sharedOwners());
+
+/**
+ * What Assigned To holds on the records of the page's people; null = everyone's the viewer can see. 403 for a person they
+ * may not pick.
+ */
+export async function pickedOwners(people: PageFilters['people'], user: AuthUser): Promise<string[] | null> {
+    const owners = ownersOf(people, user.username, reportsOf(user.username), hasAdminArea(user, ROLE_DASHBOARD_AREA));
+    return owners && assignedToOf(owners);
+}
 
 /** The page's period as days of the business calendar; null = every date. */
 export async function pickedPeriod(period: PageFilters['period']) {
@@ -79,7 +100,7 @@ export interface WidgetNarrowing {
  * field on its form, a date field since removed) is left out and the widget says so, rather than showing nothing.
  */
 export async function widgetNarrowing(report: Pick<ResolvedSource, 'module' | 'definition'>, input: PageFilters, user: AuthUser): Promise<WidgetNarrowing> {
-    const owners = pickedOwners(input.people, user);
+    const owners = await pickedOwners(input.people, user);
     const period = input.followsPeriod ? await pickedPeriod(input.period) : null;
     const none: WidgetNarrowing = { narrow: [], previous: null, filters: { people: false, period: null } };
     if (!owners && !period) return none;

@@ -1,0 +1,113 @@
+'use client';
+
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Box } from '@mui/material';
+import { dash, tnum } from './dash';
+
+/**
+ * The one tooltip of the dashboards. Any element inside with `data-tip` shows it on hover, on a tap and on keyboard focus:
+ * the first line large (usually the exact figure), the lines after a line break small and muted. Give the element an
+ * `aria-label` of its own; the tooltip is for eyes only. `data-tip-at` on something inside it (the bar of a full-height
+ * column) moves the tooltip there; `data-tip-below` puts it under the element instead of over it.
+ */
+export function TipLayer({ children }: { children: ReactNode }) {
+    const box = useRef<HTMLDivElement>(null);
+    const shown = useRef<Element | null>(null);
+    const mounted = useSyncExternalStore(
+        () => () => undefined,
+        () => true,
+        () => false,
+    );
+
+    const hide = () => {
+        shown.current = null;
+        if (box.current) box.current.style.opacity = '0';
+    };
+
+    const show = (target: EventTarget | null) => {
+        const el = target instanceof Element ? target.closest('[data-tip]') : null;
+        const tip = box.current;
+        const text = el?.getAttribute('data-tip');
+        if (!el || !tip || !text) return hide();
+        const [head, ...rest] = text.split('\n');
+        const strong = document.createElement('strong');
+        strong.textContent = head;
+        const lines = rest.filter(Boolean).map((line) => {
+            const span = document.createElement('span');
+            span.textContent = line;
+            return span;
+        });
+        tip.replaceChildren(strong, ...lines);
+        tip.dataset.only = String(lines.length === 0);
+
+        const at = (el.matches('[data-tip-at]') ? el : (el.querySelector('[data-tip-at]') ?? el)).getBoundingClientRect();
+        const { offsetWidth: width, offsetHeight: height } = tip;
+        const left = Math.max(8, Math.min(window.innerWidth - width - 8, at.left + at.width / 2 - width / 2));
+        const [over, under] = [at.top - height - 8, at.bottom + 8];
+        const isBelow = over < 8 || (el.hasAttribute('data-tip-below') && under + height <= window.innerHeight - 8);
+        tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(isBelow ? Math.min(under, window.innerHeight - height - 8) : over)}px)`;
+        tip.style.opacity = '1';
+        shown.current = el;
+    };
+
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => event.key === 'Escape' && hide();
+        // The marked element can leave the page while its tooltip shows (a row done, a chart redrawn).
+        const onScroll = () => hide();
+        const watch = new MutationObserver(() => shown.current && !shown.current.isConnected && hide());
+        watch.observe(document.body, { childList: true, subtree: true });
+        document.addEventListener('scroll', onScroll, true);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            watch.disconnect();
+            document.removeEventListener('scroll', onScroll, true);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, []);
+
+    return (
+        // React events of drawers and dialogs opened from in here bubble up to this element too.
+        <Box
+            sx={{ display: 'contents' }}
+            onPointerOver={(event) => show(event.target)}
+            onPointerLeave={hide}
+            onFocus={(event) => event.target instanceof Element && event.target.matches(':focus-visible') && show(event.target)}
+            onBlur={hide}
+        >
+            {children}
+            {mounted &&
+                createPortal(
+                    <Box
+                        ref={box}
+                        aria-hidden
+                        sx={{
+                            position: 'fixed',
+                            top: 0,
+                            left: 0,
+                            zIndex: 2100,
+                            maxWidth: 'min(300px, calc(100vw - 16px))',
+                            px: 1.25,
+                            py: 0.9,
+                            display: 'grid',
+                            gap: '2px',
+                            borderRadius: '10px',
+                            backgroundColor: dash.tip,
+                            color: dash.tipInk,
+                            boxShadow: dash.shadowPop,
+                            fontSize: '0.75rem',
+                            lineHeight: 1.4,
+                            opacity: 0,
+                            pointerEvents: 'none',
+                            transition: 'opacity 100ms ease-out',
+                            ...tnum,
+                            '& strong': { fontSize: '0.9375rem', fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.3 },
+                            '&[data-only="true"] strong': { fontSize: '0.75rem', fontWeight: 500, letterSpacing: 0, lineHeight: 1.4 },
+                            '& span': { color: dash.tipMuted },
+                        }}
+                    />,
+                    document.body,
+                )}
+        </Box>
+    );
+}

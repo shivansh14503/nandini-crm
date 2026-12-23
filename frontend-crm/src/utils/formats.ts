@@ -169,6 +169,36 @@ export const fmtCount = (value: number): string => formatCount(value, state.form
 export const fmtMoney = (value: number, opts?: { minDecimals?: number; maxDecimals?: number; currencyCode?: string }): string =>
     formatMoney(value, state.formats, opts);
 
+/** The steps of a short amount: thousand, lakh and crore, or thousand, million and billion. */
+const COMPACT_UNITS = {
+    indian: [
+        { from: 1e7, unit: 'Cr', decimals: 2 },
+        { from: 1e5, unit: 'L', decimals: 1 },
+        { from: 1e3, unit: 'K', decimals: 1 },
+    ],
+    international: [
+        { from: 1e9, unit: 'B', decimals: 2 },
+        { from: 1e6, unit: 'M', decimals: 2 },
+        { from: 1e3, unit: 'K', decimals: 1 },
+    ],
+} as const;
+
+/**
+ * An amount short enough for a tile, an axis or a chart: `₹12.4L`, `₹1.24Cr` (`₹1.24M` in international grouping).
+ * It is cut, never rounded up: ₹99,999 is `₹99.9K`, not a lakh nobody has. Show the exact amount in the tooltip.
+ */
+export function fmtMoneyCompact(value: number): string {
+    if (!Number.isFinite(value)) return '';
+    const size = Math.abs(value);
+    const step = COMPACT_UNITS[state.formats.numberGrouping].find((unit) => size >= unit.from);
+    if (!step) return fmtMoney(Math.trunc(value), { maxDecimals: 0 });
+    const scaled = size / step.from;
+    // Three figures say enough: 124 L, 12.4 L, 1.24 Cr. The small addend undoes the float error of 1.15 * 100.
+    const decimals = scaled >= 100 ? 0 : scaled >= 10 ? Math.min(1, step.decimals) : step.decimals;
+    const cut = Math.floor(scaled * 10 ** decimals + 1e-6) / 10 ** decimals;
+    return `${value < 0 ? '-' : ''}₹${fmtNumber(cut, { maxDecimals: decimals })}${step.unit}`;
+}
+
 // ─── Exports (pinned) ─────────────────────────────────────────────────────────
 // Spreadsheet exports keep one fixed format whatever the company setting, so files read by other tools never change.
 

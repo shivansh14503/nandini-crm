@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
 import type { ReportDefinition } from '../reports/report.definition.js';
 import { standardReports } from '../reports/report.standard.js';
-import { autoPeriodField, ownerRule, ownersOf, periodFieldOf, periodRule, periodSchema, resolvePeriod, usesFinancialYear, type Period } from './dashboard.filters.js';
+import { assignedToAny, autoPeriodField, ownerRule, ownersOf, periodFieldOf, periodRule, periodSchema, resolvePeriod, splitOwners, usesFinancialYear, type Period } from './dashboard.filters.js';
 
 /** The Dashboard page's people and period (Jira CRM-595): the days a period covers, who a choice means, what a widget goes by. */
 
@@ -89,6 +89,21 @@ describe('dashboard people', () => {
     it('writes its tests as the report conditions do', () => {
         assert.deepEqual(ownerRule(['asha', 'ravi']), { field: 'assignedTo', op: 'in', values: ['asha', 'ravi'] });
         assert.deepEqual(periodRule('closeDate', { from: '2026-12-01', to: '2026-12-31' }), { field: 'closeDate', op: 'between', value: '2026-12-01', value2: '2026-12-31' });
+    });
+});
+
+describe('people who share a record', () => {
+    it('are each named in its Assigned To', () => {
+        assert.deepEqual(splitOwners('asha.rao'), ['asha.rao']);
+        assert.deepEqual(splitOwners(' Asha.Rao, vikram.shah ,asha.rao,'), ['asha.rao', 'vikram.shah']);
+        assert.deepEqual([splitOwners(''), splitOwners(null)], [[], []]);
+    });
+
+    it('each have it among their records', () => {
+        const shared = ['Asha.Rao, vikram.shah', 'vikram.shah,farhan', 'asha.raoson, farhan'];
+        assert.deepEqual(assignedToAny(['asha.rao'], shared), ['asha.rao', 'Asha.Rao, vikram.shah']);
+        assert.deepEqual(assignedToAny(['asha.rao', 'Vikram.Shah'], shared), ['asha.rao', 'Vikram.Shah', 'Asha.Rao, vikram.shah', 'vikram.shah,farhan']);
+        assert.deepEqual(assignedToAny(['meera'], shared), ['meera']);
     });
 });
 

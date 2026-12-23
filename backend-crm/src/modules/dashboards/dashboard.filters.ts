@@ -164,6 +164,15 @@ export function ownersOf(choice: PeopleChoice, viewer: string, reports: readonly
     return [choice.username];
 }
 
+/** The people an Assigned To names, in lower case: one as a rule, several on older records (separated by commas). */
+export const splitOwners = (owner: string | null | undefined): string[] => [...new Set((owner ?? '').split(',').map((name) => name.trim().toLowerCase()).filter(Boolean))];
+
+/** Every Assigned To that is one of `owners`': their usernames, and those of the `shared` ones (as stored) that name them. */
+export function assignedToAny(owners: readonly string[], shared: readonly string[]): string[] {
+    const theirs = new Set(owners.flatMap(splitOwners));
+    return [...owners, ...shared.filter((value) => splitOwners(value).some((name) => theirs.has(name)))];
+}
+
 // ── What a widget goes by ────────────────────────────────────────────────────
 
 /** The field a record is a person's by: the form's Assigned To (Contract Manager, Developer…). */

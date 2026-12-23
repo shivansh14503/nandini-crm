@@ -1420,7 +1420,7 @@ default reminder, not out of office), which is the behaviour before this table, 
 | `outOfOfficeFrom`, `outOfOfficeTo` | DATE NULL | Inclusive business-timezone days, stored at UTC midnight like `Holiday` / `Contract` dates; both set or both NULL. At most 365 days; a new or changed range can't end in the past or start more than 365 days ahead (`preferences.rules.ts`). While today is in range: no morning summary, and "Out of office until …" next to the user in pickers and Admin › Users. Bell notifications keep arriving. An ended range stays stored but reads as none |
 | `outOfOfficeMessage` | NVARCHAR(200) NULL | Optional; shown as the tooltip of the away label |
 | `emailSignature` | NVARCHAR(MAX) NULL | Plain text added under the emails the user sends from a record (COM-01, migration `20270214090000_customer_emails`); may hold merge fields (`{{sender.phone}}`); no limit; NULL = none |
-| `homeDashboardId` | NVARCHAR(50) NULL | The dashboard the Dashboard page opens on (RPT-01, migration `20270210100000_dashboards`): a `Dashboard.id` or `starter`; NULL = the first dashboard of the user's role, else the starter. Not a foreign key: a dashboard the user can no longer open falls back the same way, and deleting a dashboard clears it |
+| `homeDashboardId` | NVARCHAR(50) NULL | What the Dashboard page opens on (RPT-01, migration `20270210100000_dashboards`): a `Dashboard.id`, or since 2026-12-22 a fixed screen's key (`today`, `sales`, `support`, `team`, `renewals`; `starter`, from before, means `today`); NULL = the first dashboard of the user's role, else Today. Not a foreign key: a dashboard the user can no longer open falls back the same way, and deleting a dashboard clears it |
 | `createdAt`, `updatedAt` | DATETIME2 | |
 
 No extra index: reads are by primary key, by a batch of usernames through the `Users` join (the bell producer, at
@@ -2078,9 +2078,10 @@ Indexes: unique `(owner, name)`.
 
 ### 4.50 `Dashboard`, `DashboardPersonalLayout`, `UserGoal` (the Dashboard page, RPT-01)
 
-Dashboards (migration `20270210100000_dashboards`, Jira CRM-322; `modules/dashboards`; api-plan §2.21): a page of
-widgets, each showing one saved report (§4.49) or standard report as a number, a chart or a list, or a built-in widget
-of the library. Widgets run with the viewer's own access, so one role dashboard shows each person their own records.
+Saved dashboards (migration `20270210100000_dashboards`, Jira CRM-322; `modules/dashboards`; api-plan §2.21): a page of
+widgets, each showing one saved report (§4.49) or standard report as a number, a chart or a list, or a panel of the
+page's fixed screens. Widgets run with the viewer's own access, so one role dashboard shows each person their own records.
+The five fixed screens (system-design §8.33) are in code and store nothing: they count the CRM's own tables.
 Not audited (like saved reports). `Dashboard` has no foreign keys.
 
 | Column | Type | Notes |
@@ -2091,11 +2092,11 @@ Not audited (like saved reports). `Dashboard` has no foreign keys.
 | `scope` | NVARCHAR(10) | `personal` (only the owner sees and changes it) or `role` (shown to `roleIdsJson`; admins with the Users & roles area see and change every one). Fixed once saved |
 | `owner` | NVARCHAR(50) | Username of who made it |
 | `roleIdsJson` | NVARCHAR(MAX) NULL | Role dashboards: `Roles.id` values (JSON array) whose users see it; NULL = none yet (only the admins) |
-| `widgetsJson` | NVARCHAR(MAX) | `dashboards/dashboard.definition.ts`: `[{ id, source: { kind: 'saved' \| 'standard', reportId } \| { kind: 'builtin', widgetKey }, view: 'number' \| 'chart' \| 'list', title (NULL = the report's name), size: 'small' \| 'medium' \| 'wide' \| 'large', followsPeriod, periodField (NULL = worked out from the report), locked }]`, at most 24, in page order. `locked` (role dashboards only, CRM-596): the widget stays on everyone's own arrangement. A widget whose report was deleted or isn't open to the viewer shows as unavailable |
+| `widgetsJson` | NVARCHAR(MAX) | `dashboards/dashboard.definition.ts`: `[{ id, source: { kind: 'saved' \| 'standard', reportId } \| { kind: 'builtin', widgetKey }, view: 'number' \| 'chart' \| 'list', title (NULL = the report's name), size: 'small' \| 'medium' \| 'wide' \| 'large', followsPeriod, periodField (NULL = worked out from the report), locked }]`, at most 24, in page order. `locked` (role dashboards only, CRM-596): the widget stays on everyone's own arrangement. A widget whose report was deleted or isn't open to the viewer shows as unavailable; one whose `widgetKey` the library no longer has is left out |
 | `defaultPeriod` | NVARCHAR(20) NULL | The period the page opens it on until the viewer picks another (CRM-596): `today`, `this_week`, `this_month`, `last_month`, `this_quarter`, `last_quarter`, `this_year`, `last_7_days`, `last_30_days` or `last_90_days`; NULL = all time |
 | `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` is the optimistic-lock token of PUT (409 `STALE_WRITE`) |
 
-Indexes: `(owner)`, `(scope)`. The starter dashboard (standard reports only) is in code, not a row.
+Indexes: `(owner)`, `(scope)`. The built-in dashboard (`starter`, standard reports only) is in code, not a row.
 
 **`DashboardPersonalLayout`** (migration `20270327090000_dashboard_personal_layouts`, Jira CRM-596): one user's own
 arrangement of a role dashboard they can't change (`dashboard.personal.ts`). While the row exists its owner sees it in
@@ -2111,14 +2112,14 @@ place of the role's default, with the default's locked widgets always in it; "Re
 Primary key `(dashboardId, owner)`: one arrangement per user and dashboard.
 
 **`UserGoal`** (migration `20270402090000_user_goals`, Jira CRM-606; `dashboard.goals.ts`): a person's monthly goal for
-one figure of the Monthly goals widget. A goal stands until it is changed: a row says from which month it applies, and a
+one figure, shown on the Dashboard page. A goal stands until it is changed: a row says from which month it applies, and a
 month's goal is the newest row at or before it, so earlier months keep the goal they had. Not audited (`setBy` and
 `updatedAt` say who set it and when).
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `userId` | INT PK, FK → `Users.Id` | ON DELETE CASCADE: goes with the user |
-| `metric` | NVARCHAR(30) PK | `won` (value of the deals won), `leads` (new leads) or `activities` (activities done): the team leaderboard's columns |
+| `metric` | NVARCHAR(30) PK | `won` (value of the deals won), `leads` (new leads) or `activities` (activities done), as the Team screen counts them |
 | `month` | NVARCHAR(7) PK | `YYYY-MM`, the first month it applies to |
 | `target` | DECIMAL(18,2) NULL | The goal of a month (rupees for `won`, a whole number for the others); NULL = no goal from that month on |
 | `setBy` | NVARCHAR(50) | Username of the manager or admin who set it |

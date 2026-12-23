@@ -30,6 +30,8 @@ export const CACHE_KEYS = {
     lookups: (name: string) => `cache:lookups:${name}`,
     addressMaster: 'cache:address-master',
     dashboard: (name: string) => `cache:dashboard:${name}`,
+    /** The Assigned To values that name several people (TTL only: the forms and imports take one person). */
+    sharedOwners: 'cache:shared-owners',
     search: (query: string) => `cache:search:${query}`,
     /** A list page's match count (code review N3): one module's filtered, scoped COUNT, by a hash of its SQL. */
     listCount: (module: CachedEntity, hash: string) => `cache:counts:${module}:${hash}`,

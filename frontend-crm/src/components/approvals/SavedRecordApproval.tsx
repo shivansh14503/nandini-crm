@@ -8,6 +8,7 @@ import { errorMessage } from '@/components/settings/form-customization/builderUi
 import { recordNounOf } from '@/components/settings/workflows/workflowUi';
 import { useApprovalActions, useFetchRecordApproval } from '@/hooks/queries/useApprovals';
 import { onAskForApproval, type SavedForApproval } from '@/utils/approvalPrompt';
+import { withListOrigin } from '@/utils/listOrigin';
 import { setSaveFlash } from '@/utils/saveFlash';
 import { SendForApprovalDialog } from './SendForApprovalDialog';
 
@@ -68,7 +69,8 @@ export function SavedRecordApproval() {
         if (!page) return;
         const editPath = `${page}/edit`;
         if (LINE_ITEM_MODULES.has(asked.module)) setSaveFlash({ listPath: editPath, message: '', formTab: 'line_items' });
-        router.push(editPath);
+        // Once it is changed, back to where it was saved from: the list, or a dashboard.
+        router.push(withListOrigin(editPath));
     };
 
     return (

@@ -4,22 +4,43 @@ import { accessLevel, canDo, hasAdminArea } from '../shared/accessControl.js';
 import type { WidgetSize } from './dashboard.definition.js';
 
 /**
- * The widget library (dashboard redesign, Jira CRM-594): widgets that draw themselves, offered beside the report
- * widgets. Each is listed here once (its key, name, what it shows, the module whose colour it wears, who may use it)
- * and drawn by the frontend registry (`components/dashboards/builtins`), so a new module adds its widgets in those two
- * places and every dashboard can use them.
+ * The widget library (Jira CRM-594): widgets that draw themselves, offered beside the report widgets. Most are a panel of
+ * one of the fixed screens (screens/screen.registry.ts), fed by the same request, so a saved dashboard and a screen never
+ * show two answers to one question. Each is listed here once (its key, name, what it shows, the module whose colour it
+ * wears, who may use it) and drawn by the frontend registry (`components/dashboards/saved/builtins.tsx`).
  *
- * Four groups: **My work** (the user's own day, what needs attention, CRM-672, and the records they opened last),
- * **Sales** (the pipeline, CRM-599, won and billed, CRM-673, contract renewals, CRM-674, and monthly goals, CRM-606),
- * **Team** (people side by side, for whoever sees other people's records, CRM-598) and **Admin** (the system's state,
+ * A key is what dashboards were saved with: rename a widget by its `name`, never by its key, and take a key out only when
+ * its widget may disappear from everyone's dashboards.
+ *
+ * Five groups: **My work** (the user's own day, what needs attention, the records they opened last), **Sales**,
+ * **Support**, **Team** (people side by side, for whoever sees other people's records) and **Admin** (the system's state,
  * for the admins of that area).
  */
 
-/** The widgets of My Day (dashboard.myDay.ts): each is a tile of the strip and a widget of the library. */
-export const MY_DAY_KEYS = ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-tickets', 'my-renewals'] as const;
-export type MyDayKey = (typeof MY_DAY_KEYS)[number];
+/** The user's own day, a kind at a time: each is a part of the Today screen's queue. */
+const MY_DAY_KEYS = ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-tickets', 'my-renewals'] as const;
 
-export const BUILT_IN_WIDGET_KEYS = [...MY_DAY_KEYS, 'needs-attention', 'recently-opened', 'sales-pipeline', 'won-and-billed', 'contract-renewals', 'monthly-goals', 'team-leaderboard', 'team-workload', 'system-health', 'signed-in-now'] as const;
+export const BUILT_IN_WIDGET_KEYS = [
+    ...MY_DAY_KEYS,
+    'needs-attention',
+    'recently-opened',
+    'monthly-goals',
+    'sales-trend',
+    'sales-pipeline',
+    'deals-to-push',
+    'lead-sources',
+    'product-categories',
+    'contract-renewals',
+    'renewal-calendar',
+    'won-and-billed',
+    'ticket-queue',
+    'ticket-trend',
+    'ticket-topics',
+    'team-leaderboard',
+    'team-workload',
+    'system-health',
+    'signed-in-now',
+] as const;
 export type BuiltInWidgetKey = (typeof BUILT_IN_WIDGET_KEYS)[number];
 
 /** What the library needs to know about the company to say who may use a widget. */
@@ -51,8 +72,8 @@ export const seesAgenda = (user: Pick<AuthUser, 'role'>) => lists(user, 'activit
 export const RECENTLY_OPENED_MODULES = ['leads', 'opportunities', 'quotations', 'organizations', 'contacts', 'tickets', 'contracts', 'products'] as const satisfies readonly PermissionModule[];
 
 /**
- * A team widget (dashboard.team.ts) is for a role that sees other people's records in one of the modules its board
- * reads: with only their own records there is nobody to put beside them.
+ * A team widget is for a role that sees other people's records in one of the modules it counts: with only their own
+ * records there is nobody to put beside them.
  */
 const seesTeam = (user: Pick<AuthUser, 'role'>, ...modules: PermissionModule[]) =>
     modules.some((module) => {
@@ -62,13 +83,14 @@ const seesTeam = (user: Pick<AuthUser, 'role'>, ...modules: PermissionModule[]) 
 
 const MY_WORK = 'My work';
 const SALES = 'Sales';
+const SUPPORT = 'Support';
 const TEAM = 'Team';
 const ADMIN = 'Admin';
 
 export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     {
         key: 'today-schedule',
-        name: "Today's schedule",
+        name: 'Today’s schedule',
         description: 'Your calls, meetings, tasks and follow-ups of today, in the order they are due.',
         category: MY_WORK,
         module: 'activities',
@@ -78,7 +100,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     {
         key: 'overdue-work',
         name: 'Overdue',
-        description: 'Activities and follow-ups that were due before today and are still open, oldest first.',
+        description: 'Your activities and follow-ups that were due before today and are still open, the longest late first.',
         category: MY_WORK,
         module: 'activities',
         defaultSize: 'small',
@@ -96,7 +118,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     {
         key: 'my-tickets',
         name: 'My open tickets',
-        description: 'Tickets assigned to you that are still open, the nearest SLA deadline first.',
+        description: 'Tickets assigned to you that are still open, the least time left first.',
         category: MY_WORK,
         module: 'tickets',
         defaultSize: 'small',
@@ -114,7 +136,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     {
         key: 'needs-attention',
         name: 'Needs attention',
-        description: 'What is slipping: tickets near their SLA limit, missed follow-ups, approvals waiting on you and deals gone quiet.',
+        description: 'What is slipping: tickets late or due soon, overdue work, approvals waiting for you and deals gone quiet.',
         category: MY_WORK,
         module: null,
         defaultSize: 'medium',
@@ -131,33 +153,6 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         available: (user) => RECENTLY_OPENED_MODULES.some((module) => canDo(user, module, 'view')),
     },
     {
-        key: 'sales-pipeline',
-        name: 'Pipeline',
-        description: 'The open deals stage by stage in 3D, with their value, what was won and the latest wins.',
-        category: SALES,
-        module: 'opportunities',
-        defaultSize: 'wide',
-        available: (user) => lists(user, 'opportunities'),
-    },
-    {
-        key: 'won-and-billed',
-        name: 'Won and billed',
-        description: 'What was won against what is billed, and the deals that still have an amount to bill.',
-        category: SALES,
-        module: 'opportunities',
-        defaultSize: 'medium',
-        available: (user) => lists(user, 'opportunities'),
-    },
-    {
-        key: 'contract-renewals',
-        name: 'Contract renewals',
-        description: 'The contracts that end in the next 30, 60 and 90 days, with their value.',
-        category: SALES,
-        module: 'contracts',
-        defaultSize: 'medium',
-        available: (user) => lists(user, 'contracts'),
-    },
-    {
         key: 'monthly-goals',
         name: 'Monthly goals',
         description: 'This month’s goals for deals won, new leads and activities done, and how far along they are.',
@@ -168,21 +163,120 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         available: (user) => lists(user, 'opportunities', 'leads', 'activities'),
     },
     {
-        key: 'team-leaderboard',
-        name: 'Team leaderboard',
-        description: 'Deals won, new leads and activities done by each person over the dashboard’s period.',
-        category: TEAM,
+        key: 'sales-trend',
+        name: 'Sales over time',
+        description: 'What was won, and the new leads, opportunities and quotations, day by day against the period before.',
+        category: SALES,
+        module: 'opportunities',
+        defaultSize: 'large',
+        available: (user) => lists(user, 'opportunities', 'leads', 'quotations'),
+    },
+    {
+        key: 'sales-pipeline',
+        name: 'Pipeline',
+        description: 'The open deals stage by stage, with how much of each stage has gone quiet.',
+        category: SALES,
         module: 'opportunities',
         defaultSize: 'medium',
+        available: (user) => lists(user, 'opportunities'),
+    },
+    {
+        key: 'deals-to-push',
+        name: 'Needs a push',
+        description: 'Deals nobody has touched for two weeks and quotations about to expire, with what to do next.',
+        category: SALES,
+        module: 'opportunities',
+        defaultSize: 'medium',
+        available: (user) => lists(user, 'opportunities', 'quotations'),
+    },
+    {
+        key: 'lead-sources',
+        name: 'Lead sources',
+        description: 'Where the new leads of the period came from.',
+        category: SALES,
+        module: 'leads',
+        defaultSize: 'small',
+        available: (user) => lists(user, 'leads'),
+    },
+    {
+        key: 'product-categories',
+        name: 'Product categories',
+        description: 'What the deals won in the period were for, by value.',
+        category: SALES,
+        module: 'products',
+        defaultSize: 'small',
+        available: (user) => lists(user, 'opportunities'),
+    },
+    {
+        key: 'contract-renewals',
+        name: 'Contract renewals',
+        description: 'The contracts that ended or end in the next 90 days, with their value.',
+        category: SALES,
+        module: 'contracts',
+        defaultSize: 'medium',
+        available: (user) => lists(user, 'contracts'),
+    },
+    {
+        key: 'renewal-calendar',
+        name: 'Renewals by month',
+        description: 'The value of the contracts that end in each of the next 12 months.',
+        category: SALES,
+        module: 'contracts',
+        defaultSize: 'medium',
+        available: (user) => lists(user, 'contracts'),
+    },
+    {
+        key: 'won-and-billed',
+        name: 'Not billed yet',
+        description: 'The deals that still have an amount to bill, by how long ago they were won.',
+        category: SALES,
+        module: 'opportunities',
+        defaultSize: 'medium',
+        available: (user) => lists(user, 'opportunities'),
+    },
+    {
+        key: 'ticket-queue',
+        name: 'Ticket queue',
+        description: 'The open tickets, the least time left first, to take, assign or work on.',
+        category: SUPPORT,
+        module: 'tickets',
+        defaultSize: 'wide',
+        available: (user) => lists(user, 'tickets'),
+    },
+    {
+        key: 'ticket-trend',
+        name: 'Tickets opened and closed',
+        description: 'How many tickets were opened and closed over the period.',
+        category: SUPPORT,
+        module: 'tickets',
+        defaultSize: 'wide',
+        available: (user) => lists(user, 'tickets'),
+    },
+    {
+        key: 'ticket-topics',
+        name: 'What tickets are about',
+        description: 'The period’s tickets by nature of call, organization and priority.',
+        category: SUPPORT,
+        module: 'tickets',
+        defaultSize: 'small',
+        available: (user) => lists(user, 'tickets'),
+    },
+    {
+        key: 'team-leaderboard',
+        name: 'Team leaderboard',
+        description: 'What each person won, and their new leads and activities over the period, against their goals.',
+        category: TEAM,
+        module: 'opportunities',
+        defaultSize: 'wide',
         available: (user) => seesTeam(user, 'opportunities', 'leads', 'activities'),
     },
     {
         key: 'team-workload',
         name: 'Team workload',
-        description: 'What each person has open now: overdue and planned activities, tickets and deals.',
+        description: 'What each person has open now: overdue work, deals and tickets, and what they did on the last working days.',
         category: TEAM,
         module: 'activities',
-        defaultSize: 'medium',
+        defaultSize: 'wide',
         available: (user) => seesTeam(user, 'activities', 'tickets', 'opportunities'),
     },
     {

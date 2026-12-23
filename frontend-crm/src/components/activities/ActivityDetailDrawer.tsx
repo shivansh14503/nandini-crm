@@ -161,7 +161,7 @@ function PersonBlock({ username }: { username: string }) {
 
 // ── Mark complete ────────────────────────────────────────────────────────────
 
-function CompleteDialog({ activity, onClose, onDone }: { activity: Activity; onClose: () => void; onDone: (message: string, error?: boolean) => void }) {
+export function CompleteDialog({ activity, onClose, onDone }: { activity: Activity; onClose: () => void; onDone: (message: string, error?: boolean) => void }) {
     const config = useModuleFormConfig('activities');
     // The related lead's / opportunity's list, else the Activities list.
     const responseCategory = activityResponseCategory(activity.relatedModule);
@@ -242,7 +242,7 @@ interface RescheduleValues {
     endAt: string;
 }
 
-function RescheduleDialog({
+export function RescheduleDialog({
     activity,
     clock,
     onClose,

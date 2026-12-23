@@ -4,6 +4,7 @@ import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { optionalLongText } from '../../validators/common.js';
+import { loadApprovals } from '../approvals/approval.setting.js';
 import type { ConditionRule } from '../conditions/core/conditions.js';
 import { chartSummary } from '../reports/report.chart.js';
 import type { ReportChart, ReportDefinition, ReportModule } from '../reports/report.definition.js';
@@ -12,8 +13,7 @@ import { reportService, roleIdOf, type ReportResult } from '../reports/report.se
 import type { PermissionModule } from '../roles/permissions.js';
 import { reportsOf } from '../roles/roleRegistry.js';
 import { accessLevel, hasAdminArea } from '../shared/accessControl.js';
-import { loadAttention, type AttentionDto } from './dashboard.attention.js';
-import { loadBilling, type BillingDto } from './dashboard.billing.js';
+import { loadAttention } from './dashboard.attention.js';
 import { builtInWidget, builtInWidgetsFor, type BuiltInWidget, type BuiltInWidgetKey, type LibraryContext } from './dashboard.builtins.js';
 import {
     isReportSource,
@@ -36,30 +36,30 @@ import {
     type DefaultPeriodPreset,
     type PeriodRange,
 } from './dashboard.filters.js';
-import { libraryContext, loadMyDay, type MyDayDto } from './dashboard.myDay.js';
 import { personalLayout, personalWidgets, withoutLocks } from './dashboard.personal.js';
-import { loadGoalProgress, loadGoalTargets, saveGoalTargets, type GoalProgressDto, type GoalTargetsDto } from './dashboard.goals.js';
-import { loadPipeline, type PipelineDto } from './dashboard.pipeline.js';
-import { loadRenewals, type RenewalsDto } from './dashboard.renewals.js';
+import { loadGoalTargets, saveGoalTargets, setsGoals, type GoalTargetsDto } from './dashboard.goals.js';
 import { loadRecentlyOpened, type RecentlyOpenedDto } from './dashboard.recent.js';
 import { ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing, type ResolvedSource, type WidgetFiltersDto } from './dashboard.run.js';
-import { loadTeamBoard, type TeamBoardDto } from './dashboard.team.js';
+import { loadRecords } from './screens/screen.records.js';
+import { FIRST_SCREEN, loadScreen, screensFor } from './screens/screen.registry.js';
+import type { AttentionDto, RecordsDto, ScreenBase, ScreenDto } from './screens/screen.types.js';
 import { unchangedSince } from '../shared/unchangedSince.js';
 
 /**
- * Dashboards (admin plan RPT-01, Jira CRM-322; widget library and My Day, CRM-594): pages of widgets. A widget shows
- * one saved or standard report as a number, a chart or a list, or is a built-in widget of the library that draws
- * itself (dashboard.builtins.ts). Every widget runs with the viewer's own access (the module's View and the role's
+ * The Dashboard page: five fixed screens (Today, Sales, Support, Team, Renewals: `screens/`), each answering one question,
+ * and the dashboards people save (admin plan RPT-01, Jira CRM-322): pages of widgets. A widget shows one saved or
+ * standard report as a number, a chart or a list, or is a built-in widget of the library that draws itself
+ * (dashboard.builtins.ts). Every screen and widget runs with the viewer's own access (the module's View and the role's
  * record rules), so one role dashboard shows each person their own numbers.
  *
  * - A personal dashboard belongs to the user who made it: only they see and change it.
  * - A role dashboard is shown to the roles it names; admins with the Users & roles area make and change it, and lock
  *   the widgets everyone must keep. Each person of its roles can arrange it for themselves (add, remove, move and
  *   resize widgets on a layout of their own, dashboard.personal.ts) and reset to the role's default (CRM-596).
- * - The starter dashboard (standard reports only) is what someone with neither sees. It can't be changed, only copied.
+ * - The built-in one ("Standard reports", id 'starter') is everyone's. It can't be changed, only copied.
  *
- * The Dashboard page opens on the user's chosen home dashboard, else the first dashboard of their role, else the
- * starter. Widget results are cached for a short while per user; every CRM record write drops them.
+ * The page opens on the screen or dashboard the user chose, else the first dashboard of their role, else Today. Results
+ * are cached for a short while per user; every CRM record write drops them.
  *
  * The page's filters (CRM-595, dashboard.filters.ts) narrow what the report widgets show: to the viewer, their team or
  * one person, and to a period, with a number widget's figure of the period before to compare it with. A dashboard can
@@ -103,7 +103,7 @@ export const dashboardUpdateSchema = z.object({
 export const personalLayoutSchema = z.object({ widgets: widgetsSchema });
 
 export const dashboardHomeSchema = z.object({
-    /** A dashboard the user can open, 'starter', or null for the default (their role's dashboard, else the starter). */
+    /** A screen's key, a dashboard the user can open, or null for the default (their role's dashboard, else Today). */
     dashboardId: z.string().trim().min(1).max(50).nullable(),
 });
 
@@ -174,6 +174,18 @@ export interface DashboardDto extends DashboardSummaryDto {
     updatedAt: string | null;
 }
 
+/** What the Dashboard page can open. */
+export interface DashboardListDto {
+    /** The fixed screens the user's role opens, in tab order. */
+    screens: ScreenDto[];
+    /** The saved dashboards they can open, by name, the built-in one last. */
+    dashboards: DashboardSummaryDto[];
+    /** What the page opens on: a screen's key or a dashboard's id. */
+    homeId: string;
+    /** They set somebody's monthly goals (GET / PUT /goals). */
+    canSetGoals: boolean;
+}
+
 export interface WidgetRunDto {
     view: Widget['view'];
     result: ReportResult;
@@ -232,14 +244,15 @@ export function mayEditDashboard(row: Pick<DashboardRow, 'scope' | 'owner'>, use
 }
 
 /**
- * The dashboard the Dashboard page opens on (pure): the chosen one while the user can still open it ('starter' counts),
- * else the first of their role's dashboards (rows sorted by name), else the starter.
+ * What the Dashboard page opens on (pure): the screen or dashboard the user chose while they can still open it, else the
+ * first of their role's dashboards (rows sorted by name), else Today. A stored 'starter' was a choice for "the built-in
+ * one", which is Today now.
  */
-export function resolveHomeId(chosen: string | null, visible: Pick<DashboardRow, 'id' | 'scope' | 'roleIdsJson'>[], roleId: number | null): string {
-    if (chosen === STARTER_DASHBOARD_ID) return STARTER_DASHBOARD_ID;
-    if (chosen && visible.some((d) => d.id === chosen)) return chosen;
+export function resolveHomeId(chosen: string | null, visible: Pick<DashboardRow, 'id' | 'scope' | 'roleIdsJson'>[], roleId: number | null, screens: readonly Pick<ScreenDto, 'key'>[]): string {
+    if (chosen === STARTER_DASHBOARD_ID) return FIRST_SCREEN;
+    if (chosen && [...screens.map((s) => s.key as string), ...visible.map((d) => d.id)].includes(chosen)) return chosen;
     const ofRole = roleId === null ? undefined : visible.find((d) => d.scope === 'role' && parseRoleIds(d.roleIdsJson).includes(roleId));
-    return ofRole?.id ?? STARTER_DASHBOARD_ID;
+    return ofRole?.id ?? FIRST_SCREEN;
 }
 
 const notFound = () => HttpError.notFound('Dashboard not found');
@@ -256,6 +269,9 @@ async function resolveSources(sources: WidgetSource[], user: AuthUser): Promise<
     for (const report of standard) map.set(`standard:${report.id}`, { name: report.name, module: report.module, definition: report.definition });
     return map;
 }
+
+/** What the widget library needs to know about the company. */
+const libraryContext = async (): Promise<LibraryContext> => ({ approvals: (await loadApprovals()).enabled });
 
 const sourceKey = (source: WidgetSource) => (isReportSource(source) ? `${source.kind}:${source.reportId}` : `builtin:${source.widgetKey}`);
 
@@ -310,12 +326,13 @@ async function chosenHome(user: AuthUser): Promise<string | null> {
     return pref?.homeDashboardId ?? null;
 }
 
-/** The dashboards the user sees, by name, with their role id and home. */
-async function visibleRows(user: AuthUser): Promise<{ rows: DashboardRow[]; homeId: string }> {
+/** The screens and saved dashboards (by name) the user sees, and what the page opens on. */
+async function visibleRows(user: AuthUser): Promise<{ screens: ScreenDto[]; rows: DashboardRow[]; homeId: string }> {
     const [all, roleId, chosen] = await Promise.all([prisma.dashboard.findMany({ orderBy: { name: 'asc' } }), roleIdOf(user), chosenHome(user)]);
     const managesRoles = managesRoleDashboards(user);
     const rows = all.filter((row) => mayOpenDashboard(row, user, roleId, managesRoles));
-    return { rows, homeId: resolveHomeId(chosen, rows, roleId) };
+    const screens = screensFor(user);
+    return { screens, rows, homeId: resolveHomeId(chosen, rows, roleId, screens) };
 }
 
 function summaryOf(row: DashboardRow, user: AuthUser, homeId: string): DashboardSummaryDto {
@@ -388,7 +405,7 @@ function starterDto(user: AuthUser, homeId: string): Promise<DashboardDto> {
     return withWidgets(
         starterSummary(homeId),
         {
-            description: 'The standard reports, until you or your admin make a dashboard.',
+            description: 'The standard reports, one widget each.',
             roleIds: [],
             owner: null,
             ownerName: null,
@@ -421,17 +438,20 @@ async function personalizableRow(id: string, user: AuthUser): Promise<DashboardR
 }
 
 export const dashboardService = {
-    /** The dashboards the user sees (theirs, their role's, and the starter last) and the one the page opens on. */
-    async list(user: AuthUser): Promise<{ dashboards: DashboardSummaryDto[]; homeId: string }> {
-        const { rows, homeId } = await visibleRows(user);
-        return { dashboards: [...rows.map((row) => summaryOf(row, user, homeId)), starterSummary(homeId)], homeId };
+    /** What the user can open: the screens of their role, the saved dashboards (theirs, their role's, the built-in one last), and what the page opens on. */
+    async list(user: AuthUser): Promise<DashboardListDto> {
+        const { screens, rows, homeId } = await visibleRows(user);
+        return { screens, dashboards: [...rows.map((row) => summaryOf(row, user, homeId)), starterSummary(homeId)], homeId, canSetGoals: setsGoals(user) };
     },
 
-    /** The dashboard the page opens on. */
-    async home(user: AuthUser): Promise<DashboardDto> {
-        const { rows, homeId } = await visibleRows(user);
-        const row = rows.find((r) => r.id === homeId);
-        return row ? toDto(row, user, homeId) : starterDto(user, homeId);
+    /** What a fixed screen shows now. 404 for one that doesn't exist, 403 for one the role doesn't open or a person the user may not pick. */
+    screen(key: string, body: unknown, user: AuthUser): Promise<ScreenBase> {
+        return loadScreen(key, body, user);
+    },
+
+    /** A page of the records a number of a screen counts. 403 for records the role doesn't list or a person the user may not pick. */
+    records(body: unknown, user: AuthUser): Promise<RecordsDto> {
+        return loadRecords(body, user);
     },
 
     async get(id: string, user: AuthUser): Promise<DashboardDto> {
@@ -520,12 +540,12 @@ export const dashboardService = {
         return { id };
     },
 
-    /** Chooses the dashboard the page opens on (null = the default). */
+    /** Chooses the screen or dashboard the page opens on (null = the default). */
     async setHome(body: unknown, user: AuthUser): Promise<{ homeId: string }> {
         const { dashboardId } = dashboardHomeSchema.parse(body);
         if (dashboardId && dashboardId !== STARTER_DASHBOARD_ID) {
-            const { rows } = await visibleRows(user);
-            if (!rows.some((r) => r.id === dashboardId)) throw notFound();
+            const { screens, rows } = await visibleRows(user);
+            if (!screens.some((s) => s.key === dashboardId) && !rows.some((r) => r.id === dashboardId)) throw notFound();
         }
         await prisma.userPreference.upsert({
             where: { userId: user.id },
@@ -562,39 +582,14 @@ export const dashboardService = {
         return { widgets: builtInWidgetsFor(user, await libraryContext()).map(toLibraryDto) };
     },
 
-    /** What waits for the user today: the My Day strip and the "My work" widgets read it. */
-    myDay(user: AuthUser): Promise<MyDayDto> {
-        return loadMyDay(user);
-    },
-
     /** The records the user opened last, across modules: the "Recently opened" widget. */
     recentlyOpened(user: AuthUser): Promise<RecentlyOpenedDto> {
         return loadRecentlyOpened(user);
     },
 
-    /** The Pipeline widget: open deals stage by stage, what was won, the latest wins. 403 without View on opportunities, or for a person the user may not pick. */
-    pipeline(body: unknown, user: AuthUser): Promise<PipelineDto> {
-        return loadPipeline(body, user);
-    },
-
-    /** The Needs attention widget: tickets near their SLA limit, missed follow-ups, approvals and quiet deals. 403 for a person the user may not pick. */
+    /** The Needs attention widget: tickets late or due soon, overdue work, approvals and quiet deals. 403 for a person the user may not pick. */
     attention(body: unknown, user: AuthUser): Promise<AttentionDto> {
         return loadAttention(body, user);
-    },
-
-    /** The Won and billed widget: what was won, billed and is still to bill. 403 without View on opportunities, or for a person the user may not pick. */
-    billing(body: unknown, user: AuthUser): Promise<BillingDto> {
-        return loadBilling(body, user);
-    },
-
-    /** The Contract renewals widget: the contracts ending in the next 90 days. 403 without View on contracts, or for a person the user may not pick. */
-    renewals(body: unknown, user: AuthUser): Promise<RenewalsDto> {
-        return loadRenewals(body, user);
-    },
-
-    /** The Monthly goals widget: a month's goals against what was brought in, for the page's people. 403 for a person the user may not pick. */
-    goalProgress(body: unknown, user: AuthUser): Promise<GoalProgressDto> {
-        return loadGoalProgress(body, user);
     },
 
     /** The people whose goals the user may set, with this month's goals. 403 for someone who sets nobody's. */
@@ -605,11 +600,6 @@ export const dashboardService = {
     /** Sets goals from this month on. 403 for a person whose goals the user may not set. */
     saveGoalTargets(body: unknown, user: AuthUser): Promise<GoalTargetsDto> {
         return saveGoalTargets(body, user);
-    },
-
-    /** One team widget's people side by side (leaderboard or workload), for the page's people and period. 403 for a person the user may not pick. */
-    teamBoard(body: unknown, user: AuthUser): Promise<TeamBoardDto> {
-        return loadTeamBoard(body, user);
     },
 
     /** Who the user can narrow the Dashboard page to: their team (Reports to, every level), or anyone for an admin who manages users. */

@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import type { AuthUser } from '../../types/user.types.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
-import { BUILT_IN_WIDGET_KEYS, BUILT_IN_WIDGETS, builtInWidgetsFor, MY_DAY_KEYS } from './dashboard.builtins.js';
+import { BUILT_IN_WIDGET_KEYS, BUILT_IN_WIDGETS, builtInWidgetsFor } from './dashboard.builtins.js';
 import { parseWidgets, STARTER_DASHBOARD_ID, STARTER_WIDGETS, WIDGET_SIZES, widgetSchema, widgetsSchema, type Widget } from './dashboard.definition.js';
 import { builtInOf, dashboardCreateSchema, dashboardUpdateSchema, mayEditDashboard, mayOpenDashboard, newWidgets, resolveHomeId, widgetRunSchema } from './dashboard.service.js';
 import { widgetCacheKey } from './dashboard.run.js';
 import { defaultPeriodOf } from './dashboard.filters.js';
+import { screensFor } from './screens/screen.registry.js';
 import { standardReports } from '../reports/report.standard.js';
 
 /** RPT-01 (Jira CRM-322): who sees and changes a dashboard, which one the page opens on, and how widgets read. */
@@ -45,22 +46,29 @@ describe('dashboard access', () => {
 });
 
 describe('home dashboard', () => {
+    const screens = [{ key: 'today' }, { key: 'sales' }] as const;
     const rows = [
         { id: 'mine', scope: 'personal', roleIdsJson: null },
         { id: 'other-role', scope: 'role', roleIdsJson: '[9]' },
-        { id: 'sales', scope: 'role', roleIdsJson: '[3]' },
+        { id: 'of-sales', scope: 'role', roleIdsJson: '[3]' },
     ];
 
-    it('opens on the chosen dashboard while it is still visible', () => {
-        assert.equal(resolveHomeId('mine', rows, 3), 'mine');
-        assert.equal(resolveHomeId(STARTER_DASHBOARD_ID, rows, 3), STARTER_DASHBOARD_ID);
+    it('opens on the chosen screen or dashboard while the user can still open it', () => {
+        assert.equal(resolveHomeId('mine', rows, 3, screens), 'mine');
+        assert.equal(resolveHomeId('sales', rows, 3, screens), 'sales');
+        // Their role lost the Support tab since.
+        assert.equal(resolveHomeId('support', rows, 3, screens), 'of-sales');
     });
 
-    it('falls back to the first dashboard of the role, then the starter', () => {
-        assert.equal(resolveHomeId('deleted', rows, 3), 'sales');
-        assert.equal(resolveHomeId(null, rows, 3), 'sales');
-        assert.equal(resolveHomeId(null, rows, 5), STARTER_DASHBOARD_ID);
-        assert.equal(resolveHomeId(null, rows, null), STARTER_DASHBOARD_ID);
+    it('falls back to the first dashboard of the role, then Today', () => {
+        assert.equal(resolveHomeId('deleted', rows, 3, screens), 'of-sales');
+        assert.equal(resolveHomeId(null, rows, 3, screens), 'of-sales');
+        assert.equal(resolveHomeId(null, rows, 5, screens), 'today');
+        assert.equal(resolveHomeId(null, rows, null, screens), 'today');
+    });
+
+    it('takes someone who chose the built-in dashboard to Today, whatever their role has', () => {
+        assert.equal(resolveHomeId(STARTER_DASHBOARD_ID, rows, 3, screens), 'today');
     });
 });
 
@@ -70,7 +78,16 @@ describe('widgets', () => {
         assert.equal(w.size, 'medium');
         assert.equal(w.title, null);
         assert.deepEqual(parseWidgets('not json'), []);
+        assert.deepEqual(parseWidgets('{"id":"a"}'), []);
         assert.deepEqual(parseWidgets('[{"id":"a"}]'), []);
+    });
+
+    it('leaves out a saved widget that no longer reads, and keeps the others', () => {
+        const saved = [widget('a'), { ...widget('b'), source: { kind: 'builtin', widgetKey: 'taken-out' } }, null, widget('a', 'r9'), widget('c')];
+        assert.deepEqual(
+            parseWidgets(JSON.stringify(saved)).map((w) => w.id),
+            ['a', 'c'],
+        );
     });
 
     it('rejects repeated widget ids and unknown views', () => {
@@ -167,7 +184,6 @@ describe('widget library', () => {
         assert.deepEqual(BUILT_IN_WIDGETS.map((w) => w.key).sort(), [...BUILT_IN_WIDGET_KEYS].sort());
         assert.equal(new Set(BUILT_IN_WIDGET_KEYS).size, BUILT_IN_WIDGET_KEYS.length);
         for (const w of BUILT_IN_WIDGETS) assert.ok(WIDGET_SIZES.includes(w.defaultSize), `${w.key} has an unknown width`);
-        for (const key of MY_DAY_KEYS) assert.ok(BUILT_IN_WIDGET_KEYS.includes(key));
     });
 
     it('takes the two-thirds width', () => {
@@ -177,9 +193,10 @@ describe('widget library', () => {
 
     it('offers a widget only to roles that list its module, and approvals only while they are on', () => {
         setSnapshotForTests(ROLES);
-        assert.deepEqual(keysFor('Sales', true), ['today-schedule', 'overdue-work', 'approvals-waiting', 'my-renewals', 'needs-attention', 'recently-opened', 'contract-renewals', 'monthly-goals']);
-        assert.deepEqual(keysFor('Sales', false), ['today-schedule', 'overdue-work', 'my-renewals', 'needs-attention', 'recently-opened', 'contract-renewals', 'monthly-goals']);
-        assert.deepEqual(keysFor('Support', false), ['my-tickets', 'needs-attention', 'recently-opened', 'team-workload']);
+        const sales = ['my-renewals', 'needs-attention', 'recently-opened', 'monthly-goals', 'sales-trend', 'lead-sources', 'contract-renewals', 'renewal-calendar'];
+        assert.deepEqual(keysFor('Sales', true), ['today-schedule', 'overdue-work', 'approvals-waiting', ...sales]);
+        assert.deepEqual(keysFor('Sales', false), ['today-schedule', 'overdue-work', ...sales]);
+        assert.deepEqual(keysFor('Support', false), ['my-tickets', 'needs-attention', 'recently-opened', 'ticket-queue', 'ticket-trend', 'ticket-topics', 'team-workload']);
         // No list, but leads still open on their page (View none, Create all): the records opened last are theirs to see.
         assert.deepEqual(keysFor('Nobody', false), ['recently-opened']);
         assert.deepEqual(keysFor('Off', false), []);
@@ -222,6 +239,29 @@ describe('widget library', () => {
         assert.deepEqual(adminKeys('Monitor'), ['system-health']);
         assert.deepEqual(adminKeys('People'), ['signed-in-now']);
         assert.deepEqual(adminKeys('Boss'), ['system-health', 'signed-in-now']);
+    });
+
+    it('offers a widget only to a role that opens the screen it is read from', () => {
+        setSnapshotForTests(ROLES);
+        const screenOf: Partial<Record<(typeof BUILT_IN_WIDGET_KEYS)[number], string>> = {
+            'sales-trend': 'sales',
+            'sales-pipeline': 'sales',
+            'deals-to-push': 'sales',
+            'lead-sources': 'sales',
+            'product-categories': 'sales',
+            'contract-renewals': 'renewals',
+            'renewal-calendar': 'renewals',
+            'won-and-billed': 'renewals',
+            'ticket-queue': 'support',
+            'ticket-trend': 'support',
+            'ticket-topics': 'support',
+            'team-leaderboard': 'team',
+            'team-workload': 'team',
+        };
+        for (const { name } of ROLES) {
+            const open = screensFor({ role: name }).map((screen) => screen.key as string);
+            for (const key of keysFor(name, true)) assert.ok(!screenOf[key] || open.includes(screenOf[key]), `${name} may add ${key} but doesn't open ${screenOf[key]}`);
+        }
     });
 
     it('resolves a built-in widget for the viewer, and not one they may not use', () => {

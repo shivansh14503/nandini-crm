@@ -109,6 +109,7 @@ import { APPROVALS_SETTING } from '../modules/approvals/approval.setting.js';
 import * as DP from '../modules/discount-policy/discountPolicy.core.js';
 import { DISCOUNT_POLICY_SETTING } from '../modules/discount-policy/discountPolicy.setting.js';
 import * as RS from '../modules/report-schedules/schedule.core.js';
+import { BUILT_IN_WIDGET_KEYS } from '../modules/dashboards/dashboard.builtins.js';
 import { AUTO_ASSIGNMENT_SETTING, AUTO_ASSIGN_MODULES, defaultAutoAssignment } from '../modules/auto-assignment/autoAssign.setting.js';
 import { ASSIGN_METHODS, ASSIGN_METHOD_LABELS } from '../modules/auto-assignment/autoAssign.core.js';
 import { CONNECTOR_CATEGORIES, CONNECTOR_CATEGORY_LABELS, HUB_CONNECTORS } from '../modules/integrations/connector.catalog.js';
@@ -1098,6 +1099,12 @@ describe('backend ↔ frontend contract', { skip }, () => {
         const frontend = await loadFrontend<Record<string, unknown>>('types/reportSchedule.types.ts');
         for (const key of ['SCHEDULE_TARGETS', 'REPORT_SOURCES', 'SCHEDULE_FORMATS', 'SCHEDULE_FREQUENCIES', 'RUN_OUTCOMES'] as const) assert.deepEqual(frontend[key], [...RS[key]], key);
         for (const key of ['LAST_DAY_OF_MONTH', 'MAX_MONTH_DAY', 'MAX_SCHEDULES_PER_USER', 'MAX_RECIPIENT_USERS', 'MAX_RECIPIENT_ROLES'] as const) assert.equal(frontend[key], RS[key], key);
+    });
+    it('frontend types/dashboardScreens.types.ts is the text of the dashboard screens contract, and the widget library has the same keys', async () => {
+        const text = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+        assert.equal(text(path.join(FRONTEND_SRC, 'types/dashboardScreens.types.ts')), text(path.resolve(import.meta.dirname, '../modules/dashboards/screens/screen.types.ts')));
+        const { BUILT_IN_WIDGET_KEYS: frontendKeys } = await loadFrontend<{ BUILT_IN_WIDGET_KEYS: readonly string[] }>('types/dashboard.types.ts');
+        assert.deepEqual(frontendKeys, [...BUILT_IN_WIDGET_KEYS]);
     });
     it('frontend types/integration.types.ts matches the connector catalog (INT-07)', async () => {
         const frontend = await loadFrontend<{

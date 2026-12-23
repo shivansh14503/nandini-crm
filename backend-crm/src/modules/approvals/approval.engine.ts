@@ -399,13 +399,15 @@ async function openRequest(tx: TransactionClient, input: NewRequest, notices: No
     return started;
 }
 
-/** What follows once a request's change is committed: the notices, and an approved deal closing as won (CRM-682). */
+/**
+ * What follows once a request's change is committed: what waits for whom is read again on the dashboards, which keep
+ * their numbers for a while, the notices go out, and an approved deal closes as won (CRM-682).
+ */
 async function settle(request: ApprovalRequest, notices: NotificationInput[]): Promise<void> {
+    // The Sales Stage of a deal that waited moved with its request.
+    await (request.returnStage === null ? cacheService.invalidateAreas('dashboard') : cacheService.invalidateEntityCaches('opportunities'));
     await send(notices);
-    if (request.returnStage === null) return;
-    // The deal's Sales Stage moved with the request.
-    await cacheService.invalidateEntityCaches('opportunities');
-    if (request.status === 'approved') await closeApprovedDeal(request);
+    if (request.returnStage !== null && request.status === 'approved') await closeApprovedDeal(request);
 }
 
 /** `openRequest` in a transaction of its own. Two callers at once: the second gets the first one's request. */
@@ -511,8 +513,7 @@ export async function decideRequest(id: string, user: AuthUser, approve: boolean
         await tx.approvalTask.updateMany({ where: { requestId: id, step: request.step, status: 'waiting' }, data: { status: 'closed', decidedAt: now } });
         return advance(tx, request, request.step + 1, user.username, comment, notices, now);
     });
-    if (result.status === 'pending') await send(notices);
-    else await settle(result, notices);
+    await settle(result, notices);
     return result;
 }
 
