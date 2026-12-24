@@ -29,6 +29,17 @@ export const pageTests = (reached: WidgetFilters, choice: PeopleChoice, viewer: 
     ...(reached.period ? [{ field: reached.period.field, op: 'between' as const, value: reached.period.from, value2: reached.period.to }] : []),
 ];
 
+const AGE_OF: Readonly<Record<string, string>> = { ageDays: 'createdAt', unmodifiedDays: 'updatedAt' };
+/** A group without its tests of one date; one of several alternatives stays (backend `withoutDaysOf`). */
+function withoutTestsOf(date: string, group: ConditionGroup): ConditionGroup {
+    if (group.match === 'any' && group.conditions.length > 1) return group;
+    const stays = (node: ConditionGroup['conditions'][number]) => isConditionGroup(node) || (AGE_OF[node.field] ?? node.field) !== date || node.op === 'empty' || node.op === 'not_empty';
+    return { ...group, conditions: group.conditions.filter(stays).map((node) => (isConditionGroup(node) ? withoutTestsOf(date, node) : node)) };
+}
+/** What the dashlet ran: a time of its own takes the place of the days its report keeps for the same date. */
+export const ranDefinition = <D extends ReportDefinition>(definition: D, { period }: WidgetFilters): D =>
+    period?.replaces && definition.conditions ? { ...definition, conditions: withoutTestsOf(period.field, definition.conditions) } : definition;
+
 const depthOf = ({ conditions }: ConditionGroup): number => 1 + Math.max(0, ...conditions.map((node) => (isConditionGroup(node) ? depthOf(node) : 0)));
 
 /** The report's own conditions with the page's on top; undefined when they are nested too deep to add any. */

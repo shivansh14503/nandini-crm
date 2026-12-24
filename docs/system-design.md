@@ -5802,7 +5802,8 @@ a touch screen, and in one menu on a narrow card.
     while one of those is shown, and the chip's tooltip names them and the date it goes by ("By Due Date").
   - **It takes the place of a list's own days** when it is by the very date that list is about (`daysOfOwn`,
     `screen.context.ts`): contracts that end next quarter are all of them, not only those of the next 90 days, and quotations
-    that expire next month are not cut off after a week.
+    that expire next month are not cut off after a week. A report that keeps days of its own ("ends in the next 90 days") gives them
+    up the same way, in the card, its records, its file and the email (`withoutDaysOf`, `dashboard.filters.ts`).
   - **An empty list says what it looked for** when a time or conditions of its own narrow it ("Nothing for next week",
     "Nothing meets its conditions"; `screens/nothing.ts`, `NoRows`), never that all is well.
 - **As many rows as somebody set** reach the server (`rows`) where its answer holds fewer by itself (`holds` in `specs.ts`).

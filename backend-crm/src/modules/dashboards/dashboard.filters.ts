@@ -296,5 +296,26 @@ export function periodFieldOf(definition: ReportDefinition, fields: readonly Per
     return fields.find((f) => f.key === key) ?? null;
 }
 
+/** The days counted from a record's own dates (`AGE_FIELDS`) by the date they are counted from. */
+const AGE_OF: Readonly<Record<string, string>> = { ageDays: 'createdAt', unmodifiedDays: 'updatedAt' };
+
+/** A group without its tests of one date. Only what every record has to meet goes: one of several alternatives stays as it is. */
+function withoutTestsOf(date: string, group: ConditionGroup): ConditionGroup {
+    if (group.match === 'any' && group.conditions.length > 1) return group;
+    const stays = (node: ConditionGroup['conditions'][number]) => isConditionGroup(node) || (AGE_OF[node.field] ?? node.field) !== date || node.op === 'empty' || node.op === 'not_empty';
+    return { ...group, conditions: group.conditions.filter(stays).map((node) => (isConditionGroup(node) ? withoutTestsOf(date, node) : node)) };
+}
+
+/**
+ * What a widget runs under a period of its own that goes by `date`: that takes the place of the days the report keeps for the
+ * same date ("ends in the next 90 days"). Both at once would leave the few records of both, or none. The very definition
+ * when it tests no such days.
+ */
+export function withoutDaysOf<D extends ReportDefinition>(definition: D, date: string): D {
+    if (!definition.conditions) return definition;
+    const conditions = withoutTestsOf(date, definition.conditions);
+    return JSON.stringify(conditions) === JSON.stringify(definition.conditions) ? definition : { ...definition, conditions };
+}
+
 export const ownerRule = (owners: readonly string[]): ConditionRule => ({ field: OWNER_FIELD, op: 'in', values: [...owners] });
 export const periodRule = (field: string, range: PeriodRange): ConditionRule => ({ field, op: 'between', value: range.from, value2: range.to });

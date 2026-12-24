@@ -5,7 +5,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { settingsService } from '../settings/settings.service.js';
-import { PLAIN_WIDGET, type Widget } from './dashboard.definition.js';
+import { parseWidgets, PLAIN_WIDGET, widgetSchema, type Widget } from './dashboard.definition.js';
 import { dashboardService, type DashboardDto } from './dashboard.service.js';
 import { TAB_WIDGETS } from './dashboard.tabs.js';
 
@@ -81,6 +81,11 @@ beforeEach(() => {
         upsert: async ({ where, create }: { where: { id: string }; create: Pick<BoardRow, 'id' | 'scope'> }) => {
             if (!boards.some((row) => row.id === where.id)) insert(boards, board(create), board(create));
         },
+        updateMany: async ({ where, data }: { where: { id: string }; data: Partial<BoardRow> }) => {
+            const row = boards.find(({ id }) => id === where.id);
+            if (row) Object.assign(row, data);
+            return { count: Number(row !== undefined) };
+        },
     });
     stub('dashboardPersonalLayout', {
         findMany: async ({ where }: { where: { owner: string; dashboardId: { in: string[] } } }) => layouts.filter((row) => row.owner === where.owner && where.dashboardId.in.includes(row.dashboardId)),
@@ -105,7 +110,7 @@ afterEach(() => {
     setSnapshotForTests(null);
 });
 
-const builtIn = (id: string, widgetKey: 'today-tiles' | 'today-queue' | 'team-table', extra: Partial<Widget> = {}): Widget => ({ ...PLAIN_WIDGET, id, source: { kind: 'builtin', widgetKey }, view: 'list', ...extra });
+const builtIn = (id: string, widgetKey: 'today-tiles' | 'today-queue' | 'team-table' | 'deals-to-push', extra: Partial<Widget> = {}): Widget => ({ ...PLAIN_WIDGET, id, source: { kind: 'builtin', widgetKey }, view: 'list', ...extra });
 const tomorrow = builtIn('mine', 'today-queue', { title: 'Tomorrow', period: { preset: 'tomorrow' } });
 const ids = ({ widgets }: DashboardDto) => widgets.map(({ id }) => id);
 const refusedWith = (status: number) => (err: unknown) => err instanceof HttpError && err.statusCode === status;
@@ -191,5 +196,36 @@ describe('a role dashboard as one of its people has it', () => {
         await assert.rejects(dashboardService.savePersonal('floor', { widgets: [] }, root), refusedWith(400));
         // The dashboard has a row of its own: nothing is made for it.
         assert.equal(boards.length, 1);
+    });
+});
+
+/** Conditions can name customers. Neither Asha's role nor the admin's lists opportunities. */
+describe('a dashlet its viewer can’t open', () => {
+    const conditions = { match: 'all' as const, conditions: [{ field: 'organizationName', op: 'contains' as const, value: 'Saumyak' }] };
+    const closed = [
+        widgetSchema.parse({ id: 'own', view: 'list', source: { kind: 'own', module: 'opportunities', definition: { kind: 'table', columns: ['organizationName'], conditions } } }),
+        builtIn('push', 'deals-to-push', { options: { parts: ['quiet'], measure: null, conditions: { opportunities: conditions }, columns: {} } }),
+    ];
+    const says = (answer: unknown) => /Saumyak/.test(JSON.stringify(answer));
+    /** The board as the page sends it back once its first dashlet was moved to the end. */
+    const moved = ({ widgets: [first, ...rest] }: DashboardDto) => JSON.parse(JSON.stringify([...rest, first]));
+
+    it('comes without what was set on it, and keeps it when they save the board', async () => {
+        boards = [board({ id: 'today', scope: 'screen', owner: '' })];
+        layouts = [{ dashboardId: 'today', owner: 'asha', widgetsJson: JSON.stringify([...closed, tomorrow]), updatedAt: new Date(0) }];
+        const mine = await dashboardService.get('today', asha);
+        assert.deepEqual([ids(mine), says(mine), says(await dashboardService.list(asha))], [['own', 'push', 'mine'], false, false]);
+        const saved = await dashboardService.savePersonal('today', { widgets: moved(mine), layoutAt: mine.layoutAt }, asha);
+        assert.equal(says(saved), false);
+        assert.deepEqual(parseWidgets(layouts[0].widgetsJson), [closed[1], tomorrow, closed[0]]);
+    });
+
+    it('stays as it was made on a role dashboard, for one of its people and for everybody', async () => {
+        boards = [board({ id: 'floor', scope: 'role', roleIdsJson: '[5]', widgetsJson: JSON.stringify(closed) })];
+        const [hers, everybodys] = [await dashboardService.get('floor', asha), await dashboardService.get('floor', root)];
+        assert.deepEqual([says(hers), says(everybodys)], [false, false]);
+        await dashboardService.savePersonal('floor', { widgets: moved(hers), layoutAt: null }, asha);
+        await dashboardService.update('floor', { widgets: moved(everybodys), updatedAt: everybodys.updatedAt }, root);
+        for (const { widgetsJson } of [layouts[0], boards[0]]) assert.deepEqual(parseWidgets(widgetsJson), [closed[1], closed[0]]);
     });
 });

@@ -818,8 +818,8 @@ export const dashboardService = {
     async runWidget(body: unknown, user: AuthUser): Promise<WidgetRunDto> {
         const { source, view, rows, fresh, ...page } = widgetRunSchema.parse(body);
         const report = await openedSource(source, user);
-        const definition = plottedBy(report, view);
-        const { narrow, previous, filters } = await widgetNarrowing(report, page, user);
+        const { definition: narrowed, narrow, previous, filters } = await widgetNarrowing(report, page, user);
+        const definition = plottedBy(narrowed, view);
         const run = (rules: readonly ConditionRule[]) => runNarrowed(user, report.module, definition, view, rules, { rows, fresh });
         const [result, before] = await Promise.all([run(narrow), view === 'number' && previous ? run(previous.narrow) : null]);
         return { view, result, filters, previous: previous && before ? { from: previous.from, to: previous.to, result: before } : null };
@@ -832,8 +832,8 @@ export const dashboardService = {
     async exportWidget(res: Response, body: unknown, user: AuthUser): Promise<void> {
         const { source, view, format, name, ...page } = widgetExportSchema.parse(body);
         const report = await openedSource(source, user);
-        const { narrow } = await widgetNarrowing(report, page, user);
-        await reportService.export(res, { module: report.module, definition: plottedBy(report, view), format, name: name || report.name }, user, narrow);
+        const { definition, narrow } = await widgetNarrowing(report, page, user);
+        await reportService.export(res, { module: report.module, definition: plottedBy(definition, view), format, name: name || report.name }, user, narrow);
     },
 };
 
@@ -854,7 +854,7 @@ async function openedSource(source: WidgetSource, user: AuthUser): Promise<Resol
 }
 
 /** What a widget runs of its report: a chart of a table report plots what its "Chart by" counts. */
-const plottedBy = ({ definition }: ResolvedSource, view: Widget['view']): ReportDefinition => (view === 'chart' ? chartSummary(definition) : null) ?? definition;
+const plottedBy = (definition: ReportDefinition, view: Widget['view']): ReportDefinition => (view === 'chart' ? chartSummary(definition) : null) ?? definition;
 
 /**
  * The widgets a change adds, points at something else or sets another way (pure): only those are checked against the saver's

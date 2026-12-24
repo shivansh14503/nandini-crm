@@ -307,8 +307,8 @@ export interface PeriodRange {
 export interface WidgetFilters {
     /** It shows only the picked people's records. */
     people: boolean;
-    /** The days it shows and the date field it goes by; null when it shows every date. */
-    period: (PeriodRange & { field: string; label: string }) | null;
+    /** The days it shows and the date field it goes by; null when it shows every date. `replaces`: they take the place of days the report keeps for that date. */
+    period: (PeriodRange & { field: string; label: string; replaces: boolean }) | null;
 }
 
 /** What a widget that runs a definition is asked for. */
