@@ -1445,7 +1445,10 @@ stays. Earlier entries below that mention partner companies are history.
       **Dashlets** (2026-12-23): every saved dashboard has a tab of its own, with "Saved" always the last; the built-in
       tabs are boards like any other, which each person changes for themselves; each dashlet has its own name, refresh,
       time (days ahead too), people, conditions, columns and rows; new ones from the records of any module; one change is
-      kept at once, with undo. No migration.
+      kept at once, with undo. No migration. Reviewed on 2026-12-24: two windows or two admins no longer write over each
+      other, a time takes the place of a list's own days, lists take up to 50 rows, the editor always leaves its card in
+      sight. Known limits: SQL Server gives up on about 35 "is any of" conditions in one dashlet or report; a condition that
+      most of tens of thousands of records meet makes a tab slow, because their ids go with every question.
 - [x] RPT-02 Report builder — XL, Must, P5. Jira CRM-314. **Part 1** (2026-12-08): saved reports (`Report` table) and
       `/api/reports` (catalog, run, export, save / share with roles), table and summary reports on the list engine
       (`fullPage`, `aggregate`; system-design §8.32, api-plan §2.20). **Part 2** (2026-12-08): the Reports page

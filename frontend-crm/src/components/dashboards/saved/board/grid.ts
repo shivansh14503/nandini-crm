@@ -179,6 +179,8 @@ function spotOf({ heights, step, gap, at }: Track, widgets: readonly Cell['widge
 const OPEN = 4;
 /** The place the card has now is this much nearer, so that a still hand never lets it flicker between two. */
 const STAY = 14;
+/** Where cards of a column stand like all the others, a place under one looks just like the next one: that is what is meant then. */
+const UNSEEN = 1;
 
 /**
  * The place that puts a carried card closest to where it is held (`held`: its top left corner, from the grid's). It is
@@ -190,7 +192,7 @@ export function landingSlot<W extends Cell['widgets'][number]>(track: Track, oth
     let least = Infinity;
     for (const slot of slotsOf(others)) {
         const { x, y, open } = spotOf(track, put(others, card, slot), card.id, options);
-        const far = Math.hypot(x - held.x, y - held.y) + open * OPEN - (sameSlot(slot, now) ? STAY : 0);
+        const far = Math.hypot(x - held.x, y - held.y) + open * OPEN + (slot.under ? UNSEEN : 0) - (sameSlot(slot, now) ? STAY : 0);
         if (far < least) {
             least = far;
             best = slot;
