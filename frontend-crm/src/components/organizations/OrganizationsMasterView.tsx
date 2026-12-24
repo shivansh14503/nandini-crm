@@ -503,7 +503,6 @@ export function OrganizationsMasterView() {
                 totalCount: totalRecords,
                 displayTotalCount: fmtCount(totalRecords),
                 entityLabel: 'Organizations',
-                pageSizeOptions: [10, 25, 50, 100],
                 onPageChange: (pageZeroBased) => setCurrentPage(pageZeroBased + 1),
                 onRowsPerPageChange: (rows) => {
                     setRowsPerPage(rows);

@@ -13,6 +13,7 @@ import {
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { DEFAULT_PAGE_SIZE_OPTIONS } from './useAutoPageSize';
 import type { DataTablePaginationProps } from './types';
 
 export function DataTablePagination({
@@ -21,7 +22,7 @@ export function DataTablePagination({
     totalCount,
     onPageChange,
     onRowsPerPageChange,
-    pageSizeOptions = [10, 25, 50],
+    pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
     variant = 'compact',
     entityLabel = 'Records',
     displayTotalCount,
