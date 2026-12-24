@@ -3764,8 +3764,9 @@ longer in it; the address master and libphonenumber remain there through the lea
   **The time of day is never read in a render**: the business clock object stays the same all along, so the compiler
   keeps the first `clock.now()` for as long as the page is open, and "Just now" or a missing Overdue mark would stay all
   day. What a component draws reads the minute with `useNow` (`hooks/useNow.ts`) and the day with `useBusinessToday`; the
-  notification bell, the Activities list (Overdue marks, load window, and the Overdue pill, counted again when a row turns
-  overdue) and the activity drawer do.
+  notification bell, the Activities list (Overdue marks, load window) and the activity drawer do. What the server counts
+  by the clock (the list's Overdue, Today and Next 7 days pills) is asked for again every minute (`refetchInterval` of
+  `useServerListPage` / `useServerListSummary`).
 - **Theme:** MUI `cssVariables` with class-based colour schemes; see the root `CLAUDE.md` for the token rules.
 - **Filter pills follow the dropdowns:** a list's quick-view pills, scorecard cards and Filter dialog options read
   the same admin dropdown configuration as the forms (`useFormConfigs`, refreshed on the `form-configs` sync event
@@ -5657,11 +5658,13 @@ columns or stacked columns with a legend (first 60), a line or an area (first 12
 six largest parts and Other, a funnel (each band with its share of the first), or one figure. A click on a bar,
 column, part, slice or point opens the records behind it in a dialog (`ReportDrillDialog`: a table report's own
 columns, the module's usual ones for a summary; on touch a line's first tap shows the value and the second opens).
-A report groups by fields with one value per record. One whose value isn't a column of its own says where it is with the
-list engine's `groupExprFor` (a ticket's Helpdesk Team by name, a quotation's Trade Name from its organization, an
-activity's Video meeting by name); lists such as an activity's Attendees aren't offered. A ticket's Due Date and a
+A report groups by fields with one value per record. A built-in field whose value isn't a column of its own is named once,
+in the module's `specialSource` (a ticket's Helpdesk Team by name, a quotation's Trade Name from its organization, an
+activity's Video meeting by name, its Attendees, a project's requirement checklist): lists and reports filter by it, and
+sort and group by it when it is one value. Lists such as Attendees aren't offered as a grouping, and a saved report that
+still has one says so in its setup. A ticket's Due Date and a
 contract's Renewal Reminder Date hold the wall clock (`wallClockColumns`), so their stored day is the day.
-`report.groupings.test.ts` runs every grouping the builder offers.
+`report.groupings.test.ts` runs every grouping the builder offers and checks that every form field can be filtered by.
 Charts are plain SVG / boxes, no chart library; series colours are the `--crm-chart-series-*` tokens (validated for
 colour-blind separation in both modes), a single series uses the brand accent, and every mark has a tooltip. Shared
 readers may change and run a report but only save a copy.
@@ -6539,7 +6542,7 @@ refused because a form has no previous value) and one or more **actions**:
   2026-12-17), a ticket's owner (Assigned to or a Helpdesk Team), status changes with a reason dialog, line item Tally
   Serial checks, address copy, value formats (GST, PIN, PAN, IFSC), GST Number duplicate checks only for GST
   registration types, Closed Won / Lost taking no Customer Response (Response Rules tab; a
-  lost deal keeps its last one).
+  lost deal keeps its last one, or the one picked in the edit form as what it was lost on).
 - Starting rules (migration `20270225090000_field_rules_advance_amount`, CRM-387 / CRM-388): Opportunities "Advance
   Amount" shown at Advance Received and Closed Won, required at Advance Received, can't be more than Actual (Before Tax).
 - Products (migration `20270321090000_show_tally_serial`, CRM-537, `PRODUCT_TALLY_SERIAL_RULES`): Show Tally Serial No

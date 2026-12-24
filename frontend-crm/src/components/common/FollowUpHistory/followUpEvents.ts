@@ -1,6 +1,7 @@
 import type { AuditEntry } from '@/hooks/queries/useAuditLogs';
 import { parseTimeOfDay } from '@/utils/pastDates';
 import { businessWallClock, fmtDay, fmtShortDay, fmtTime } from '@/utils/formats';
+import { isClosedStage } from '@/utils/opportunityResponseRules';
 
 /** One item of a record's follow-up history. */
 export interface FollowUpEvent {
@@ -23,7 +24,7 @@ export interface FollowUpEvent {
     rating?: { from: string; to: string };
     /** Leads: unanswered calls in a row after this follow-up (shown when > 0). */
     unansweredCalls?: number;
-    /** Leads: this follow-up closed the lead, with that status. */
+    /** This change closed the record: a lead with that status, an opportunity at that Sales Stage. */
     closedAs?: string;
     /** Why the Rating is what it is. */
     reason?: string;
@@ -86,9 +87,13 @@ export function formatEventTime(iso: string): string {
 export function buildFollowUpEvents(entries: AuditEntry[]): FollowUpEvent[] {
     const state: FollowUpState = { nextFollowupDate: '', nextFollowupTime: '', customerResponse: '', remarks: '' };
     const events: FollowUpEvent[] = [];
+    /** An opportunity at Closed Won / Closed Lost. */
+    let closed = false;
 
     for (const entry of [...entries].reverse()) {
         const changes = (entry.changes ?? {}) as Record<string, unknown>;
+        const stage = entry.action === 'CREATE' ? str(changes.salesStage) : isDiff(changes.salesStage) ? str(changes.salesStage.to) : '';
+        if (stage) closed = isClosedStage(stage);
         const base = { id: entry.id, at: entry.createdAt, author: entry.changedBy };
 
         if (entry.action === 'CREATE') {
@@ -164,12 +169,14 @@ export function buildFollowUpEvents(entries: AuditEntry[]): FollowUpEvent[] {
         events.push({
             ...base,
             kind: 'followUp',
-            // The values in effect after this follow-up, picked again or not.
-            response: state.customerResponse || undefined,
+            // The values in effect after this follow-up, picked again or not. A closed deal is no longer followed up: the
+            // answer a lost one keeps shows only where it was picked.
+            response: closed && !isDiff(changes.customerResponse) ? undefined : state.customerResponse || undefined,
             remarks: state.remarks || undefined,
             previous,
             next,
             retained: previous !== '' && previous === next,
+            closedAs: closed && stage ? stage : undefined,
         });
     }
 

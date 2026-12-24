@@ -1,6 +1,12 @@
 import { keepPreviousData, useQuery, type QueryKey } from '@tanstack/react-query';
 import type { ListQuery, ListQueryApi, ListSummaryQuery } from '@/services/listQuery.service';
 
+interface ServerListOptions {
+    enabled?: boolean;
+    /** Asks again this often while the tab is in front: for a list whose pills go by the time of day. */
+    refetchInterval?: number;
+}
+
 /**
  * One page of a server-side list (filters, pill, card, search and sort run in SQL). Keeps the previous page on
  * screen while the next one loads (paging, search, sort, pills, filters). Keyed under the module's `list` key, so
@@ -14,13 +20,14 @@ export function useServerListPage<T, P extends string, B extends string>(
     listsKey: QueryKey,
     api: ListQueryApi<T, P, B>,
     body: ListQuery<P, B>,
-    options: { enabled?: boolean } = {}
+    options: ServerListOptions = {}
 ) {
     return useQuery({
         queryKey: [...listsKey, 'query', body] as const,
         queryFn: () => api.query(body),
         placeholderData: (previous, previousQuery) => (previous && limitOf(previousQuery?.queryKey) === body.limit ? previous : undefined),
         enabled: options.enabled ?? true,
+        refetchInterval: options.refetchInterval,
     });
 }
 
@@ -35,12 +42,13 @@ export function useServerListSummary<T, P extends string, B extends string>(
     listsKey: QueryKey,
     api: ListQueryApi<T, P, B>,
     body: ListSummaryQuery<P>,
-    options: { enabled?: boolean } = {}
+    options: ServerListOptions = {}
 ) {
     return useQuery({
         queryKey: [...listsKey, 'summary', body] as const,
         queryFn: () => api.summary(body),
         placeholderData: keepPreviousData,
         enabled: options.enabled ?? true,
+        refetchInterval: options.refetchInterval,
     });
 }

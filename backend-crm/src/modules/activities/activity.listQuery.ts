@@ -26,6 +26,17 @@ import { toActivityViews, WITH_ATTENDEES } from './activity.service.js';
 const A = 'a';
 const DAY_MS = 86_400_000;
 
+/** Video meeting by name (`Google Meet`), as the list shows it: the column holds the provider's key. */
+const VIDEO_MEETING = Prisma.sql`(CASE ${col(A, 'conferenceProvider')} ${Prisma.join(
+    Object.entries(VIDEO_PROVIDER_LABELS).map(([provider, label]) => Prisma.sql`WHEN ${provider} THEN ${label}`),
+    ' ',
+)} END)`;
+
+/** Whether any of the activity's attendees is one: by name, by email, or a colleague by full name (as the search box finds them). */
+const anyAttendee = (predicate: (value: Prisma.Sql) => Prisma.Sql) =>
+    Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[ActivityAttendee] AS [att] LEFT JOIN [dbo].[Users] AS [au] ON [au].[Username] = [att].[username]
+        CROSS APPLY (VALUES ([att].[name]), ([att].[email]), ([au].[fullName])) AS [who]([text]) WHERE [att].[activityId] = ${col(A, 'id')} AND ${predicate(Prisma.raw('[who].[text]'))})`;
+
 export const ACTIVITY_SHAPE: ModuleTableShape = {
     alias: A,
     columns: new Set(Object.values(Prisma.ActivityScalarFieldEnum)),
@@ -33,6 +44,11 @@ export const ACTIVITY_SHAPE: ModuleTableShape = {
     bitColumns: new Set(['allDay', 'externalOrganizer', 'seriesException', 'isDeleted']),
     customDataColumn: 'customDataJson',
     customValueEntity: 'Activity',
+    specialSource: (key) => {
+        if (key === 'videoMeeting') return { scalar: VIDEO_MEETING };
+        if (key === 'attendees') return { exists: anyAttendee };
+        return undefined;
+    },
 };
 
 /** SQL twin of `activityScopeWhere`: the role's scope for `action` (`list` on the list), or an invitation (attendee row) of the user. */
@@ -172,14 +188,6 @@ export function activitySortExprFor(sortBy: string, parts: Pick<ListParts, 'conf
     }
 }
 
-// ── Grouping ─────────────────────────────────────────────────────────────────
-
-/** Video meeting by name (`Google Meet`), as the list shows it: the column holds the provider's key. */
-const VIDEO_MEETING = Prisma.sql`(CASE ${col(A, 'conferenceProvider')} ${Prisma.join(
-    Object.entries(VIDEO_PROVIDER_LABELS).map(([provider, label]) => Prisma.sql`WHEN ${provider} THEN ${label}`),
-    ' ',
-)} END)`;
-
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
 /** List rows (the GET list's views, with `viewer`) for `ids`, in that order; no access filter (the engine scopes ids). */
@@ -203,7 +211,6 @@ export const activityListQueries = createListQueries<ActivityView>({
     defaultGroupBy: 'status',
     defaultSort: 'startAt',
     sortExprFor: (sortBy, parts) => activitySortExprFor(sortBy, parts),
-    groupExprFor: (fieldKey) => (fieldKey === 'videoMeeting' ? VIDEO_MEETING : null),
     searchSql: (search) => activitySearchSql(search),
     accessSql: activityAccessSql,
     extendFields: (fields) => {

@@ -168,6 +168,8 @@ export interface OpportunityEditFollowUpInput {
     responseRecorded: boolean;
     plan: FollowUpPlan;
     remarks: string;
+    /** The edit undoes an earlier one: it puts back what was recorded then. */
+    undoing?: boolean;
     /** The saved follow-up and Sales Stage, before this edit. */
     previous: FollowUpSlot;
     stage: { from: string; to: string };
@@ -176,12 +178,13 @@ export interface OpportunityEditFollowUpInput {
 /**
  * The follow-up rules of an opportunity edit (CRM-608, the lead flow of CRM-605): an edit without a Customer Response
  * changes details only, so it can't move the next follow-up (a closed stage still clears it) and writes no follow-up
- * history; an edit with one returns the history block of its FOLLOW_UP row. Null when nothing is recorded.
+ * history; an edit with one returns the history block of its FOLLOW_UP row. Null when nothing is recorded, as by an undo,
+ * which may move the follow-up back.
  */
-export function opportunityEditFollowUp({ responseRecorded, plan, remarks, previous, stage }: OpportunityEditFollowUpInput): OpportunityFollowUpSummary | null {
+export function opportunityEditFollowUp({ responseRecorded, plan, remarks, undoing = false, previous, stage }: OpportunityEditFollowUpInput): OpportunityFollowUpSummary | null {
     const next: FollowUpSlot = { date: plan.nextFollowupDate ?? '', time: plan.nextFollowupTime };
     if (!responseRecorded || !plan.customerResponse || CLOSED_STAGES.has(stage.to.trim())) {
-        if (!plan.followUpCleared && !sameFollowUpSlot(previous, next)) {
+        if (!undoing && !plan.followUpCleared && !sameFollowUpSlot(previous, next)) {
             throw fieldError('customerResponse', 'Pick a Customer Response to change the next follow-up.');
         }
         return null;

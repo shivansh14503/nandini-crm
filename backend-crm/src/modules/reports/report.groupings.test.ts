@@ -5,6 +5,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { formConfigService } from '../form-configs/formConfig.service.js';
+import { formFieldsOf } from '../form-configs/virtualForms.js';
 import { reportCatalog } from './report.catalog.js';
 import { REPORT_MODULES, type ReportModule } from './report.definition.js';
 import { REPORT_QUERIES } from './report.queries.js';
@@ -60,6 +61,17 @@ describe('the groupings a report offers', () => {
         assert.match(await groupedBy('tickets', 'team'), /SELECT \[g\]\.\[name\] FROM \[dbo\]\.\[SecurityGroups\].*\[t\]\.\[teamId\]/);
         assert.match(await groupedBy('quotations', 'tradeName'), /SELECT \[org\]\.\[tradeName\] FROM \[dbo\]\.\[Organization\].*\[q\]\.\[organizationId\]/);
         assert.match(await groupedBy('activities', 'videoMeeting'), /CASE \[a\]\.\[conferenceProvider\]/);
+    });
+
+    // The Filter dialog and the conditions offer every field but uploaded files; one without a value filters nothing out.
+    it('has a value to filter by for every field of a form', async () => {
+        const missing: string[] = [];
+        for (const module of REPORT_MODULES) {
+            const conditions = formFieldsOf(BUILT_IN_FORM_CONFIGS, module).filter(({ fieldType }) => fieldType !== 'file' && fieldType !== 'checkbox').map(({ fieldKey }) => ({ field: fieldKey, op: 'not_empty' as const }));
+            const problems = await REPORT_QUERIES[module].conditionProblems({ conditions: { match: 'all', conditions } }, admin);
+            missing.push(...problems.map(({ message }) => `${module}: ${message}`));
+        }
+        assert.deepEqual(missing, []);
     });
 
     it('doesn’t offer a list of people', () => {

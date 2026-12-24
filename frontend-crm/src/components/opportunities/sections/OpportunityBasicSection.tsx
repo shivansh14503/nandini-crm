@@ -81,6 +81,8 @@ export interface OpportunityBasicSectionProps {
     onDecisionPendingChange?: (pending: boolean) => void;
     /** The saved Sales Stage (edit): changing it needs a Customer Response (CRM-608). */
     savedStage?: string;
+    /** The stored Customer Response (edit): the form opens without one, and a deal that is lost keeps it. */
+    lastResponse?: string;
     /**
      * The BASIC tab of a sub-opportunity (view only): the parent's Billing Details, Commission and Documentation sections
      * are left out (CRM-617); its own Billing Details section (`subOpportunityInvoice`, Invoice No / Invoice Date) takes the
@@ -178,7 +180,7 @@ function ActualBeforeTaxField({ name }: { name: 'actualBeforeTax' }) {
     );
 }
 
-export function OpportunityBasicSection({ notify, onDecisionPendingChange, savedStage = '', asSubOpportunity = false, subOpportunityInvoice }: OpportunityBasicSectionProps) {
+export function OpportunityBasicSection({ notify, onDecisionPendingChange, savedStage = '', lastResponse = '', asSubOpportunity = false, subOpportunityInvoice }: OpportunityBasicSectionProps) {
     const getOptions = useDropdownOptionsGetter('opportunities');
     const { control, getValues, setValue, formState } = useFormContext<F>();
     const { mode } = useFormMode();
@@ -192,12 +194,14 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
     const billedInParts = partInvoices.length > 0;
 
     // Sales Stage → the Customer Responses that fit it → keep or reschedule the next follow-up (FollowUpDecision).
-    // Closed Won / Lost take neither a response nor a follow-up; a "no follow-up" response (Do Not Contact) clears the
-    // follow-up. Same rules on the server (opportunity.followUp.ts); admins set them in Form Builder › Response Rules.
+    // Closed Won / Lost take no follow-up; Closed Won no response either, Closed Lost any of them, as what the deal was
+    // lost on. A "no follow-up" response (Do Not Contact) clears the follow-up. Same rules on the server (opportunity.followUp.ts); admins set them in Form Builder › Response Rules.
     const responseRules = useOpportunityResponseConfig();
     const stage = useWatch({ control, name: 'salesStage' }) ?? '';
     const response = useWatch({ control, name: 'customerResponse' }) ?? '';
     const closed = editable && CLOSED_STAGES.has(stage);
+    /** A lost deal may say what it was lost on: a response of its own, else its last one stays. */
+    const lost = isEdit && stage === CLOSED_LOST_STAGE;
     const skipsFollowUp = isEdit && !closed && responseRules.noFollowUp(response);
     // An edit records a follow-up only with a Customer Response (CRM-608, as on leads): left empty, it changes details
     // only. A new Sales Stage (other than Closed Won / Lost) needs one.
@@ -213,7 +217,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
         responseOptional: true,
         suspended: closed,
     });
-    const stageResponses = responseRules.responseCategory ? responseRules.responsesFor(stage) : CUSTOMER_RESPONSES;
+    const stageResponses = responseRules.responseCategory ? responseRules.responsesFor(lost ? '' : stage) : CUSTOMER_RESPONSES;
     // A stored response from an older list still reads in view mode.
     const customerResponseOptions = !isEdit && response && !stageResponses.includes(response) ? [...stageResponses, response] : stageResponses;
     const onPickResponse = (next: string, previous: string) => {
@@ -225,7 +229,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
         if (!isEdit) return;
         const current = getValues('customerResponse') ?? '';
         if (CLOSED_STAGES.has(next)) {
-            if (current) setValue('customerResponse', '', { shouldDirty: true });
+            if (current && next !== CLOSED_LOST_STAGE) setValue('customerResponse', '', { shouldDirty: true });
             onSuspendChange(true);
             return;
         }
@@ -435,14 +439,14 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
 
                     {/* Picked to record a follow-up (a new opportunity has none to report on yet), from the responses that
                         fit the Sales Stage; left empty, the edit changes details only. Needed when the Sales Stage
-                        changes. Closing a deal takes none. */}
-                    {mode !== 'create' && !closed && (
+                        changes. A deal that is lost may take one, as what it was lost on; a won one takes none. */}
+                    {mode !== 'create' && (!closed || lost) && (
                         <Box ref={setResponseAnchor} sx={{ minWidth: 0, '&& > *': { mb: 0 } }}>
                             <RhfSelect<F>
                                 name="customerResponse"
                                 label="Customer Response"
                                 required={responseRequired}
-                                hint={!isEdit ? 'From the last follow-up' : responseRequired ? `Sales Stage changed: pick one for ${stage}` : 'Leave empty to change details only'}
+                                hint={!isEdit ? 'From the last follow-up' : lost ? 'What the deal was lost on' : responseRequired ? `Sales Stage changed: pick one for ${stage}` : 'Leave empty to change details only'}
                                 options={customerResponseOptions}
                                 // Already the admin's list, narrowed to the Sales Stage (Response Rules): the field's
                                 // whole list would offer responses the stage doesn't allow (CRM-192).
@@ -456,7 +460,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
                     {closed ? (
                         <FollowUpNote>
                             {stage === CLOSED_LOST_STAGE
-                                ? 'A lost deal takes no next follow-up: it is cleared when you save. Its last Customer Response stays, as what it was lost on.'
+                                ? `A lost deal takes no next follow-up: it is cleared when you save.${lost && !response && lastResponse ? ` "${lastResponse}" stays as what it was lost on, unless you pick another Customer Response.` : ''}`
                                 : 'A won deal keeps no Customer Response or next follow-up: both are cleared when you save.'}
                         </FollowUpNote>
                     ) : skipsFollowUp ? (

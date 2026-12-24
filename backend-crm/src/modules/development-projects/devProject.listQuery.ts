@@ -17,6 +17,10 @@ import { DEV_PROJECT_INCLUDE, toDevProjectDto, type DevProjectDto } from './devP
 
 const DP = 'dp';
 
+/** Whether any line of the project's requirement checklist is one. */
+const anyRequirement = (predicate: (value: Prisma.Sql) => Prisma.Sql) =>
+    Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[DevelopmentProjectRequirement] AS [req] WHERE [req].[projectId] = ${col(DP, 'id')} AND ${predicate(Prisma.raw('[req].[text]'))})`;
+
 export const DEV_PROJECT_SHAPE: ModuleTableShape = {
     alias: DP,
     columns: new Set(Object.values(Prisma.DevelopmentProjectScalarFieldEnum)),
@@ -24,6 +28,7 @@ export const DEV_PROJECT_SHAPE: ModuleTableShape = {
     bitColumns: new Set(['isDeleted']),
     customDataColumn: 'customDataJson',
     customValueEntity: 'DevelopmentProject',
+    specialSource: (key) => (key === 'requirements' ? { exists: anyRequirement } : undefined),
 };
 
 /** Quick view pills (`'all'` = none). */

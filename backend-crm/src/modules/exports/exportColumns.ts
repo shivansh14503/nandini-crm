@@ -3,6 +3,7 @@ import { formFieldsOf, formTabsOf, type FormModuleKey } from '../form-configs/vi
 import { numberCell, type TableCell, type XlsxColumn } from '../../utils/xlsxWriter.js';
 import { instantToZonedWallClock } from '../../utils/zonedTime.js';
 import { formattedTextToPlain } from '../pdf/document/formattedText.js';
+import { isVideoProvider, VIDEO_PROVIDER_LABELS } from '../calendar-sync/conference.rules.js';
 import { APPROVAL_STATUS_FIELD, APPROVAL_STATUS_LABEL, isApprovalModule } from '../approvals/approval.constants.js';
 import { CLOSED_WON_AT_FIELD, CLOSED_WON_AT_LABEL } from '../opportunities/opportunity.closedWon.js';
 
@@ -213,11 +214,14 @@ const asDate = (value: unknown): Date | null => {
     return date && Number.isFinite(date.getTime()) ? date : null;
 };
 
+/** A time without a zone is the wall clock already (a ticket's Due Date): the server's own zone must not move it. */
+const WALL_CLOCK_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
 /** An instant as `28-Nov-2026, 01:07 PM` on the business clock. */
 export function exportInstant(value: unknown, timeZone: string): string {
     const date = asDate(value);
     if (!date) return '';
-    const wall = instantToZonedWallClock(date, timeZone);
+    const wall = typeof value === 'string' && WALL_CLOCK_RE.test(value) ? value : instantToZonedWallClock(date, timeZone);
     const hour = Number(wall.slice(11, 13));
     const h12 = hour % 12 === 0 ? 12 : hour % 12;
     return `${exportDay(wall.slice(0, 10))}, ${String(h12).padStart(2, '0')}:${wall.slice(14, 16)} ${hour < 12 ? 'AM' : 'PM'}`;
@@ -313,6 +317,8 @@ export function formatExportCell(column: ExportColumn, value: unknown, ctx: Expo
         default:
             break;
     }
+    // By name, as the list shows it: the field holds the provider's key.
+    if (field.isSystem && field.fieldKey === 'videoMeeting' && isVideoProvider(value)) return VIDEO_PROVIDER_LABELS[value];
     // Formatted long text (CRM-383) exports as plain text.
     const text = field.fieldType === 'textarea' ? formattedTextToPlain(String(value)) : String(value);
     if (field.isSystem && !field.dropdownCategoryId && /Country$/.test(field.fieldKey)) return ctx.countryNames.get(text.toUpperCase()) || text;

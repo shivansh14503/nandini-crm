@@ -164,7 +164,8 @@ export function activitySortTime(activity: Pick<Activity, 'startAt' | 'createdAt
 export function isActivityOverdue(activity: Pick<Activity, 'status' | 'followupType' | 'startAt' | 'endAt'>, now: Date): boolean {
     if (activity.status !== 'Planned' || activity.followupType === NOTE_TYPE) return false;
     const due = Date.parse(activity.endAt || activity.startAt);
-    return Number.isFinite(due) && due < now.getTime();
+    // At the minute it ends, as the server's Overdue pill: `now` is the start of the minute where a page follows the clock.
+    return Number.isFinite(due) && due <= now.getTime();
 }
 
 // ── Form values ⇄ API ──────────────────────────────────────────────────────────

@@ -290,7 +290,7 @@ export function RescheduleDialog({
     const startAt = useWatch({ control, name: 'startAt' }) ?? '';
     const endAt = useWatch({ control, name: 'endAt' }) ?? '';
     const isTask = activity.followupType === TASK_TYPE;
-    const nowWall = instantToZonedWallClock(clock.now(), timeZone);
+    const nowWall = instantToZonedWallClock(useNow(), timeZone);
     // Busy times (P2-6) of the owner and invited colleagues, folded until asked for.
     const busyPeople = useMemo(
         () => [activity.assignedTo, ...(activity.attendees ?? []).filter((a) => a.kind === 'user' && a.username).map((a) => a.username as string)].filter(Boolean),

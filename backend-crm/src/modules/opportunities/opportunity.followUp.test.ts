@@ -103,6 +103,14 @@ describe('opportunityEditFollowUp (CRM-608: the lead follow-up flow on opportuni
         assert.equal(edit({ salesStage: 'Closed Lost', customerResponse: 'Requested Demo', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00 AM' }, true), null);
     });
 
+    it('an undo moves the follow-up back without a response, and records none', () => {
+        const back = { salesStage: 'Negotiation', customerResponse: 'Requested Demo', nextFollowupDate: '2026-11-20', nextFollowupTime: '09:00 AM' };
+        const gone = { date: '', time: '' };
+        const undo = (undoing: boolean) => opportunityEditFollowUp({ responseRecorded: false, plan: plan(back, false), remarks: 'Called', undoing, previous: gone, stage: { from: 'Closed Lost', to: 'Negotiation' } });
+        assert.equal(undo(true), null);
+        assert.equal(refusedAt(() => undo(false)), 'customerResponse');
+    });
+
     it('a picked response returns the history block: keep, new, or no follow-up', () => {
         assert.deepEqual(edit({ salesStage: 'Demo', customerResponse: 'Requested Demo', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00 AM' }, true, 'Called'), {
             response: 'Requested Demo',

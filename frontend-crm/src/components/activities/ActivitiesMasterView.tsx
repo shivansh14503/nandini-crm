@@ -92,6 +92,9 @@ const sortValue = (a: Activity, field: string): string | number => {
 
 const NO_RECORDS: Activity[] = [];
 
+/** Overdue, Today and Next 7 days go by the clock: on a page left open the server counts and lists them again every minute. */
+const COUNT_AGAIN_MS = 60_000;
+
 /** The activities list's rows on the server live under this key: every activity write refreshes them. */
 const ACTIVITY_LISTS_KEY = queryKeys.activities.lists();
 
@@ -380,7 +383,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
         ACTIVITY_LISTS_KEY,
         activityService,
         { criteria, pill, groupBy, sumBy },
-        { enabled: !embeddedInSearch && !resolution.loading }
+        { enabled: !embeddedInSearch && !resolution.loading, refetchInterval: COUNT_AGAIN_MS }
     );
     // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
     const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
@@ -452,7 +455,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
         }),
         [search, sortField, sortOrder, criteria, pill, scorecardConfigured, scorecardActiveId, groupBy]
     );
-    const pageQuery = useServerListPage(ACTIVITY_LISTS_KEY, activityService, { ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
+    const pageQuery = useServerListPage(ACTIVITY_LISTS_KEY, activityService, { ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch, refetchInterval: COUNT_AGAIN_MS });
     const { refetch: refetchPage } = pageQuery;
     const refetch = useCallback(async () => {
         const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
@@ -495,15 +498,6 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
         [embeddedInSearch, filtered, page, rowsPerPage, pageQuery.data]
     );
     const totalCount = embeddedInSearch ? filtered.length : (pageQuery.data?.total ?? 0);
-
-    // A row that becomes overdue while the page is open turns red by itself: the server counts the Overdue pill again.
-    const overdueRows = embeddedInSearch ? 0 : paginated.filter((a) => isActivityOverdue(a, now)).length;
-    const lastOverdue = useRef({ rows: paginated, count: overdueRows });
-    useEffect(() => {
-        const { rows, count } = lastOverdue.current;
-        lastOverdue.current = { rows: paginated, count: overdueRows };
-        if (rows === paginated && count !== overdueRows) void queryClient.invalidateQueries({ queryKey: ACTIVITY_LISTS_KEY });
-    }, [paginated, overdueRows, queryClient]);
 
     // A page past the end (rows deleted, or a narrower view) moves back to the last page.
     useEffect(() => {
