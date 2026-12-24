@@ -1792,6 +1792,8 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       and Export at All / Group / Own / None, apart from Opportunities, enforced on every sub-opportunity route, the
       list, reports, related list, record links, duplicates and audit trail; migration
       `20270410090000_sub_opportunity_permissions` keeps each role's access as it was.
+- [x] An opportunity with a sub-opportunity is edited only by the roles an admin allows (CRM-694, 2026-12-24): Edit after
+      sub-opportunity on the Opportunities row of Admin › Roles, Yes for admin and manager roles to start with.
 
 ### Phase 26 — Shared fields in the Form Builder (CRM-471, 2026-12-14)
 

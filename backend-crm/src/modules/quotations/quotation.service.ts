@@ -48,6 +48,7 @@ import {
     type QuotationInput,
 } from './quotation.validator.js';
 import { loadQuoteStageConfig, markQuotationRevised, opportunityHasQuotations, quotationSuperseded, reviseEarlierQuotations, startingQuoteStage } from './quotation.stageRules.js';
+import { lockedParentIds } from '../sub-opportunities/subOpportunity.core.js';
 import { assertOpportunityQuoteReady } from '../opportunities/opportunity.quoteReadiness.js';
 
 /**
@@ -228,7 +229,7 @@ async function replaceLineItems(
 /**
  * Quoting moves an open opportunity to "Proposal/Price Quote" (`stage`: the Sales Stage an admin set on the built-in
  * rule instead, CRM-642). A closed opportunity, one already there, one that waits for approval (its Sales Stage follows
- * the request, CRM-682), or a stage that is no longer an option: nothing moves.
+ * the request, CRM-682), one locked for the user by its sub-opportunities (CRM-694), or a stage that is no longer an option: nothing moves.
  */
 async function advanceOpportunityStage(tx: TransactionClient, opportunityId: string, user: AuthUser, stage: string): Promise<boolean> {
     // Same lock as an opportunity edit, so a concurrent edit can't write back a stale stage.
@@ -237,6 +238,7 @@ async function advanceOpportunityStage(tx: TransactionClient, opportunityId: str
     if (!opportunity || opportunity.isDeleted) return false;
     const terminal: readonly string[] = [...CLOSED_SALES_STAGES, stage];
     if (terminal.includes(opportunity.salesStage) || (await isAwaitingApproval(tx, 'opportunities', opportunityId))) return false;
+    if ((await lockedParentIds(tx, user, [opportunityId])).size > 0) return false;
     if (stage !== QUOTE_SALES_STAGE) {
         const option = await tx.dropdownOption.findFirst({ where: { value: stage, isActive: true, category: { key: 'opportunity_sales_stage', deletedAt: null } }, select: { id: true } });
         if (!option) return false;

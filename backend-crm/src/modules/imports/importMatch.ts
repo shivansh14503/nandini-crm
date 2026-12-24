@@ -3,6 +3,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { CONVERTED_STATUS } from '../leads/lead.validator.js';
 import { normaliseValues, phoneMatchVariants } from '../duplicates/match/normalise.js';
 import { canAccessRecord, type PermissionModule } from '../shared/accessControl.js';
+import { lockedParentIds, PARENT_LOCKED_MESSAGE } from '../sub-opportunities/subOpportunity.core.js';
 import type { ImportEntity, ImportRow } from './import.processor.js';
 
 /**
@@ -240,6 +241,7 @@ export async function resolveMatches(db: Db, rows: readonly ImportRow[], opts: R
     const candidates = await readCandidates(db, t, by, [...new Set(keys.filter((k): k is string => Boolean(k)))]);
     const mergedInto = [...candidates.values()].flat().map((row) => str(row.mergedIntoId)).filter((id): id is string => Boolean(id));
     const survivors = await survivorCodes(db, t, mergedInto);
+    const lockedParents = t.model === 'opportunity' ? await lockedParentIds(db, user, [...candidates.values()].flat().map((row) => String(row.id))) : new Set<string>();
 
     rows.forEach((row, i) => {
         const key = keys[i];
@@ -292,6 +294,10 @@ export async function resolveMatches(db: Db, rows: readonly ImportRow[], opts: R
         const code = t.code ? str(record[t.code]) : null;
         if (t.owner && !canAccessRecord(user, owned, t.permission, 'edit')) {
             out.set(row.rowNumber, { kind: 'fail', reason: `This matches a ${t.singular} you can't edit.` });
+            return;
+        }
+        if (lockedParents.has(id)) {
+            out.set(row.rowNumber, { kind: 'fail', reason: PARENT_LOCKED_MESSAGE });
             return;
         }
         if (t.model === 'lead' && str(record.status) === CONVERTED_STATUS) {

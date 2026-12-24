@@ -122,6 +122,23 @@ describe('Sub-opportunities (CRM-639)', () => {
     });
 });
 
+describe('Edit after sub-opportunity (CRM-694)', () => {
+    it('is a Yes / No right of Opportunities only, on with full access, off for own-records roles', () => {
+        for (const m of PERMISSION_MODULES) assert.equal(m.actions.includes('editParent'), m.key === 'opportunities', m.key);
+        assert.deepEqual(levelsFor(PERMISSION_MODULE_BY_KEY.opportunities, 'editParent'), ['all', 'none']);
+        assert.equal(FULL_PERMISSIONS.opportunities.editParent, 'all');
+        assert.equal(OWN_RECORDS_PERMISSIONS.opportunities.editParent, 'none');
+    });
+
+    it('is No until an admin turns it on, and No while Edit is None', () => {
+        assert.equal(normalizePermissions({ opportunities: { edit: 'all' } }).opportunities.editParent, 'none');
+        assert.equal(normalizePermissions({ opportunities: { edit: 'own', editParent: 'all' } }).opportunities.editParent, 'all');
+        const noEdit = normalizePermissions({ opportunities: { edit: 'none', editParent: 'all' } });
+        assert.equal(noEdit.opportunities.editParent, 'none');
+        assert.equal(openLevel(noEdit, 'opportunities'), 'none');
+    });
+});
+
 describe('Bulk action (CRM-490)', () => {
     it('is Yes / No on every module with a list Bulk action menu (not Documents or Sub-opportunities), independent of View', () => {
         for (const m of PERMISSION_MODULES) assert.equal(m.actions.includes('bulk'), !NO_BULK_MODULES.has(m.key), m.key);
