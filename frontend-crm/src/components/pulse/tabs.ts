@@ -2,17 +2,43 @@ import { ROUTES } from '@/config/constants';
 import type { PulseMe } from '@/types/pulse.types';
 
 /** The tabs of the Pulse page, in order. */
-export const PULSE_TABS = ['now', 'settings'] as const;
+export const PULSE_TABS = ['now', 'team', 'settings'] as const;
 export type PulseTab = (typeof PULSE_TABS)[number];
 
-/** The address of a tab, narrowed to a manager's team. */
-export const pulseHref = (tab: PulseTab, team: string | null = null) => `${ROUTES.PULSE}?${new URLSearchParams({ tab, ...(team ? { team } : {}) })}`;
+export const TAB_LABELS: Record<PulseTab, string> = { now: 'Right now', team: 'Team', settings: 'Settings' };
+
+/** The periods of the Team tab (backend `teamQuerySchema`). */
+export const TEAM_PERIODS = ['this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
+export type TeamPeriod = (typeof TEAM_PERIODS)[number];
+export interface TeamPeriodPick {
+    period: TeamPeriod;
+    /** Two days of the viewer's own (`custom`). */
+    from?: string;
+    to?: string;
+}
+export const DEFAULT_TEAM_PERIOD: TeamPeriodPick = { period: 'last_7_days' };
+
+const isDay = (value: string | null): value is string => value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+/** The period in an address; anything that doesn't read as one is the default. */
+export function teamPeriodOf(params: Pick<URLSearchParams, 'get'>): TeamPeriodPick {
+    const period = TEAM_PERIODS.find((one) => one === params.get('period'));
+    if (!period) return DEFAULT_TEAM_PERIOD;
+    if (period !== 'custom') return { period };
+    const [from, to] = [params.get('from'), params.get('to')];
+    return isDay(from) && isDay(to) ? { period, from, to } : DEFAULT_TEAM_PERIOD;
+}
+
+/** The query of a tab, narrowed to a manager's team; what a person's day is given to find the way back. */
+export const pulseQuery = (tab: PulseTab, team: string | null = null, pick: TeamPeriodPick | null = null): string => new URLSearchParams({ tab, ...(team ? { team } : {}), ...pick }).toString();
+
+export const pulseHref = (...place: Parameters<typeof pulseQuery>) => `${ROUTES.PULSE}?${pulseQuery(...place)}`;
 
 /** The tabs a person may open: the settings need the Monitoring area, which is what sees everyone. */
 export const tabsFor = (me: PulseMe): readonly PulseTab[] => PULSE_TABS.filter((tab) => tab !== 'settings' || me.sees === 'everyone');
 
-/** The address of one person's day; `team` is what the way back to the screens is narrowed to. */
-export function personHref(username: string, { date = null, team = null }: { date?: string | null; team?: string | null } = {}): string {
-    const params = new URLSearchParams({ ...(date ? { date } : {}), ...(team ? { team } : {}) }).toString();
+/** The address of one person's day; `back` is the query (`pulseQuery`) of the screen it was opened from. */
+export function personHref(username: string, { date = null, back = null }: { date?: string | null; back?: string | null } = {}): string {
+    const params = new URLSearchParams({ ...(date ? { date } : {}), ...(back ? { back } : {}) }).toString();
     return `${ROUTES.PULSE}/${encodeURIComponent(username)}${params ? `?${params}` : ''}`;
 }

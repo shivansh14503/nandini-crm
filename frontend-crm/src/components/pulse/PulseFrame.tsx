@@ -6,21 +6,21 @@ import { Box } from '@mui/material';
 import { dash, ellipsis, focusRing, HOVER, pressedSx, stillSx, surface, tint, type, type Sx } from '@/components/dashboards/kit/dash';
 import { PulseIcon } from './PulseIcon';
 import { PulseShell } from './PulseShell';
-import { pulseHref, type PulseTab } from './tabs';
-
-const LABELS: Record<PulseTab, string> = { now: 'Right now', settings: 'Settings' };
+import { pulseHref, TAB_LABELS, type PulseTab } from './tabs';
 
 export interface PulseFrameProps {
     /** The tabs the person may open. */
     tabs: readonly PulseTab[];
     open: PulseTab;
+    /** The team the open tab is narrowed to: another tab opens on it too. */
+    team?: string | null;
     /** The tab's own controls, at the right end of the header. */
     actions?: ReactNode;
     children: ReactNode;
 }
 
 /** The Pulse page around a tab: the menu bar, and one header with the tabs and what the open one can do. */
-export function PulseFrame({ tabs, open, actions, children }: PulseFrameProps) {
+export function PulseFrame({ tabs, open, team = null, actions, children }: PulseFrameProps) {
     return (
         <PulseShell>
             <Box component="header" sx={{ ...surface, ...headerSx }}>
@@ -34,8 +34,8 @@ export function PulseFrame({ tabs, open, actions, children }: PulseFrameProps) {
                 </Box>
                 <Box component="nav" aria-label="Pulse" sx={{ display: 'flex', gap: '2px', minWidth: 0, maxWidth: '100%', overflowX: 'auto', scrollbarWidth: 'none' }}>
                     {tabs.map((tab) => (
-                        <Box key={tab} component={Link} href={pulseHref(tab)} aria-current={tab === open ? 'page' : undefined} sx={tabSx(tab === open)}>
-                            {LABELS[tab]}
+                        <Box key={tab} component={Link} href={pulseHref(tab, tab === 'settings' ? null : team)} aria-current={tab === open ? 'page' : undefined} sx={tabSx(tab === open)}>
+                            {TAB_LABELS[tab]}
                         </Box>
                     ))}
                 </Box>

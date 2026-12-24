@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { PulsePage } from '@/components/pulse/PulsePage';
+import { teamPeriodOf } from '@/components/pulse/tabs';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 
@@ -16,10 +17,10 @@ function SignedInPulse() {
 
     if (loading) return pending;
     if (!user) return null;
-    return <PulsePage tab={params.get('tab')} team={params.get('team')} />;
+    return <PulsePage tab={params.get('tab')} team={params.get('team')} period={teamPeriodOf(params)} />;
 }
 
-/** /pulse (CRM-685): `?tab=` opens a tab, `&team=` narrows it to a manager's people. Every hook runs inside the Suspense boundary (useSearchParams needs one). */
+/** /pulse (CRM-685): `?tab=` opens a tab, `&team=` narrows it to a manager's people, `&period=` (`&from=&to=`) picks the days of the Team tab. Every hook runs inside the Suspense boundary (useSearchParams needs one). */
 export default function Page() {
     return (
         <Suspense fallback={pending}>

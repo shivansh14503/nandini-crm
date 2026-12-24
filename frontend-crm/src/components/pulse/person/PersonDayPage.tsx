@@ -20,26 +20,28 @@ import { StateMark } from '../kit/marks';
 import { RecordName } from '../kit/RecordName';
 import { nowWords } from '../now/nowText';
 import { PulseShell } from '../PulseShell';
-import { personHref, pulseHref } from '../tabs';
+import { personHref, PULSE_TABS, pulseHref, TAB_LABELS } from '../tabs';
 import { PersonDay } from './PersonDay';
 
 export interface PersonDayPageProps {
     username: string;
     /** null = today. */
     date: string | null;
-    /** The team the screen before was narrowed to. */
-    team: string | null;
+    /** The query of the Pulse screen it was opened from. */
+    back: string | null;
 }
 
 /** /pulse/<username>: one person's day, for who sees their activity. */
-export function PersonDayPage({ username, date, team }: PersonDayPageProps) {
+export function PersonDayPage({ username, date, back }: PersonDayPageProps) {
     const router = useRouter();
     const { user } = useAuth();
     const { data, isError, error, isPlaceholderData, refetch } = usePulseDay(username, date);
+    const from = PULSE_TABS.find((tab) => tab === new URLSearchParams(back ?? '').get('tab')) ?? 'now';
+    const backText = `Back to ${TAB_LABELS[from]}`;
     return (
         <PulseShell>
             <Box component="header" sx={{ ...surface, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 12px', p: '11px 14px' }}>
-                <Box component={Link} href={pulseHref('now', team)} aria-label="Back to Right now" data-tip="Back to Right now" sx={{ ...linkPill, width: PILL_HEIGHT, justifyContent: 'center' }}>
+                <Box component={Link} href={back ? `${ROUTES.PULSE}?${back}` : pulseHref(from)} aria-label={backText} data-tip={backText} sx={{ ...linkPill, width: PILL_HEIGHT, justifyContent: 'center' }}>
                     <ArrowBackIcon sx={{ fontSize: 19 }} />
                 </Box>
                 {data ? <UserAvatar name={data.person.name} photoUrl={data.person.photoUrl} size={40} /> : <Ghost sx={{ width: 40, height: 40, borderRadius: '50%' }} />}
@@ -50,7 +52,7 @@ export function PersonDayPage({ username, date, team }: PersonDayPageProps) {
                     <Box sx={{ minHeight: 19 }}>{data && <NowLine data={data} />}</Box>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    {data && <DatePill day={date ?? data.today} today={data.today} min={data.firstDay} onChange={(day) => router.replace(personHref(username, { date: day === data.today ? null : day, team }), { scroll: false })} />}
+                    {data && <DatePill day={date ?? data.today} today={data.today} min={data.firstDay} onChange={(day) => router.replace(personHref(username, { date: day === data.today ? null : day, back }), { scroll: false })} />}
                     {hasAdminArea(user, 'monitoring') && (
                         <Box component={Link} href={`${ROUTES.AUDIT_LOG}?user=${encodeURIComponent(username)}`} sx={{ ...linkPill, gap: '7px', px: '12px' }}>
                             <HistoryIcon aria-hidden sx={{ fontSize: 18, color: dash.muted }} />

@@ -20,7 +20,7 @@ import { PulseCard } from '../kit/PulseCard';
 import { clockOf } from '../kit/time';
 import { PulseFrame } from '../PulseFrame';
 import { PulseOff } from '../PulseOff';
-import { pulseHref, type PulseTab } from '../tabs';
+import { pulseHref, pulseQuery, type PulseTab } from '../tabs';
 import { LatestActivity } from './LatestActivity';
 import { NowBlocks, NowTable } from './NowList';
 import { NowTiles } from './NowTiles';
@@ -49,6 +49,7 @@ export function RightNowTab({ tabs, me, team }: RightNowTabProps) {
         <PulseFrame
             tabs={tabs}
             open="now"
+            team={team}
             actions={
                 <>
                     <LivePill asOf={data?.asOf} failed={isError} reading={isFetching} everySeconds={NOW_REFRESH_MS / 1000} onRefresh={refresh} />
@@ -89,7 +90,7 @@ function Everyone({ data, team, stale }: { data: PulseNow; team: string | null; 
                     sx={{ flex: '999 1 700px', maxWidth: '100%' }}
                 >
                     {rows.length > 0 ? (
-                        <List data={data} rows={rows} self={user?.username ?? ''} team={team} sending={remind.isPending ? remind.variables.username : null} onRemind={(username) => remind.mutate({ username, record: null })} />
+                        <List data={data} rows={rows} self={user?.username ?? ''} back={pulseQuery('now', team)} sending={remind.isPending ? remind.variables.username : null} onRemind={(username) => remind.mutate({ username, record: null })} />
                     ) : (
                         <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>{filter ? 'Nobody right now.' : 'Nobody reports to them.'}</Box>
                     )}

@@ -1,9 +1,19 @@
 import type { ApiResponse } from '@/types/api.types';
 import type { NoticePerson, PulseBeat, PulseMe } from '@/types/pulse.types';
-import type { PulseNow, PulsePersonDay } from '@/types/pulseScreens.types';
+import type { PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
+import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
 import { apiClient } from './apiClient';
 
 const BASE = '/api/pulse';
+const EXPORT_TIMEOUT_MS = 2 * 60_000;
+
+export interface PulseTeamQuery {
+    team: string | null;
+    period: string;
+    from?: string;
+    to?: string;
+}
+const teamParams = ({ team, ...days }: PulseTeamQuery) => new URLSearchParams({ ...days, ...(team ? { team } : {}) }).toString();
 
 /** Pulse (epic CRM-685): backend modules/pulse/pulse.routes.ts. The settings are an admin setting (`PULSE_SETTING_KEY`). */
 export const pulseService = {
@@ -22,6 +32,15 @@ export const pulseService = {
     /** `team` = a manager, for them and the people below them. */
     async now(team: string | null): Promise<PulseNow> {
         return (await apiClient.get<ApiResponse<PulseNow>>(`${BASE}/now${team ? `?team=${encodeURIComponent(team)}` : ''}`)).data;
+    },
+    /** What people got done over some days; `team` = a manager, for them and the people below them. */
+    async team(query: PulseTeamQuery): Promise<PulseTeamWork> {
+        return (await apiClient.get<ApiResponse<PulseTeamWork>>(`${BASE}/team?${teamParams(query)}`)).data;
+    },
+    /** The same as an Excel file: a row a person, or a row a person and day. */
+    async teamFile(query: PulseTeamQuery, rows: 'people' | 'days'): Promise<{ blob: Blob; fileName: string }> {
+        const res = await fetchBinary(`${BASE}/team/export?${teamParams(query)}&rows=${rows}`, { accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, { timeoutMs: EXPORT_TIMEOUT_MS, timeoutMessage: 'The export took too long. Pick fewer days and try again.' });
+        return { blob: await res.blob(), fileName: parseContentDispositionFileName(res.headers.get('Content-Disposition'), 'Pulse team.xlsx') };
     },
     /** One person's day; null = today. */
     async day(username: string, date: string | null): Promise<PulsePersonDay> {

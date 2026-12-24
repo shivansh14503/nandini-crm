@@ -8,6 +8,7 @@ import { acceptPulseNotice, noticeStatus, pulseMe } from './pulse.me.js';
 import { pulseNow } from './pulse.now.js';
 import { beatSchema, recordBeat } from './pulse.record.js';
 import { remind } from './pulse.remind.js';
+import { exportTeamWork, teamWork } from './pulse.team.js';
 
 /**
  * /api/pulse (epic CRM-685): who is using what in the CRM. The settings are the company setting `monitoring.pulse`
@@ -18,6 +19,9 @@ import { remind } from './pulse.remind.js';
  *   GET  /notice/people  → who accepted the notice and who hasn't yet (Monitoring area)
  *   GET  /now?team=      → PulseNow: everybody I see with what they have open, their day so far, what is due and who needs
  *                          attention; `team` = a manager, for them and the people below them
+ *   GET  /team?team=&period=&from=&to=  → PulseTeamWork: what they got done over some days (the last 7 by default, at most
+ *                          92) beside the days before, person by person; `from` and `to` with `period=custom`
+ *   GET  /team/export?…&rows=people|days  → the same as an Excel file: a row a person, or a person and day
  *   GET  /people/:username/day?date=  → PulsePersonDay: one person's day (today by default); also my own, while the setting
  *                          `access.ownDay` allows it
  *   POST /people/:username/remind  { record? } → { remindedAt }: a notification asking them to look at their work, or at one
@@ -52,6 +56,14 @@ pulseRouter.get('/notice/people', requireAdminArea(PULSE_AREA), async (_req: Req
 
 pulseRouter.get('/now', async (req: Request, res: Response) => {
     sendSuccess(res, await pulseNow(req.query, requireUser(req)));
+});
+
+pulseRouter.get('/team', async (req: Request, res: Response) => {
+    sendSuccess(res, await teamWork(req.query, requireUser(req)));
+});
+
+pulseRouter.get('/team/export', async (req: Request, res: Response) => {
+    await exportTeamWork(res, req.query, requireUser(req));
 });
 
 pulseRouter.get('/people/:username/day', async (req: Request, res: Response) => {

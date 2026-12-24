@@ -7490,3 +7490,14 @@ on** (Pulse › Settings, `/pulse?tab=settings`, also Admin › Monitoring › P
 - **Emails sent** (`pulse.emails.ts`): those written in the CRM plus those of the person's own mailbox that email logging
   filed; the mailbox's copy of one of the CRM's counts once. The subject shows only for an email of the CRM on a record the
   viewer may open.
+- **Team** (CRM-690, `/pulse?tab=team&team=&period=&from=&to=`; `pulse.team.ts`): what everybody got done over at most 92
+  days (the last 7 by default) beside the days before. The database only counts; `workFigures`, `columnsOf`, `cellOf`,
+  `teamRows`, `byHourOf` and `teamTable` are pure. Rules: *on time* counts what was due before today (today's column shows
+  done / due instead); while the period runs, the last of the days before counts only up to this time of day; *active a
+  day* averages the days a person was active; *follow-ups* are completed activities on leads and opportunities; an hour
+  counts from 5 active minutes. A column is a working day (a day off only with something on it), a week for more than 14
+  days. A row is marked, with a reminder, by the "late" and "on time" limits of the settings.
+- **Reading many records**: calls and logged emails are read with a join (`pulse.busy.ts`, `pulse.emails.ts`), not as a
+  Prisma relation: that names every parent record in a parameter, and a month of a team passes SQL Server's 2,100.
+- **Export**: the Team tab's numbers as an Excel file, a row a person or a row a person and day, audited as `EXPORT` on
+  `ListExport:pulse` (Export history, large export alert). `writeXlsx` writes a cell given as a number as a number.
