@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 
 import { usePermissions } from '@/hooks/usePermissions';
@@ -46,7 +47,26 @@ const closeWonSx = {
     '&:hover': { color: 'var(--crm-emerald-700)', borderColor: 'var(--crm-emerald-600)', backgroundColor: 'var(--crm-emerald-100)' },
 } as const;
 
+const deleteSx = {
+    ...outlinedSx,
+    '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' },
+} as const;
+
 type Notify = (message: string, severity?: 'success' | 'error') => void;
+
+/** Asks, then moves one to the recycle bin (list row, drawer and record page); true once it is deleted. */
+export async function deleteSubOpportunity(record: Pick<SubOpportunity, 'id' | 'subOpportunityCode' | 'opportunityCode' | 'invoiceNo' | 'status'>, notify: Notify): Promise<boolean> {
+    const raised = record.status === IN_PROCESS ? '' : ` Its invoice${record.invoiceNo ? ` ${record.invoiceNo}` : ''} was already raised.`;
+    if (!window.confirm(`Delete ${record.subOpportunityCode}?${raised} What it bills can be billed again on ${record.opportunityCode}.`)) return false;
+    try {
+        await subOpportunityService.delete(record.id);
+        notify(`${record.subOpportunityCode} deleted.`, 'success');
+        return true;
+    } catch (err) {
+        notify(err instanceof Error && err.message ? err.message : 'The sub-opportunity could not be deleted.');
+        return false;
+    }
+}
 
 /** Mark as Closed Won: Invoice No and Invoice Date are needed by then (filled from the sub-opportunity, editable here). */
 function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpportunity; open: boolean; onClose: () => void; notify: Notify }) {
@@ -92,7 +112,7 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
                 <Typography sx={{ fontSize: '0.84rem', color: 'var(--mui-palette-text-secondary)' }}>
                     Its lines and totals are fixed from now on, and the opportunity&apos;s details are kept as they are today. A Closed Won
-                    sub-opportunity can&apos;t be changed or undone.
+                    sub-opportunity can&apos;t be changed any more, only deleted.
                 </Typography>
                 <TextField
                     size="small"
@@ -132,20 +152,31 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
 }
 
 /**
- * A sub-opportunity's status action (CRM-473, CRM-619): Mark as Closed Won while In Process. There is no Delete
- * (CRM-618) and no Cancel (CRM-624). Shown to roles whose Sub-opportunities Edit reaches it (CRM-639).
+ * A sub-opportunity's actions (CRM-473, CRM-619): Delete, in either status (CRM-693), and Mark as Closed Won while In
+ * Process; no Cancel (CRM-624). Shown to roles whose Sub-opportunities Delete / Edit reaches it (CRM-639). `onDeleted`
+ * leaves the deleted record (the drawer closes, the page goes to its opportunity).
  */
-export function SubOpportunityActions({ record, notify }: { record: SubOpportunity; notify: Notify }) {
+export function SubOpportunityActions({ record, notify, onDeleted }: { record: SubOpportunity; notify: Notify; onDeleted: () => void }) {
     const { canRecord } = usePermissions();
     const [open, setOpen] = useState(false);
     const canEdit = canRecord('sub-opportunities', 'edit', subOpportunityOwner(record));
 
-    if (!canEdit || record.status !== IN_PROCESS) return null;
+    const canDelete = canRecord('sub-opportunities', 'delete', subOpportunityOwner(record));
+    const canCloseWon = canEdit && record.status === IN_PROCESS;
+
+    if (!canCloseWon && !canDelete) return null;
     return (
         <>
-            <Button startIcon={<TaskAltOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setOpen(true)} sx={closeWonSx}>
-                Mark as Closed Won
-            </Button>
+            {canDelete && (
+                <Button startIcon={<DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />} onClick={() => void deleteSubOpportunity(record, notify).then((deleted) => deleted && onDeleted())} sx={deleteSx}>
+                    Delete
+                </Button>
+            )}
+            {canCloseWon && (
+                <Button startIcon={<TaskAltOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setOpen(true)} sx={closeWonSx}>
+                    Mark as Closed Won
+                </Button>
+            )}
             {open && <MarkClosedWonDialog record={record} open onClose={() => setOpen(false)} notify={notify} />}
         </>
     );

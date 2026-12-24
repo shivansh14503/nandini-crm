@@ -14,9 +14,12 @@ export interface RecycleBinSettings {
     purgeAfterDays: number | null;
 }
 
+/** The modules whose deleted records the bin lists: the CRM form modules, and sub-opportunities (CRM-693). */
+export type RecycleBinModule = CrmModuleKey | 'sub-opportunities';
+
 export interface RecycleBinItem {
     id: string;
-    module: CrmModuleKey;
+    module: RecycleBinModule;
     code: string | null;
     name: string;
     secondary: string | null;

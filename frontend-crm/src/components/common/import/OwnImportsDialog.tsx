@@ -8,7 +8,7 @@ import { errorMessage } from '@/components/settings/form-customization/builderUi
 import { useOwnImports } from '@/hooks/queries/useImportHistory';
 import { usePermissions } from '@/hooks/usePermissions';
 import { IMPORT_UNDO_DAYS, type ImportRunDto } from '@/types/importHistory.types';
-import type { ImportEntityType } from './types';
+import { canUndoImportOf, type ImportEntityType } from './types';
 import { ImportUndoAction } from './ImportUndoAction';
 
 export interface OwnImportsDialogProps {
@@ -71,8 +71,9 @@ export function OwnImportsDialog({ open, entity, plural, onClose }: OwnImportsDi
                 }}
             >
                 <Typography sx={hintSx}>
-                    You can undo an import of yours for {IMPORT_UNDO_DAYS} days: the records it added go to the Recycle Bin and the values it changed are put
-                    back. Records someone worked on since are kept and listed.
+                    {canUndoImportOf(entity)
+                        ? `You can undo an import of yours for ${IMPORT_UNDO_DAYS} days: the records it added go to the Recycle Bin and the values it changed are put back. Records someone worked on since are kept and listed.`
+                        : `These imports have no undo: to remove what one added, select those ${plural.toLowerCase()} in the list and use Bulk action › Delete Selected.`}
                 </Typography>
                 {list.isPending ? (
                     [0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={72} />)

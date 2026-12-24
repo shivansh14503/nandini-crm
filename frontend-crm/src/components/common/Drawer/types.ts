@@ -86,6 +86,8 @@ export interface EntityDetailDrawerProps {
     auditEntity?: { type: AuditEntityType; id: string };
     /** Created At / Last Modified stamps shown at the bottom of the overview tab only. */
     recordAudit?: RecordAuditStamp;
+    /** Whether the user's role may edit it, when that isn't `module`'s Edit on `recordAudit` (a record owned through another). */
+    recordEditable?: boolean;
     includeChangesTab?: boolean; // Default true: attaches the standardized 'Changes' tab (needs auditEntity)
     /** Adds the Send email button to the header (COM-01). The record's emails are in its record page's Email History. */
     customerEmail?: { module: CustomerEmailModule; id: string };

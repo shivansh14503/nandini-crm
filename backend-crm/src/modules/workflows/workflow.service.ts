@@ -1,4 +1,4 @@
-import { ownerSettable, recordsDeletable, WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
+import { ownerSettable, WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
@@ -44,8 +44,6 @@ export interface WorkflowOptions {
     ownerLabel: string | null;
     /** Whether a rule may change the owner ("Owner changed", "Change the owner"): not a sub-opportunity's (CRM-640). */
     ownerSettable: boolean;
-    /** Whether its records can be deleted ("Deleted", "Restored"): sub-opportunities never are. */
-    deletable: boolean;
     /** Activity types "Create an activity" offers; empty when the module's records can't have activities. */
     activityTypes: { value: string; label: string }[];
     /** Shared customer email templates of the module (and general ones). */
@@ -215,7 +213,6 @@ export const workflowService = {
             settableFields: massSettableFields(module, ctx.configs),
             ownerLabel: ownerLabelOf(module, ctx.configs, info.hasOwner),
             ownerSettable: ownerSettable(module),
-            deletable: recordsDeletable(module),
             activityTypes: activities ? activityTypesOf(ctx.configs) : [],
             emailTemplates: templates,
             customerEmail: (CUSTOMER_EMAIL_MODULES as readonly string[]).includes(module),
@@ -304,7 +301,6 @@ export const workflowService = {
             fields: ctx.fields,
             hasOwner: info.hasOwner,
             ownerSettable: ownerSettable(module),
-            deletable: recordsDeletable(module),
             activityTypes: activities ? activityTypesOf(ctx.configs) : [],
             createTargets: createTargets(ctx.configs, module),
         });

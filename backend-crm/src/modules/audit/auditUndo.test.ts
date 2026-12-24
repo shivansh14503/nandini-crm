@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { REDACTED } from '../../services/auditCatalog.js';
-import { buildUndoPatch, CALENDAR_CHANGE_REASON, entryActions, fieldValue, FOLLOW_UP_LOCK_REASON, isImportHistoryEntry, planUndo, sameValue, undoBlockFor } from './auditUndo.js';
+import { buildUndoPatch, CALENDAR_CHANGE_REASON, entryActions, fieldValue, FOLLOW_UP_LOCK_REASON, isImportHistoryEntry, planUndo, sameValue, SUB_OPPORTUNITY_LOCK_REASON, undoBlockFor } from './auditUndo.js';
 
 describe('sameValue', () => {
     it('treats every blank spelling alike', () => {
@@ -213,5 +213,12 @@ describe('undo of locked fields (P2-4 follow-up activities, P2-5 calendar change
         assert.deepEqual(block, { fields: 'all', reason: CALENDAR_CHANGE_REASON });
         const plan = planUndo({ nextFollowupDate: { from: '2026-12-02', to: '2026-12-03' } }, { nextFollowupDate: '2026-12-03' }, block);
         assert.equal(plan[0].status, 'blocked');
+    });
+});
+
+describe('undoBlockFor: sub-opportunities (CRM-693)', () => {
+    it('undoes only Invoice No and Invoice Date', () => {
+        const block = undoBlockFor({ entityType: 'SubOpportunity' }, { status: 'Closed Won', invoiceNo: 'INV-1', invoiceDate: '2026-12-01', grandTotal: 100 });
+        assert.deepEqual(block, { fields: new Set(['status', 'grandTotal']), reason: SUB_OPPORTUNITY_LOCK_REASON });
     });
 });

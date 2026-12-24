@@ -3,7 +3,7 @@ import { createEntityHooks } from './createEntityHooks';
 import { queryKeys } from './queryKeys';
 import { useServerListPage, useServerListSummary } from './useServerList';
 
-/** Activities › Documents: list and detail only (documents are written from the opportunity form). */
+/** Activities › Documents. Writes go through `useDocumentActions` (components/documents). */
 const documentHooks = createEntityHooks(queryKeys.documents, documentService);
 
 export const useDocument = documentHooks.useDetail;

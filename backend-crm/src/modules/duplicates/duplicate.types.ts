@@ -2,6 +2,9 @@ import type { DupAction, DuplicateRule, DupModule, MatchMethod } from './core/ru
 import type { CandidateRow } from './duplicate.candidates.js';
 import type { MatchKind } from './match/normalise.js';
 
+/** What a match can be on: the modules with duplicate rules, and an opportunity's document (one per opportunity, CRM-693). */
+export type MatchedModule = DupModule | 'documents';
+
 /**
  * Duplicate rules (DAT-01): what a client sees of a match, in a 409 (`duplicates`) and from POST /api/duplicates/check.
  * Same fields as frontend `types/duplicates.types.ts` (docs/api-plan.md "Duplicates").
@@ -21,7 +24,7 @@ export interface DuplicateMatchDto {
     /** The user's own value, normalised (E.164 number, lower-cased email…). */
     value: string;
     /** The module of the record matched, and its column that matched. */
-    module: DupModule;
+    module: MatchedModule;
     matchedField: string;
     matchKind: MatchKind;
     /** Similar names only. */

@@ -102,6 +102,12 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
 
     // Opportunities write their document (Documentation section): the Documents list follows them.
     if (key === 'opportunities') invalidate(queryKeys.documents.all);
+    // A document added, changed or deleted in Documents is its opportunity's Documentation section (CRM-693).
+    if (key === 'documents') {
+        invalidate(queryKeys.opportunities.details());
+        invalidate(queryKeys.opportunities.lists());
+        invalidate(auditLogKeys.all);
+    }
     // Products show how many opportunities carry them (Usage): line item and stage changes move the counts.
     if (key === 'opportunities') invalidate(queryKeys.products.all);
     // A new Sales Stage moves the opportunity's quotations to the matching Quote Stage (quotation.stageRules on the

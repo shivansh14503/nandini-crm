@@ -1,5 +1,5 @@
 import type { Workbook } from 'exceljs';
-import { MODULE_NOUNS, targetFieldLabel } from '@/lib/duplicates/catalog';
+import { duplicateModuleNoun, otherMatchedColumn } from '@/components/forms/duplicateMatchDisplay';
 import type { ImportSkippedRow } from '@/services/import.service';
 import type { TrackedImport } from '@/services/importTracker';
 import type { DuplicateMatch } from '@/types/duplicates.types';
@@ -61,16 +61,15 @@ export function importDuplicateMatchText(match: DuplicateMatch): string {
     const verb = match.matchKind === 'fuzzy' ? 'is similar to' : 'is already on';
     // From an import's history: the record is left unnamed for everyone, so don't say the reader can't open it.
     if (match.redacted) {
-        const { noun, article } = MODULE_NOUNS[match.module];
+        const { noun, article } = duplicateModuleNoun(match.module);
         return `${what} ${verb} ${article} ${noun}`;
     }
     if (!match.visible || !match.name) return `${what} ${verb} a record you can't open`;
     const who = [match.code, match.name].filter(Boolean).join(' · ');
     const org = match.organizationName ? ` (${match.organizationName})` : '';
-    // A "Same value" rule (CRM-462) matches the same field, named by `fieldLabel`.
-    const column = match.method === 'value' ? match.fieldLabel : targetFieldLabel(match.module, match.matchedField);
-    const where = column && column !== match.fieldLabel ? `, in ${column}` : '';
-    return `${what} ${verb} ${MODULE_NOUNS[match.module].noun} ${who}${org}${where}`;
+    const column = otherMatchedColumn(match);
+    const where = column ? `, in ${column}` : '';
+    return `${what} ${verb} ${duplicateModuleNoun(match.module).noun} ${who}${org}${where}`;
 }
 
 // Fixed colors on purpose: a spreadsheet file has no light / dark theme.

@@ -13,6 +13,7 @@ import { opportunityService } from '../opportunities/opportunity.service.js';
 import { organizationService } from '../organizations/organization.service.js';
 import { productService } from '../products/product.service.js';
 import { quotationService } from '../quotations/quotation.service.js';
+import { subOpportunityService } from '../sub-opportunities/subOpportunity.service.js';
 import { ticketService } from '../tickets/ticket.service.js';
 import { parseChanges } from './audit.format.js';
 import { auditIdParamSchema, auditUndoBodySchema } from './auditAdmin.query.js';
@@ -39,6 +40,7 @@ const RECORD_SERVICES: Readonly<Record<string, RecordService>> = {
     Contact: contactService,
     Organization: organizationService,
     Opportunity: opportunityService,
+    SubOpportunity: subOpportunityService,
     Quotation: quotationService,
     Product: productService,
     Ticket: ticketService,

@@ -4,6 +4,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { runWithDuplicatePolicy } from '../duplicates/duplicatePolicy.js';
 import type { ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
 import { CONVERTED_STATUS } from '../leads/lead.validator.js';
+import type { MassModuleKey } from '../mass-actions/massAction.modules.js';
 import { MASS_RUNTIME } from '../mass-actions/massAction.registry.js';
 import { mergedCustomFields, withLeadStatus } from '../mass-actions/massUpdatePatch.js';
 import { runWithQuietNotifications } from '../notifications/notification.quiet.js';
@@ -79,7 +80,8 @@ interface RecordService {
     update(id: string, patch: Record<string, unknown>, user: AuthUser): Promise<unknown>;
 }
 
-export const updateServiceFor = (entity: ImportEntity): RecordService => MASS_RUNTIME[entity].service as unknown as RecordService;
+/** The module's service. Only for entities that offer a match key (IMPORT_MATCH_KEYS), which all have a mass runtime. */
+export const updateServiceFor = (entity: ImportEntity): RecordService => MASS_RUNTIME[entity as MassModuleKey].service as unknown as RecordService;
 
 /**
  * Edits the matched record through its service, without a bell notification, with the duplicate rules checked only for

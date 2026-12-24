@@ -129,7 +129,10 @@ export interface CommonMasterViewProps<T = unknown, TFilter extends string = str
      * Row action handlers.
      */
     onView?: (row: T) => void;
+    /** For a record edited in a dialog; one with an edit page passes `getEditHref`. */
     onEdit?: (row: T) => void;
+    /** False for a row hides the Edit icon of `onEdit` (default: every row the role may edit). */
+    canEditRow?: (row: T) => boolean;
     getViewHref?: (row: T) => string;
     /** Undefined for a row hides its Edit icon (a record the user may see but not change). */
     getEditHref?: (row: T) => string | undefined;
@@ -273,6 +276,7 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
     onSort,
     onView,
     onEdit: onEditProp,
+    canEditRow: canEditRowProp,
     getViewHref,
     getEditHref: getEditHrefProp,
     onDelete: onDeleteProp,
@@ -329,6 +333,7 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
     );
     const ownsRow = (action: 'edit' | 'delete', row: T) => (permissionModule ? canRecord(permissionModule, action, rowOwner ? rowOwner(row) : (row as OwnedRecord)) : true);
     const onEdit = editLevel === 'none' ? undefined : onEditProp;
+    const canEditRow = editLevel !== 'all' ? (row: T) => ownsRow('edit', row) && (canEditRowProp?.(row) ?? true) : canEditRowProp;
     const getEditHref =
         editLevel === 'none' || !getEditHrefProp
             ? undefined
@@ -487,6 +492,7 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
                 onSort={onSort}
                 onViewRow={onView}
                 onEditRow={onEdit}
+                canEditRow={canEditRow}
                 getViewHref={getViewHref}
                 getEditHref={getEditHref}
                 onDeleteRow={onDelete}

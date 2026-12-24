@@ -137,6 +137,7 @@ export function DataTable<T>({
     renderActions,
     onViewRow,
     onEditRow,
+    canEditRow,
     getViewHref,
     getEditHref,
     onDeleteRow,
@@ -292,7 +293,7 @@ export function DataTable<T>({
         return (
             <TableRowActions
                 onView={onViewRow ? () => onViewRow(row) : undefined}
-                onEdit={onEditRow ? () => onEditRow(row) : undefined}
+                onEdit={onEditRow && (canEditRow?.(row) ?? true) ? () => onEditRow(row) : undefined}
                 viewHref={getViewHref?.(row)}
                 editHref={getEditHref?.(row)}
                 onDelete={onDeleteRow && (canDeleteRow?.(row) ?? true) ? () => onDeleteRow(row) : undefined}

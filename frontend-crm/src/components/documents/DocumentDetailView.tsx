@@ -1,60 +1,48 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Box, Button, Paper, Skeleton, Typography } from '@mui/material';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import FolderOffOutlinedIcon from '@mui/icons-material/FolderOffOutlined';
+import { AppToast } from '../common/AppToast';
 import { AppBreadcrumbsBar } from '../common/AppBreadcrumbsBar';
 import { RecordAuditFooter } from '../common/Drawer';
 import { ROUTES } from '@/config/constants';
 import { useDocument } from '@/hooks/queries';
+import { usePermissions } from '@/hooks/usePermissions';
+import { useListPathVisible } from '@/hooks/useRecordReturn';
+import type { Document } from '@/types/document.types';
+import { setSaveFlash } from '@/utils/saveFlash';
 import { getModuleColor } from '@/theme/moduleColors';
 import { DocumentInfoSection, DocumentOpportunitySection, DocumentPreview } from './DocumentDetails';
+import { deleteButtonSx, outlinedButtonSx, primaryButtonSx } from './documentButtons';
 import { FileKindIcon, documentTitle } from './documentDisplay';
-
-const outlinedButtonSx = {
-    minHeight: 36,
-    px: 1.8,
-    textTransform: 'none',
-    fontWeight: 600,
-    fontSize: '0.8rem',
-    borderRadius: '8px',
-    border: '1px solid var(--mui-palette-border-main)',
-    color: 'var(--crm-slate-700)',
-    backgroundColor: 'var(--mui-palette-background-paper)',
-    transition: 'all 0.15s ease',
-    '&:hover': {
-        borderColor: 'var(--crm-blue-300)',
-        backgroundColor: 'var(--mui-palette-primary-soft)',
-        color: 'var(--crm-text-blue-700)',
-    },
-} as const;
-
-const primaryButtonSx = {
-    minHeight: 36,
-    px: 1.8,
-    textTransform: 'none',
-    fontWeight: 700,
-    fontSize: '0.8rem',
-    borderRadius: '8px',
-    color: '#ffffff',
-    background: 'linear-gradient(135deg, var(--crm-fill-blue-700) 0%, var(--crm-fill-blue-600) 100%)',
-    boxShadow: '0 4px 14px rgb(var(--crm-accent-rgb) / 0.28)',
-    '&:hover': {
-        background: 'linear-gradient(135deg, var(--crm-fill-blue-800) 0%, var(--crm-fill-blue-700) 100%)',
-    },
-} as const;
+import { useDocumentActions } from './useDocumentActions';
 
 /**
  * A document's full page: its details and opportunity beside a preview of the file (stacked on phones and tablets).
- * Read-only; "Edit in Opportunity" opens the opportunity form, whose Documentation section changes it.
+ * Edit and Delete, for the roles that hold them, change its opportunity's Documentation section (CRM-693).
  */
 export function DocumentDetailView({ documentId, backHref = ROUTES.DOCUMENTS }: { documentId: string; backHref?: string }) {
     const router = useRouter();
     const { data: d, isPending } = useDocument(documentId);
     const moduleColor = getModuleColor('documents');
+    const { can } = usePermissions();
+    const listVisible = useListPathVisible();
+    const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
+    const notify = useCallback((message: string, severity: 'success' | 'error') => setToast({ open: true, message, severity }), []);
+    const actions = useDocumentActions(notify);
+
+    // Deleted from here: to the list (or, for a role without it, the opportunity it was on), which shows the message.
+    const remove = async (document: Document) => {
+        if (!(await actions.remove(document))) return;
+        const to = listVisible(ROUTES.DOCUMENTS) || !can('opportunities', 'view') ? ROUTES.DOCUMENTS : ROUTES.OPPORTUNITY_DETAIL(document.opportunityId);
+        setSaveFlash({ listPath: to, message: 'Document deleted successfully.' });
+        router.push(to);
+    };
 
     const back = (
         <Button startIcon={<ArrowBackRoundedIcon sx={{ fontSize: 18 }} />} onClick={() => router.push(backHref)} sx={outlinedButtonSx}>
@@ -106,14 +94,16 @@ export function DocumentDetailView({ documentId, backHref = ROUTES.DOCUMENTS }: 
                 actions={
                     <>
                         {back}
-                        <Button
-                            startIcon={<EditOutlinedIcon sx={{ fontSize: 16 }} />}
-                            onClick={() => router.push(ROUTES.OPPORTUNITY_EDIT(d.opportunityId))}
-                            title="Documents are changed from the Documentation section of their opportunity"
-                            sx={primaryButtonSx}
-                        >
-                            Edit in Opportunity
-                        </Button>
+                        {actions.canDelete(d) && (
+                            <Button startIcon={<DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />} onClick={() => void remove(d)} sx={deleteButtonSx}>
+                                Delete
+                            </Button>
+                        )}
+                        {actions.canEdit(d) && (
+                            <Button startIcon={<EditOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => actions.openEdit(d)} sx={primaryButtonSx}>
+                                Edit Document
+                            </Button>
+                        )}
                     </>
                 }
             />
@@ -180,6 +170,8 @@ export function DocumentDetailView({ documentId, backHref = ROUTES.DOCUMENTS }: 
                     <DocumentPreview file={d.documentFile} sx={{ height: { xs: 360, sm: 520, lg: 'calc(100dvh - 200px)' } }} />
                 </Box>
             </Box>
+            {actions.dialog}
+            <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
         </Box>
     );
 }

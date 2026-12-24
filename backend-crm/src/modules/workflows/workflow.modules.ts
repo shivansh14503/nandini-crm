@@ -6,7 +6,7 @@ import { MASS_RUNTIME, type MassModuleRuntime } from '../mass-actions/massAction
 import type { MassRecordService } from '../mass-actions/massAction.runner.js';
 import { subOpportunityListQueries } from '../sub-opportunities/subOpportunity.listQuery.js';
 import { subOpportunityService } from '../sub-opportunities/subOpportunity.service.js';
-import { UNDELETABLE_MODULES, type WorkflowModule } from './workflow.constants.js';
+import type { WorkflowModule } from './workflow.constants.js';
 
 /**
  * What the workflow engine knows of each module it watches: the Mass Update modules' own entries, plus development
@@ -49,15 +49,14 @@ export const WORKFLOW_MODULE_INFO: Readonly<Record<WorkflowModule, WorkflowModul
 /** Whether a rule may change the module's owner (its own Assigned To). */
 export const ownerSettable = (module: WorkflowModule): boolean => WORKFLOW_MODULE_INFO[module].hasOwner && !WORKFLOW_MODULE_INFO[module].ownerFromParent;
 
-/** Whether the module's records can be deleted (and restored), so "Deleted" / "Restored" rules make sense. */
-export const recordsDeletable = (module: WorkflowModule): boolean => !(UNDELETABLE_MODULES as readonly string[]).includes(module);
-
 /** A module's list engine (record selection, condition trees) and the service calls a rule makes (read, save). */
 export interface WorkflowModuleRuntime {
     queries: MassModuleRuntime['queries'];
     service: Pick<MassRecordService, 'getById' | 'update'>;
     /** The id of the record with this number, for a module whose number isn't one of its list fields (null: none). */
     idByCode?: (code: string) => Promise<string | null>;
+    /** A deleted record for "Deleted" rules, for a module whose own row lacks what they read (none: its stored row). */
+    deletedRecord?: (id: string) => Promise<Record<string, unknown> | null>;
 }
 
 /** A live sub-opportunity by its number (`OPP-0042-S1`); its number isn't one of its report fields. */
@@ -75,5 +74,7 @@ export const WORKFLOW_RUNTIME: Readonly<Record<WorkflowModule, WorkflowModuleRun
         queries: subOpportunityListQueries,
         service: { getById: subOpportunityService.getForRules, update: subOpportunityService.update },
         idByCode: subOpportunityIdByCode,
+        // Its owner is its opportunity's, not on its own row.
+        deletedRecord: subOpportunityService.deletedForRules,
     },
 };

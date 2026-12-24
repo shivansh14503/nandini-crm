@@ -10,6 +10,7 @@ import { CommonMasterView } from '../common/CommonMasterView';
 import { MasterHeaderActions, type MasterExportConfig } from '../common/MasterHeaderActions';
 import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
+import { DataImportModal } from '../common/import';
 import { type DataTableFilterItem } from '../common/DataTable';
 import { useFilterController, userLabelOf, type FilterFieldDef, type FilterOption, type ModuleFilterFields } from '../common/TableFilter';
 import { useResetTab } from '@/hooks/useResetTab';
@@ -31,6 +32,8 @@ import { useDocumentColumns } from './documentColumns';
 import { DocumentDetailDrawer } from './DocumentDetailDrawer';
 import { DOCUMENT_LABELS as L, FILE_KIND_LABELS, fileKind, type FileKind } from './documentDisplay';
 import { exportCutNote } from '@/services/listQuery.service';
+import { useSaveFlash } from '@/utils/saveFlash';
+import { documentOwner, useDocumentActions } from './useDocumentActions';
 
 /** Quick-view pills ('all' = none picked); they toggle off on re-click, as on the other lists. */
 export type DocumentFilterTab = 'all' | 'my_documents' | 'recent';
@@ -124,8 +127,9 @@ function downloadBlob(blob: Blob, fileName: string) {
 
 /**
  * Activities › Documents: the documents added on opportunities (Documentation section), as a table with search,
- * the Filter dialog, quick pills, CSV export, bulk file download and pagination. A row opens the side drawer; the eye
- * button opens the detail page. There is no create form: documents are added from the opportunity form.
+ * the Filter dialog, quick pills, New / Import, CSV export, Bulk action (file download, delete) and pagination. A row opens
+ * the side drawer; the eye button opens the detail page; the pencil opens the Edit dialog. A document added, changed or
+ * deleted here is its opportunity's Documentation section (CRM-693).
  *
  * The list pages, filters, searches, sorts and counts on the server (POST /api/documents/query and /summary), so it
  * never downloads every document.
@@ -168,6 +172,11 @@ export function DocumentsMasterView() {
         message: '',
         severity: 'success',
     });
+
+    const [importOpen, setImportOpen] = useState(false);
+    const notify = useCallback((message: string, severity: 'success' | 'error' | 'info' | 'warning') => setToast({ open: true, message, severity }), []);
+    useSaveFlash(ROUTES.DOCUMENTS, (flash) => notify(flash.message, flash.severity ?? 'success'));
+    const actions = useDocumentActions(notify);
 
     // ── Counts (pills only: this list has no cards) ───────────────────────────
     const summaryQuery = useDocumentListSummary({ criteria, pill: activeTab, groupBy: 'salesStage' });
@@ -245,6 +254,27 @@ export function DocumentsMasterView() {
     };
 
     // ── Bulk Actions ──────────────────────────────────────────────────────────
+    const handleBulkDelete = async () => {
+        const count = selectedIds.length;
+        if (count === 0) return;
+        if (!window.confirm(`Delete ${count} selected document(s)? They are removed from their opportunities, where Add Document turns No.`)) return;
+        try {
+            const { deleted, skipped = [] } = await documentService.deleteSelected(selectedIds);
+            // The ones that stayed keep their tick, with the first one's reason.
+            setSelectedIds(skipped.map((s) => s.id));
+            closeDrawer();
+            if (skipped.length) notify(`${deleted} document(s) deleted, ${skipped.length} kept: ${skipped[0].reason}`, 'warning');
+            else notify(`${deleted} document(s) deleted successfully.`, 'success');
+        } catch (err) {
+            notify(err instanceof Error && err.message ? err.message : 'Failed to delete the documents.', 'error');
+        }
+    };
+    const handleDelete = async (d: Document) => {
+        if (!(await actions.remove(d))) return;
+        setSelectedIds((prev) => prev.filter((id) => id !== d.id));
+        if (drawerDocumentId === d.id) closeDrawer();
+    };
+
     const handleDownloadFiles = async () => {
         // The selection may span pages (or come from "Select all matching"): the files are looked up by id.
         let files: NonNullable<Document['documentFile']>[];
@@ -320,10 +350,9 @@ export function DocumentsMasterView() {
             totalRecords: totalCount,
             onPageChange: setPage,
         }),
-        // Read-only module: no delete (a document is removed by setting Add Document to No on its opportunity).
-        // CSV export is the header's Export button (selected rows, else the filtered list), gated by the Export permission.
         bulkActionItems: [
             { id: 'download', label: 'Download Selected Files', onClick: () => void handleDownloadFiles() },
+            { id: 'delete', label: 'Delete Selected', color: 'error' as const, onClick: () => void handleBulkDelete() },
         ],
     };
 
@@ -340,7 +369,10 @@ export function DocumentsMasterView() {
                 },
             }}
             tableId="documents"
+            importEntity="documents"
             formModule={null}
+            // Group / Own look at the opportunity's owner and creator, not at who added the document.
+            rowOwner={documentOwner}
             tableFilter={tableFilter}
             headerActions={() => (
                 <MasterHeaderActions
@@ -353,6 +385,9 @@ export function DocumentsMasterView() {
                         );
                     }}
                     exportConfig={exportConfig}
+                    onNewClick={actions.openNew}
+                    newButtonLabel="New Document"
+                    onImportClick={() => setImportOpen(true)}
                 />
             )}
             searchConfig={searchConfig}
@@ -369,9 +404,17 @@ export function DocumentsMasterView() {
             getRowHref={(d) => ROUTES.DOCUMENT_DETAIL(d.id)}
             onRowClick={(d) => setDrawerDocumentId(d.id)}
             activeRowId={selectedDrawerDocument?.id}
+            onEdit={actions.openEdit}
+            canEditRow={actions.canEdit}
+            onDelete={(d) => void handleDelete(d)}
+            canDeleteRow={actions.canDelete}
             viewTooltip="View Document"
+            editTooltip="Edit Document"
+            deleteTooltip="Delete Document"
             emptyTitle="No documents found"
-            emptyDescription="Documents added on opportunities (Documentation section) show up here."
+            emptyDescription="Documents added here or on opportunities (Documentation section) show up here."
+            emptyActionLabel="New Document"
+            onEmptyAction={actions.openNew}
             emptyIcon={<FolderOpenOutlinedIcon sx={{ fontSize: 48, color: 'var(--crm-slate-300)' }} />}
             pagination={{
                 page,
@@ -385,15 +428,19 @@ export function DocumentsMasterView() {
                     setPage(0);
                 },
             }}
-            drawer={<DocumentDetailDrawer document={selectedDrawerDocument} open={Boolean(selectedDrawerDocument)} onClose={closeDrawer} />}
+            drawer={<DocumentDetailDrawer document={selectedDrawerDocument} open={Boolean(selectedDrawerDocument)} onClose={closeDrawer} onDeleted={(id) => setSelectedIds((prev) => prev.filter((i) => i !== id))} />}
             isDrawerOpen={Boolean(selectedDrawerDocument)}
             toast={
-                <AppToast
-                    open={toast.open}
-                    message={toast.message}
-                    severity={toast.severity}
-                    onClose={() => setToast((prev) => ({ ...prev, open: false }))}
-                />
+                <>
+                    <AppToast
+                        open={toast.open}
+                        message={toast.message}
+                        severity={toast.severity}
+                        onClose={() => setToast((prev) => ({ ...prev, open: false }))}
+                    />
+                    {actions.dialog}
+                    <DataImportModal open={importOpen} entity="documents" onClose={() => setImportOpen(false)} />
+                </>
             }
         />
     );

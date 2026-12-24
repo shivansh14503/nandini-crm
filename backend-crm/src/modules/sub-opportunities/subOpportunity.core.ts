@@ -196,15 +196,15 @@ async function opportunitiesWithSubOpportunities(tx: TransactionClient, ids: rea
     return new Map(rows.map((row) => [row.opportunityId, row.subOpportunityCode]));
 }
 
-/** 409 when any of `ids` has a sub-opportunity: an opportunity billed in parts can't be deleted (no Cancel, CRM-624). */
+/** 409 when any of `ids` has a sub-opportunity: an opportunity billed in parts can't be deleted before they are (CRM-693). */
 export async function assertNoSubOpportunities(tx: TransactionClient, ids: readonly string[]): Promise<void> {
     const held = await opportunitiesWithSubOpportunities(tx, ids);
     if (held.size === 0) return;
     const codes = [...held.values()];
     const message =
         ids.length === 1
-            ? `This opportunity has sub-opportunity ${codes[0]}, so it can't be deleted.`
-            : `${held.size} of these opportunities have sub-opportunities (${codes.slice(0, 3).join(', ')}${codes.length > 3 ? '…' : ''}), so they can't be deleted.`;
+            ? `This opportunity has sub-opportunity ${codes[0]}, so it can't be deleted. Delete the sub-opportunity first.`
+            : `${held.size} of these opportunities have sub-opportunities (${codes.slice(0, 3).join(', ')}${codes.length > 3 ? '…' : ''}), so they can't be deleted. Delete the sub-opportunities first.`;
     throw new HttpError(message, StatusCodes.CONFLICT, { code: HAS_SUB_OPPORTUNITIES });
 }
 

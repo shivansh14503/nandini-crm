@@ -23,16 +23,18 @@ export interface SubOpportunityDetailDrawerProps {
     subOpportunity: SubOpportunityListRow | null;
     open: boolean;
     onClose: () => void;
+    /** After its own Delete (it closes itself). */
+    onDeleted?: (id: string) => void;
 }
 
 /**
  * A sub-opportunity's drawer (CRM-478), opened from the Sub-opportunities list and the parent's Billing card. It is
  * drawn from its own **Sub-opportunities drawer layout** (Form Builder › Opportunities › Drawer Layout › Sub-opportunities,
  * CRM-622): the parent's details read only (no Commission or Documentation, CRM-617), its own number, Status, Invoice
- * No / Date, lines and totals. No Changes tab (CRM-620), no print (CRM-618), no Cancel (CRM-624). The footer has Mark
- * as Closed Won (as on its page) and View Opportunity.
+ * No / Date, lines and totals. No Changes tab (CRM-620), no print (CRM-618), no Cancel (CRM-624). The footer has Delete
+ * and Mark as Closed Won (as on its page) and View Opportunity.
  */
-export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose }: SubOpportunityDetailDrawerProps) {
+export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose, onDeleted }: SubOpportunityDetailDrawerProps) {
     const router = useRouter();
     const { can, canRecord } = usePermissions();
     const { data: fresh, isError, refetch } = useSubOpportunity(open && subOpportunity?.id ? subOpportunity.id : undefined);
@@ -43,9 +45,16 @@ export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose }: Su
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }>({ open: false, message: '', severity: 'success' });
     const notify = (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'error') => setToast({ open: true, message, severity });
 
-    if (!sub) return null;
+    const toastBar = <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />;
+    // Closed by its own Delete: the message still shows.
+    if (!sub) return toastBar;
 
-    const editable = sub.status === IN_PROCESS && canRecord('sub-opportunities', 'edit', subOpportunityOwner(sub));
+    const roleEdits = canRecord('sub-opportunities', 'edit', subOpportunityOwner(sub));
+    const editable = sub.status === IN_PROCESS && roleEdits;
+    const leaveDeleted = () => {
+        onClose();
+        onDeleted?.(sub.id);
+    };
     const edit = () => router.push(withDashboardOrigin(ROUTES.SUB_OPPORTUNITY_EDIT(sub.id)));
 
     return (
@@ -67,19 +76,20 @@ export function SubOpportunityDetailDrawer({ subOpportunity, open, onClose }: Su
                 tabContents={view.tabContents}
                 // Closed Won On and by whom are in its Billing Details, not repeated in the footer.
                 recordAudit={{ ...sub, closedWonAt: null }}
+                recordEditable={roleEdits}
                 // Its own changes are on its record page; the record lets automation admins run a workflow on it (CRM-640).
                 auditEntity={{ type: 'sub-opportunities', id: sub.id }}
                 includeChangesTab={false}
                 footerActions={
                     <>
-                        {fresh && <SubOpportunityActions record={fresh} notify={notify} />}
+                        {fresh && <SubOpportunityActions record={fresh} notify={notify} onDeleted={leaveDeleted} />}
                         {/* A role may hold Sub-opportunities without Opportunities (CRM-639). */}
                         <ViewOpportunityButton opportunityId={can('opportunities', 'view') ? sub.opportunityId : null} />
                     </>
                 }
                 primaryAction={editable ? { label: 'Edit Sub-opportunity', onClick: edit, icon: <EditOutlinedIcon sx={{ fontSize: 16 }} /> } : undefined}
             />
-            <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
+            {toastBar}
         </>
     );
 }
