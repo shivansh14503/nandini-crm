@@ -183,6 +183,19 @@ export async function workOf(names: readonly string[], from: string, to: string,
     ]);
 }
 
+/**
+ * The follow-ups `usernames` made on leads and opportunities between two moments: completed activities of those records.
+ * Not by origin: a response recorded while the planned follow-up stays is logged as an activity of its own.
+ */
+export async function followUpsBetween(usernames: readonly string[], from: Date, to: Date): Promise<{ username: string; at: Date }[]> {
+    if (usernames.length === 0) return [];
+    const rows = await prisma.activity.findMany({
+        where: { isDeleted: false, relatedModule: { in: ['leads', 'opportunities'] }, followupType: { not: NOTE_TYPE }, status: COMPLETED_STATUS, completedAt: { gte: from, lt: to }, completedBy: { in: [...usernames] } },
+        select: { completedBy: true, completedAt: true },
+    });
+    return rows.map((row) => ({ username: row.completedBy!, at: row.completedAt! }));
+}
+
 /** What one person still has to do today: what is late, the oldest first, then what is due today by its time. */
 export async function openWorkOf(username: string, clock: Clock): Promise<WorkItem[]> {
     const { day: today } = clock;

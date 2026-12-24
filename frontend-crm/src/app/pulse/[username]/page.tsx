@@ -17,7 +17,7 @@ function SignedInPersonDay() {
 
     if (loading) return pending;
     if (!user) return null;
-    return <PersonDayPage key={username} username={username} date={params.get('date')} team={params.get('team')} />;
+    return <PersonDayPage key={username} username={username} date={params.get('date')} back={params.get('back')} />;
 }
 
 /** /pulse/<username> (CRM-689): one person's day; `?date=` another day than today. */

@@ -1,0 +1,66 @@
+import { Box } from '@mui/material';
+import { dash, staleSx, surface } from '@/components/dashboards/kit/dash';
+import { daysText, plural } from '@/components/dashboards/kit/numbers';
+import type { PulseTeamWork } from '@/types/pulseScreens.types';
+import { FigureTile, figureTilesSx } from '../kit/FigureTile';
+import { lengthText } from '../kit/time';
+
+/** Under this many the period before, a change in percent says nothing. */
+const SMALL = 5;
+
+interface ChangeProps {
+    /** How much it changed, as text; null = not worth a percentage. */
+    text: string | null;
+    /** Up, down, or the same. */
+    by: number;
+    was: string;
+    /** Whether more is better: active time is neither. */
+    judged?: boolean;
+}
+
+/** How a figure changed against the days before: `▲ 7% vs 264`. */
+function Change({ text, by, was, judged = true }: ChangeProps) {
+    if (text === null) return <>was {was}</>;
+    return (
+        <>
+            <Box component="span" sx={{ fontWeight: 600, color: by === 0 || !judged ? dash.ink2 : by > 0 ? dash.goodText : dash.badText }}>
+                {by === 0 ? 'same' : `${by > 0 ? '▲' : '▼'} ${text}`}
+            </Box>{' '}
+            vs {was}
+        </>
+    );
+}
+
+const count = (now: number, was: number | null | undefined) => (was === null || was === undefined ? '' : <Change text={was < SMALL ? null : `${Math.round((100 * Math.abs(now - was)) / was)}%`} by={now - was} was={String(was)} />);
+
+/** What everybody got done together, beside the days before. */
+export function TeamTiles({ data: { total, before, period, previous, today }, stale }: { data: PulseTeamWork; stale: boolean }) {
+    const running = period.to === today ? ', up to this time of day' : '';
+    const against = previous ? `\nCompared with ${daysText(previous, today)}${running}` : '';
+    const minutes = before ? Math.round((total.activeSeconds - before.activeSeconds) / 60) : 0;
+    return (
+        <Box sx={{ ...surface, overflow: 'hidden', ...staleSx(stale) }}>
+            <Box sx={{ ...figureTilesSx, borderRight: 0 }}>
+                <FigureTile
+                    label="On time"
+                    value={total.onTime === null ? '–' : `${total.onTime}%`}
+                    note={total.onTime !== null && before && before.onTime !== null && <Change text={plural(Math.abs(total.onTime - before.onTime), 'pt')} by={total.onTime - before.onTime} was={`${before.onTime}%`} />}
+                    tip={`Follow-ups, tasks, calls, meetings and tickets done by their date\nOf those due before today${against}`}
+                    // Five tiles: the first is as wide as two on a phone.
+                    sx={{ gridColumn: { xs: total.calls === null ? 'auto' : 'span 2', sm: 'auto' } }}
+                />
+                <FigureTile label="Follow-ups" value={total.followUps} note={count(total.followUps, before?.followUps)} tip={`Done on leads and opportunities${against}`} />
+                {total.calls !== null && total.meetings !== null && (
+                    <FigureTile label="Calls and meetings" value={total.calls + total.meetings} note={count(total.calls + total.meetings, before && (before.calls ?? 0) + (before.meetings ?? 0))} tip={`${total.calls} calls, ${total.meetings} meetings and visits${against}`} />
+                )}
+                <FigureTile label="Emails" value={total.emails} note={count(total.emails, before?.emails)} tip={`Sent from the CRM or logged from a mailbox${against}`} />
+                <FigureTile
+                    label="Active a day"
+                    value={lengthText(total.activeSeconds)}
+                    note={before && before.activeSeconds > 0 && <Change text={lengthText(Math.abs(minutes) * 60)} by={minutes} was={lengthText(before.activeSeconds)} judged={false} />}
+                    tip={`Average in the CRM on the days a person was active${against}`}
+                />
+            </Box>
+        </Box>
+    );
+}

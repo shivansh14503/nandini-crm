@@ -68,6 +68,24 @@ describe('xlsxWriter', () => {
         }
     });
 
+    it('writes a number as a number, and digits in a text as text', async () => {
+        const dir = await mkdtemp(path.join(os.tmpdir(), 'xlsx-writer-'));
+        try {
+            const file = path.join(dir, 'numbers.xlsx');
+            const handle = await open(file, 'w');
+            const rows = async function* () {
+                yield [[4.25, '4.25']];
+            };
+            await writeXlsx(handle, 'Pulse team', [{ header: 'Hours', width: 8 }, { header: 'Code', width: 8 }], rows());
+            await handle.close();
+            const { sheet } = await readBack(file, 'Pulse team');
+            assert.equal(sheet.getCell('A2').value, 4.25);
+            assert.equal(sheet.getCell('B2').value, '4.25');
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
+
     it('writes an empty sheet with its header row', async () => {
         const dir = await mkdtemp(path.join(os.tmpdir(), 'xlsx-writer-'));
         try {

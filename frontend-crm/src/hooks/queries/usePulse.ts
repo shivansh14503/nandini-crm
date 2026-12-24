@@ -1,7 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { pulseService } from '@/services/pulse.service';
-import type { PulseNow, PulsePersonDay } from '@/types/pulseScreens.types';
+import { pulseService, type PulseTeamQuery } from '@/services/pulse.service';
+import type { PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
+import { saveBlob } from '@/utils/csvExport';
 
 export const pulseKeys = {
     all: ['pulse'] as const,
@@ -9,6 +10,7 @@ export const pulseKeys = {
     noticePeople: ['pulse', 'notice-people'] as const,
     now: ['pulse', 'now'] as const,
     day: ['pulse', 'day'] as const,
+    team: ['pulse', 'team'] as const,
 };
 
 /** How soon an open tab notices that an admin turned Pulse on or off, or changed the notice. */
@@ -49,6 +51,11 @@ export const usePulseDay = (username: string, date: string | null, enabled = tru
         placeholderData: (before, query) => (query?.queryKey[2] === username ? before : undefined),
     });
 
+/** What people got done over some days. */
+export const usePulseTeam = (query: PulseTeamQuery, enabled: boolean) => useQuery({ queryKey: [...pulseKeys.team, query], queryFn: () => pulseService.team(query), enabled, placeholderData: keepPreviousData });
+
+export const useExportPulseTeam = () => useMutation({ mutationFn: ({ query, rows }: { query: PulseTeamQuery; rows: 'people' | 'days' }) => pulseService.teamFile(query, rows), onSuccess: ({ blob, fileName }) => saveBlob(blob, fileName) });
+
 export interface Reminder {
     username: string;
     /** One open record of theirs; null = their work in general. */
@@ -65,6 +72,7 @@ export function useRemindPerson() {
                 queryClient.setQueriesData<PulsePersonDay>({ queryKey: [...pulseKeys.day, username] }, (day) => day && { ...day, tasks: day.tasks.map((task) => (task.record.id === record.id && task.record.module === record.module ? { ...task, remindedAt } : task)) });
             } else {
                 queryClient.setQueriesData<PulseNow>({ queryKey: pulseKeys.now }, (now) => now && { ...now, people: now.people.map((row) => (row.person.username === username ? { ...row, remindedAt } : row)) });
+                queryClient.setQueriesData<PulseTeamWork>({ queryKey: pulseKeys.team }, (team) => team && { ...team, people: team.people.map((row) => (row.person.username === username ? { ...row, remindedAt } : row)) });
             }
         },
     });

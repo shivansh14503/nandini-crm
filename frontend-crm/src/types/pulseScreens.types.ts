@@ -190,3 +190,65 @@ export interface PulsePersonDay {
     /** Active seconds on the last working days up to this one. */
     days: { day: string; activeSeconds: number }[];
 }
+
+// ── The team ─────────────────────────────────────────────────────────────────
+
+/** Days, both included. */
+export interface PulseDays {
+    from: string;
+    to: string;
+}
+
+/** One person's work in one column of the grid. */
+export interface PulseCell {
+    /** Due on its days, and how much of it was done by then. Today's counts only in a column of its own. */
+    total: number;
+    onTime: number;
+    /** Average active time on the days they were active. */
+    activeSeconds: number;
+    /** On leave all of it. */
+    away: boolean;
+}
+
+/** What was done over the period. */
+export interface PulseWork {
+    /** The share done by its date, in %, of what was due before today; null when nothing was. */
+    onTime: number | null;
+    followUps: number;
+    /** Null when Pulse leaves them out (a setting). Meetings count visits too. */
+    calls: number | null;
+    meetings: number | null;
+    emails: number;
+    /** Average active time a person had on the days they were active. */
+    activeSeconds: number;
+}
+
+export interface PulseTeamRow extends PulseWork {
+    person: PulsePerson;
+    cells: PulseCell[];
+    /** Open and past its date now. */
+    late: number;
+    /** Little done on time, or a lot late, by the limits of the settings. */
+    needsHelp: boolean;
+    remindedAt: string | null;
+}
+
+export interface PulseTeamWork {
+    asOf: string;
+    today: string;
+    /** Up to today. */
+    period: PulseDays;
+    /** The days before it that `before` is about; while the period runs, the last of them only up to this time of day. */
+    previous: PulseDays | null;
+    /** The grid's columns: a day each, a week each for a long period. Days off only when something happened on them. */
+    columns: PulseDays[];
+    people: PulseTeamRow[];
+    total: PulseWork & { cells: PulseCell[] };
+    before: PulseWork | null;
+    /** People active in each clock hour, on average, by day of the week (0 = Monday); null = still to come. */
+    byHour: { hours: number[]; days: { weekday: number; people: (number | null)[] }[] };
+    modules: PulseShare[];
+    /** From how much done on time (in %) somebody doesn't need attention; null = that rule is off. */
+    onTimeBelow: number | null;
+    teams: PulseTeam[];
+}

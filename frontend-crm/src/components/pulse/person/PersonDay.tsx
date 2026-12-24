@@ -2,12 +2,13 @@
 
 import { Box } from '@mui/material';
 import { AppToast } from '@/components/common/AppToast';
-import { dash, staleSx, surface, tnum, type, type Sx } from '@/components/dashboards/kit/dash';
+import { dash, staleSx, surface, type } from '@/components/dashboards/kit/dash';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { useRemindPerson } from '@/hooks/queries/usePulse';
 import type { PulseFigure, PulsePersonDay } from '@/types/pulseScreens.types';
 import { fmtShortDay } from '@/utils/formats';
 import { DueTile } from '../kit/DueTile';
+import { FigureTile, figureTilesSx } from '../kit/FigureTile';
 import { DayFeed } from './DayFeed';
 import { DayTasks } from './DayTasks';
 import { WhereTimeWent, LastDays } from './DayTime';
@@ -31,11 +32,11 @@ export function PersonDay({ data, stale, own = false }: PersonDayProps) {
     return (
         <>
             <Box sx={{ ...surface, display: 'flex', flexWrap: 'wrap', overflow: 'hidden', ...staleSx(stale) }}>
-                <Box sx={{ flex: '5 1 480px', minWidth: 0, ...tilesSx }}>
-                    {calls && <Tile label="Calls" {...figure(calls)} />}
-                    {meetings && <Tile label="Meetings" {...figure(meetings)} tip={`Visits too\n${usual}`} />}
-                    <Tile label="Emails" {...figure(emails)} />
-                    <Tile label="Changes" value={changes.value} note={`${recordsOpened} opened`} tip={`Records changed and opened${changes.usual === null ? '' : `\nUsually ${changes.usual} changes ${isToday ? 'by this time' : 'a day'}`}`} />
+                <Box sx={{ flex: '5 1 480px', minWidth: 0, ...figureTilesSx }}>
+                    {calls && <FigureTile label="Calls" {...figure(calls)} />}
+                    {meetings && <FigureTile label="Meetings" {...figure(meetings)} tip={`Visits too\n${usual}`} />}
+                    <FigureTile label="Emails" {...figure(emails)} />
+                    <FigureTile label="Changes" value={changes.value} note={`${recordsOpened} opened`} tip={`Records changed and opened${changes.usual === null ? '' : `\nUsually ${changes.usual} changes ${isToday ? 'by this time' : 'a day'}`}`} />
                 </Box>
                 <DueTile due={due} isToday={isToday} sx={{ borderTop: { xs: `1px solid ${dash.line}`, lg: 0 } }} />
             </Box>
@@ -65,21 +66,3 @@ export function PersonDay({ data, stale, own = false }: PersonDayProps) {
         </>
     );
 }
-
-/** Two by two on a phone; the lines between them are the ground showing through. */
-const tilesSx: Sx = { display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(auto-fit, minmax(110px, 1fr))' }, gap: '1px', backgroundColor: dash.line, borderRight: { lg: `1px solid ${dash.line}` } };
-
-/** A figure of the day, with what it is compared to. */
-const Tile = ({ label, value, note, tip }: { label: string; value: number; note: string; tip: string }) => (
-    <Box data-tip={tip} sx={{ minWidth: 0, p: { xs: '10px 14px', md: '14px 18px' }, backgroundColor: dash.card }}>
-        <Box sx={{ minHeight: 22, ...type.label, whiteSpace: 'nowrap' }}>{label}</Box>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '8px', mt: '2px' }}>
-            <Box component="span" sx={{ ...type.value, fontSize: { xs: '1.375rem', md: '1.75rem' } }}>
-                {value}
-            </Box>
-            <Box component="span" sx={{ fontSize: '0.75rem', color: dash.ink2, whiteSpace: 'nowrap', ...tnum }}>
-                {note}
-            </Box>
-        </Box>
-    </Box>
-);

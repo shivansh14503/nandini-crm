@@ -9,13 +9,22 @@ import { usePulseMe } from '@/hooks/queries/usePulse';
 import { PulseIcon } from './PulseIcon';
 import { RightNowTab } from './now/RightNowTab';
 import { PulseSettingsTab } from './settings/PulseSettingsTab';
-import { tabsFor } from './tabs';
+import { TeamTab } from './team/TeamTab';
+import { tabsFor, type TeamPeriodPick } from './tabs';
+
+export interface PulsePageProps {
+    tab: string | null;
+    /** The manager whose people are shown. */
+    team: string | null;
+    /** The days of the Team tab. */
+    period: TeamPeriodPick;
+}
 
 /**
  * The Pulse page (CRM-685): who is using what right now, one person's day, the team's work over days, and the settings.
  * Admins with the Monitoring area see everyone, managers the people who report to them.
  */
-export function PulsePage({ tab, team }: { tab: string | null; /** The manager whose people are shown. */ team: string | null }) {
+export function PulsePage({ tab, team, period }: PulsePageProps) {
     const { data: me, isError, refetch } = usePulseMe();
     if (!me && !isError) return <PendingPage variant="page" label="Loading Pulse..." />;
 
@@ -37,5 +46,6 @@ export function PulsePage({ tab, team }: { tab: string | null; /** The manager w
             </Box>
         );
     }
-    return open === 'now' ? <RightNowTab tabs={tabs} me={me} team={team} /> : <PulseSettingsTab tabs={tabs} />;
+    if (open === 'settings') return <PulseSettingsTab tabs={tabs} />;
+    return open === 'team' ? <TeamTab tabs={tabs} me={me} team={team} period={period} /> : <RightNowTab tabs={tabs} me={me} team={team} />;
 }

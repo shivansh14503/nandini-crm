@@ -1,0 +1,31 @@
+import type { ReactNode } from 'react';
+import { Box } from '@mui/material';
+import { dash, tnum, type, type Sx } from '@/components/dashboards/kit/dash';
+
+/** Around `FigureTile`s: two by two on a phone; the lines between them are the ground showing through. */
+export const figureTilesSx: Sx = { display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(auto-fit, minmax(110px, 1fr))' }, gap: '1px', backgroundColor: dash.line, borderRight: { lg: `1px solid ${dash.line}` } };
+
+export interface FigureTileProps {
+    label: string;
+    value: number | string;
+    /** What it is compared with. */
+    note: ReactNode;
+    /** What it counts, exactly: the tooltip. */
+    tip: string;
+    sx?: Sx;
+}
+
+/** One figure, with what it is compared with. */
+export const FigureTile = ({ label, value, note, tip, sx }: FigureTileProps) => (
+    <Box data-tip={tip} sx={{ minWidth: 0, p: { xs: '10px 14px', md: '14px 18px' }, backgroundColor: dash.card, ...sx }}>
+        <Box sx={{ minHeight: 22, ...type.label, whiteSpace: 'nowrap' }}>{label}</Box>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '8px', mt: '2px' }}>
+            <Box component="span" sx={{ ...type.value, fontSize: { xs: '1.375rem', md: '1.75rem' }, whiteSpace: 'nowrap' }}>
+                {value}
+            </Box>
+            <Box component="span" sx={{ fontSize: '0.75rem', color: dash.ink2, whiteSpace: 'nowrap', ...tnum }}>
+                {note}
+            </Box>
+        </Box>
+    </Box>
+);

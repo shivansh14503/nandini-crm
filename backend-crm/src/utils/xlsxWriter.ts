@@ -5,7 +5,7 @@ import { createDeflateRaw, deflateRawSync } from 'node:zlib';
 
 /**
  * A one-sheet .xlsx written as a stream, so memory stays flat whatever the row count (SheetJS builds the whole
- * workbook in memory: ~1.2 GB for 100 k rows × 24 columns). Cells are inline strings; the header row is bold,
+ * workbook in memory: ~1.2 GB for 100 k rows × 24 columns). Text cells are inline strings; the header row is bold,
  * frozen and filterable. The file is a ZIP (deflate, data descriptors) of the minimal SpreadsheetML parts.
  * Used by the audit log export (modules/audit/auditExport.service.ts); read back by exceljs in xlsxWriter.test.ts.
  */
@@ -177,7 +177,11 @@ export function columnName(index: number): string {
 const STYLE_HEADER = 1;
 const STYLE_WRAP = 2;
 
-function cellXml(ref: string, value: string, style: number): string {
+/** Text, or a number a spreadsheet can add up. */
+export type TableCell = string | number;
+
+function cellXml(ref: string, value: TableCell, style: number): string {
+    if (typeof value === 'number') return `<c r="${ref}" s="${style}"><v>${value}</v></c>`;
     const text = value.length > MAX_CELL_LENGTH ? `${value.slice(0, MAX_CELL_LENGTH - 1)}…` : value;
     const space = /^\s|\s$|\n/.test(text) ? ' xml:space="preserve"' : '';
     return `<c r="${ref}" t="inlineStr" s="${style}"><is><t${space}>${xmlEscape(text)}</t></is></c>`;
@@ -186,7 +190,7 @@ function cellXml(ref: string, value: string, style: number): string {
 /** Column letters by index, cached: every cell carries its reference (`B7`), which stricter readers such as exceljs need. */
 const COLUMN_NAMES: string[] = [];
 
-function rowXml(index: number, cells: string[], style: number): string {
+function rowXml(index: number, cells: readonly TableCell[], style: number): string {
     return `<row r="${index}">${cells.map((cell, i) => cellXml(`${(COLUMN_NAMES[i] ??= columnName(i))}${index}`, cell, style)).join('')}</row>`;
 }
 
@@ -208,10 +212,10 @@ export interface XlsxColumn {
 }
 
 /**
- * Writes `rows` (batches of string cells, in column order) as one sheet into `file`. Returns the number of data
+ * Writes `rows` (batches of cells, in column order) as one sheet into `file`. Returns the number of data
  * rows written. `sheetName` is at most 31 characters, without `[]:*?/\`.
  */
-export async function writeXlsx(file: FileHandle, sheetName: string, columns: XlsxColumn[], rows: AsyncIterable<string[][]>): Promise<number> {
+export async function writeXlsx(file: FileHandle, sheetName: string, columns: XlsxColumn[], rows: AsyncIterable<TableCell[][]>): Promise<number> {
     const zip = new ZipWriter(file);
     const lastColumn = columnName(Math.max(columns.length - 1, 0));
     let written = 0;
