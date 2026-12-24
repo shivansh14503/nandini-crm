@@ -28,13 +28,12 @@ import { UndoNote } from './board/UndoNote';
 import { stored, useDraft } from './board/useDraft';
 import { screenOf, tabInput } from './dashlet/asks';
 import type { DashletActions } from './dashlet/DashletTools';
-import { hides } from './dashlet/hides';
 import { PicksProvider } from './dashlet/picks';
 import { startOf } from './dashlet/time';
 import { ResetDialog } from './dialogs/ConfirmDialogs';
 import { NAME_MAX } from './dialogs/DetailsFields';
 import { useNewDashlet } from './edit/newDashlet';
-import { hiddenBefore, keepHidden } from './hiddenBefore';
+import { keepShape, shapeBefore, shapeOf, type TabShape } from './tabShape';
 import { TabEmpty } from './TabStates';
 import { useNothingRead } from './useNothingRead';
 import { cameWithTab, evenedBoard, shownBoard, widgetName } from './widgetFace';
@@ -87,19 +86,22 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
     const roomy = useMediaQuery(ROOMY);
 
     // ── What a built-in tab has nothing to say on ────────────────────────────
-    const [before] = useState(() => (key ? hiddenBefore(key) : NONE));
+    const [before] = useState(() => (key ? shapeBefore(key) : null));
     const input = key && page ? tabInput(key, page) : null;
     /** They ask for just what the tab does: its answer tells which of them have nothing to say. */
     const plain = (widgets: readonly WidgetDto[]) => (input ? widgets.filter((widget) => cameWithTab(widget) && JSON.stringify(screenOf(widget, page)) === JSON.stringify({ screen: key, input })) : []);
     const kept = useMemo(() => shownBoard(board), [board]);
     const asked = plain(kept.widgets);
     const answer = useScreen(key ?? 'today', asked.length ? input : null);
-    const silent = (answer.data ? asked.filter((widget) => hides(widget, answer.data!)).map(({ id }) => id) : before).join();
+    // As text, so that an answer that says the same draws nothing anew.
+    const known = JSON.stringify(answer.data ? shapeOf(asked, answer.data) : before);
+    const shape = useMemo(() => JSON.parse(known) as TabShape | null, [known]);
+    const answered = Boolean(answer.data);
     useEffect(() => {
-        if (key && answer.data) keepHidden(key, silent ? silent.split(',') : NONE);
-    }, [key, answer.data, silent]);
+        if (key && answered && shape) keepShape(key, shape);
+    }, [key, answered, shape]);
 
-    const view = useCallback((on: DashboardDto) => evenedBoard(shownBoard(on), new Set(silent.split(','))), [silent]);
+    const view = useCallback((on: DashboardDto) => (shape ? evenedBoard(shownBoard(on), shape) : shownBoard(on)), [shape]);
     const changes = useBoardChanges(board, view);
     const newDashlet = useNewDashlet();
     const draft = useDraft(changes.shown);
@@ -122,8 +124,7 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
     const addButton = useRef<HTMLButtonElement>(null);
     const place = useRef<HTMLDivElement>(null);
 
-    const quiet = new Set(silent.split(','));
-    const hidden = arranging ? NOBODY : new Set((answer.data ? plain(widgets) : widgets).filter(({ id }) => quiet.has(id) && id !== editing?.id).map(({ id }) => id));
+    const hidden = arranging || !shape ? NOBODY : new Set((answered ? plain(widgets) : widgets).filter(({ id }) => shape.hidden.includes(id) && id !== editing?.id).map(({ id }) => id));
     const nothingRead = useNothingRead(widgets, page);
     const personalized = board.personalized || changes.saving;
 

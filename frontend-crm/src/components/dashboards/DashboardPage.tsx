@@ -240,10 +240,11 @@ const mainSx: Sx = {
     flexDirection: 'column',
     gap: { xs: '12px', md: '16px' },
     minWidth: 0,
-    // The library or the editor of a dashlet stands beside the board.
+    // The library or the editor of a dashlet stands beside the board: the controls get shorter, so that they still fit in one row.
     '&:has([data-beside])': { pr: `calc(24px + ${BESIDE_PANEL})` },
     '&:has([data-beside]) [data-full]': { display: 'none' },
     '&:has([data-beside]) [data-brief]': { display: 'inline' },
+    '&:has([data-beside]) > header .MuiAutocomplete-root': { width: 134 },
     // One thing at a time.
     '&:has([data-editing]) [data-page-tools]': { visibility: 'hidden' },
 };

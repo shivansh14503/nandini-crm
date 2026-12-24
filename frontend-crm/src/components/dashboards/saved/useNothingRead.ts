@@ -14,9 +14,10 @@ export function useNothingRead(widgets: readonly WidgetDto[], page: DashboardFil
     const failed = useSyncExternalStore(
         useCallback((changed: () => void) => cache.subscribe(notifyManager.batchCalls(changed)), [cache]),
         () => {
+            // A single card says it itself.
+            if (widgets.length < 2) return false;
             const states = reads();
-            // One card says it better itself.
-            return states.length > 1 && states.every((state) => state?.status === 'error' && state.data === undefined);
+            return states.length > 0 && states.every((state) => state?.status === 'error' && state.data === undefined);
         },
         () => false,
     );

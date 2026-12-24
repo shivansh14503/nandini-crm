@@ -144,8 +144,8 @@ export function keepOnly<W extends Placed>(widgets: readonly W[], shows: (widget
 }
 
 /**
- * Where a column has lost cards that have nothing to show, a longer one beside it would end far below it: the last cards of
- * that one get rows of their own then, as wide as the page.
+ * Where cards of a column have little or nothing to show (`shows` false), a longer column beside it would end far below it:
+ * the last cards of that one get rows of their own then, as wide as the page.
  */
 export function evened<W extends Placed>(widgets: readonly W[], shows: (widget: W) => boolean): W[] {
     return rowsOf(cellsOf(widgets)).flatMap((row) => {
