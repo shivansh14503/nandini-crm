@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { addDays } from '../../../utils/zonedTime.js';
-import { agesFrom, agesOf, contractStands, dealStands, monthsAhead, monthsOf, peopleOf, renewalDays, windowsOf, type EndingGroup, type UnbilledGroup } from './renewals.screen.js';
+import { agesFrom, agesOf, contractStands, dealStands, monthsAhead, monthsOf, peopleOf, renewalDays, windowsFor, windowsOf, type EndingGroup, type UnbilledGroup } from './renewals.screen.js';
 
 /** The Renewals screen: which window, month and age a record falls in, and what they come to. */
 
@@ -20,16 +20,26 @@ describe('renewal windows', () => {
     });
 
     it('put a contract that ends today, or on the last day of a window, in that window', () => {
-        const windowOf = (days: number) => windowsOf([ending(addDays(TODAY, days), 1, 100)], TODAY).find((window) => window.count === 1)?.key;
+        const windowOf = (days: number) => windowsOf([ending(addDays(TODAY, days), 1, 100)], renewalDays(TODAY)).find((window) => window.count === 1)?.key;
         assert.deepEqual([-91, -90, -1].map(windowOf), [undefined, 'ended', 'ended']);
         assert.deepEqual([0, 30, 31, 60, 61, 90, 91].map(windowOf), ['d30', 'd30', 'd60', 'd60', 'd90', 'd90', undefined]);
     });
 
     it('add up what the contracts are worth, and count those without a value apart', () => {
-        const [ended, d30, d60] = windowsOf([ending('2026-12-22', 3, 0.1, 'asha', 1), ending('2027-01-21', 1, 0.2, 'ravi'), ending('2027-01-22', 1, 0, 'ravi', 1)], TODAY);
+        const [ended, d30, d60] = windowsOf([ending('2026-12-22', 3, 0.1, 'asha', 1), ending('2027-01-21', 1, 0.2, 'ravi'), ending('2027-01-22', 1, 0, 'ravi', 1)], renewalDays(TODAY));
         assert.deepEqual([d30.count, d30.amount, d30.unvalued], [4, 0.3, 1]);
         assert.deepEqual([d60.count, d60.amount, d60.unvalued], [1, 0, 1]);
         assert.deepEqual([ended.count, ended.amount, ended.unvalued], [0, 0, 0]);
+    });
+
+    it('give way to the days a dashlet asks for, when they are days contracts end on', () => {
+        const clock = { now: new Date(`${TODAY}T06:00:00Z`), timeZone: 'Asia/Kolkata', day: TODAY };
+        const within = (field: string) => ({ tests: null, within: { field, from: '2027-01-01', to: '2027-06-30' }, kept: null, columns: [] });
+        assert.deepEqual(windowsFor({ clock, records: { contracts: within('endDate') } }), [{ key: 'own', from: '2027-01-01', to: '2027-06-30' }]);
+        const [own] = windowsOf([ending('2027-01-01', 2, 5), ending('2027-06-30', 1, 7), ending('2027-07-01', 9, 9)], windowsFor({ clock, records: { contracts: within('endDate') } }));
+        assert.deepEqual([own.count, own.amount], [3, 12]);
+        assert.deepEqual(windowsFor({ clock, records: { contracts: within('createdAt'), opportunities: within('endDate') } }), renewalDays(TODAY));
+        assert.deepEqual(windowsFor({ clock, records: {} }), renewalDays(TODAY));
     });
 });
 

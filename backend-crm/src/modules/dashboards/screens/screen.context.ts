@@ -19,7 +19,7 @@ import { col, inJsonList } from '../../shared/listQuery/criteriaSql.js';
 import type { ReportScope } from '../../shared/listQuery/listEngine.js';
 import { accessScopeSql } from '../../shared/listQuery/listQuery.js';
 import { dayTextSql, utcOffsetMinutes } from '../../shared/listQuery/reportSql.js';
-import { MAX_ROW_COLUMNS } from '../dashboard.definition.js';
+import { MAX_LIST_ROWS, MAX_ROW_COLUMNS } from '../dashboard.definition.js';
 import { peopleSchema, periodRule, periodSchema, resolvePeriod, usesFinancialYear, type PeopleChoice, type Period } from '../dashboard.filters.js';
 import { pickedOwners, viewerCacheKey } from '../dashboard.run.js';
 import { screenPeriod, type ScreenPeriod } from './screen.period.js';
@@ -56,18 +56,24 @@ const recordsAskSchema = z.object({
 export const recordsAsksSchema = z.partialRecord(reportModuleSchema, recordsAskSchema).default({});
 export type RecordsAsks = z.infer<typeof recordsAsksSchema>;
 
+/** Rows a dashlet wants of its list, when that is more than the answer holds by itself. */
+export const rowsSchema = z.number().int().min(1).max(MAX_LIST_ROWS).nullish();
+/** Rows an answer holds: `usual`, or as many as a dashlet asked for (pure). */
+export const mostRows = (usual: number, asked: number | null | undefined): number => Math.max(usual, asked ?? 0);
+
 /** The body of a screen that covers a period. */
 export const screenSchema = z.object({
     /** Whose records; default everyone's the viewer can see. */
     people: peopleSchema.default({ kind: 'everyone' }),
     period: periodSchema.default(DEFAULT_PERIOD),
     records: recordsAsksSchema,
+    rows: rowsSchema,
     /** Somebody pressed Refresh: not from the cache. */
     fresh: z.boolean().default(false),
 });
 
 /** The body of a screen that shows how things stand now. */
-export const nowScreenSchema = screenSchema.pick({ people: true, records: true, fresh: true });
+export const nowScreenSchema = screenSchema.pick({ people: true, records: true, rows: true, fresh: true });
 
 /** The clock of one run: every part of a screen is counted against the same moment. */
 export interface Clock {
@@ -89,6 +95,8 @@ export type CountedModule = Exclude<RowModule, 'approvals'>;
 export interface AskedRecords {
     /** What they must meet to count; null = all of them do. */
     tests: Pick<ReportScope, 'conditions' | 'narrow'> | null;
+    /** The days one of their dates falls in, which `tests` hold too: for a list that is about that date itself (`daysOfOwn`). */
+    within: (DaysDto & { field: string }) | null;
     /** The ids of those that meet it; null until they are `lookedUp`. */
     kept: readonly string[] | null;
     /** The fields their rows carry besides the usual. */
@@ -121,7 +129,7 @@ async function askedRecords(asks: RecordsAsks, modules: readonly CountedModule[]
         const days = within ? await periodDays(within.period, clock) : null;
         const narrow = within && days ? [periodRule(within.field, days)] : [];
         const tests = conditions?.conditions.length || narrow.length ? { conditions, narrow } : null;
-        if (tests || columns.length) records[module] = { tests, kept: null, columns };
+        if (tests || columns.length) records[module] = { tests, within: within && days ? { field: within.field, ...days } : null, kept: null, columns };
     }
     return records;
 }
@@ -151,6 +159,12 @@ export async function lookedUp(asked: Asked): Promise<Asked> {
         }),
     );
     return { ...asked, records: Object.fromEntries(records) };
+}
+
+/** The days a dashlet asked for, when they are of the very date a list is about: the list is then of those days, not of its usual ones. Pure. */
+export function daysOfOwn({ records }: Pick<Asked, 'records'>, module: CountedModule, field: string): DaysDto | null {
+    const within = records[module]?.within;
+    return within?.field === field ? { from: within.from, to: within.to } : null;
 }
 
 /** The same viewer without anything the page or a dashlet narrows: for whether there is any record at all. */

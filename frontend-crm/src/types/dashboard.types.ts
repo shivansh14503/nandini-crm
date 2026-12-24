@@ -289,6 +289,8 @@ export interface DashboardPeople {
     seesOthers: boolean;
     /** How many people are below the viewer in Reports to (0 = no "My team"). */
     team: number;
+    /** Their usernames, also of those who left: "My team" counts their records too. */
+    members: string[];
     /** Who they can pick one by one. */
     users: { username: string; name: string }[];
 }

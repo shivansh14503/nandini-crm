@@ -111,20 +111,36 @@ async function load(): Promise<void> {
     };
 }
 
-/** Re-reads the snapshot now (after a role or a user's role is saved). Never throws: a failed read keeps the old one. */
-export async function refresh(): Promise<void> {
+/** Reads the snapshot, or waits for the read that is under way. Never throws: a failed read keeps the old one. */
+function read(): Promise<void> {
     loading ??= load()
         .catch((err: Error) => logger.warn({ err: err.message }, 'Could not load roles; keeping the previous snapshot'))
         .finally(() => {
             loading = null;
         });
-    await loading;
+    return loading;
+}
+
+/** The read after the one under way, for everybody who saved something meanwhile. */
+let next: Promise<void> | null = null;
+
+/**
+ * Re-reads the snapshot now (after a role or a user's role is saved). A read that is under way already may have begun before
+ * the save and not know of it: then it is read once more. Never throws.
+ */
+export async function refresh(): Promise<void> {
+    if (!loading) return read();
+    next ??= loading.then(() => {
+        next = null;
+        return read();
+    });
+    return next;
 }
 
 /** Loads the snapshot when it is missing or older than REFRESH_MS. */
 export async function ensureFresh(): Promise<void> {
     if (snapshot && Date.now() - snapshot.loadedAt < REFRESH_MS) return;
-    await refresh();
+    await read();
 }
 
 /** Whether a snapshot has been loaded (false in unit tests and before the first request). */

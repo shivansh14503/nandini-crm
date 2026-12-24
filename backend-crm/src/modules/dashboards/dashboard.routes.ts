@@ -18,9 +18,10 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
  *                                   dashboards: [{ id, name, scope, canEdit, isHome, tab, createdAt }], homeId, canSetGoals }
  *                               (the tabs the role opens and their widgets as the user has them, the saved dashboards, the
  *                               built-in 'starter' last; homeId is a tab's key or a dashboard's id)
- *   POST   /screens/:key        { people?, period?, records?, kinds?, fresh? } → the numbers of a tab (screens/screen.types.ts)
+ *   POST   /screens/:key        { people?, period?, records?, kinds?, rows?, fresh? } → the numbers of a tab (screens/screen.types.ts)
  *                               (today, sales, support, team, renewals; records: { <module>: { conditions?, within?: { field,
- *                               period }, columns? } } narrows a module's records and adds fields to their rows)
+ *                               period }, columns? } } narrows a module's records and adds fields to their rows; rows: as many
+ *                               as a list is to show, where the answer holds fewer)
  *                               403 (a tab the role doesn't open, a person they may not pick) · 404
  *   POST   /records             { set, people?, period?, records?, from?, to?, where?: [{ field, value }], page?, limit? }
  *                               → { asOf, count, amount, money, page, limit, rows }
@@ -29,9 +30,9 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
  *   PUT    /home                { dashboardId: a tab's key | id | null } → { homeId }             404
  *   GET    /library             → { widgets: [{ key, name, description, category, module, defaultSize }] }
  *                               (the built-in widgets the user may add)
- *   GET    /recent              → { rows: [{ module, recordId, title, subtitle, meta, href, openedAt }] }
+ *   GET    /recent              ?rows → { rows: [{ module, recordId, title, subtitle, meta, href, openedAt }] }
  *                               (the records the user opened last, across modules, that they may still open)
- *   POST   /attention           { people? }
+ *   POST   /attention           { people?, rows? }
  *                               → { asOf, day, groups: [{ kind: tickets | overdue | approvals | deals, set, count, amount,
  *                                   rows }] }, the rows as in POST /records
  *                               (tickets late or due soon, work due before today, approvals waiting on the user, open
@@ -41,8 +42,9 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
  *                               (the people whose goals the user may set: their team, or anyone for an admin)  403
  *   PUT    /goals               { goals: [{ username, metric: won | leads | activities, target: number | null }] }
  *                               → as GET /goals  (from this month on; null or 0 ends a goal)  400 · 403
- *   GET    /people              → { seesOthers, team, users: [{ username, name }] }
- *                               (who the page can be narrowed to: the user's team, or anyone for an admin)
+ *   GET    /people              → { seesOthers, team, members: [username], users: [{ username, name }] }
+ *                               (who the page can be narrowed to: the user's team, or anyone for an admin; members: whose
+ *                               records "My team" counts besides the user's own)
  *   POST   /widget-run          { source: saved | standard | own, view: number | chart | list,
  *                                 people?: { kind: everyone | me | team } | { kind: user, username },
  *                                 period?: { preset, from?, to? }, ownPeriod?, followsPeriod?, periodField?, rows?, fresh? }
@@ -88,7 +90,7 @@ router.get('/library', async (req: Request, res: Response) => {
 });
 
 router.get('/recent', async (req: Request, res: Response) => {
-    sendSuccess(res, await dashboardService.recentlyOpened(requireUser(req)));
+    sendSuccess(res, await dashboardService.recentlyOpened(req.query, requireUser(req)));
 });
 
 router.post('/attention', async (req: Request, res: Response) => {

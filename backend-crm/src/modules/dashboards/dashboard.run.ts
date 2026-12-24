@@ -37,9 +37,17 @@ export interface ResolvedSource {
 export const viewerCacheKey = (name: string, user: AuthUser, asked: unknown): string =>
     CACHE_KEYS.dashboard(`${name}:${user.username.trim().toLowerCase()}:${user.role}:${createHash('sha1').update(JSON.stringify(asked)).digest('hex')}`);
 
-/** The key of one user's cached report widget: their role, the report as it stands now, what the page narrows it to and how many rows it lists (pure). */
-export function widgetCacheKey(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view'], narrow: readonly ConditionRule[] = [], rows: number = LIST_WIDGET_ROWS): string {
-    return viewerCacheKey('widget', user, [module, definition, view, narrow, rows]);
+/** The key of one user's cached report widget: their role, the report as it stands now, what the page narrows it to, how many rows it lists, and the day, which conditions such as "today" go by. */
+export function widgetCacheKey(
+    user: AuthUser,
+    module: ReportModule,
+    definition: ReportDefinition,
+    view: Widget['view'],
+    narrow: readonly ConditionRule[] = [],
+    rows: number = LIST_WIDGET_ROWS,
+    day: string = businessToday(),
+): string {
+    return viewerCacheKey('widget', user, [module, definition, view, narrow, rows, day]);
 }
 
 /** The tables whose records are somebody's. */

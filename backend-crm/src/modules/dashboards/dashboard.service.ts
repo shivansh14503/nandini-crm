@@ -46,6 +46,7 @@ import { isBuiltInBoard, TAB_SCOPE, TAB_WIDGETS } from './dashboard.tabs.js';
 import { personalLayout, personalWidgets, withoutLocks } from './dashboard.personal.js';
 import { loadGoalTargets, saveGoalTargets, setsGoals, type GoalTargetsDto } from './dashboard.goals.js';
 import { loadRecentlyOpened, type RecentlyOpenedDto } from './dashboard.recent.js';
+import { sealed, unsealed } from './dashboard.sealed.js';
 import { pickedOwners, ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing, type PageFilters, type ResolvedSource, type WidgetFiltersDto } from './dashboard.run.js';
 import { loadRecords } from './screens/screen.records.js';
 import { FIRST_SCREEN, isScreenKey, loadScreen, screensFor } from './screens/screen.registry.js';
@@ -230,6 +231,8 @@ export interface DashboardPeopleDto {
     seesOthers: boolean;
     /** How many people are below the viewer in Reports to, at every level (0 = no "My team"). */
     team: number;
+    /** Their usernames, also of those who left: "My team" counts their records too. */
+    members: string[];
     /** Who they can pick one by one: those people, or every active user for an admin who manages users. */
     users: { username: string; name: string }[];
 }
@@ -365,6 +368,21 @@ async function assertWidgets(widgets: readonly Widget[], user: AuthUser): Promis
     }
 }
 
+/** Tells which of `widgets` show something the user can't open. */
+async function closedTo(user: AuthUser, widgets: readonly Widget[]): Promise<(widget: Widget) => boolean> {
+    const [resolve, context] = await Promise.all([
+        sourceResolver(
+            widgets.map((w) => w.source),
+            user,
+        ),
+        libraryContext(),
+    ]);
+    return ({ source }) => !(resolve(source) ?? builtInOf(source, user, context));
+}
+
+/** The widgets as the page sent them, with what it wasn't told of the `stored` ones that aren't open to the user. */
+const asStored = async (next: readonly Widget[], stored: readonly Widget[], user: AuthUser): Promise<Widget[]> => unsealed(next, stored, await closedTo(user, stored));
+
 /** Modules whose records have an owner the viewer's role can limit them by (products have none). */
 const OWNED_MODULES = (Object.keys(REPORT_QUERIES) as ReportModule[]).filter((module) => module !== 'products');
 
@@ -435,9 +453,10 @@ async function withWidgets(summary: DashboardSummaryDto, rest: Omit<DashboardDto
         ...rest,
         widgets: widgets.map((widget) => {
             const report = resolve(widget.source);
+            const builtin = builtInOf(widget.source, user, context);
             return {
-                ...widget,
-                builtin: builtInOf(widget.source, user, context),
+                ...(report || builtin ? widget : sealed(widget)),
+                builtin,
                 report: report
                     ? {
                           name: report.name,
@@ -620,8 +639,10 @@ export const dashboardService = {
         const input = dashboardUpdateSchema.parse(body);
         const before = await editableRow(id, user);
         if (before.updatedAt.toISOString() !== new Date(input.updatedAt).toISOString()) throw stale();
+        const stored = parseWidgets(before.widgetsJson);
+        const widgets = input.widgets && (await asStored(input.widgets, stored, user));
         await Promise.all([
-            input.widgets ? assertWidgets(newWidgets(input.widgets, parseWidgets(before.widgetsJson)), user) : undefined,
+            widgets ? assertWidgets(newWidgets(widgets, stored), user) : undefined,
             input.roleIds && before.scope === 'role' ? assertRoles(input.roleIds) : undefined,
         ]);
         const result = await prisma.dashboard.updateMany({
@@ -630,7 +651,7 @@ export const dashboardService = {
                 ...(input.name !== undefined ? { name: input.name } : {}),
                 ...(input.description !== undefined ? { description: input.description } : {}),
                 ...(input.roleIds && before.scope === 'role' ? { roleIdsJson: input.roleIds.length ? JSON.stringify(input.roleIds) : null } : {}),
-                ...(input.widgets ? { widgetsJson: JSON.stringify(before.scope === 'role' ? input.widgets : withoutLocks(input.widgets)) } : {}),
+                ...(widgets ? { widgetsJson: JSON.stringify(before.scope === 'role' ? widgets : withoutLocks(widgets)) } : {}),
                 ...(input.defaultPeriod !== undefined ? { defaultPeriod: input.defaultPeriod } : {}),
                 updatedAt: new Date(),
             },
@@ -648,8 +669,9 @@ export const dashboardService = {
         const input = personalLayoutSchema.parse(body);
         const base = await defaultWidgets(id, user);
         const before = await prisma.dashboardPersonalLayout.findUnique({ where: layoutKey(id, user), select: { widgetsJson: true } });
-        const widgets = personalLayout(base, input.widgets);
-        await assertWidgets(newWidgets(widgets, [...base, ...(before ? parseWidgets(before.widgetsJson) : [])]), user);
+        const stored = [...base, ...(before ? parseWidgets(before.widgetsJson) : [])];
+        const widgets = personalLayout(base, await asStored(input.widgets, stored, user));
+        await assertWidgets(newWidgets(widgets, stored), user);
         if (isBuiltInBoard(id)) await keepBuiltInRow(id, user);
         const widgetsJson = JSON.stringify(widgets);
         await upserted(() =>
@@ -733,8 +755,8 @@ export const dashboardService = {
     },
 
     /** The records the user opened last, across modules: the "Recently opened" widget. */
-    recentlyOpened(user: AuthUser): Promise<RecentlyOpenedDto> {
-        return loadRecentlyOpened(user);
+    recentlyOpened(query: unknown, user: AuthUser): Promise<RecentlyOpenedDto> {
+        return loadRecentlyOpened(query, user);
     },
 
     /** The Needs attention widget: tickets late or due soon, overdue work, approvals and quiet deals. 403 for a person the user may not pick. */
@@ -763,7 +785,7 @@ export const dashboardService = {
                       orderBy: [{ fullName: 'asc' }, { username: 'asc' }],
                   })
                 : [];
-        return { seesOthers: seesOthers(user), team: reports.length, users: users.map((u) => ({ username: u.username, name: u.fullName.trim() || u.username })) };
+        return { seesOthers: seesOthers(user), team: reports.length, members: reports, users: users.map((u) => ({ username: u.username, name: u.fullName.trim() || u.username })) };
     },
 
     /**

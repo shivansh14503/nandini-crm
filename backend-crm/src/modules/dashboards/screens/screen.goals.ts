@@ -45,6 +45,7 @@ export function goalStanding(goals: readonly PersonGoal[], actualOf: ActualOf, t
         target: goals.reduce((sum, goal) => addMoney(sum, goal.target), 0),
         actual: goals.reduce((sum, goal) => addMoney(sum, actualOf(goal.username, goal.month)), 0),
         expected: goals.reduce((sum, goal) => addMoney(sum, goal.target * monthShare(goal.month, today)), 0),
+        over: goals.every(({ month }) => month < today.slice(0, 7)),
         people: new Set(goals.map((goal) => goal.username)).size,
     };
 }

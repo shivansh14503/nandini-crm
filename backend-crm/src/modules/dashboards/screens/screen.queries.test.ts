@@ -60,7 +60,7 @@ const modelOnPaper = (model: string) =>
 
 const MODULES: readonly CountedModule[] = ['activities', 'contracts', 'leads', 'opportunities', 'quotations', 'tickets'];
 const user: AuthUser = { id: 1, username: 'neha', role: 'Own' };
-const roleWith = (name: string, view: string) => ({ name, adminPanel: false, permissions: Object.fromEntries(MODULES.map((module) => [module, { view, create: 'all' }])) });
+const roleWith = (name: string, view: string) => ({ name, adminPanel: false, permissions: Object.fromEntries([...MODULES, 'contacts'].map((module) => [module, { view, create: 'all' }])) });
 /** What a dashlet asks of every module, and the ids the engine then says count. */
 const CONDITIONS = Object.fromEntries(MODULES.map((module) => [module, { conditions: { match: 'all', conditions: [{ field: 'status', op: 'in', values: ['x'] }] } }]));
 const idsOf = (module: string) => `["${module} that count"]`;
@@ -294,9 +294,10 @@ describe('today: what isn’t asked for isn’t read', () => {
 // ── A customer's number ──────────────────────────────────────────────────────
 
 describe('the number to call on an activity’s row', () => {
+    const contactOf = (owner: string, extra: object = {}) => ({ mobile: '9000000001', doNotCall: false, assignedTo: owner, createdBy: owner, isDeleted: false, ...extra });
     const activity = (id: string, extra: object) => ({
         ...{ id, subject: `Call ${id}`, followupType: 'Call', status: 'Planned', startAt: new Date('2026-12-22T06:30:00Z'), allDay: false, relatedModule: null, relatedId: null, relatedTo: null, relatedCode: null },
-        ...{ organizationName: null, contact: 'Kiran Rao', assignedTo: 'ravi', createdBy: 'ravi', origin: 'crm', externalOrganizer: false, organizerEmail: null, contactRecord: { mobile: '9000000001', doNotCall: false } },
+        ...{ organizationName: null, contact: 'Kiran Rao', assignedTo: 'ravi', createdBy: 'ravi', origin: 'crm', externalOrganizer: false, organizerEmail: null, contactRecord: contactOf('neha') },
         ...extra,
     });
 
@@ -325,6 +326,36 @@ describe('the number to call on an activity’s row', () => {
         assert.deepEqual(
             asked.filter(({ of }) => of === 'lead.findMany').map(({ text }) => JSON.parse(text).where.id.in),
             [['l2']],
+        );
+    });
+
+    it('is not that of a colleague’s contact, unless the deal it is about has a number of the same person', async () => {
+        const mine = (id: string, extra: object) => activity(id, { assignedTo: 'neha', contactRecord: contactOf('ravi'), ...extra });
+        const about = (relatedId: string) => ({ relatedModule: 'opportunities', relatedId });
+        found = {
+            'activity.findMany': [
+                mine('typed', {}),
+                mine('same', about('o1')),
+                mine('another', about('o2')),
+                mine('not to be called', { ...about('o1'), contactRecord: contactOf('ravi', { doNotCall: true }) }),
+                mine('on their contact', { ...about('o3'), contactRecord: null }),
+            ],
+            'opportunity.findMany': [
+                { id: 'o1', contact: ' kiran rao', contactNumber: '9000000003', contactRecord: contactOf('ravi') },
+                { id: 'o2', contact: 'Uma Sen', contactNumber: '9000000004', contactRecord: null },
+                { id: 'o3', contact: 'Uma Sen', contactNumber: null, contactRecord: contactOf('ravi') },
+            ],
+        };
+        const rows = await presentRows('activities', ['typed', 'same', 'another', 'not to be called', 'on their contact'], { user, clock: clockAt(new Date('2026-12-22T06:30:00Z')), records: {} });
+        assert.deepEqual(
+            rows.map(({ id, contact }) => [id, contact?.phone ?? null]),
+            [
+                ['typed', null],
+                ['same', '9000000003'],
+                ['another', null],
+                ['not to be called', null],
+                ['on their contact', null],
+            ],
         );
     });
 });

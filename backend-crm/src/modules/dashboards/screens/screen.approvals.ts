@@ -7,8 +7,8 @@ import { loadPeople } from './screen.people.js';
 import { joinParts } from './screen.rows.js';
 import type { RecordRowDto } from './screen.types.js';
 
-/** Approvals listed at most; the count still counts them all. */
-const APPROVALS_READ = 25;
+/** Approvals listed at most, as many as a list can be told to show; the count still counts them all. */
+const APPROVALS_READ = 50;
 
 /** The requests that wait for the viewer's own decision, as the Approvals page lists them. */
 export interface WaitingApprovals {

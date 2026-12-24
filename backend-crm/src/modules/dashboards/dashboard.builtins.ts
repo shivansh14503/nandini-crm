@@ -157,7 +157,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     },
     {
         key: 'today-schedule',
-        name: 'Today’s schedule',
+        name: 'My schedule',
         description: 'Your calls, meetings, tasks and follow-ups of today, in the order they are due.',
         category: MY_WORK,
         module: 'activities',
@@ -338,7 +338,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     },
     {
         key: 'renewal-people',
-        name: 'Renewals by person',
+        name: 'About to slip by person',
         description: 'Whose the contracts that end and the amounts to bill are.',
         category: SALES,
         module: 'contracts',
@@ -347,7 +347,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     },
     {
         key: 'ticket-tiles',
-        name: 'Tickets now',
+        name: 'Tickets at a glance',
         description: 'How many tickets are late, due soon, unassigned and open, and how long an answer and a solution take. A figure narrows the list beside it.',
         category: SUPPORT,
         module: 'tickets',

@@ -11,7 +11,25 @@ import { canDo } from '../../shared/accessControl.js';
 import { col } from '../../shared/listQuery/criteriaSql.js';
 import { accessScopeSql } from '../../shared/listQuery/listQuery.js';
 import { splitOwners } from '../dashboard.filters.js';
-import { askedBy, askedPeriod, assertLists, cachedScreen, dayOfSql, labelsOf, loadConfigs, lookedUp, onDaysSql, optionsOf, screenSchema, seenSql, seesWorkOf, unnarrowed, type Asked } from './screen.context.js';
+import {
+    askedBy,
+    askedPeriod,
+    assertLists,
+    cachedScreen,
+    dayOfSql,
+    daysOfOwn,
+    labelsOf,
+    loadConfigs,
+    lookedUp,
+    mostRows,
+    onDaysSql,
+    optionsOf,
+    screenSchema,
+    seenSql,
+    seesWorkOf,
+    unnarrowed,
+    type Asked,
+} from './screen.context.js';
 import { leadRows, wonRows } from './screen.facts.js';
 import { goalsOf, goalStanding, type ActualOf } from './screen.goals.js';
 import { loadPeople } from './screen.people.js';
@@ -44,7 +62,7 @@ import type {
 
 /** The modules the screen counts. */
 const MODULES = ['opportunities', 'leads', 'quotations'] as const;
-/** Rows of a breakdown at most, and of the two lists of what needs a push; the records panel has the rest. */
+/** Rows of a breakdown at most, and of the two lists of what needs a push until a dashlet asks for more; the records panel has the rest. */
 const MOST_ROWS = 50;
 const FIRST_ROWS = 8;
 /** How many days ahead a quotation's Valid Until is close, and how many days behind it is still worth a call. */
@@ -113,19 +131,20 @@ const quoteRows = (asked: Asked, days: DaysDto): Prisma.Sql => Prisma.sql`
     WHERE [q].[isDeleted] = 0 AND [q].[revisionOfId] IS NULL AND ${onDaysSql(col('q', 'createdAt'), days, asked.clock)} AND ${seenSql(asked, 'quotations', 'q')}`;
 
 /**
- * Open quotations whose Valid Until is close or just behind, unless their deal is closed already. Which stages end a
- * quotation is the admin's (their rule, not their name). Revisions count here: the version a customer holds is one of
+ * Open quotations whose Valid Until is close or just behind, or on the days a dashlet asks for, unless their deal is closed
+ * already. Which stages end a quotation is the admin's (their rule, not their name). Revisions count here: the version a customer holds is one of
  * them, and the one it replaced isn't open any more. A date has no time, so `[at]` is only there to sort by.
  */
 async function expiringRows(asked: Asked): Promise<Prisma.Sql> {
     const closed = closedQuoteStages(await loadQuoteStageConfig(prisma));
     const { day } = asked.clock;
+    const { from, to } = daysOfOwn(asked, 'quotations', 'validUntil') ?? { from: addDays(day, -EXPIRING_DAYS), to: addDays(day, EXPIRING_DAYS) };
     return Prisma.sql`
         SELECT [q].[id], CAST([q].[validUntil] AS DATETIME2) AS [at], CONVERT(NVARCHAR(10), [q].[validUntil], 23) AS [day], ${QUOTE_RUPEES} AS [amount],
             [q].[assignedTo] AS [owner], [q].[productCategoryJson] AS [categories]
         FROM [dbo].[Quotation] AS [q]
         WHERE [q].[isDeleted] = 0 AND ${closed.length ? Prisma.sql`[q].[quoteStage] NOT IN (${Prisma.join(closed)})` : Prisma.sql`1 = 1`}
-            AND [q].[validUntil] BETWEEN CAST(${addDays(day, -EXPIRING_DAYS)} AS DATE) AND CAST(${addDays(day, EXPIRING_DAYS)} AS DATE)
+            AND [q].[validUntil] BETWEEN CAST(${from} AS DATE) AND CAST(${to} AS DATE)
             AND NOT EXISTS (
                 SELECT 1 FROM [dbo].[Opportunity] AS [d]
                 WHERE [d].[id] = [q].[opportunityId] AND [d].[isDeleted] = 0 AND [d].[salesStage] IN (${Prisma.join([...CLOSED_SALES_STAGES])})
@@ -429,9 +448,9 @@ async function readDeals(asked: Asked, period: ScreenPeriod, months: readonly st
     return { won, deals, created, open, quiet, goal };
 }
 
-async function readSales(asked: Asked, period: ScreenPeriod, months: readonly string[] | null): Promise<SalesScreenDto> {
+async function readSales(asked: Asked, period: ScreenPeriod, months: readonly string[] | null, limit: number): Promise<SalesScreenDto> {
     const { user, clock, owners } = asked;
-    const first: SetAsked = { ...asked, period, days: null, where: [], page: 1, limit: FIRST_ROWS };
+    const first: SetAsked = { ...asked, period, days: null, where: [], page: 1, limit };
     const [hasDeals, hasLeads, hasQuotes] = MODULES.map((module) => canDo(user, module, 'list'));
     const [configs, deals, leads, quotes, quiet, expiring] = await Promise.all([
         loadConfigs(),
@@ -496,7 +515,7 @@ function salesSpan(asked: Asked): Promise<DaysDto | null> {
 
 /** The sales of the page's people in its period, as the user may see them. 403 for a role that lists none of the three modules, or a person the user may not pick. */
 export async function loadSales(body: unknown, user: AuthUser, now = new Date()): Promise<SalesScreenDto> {
-    const { people, period: picked, ...rest } = screenSchema.parse(body ?? {});
+    const { people, period: picked, rows, ...rest } = screenSchema.parse(body ?? {});
     assertLists(user, ...MODULES);
     const asked = await askedBy(user, people, now, { ...rest, modules: MODULES });
     const all = picked.preset === 'all';
@@ -504,6 +523,7 @@ export async function loadSales(body: unknown, user: AuthUser, now = new Date())
     // Goals are monthly. "All time" has none, even on a day when it happens to be made of whole months; and some of a
     // person's deals can't be held against a goal for all of them.
     const months = all || asked.records.opportunities?.tests ? null : wholeMonths(period.dto);
+    const limit = mostRows(FIRST_ROWS, rows);
     // The days before belong to the key: last month and the same days picked by hand are held against different ones.
-    return cachedScreen('sales', asked, [period.dto.from, period.dto.to, period.before], async () => readSales(await lookedUp(asked), period, months));
+    return cachedScreen('sales', asked, [period.dto.from, period.dto.to, period.before, limit], async () => readSales(await lookedUp(asked), period, months, limit));
 }

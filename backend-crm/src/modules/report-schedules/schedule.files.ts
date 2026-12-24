@@ -1,3 +1,4 @@
+import { StatusCodes } from 'http-status-codes';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { companySettingsService } from '../company-settings/companySettings.service.js';
@@ -119,6 +120,8 @@ async function widgetSection(widget: ScheduledWidget, kit: ReportPdfKit): Promis
         const part = await reportPdfSection(module, definition, kit, { chart: false, maxRows: widget.rows ?? DASHBOARD_LIST_ROWS, narrow });
         return { section: { ...part.section, heading }, empty: part.summary ? part.summary.total.count === 0 : part.total === 0 };
     } catch (err) {
+        // Narrowed to somebody whose numbers this reader may not look at.
+        if (err instanceof HttpError && err.statusCode === StatusCodes.FORBIDDEN) return noteOnly('Not included: it is about somebody whose numbers aren’t open to you.');
         return noteOnly(`Could not run this dashlet’s report: ${(err as Error).message}`);
     }
 }

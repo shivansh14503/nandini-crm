@@ -3,7 +3,7 @@ import { afterEach, describe, it, mock } from 'node:test';
 import type { AuthUser } from '../../../types/user.types.js';
 import { REPORT_QUERIES } from '../../reports/report.queries.js';
 import { setSnapshotForTests } from '../../roles/roleRegistry.js';
-import { askedBy, clockAt, countedOf, lookedUp, narrowedSql, recordsAsksSchema, screenCacheKey, seenSql, seesWorkOf, unnarrowed, type Asked } from './screen.context.js';
+import { askedBy, clockAt, countedOf, daysOfOwn, lookedUp, mostRows, narrowedSql, recordsAsksSchema, screenCacheKey, screenSchema, seenSql, seesWorkOf, unnarrowed, type Asked } from './screen.context.js';
 
 /** What every screen starts from: whose records, which of them, whose figures a viewer is shown, and what an answer is kept under. */
 
@@ -39,7 +39,7 @@ const NOW = new Date('2026-12-22T06:30:00Z');
 const TODAY = { from: '2026-12-22', to: '2026-12-22' };
 const website = { match: 'all' as const, conditions: [{ field: 'leadSource', op: 'in' as const, values: ['Website'] }] };
 const asked = (extra: Partial<Asked> = {}): Asked => ({ user, clock: clockAt(NOW), owners: null, records: {}, fresh: false, ...extra });
-const narrowed = (kept: string[] | null): Asked['records'] => ({ leads: { tests: { conditions: website, narrow: [] }, kept, columns: [] } });
+const narrowed = (kept: string[] | null): Asked['records'] => ({ leads: { tests: { conditions: website, narrow: [] }, within: null, kept, columns: [] } });
 
 describe('the records a screen counts', () => {
     afterEach(() => setSnapshotForTests(null));
@@ -96,24 +96,29 @@ describe('what was asked of the records', () => {
 
     it('is its conditions, and the days of a date', async () => {
         assert.deepEqual(await ask({ leads: { conditions: website, within: { field: 'createdAt', period: { preset: 'tomorrow' } }, columns: ['mobile'] } }), {
-            leads: { tests: { conditions: website, narrow: [{ field: 'createdAt', op: 'between', value: '2026-12-23', value2: '2026-12-23' }] }, kept: null, columns: ['mobile'] },
+            leads: {
+                tests: { conditions: website, narrow: [{ field: 'createdAt', op: 'between', value: '2026-12-23', value2: '2026-12-23' }] },
+                within: { field: 'createdAt', from: '2026-12-23', to: '2026-12-23' },
+                kept: null,
+                columns: ['mobile'],
+            },
         });
     });
 
     it('is nothing for a module the screen doesn’t count, an empty group, and every date', async () => {
-        assert.deepEqual(await ask({ leads: { conditions: website }, tickets: { conditions: website } }, ['tickets']), { tickets: { tests: { conditions: website, narrow: [] }, kept: null, columns: [] } });
+        assert.deepEqual(await ask({ leads: { conditions: website }, tickets: { conditions: website } }, ['tickets']), { tickets: { tests: { conditions: website, narrow: [] }, within: null, kept: null, columns: [] } });
         assert.deepEqual(await ask({ leads: { conditions: { match: 'all', conditions: [] }, within: { field: 'createdAt', period: { preset: 'all' } } }, tickets: {} }), {});
         assert.deepEqual(await ask({}), {});
         // Fields alone narrow nothing.
-        assert.deepEqual(await ask({ leads: { columns: ['mobile'] } }), { leads: { tests: null, kept: null, columns: ['mobile'] } });
+        assert.deepEqual(await ask({ leads: { columns: ['mobile'] } }), { leads: { tests: null, within: null, kept: null, columns: ['mobile'] } });
     });
 
     it('is looked up by the module itself, once', async () => {
         const calls: unknown[] = [];
         mock.method(REPORT_QUERIES.leads, 'conditionIds', async (scope: unknown, viewer: unknown) => (calls.push([scope, viewer]), ['L1', 'l2']));
-        const question = asked({ records: { ...narrowed(null), tickets: { tests: null, kept: null, columns: ['dueDate'] } } });
+        const question = asked({ records: { ...narrowed(null), tickets: { tests: null, within: null, kept: null, columns: ['dueDate'] } } });
         const answer = await lookedUp(question);
-        assert.deepEqual(answer.records, { ...narrowed(['L1', 'l2']), tickets: { tests: null, kept: null, columns: ['dueDate'] } });
+        assert.deepEqual(answer.records, { ...narrowed(['L1', 'l2']), tickets: { tests: null, within: null, kept: null, columns: ['dueDate'] } });
         assert.deepEqual(calls, [[{ conditions: website, narrow: [] }, user]]);
 
         // Records that were found otherwise are held against the same ids, or asked about when they weren't looked up.
@@ -135,6 +140,24 @@ describe('what was asked of the records', () => {
         assert.ok(refused({ leads: { conditions: { match: 'all', conditions: [many(30), many(21)] } } }));
         assert.ok(refused({ leads: { within: { field: 'createdAt' } } }));
         assert.deepEqual(asks(undefined), {});
+    });
+});
+
+describe('the days a dashlet asks for', () => {
+    const leads = { tests: null, within: { field: 'createdAt', from: '2026-12-01', to: '2026-12-31' }, kept: null, columns: [] };
+
+    it('are those of a list that is about that very date', () => {
+        assert.deepEqual(daysOfOwn({ records: { leads } }, 'leads', 'createdAt'), { from: '2026-12-01', to: '2026-12-31' });
+        assert.equal(daysOfOwn({ records: { leads } }, 'leads', 'nextFollowupDate'), null);
+        assert.equal(daysOfOwn({ records: { leads } }, 'contracts', 'createdAt'), null);
+    });
+});
+
+describe('the rows an answer holds', () => {
+    it('are the usual ones, or as many as a dashlet lists', () => {
+        assert.deepEqual([undefined, null, 5, 8, 20].map((rows) => mostRows(8, rows)), [8, 8, 8, 8, 20]);
+        const refused = (rows: unknown) => !screenSchema.safeParse({ rows }).success;
+        assert.deepEqual([0, 1, 50, 51, 2.5].map(refused), [true, false, false, true, true]);
     });
 });
 
@@ -163,8 +186,8 @@ describe('the key an answer is kept under', () => {
             conditions: key({ records: narrowed(null) }),
             'the same on another module': key({ records: { tickets: narrowed(null).leads } }),
             'the days of a date': key({ records: { leads: days } }),
-            fields: key({ records: { leads: { tests: null, kept: null, columns: ['mobile'] } } }),
-            'other fields': key({ records: { leads: { tests: null, kept: null, columns: ['email'] } } }),
+            fields: key({ records: { leads: { tests: null, within: null, kept: null, columns: ['mobile'] } } }),
+            'other fields': key({ records: { leads: { tests: null, within: null, kept: null, columns: ['email'] } } }),
         };
         assert.equal(new Set([usual, ...Object.values(others)]).size, Object.keys(others).length + 1);
     });

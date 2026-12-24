@@ -19,6 +19,7 @@ import {
     labelsOf,
     loadConfigs,
     lookedUp,
+    mostRows,
     narrowedSql,
     onDaysSql,
     optionsOf,
@@ -110,11 +111,12 @@ async function readOpen(asked: Asked): Promise<JudgedTicket[]> {
         .sort(byUrgency);
 }
 
+/** Rows of each filter of the list until a dashlet asks for more. */
 const QUEUE_ROWS = 10;
 
 /** The first tickets of each filter of the list, together in the list's own order (pure). */
-export function queueOf(ordered: readonly JudgedTicket[]): JudgedTicket[] {
-    const first = new Set([isOpen, isLate, isSoon, isUnassigned].flatMap((filter) => ordered.filter(filter).slice(0, QUEUE_ROWS)));
+export function queueOf(ordered: readonly JudgedTicket[], most = QUEUE_ROWS): JudgedTicket[] {
+    const first = new Set([isOpen, isLate, isSoon, isUnassigned].flatMap((filter) => ordered.filter(filter).slice(0, most)));
     return ordered.filter((ticket) => first.has(ticket));
 }
 
@@ -335,7 +337,7 @@ async function presentOpen(tickets: readonly JudgedTicket[], asked: Asked): Prom
 /** Rows a breakdown sends. */
 const BREAKDOWN_ROWS = 50;
 
-async function readSupport(asked: Asked, period: ScreenPeriod): Promise<SupportScreenDto> {
+async function readSupport(asked: Asked, period: ScreenPeriod, most: number): Promise<SupportScreenDto> {
     const { user, clock, owners } = asked;
     const [open, { counts, groups }, closed, waits, basics, configs] = await Promise.all([
         readOpen(asked),
@@ -346,7 +348,7 @@ async function readSupport(asked: Asked, period: ScreenPeriod): Promise<SupportS
         loadConfigs(),
     ]);
     const [queue, { get }] = await Promise.all([
-        presentOpen(queueOf(open), asked),
+        presentOpen(queueOf(open, most), asked),
         loadPeople(
             open.map(({ owner }) => owner),
             clock.day,
@@ -385,14 +387,15 @@ async function readSupport(asked: Asked, period: ScreenPeriod): Promise<SupportS
 
 /** How customers are looked after, as the user may see it. 403 for a role that doesn't list tickets, or a person the user may not pick. */
 export async function loadSupport(body: unknown, user: AuthUser, now = new Date()): Promise<SupportScreenDto> {
-    const { people, period: picked, ...rest } = screenSchema.parse(body ?? {});
+    const { people, period: picked, rows, ...rest } = screenSchema.parse(body ?? {});
     assertLists(user, 'tickets');
     const asked = await askedBy(user, people, now, { ...rest, modules: ['tickets'] });
+    const most = mostRows(QUEUE_ROWS, rows);
     // Kept by the period as it was picked: two dates of one's own can be the days of "This month" and still be compared with other days.
-    return cachedScreen('support', asked, picked, async () => {
+    return cachedScreen('support', asked, [picked, most], async () => {
         const counted = await lookedUp(asked);
         const span = picked.preset === 'all' ? await spanOf(openedRows(counted, null)) : null;
-        return readSupport(counted, await askedPeriod(picked, asked.clock, span));
+        return readSupport(counted, await askedPeriod(picked, asked.clock, span), most);
     });
 }
 

@@ -19,7 +19,13 @@ describe('dashboard screen goals', () => {
     it('adds up months and people, and counts a person only in the months they hold a goal for', () => {
         const goals = [won('asha', '2026-11', 100_000), won('asha', '2026-12', 310_000), won('ravi', '2026-12', 62_000)];
         const standing = goalStanding(goals, brought({ 'asha 2026-11': 90_000, 'asha 2026-12': 200_000, 'ravi 2026-11': 500_000, 'ravi 2026-12': 10_000.5 }), TODAY);
-        assert.deepEqual(standing, { target: 472_000, actual: 300_000.5, expected: 100_000 + 220_000 + 44_000, people: 2 });
+        assert.deepEqual(standing, { target: 472_000, actual: 300_000.5, expected: 100_000 + 220_000 + 44_000, over: false, people: 2 });
+    });
+
+    it('is over once all of its months are', () => {
+        assert.equal(goalStanding([won('asha', '2026-10', 1), won('asha', '2026-11', 1)], () => 0, TODAY)?.over, true);
+        assert.equal(goalStanding([won('asha', '2026-12', 1)], () => 0, '2026-12-31')?.over, false);
+        assert.equal(goalStanding([won('asha', '2027-01', 1)], () => 0, TODAY)?.over, false);
     });
 
     it('has nothing to show without a goal', () => {
