@@ -47,8 +47,7 @@ function pillSql(pill: string, user: AuthUser, parts: OrganizationParts): Prisma
     const options = pill === 'distributor' || pill === 'enduser' ? organizationPillOptions(parts.configs) : {};
     switch (pill) {
         case 'recent':
-            // A plain IN (at most 20 ids): the summary counts pills inside SUM(CASE …), where a subquery
-            // (OPENJSON) isn't allowed.
+            // A plain IN: at most 20 ids.
             return extra.recentIds.length ? Prisma.sql`${col(O, 'id')} IN (${Prisma.join(extra.recentIds)})` : Prisma.sql`1 = 0`;
         case 'my':
             // `isMyAccount`: the assignee, else (no assignee) the creator, is the viewer.

@@ -3542,7 +3542,9 @@ longer in it; the address master and libphonenumber remain there through the lea
   dialog's criteria (`useTableFilter` without `rows`), the pill, the selected card, the debounced search and the sort.
   The backend is one engine, `modules/shared/listQuery/listEngine.ts`: a module describes its table shape, pills
   (fixed, or one per active dropdown option), built-in cards, search box, extra filter fields, sort keys and row
-  loader, and gets its endpoints: `POST /query` (a page), `/summary` (pill and card counts), `/export` and `/ids`
+  loader, and gets its endpoints: `POST /query` (a page), `/summary` (pill and card counts; each record's pill flags
+  are worked out in a derived table and summed outside it, so a pill's condition may be a subquery, like Tickets' SLA
+  breached, which SQL Server refuses inside `SUM`, CRM-692), `/export` and `/ids`
   (at most 10,000), `/count` (the Filter dialog's live "N matching records"), `/rows` (rows by id, in the order asked;
   unknown or hidden ids left out) and, on modules with a picker label, `/resolve` (the records a typed lookup value
   names exactly, `criteria` / `prefer` / `limit` ≤ 5; CRM-153), plus `/lookup` and `/lookup/summary` (`/query` and

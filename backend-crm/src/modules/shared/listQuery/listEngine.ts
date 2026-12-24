@@ -700,13 +700,16 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             const input = summaryBodySchema.parse(body ?? {});
             const parts = await loadParts(user);
             const base = baseWhere(user, parts, input.criteria, action);
-            const count = (pred: Prisma.Sql | null) => Prisma.sql`SUM(CASE WHEN ${pred ?? Prisma.sql`1 = 0`} THEN 1 ELSE 0 END)`;
+            // Each record's pill flags are worked out in a derived table and summed outside it: SQL Server allows no
+            // subquery inside SUM, and a pill's condition may be one (Tickets' SLA breached, CRM-692).
             // Pill columns are aliased by position: pill keys never reach the SQL text.
             const pills = pillsOf(parts);
-            const pillCols = pills.map((p, i) => Prisma.sql`, ${count(pillWhere(p, user, parts))} AS ${Prisma.raw(`[p${i}]`)}`);
-            const pillsQuery = prisma.$queryRaw<Record<string, unknown>[]>(
-                Prisma.sql`SELECT COUNT(*) AS [total]${pillCols.length ? Prisma.join(pillCols, '') : Prisma.empty} FROM ${FROM} WHERE ${base}`,
-            );
+            const alias = (i: number) => Prisma.raw(`[p${i}]`);
+            const flags = pills.map((p, i) => Prisma.sql`, CASE WHEN ${pillWhere(p, user, parts) ?? Prisma.sql`1 = 0`} THEN 1 ELSE 0 END AS ${alias(i)}`);
+            const sums = pills.map((_, i) => Prisma.sql`, SUM([f].${alias(i)}) AS ${alias(i)}`);
+            const pillsQuery = prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+                SELECT COUNT(*) AS [total]${pills.length ? Prisma.join(sums, '') : Prisma.empty}
+                FROM (SELECT 1 AS [live]${pills.length ? Prisma.join(flags, '') : Prisma.empty} FROM ${FROM} WHERE ${base}) AS [f]`);
 
             const known = groupExpr(parts, input.groupBy);
             const groupBy = known ?? groupExpr(parts, def.defaultGroupBy) ?? Prisma.sql`''`;
