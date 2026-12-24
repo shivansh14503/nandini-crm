@@ -1237,7 +1237,7 @@ list, keyset-paged on `createdAt`, `id`), `createdAt` (purge). Inserts read the 
 150 rows (SQL Server has no `skipDuplicates` and a 2,100-parameter limit); a P2002 race counts as already sent.
 
 `EmailLog`: one row per outgoing email, the idempotency claim, the email queue and the log of what the CRM mailed
-whom (Admin › Email › Email Queue). `id` (uuid), `kind` (`morning_summary` | `morning_summary_test` | `user_invite` |
+whom (Admin › Email › Email Queue). `id` (uuid), `kind` (`morning_summary` | `morning_summary_test` | `pulse_summary` | `user_invite` |
 `password_reset_link` | `outbound_test` | `template_test` | …), `templateKey` (≤ 40, nullable: the `EmailTemplate`
 it was rendered from), `toUsername` (nullable, when the recipient is a CRM user), `toEmail` (≤ 120), `fromEmail`
 (≤ 120, nullable: the sender it went out as), `subject` (≤ 200), `dedupeKey` (**UNIQUE**, ≤ 200, e.g.

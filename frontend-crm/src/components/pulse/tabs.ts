@@ -34,8 +34,8 @@ export const pulseQuery = (tab: PulseTab, team: string | null = null, pick: Team
 
 export const pulseHref = (...place: Parameters<typeof pulseQuery>) => `${ROUTES.PULSE}?${pulseQuery(...place)}`;
 
-/** The tabs a person may open: the settings need the Monitoring area, which is what sees everyone. */
-export const tabsFor = (me: PulseMe): readonly PulseTab[] => PULSE_TABS.filter((tab) => tab !== 'settings' || me.sees === 'everyone');
+/** The tabs a person may open: none without anybody to see; the settings need the Monitoring area, which is what sees everyone. */
+export const tabsFor = ({ sees }: PulseMe): readonly PulseTab[] => (sees === 'nobody' ? [] : PULSE_TABS.filter((tab) => tab !== 'settings' || sees === 'everyone'));
 
 /** The address of one person's day; `back` is the query (`pulseQuery`) of the screen it was opened from. */
 export function personHref(username: string, { date = null, back = null }: { date?: string | null; back?: string | null } = {}): string {

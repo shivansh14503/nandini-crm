@@ -38,6 +38,6 @@ export function PulseTracker() {
         beats.current?.moved();
     }, [pathname]);
 
-    if (!user || !me?.notice || later || !pathname || isPublic(pathname)) return null;
-    return <PulseNoticeDialog text={me.notice} onLater={() => setLater(true)} />;
+    if (!user || !me?.notice?.toAccept || later || !pathname || isPublic(pathname)) return null;
+    return <PulseNoticeDialog text={me.notice.text} onLater={() => setLater(true)} />;
 }

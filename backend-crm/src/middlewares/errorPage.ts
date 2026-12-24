@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { escapeHtml } from '../modules/notifications/morningSummary.render.js';
+import { escapeHtml } from '../modules/notifications/emailPage.js';
 
 /**
  * Errors of an API address the browser opened as a page (CRM-578: a record PDF opens straight in the browser's own PDF

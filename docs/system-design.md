@@ -2151,6 +2151,7 @@ The same list is next to `DB_KEEPALIVE_INTERVAL_MS` in `.env.example`.
 | 00:20 | Notification / email log purge + reminder re-arm, then recurring activities: series horizon extension (50 series max) and occurrences entering the 14-day calendar sync window (200 max); one indexed read each when nothing is due (as of 2026-11-26, Calendar Phase 4) |
 | 00:25 | Calendar nightly: connection reconcile / checks / digest, follow-up backfill, error-link retries, secrets expiring, leases, Outlook delta re-baseline (P2-5: rows whose window is over 30 days old get a full pull), stale video links failed (P3-1: still `requested` an hour after the last save), auto-complete of past imported meetings (P2-8, as of 2026-11-27: one indexed read, then ≤ 200 system writes per batch, only when there are any), logged-email retention (Calendar Phase 4, §5.5) (`crm-calendar-sync`; only reads when nothing is enrolled) |
 | 09:00 Mon–Sat by default (§3.6d) | Morning summary email (only while mail is on; `crm-mail`) |
+| 19:00 on working days by default (Pulse › Settings) | Pulse's daily summary to each manager (only while Pulse and mail are on; the `deliver` job of `crm-mail`, §8.65) |
 | Every 15 min, 07:00–22:00 by default (§3.6d) | Reminder sweep (contract renewals, missed reminders) |
 | Every hour, all day (from 2 min after start-up; DAT-07 / DAT-08, §3.6a) | Storage / backup check: `sys.database_files`, an AuditLog row count (partition stats), one `DbSizeSnapshot` upsert + prune, and two small msdb reads (backups); a warning insert only when one is due. In process, one API / worker process per hour (`syshealth:check`) |
 | Every `CALENDAR_POLL_MINUTES` (default 5) inside `CALENDAR_SYNC_HOURS` (default 07:00–22:00) | Calendar poll: outbox sweep + due connection checks + backfill recovery (three small indexed reads, P2-3c) + one `pull` job per synced person (P2-5, as of 2026-11-26). A pull with nothing new costs, per person, one lease claim / release, the `lastPulledAt` write and one provider list call; SQL is read per changed event only. The database is awake then anyway for the reminder sweep and users. Outside the hours nothing polls, so SQL Server stays quiet overnight; changes made in a calendar at night come back with the first poll of the morning |
@@ -3928,10 +3929,10 @@ kept its time (`warning`; the API returns that note for 7 days after the calenda
 
 - **Page:** `app/profile/page.tsx` (signed-in only), content in `components/profile/` (`ProfileView`,
   `PhotoCropDialog`). Reached from the navbar user menu's "My Profile" and the mobile drawer's account block. A header
-  card (large `UserAvatar` with change / remove photo, name, role, department, username, last sign-in) and four pill
-  tabs, **Profile**, **Notifications**, **Connected accounts** and **Security**, kept in the URL
-  (`?tab=notifications`, `?tab=connected-accounts`, `?tab=security`; anything else opens Profile). A tab switch keeps
-  the other query params.
+  card (large `UserAvatar` with change / remove photo, name, role, department, username, last sign-in) and pill tabs,
+  **Profile**, **Notifications**, **Connected accounts**, **Security** and, while Pulse is on, **My day** (§8.65), kept in
+  the URL (`?tab=notifications`, `?tab=connected-accounts`, `?tab=security`, `?tab=my-day`; anything else opens Profile).
+  A tab switch keeps the other query params.
 - **Profile tab:** "Personal details" (first name, last name, mobile (required, CRM-482), office phone; `PATCH /api/me/profile`, field
   errors mapped back to the inputs) and two read-only admin-managed cards, "Work details" (job title, department,
   member since, work email) and "Access" (username, role, reports to; CRM-479). User fields are not in Form Builder (they are treated like admin settings).
@@ -7501,3 +7502,12 @@ on** (Pulse › Settings, `/pulse?tab=settings`, also Admin › Monitoring › P
   Prisma relation: that names every parent record in a parameter, and a month of a team passes SQL Server's 2,100.
 - **Export**: the Team tab's numbers as an Excel file, a row a person or a row a person and day, audited as `EXPORT` on
   `ListExport:pulse` (Export history, large export alert). `writeXlsx` writes a cell given as a number as a number.
+- **Own day** (CRM-691, My Profile › **My day**, `/profile?tab=my-day`, `MyDayPanel`): the same day as a manager sees,
+  without reminders, under the notice that says what is recorded, with **I accept** while it isn't accepted. The tab shows
+  while Pulse is on and the setting gives everybody their own day. `/pulse` sends who sees nobody there.
+- **Daily summary** (CRM-691, setting, on; `pulse.summary.ts`): one email to each manager on working days from the set time
+  on (19:00) about everybody below them: who needs attention and why, and a line a person (done of due, what they logged,
+  active time). `dailySummary` and `renderDailySummary` are pure. The mail worker's every-minute `deliver` job asks
+  whether it is time, so a new time counts at once and a worker that was down makes it up before midnight. Once per
+  manager and day (`EmailLog.dedupeKey` `pulse_summary:<day>:<username>`); sending and retries are the email queue's. None
+  to a manager who is away, has no email address or may not see their people, and none on a day nothing was recorded.

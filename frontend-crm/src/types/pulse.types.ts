@@ -25,8 +25,8 @@ export interface PulseMe {
     enabled: boolean;
     /** The user's activity is recorded: the app sends beats. */
     recording: boolean;
-    /** The notice the user has to accept before anything is recorded; null when there is none. */
-    notice: string | null;
+    /** What the CRM records about the user; `toAccept` = nothing is recorded before they accept it. Null while Pulse is off. */
+    notice: { text: string; toAccept: boolean } | null;
     /** Whose activity the user may see on the Pulse page. */
     sees: 'everyone' | 'people' | 'nobody';
     /** The user sees their own day in My Profile. */

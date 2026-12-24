@@ -172,7 +172,7 @@ const counted = (rows: readonly { username: string; at: Date }[], timeZone: stri
 export const totalsUntil = (day: DayTotals, until: string): DayTotals => ({ ...day, activeSeconds: activeUntil(day.hours, until) });
 
 /** What was counted on some days; with `until` (`HH:mm`), on the last of them only up to that time of day. */
-async function factsOf(users: readonly PulseUser[], { from, to }: PulseDays, clock: Clock, withBusy: boolean, until: string | null = null): Promise<TeamFacts> {
+export async function factsOf(users: readonly PulseUser[], { from, to }: PulseDays, clock: Clock, withBusy: boolean, until: string | null = null): Promise<TeamFacts> {
     const names = users.map(({ person }) => person.username);
     const [start, end] = [zonedStartOfDay(from, clock.timeZone), until ? zonedWallClockToInstant(`${to}T${until}`, clock.timeZone) : zonedStartOfDay(addDays(to, 1), clock.timeZone)];
     const [totals, work, busyAll, emails, followUps] = await Promise.all([
