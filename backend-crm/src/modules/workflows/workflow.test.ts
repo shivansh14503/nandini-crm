@@ -513,7 +513,7 @@ describe('workflow tools (CRM-637)', () => {
     it('offers only the templates a module can use, each a valid rule body', () => {
         const dateField = { key: 'endDate', label: 'Contract End Date', kind: 'date' as const };
         const days = { key: 'unmodifiedDays', label: 'Unmodified Since (Days)', kind: 'days' as const };
-        const contracts = workflowTemplates({ module: 'contracts', noun: 'contract', plural: 'contracts', fields: [dateField, days], hasOwner: true, ownerSettable: true, deletable: true, activityTypes: [{ value: 'Call' }] });
+        const contracts = workflowTemplates({ module: 'contracts', noun: 'contract', plural: 'contracts', fields: [dateField, days], hasOwner: true, ownerSettable: true, activityTypes: [{ value: 'Call' }] });
         assert.deepEqual(
             contracts.map((t) => t.key),
             ['new-record-follow-up', 'assigned-alert', 'date-reminder', 'untouched-weekly', 'deleted-alert', 'send-to-system'],
@@ -521,7 +521,7 @@ describe('workflow tools (CRM-637)', () => {
         const reminder = contracts.find((t) => t.key === 'date-reminder');
         assert.deepEqual(reminder?.rule.trigger, { type: 'date', field: 'endDate', days: 30, direction: 'before', hour: 9 });
         // No owner, no activities, no date field: only the web address template.
-        const products = workflowTemplates({ module: 'products', noun: 'product', plural: 'products', fields: [], hasOwner: false, ownerSettable: false, deletable: true, activityTypes: [] });
+        const products = workflowTemplates({ module: 'products', noun: 'product', plural: 'products', fields: [], hasOwner: false, ownerSettable: false, activityTypes: [] });
         assert.deepEqual(
             products.map((t) => t.key),
             ['send-to-system'],
@@ -535,12 +535,11 @@ describe('workflow tools (CRM-637)', () => {
             fields: [{ key: 'expectedCloseDate', label: 'Expected Close Date', kind: 'date' }],
             hasOwner: true,
             ownerSettable: true,
-            deletable: true,
             activityTypes: [],
         });
         assert.equal(projects.find((t) => t.key === 'date-reminder')?.rule.name, 'Project due soon');
-        // Sub-opportunities (CRM-640): their owner is the opportunity's and they are never deleted, so no owner or
-        // deleted templates; an alert when one is marked Closed Won.
+        // Sub-opportunities (CRM-640): their owner is the opportunity's, so no owner templates; an alert when one is
+        // marked Closed Won, and one when it is deleted (CRM-693).
         const subs = workflowTemplates({
             module: 'sub-opportunities',
             noun: 'sub-opportunity',
@@ -548,12 +547,11 @@ describe('workflow tools (CRM-637)', () => {
             fields: [{ key: 'status', label: 'Status', kind: 'text' }, days],
             hasOwner: true,
             ownerSettable: false,
-            deletable: false,
             activityTypes: [],
         });
         assert.deepEqual(
             subs.map((t) => t.key),
-            ['untouched-weekly', 'invoice-raised-alert', 'send-to-system'],
+            ['untouched-weekly', 'invoice-raised-alert', 'deleted-alert', 'send-to-system'],
         );
         const raised = subs.find((t) => t.key === 'invoice-raised-alert');
         assert.deepEqual(raised?.rule.trigger, { type: 'fieldChanged', fields: ['status'] });
@@ -701,7 +699,7 @@ describe('create contracts and opportunities (CRM-645)', () => {
     });
 
     it('offers the Closed Won contract and the renewal opportunity templates', () => {
-        const base = { hasOwner: true, ownerSettable: true, deletable: true, activityTypes: [] };
+        const base = { hasOwner: true, ownerSettable: true, activityTypes: [] };
         const opportunities = workflowTemplates({
             ...base,
             module: 'opportunities',

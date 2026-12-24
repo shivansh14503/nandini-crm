@@ -204,8 +204,8 @@ const pluralLabel = (entity: ImportEntity) => {
 };
 
 /**
- * Update mode's body rules (DAT-04 PR B): the module must offer the key (quotations and activities can only be
- * added), and rows added in update mode always skip possible duplicates (`duplicates.onWarn: 'create'` is refused).
+ * Update mode's body rules (DAT-04 PR B): the module must offer the key (quotations, activities, sub-opportunities
+ * and documents can only be added), and rows added in update mode always skip possible duplicates (`duplicates.onWarn: 'create'` is refused).
  */
 export function assertImportMatch(entity: ImportEntity, body: Pick<z.infer<typeof importBodySchema>, 'match' | 'duplicates'>): void {
     if (!body.match) return;

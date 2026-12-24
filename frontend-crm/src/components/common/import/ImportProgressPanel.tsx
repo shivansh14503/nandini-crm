@@ -11,6 +11,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { importTracker, isImportFinished, type TrackedImport } from '@/services/importTracker';
 import { ExistingRecordMatches } from '@/components/forms/ExistingRecordMatches';
 import { ImportUndoAction } from './ImportUndoAction';
+import { canUndoImportOf } from './types';
 import { downloadImportErrors, importSkipReasons, importDuplicateRows, importProblemRows, importRowsNotListed, notListedText } from './importErrorsFile';
 
 const pluralize = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -215,6 +216,7 @@ export function ImportProgressPanel({ item, compact = false }: { item: TrackedIm
     // The importer's own "Undo this import" (CRM-475): once it ended, when it added or changed records and the user may
     // delete what it added (Delete) and put back what it changed (Edit). The server checks it all again.
     const canUndo =
+        canUndoImportOf(item.entity) &&
         (item.phase === 'completed' || item.phase === 'cancelled') &&
         created + item.updated > 0 &&
         (created === 0 || can(item.entity, 'delete')) &&

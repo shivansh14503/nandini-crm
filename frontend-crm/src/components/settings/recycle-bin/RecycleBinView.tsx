@@ -36,8 +36,8 @@ import { EmptyState, PillTabs, errorMessage, inputSx, primaryButtonSx, secondary
 import { actionButtonSx, cellSx, headCellSx } from '@/components/settings/import-history/importHistoryUi';
 import { useRecycleBin, useRecycleBinCounts, useRecycleBinRestore, useRecycleBinSetting } from '@/hooks/queries/useRecycleBin';
 import { findCrmUser } from '@/services/masterData.store';
-import { CRM_MODULE_KEYS, moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
-import { PURGE_AFTER_DAYS, type RecycleBinItem, type RecycleBinRestoreOutcome } from '@/types/recycleBin.types';
+import { CRM_MODULE_KEYS, moduleNavLabel } from '@/types/formConfig.types';
+import { PURGE_AFTER_DAYS, type RecycleBinItem, type RecycleBinModule, type RecycleBinRestoreOutcome } from '@/types/recycleBin.types';
 import { fmtCount, fmtInstant, fmtInstantDay } from '@/utils/formats';
 
 const PAGE_SIZE = 25;
@@ -57,6 +57,10 @@ function outcomeText(outcome: RecycleBinRestoreOutcome, names: Map<string, strin
     return { severity: outcome.failed.length ? 'warning' : 'success', text: parts.filter(Boolean).join(' ') };
 }
 
+/** The bin's tabs: every CRM module, with sub-opportunities after their opportunities. */
+const BIN_MODULES: readonly RecycleBinModule[] = CRM_MODULE_KEYS.flatMap((key): RecycleBinModule[] => (key === 'opportunities' ? [key, 'sub-opportunities'] : [key]));
+const binModuleLabel = (key: RecycleBinModule): string => (key === 'sub-opportunities' ? 'Sub-opportunities' : moduleNavLabel(key));
+
 /**
  * Admin › Data › Recycle bin (DAT-06, Jira CRM-263): the deleted records of each CRM module (not those merged into
  * another record: the merge's own undo brings those back), who deleted them and when, Restore (one or the selected),
@@ -65,7 +69,7 @@ function outcomeText(outcome: RecycleBinRestoreOutcome, names: Map<string, strin
 export function RecycleBinView() {
     const theme = useTheme();
     const wide = useMediaQuery(theme.breakpoints.up('md'));
-    const [module, setModule] = useState<CrmModuleKey>(CRM_MODULE_KEYS[0]);
+    const [module, setModule] = useState<RecycleBinModule>(BIN_MODULES[0]);
     const [searchText, setSearchText] = useState('');
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(1);
@@ -90,9 +94,9 @@ export function RecycleBinView() {
     const total = list.data?.total ?? 0;
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-    const tabs = CRM_MODULE_KEYS.map((key) => ({ key, label: moduleNavLabel(key), count: counts.data?.[key] }));
+    const tabs = BIN_MODULES.map((key) => ({ key, label: binModuleLabel(key), count: counts.data?.[key] }));
 
-    const changeModule = (key: CrmModuleKey) => {
+    const changeModule = (key: RecycleBinModule) => {
         setModule(key);
         setPage(1);
         setSelected([]);
@@ -182,7 +186,7 @@ export function RecycleBinView() {
                 <Box sx={surfaceSx}>
                     <EmptyState
                         icon={<DeleteSweepOutlinedIcon />}
-                        title={search ? 'No deleted records match' : `No deleted ${moduleNavLabel(module).toLowerCase()}`}
+                        title={search ? 'No deleted records match' : `No deleted ${binModuleLabel(module).toLowerCase()}`}
                         description={search ? 'Try another name or number.' : 'Records deleted from this module show here until they are restored or deleted for good.'}
                     />
                 </Box>

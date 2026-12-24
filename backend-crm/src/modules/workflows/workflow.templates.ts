@@ -33,8 +33,6 @@ export interface TemplateContext {
     hasOwner: boolean;
     /** Whether a rule may change the owner (not a sub-opportunity's, which is its opportunity's). */
     ownerSettable: boolean;
-    /** Whether its records can be deleted (sub-opportunities never are). */
-    deletable: boolean;
     /** Activity types "Create an activity" offers (empty: the module's records have no activities). */
     activityTypes: readonly { value: string }[];
     /** What "Create a record" can make from the module's records (CRM-645); none: no templates that create one. */
@@ -184,7 +182,7 @@ export function workflowTemplates(ctx: TemplateContext): WorkflowTemplate[] {
             }),
         );
     }
-    if (ctx.hasOwner && ctx.deletable) {
+    if (ctx.hasOwner) {
         add(
             'deleted-alert',
             `When a ${ctx.noun} is deleted, alert its owner and their manager.`,

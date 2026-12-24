@@ -10,7 +10,9 @@ export type ImportEntityType =
     | 'quotations'
     | 'contracts'
     | 'referrals'
-    | 'activities';
+    | 'activities'
+    | 'sub-opportunities'
+    | 'documents';
 
 /**
  * The import entities that have duplicate rules (Admin › Data › Duplicate Rules, DAT-01): their import asks what to do
@@ -23,6 +25,12 @@ export const IMPORT_DUPLICATE_MODULE: Partial<Record<ImportEntityType, DupModule
     referrals: 'referrals',
     products: 'products',
 };
+
+/**
+ * "Undo this import" works on modules whose records are edited and deleted on their own. What is kept on an opportunity
+ * isn't: those rows are removed with the list's Bulk action › Delete Selected. Backend: IMPORT_UNDO_NOT_SUPPORTED.
+ */
+export const canUndoImportOf = (entity: ImportEntityType): boolean => entity !== 'sub-opportunities' && entity !== 'documents';
 
 export interface ImportFieldDef {
     /** The form's field key (custom fields: `customFields.<key>`), which is also the key the row values are sent under. */

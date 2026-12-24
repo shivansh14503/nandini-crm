@@ -97,6 +97,7 @@ export function EntityDetailDrawer({
     children,
     auditEntity,
     recordAudit,
+    recordEditable,
     includeChangesTab = true,
     customerEmail,
     changesTabLabel = 'Changes',
@@ -119,7 +120,7 @@ export function EntityDetailDrawer({
     // footer's primary action counts as Edit when it runs the header's edit handler or is labelled "Edit …". Such a
     // record is view-only (CRM-489): no Send email here, and the PDF / Create … buttons inside read RecordEditableProvider.
     const { canRecord } = usePermissions();
-    const editAllowed = !module || canRecord(module, 'edit', recordAudit as OwnedRecord | undefined);
+    const editAllowed = recordEditable ?? (!module || canRecord(module, 'edit', recordAudit as OwnedRecord | undefined));
     const primaryIsEdit =
         Boolean(primaryActionProp) &&
         ((headerActionsProp?.onEdit && primaryActionProp?.onClick === headerActionsProp.onEdit) ||

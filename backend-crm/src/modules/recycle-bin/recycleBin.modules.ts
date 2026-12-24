@@ -16,10 +16,13 @@ export interface BinDelegate {
     delete(args: { where: { id: string } }): Promise<unknown>;
 }
 
-type Db = Pick<TransactionClient, 'lead' | 'contact' | 'organization' | 'opportunity' | 'quotation' | 'product' | 'ticket' | 'contract' | 'developmentProject' | 'activity' | 'referral'>;
+type Db = Pick<TransactionClient, 'lead' | 'contact' | 'organization' | 'opportunity' | 'subOpportunity' | 'quotation' | 'product' | 'ticket' | 'contract' | 'developmentProject' | 'activity' | 'referral'>;
+
+/** The CRM form modules, and sub-opportunities (CRM-693), which have no form of their own. */
+export type BinModuleKey = CrmModuleKey | 'sub-opportunities';
 
 export interface BinModule {
-    key: CrmModuleKey;
+    key: BinModuleKey;
     entityType: AuditEntityType;
     /** Cache namespace dropped after a purge. */
     cache: CachedEntity;
@@ -41,6 +44,7 @@ const as = (delegate: unknown) => delegate as BinDelegate;
 export const BIN_MODULES: readonly BinModule[] = [
     { key: 'leads', entityType: 'Lead', cache: 'leads', delegate: (db) => as(db.lead), code: 'leadCode', name: 'name', secondary: 'organizationName', owner: 'assignedTo', mergeable: true },
     { key: 'opportunities', entityType: 'Opportunity', cache: 'opportunities', delegate: (db) => as(db.opportunity), code: 'opportunityCode', name: 'organizationName', secondary: 'contact', owner: 'assignedTo', mergeable: false },
+    { key: 'sub-opportunities', entityType: 'SubOpportunity', cache: 'opportunities', delegate: (db) => as(db.subOpportunity), code: 'subOpportunityCode', name: 'subOpportunityCode', secondary: 'invoiceNo', mergeable: false },
     { key: 'quotations', entityType: 'Quotation', cache: 'quotations', delegate: (db) => as(db.quotation), code: 'quotationCode', name: 'quotationCode', secondary: 'organizationName', owner: 'assignedTo', mergeable: false },
     { key: 'organizations', entityType: 'Organization', cache: 'organizations', delegate: (db) => as(db.organization), code: 'accountCode', name: 'organizationName', owner: 'assignedTo', mergeable: true },
     { key: 'contacts', entityType: 'Contact', cache: 'contacts', delegate: (db) => as(db.contact), code: 'contactCode', name: 'name', secondary: 'organizationName', owner: 'assignedTo', mergeable: true },
@@ -52,7 +56,7 @@ export const BIN_MODULES: readonly BinModule[] = [
     { key: 'referrals', entityType: 'Referral', cache: 'referrals', delegate: (db) => as(db.referral), name: 'name', secondary: 'companyName', owner: 'assignedTo', mergeable: false },
 ];
 
-export const BIN_MODULE_KEYS = BIN_MODULES.map((m) => m.key) as [CrmModuleKey, ...CrmModuleKey[]];
+export const BIN_MODULE_KEYS = BIN_MODULES.map((m) => m.key) as [BinModuleKey, ...BinModuleKey[]];
 
 export const binModule = (key: string): BinModule | undefined => BIN_MODULES.find((m) => m.key === key);
 

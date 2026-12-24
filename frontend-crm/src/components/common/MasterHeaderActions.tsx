@@ -5,6 +5,7 @@ import { Box, Button } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import { CreateSplitButton } from './CreateSplitButton';
 import { useMasterPermissions } from './masterPermissions';
 import { downloadCsv, type CsvColumn } from '@/utils/csvExport';
@@ -61,7 +62,7 @@ export interface MasterHeaderActionsProps<T = unknown> {
     onRefresh?: () => void;
     onNewClick?: () => void;
     newButtonLabel?: string;
-    /** When provided, the New button becomes a split button with import options. */
+    /** When provided, the New button becomes a split button with import options (without `onNewClick`: an Import button). */
     onImportClick?: () => void;
     /** When provided (and the role may export), an Export button after Refresh downloads the list as CSV. */
     exportConfig?: MasterExportConfig<T>;
@@ -167,6 +168,13 @@ export function MasterHeaderActions<T = unknown>({
                     onNewClick={onNewClick}
                     onImportClick={onImportClick}
                 />
+            )}
+
+            {/* A list whose records are made elsewhere (sub-opportunities, from their opportunity): Import on its own. */}
+            {!onNewClickProp && onImportClick && (
+                <Button variant="outlined" size="small" startIcon={<FileUploadOutlinedIcon sx={{ fontSize: 16 }} />} onClick={onImportClick} sx={outlinedHeaderButtonSx}>
+                    Import
+                </Button>
             )}
 
             {onNewClick && !onImportClick && (

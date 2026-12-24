@@ -1,12 +1,11 @@
 import type { ApiResponse } from '../types/api.types';
-import type { CrmModuleKey } from '../types/formConfig.types';
-import type { RecycleBinPage, RecycleBinRestoreOutcome } from '../types/recycleBin.types';
+import type { RecycleBinPage, RecycleBinRestoreOutcome, RecycleBinModule } from '../types/recycleBin.types';
 import { apiClient } from './apiClient';
 
 const BASE = '/api/admin/recycle-bin';
 
 export interface RecycleBinQuery {
-    module: CrmModuleKey;
+    module: RecycleBinModule;
     search?: string;
     page: number;
     limit: number;
@@ -22,7 +21,7 @@ export const recycleBinService = {
     async counts(): Promise<Record<string, number>> {
         return (await apiClient.get<ApiResponse<Record<string, number>>>(`${BASE}/counts`)).data;
     },
-    async restore(module: CrmModuleKey, ids: string[]): Promise<RecycleBinRestoreOutcome> {
+    async restore(module: RecycleBinModule, ids: string[]): Promise<RecycleBinRestoreOutcome> {
         return (await apiClient.post<ApiResponse<RecycleBinRestoreOutcome>>(`${BASE}/restore`, { module, ids })).data;
     },
 };

@@ -10,6 +10,9 @@ import type { DupAction, DuplicateTarget, DupModule, MatchMethod } from '@/lib/d
 /** How one stored value matched: the same value, another way of writing it, the same company name, or similar. */
 export type DuplicateMatchKind = 'exact' | 'variant' | 'canonical' | 'fuzzy';
 
+/** What a match can be on: the modules with duplicate rules, and an opportunity's document (one per opportunity, CRM-693). */
+export type MatchedModule = DupModule | 'documents';
+
 export interface DuplicateMatch {
     /** Opaque (22 characters): what an acknowledgement token covers. */
     ref: string;
@@ -25,7 +28,7 @@ export interface DuplicateMatch {
     /** The user's own value, normalised (E.164 number, lower-cased email…). */
     value: string;
     /** The module of the record matched, and its column that matched. */
-    module: DupModule;
+    module: MatchedModule;
     matchedField: string;
     matchKind: DuplicateMatchKind;
     /** Similar names only. */

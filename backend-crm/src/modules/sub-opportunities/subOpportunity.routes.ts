@@ -3,7 +3,7 @@ import { authenticate, requirePermission } from '../../middlewares/authMiddlewar
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { sendPaginated, sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
-import { idParamSchema } from '../../validators/common.js';
+import { bulkIdsSchema, idParamSchema } from '../../validators/common.js';
 import { subOpportunityService } from './subOpportunity.service.js';
 
 /**
@@ -16,7 +16,9 @@ import { subOpportunityService } from './subOpportunity.service.js';
  *                         invoiceNo?, invoiceDate? } In Process only (PATCH alias). 400 line problems · 409 OVER_BILLED ·
  *                         409 NOT_IN_PROCESS
  *   POST   /:id/close-won  { invoiceNo?, invoiceDate? } In Process → Closed Won (both needed by then; details frozen)
- * * No delete and no print (CRM-618), no cancel (CRM-624).
+ *   DELETE /:id          to the recycle bin, In Process or Closed Won (CRM-693); what it billed can be billed again
+ *   POST   /bulk-delete  { ids } → { deleted, ids, notFound } (Delete and Bulk action)
+ * No print (CRM-618), no cancel (CRM-624).
  * Made from the parent: POST /api/opportunities/:id/sub-opportunities; the parent's Billing summary:
  * GET /api/opportunities/:id/billing (opportunity.routes.ts).
  */
@@ -39,6 +41,15 @@ router.patch('/:id', requirePermission('sub-opportunities', 'edit'), withId, upd
 router.post('/:id/close-won', requirePermission('sub-opportunities', 'edit'), withId, async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     sendSuccess(res, await subOpportunityService.markClosedWon(String(req.params.id), body, requireUser(req)), 'Sub-opportunity marked as Closed Won');
+});
+router.post('/bulk-delete', requirePermission('sub-opportunities', 'delete'), requirePermission('sub-opportunities', 'bulk'), validateRequest({ body: bulkIdsSchema }), async (req, res) => {
+    const result = await subOpportunityService.bulkRemove((req.body as { ids: string[] }).ids, requireUser(req));
+    sendSuccess(res, result, `${result.deleted} ${result.deleted === 1 ? 'sub-opportunity' : 'sub-opportunities'} deleted`);
+});
+router.delete('/:id', requirePermission('sub-opportunities', 'delete'), withId, async (req, res) => {
+    const id = String(req.params.id);
+    await subOpportunityService.remove(id, requireUser(req));
+    sendSuccess(res, { id }, 'Sub-opportunity deleted successfully');
 });
 
 export default router;

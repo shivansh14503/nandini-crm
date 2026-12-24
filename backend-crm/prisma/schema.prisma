@@ -1135,7 +1135,7 @@ model OpportunityLineItem {
 /// which can only be removed or billed in part: a lower quantity, or for a Service line a part of its amount (CRM-614),
 /// never above what is left to bill on the parent line. The parent stays the whole deal: sub-opportunities never count
 /// in opportunity totals, scorecards or the pipeline. Status In Process → Closed Won (Invoice No + Date, everything
-/// frozen); never deleted (CRM-618) or cancelled (CRM-624). See
+/// frozen); never cancelled (CRM-624). Deleting one (CRM-693, soft: it goes to the Recycle Bin) frees what it billed. See
 /// sub-opportunities/subOpportunity.billing.ts and docs/system-design.md "Sub-opportunities".
 model SubOpportunity {
   id                 String    @id @default(uuid()) @db.NVarChar(50)
@@ -2468,8 +2468,8 @@ model RecordFile {
 // ── Documents ──────────────────────────────────────────────────────────────────
 
 /// Documents module (Activities › Documents): the document an opportunity records in its Documentation section
-/// (Add Document Yes: Document No, Document Date, Upload Doc). Written only by the opportunity form, one per
-/// opportunity; switching Add Document to No deletes it. Listed while its opportunity is live.
+/// (Add Document Yes: Document No, Document Date, Upload Doc). Written by the opportunity form, or on its own by the
+/// Documents module (CRM-693); one per opportunity; switching Add Document to No deletes it. Listed while its opportunity is live.
 model Document {
   id              String    @id @default(uuid()) @db.NVarChar(50)
   opportunityId   String    @unique @db.NVarChar(50)

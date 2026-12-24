@@ -28,9 +28,6 @@ export const TIMED_TRIGGERS = ['date', 'schedule'] as const satisfies readonly W
 /** Modules whose records are converted (Convert Lead). */
 export const CONVERT_MODULES = ['leads'] as const;
 
-/** Modules whose records are never deleted (sub-opportunities, CRM-618): no "deleted" or "restored" rules. */
-export const UNDELETABLE_MODULES = ['sub-opportunities'] as const satisfies readonly WorkflowModule[];
-
 /** What a rule on a deleted record may do: the record is in the recycle bin, so nothing writes to it or emails from it. */
 export const DELETED_RECORD_ACTIONS = ['notify', 'webhook'] as const;
 

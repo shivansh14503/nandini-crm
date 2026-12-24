@@ -9,10 +9,10 @@ import type {
     SubOpportunityPreview,
 } from '../types/subOpportunity.types';
 import { apiClient } from './apiClient';
-import { createCrudService } from './base.service';
+import { bulkDelete, createCrudService } from './base.service';
 import { notifyCrmUpdate } from './crmSync';
 
-/** `/api/sub-opportunities` (CRM-472): list, record, In Process edit, Mark as Closed Won (no Cancel, CRM-624). */
+/** `/api/sub-opportunities` (CRM-472): list, record, In Process edit, Mark as Closed Won, delete (CRM-693; no Cancel, CRM-624). */
 export const SUB_OPPORTUNITY_ENDPOINT = '/api/sub-opportunities';
 const OPPORTUNITY_ENDPOINT = '/api/opportunities';
 
@@ -39,6 +39,9 @@ export const subOpportunityService = {
     getById: base.getById,
     /** In Process only: its lines, Invoice No and Invoice Date. */
     update: (id: string, data: SubOpportunityInput) => base.update(id, data),
+    /** To the recycle bin, In Process or Closed Won: what it billed can be billed again on its opportunity. */
+    delete: base.delete,
+    deleteSelected: (ids: string[]) => bulkDelete(SUB_OPPORTUNITY_ENDPOINT, ids),
     /** In Process → Closed Won (Invoice No and Date needed by then); the parent's details are frozen. */
     markClosedWon,
 

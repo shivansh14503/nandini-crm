@@ -1,7 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { recycleBinService, type RecycleBinQuery } from '@/services/recycleBin.service';
-import type { CrmModuleKey } from '@/types/formConfig.types';
-import { RECYCLE_BIN_SETTING_KEY, type RecycleBinSettings } from '@/types/recycleBin.types';
+import { RECYCLE_BIN_SETTING_KEY, type RecycleBinModule, type RecycleBinSettings } from '@/types/recycleBin.types';
 import { useAdminSetting } from './useAdminSetting';
 
 /** Admin › Data › Recycle bin (DAT-06). */
@@ -18,7 +17,7 @@ export function useRecycleBinCounts() {
 export function useRecycleBinRestore() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: ({ module, ids }: { module: CrmModuleKey; ids: string[] }) => recycleBinService.restore(module, ids),
+        mutationFn: ({ module, ids }: { module: RecycleBinModule; ids: string[] }) => recycleBinService.restore(module, ids),
         // Restored records are back in their lists: every list query refreshes on its next read.
         onSuccess: () => queryClient.invalidateQueries(),
     });

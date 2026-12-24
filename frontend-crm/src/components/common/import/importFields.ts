@@ -46,6 +46,15 @@ const ENTITY_MODULE: Record<ImportEntityType, CrmModuleKey> = {
     contracts: 'contracts',
     referrals: 'referrals',
     activities: 'activities',
+    // Kept on their opportunity: their columns are fields of its form (ENTITY_FIELDS).
+    'sub-opportunities': 'opportunities',
+    documents: 'opportunities',
+};
+
+/** Imports that read only some of their form's fields. Mirrors `onlyFields` of the backend builders (imports/builders). */
+const ENTITY_FIELDS: Partial<Record<ImportEntityType, readonly string[]>> = {
+    'sub-opportunities': ['invoiceNo', 'invoiceDate'],
+    documents: ['documentNo', 'documentDate'],
 };
 
 const YOU = 'you (the importer)';
@@ -142,6 +151,8 @@ export const IMPORT_DEFAULTS: Record<ImportEntityType, Record<string, string>> =
         organizationName: "the Related To record's organization",
         contact: "the Related To record's contact",
     },
+    'sub-opportunities': {},
+    documents: {},
 };
 
 /** Lookup fields that take a person's username. */
@@ -450,6 +461,10 @@ function rowRulesFor(entity: ImportEntityType): ImportEntityConfig['rowRules'] {
             // Both are `YYYY-MM-DD` once read, so string order is date order.
             if (values.startDate && values.endDate && values.endDate < values.startDate) errors.push('Contract End Date cannot be before the Contract Start Date');
         }
+        if (entity === 'sub-opportunities') {
+            if (!values.lineProduct && (values.lineQuantity || values.lineAmount)) errors.push('Product is required when the row has a Quantity or an Amount');
+            if (values.lineQuantity && values.lineAmount) errors.push('Give a Quantity or, for a service, an Amount: not both');
+        }
         if (entity === 'activities') errors.push(...activityRowIssues(values));
         if (entity === 'opportunities') {
             if (sameText(values.addDocument, 'Yes')) errors.push('Add Document Yes needs an uploaded document: import it as No and attach the document on the record');
@@ -466,8 +481,9 @@ export function buildImportConfig(entity: ImportEntityType, configs: FormConfigs
     const base = IMPORT_CONFIGS[entity];
     const formModule = ENTITY_MODULE[entity];
     const skipped = NOT_IMPORTABLE_FIELDS[formModule];
+    const only = ENTITY_FIELDS[entity];
     const formFields = moduleFields(configs, formModule).filter(
-        (f) => f.isActive && f.isVisibleInForm && !NOT_IMPORTABLE_TYPES.has(f.fieldType) && !(f.isSystem && skipped?.has(f.fieldKey)),
+        (f) => (!only || (f.isSystem && only.includes(f.fieldKey))) && f.isActive && f.isVisibleInForm && !NOT_IMPORTABLE_TYPES.has(f.fieldType) && !(f.isSystem && skipped?.has(f.fieldKey)),
     );
     if (!configs || formFields.length === 0) return base;
 
@@ -511,5 +527,6 @@ export function buildImportConfig(entity: ImportEntityType, configs: FormConfigs
     });
     // Columns the import reads beyond the form (a quotation's line item), after the form's fields.
     const importOnly = base.fields.filter((f) => f.importOnly && !fields.some((field) => field.key === f.key));
-    return { ...base, fields: [...fields, ...importOnly], rowRules: rowRulesFor(entity) };
+    // The opportunity comes first for what is kept on one.
+    return { ...base, fields: only ? [...importOnly, ...fields] : [...fields, ...importOnly], rowRules: rowRulesFor(entity) };
 }

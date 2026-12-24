@@ -1,4 +1,4 @@
-import { IMPORT_DUPLICATE_MODULE } from '@/components/common/import/types';
+import { IMPORT_DUPLICATE_MODULE, canUndoImportOf, type ImportEntityType } from '@/components/common/import/types';
 import { CRM_MODULE_KEYS, CRM_MODULE_LABELS, moduleNavLabel, type CrmModuleKey } from '@/types/formConfig.types';
 import {
     IMPORT_UNDO_DAYS,
@@ -15,14 +15,23 @@ import type { PermissionAction, PermissionModule } from '@/utils/permissions';
 import { fmtCount, fmtInstant } from '@/utils/formats';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
-/** The import wizard's modules, in navbar order (every CRM module but Development Projects, which has no import). */
-export const IMPORT_HISTORY_MODULES = CRM_MODULE_KEYS.filter((m): m is Exclude<CrmModuleKey, 'development-projects'> => m !== 'development-projects');
+/** The import wizard's modules, in navbar order: every CRM module but Development Projects (no import), sub-opportunities after opportunities, documents last. */
+export const IMPORT_HISTORY_MODULES: readonly ImportEntityType[] = [
+    ...CRM_MODULE_KEYS.filter((m): m is Exclude<CrmModuleKey, 'development-projects'> => m !== 'development-projects').flatMap((m): ImportEntityType[] =>
+        m === 'opportunities' ? [m, 'sub-opportunities'] : [m],
+    ),
+    'documents',
+];
 
-export const entityLabel = (entity: ImportRunEntity): string => (entity === 'users' ? 'Users' : CRM_MODULE_LABELS[entity] ? moduleNavLabel(entity) : entity);
+/** Imported lists without a form of their own. */
+const OTHER_LABELS: Partial<Record<ImportRunEntity, string>> = { users: 'Users', 'sub-opportunities': 'Sub-opportunities', documents: 'Documents' };
+const isFormModule = (entity: ImportRunEntity): entity is Extract<ImportRunEntity, CrmModuleKey> => entity in CRM_MODULE_LABELS;
+
+export const entityLabel = (entity: ImportRunEntity): string => OTHER_LABELS[entity] ?? (isFormModule(entity) ? moduleNavLabel(entity) : entity);
 
 /** "lead" / "leads", "activity" / "activities", "user" / "users". */
 export function entityNoun(entity: ImportRunEntity, count: number): string {
-    const plural = (entity === 'users' ? 'Users' : (CRM_MODULE_LABELS[entity] ?? entity)).toLowerCase();
+    const plural = (OTHER_LABELS[entity] ?? (isFormModule(entity) ? CRM_MODULE_LABELS[entity] : entity)).toLowerCase();
     if (count === 1) return plural.endsWith('ies') ? `${plural.slice(0, -3)}y` : plural.replace(/s$/, '');
     return plural;
 }
@@ -193,7 +202,7 @@ export function importUndoOffer(
     can: (module: PermissionModule, action: PermissionAction) => boolean,
     now: number = Date.now()
 ): ImportUndoOffer {
-    if (run.entity === 'users') return null;
+    if (run.entity === 'users' || !canUndoImportOf(run.entity)) return null;
     if (isImportUndoActive(run)) return { kind: 'progress', label: 'Undo progress' };
     if (isImportRunActive(run) || run.undoStatus === 'undone') return null;
     if (run.created + run.updated <= 0 && !run.undoStatus) return null;

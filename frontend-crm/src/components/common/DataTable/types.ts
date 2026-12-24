@@ -140,6 +140,8 @@ export interface DataTableProps<T> {
     renderActions?: (row: T, index: number) => React.ReactNode;
     onViewRow?: (row: T) => void;
     onEditRow?: (row: T) => void;
+    /** False for a row hides the Edit icon of `onEditRow` (default: every row can be edited). */
+    canEditRow?: (row: T) => boolean;
     /** Real-link URLs for the action icons (enables open-in-new-tab). */
     getViewHref?: (row: T) => string;
     /** Undefined for a row hides its Edit icon (a record the user may see but not change). */

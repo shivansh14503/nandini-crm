@@ -9,12 +9,10 @@
  *            Security Groups; a parent group's members also see its sub-groups' records); offered where `own` is
  *   - `own`  only records the user owns (`assignedTo`) or created; offered only by modules whose records have an owner
  *   - `none` not allowed
- * A module only lists the actions it has: every module exports (CSV of the list); Documents are read-only (View and
- * Export only), Sub-opportunities have View, Create, Edit and Export, every other module also has Create, Edit, Delete
- * and Import (Development Projects: no Import), and
- * Bulk action (CRM-490: the list's Bulk action menu, Yes / No; its actions still need Edit or Delete, checked on each
- * record). A module may add rights of its own (MODULE_RIGHTS, allowed or not): Development Projects' Send versions and
- * Test & close, Opportunities' Edit after sub-opportunity.
+ * Every module has all seven (Sub-opportunities and Documents since CRM-693), except Development Projects, which have
+ * no Import. Bulk action (CRM-490) is the list's Bulk action menu, Yes / No; its actions still need Edit or Delete,
+ * checked on each record. A module may add rights of its own (MODULE_RIGHTS, allowed or not): Development Projects' Send
+ * versions and Test & close, Opportunities' Edit after sub-opportunity.
  *
  * Mirrors frontend-crm/src/utils/permissions.ts; src/validators/contractSync.test.ts checks the two agree, so change
  * both together.
@@ -72,7 +70,7 @@ export interface PermissionModuleDef {
 }
 
 const CRUD: readonly PermissionAction[] = ['view', 'create', 'edit', 'delete'];
-/** View, Create, Edit, Delete, Export, Import and Bulk action: what every module but Documents has. */
+/** View, Create, Edit, Delete, Export, Import and Bulk action: what every module but Development Projects has. */
 const ALL_ACTIONS: readonly PermissionAction[] = [...CRUD, 'export', 'import', 'bulk'];
 
 export const PERMISSION_MODULES: readonly PermissionModuleDef[] = [
@@ -81,9 +79,9 @@ export const PERMISSION_MODULES: readonly PermissionModuleDef[] = [
     { key: 'organizations', label: 'Organizations', owned: true, actions: ALL_ACTIONS },
     // Edit after sub-opportunity (CRM-694): once an opportunity has a sub-opportunity, Edit reaches it only with this right.
     { key: 'opportunities', label: 'Opportunities', owned: true, actions: [...ALL_ACTIONS, 'editParent'] },
-    // Parts of an opportunity billed on their own (CRM-639). Owned by their opportunity's owner and creator. No Delete,
-    // Import or Bulk action: they are made one by one from their opportunity and never deleted. Edit also marks Closed Won.
-    { key: 'sub-opportunities', label: 'Sub-opportunities', owned: true, actions: ['view', 'create', 'edit', 'export'] },
+    // Parts of an opportunity billed on their own (CRM-639). Owned by their opportunity's owner and creator. Edit also
+    // marks Closed Won; Create and Import need Edit on the opportunity's sub-opportunities too.
+    { key: 'sub-opportunities', label: 'Sub-opportunities', owned: true, actions: ALL_ACTIONS },
     { key: 'quotations', label: 'Quotations', owned: true, actions: ALL_ACTIONS },
     { key: 'contracts', label: 'Contracts', owned: true, actions: ALL_ACTIONS },
     { key: 'tickets', label: 'Tickets', owned: true, actions: ALL_ACTIONS },
@@ -93,8 +91,9 @@ export const PERMISSION_MODULES: readonly PermissionModuleDef[] = [
     { key: 'development-projects', label: 'Development Projects', owned: true, actions: [...CRUD, 'export', 'bulk', 'develop', 'test'] },
     { key: 'referrals', label: 'Referrals', owned: true, actions: ALL_ACTIONS },
     { key: 'activities', label: 'Activities', owned: true, actions: ALL_ACTIONS },
-    // Read-only list: documents are written by the opportunity form; ownership follows the opportunity.
-    { key: 'documents', label: 'Documents', owned: true, actions: ['view', 'export'] },
+    // One per opportunity (its Documentation section), so ownership follows the opportunity. Creating one needs Edit on
+    // that opportunity's documents too (CRM-693).
+    { key: 'documents', label: 'Documents', owned: true, actions: ALL_ACTIONS },
     { key: 'products', label: 'Product Catalog', owned: false, actions: ALL_ACTIONS },
 ];
 

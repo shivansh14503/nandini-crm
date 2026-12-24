@@ -7,7 +7,7 @@ import type { ImportEntityConfig, ImportEntityType, ImportFieldDef } from './typ
 
 export type ImportMode = 'add' | 'update';
 
-/** The keys each module can be matched by, in the order offered. Quotations and activities can only be added. */
+/** The keys each module can be matched by, in the order offered. Quotations, activities, sub-opportunities and documents can only be added. */
 export const IMPORT_MATCH_KEYS: Readonly<Record<ImportEntityType, readonly ImportMatchBy[]>> = {
     leads: ['number', 'email', 'mobile'],
     contacts: ['number', 'email', 'mobile'],
@@ -19,6 +19,8 @@ export const IMPORT_MATCH_KEYS: Readonly<Record<ImportEntityType, readonly Impor
     referrals: ['email', 'mobile'],
     quotations: [],
     activities: [],
+    'sub-opportunities': [],
+    documents: [],
 };
 
 /** The import-only column a row's record number comes in (never stored). */

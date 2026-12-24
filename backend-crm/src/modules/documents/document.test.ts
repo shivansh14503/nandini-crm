@@ -56,7 +56,8 @@ describe('toDocumentDto', () => {
             contactId: null,
             salesStage: 'PO',
             assignedTo: 'archit.gupta',
-            createdBy: 'archit.gupta',
+            createdBy: 'riya.shah',
+            subOpportunities: [{ id: 's1' }],
         },
     } satisfies DocumentRow;
 
@@ -70,6 +71,10 @@ describe('toDocumentDto', () => {
         assert.equal(dto.organizationId, 'org1');
         assert.equal(dto.contactId, undefined);
         assert.equal(dto.assignedTo, 'archit.gupta');
+        // Whose it is for Group / Own rights, and whether the opportunity's lock (CRM-694) covers it.
+        assert.equal(dto.opportunityCreatedBy, 'riya.shah');
+        assert.equal(dto.createdBy, 'mittal.sharma');
+        assert.equal(dto.hasSubOpportunities, true);
         assert.equal(dto.updatedBy, '');
     });
 

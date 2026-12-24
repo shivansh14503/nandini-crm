@@ -141,7 +141,6 @@ function withFrequency(trigger: Extract<WorkflowTrigger, { type: 'schedule' }>, 
 function triggerUnavailable(type: WorkflowTriggerType, module: WorkflowModule, options: WorkflowOptions, hasDateFields: boolean): string | null {
     if (type === 'ownerChanged' && !options.ownerLabel) return 'no owner';
     if (type === 'ownerChanged' && !options.ownerSettable) return "the opportunity's owner";
-    if ((type === 'deleted' || type === 'restored') && !options.deletable) return 'never deleted';
     if (type === 'converted' && !(CONVERT_MODULES as readonly string[]).includes(module)) return 'not converted';
     if (type === 'date' && !hasDateFields) return 'no date fields';
     return null;

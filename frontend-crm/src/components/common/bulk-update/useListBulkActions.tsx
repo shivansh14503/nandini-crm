@@ -12,7 +12,7 @@ import { RunWorkflowDialog } from '@/components/settings/workflows/RunWorkflowDi
 import { isWorkflowModule } from '@/components/settings/workflows/RunWorkflowButton';
 
 export interface ListBulkActionsOptions {
-    /** The list's form (Form Builder module); undefined: a list without a form keeps its own items as they are. */
+    /** The list's form (Form Builder module); undefined: a list without a form (Documents, Sub-opportunities) keeps its own items, in its order. */
     form: CrmModuleKey | undefined;
     /** The items the list built (Delete Selected, Mark as Active…, and items of its own such as Download). */
     items: readonly DataTableBulkActionItem[];
@@ -41,8 +41,8 @@ export function useListBulkActions({ form, items, selectedIds, canEdit, canDelet
     const [opening, setOpening] = useState(0);
 
     const result = useMemo(() => {
-        if (!form || !BULK_ACTION_FORMS.includes(form)) return [...items];
         if (!canBulk) return [];
+        if (!form || !BULK_ACTION_FORMS.includes(form)) return items.filter((item) => item.id !== 'delete' || canDelete);
         const byId = new Map<BulkActionId, DataTableBulkActionItem>();
         const others: DataTableBulkActionItem[] = [];
         for (const item of items) {

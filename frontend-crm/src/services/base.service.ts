@@ -2,6 +2,19 @@ import type { ApiResponse, PaginatedResponse, PaginationParams } from '../types/
 import { ApiClientError, apiClient } from './apiClient';
 import { notifyCrmUpdate } from './crmSync';
 
+/** What a bulk delete did: how many went, and the ones that stayed with the reason. */
+export interface BulkDeleteOutcome {
+    deleted: number;
+    skipped?: { id: string; reason: string }[];
+}
+
+/** POST <endpoint>/bulk-delete, for lists that say which records stayed (`deleteBulk` without the answer). */
+export async function bulkDelete(endpoint: string, ids: string[]): Promise<BulkDeleteOutcome> {
+    const { data } = await apiClient.post<ApiResponse<BulkDeleteOutcome>>(`${endpoint}/bulk-delete`, { ids });
+    notifyCrmUpdate(endpoint);
+    return data;
+}
+
 export interface CrudService<T, CreateDto = Partial<T>, UpdateDto = Partial<CreateDto>> {
     readonly endpoint: string;
     /** One page: `GET endpoint?page&limit&search&sortBy&sortOrder&<filters>`. */
@@ -114,8 +127,7 @@ export function createCrudService<T, CreateDto = Partial<T>, UpdateDto = Partial
         },
 
         deleteBulk: async (ids: string[]): Promise<void> => {
-            await apiClient.post<ApiResponse<unknown>>(`${cleanEndpoint}/bulk-delete`, { ids });
-            notifyCrmUpdate(cleanEndpoint);
+            await bulkDelete(cleanEndpoint, ids);
         },
     };
 }

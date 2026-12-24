@@ -258,8 +258,6 @@ export interface WorkflowOptions {
     ownerLabel: string | null;
     /** Whether a rule may change the owner ("Owner changed", "Change the owner"): not a sub-opportunity's, which is its opportunity's. */
     ownerSettable: boolean;
-    /** Whether its records can be deleted ("Deleted", "Restored"): sub-opportunities never are. */
-    deletable: boolean;
     activityTypes: { value: string; label: string }[];
     emailTemplates: { id: string; name: string; module: string }[];
     /** Whether an email can go to the record's customer. */
