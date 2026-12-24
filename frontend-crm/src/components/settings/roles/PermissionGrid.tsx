@@ -199,9 +199,10 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
             module’s list: with View None the list and its menu item are hidden, but Create, Edit, Delete and Import still work, and any
             single record opens from search, links and duplicate checks (a module with every right None is off). Export needs View. <b>Bulk action</b> shows the list’s Bulk action menu (No hides it): its actions still need Edit (Bulk
             update, Mark as Active / Inactive) or Delete (Delete Selected), and each selected record is checked. Create, Export, Import and
-            Bulk action are Yes or No. Products have no owner, so they are All or None. Documents are read-only: View and Export only.
-            Sub-opportunities belong to their opportunity’s owner, so Group and Own look at the opportunity; their <b>Edit</b> also marks
-            them Closed Won, and <b>Create</b> bills the opportunities the role may Edit sub-opportunities of.
+            Bulk action are Yes or No. Products have no owner, so they are All or None.
+            Sub-opportunities and Documents belong to their opportunity’s owner, so Group and Own look at the opportunity, and{' '}
+            <b>Create</b> and <b>Import</b> add to the opportunities the role’s <b>Edit</b> on the same row reaches. Sub-opportunities’ Edit also marks them Closed
+            Won, and their <b>Delete</b> frees what they billed. Each opportunity has one document.
             Development Projects add two rights: <b>Send versions</b> (the user can be picked as a project’s Developer) and <b>Test &amp;
             close</b> (tests versions and closes projects). Opportunities add <b>Edit after sub-opportunity</b>: once an opportunity has a
             sub-opportunity, only roles with Yes here can still edit it (it needs Edit).

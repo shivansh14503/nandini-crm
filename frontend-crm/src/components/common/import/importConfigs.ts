@@ -2,6 +2,9 @@ import type { ColumnMapping, ImportEntityConfig, ImportEntityType, MappedRow, Pa
 import { normalizeImportCell } from './importFields';
 import { ACTIVITY_RELATED_MODULE_LABELS, ACTIVITY_RELATED_MODULES } from '@/types/activity.types';
 
+/** Header names of a column naming an opportunity by its number. */
+const OPPORTUNITY_NUMBER_ALIASES = ['opportunity number', 'opportunity no', 'opportunity code', 'deal'];
+
 /**
  * Familiar spreadsheet columns of each import: the header aliases auto-mapping recognizes and the sample cells of the
  * downloadable template, keyed by the form's field key. The mapping step itself offers every field of the module's
@@ -243,6 +246,33 @@ export const IMPORT_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {
                 section: 'Schedule',
                 hint: "Used when End is blank (not on Tasks) · Blank → the Followup Type's default length",
             },
+        ],
+    },
+    // One row = one In Process sub-opportunity of an opportunity at PO or Advance Received (backend
+    // imports/builders/subOpportunities.ts). Invoice No / Date are the opportunity form's fields.
+    'sub-opportunities': {
+        entity: 'sub-opportunities',
+        singular: 'Sub-opportunity',
+        plural: 'Sub-opportunities',
+        fields: [
+            { key: 'opportunity', label: 'Opportunity', required: true, importOnly: true, aliases: OPPORTUNITY_NUMBER_ALIASES, sample: ['OPP-0001', 'OPP-0002'], section: 'Opportunity', hint: 'Its number (OPP-0042), at PO or Advance Received' },
+            { key: 'lineProduct', label: 'Product', required: false, importOnly: true, aliases: ['product name', 'item', 'item name'], sample: ['TallyPrime Silver', ''], section: 'Line Item', hint: "As named on the opportunity's line · Blank → everything still left to bill" },
+            { key: 'lineQuantity', label: 'Quantity', required: false, importOnly: true, fieldType: 'number', aliases: ['qty', 'units'], sample: ['2', ''], section: 'Line Item', hint: 'Blank → what is left of the line' },
+            { key: 'lineAmount', label: 'Amount', required: false, importOnly: true, fieldType: 'amount', aliases: ['line amount', 'billed amount'], sample: ['', ''], section: 'Line Item', hint: 'For a service, billed by amount · Blank → what is left of the line' },
+            { key: 'invoiceNo', label: 'Invoice No', required: false, aliases: ['bill no', 'bill number', 'invoice number'], sample: ['INV-2026-041', ''] },
+            { key: 'invoiceDate', label: 'Invoice Date', required: false, aliases: ['bill date'], sample: ['01-12-2026', ''] },
+        ],
+    },
+    // One row = the document of an opportunity that has none (backend imports/builders/documents.ts). A spreadsheet can't
+    // carry the file.
+    documents: {
+        entity: 'documents',
+        singular: 'Document',
+        plural: 'Documents',
+        fields: [
+            { key: 'opportunity', label: 'Opportunity', required: true, importOnly: true, aliases: OPPORTUNITY_NUMBER_ALIASES, sample: ['OPP-0001', 'OPP-0002'], section: 'Opportunity', hint: 'Its number (OPP-0042), without a document yet · Add the file afterwards with Edit' },
+            { key: 'documentNo', label: 'Document No', required: false, aliases: ['document number', 'doc no', 'po number', 'po no'], sample: ['PO-2026-0188', 'PO-2026-0189'] },
+            { key: 'documentDate', label: 'Document Date', required: false, aliases: ['doc date', 'po date'], sample: ['28-11-2026', '01-12-2026'] },
         ],
     },
 };

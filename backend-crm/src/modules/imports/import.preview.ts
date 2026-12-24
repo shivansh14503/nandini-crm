@@ -2,7 +2,7 @@ import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { loadModuleFieldConfig, type ModuleFieldConfig } from '../form-configs/customFieldValidator.js';
-import type { ImportEntity, ImportMatchOptions, ImportRow } from './import.processor.js';
+import { importFormModule, type ImportEntity, type ImportMatchOptions, type ImportRow } from './import.processor.js';
 import { newMatchFileState, resolveMatches, type MatchedRecord, type RowMatch } from './importMatch.js';
 import { buildUpdatePatch, updateServiceFor, type UpdatePatch } from './updateRow.js';
 
@@ -108,7 +108,7 @@ export interface PreviewDeps {
 /** The preview of an update import (`match` given). */
 export async function previewImport(entity: ImportEntity, rows: readonly ImportRow[], match: ImportMatchOptions, user: AuthUser, deps: PreviewDeps = {}): Promise<ImportPreview> {
     const db = deps.db ?? prisma;
-    const config = await (deps.loadConfig ?? loadModuleFieldConfig)(entity);
+    const config = await (deps.loadConfig ?? ((e: ImportEntity) => loadModuleFieldConfig(importFormModule(e))))(entity);
     const getById = deps.getById ?? ((e: ImportEntity, id: string, u: AuthUser) => updateServiceFor(e).getById(id, u));
     const plural = entity.replace('-', ' ');
     const state = newMatchFileState();

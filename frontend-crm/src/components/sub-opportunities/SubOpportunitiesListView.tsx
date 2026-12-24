@@ -11,6 +11,7 @@ import { MasterHeaderActions, type MasterExportConfig } from '@/components/commo
 import { buildExtendedSearchConfig } from '@/components/common/buildExtendedSearchConfig';
 import { StatusSummaryCards, type StatusSummaryItem } from '@/components/common/StatusSummaryCards';
 import { AppToast } from '@/components/common/AppToast';
+import { DataImportModal } from '@/components/common/import';
 import { ROUTES } from '@/config/constants';
 import { useSubOpportunityList } from '@/hooks/queries/useSubOpportunities';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -18,6 +19,8 @@ import { subOpportunityService } from '@/services/subOpportunity.service';
 import { moduleTableTintVars } from '@/theme/moduleColors';
 import type { PaginationParams } from '@/types/api.types';
 import { CLOSED_WON, IN_PROCESS, type SubOpportunityListRow, type SubOpportunityStatus } from '@/types/subOpportunity.types';
+import { useSaveFlash } from '@/utils/saveFlash';
+import { deleteSubOpportunity } from './SubOpportunityActions';
 import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
 import { subOpportunityOwner } from './subOpportunityUi';
 import { SUB_OPPORTUNITY_CSV_COLUMNS, useSubOpportunityColumns } from './subOpportunityColumns';
@@ -52,7 +55,8 @@ function useStatusCount(search: string, status?: SubOpportunityStatus) {
  * opportunity the user can see (never in the Opportunities list itself). Built on the shared list engine
  * (`CommonMasterView` + `DataTable`, CRM-560) so its cards, toolbar, table, pagination and drawer look and work like
  * every other list. Status cards (All / In Process / Closed Won); search by its number, Invoice No, or the
- * opportunity's number, name and organization. Sub-opportunities are made from an opportunity, so there is no New.
+ * opportunity's number, name and organization. Sub-opportunities are made from an opportunity, so there is no New; Import
+ * makes many, Delete and Bulk action › Delete Selected move them to the recycle bin (CRM-693).
  */
 export function SubOpportunitiesListView() {
     const router = useRouter();
@@ -72,6 +76,10 @@ export function SubOpportunitiesListView() {
         message: '',
         severity: 'success',
     });
+
+    const [importOpen, setImportOpen] = useState(false);
+    const notify = useCallback((message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'error') => setToast({ open: true, message, severity }), []);
+    useSaveFlash(ROUTES.SUB_OPPORTUNITIES, (flash) => notify(flash.message, flash.severity ?? 'success'));
 
     const openDrawer = useCallback((row: SubOpportunityListRow) => setDrawerRow(row), []);
     const closeDrawer = useCallback(() => setDrawerRow(null), []);
@@ -123,6 +131,26 @@ export function SubOpportunitiesListView() {
         onNotify: (message, severity) => setToast({ open: true, message, severity }),
     };
 
+    // ── Delete ────────────────────────────────────────────────────────────────
+    const handleDelete = async (row: SubOpportunityListRow) => {
+        if (!(await deleteSubOpportunity(row, notify))) return;
+        setSelectedIds((prev) => prev.filter((id) => id !== row.id));
+        if (drawerRow?.id === row.id) closeDrawer();
+    };
+    const handleBulkDelete = async () => {
+        const count = selectedIds.length;
+        if (count === 0) return;
+        if (!window.confirm(`Delete ${count} selected sub-${count === 1 ? 'opportunity' : 'opportunities'}? What they bill can be billed again on their opportunities.`)) return;
+        try {
+            const { deleted } = await subOpportunityService.deleteSelected(selectedIds);
+            setSelectedIds([]);
+            closeDrawer();
+            notify(`${deleted} sub-${deleted === 1 ? 'opportunity' : 'opportunities'} deleted.`, 'success');
+        } catch (err) {
+            notify(err instanceof Error && err.message ? err.message : 'Failed to delete the sub-opportunities.');
+        }
+    };
+
     const handleSort = (field: string) => {
         const isAsc = sortField === field && sortOrder === 'asc';
         setSortOrder(isAsc ? 'desc' : 'asc');
@@ -145,6 +173,7 @@ export function SubOpportunitiesListView() {
                 />
             }
             tableId="sub-opportunities"
+            importEntity="sub-opportunities"
             // Their own permissions (Admin › Roles › Sub-opportunities, CRM-639) at the parent's owner; no form of their
             // own in the Form Builder; the table wears the Opportunities tint.
             permissionModule="sub-opportunities"
@@ -162,6 +191,7 @@ export function SubOpportunitiesListView() {
                         );
                     }}
                     exportConfig={exportConfig}
+                    onImportClick={() => setImportOpen(true)}
                 />
             )}
             searchConfig={buildExtendedSearchConfig({
@@ -184,6 +214,7 @@ export function SubOpportunitiesListView() {
                 rowsPerPage,
                 totalRecords: totalCount,
                 onPageChange: setPage,
+                onBulkDelete: () => void handleBulkDelete(),
             })}
             columns={columns}
             data={rows}
@@ -200,6 +231,8 @@ export function SubOpportunitiesListView() {
             getRowHref={(r) => ROUTES.SUB_OPPORTUNITY_DETAIL(r.id)}
             onRowClick={openDrawer}
             activeRowId={drawerRow?.id ?? null}
+            onDelete={(r) => void handleDelete(r)}
+            deleteTooltip="Delete Sub-opportunity"
             viewTooltip="View Sub-opportunity"
             editTooltip="Edit Sub-opportunity"
             emptyTitle={search || status !== 'all' ? 'No sub-opportunities match' : 'No sub-opportunities yet'}
@@ -217,15 +250,18 @@ export function SubOpportunitiesListView() {
                     setPage(0);
                 },
             }}
-            drawer={<SubOpportunityDetailDrawer subOpportunity={drawerRow} open={Boolean(drawerRow)} onClose={closeDrawer} />}
+            drawer={<SubOpportunityDetailDrawer subOpportunity={drawerRow} open={Boolean(drawerRow)} onClose={closeDrawer} onDeleted={(id) => setSelectedIds((prev) => prev.filter((i) => i !== id))} />}
             isDrawerOpen={Boolean(drawerRow)}
             toast={
-                <AppToast
-                    open={toast.open}
-                    message={toast.message}
-                    severity={toast.severity}
-                    onClose={() => setToast((prev) => ({ ...prev, open: false }))}
-                />
+                <>
+                    <AppToast
+                        open={toast.open}
+                        message={toast.message}
+                        severity={toast.severity}
+                        onClose={() => setToast((prev) => ({ ...prev, open: false }))}
+                    />
+                    <DataImportModal open={importOpen} entity="sub-opportunities" onClose={() => setImportOpen(false)} />
+                </>
             }
         />
     );

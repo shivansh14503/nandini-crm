@@ -744,8 +744,8 @@ keeps wall-clock times); all-day activities are entered as business-timezone day
 
 - [x] **Documents module** (2026-11-25) — Activities › Documents (modelled on the old CRM's Documents list): the
       documents added on opportunities (Documentation section: Document No, Document Date, Upload Doc; Remarks was removed on 2026-11-26), now
-      kept in their own `Document` table (one per opportunity; existing ones migrated). Read-only: no create form,
-      documents are added and changed from the opportunity form. Table with Document No, Upload Doc (opens the file),
+      kept in their own `Document` table (one per opportunity; existing ones migrated). Read-only at first; added, changed
+      and deleted there too since CRM-693 (Phase 25). Table with Document No, Upload Doc (opens the file),
       Document Date, Opportunity, Sales Stage, Organization Name, Assigned to, Added By and Date Created; search,
       the Filter dialog, My Documents / Added in 7 Days pills, bulk Export to CSV and Download Selected Files,
       pagination; row → side drawer, eye → detail page with an inline preview of PDFs and images.
@@ -1797,6 +1797,10 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
       `20270410090000_sub_opportunity_permissions` keeps each role's access as it was.
 - [x] An opportunity with a sub-opportunity is edited only by the roles an admin allows (CRM-694, 2026-12-24): Edit after
       sub-opportunity on the Opportunities row of Admin › Roles, Yes for admin and manager roles to start with.
+- [x] Every right for Sub-opportunities and Documents in Admin › Roles (CRM-693, 2026-12-24): sub-opportunities can be
+      deleted (reversing CRM-618; to the Recycle Bin, freeing what they billed), restored, bulk-deleted and imported;
+      documents can be added, edited, deleted, bulk-deleted and imported from Activities › Documents (system-design
+      §8.51a); migration `20270425090000_sub_opportunity_document_rights` fills the new rights for existing roles.
 
 ### Phase 26 — Shared fields in the Form Builder (CRM-471, 2026-12-14)
 

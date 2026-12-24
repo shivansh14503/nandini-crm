@@ -85,7 +85,8 @@ export async function loadWorkflowRecord(module: WorkflowModule, id: string): Pr
 }
 
 /** A record in the recycle bin as stored (a "deleted" rule, CRM-630), since the module's own read refuses deleted records. */
-export const loadDeletedRecord = (module: WorkflowModule, id: string): Promise<Record<string, unknown> | null> => storedRecord(prisma, WORKFLOW_MODULE_INFO[module].entityType, id);
+export const loadDeletedRecord = (module: WorkflowModule, id: string): Promise<Record<string, unknown> | null> =>
+    WORKFLOW_RUNTIME[module].deletedRecord?.(id) ?? storedRecord(prisma, WORKFLOW_MODULE_INFO[module].entityType, id);
 
 export interface RuleRunInput {
     rule: WorkflowRuleDef;

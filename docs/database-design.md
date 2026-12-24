@@ -1,6 +1,9 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270425090000_sub_opportunity_document_rights` (Jira CRM-693: data only, `Roles.permissionsJson` gets `delete`, `import`
+> and `bulk` for sub-opportunities and `create`, `edit`, `delete`, `import` and `bulk` for documents, as far as each role's
+> Opportunities rights and the module's own View go, §4.1c), as of 2026-12-24. Before it
 > `20270424090000_edit_after_sub_opportunity` (Jira CRM-694: data only, `editParent` on the Opportunities entry of
 > `Roles.permissionsJson` for admin and manager roles, §4.1c), as of 2026-12-24. Before it
 > `20270423090000_pulse` (Jira CRM-686: the new `PulseSpan`, `PulseDay` and `PulseNoticeAcceptance`, who is using what in
@@ -311,7 +314,7 @@ role a user can hold; `Users.Role` stores the role's `name`.
 | `description` | NVARCHAR(MAX) NULL | Shown on the role card (2 lines); long text, no limit |
 | `adminPanel` | BIT NOT NULL, default 0 | Holds at least one admin area (opens the admin panel). Off = no admin access, whatever `adminAreasJson` holds |
 | `adminAreasJson` | NVARCHAR(MAX) NULL | Admin areas (SEC-10, migration `20270110090000_role_admin_areas`): NULL with `adminPanel` on = **full admin** (every area, including areas added later: every role that had the admin panel before reads this way); a JSON array of area keys (`users`, `company`, `customization`, `automation`, `sales`, `service`, `channels`, `data`, `monitoring`) = only those. Writes store every area ticked as NULL and none as `adminPanel` 0 |
-| `permissionsJson` | NVARCHAR(MAX) NOT NULL | `{ "<module>": { "<action>": "all" \| "group" \| "own" \| "none" } }` (`group` since migration `20261230090000_security_groups`; offered wherever `own` is) for the 13 modules of `PERMISSION_MODULES` (leads, contacts, organizations, opportunities, sub-opportunities, quotations, contracts, tickets, development projects, referrals, activities, documents, products) and the actions each offers (view, create, edit, delete, export, import, bulk: every module has them except documents, which has view and export, sub-opportunities, which have view, create, edit and export (CRM-639, `20270410090000_sub_opportunity_permissions` copied each role's Opportunities access), and development projects, which has no import but `develop` / `test`; opportunities also has `editParent`, Edit after sub-opportunity, CRM-694, `none` while Edit is `none`, given to admin and manager roles by `20270424090000_edit_after_sub_opportunity`; `bulk` since `20270315090000_role_bulk_action`, CRM-490; as of 2026-11-28 a stored role that predates a module's export / import reads it as `none` until an admin turns it on). Read through `normalizePermissions`: a missing or unknown value is `none`, Create / Export / Import / Bulk are only `all` or `none`, the module without an owner (products) only `all` or `none`, and (CRM-480) View is the list only: the other actions don't follow it, except Export, which is `none` while View is `none` |
+| `permissionsJson` | NVARCHAR(MAX) NOT NULL | `{ "<module>": { "<action>": "all" \| "group" \| "own" \| "none" } }` (`group` since migration `20261230090000_security_groups`; offered wherever `own` is) for the 13 modules of `PERMISSION_MODULES` (leads, contacts, organizations, opportunities, sub-opportunities, quotations, contracts, tickets, development projects, referrals, activities, documents, products) and the actions each offers (view, create, edit, delete, export, import, bulk: every module has them (sub-opportunities since CRM-639, `20270410090000_sub_opportunity_permissions`, and in full with documents since CRM-693, `20270425090000_sub_opportunity_document_rights`) except development projects, which has no import but `develop` / `test`; opportunities also has `editParent`, Edit after sub-opportunity, CRM-694, `none` while Edit is `none`, given to admin and manager roles by `20270424090000_edit_after_sub_opportunity`; `bulk` since `20270315090000_role_bulk_action`, CRM-490; as of 2026-11-28 a stored role that predates a module's export / import reads it as `none` until an admin turns it on). Read through `normalizePermissions`: a missing or unknown value is `none`, Create / Export / Import / Bulk are only `all` or `none`, the module without an owner (products) only `all` or `none`, and (CRM-480) View is the list only: the other actions don't follow it, except Export, which is `none` while View is `none` |
 | `exportRowLimit` | INT NULL | Most rows one list export may hold for the role's users (DAT-05, migration `20270127090000_role_export_limit`); NULL = only the system limit (10,000). Ignored for Super Admin |
 | `isSystem` | BIT NOT NULL, default 0 | Super Admin: always full access and the admin panel whatever the row says; can't be edited, renamed or deleted |
 | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | | |
@@ -575,8 +578,9 @@ UNIQUE with `opportunityId`), `status` (NVARCHAR(20): `In Process` (default) / `
 (NVARCHAR(MAX): the parent's details (organization, contact, addresses, owner…) as they were at Mark as Closed Won; NULL
 while In Process, which shows the parent's current details), the opportunity's totals columns (`lumpSumDiscount` (its share of
 the parent's), `totalAmount`, `totalDiscount`, `subtotal`, `actualBeforeTax`, `gstType` and `roundOff` (the parent's),
-`totalTax`, `roundOffAmount`, `grandTotal`), audit columns and soft delete (a sub-opportunity can't be deleted, CRM-618, or
-cancelled, CRM-624; `isDeleted` is set only on the rows that were Cancelled before migration
+`totalTax`, `roundOffAmount`, `grandTotal`), audit columns and soft delete (CRM-693: a deleted one no longer bills
+its lines and can be restored from the Recycle Bin while they are still free; it can't be cancelled, CRM-624: `isDeleted`
+is also set on the rows that were Cancelled before migration
 `20270406090000_remove_sub_opportunity_cancel`, which gave each a DELETE audit entry with its cancellation details and
 dropped `cancellationReason` / `cancelledAt` / `cancelledBy`). No owner column: its owner is the parent's.
 Indexes: (`isDeleted`, `status`, `createdAt`), `invoiceNo`.
@@ -1057,11 +1061,11 @@ filters naming `organizationName` were rewritten to `companyName`.
 ### 4.24 `Document` (Activities › Documents)
 
 The document an opportunity records in its Documentation section (migration `20261125233000_documents_module`, which
-moved it here from columns on `Opportunity` and copied the existing ones). Written only by opportunity saves
-(`modules/documents/document.sync.ts`): created when Add Document turns `Yes`, updated when its details change,
+moved it here from columns on `Opportunity` and copied the existing ones). Written by opportunity saves and, since
+CRM-693, by the Documents module itself (`document.write.ts`), both through `modules/documents/document.sync.ts`: created when Add Document turns `Yes`, updated when its details change,
 deleted when it turns `No`. `opportunityId` (UNIQUE: one per opportunity) → `Opportunity`, `documentNo`,
 `documentDate` (DATE), `documentFileId` → `RecordFile` (required by the API; NULL only on a
-migrated document that had no file), `createdBy` (who added it; on migrated rows the file's uploader), `updatedBy`,
+migrated or imported document that has no file yet), `createdBy` (who added it; on migrated rows the file's uploader), `updatedBy`,
 `createdAt`, `updatedAt`. No soft delete of its own: it is listed while its opportunity is live, under the
 opportunity's row-level access, and comes back with a restored opportunity. Both links are `NO ACTION`. Remarks (`documentRemarks`) was dropped on 2026-11-26 (migration `20261126210000_document_drop_remarks`).
 

@@ -14,6 +14,8 @@ export const DOCUMENT_OPPORTUNITY_SELECT = {
     salesStage: true,
     assignedTo: true,
     createdBy: true,
+    // Whether it has a live one: only roles with Edit after sub-opportunity may change it then (CRM-694).
+    subOpportunities: { where: { isDeleted: false }, select: { id: true }, take: 1 },
 } as const;
 
 export const DOCUMENT_INCLUDE = {
@@ -23,7 +25,7 @@ export const DOCUMENT_INCLUDE = {
 
 export type DocumentRow = Document & {
     documentFile: { id: string; fileName: string; mimeType: string; sizeBytes: number } | null;
-    opportunity: Pick<Opportunity, keyof typeof DOCUMENT_OPPORTUNITY_SELECT>;
+    opportunity: Pick<Opportunity, Exclude<keyof typeof DOCUMENT_OPPORTUNITY_SELECT, 'subOpportunities'>> & { subOpportunities?: { id: string }[] };
 };
 
 /** `Document` from frontend-crm/src/types/document.types.ts. Same field keys as the opportunity's Documentation section. */
@@ -44,7 +46,11 @@ export interface DocumentDto {
     contactId?: string;
     /** The opportunity's owner. */
     assignedTo: string;
-    /** Who added the document (uploaded it on the opportunity). */
+    /** The opportunity's creator: with `assignedTo`, whose the document is for Group / Own rights. */
+    opportunityCreatedBy: string;
+    /** The opportunity has a sub-opportunity, so its document is locked like the rest of it (CRM-694). */
+    hasSubOpportunities?: true;
+    /** Who added the document. */
     createdBy: string;
     /** Last user to change it; empty until then. */
     updatedBy: string;
@@ -73,6 +79,8 @@ export function toDocumentDto(row: DocumentRow): DocumentDto {
         contact: opp.contact,
         contactId: opp.contactId ?? undefined,
         assignedTo: opp.assignedTo,
+        opportunityCreatedBy: opp.createdBy,
+        ...(opp.subOpportunities?.length ? { hasSubOpportunities: true as const } : {}),
         createdBy: row.createdBy,
         updatedBy: row.updatedBy ?? '',
         createdAt: toIso(row.createdAt),

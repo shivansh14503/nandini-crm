@@ -42,6 +42,8 @@ import { buildContractImportRow, loadContractDropdownDefaults } from './builders
 import type { ContractDropdownDefaults } from './builders/contracts.values.js';
 import { buildReferralImportRow } from './builders/referrals.js';
 import { buildActivityImportRow } from './builders/activities.js';
+import { buildSubOpportunityImportRow } from './builders/subOpportunities.js';
+import { buildDocumentImportRow } from './builders/documents.js';
 import { opportunityInputSchema } from '../opportunities/opportunity.validator.js';
 import { afterManufacturersAdded } from '../products/product.manufacturer.js';
 import { createProductRecord } from '../products/product.service.js';
@@ -68,6 +70,8 @@ export const IMPORT_ENTITIES = [
     'contracts',
     'referrals',
     'activities',
+    'sub-opportunities',
+    'documents',
 ] as const;
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
 
@@ -282,12 +286,15 @@ interface ImportContext {
 /** Entities whose rows link to an organization by name. */
 const LINKS_ORGANIZATION_BY_NAME: ReadonlySet<ImportEntity> = new Set(['contacts', 'opportunities', 'tickets', 'quotations', 'contracts', 'activities']);
 
+/** The form (and caches) an entity's rows fill: its own, or the opportunity's for what is kept on an opportunity (CRM-693). */
+export const importFormModule = (entity: ImportEntity) => (entity === 'sub-opportunities' || entity === 'documents' ? 'opportunities' : entity);
+
 /**
  * Loads the per-import context in a few batch queries before the row loop. Organizations are only looked up by the
  * names the rows use; a name not found here (e.g. created meanwhile) still falls back to a live query per row.
  */
 async function loadImportContext(data: ImportJobData): Promise<ImportContext> {
-    const fieldConfig = await loadModuleFieldConfig(data.entity);
+    const fieldConfig = await loadModuleFieldConfig(importFormModule(data.entity));
     const activeUsernames = await prefetchActiveUsernames(prisma);
     const organizationsByName = LINKS_ORGANIZATION_BY_NAME.has(data.entity)
         ? await prefetchOrganizationsByName(prisma, data.rows.map((row) => row.values.organizationName))
@@ -472,6 +479,10 @@ const rowBuilders: Record<ImportEntity, (v: Record<string, string>, user: AuthUs
         if (!ctx.activityConfig) throw new Error('Activity import context has no activity configuration.');
         return buildActivityImportRow(v, user, { fieldConfig: ctx.fieldConfig, lookups: ctx.lookups, activityConfig: ctx.activityConfig });
     },
+    // One row = part of (or everything left on) an opportunity's lines, In Process: builders/subOpportunities.ts.
+    'sub-opportunities': (v, user, ctx) => buildSubOpportunityImportRow(v, user, ctx.fieldConfig),
+    // One row = the document of an opportunity that has none, without its file: builders/documents.ts.
+    documents: (v, user, ctx) => buildDocumentImportRow(v, user, ctx.fieldConfig),
 };
 
 /** Entities whose caches reach beyond the shared lookup / search / dashboard keys. */
@@ -861,7 +872,7 @@ async function importRows(data: ImportJobData, { onProgress, shouldCancel, bulkS
     failed.sort((a, b) => a.rowNumber - b.rowNumber);
     skipped.sort((a, b) => a.rowNumber - b.rowNumber);
 
-    if (created + updated > 0) await (cacheInvalidators[data.entity]?.() ?? cacheService.invalidateEntityCaches(data.entity));
+    if (created + updated > 0) await (cacheInvalidators[data.entity]?.() ?? cacheService.invalidateEntityCaches(importFormModule(data.entity)));
     // Reminders and calendar push of the imported activities / records' follow-up activities (notify: false, so nobody
     // is told about each row); also invalidates the activity caches.
     await afterFollowUpCommit(followUpRows, data.user);

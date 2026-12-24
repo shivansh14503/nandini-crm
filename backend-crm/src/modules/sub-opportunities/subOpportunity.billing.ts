@@ -13,7 +13,7 @@ import { lineItemTotals, roundMoney, type GstType, type LineItemDiscountType, ty
  *   a percentage discount stays the same percentage and an amount discount is shared out by the part billed (the part
  *   that bills the last of the line takes what is left of it).
  * - Every sub-opportunity holds its part, In Process ones too, so two can't take the same line (there is no Cancel,
- *   CRM-624: a part, once made, stays billed).
+ *   CRM-624; deleting one frees its part, CRM-693).
  * - The parent's Lump Sum Discount is shared out in proportion to the Total Taxable Amount. The sub-opportunity that
  *   bills the last of the parent takes what is left of it, and its Round Off takes the paisa rounding left over, so the
  *   parts add up to the parent's Grand Total exactly. No part, and no set of parts, may go over it.

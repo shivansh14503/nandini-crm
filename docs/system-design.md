@@ -546,12 +546,17 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   activities, documents, products) the levels of View, Create, Edit, Delete, Export and Import: **All** (every record), **Group** (records
   assigned to or created by anyone who shares a security group with the user, see *Security groups* below), **Own**
   (records the user is assigned to, `assignedTo`, or created, `createdBy`) or **None**, and **Bulk action** (CRM-490,
-  every module but Documents): Yes shows the list's Bulk action menu (§8.50), No hides it and the API refuses bulk
+  every module): Yes shows the list's Bulk action menu (§8.50), No hides it and the API refuses bulk
   runs. Create, Export, Import and Bulk action are Yes / No;
   products have no owner, so All or None. **Sub-opportunities** (CRM-639) have their own row, separate from
-  Opportunities: View, Create, Edit (which also marks Closed Won) and Export only (never deleted, imported or
-  bulk-edited); a sub-opportunity has no owner of its own, so Group / Own look at its opportunity's `assignedTo` /
-  `createdBy`, and Create bills an opportunity the role's Sub-opportunities Edit reaches. Migration
+  Opportunities, and since CRM-693 (2026-12-24) every right in it: View, Create, Edit (which also marks Closed Won),
+  Delete, Export, Import and Bulk action (Delete Selected); a sub-opportunity has no owner of its own, so Group / Own look
+  at its opportunity's `assignedTo` / `createdBy`, and Create and Import bill an opportunity the role's Sub-opportunities
+  Edit reaches. **Documents** (CRM-693, View and Export only before) have every right too, on the same rule: the
+  opportunity's owner decides Group / Own, and Create and Import add to an opportunity the role's Documents Edit reaches
+  (§8.51a). Migration `20270425090000_sub_opportunity_document_rights` gave every role the new rights as far as its
+  Opportunities rights already let it do the same (a document's Create / Edit / Delete = Opportunities Edit), never past
+  the module's own View. Migration
   `20270410090000_sub_opportunity_permissions` gave every role the access it had through Opportunities (View: None
   while Opportunities View was None, else the most generous of its View / Edit / Delete; Create, Edit and Export
   copied). **View is the list only** (CRM-480): View None takes the module off the menu
@@ -2657,7 +2662,7 @@ soft-deletes every record of one module that a Filter dialog selection keeps. Th
 table: [database design `MassAction`](database-design.md).
 
 - **Modules.** Leads, contacts, organizations, opportunities, quotations, contracts, tickets, referrals, activities
-  and products. Not documents (read-only, no owner, no form). "Change owner" is not offered for
+  and products. Not documents or sub-opportunities (no owner or form of their own, kept with their opportunity). "Change owner" is not offered for
   products (no Assigned To); its label is the module's form label of `assignedTo` (e.g. "Contract Manager").
 - **Selection.** Criteria only (`listCriteriaSchema`, no search box, no pills), compiled by the module's list engine
   (`ListQueries.massSelection`: live + the admin's View scope + criteria, ordered by id). A condition the list would
@@ -4624,7 +4629,8 @@ to reorder, remove button), name and "Default for Export". Export history shows 
 ### 8.20 Recycle bin (DAT-06, CRM-263)
 
 **Admin › Data › Recycle bin** (`/admin/recycle-bin`, `RecycleBinView`, `useRecycleBin`; as of 2026-12-05) lists the
-deleted records of the 11 CRM modules with records (Documents not included) from their soft-deleted rows
+deleted records of the 11 CRM modules with records and of sub-opportunities (CRM-693; not Documents, whose delete
+is a change of their opportunity) from their soft-deleted rows
 (`modules/recycle-bin`, `GET /api/admin/recycle-bin`): module pill tabs with counts, a search, a table from md up
 (Record with its number and second line, Owner, Deleted, Deleted by, Deleted for good, Restore) and cards below md,
 ticks for **Restore selected** (up to 100) and Previous / Next. Restore runs each module's own restore (the same path
@@ -6089,9 +6095,9 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   Date, Closed Won On, totals; text Status, as in reports) and the parent opportunity's, organization's and contact's
   fields; "Set a field" sets only Invoice No and Invoice Date (refused once Closed Won, like the form); "Update a
   related record" reaches the opportunity. Their owner is the opportunity's Assigned To: it gets notifications and
-  emails, but there is no "Owner changed" trigger or "Change the owner" action (`ownerFromParent`), and no "Deleted" /
-  "Restored" trigger (they are never deleted). No activities or notes (activities can't link to them) and no customer
-  email (not a customer email module). Run workflow is in their drawer (no list Bulk action: their list has none);
+  emails, but there is no "Owner changed" trigger or "Change the owner" action (`ownerFromParent`). "Deleted" and
+  "Restored" work as for every module since they can be deleted (CRM-693). No activities or notes (activities can't link to them) and no customer
+  email (not a customer email module). Run workflow is in their drawer (their list's Bulk action only deletes);
   template "Alert when an invoice is raised" (Status changed to Closed Won).
 - **Triggers.** Created; updated; created or updated (`saved`); a field changed (any of the picked Form Builder fields,
   custom fields included: the custom field bag's diff is opened up); the owner changed (`ownerChanged`: an update that
@@ -6911,10 +6917,19 @@ Builder / record links CRM-474.
   no part may go over what is left (`409 OVER_BILLED`).
 - **Status (CRM-619):** In Process (lines, Invoice No, Invoice Date editable; the parent's details shown live) →
   Closed Won (Invoice No and Date needed; lines and totals worked out once more, the parent's details frozen in
-  `frozenDetailsJson`; `closedWonAt` / `closedWonBy`). There is **no delete** (CRM-618) and **no Cancel** (CRM-624, the
+  `frozenDetailsJson`; `closedWonAt` / `closedWonBy`). There is **no Cancel** (CRM-624, the
   Cancelled status and its Cancellation Reason / Cancelled On / By went; migration
   `20270406090000_remove_sub_opportunity_cancel` soft-deleted the rows that were Cancelled, each with a DELETE audit
-  entry holding its cancellation details). So an opportunity with any sub-opportunity can't be deleted or Closed Lost.
+  entry holding its cancellation details). An opportunity with any sub-opportunity can't be deleted or Closed Lost.
+- **Delete and restore (CRM-693, reversing CRM-618's "no delete"):** in either status, one at a time (list, drawer, record
+  page) or with Bulk action › Delete Selected (all or none). A soft delete: the lines, amount and serials it billed can be
+  billed again on the opportunity, its other In Process parts are worked out again, and the opportunity's Sales Stage is
+  left alone. Admin › Data › Recycle bin and the Audit Log restore it, unless that would bill twice: refused with the reason
+  when the opportunity is deleted, Closed Lost or billed in full by its own invoice, when what it billed has been billed
+  since, or when the opportunity's prices changed (its total would no longer be the one it had).
+- **Import (CRM-693):** `imports/builders/subOpportunities.ts`, one row = one In Process sub-opportunity: Opportunity
+  (number), Product with Quantity (or Amount for a service), Invoice No, Invoice Date; no Product bills everything left.
+  Rows only add (no update mode) and there is no "Undo this import": they are deleted in the list instead.
 - **Locked parent** (CRM-694): from its first sub-opportunity on, an opportunity is edited only by roles with **Edit after
   sub-opportunity** (Admin › Roles; migration `20270424090000_edit_after_sub_opportunity` starts it as Yes for admin and
   manager roles). `opportunityService.update` refuses anyone else with `403 PARENT_LOCKED` (`assertParentEditable`), so
@@ -6969,13 +6984,13 @@ Builder / record links CRM-474.
   it always comes from the opportunity's line, locked and empty while that has none), with amounts and the Summary Breakdown from
   `POST /opportunities/:id/sub-opportunities/preview` (the server's own math, so the editor shows what the save
   stores; nothing is saved or locked). The record page has
-  Mark as Closed Won (asks for Invoice No / Date) and View Opportunity; no Changes tab (CRM-620), no print, no Delete.
+  Delete, Mark as Closed Won (asks for Invoice No / Date) and View Opportunity; no Changes tab (CRM-620), no print.
   The parent's Line Items tab (view) shows a **Billing** card (Billing Status, deal value / Closed Won / In Process /
   left, per line ordered / Closed Won / In Process / left, in rupees for a line split by amount, its
   sub-opportunities with their Invoice No and Date). The list is `/sub-opportunities`, under Opportunities in the menu, built on the
   shared list engine (`CommonMasterView` + `DataTable`, CRM-560) so it looks like every other list: Status cards
   (All / In Process / Closed Won, counts from the list API), search, sort, column manager, selection, row
-  View / Edit (In Process), side drawer, its own Sub-opportunities permissions (CRM-639: the menu item shows with
+  View / Edit (In Process) / Delete, Import, Bulk action, side drawer, its own Sub-opportunities permissions (CRM-639: the menu item shows with
   their View, in the Opportunities item's place when the role has no Opportunities list; View Opportunity shows only to
   roles that may open opportunities; the parent's Billing card lists its sub-opportunities only to roles that may open
   them) and the Opportunities table tint; columns in `subOpportunityColumns.tsx`. Query keys: `subOpportunities`, `opportunities.billing(id)`; a sub-opportunity write refreshes the
@@ -7001,8 +7016,7 @@ Builder / record links CRM-474.
     at the parent's owner). Audit Log entries of a sub-opportunity are filed under Opportunities and link to its own page.
   - *CSV export.* The Sub-opportunities list exports the selected rows, else the rows of the current card and search
     (client side through `MasterHeaderActions`, from the list API, up to 10,000 rows).
-  - *Not in the Recycle Bin.* Sub-opportunities are never deleted (CRM-618); one deleted before that isn't offered
-    for restore, since bringing it back could bill lines that later parts have billed since.
+  - *Recycle Bin (CRM-693).* Deleted ones are listed under their own Sub-opportunities tab; see *Delete and restore*.
   - *Invoice No:* not checked for duplicates (the CRM-477 rule was removed in CRM-664: invoices are pushed in by API).
   - *Reports (CRM-476):* Sub-opportunities is a report module (§8.32), listed after Opportunities. It has no Form
     Builder form, so its fields are a fixed list (`form-configs/virtualForms.ts`: Status, Invoice No / Date, Closed Won
@@ -7041,6 +7055,28 @@ Builder / record links CRM-474.
     only while its layout uses any (`layoutUsesBilling`); the builder previews them on the sample and on real
     opportunities. The built-in layout ends the Line Items tab with a SUB-OPPORTUNITIES section that hides while there
     are none.
+
+### 8.51a Documents: add, change, delete and import (CRM-693)
+
+Activities › Documents was a read-only list of what opportunities hold. It now writes too, with rights of its own in
+Admin › Roles, and a write there **is** the opportunity's Documentation section:
+
+- **One way to save.** `modules/documents/document.write.ts` locks the opportunity, checks the role's Documents right at the
+  opportunity's owner, the locked parent (`assertParentEditable`, CRM-694) and a pending approval, then checks Add Document,
+  Document No, Document Date and Upload Doc by the opportunity form's own schema, field configuration and Field Rules and
+  stores them through the same `document.sync.ts`. The audit trail is an UPDATE of the **opportunity**, so a change or
+  delete is undone from the Audit Log there.
+- **New / Edit** is a dialog on the Documents list, drawer and page (`DocumentFormDialog`): Opportunity (a record picker,
+  fixed on an edit), then the form's Documentation fields with their labels from the Form Builder. An opportunity holds one
+  document: picking one that has it shows the shared duplicate note with a View link, and the save answers
+  `409 DUPLICATE_RECORD` with that document.
+- **Delete** (one, or Bulk action › Delete Selected) turns Add Document to No. The row goes for good: it isn't in the Recycle
+  Bin. A Field Rule that keeps Add Document at Yes (built in: Sales Stage PO) refuses it with its own message; a bulk
+  delete keeps such rows ticked and says why.
+- **Import** (`imports/builders/documents.ts`): Opportunity (number), Document No, Document Date, for opportunities without a
+  document. A spreadsheet carries no file, so Upload Doc is left empty and added with Edit. No update mode, no undo.
+- **Screens.** `useDocumentActions` holds who may do what (`documentOwner`: the opportunity's Assigned To and creator) and the
+  dialog for all three screens; `CommonMasterView` takes `rowOwner` / `canEditRow` for it.
 
 ### 8.52 Shared fields (Form Builder field editor, CRM-471, CRM-531)
 

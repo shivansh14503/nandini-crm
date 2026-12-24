@@ -15,6 +15,8 @@ export const IMPORT_PERMISSION_MODULE: Record<ImportEntity, PermissionModule> = 
     contracts: 'contracts',
     referrals: 'referrals',
     activities: 'activities',
+    'sub-opportunities': 'sub-opportunities',
+    documents: 'documents',
 };
 
 /**

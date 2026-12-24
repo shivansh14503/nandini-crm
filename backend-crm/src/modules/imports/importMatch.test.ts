@@ -61,9 +61,11 @@ describe('rowKey', () => {
 });
 
 describe('IMPORT_MATCH_KEYS', () => {
-    it('keeps quotations and activities create-only and explains each module', () => {
+    it('keeps quotations, activities, sub-opportunities and documents create-only and explains each module', () => {
         assert.deepEqual(IMPORT_MATCH_KEYS.quotations, []);
         assert.deepEqual(IMPORT_MATCH_KEYS.activities, []);
+        assert.deepEqual(IMPORT_MATCH_KEYS['sub-opportunities'], []);
+        assert.deepEqual(IMPORT_MATCH_KEYS.documents, []);
         assert.equal(matchKeysText('leads', 'Leads'), 'Leads can be matched by Lead Number, Email or Mobile.');
         assert.equal(matchKeysText('quotations', 'Quotations'), "Quotations can't be updated by import, only added.");
     });

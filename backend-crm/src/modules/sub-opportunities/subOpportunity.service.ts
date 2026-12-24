@@ -7,19 +7,20 @@ import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
 import { HttpError } from '../../utils/httpError.js';
-import { fromOptionalDateOnly } from '../../utils/mappers.js';
+import { decimalToNumber, fromOptionalDateOnly } from '../../utils/mappers.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { generateSubOpportunityCode } from '../document-series/documentSeries.service.js';
 import { assertRecordAccess, buildAccessScopeWhere, canAccessRecord } from '../shared/accessControl.js';
 import { lineItemAmounts } from '../shared/lineItemMath.js';
 import { assertActionApproved, assertNotAwaitingApproval } from '../approvals/approval.lock.js';
-import { lockRecords, runInTransaction } from '../shared/transactions.js';
+import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { opportunityInclude } from '../opportunities/opportunity.service.js';
 import { toOpportunityDto } from '../opportunities/opportunity.mapper.js';
 import {
     billingSummary,
     billsRestOfParent,
     buildSubLines,
+    CLOSED_LOST_STAGE,
     CLOSED_WON,
     IN_PROCESS,
     isBillableStage,
@@ -31,7 +32,7 @@ import {
     type RequestedLine,
 } from './subOpportunity.billing.js';
 import { closeParentWhenFullyBilled, type ParentClosedWon } from './subOpportunity.closeParent.js';
-import { asRequested, computedData, computeSubOpportunity, loadBillingParent, loadSiblings, writeSubLines } from './subOpportunity.core.js';
+import { asRequested, computedData, computeSubOpportunity, loadBillingParent, loadSiblings, writeSubLines, type BillingParent } from './subOpportunity.core.js';
 import {
     detailsOf,
     parseFrozenDetails,
@@ -57,7 +58,8 @@ import {
  * role's own Sub-opportunities permissions (CRM-639), at the parent's owner and creator (a sub-opportunity has no owner of
  * its own), so Own / Group look at the parent; the parent's details are shown, never
  * edited; only the lines (trimmed), Invoice No and Invoice Date are the user's, and only while In Process. Status:
- * In Process → Closed Won (invoice raised); never deleted (CRM-618) or cancelled (CRM-624).
+ * In Process → Closed Won (invoice raised). Deleting one (CRM-693, either status) moves it to the recycle bin and frees
+ * what it billed on its opportunity; it comes back only while the opportunity can still take it (`restore`).
  */
 
 const notFound = () => HttpError.notFound('Sub-opportunity not found');
@@ -90,6 +92,22 @@ function whyNotBillable(parent: ParentRow, leftOnAnyLine: boolean): string {
     return '';
 }
 
+/** Why a deleted one can't come back to its opportunity ('' when it can, its lines aside). */
+export function whyNotRestorable(parent: Pick<ParentRow, 'isDeleted' | 'opportunityCode' | 'invoiceNo' | 'salesStage'>): string {
+    if (parent.isDeleted) return `Its opportunity ${parent.opportunityCode} is deleted. Restore the opportunity first.`;
+    if ((parent.invoiceNo ?? '').trim() !== '') return billedInFullMessage;
+    if (parent.salesStage.trim() === CLOSED_LOST_STAGE) return "Its opportunity is Closed Lost, so it can't have sub-opportunities.";
+    return '';
+}
+
+export const pricesChangedMessage = "The opportunity's prices changed since this invoice was raised, so it can't be restored as it was.";
+
+/** Whether the opportunity's lines still give a Closed Won one's Grand Total (its Round Off may differ by up to ₹1). */
+export const sameInvoiceTotal = (now: number, invoiced: number): boolean => Math.abs(now - invoiced) <= 1;
+
+/** The record with its parent's organization and contact ids at the top level (`getForRules`). */
+const withLinkedIds = (dto: SubOpportunityDto) => ({ ...dto, organizationId: dto.details?.organizationId ?? '', contactId: dto.details?.contactId ?? '' });
+
 /** An In Process one's own fields a request may set: Invoice No / Date ('' or null clears them). */
 function invoiceFields(body: Record<string, unknown>, input: { invoiceNo?: string; invoiceDate?: string }) {
     return {
@@ -112,8 +130,8 @@ function auditSnapshot(dto: SubOpportunityDto) {
     return own;
 }
 
-/** Loads a sub-opportunity for a write, with its parent locked and the caller's Sub-opportunities Edit checked on it. */
-async function loadForWrite(tx: TransactionClient, id: string, user: AuthUser) {
+/** Loads a sub-opportunity for a write, with its parent locked and the caller's Sub-opportunities `action` checked on it. */
+async function loadForWrite(tx: TransactionClient, id: string, user: AuthUser, action: 'edit' | 'delete' = 'edit') {
     const found = await tx.subOpportunity.findFirst({ where: { id, isDeleted: false }, select: { opportunityId: true } });
     if (!found) throw notFound();
     // The parent's lock serialises every write that bills its lines (other sub-opportunities, the parent's own save).
@@ -121,13 +139,78 @@ async function loadForWrite(tx: TransactionClient, id: string, user: AuthUser) {
     const row = await tx.subOpportunity.findFirst({ where: { id, isDeleted: false }, include: SUB_INCLUDE });
     if (!row) throw notFound();
     const parent = await loadParent(tx, row.opportunityId);
-    assertRecordAccess(user, parent, 'sub-opportunities', 'edit');
+    assertRecordAccess(user, parent, 'sub-opportunities', action);
     return { row, parent };
 }
 
 function assertInProcess(status: string): void {
     const current = toSubOpportunityStatus(status);
     if (current !== IN_PROCESS) throw new HttpError(notInProcessMessage(current), StatusCodes.CONFLICT, { code: NOT_IN_PROCESS });
+}
+
+/**
+ * Creates an In Process sub-opportunity in the caller's transaction and returns its id: from the opportunity's Create
+ * Sub-opportunity and from an import row (imports/builders/subOpportunities.ts). Bills the lines `pick` returns from what
+ * is left of the parent's, or every line still left when it returns none.
+ */
+export async function createSubOpportunityRecord(
+    tx: TransactionClient,
+    opportunityId: string,
+    input: { invoiceNo?: string; invoiceDate?: string },
+    user: AuthUser,
+    pick: (parent: BillingParent, billing: ReadonlyMap<string, LineBilling>) => readonly RequestedLine[] | undefined,
+): Promise<string> {
+    await lockRecords(tx, 'opportunity', [opportunityId]);
+    const parent = await loadParent(tx, opportunityId);
+    // Create (the route) and Sub-opportunities Edit on this parent: the new one opens In Process for editing (CRM-639).
+    assertRecordAccess(user, parent, 'sub-opportunities', 'edit');
+    const billingParent = await loadBillingParent(tx, parent);
+    const siblings = await loadSiblings(tx, opportunityId);
+    const billing = lineBilling(billingParent.lines, siblings);
+    const reason = whyNotBillable(parent, [...billing.values()].some((line) => line.left > 0));
+    if (reason) throw new HttpError(reason, StatusCodes.CONFLICT, { code: NOT_BILLABLE });
+
+    const requested: readonly RequestedLine[] =
+        pick(billingParent, billing) ??
+        billingParent.lines.flatMap((line): RequestedLine[] => {
+            const left = billing.get(line.id);
+            if (!left || left.left <= 0) return [];
+            return [left.billBy === 'amount' ? { parentLineItemId: line.id, amount: left.left } : { parentLineItemId: line.id, quantity: left.left }];
+        });
+    const computed = await computeSubOpportunity(tx, billingParent, siblings, requested);
+    const last = await tx.subOpportunity.findFirst({ where: { opportunityId }, orderBy: { sequence: 'desc' }, select: { sequence: true } });
+    const sequence = (last?.sequence ?? 0) + 1;
+    const row = await tx.subOpportunity.create({
+        data: {
+            subOpportunityCode: await generateSubOpportunityCode(tx, parent.opportunityCode, sequence),
+            opportunityId,
+            sequence,
+            status: IN_PROCESS,
+            invoiceNo: input.invoiceNo ?? null,
+            invoiceDate: fromOptionalDateOnly(input.invoiceDate),
+            roundOff: billingParent.roundOff,
+            gstType: billingParent.gstType,
+            ...computedData(computed),
+            createdBy: user.username,
+        },
+    });
+    await writeSubLines(tx, row.id, computed.lines, { isNew: true });
+    const dto = await toDto(tx, row.id);
+    await auditService.record(tx, { entityType: 'SubOpportunity', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: auditSnapshot(dto) });
+    await noteOnParent(tx, opportunityId, { from: null, to: row.subOpportunityCode }, user);
+    return row.id;
+}
+
+/** The opportunity's own trail says which sub-opportunity was made, deleted or restored. */
+async function noteOnParent(tx: TransactionClient, opportunityId: string, subOpportunity: { from: string | null; to: string | null }, user: AuthUser): Promise<void> {
+    await auditService.record(tx, { entityType: 'Opportunity', entityId: opportunityId, action: 'UPDATE', changedBy: user.username, changes: { subOpportunity } });
+}
+
+/** Moves one sub-opportunity to the recycle bin, with its DELETE entry and the note on its opportunity's trail. */
+async function deleteOne(tx: TransactionClient, row: { id: string; opportunityId: string; subOpportunityCode: string }, user: AuthUser): Promise<void> {
+    await tx.subOpportunity.update({ where: { id: row.id }, data: softDeleteData(user) });
+    await auditService.record(tx, { entityType: 'SubOpportunity', entityId: row.id, action: 'DELETE', changedBy: user.username });
+    await noteOnParent(tx, row.opportunityId, { from: row.subOpportunityCode, to: null }, user);
 }
 
 export const subOpportunityService = {
@@ -182,53 +265,7 @@ export const subOpportunityService = {
      */
     async create(opportunityId: string, body: unknown, user: AuthUser): Promise<SubOpportunityDto> {
         const input = subOpportunityCreateSchema.parse(body ?? {});
-        const id = await runInTransaction(async (tx) => {
-            await lockRecords(tx, 'opportunity', [opportunityId]);
-            const parent = await loadParent(tx, opportunityId);
-            // Create (the route) and Sub-opportunities Edit on this parent: the new one opens In Process for editing (CRM-639).
-            assertRecordAccess(user, parent, 'sub-opportunities', 'edit');
-            const billingParent = await loadBillingParent(tx, parent);
-            const siblings = await loadSiblings(tx, opportunityId);
-            const billing = lineBilling(billingParent.lines, siblings);
-            const reason = whyNotBillable(parent, [...billing.values()].some((line) => line.left > 0));
-            if (reason) throw new HttpError(reason, StatusCodes.CONFLICT, { code: NOT_BILLABLE });
-
-            const requested: RequestedLine[] =
-                input.lineItems ??
-                billingParent.lines.flatMap((line): RequestedLine[] => {
-                    const left = billing.get(line.id);
-                    if (!left || left.left <= 0) return [];
-                    return [left.billBy === 'amount' ? { parentLineItemId: line.id, amount: left.left } : { parentLineItemId: line.id, quantity: left.left }];
-                });
-            const computed = await computeSubOpportunity(tx, billingParent, siblings, requested);
-            const last = await tx.subOpportunity.findFirst({ where: { opportunityId }, orderBy: { sequence: 'desc' }, select: { sequence: true } });
-            const sequence = (last?.sequence ?? 0) + 1;
-            const row = await tx.subOpportunity.create({
-                data: {
-                    subOpportunityCode: await generateSubOpportunityCode(tx, parent.opportunityCode, sequence),
-                    opportunityId,
-                    sequence,
-                    status: IN_PROCESS,
-                    invoiceNo: input.invoiceNo ?? null,
-                    invoiceDate: fromOptionalDateOnly(input.invoiceDate),
-                    roundOff: billingParent.roundOff,
-                    gstType: billingParent.gstType,
-                    ...computedData(computed),
-                    createdBy: user.username,
-                },
-            });
-            await writeSubLines(tx, row.id, computed.lines, { isNew: true });
-            const dto = await toDto(tx, row.id);
-            await auditService.record(tx, { entityType: 'SubOpportunity', entityId: row.id, action: 'CREATE', changedBy: user.username, changes: auditSnapshot(dto) });
-            await auditService.record(tx, {
-                entityType: 'Opportunity',
-                entityId: opportunityId,
-                action: 'UPDATE',
-                changedBy: user.username,
-                changes: { subOpportunity: { from: null, to: row.subOpportunityCode } },
-            });
-            return row.id;
-        });
+        const id = await runInTransaction((tx) => createSubOpportunityRecord(tx, opportunityId, input, user, () => input.lineItems));
         await cacheService.invalidateEntityCaches('opportunities');
         return toDto(prisma, id);
     },
@@ -276,8 +313,7 @@ export const subOpportunityService = {
      * (frozen once Closed Won).
      */
     async getForRules(id: string, user: AuthUser): Promise<SubOpportunityDto & { organizationId: string; contactId: string }> {
-        const dto = await subOpportunityService.getById(id, user);
-        return { ...dto, organizationId: dto.details?.organizationId ?? '', contactId: dto.details?.contactId ?? '' };
+        return withLinkedIds(await subOpportunityService.getById(id, user));
     },
 
     /** PATCH /sub-opportunities/:id (In Process only): its lines, Invoice No and Invoice Date. */
@@ -363,5 +399,78 @@ export const subOpportunityService = {
             logger.error({ subOpportunityId: id, err: (err as Error).message }, 'Moving the opportunity to Closed Won after its last sub-opportunity failed');
         }
         return parentClosedWon ? { ...saved, parentClosedWon } : saved;
+    },
+
+    /**
+     * DELETE /sub-opportunities/:id (CRM-693): to the recycle bin, In Process or Closed Won. What it billed can be billed
+     * again on its opportunity, whose Sales Stage stays as it is.
+     */
+    async remove(id: string, user: AuthUser): Promise<void> {
+        await runInTransaction(async (tx) => {
+            const { row } = await loadForWrite(tx, id, user, 'delete');
+            await assertNotAwaitingApproval(tx, 'sub-opportunities', [id]);
+            await deleteOne(tx, row, user);
+        });
+        await cacheService.invalidateEntityCaches('opportunities');
+    },
+
+    /** POST /sub-opportunities/bulk-delete: the live ones among `ids`, all or none (403 when one is out of reach). */
+    async bulkRemove(ids: string[], user: AuthUser): Promise<BulkDeleteResult> {
+        const result = await runInTransaction(async (tx) => {
+            const found = await tx.subOpportunity.findMany({ where: { id: { in: ids }, isDeleted: false }, select: { opportunityId: true } });
+            await lockRecords(tx, 'opportunity', [...new Set(found.map((row) => row.opportunityId))]);
+            const live = await tx.subOpportunity.findMany({
+                where: { id: { in: ids }, isDeleted: false },
+                select: { id: true, opportunityId: true, subOpportunityCode: true, opportunity: { select: { assignedTo: true, createdBy: true } } },
+            });
+            for (const row of live) assertRecordAccess(user, row.opportunity, 'sub-opportunities', 'delete');
+            const liveIds = live.map((row) => row.id);
+            await assertNotAwaitingApproval(tx, 'sub-opportunities', liveIds);
+            for (const row of live) await deleteOne(tx, row, user);
+            return { deleted: liveIds.length, ids: liveIds, notFound: ids.filter((id) => !liveIds.includes(id)) };
+        });
+        if (result.deleted > 0) await cacheService.invalidateEntityCaches('opportunities');
+        return result;
+    },
+
+    /**
+     * Restore from Admin › Recycle bin or Audit Log, only while the opportunity can still take it: it is live, not
+     * Closed Lost, not billed in full with its own Invoice No, and what the sub-opportunity bills is still left on its
+     * lines. An In Process one takes the opportunity's current prices; a Closed Won one comes back exactly as invoiced, so
+     * it is refused when those prices no longer give its Grand Total. Writes a RESTORE entry (`revertsId`: the DELETE).
+     */
+    async restore(id: string, user: AuthUser, revertsId?: string): Promise<void> {
+        await runInTransaction(async (tx) => {
+            const found = await tx.subOpportunity.findUnique({ where: { id }, select: { opportunityId: true } });
+            if (found) await lockRecords(tx, 'opportunity', [found.opportunityId]);
+            const row = assertDeletedRow(await tx.subOpportunity.findUnique({ where: { id }, include: SUB_INCLUDE }), 'Sub-opportunity');
+            const parent = await tx.opportunity.findUniqueOrThrow({ where: { id: row.opportunityId }, include: opportunityInclude });
+            const refused = whyNotRestorable(parent);
+            if (refused) throw new HttpError(refused, StatusCodes.CONFLICT, { code: NOT_BILLABLE });
+            const billingParent = await loadBillingParent(tx, parent);
+            const computed = await computeSubOpportunity(tx, billingParent, await loadSiblings(tx, parent.id, id), asRequested(row.lineItems));
+            const status = toSubOpportunityStatus(row.status);
+            if (status === CLOSED_WON) {
+                if (!sameInvoiceTotal(computed.totals.grandTotal, decimalToNumber(row.grandTotal))) {
+                    throw new HttpError(pricesChangedMessage, StatusCodes.CONFLICT, { code: NOT_BILLABLE });
+                }
+                await tx.subOpportunity.update({ where: { id }, data: restoreData(user) });
+            } else {
+                await tx.subOpportunity.update({
+                    where: { id },
+                    data: { ...restoreData(user), status, ...computedData(computed), roundOff: billingParent.roundOff, gstType: billingParent.gstType },
+                });
+                await writeSubLines(tx, id, computed.lines);
+            }
+            await auditService.record(tx, { entityType: 'SubOpportunity', entityId: id, action: 'RESTORE', changedBy: user.username, revertsId });
+            await noteOnParent(tx, parent.id, { from: null, to: row.subOpportunityCode }, user);
+        });
+        await cacheService.invalidateEntityCaches('opportunities');
+    },
+
+    /** A deleted one as `getForRules` returns a live one, for workflow rules on "Deleted" (no access check: rules only). */
+    async deletedForRules(id: string): Promise<Record<string, unknown> | null> {
+        const row = await prisma.subOpportunity.findUnique({ where: { id }, select: { id: true } });
+        return row ? withLinkedIds(await toDto(prisma, id)) : null;
     },
 };

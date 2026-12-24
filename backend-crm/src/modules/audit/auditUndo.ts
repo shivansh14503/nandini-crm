@@ -66,6 +66,11 @@ const DEV_PROJECT_UNDO_BLOCKED: ReadonlySet<string> = new Set([
     'finalSampleDataFiles',
 ]);
 
+export const SUB_OPPORTUNITY_LOCK_REASON = 'Its lines, totals and status follow its opportunity: change them on the sub-opportunity.';
+
+/** The sub-opportunity fields undo can put back: what a user sets on it besides its lines (CRM-693). */
+const SUB_OPPORTUNITY_UNDOABLE: ReadonlySet<string> = new Set(['invoiceNo', 'invoiceDate']);
+
 /** DTO keys that move together with a locked field (the days of an all-day start / end, the related record's code). */
 const LOCK_COMPANIONS: Readonly<Record<string, readonly string[]>> = {
     startAt: ['startDay'],
@@ -80,13 +85,17 @@ const LOCK_COMPANIONS: Readonly<Record<string, readonly string[]>> = {
  *  • an Activity entry on an activity whose fields are locked now (`lockedFields` of the activity view, e.g. a
  *    lead / opportunity follow-up activity, P2-4): those fields, as `PUT` would refuse them with 409
  *    FOLLOW_UP_ACTIVITY_LOCKED. An ordinary activity's entries stay undoable, whoever wrote them;
- *  • a Development Project entry: its requirement lines, files, status and Balance Due (DEV_PROJECT_UNDO_BLOCKED).
+ *  • a Development Project entry: its requirement lines, files, status and Balance Due (DEV_PROJECT_UNDO_BLOCKED);
+ *  • a Sub-opportunity entry: everything but Invoice No and Invoice Date (SUB_OPPORTUNITY_UNDOABLE).
  */
 export function undoBlockFor(entry: { entityType: string; route?: string | null }, record: Record<string, unknown>): UndoBlock | null {
     if ((entry.entityType === 'Lead' || entry.entityType === 'Opportunity') && entry.route?.startsWith(CALENDAR_SYNC_ROUTE_PREFIX)) {
         return { fields: 'all', reason: CALENDAR_CHANGE_REASON };
     }
     if (entry.entityType === 'DevelopmentProject') return { fields: DEV_PROJECT_UNDO_BLOCKED, reason: DEV_PROJECT_LOCK_REASON };
+    if (entry.entityType === 'SubOpportunity') {
+        return { fields: new Set(Object.keys(record).filter((key) => !SUB_OPPORTUNITY_UNDOABLE.has(key))), reason: SUB_OPPORTUNITY_LOCK_REASON };
+    }
     if (entry.entityType === 'Activity' && Array.isArray(record.lockedFields) && record.lockedFields.length > 0) {
         const locked = record.lockedFields.filter((key): key is string => typeof key === 'string');
         const reason = record.externalOrganizer === true && record.origin !== 'followup' ? EXTERNAL_LOCK_REASON : FOLLOW_UP_LOCK_REASON;
@@ -170,12 +179,13 @@ export function buildUndoPatch(plans: UndoFieldPlan[], record: Record<string, un
 
 // ── What an entry offers ────────────────────────────────────────────────────
 
-/** CRM records an entry can be undone on or restored from (the 11 modules with soft delete). */
+/** CRM records an entry can be undone on or restored from (the modules with soft delete). */
 export const RECORD_ENTITY_TYPES: ReadonlySet<string> = new Set([
     'Lead',
     'Contact',
     'Organization',
     'Opportunity',
+    'SubOpportunity',
     'Quotation',
     'Product',
     'Ticket',

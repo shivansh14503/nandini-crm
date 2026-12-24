@@ -54,7 +54,7 @@ const TABLES: Partial<Record<ImportEntity, MatchTable>> = {
     referrals: { model: 'referral', name: 'name', owner: 'assignedTo', email: 'referral', mobile: 'mobile', permission: 'referrals', singular: 'referral' },
 };
 
-/** The keys each module can be matched by, in the order the wizard offers them. Quotations and activities: none (create-only). */
+/** The keys each module can be matched by, in the order the wizard offers them. Quotations, activities, sub-opportunities and documents: none (create-only). */
 export const IMPORT_MATCH_KEYS: Readonly<Record<ImportEntity, readonly ImportMatchBy[]>> = {
     leads: ['number', 'email', 'mobile'],
     contacts: ['number', 'email', 'mobile'],
@@ -66,6 +66,8 @@ export const IMPORT_MATCH_KEYS: Readonly<Record<ImportEntity, readonly ImportMat
     referrals: ['email', 'mobile'],
     quotations: [],
     activities: [],
+    'sub-opportunities': [],
+    documents: [],
 };
 
 export const matchTable = (entity: ImportEntity): MatchTable | undefined => TABLES[entity];

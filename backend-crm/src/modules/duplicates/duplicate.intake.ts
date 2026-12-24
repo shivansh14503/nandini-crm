@@ -78,7 +78,8 @@ export async function intakeRecord(args: IntakeArgs, deps: IntakeDeps = defaultD
         if (choice === 'fail') throw err;
         if (choice === 'link' || choice === 'linkElseCreate') {
             const exact = matches.find((m) => m.visible && m.matchKind === 'exact' && m.id);
-            if (exact?.id) return { outcome: 'linked', record: { module: exact.module, id: exact.id }, matches };
+            // Rule matches only name records of modules with duplicate rules, never an opportunity's document.
+            if (exact?.id && exact.module !== 'documents') return { outcome: 'linked', record: { module: exact.module, id: exact.id }, matches };
         }
         // Warn matches only, none to link to: saved anyway (the acknowledged matches are audited with the record).
         if (choice === 'linkElseCreate') return { ...(await intakeRecord({ ...args, onWarn: 'create' }, deps)), matches };

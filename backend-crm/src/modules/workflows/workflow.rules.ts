@@ -1,4 +1,4 @@
-import { ownerSettable, recordsDeletable, WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
+import { ownerSettable, WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from './workflow.modules.js';
 import { randomBytes } from 'node:crypto';
 import { StatusCodes } from 'http-status-codes';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
@@ -297,9 +297,6 @@ function triggerErrors(trigger: WorkflowTrigger, ctx: RuleContext): ApiFieldErro
     if (trigger.type === 'ownerChanged' && !ownerSettable(ctx.module)) {
         const info = WORKFLOW_MODULE_INFO[ctx.module];
         return [{ path: ['trigger', 'type'], message: info.ownerFromParent ? `A ${info.singular}'s owner is its opportunity's, so it never changes on its own.` : `${plural(ctx.module)} have no owner.` }];
-    }
-    if ((trigger.type === 'deleted' || trigger.type === 'restored') && !recordsDeletable(ctx.module)) {
-        return [{ path: ['trigger', 'type'], message: `${plural(ctx.module)} are never deleted.` }];
     }
     if (trigger.type === 'converted' && !(CONVERT_MODULES as readonly string[]).includes(ctx.module)) {
         return [{ path: ['trigger', 'type'], message: 'Only leads are converted.' }];
