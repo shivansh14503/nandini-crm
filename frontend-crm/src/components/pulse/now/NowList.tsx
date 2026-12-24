@@ -1,23 +1,27 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import CallOutlinedIcon from '@mui/icons-material/CallOutlined';
 import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import { Box } from '@mui/material';
 import { UserAvatar } from '@/components/common/UserAvatar';
-import { dash, ellipsis, HOVER, srOnly, stillSx, tint, tnum, type, type Sx } from '@/components/dashboards/kit/dash';
+import { dash, ellipsis, focusRing, HOVER, srOnly, stillSx, tint, tnum, type, type Sx } from '@/components/dashboards/kit/dash';
 import type { PulseBusyKind, PulseNow, PulseNowRow } from '@/types/pulseScreens.types';
 import { DayStrip, HourAxis } from '../kit/DayStrip';
 import { StateMark, WarnChip } from '../kit/marks';
 import { RecordName } from '../kit/RecordName';
 import { lengthText } from '../kit/time';
+import { personHref } from '../tabs';
 import { nowWords, stripOf } from './nowText';
 import { RemindButton } from './RemindButton';
 
 export interface NowListProps {
     data: Pick<PulseNow, 'asOf' | 'day' | 'hours'>;
     rows: readonly PulseNowRow[];
+    /** The team the list is narrowed to, for the way back from a person's day. */
+    team: string | null;
     /** The viewer: nobody reminds themselves. */
     self: string;
     /** The person a reminder is being sent to. */
@@ -83,6 +87,17 @@ function Remind({ row, self, sending, onRemind }: { row: PulseNowRow } & Pick<No
     return <RemindButton name={name} remindedAt={row.remindedAt} sending={sending === username} onRemind={() => onRemind(username)} />;
 }
 
+/** Opens the person's day. */
+const PersonName = ({ row, team, sx }: { row: PulseNowRow; team: string | null; sx?: Sx }) => (
+    <Box
+        component={Link}
+        href={personHref(row.person.username, { team })}
+        sx={{ fontWeight: 600, color: dash.ink, textDecoration: 'none', borderRadius: '4px', transition: `color ${HOVER}`, '&:hover': { color: 'var(--crm-text-blue-700)', textDecoration: 'underline' }, ...ellipsis, ...focusRing, ...stillSx, ...sx }}
+    >
+        {row.person.name}
+    </Box>
+);
+
 const COLUMNS = 'minmax(150px, .85fr) minmax(250px, 1.6fr) minmax(220px, 2.1fr) 58px 128px 84px';
 const rowSx: Sx = { display: 'grid', gridTemplateColumns: COLUMNS, alignItems: 'center', columnGap: '14px', pl: '16px', pr: '12px' };
 const Cell = ({ children, sx }: { children?: ReactNode; sx?: Sx }) => (
@@ -97,7 +112,7 @@ const Head = ({ children, sx }: { children: ReactNode; sx?: Sx }) => (
 );
 
 /** Everybody in one table: a line each. */
-export function NowTable({ data, rows, ...remind }: NowListProps) {
+export function NowTable({ data, rows, team, ...remind }: NowListProps) {
     return (
         <Box sx={{ overflowX: 'auto' }}>
             <Box role="table" aria-label="Everyone today" sx={{ minWidth: 980, fontSize: '0.8125rem' }}>
@@ -127,9 +142,7 @@ export function NowTable({ data, rows, ...remind }: NowListProps) {
                         <Cell>
                             <Box data-tip={`${row.person.name}\n${row.person.role}`} sx={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
                                 <UserAvatar name={row.person.name} photoUrl={row.person.photoUrl} size={24} />
-                                <Box component="span" sx={{ fontWeight: 600, color: dash.ink, ...ellipsis }}>
-                                    {row.person.name}
-                                </Box>
+                                <PersonName row={row} team={team} />
                             </Box>
                         </Cell>
                         <Cell>
@@ -156,7 +169,7 @@ export function NowTable({ data, rows, ...remind }: NowListProps) {
 }
 
 /** The same on a phone: a block each. */
-export function NowBlocks({ data, rows, ...remind }: NowListProps) {
+export function NowBlocks({ data, rows, team, ...remind }: NowListProps) {
     return (
         <Box component="ul" aria-label="Everyone today" sx={{ listStyle: 'none', m: 0, p: 0, fontSize: '0.8125rem' }}>
             {rows.map((row) => (
@@ -164,9 +177,7 @@ export function NowBlocks({ data, rows, ...remind }: NowListProps) {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <Box sx={{ flex: 1, minWidth: 0 }}>
                             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                                <Box component="span" sx={{ flex: 1, fontSize: '0.875rem', fontWeight: 600, color: dash.ink, ...ellipsis }}>
-                                    {row.person.name}
-                                </Box>
+                                <PersonName row={row} team={team} sx={{ flex: 1, fontSize: '0.875rem' }} />
                                 <DueCount row={row} />
                             </Box>
                             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px', mt: '2px' }}>

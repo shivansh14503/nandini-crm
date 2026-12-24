@@ -1,13 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { pulseService } from '@/services/pulse.service';
-import type { PulseNow } from '@/types/pulseScreens.types';
+import type { PulseNow, PulsePersonDay } from '@/types/pulseScreens.types';
 
 export const pulseKeys = {
     all: ['pulse'] as const,
     me: ['pulse', 'me'] as const,
     noticePeople: ['pulse', 'notice-people'] as const,
     now: ['pulse', 'now'] as const,
+    day: ['pulse', 'day'] as const,
 };
 
 /** How soon an open tab notices that an admin turned Pulse on or off, or changed the notice. */
@@ -34,12 +35,37 @@ export const NOW_REFRESH_MS = 30_000;
 export const usePulseNow = (team: string | null, enabled: boolean) =>
     useQuery({ queryKey: [...pulseKeys.now, team], queryFn: () => pulseService.now(team), enabled, refetchInterval: NOW_REFRESH_MS, refetchIntervalInBackground: false, refetchOnWindowFocus: true, placeholderData: keepPreviousData });
 
+/** Today goes on: the open day reads itself again. */
+const DAY_REFRESH_MS = 60_000;
+
+/** One person's day; `date` null = today. The day before stays in view while another of the same person is read. */
+export const usePulseDay = (username: string, date: string | null, enabled = true) =>
+    useQuery({
+        queryKey: [...pulseKeys.day, username, date],
+        queryFn: () => pulseService.day(username, date),
+        enabled,
+        refetchInterval: date === null ? DAY_REFRESH_MS : false,
+        refetchIntervalInBackground: false,
+        placeholderData: (before, query) => (query?.queryKey[2] === username ? before : undefined),
+    });
+
+export interface Reminder {
+    username: string;
+    /** One open record of theirs; null = their work in general. */
+    record: { module: string; id: string } | null;
+}
+
 /** Asks somebody to look at their work, with a notification. */
 export function useRemindPerson() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (username: string) => pulseService.remind(username),
-        onSuccess: ({ remindedAt }, username) =>
-            queryClient.setQueriesData<PulseNow>({ queryKey: pulseKeys.now }, (now) => now && { ...now, people: now.people.map((row) => (row.person.username === username ? { ...row, remindedAt } : row)) }),
+        mutationFn: ({ username, record }: Reminder) => pulseService.remind(username, record),
+        onSuccess: ({ remindedAt }, { username, record }) => {
+            if (record) {
+                queryClient.setQueriesData<PulsePersonDay>({ queryKey: [...pulseKeys.day, username] }, (day) => day && { ...day, tasks: day.tasks.map((task) => (task.record.id === record.id && task.record.module === record.module ? { ...task, remindedAt } : task)) });
+            } else {
+                queryClient.setQueriesData<PulseNow>({ queryKey: pulseKeys.now }, (now) => now && { ...now, people: now.people.map((row) => (row.person.username === username ? { ...row, remindedAt } : row)) });
+            }
+        },
     });
 }

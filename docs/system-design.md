@@ -7482,3 +7482,11 @@ on** (Pulse › Settings, `/pulse?tab=settings`, also Admin › Monitoring › P
   one entry a request, without background jobs and "Sign in as").
 - **Remind** (`pulse.remind.ts`): a notification that says what is late and due, never how active somebody was. At most
   one in 2 hours a person (and a record), by whomever; nobody reminds themselves.
+- **One person's day** (CRM-689, `/pulse/<username>?date=`; `pulse.day.ts`): opened from their name. The day along its
+  hours in three lanes (in the CRM; calls, meetings and emails; changes), everything they did newest first, what is left of
+  today with a reminder for each late item, and the active time by module, by record and by day. Another day than today
+  has no "Still to do", and one older than the details kept only its totals. **Usual** = the average of the 10 working days
+  before it that something is known of (at least 3), for today only up to this time of day.
+- **Emails sent** (`pulse.emails.ts`): those written in the CRM plus those of the person's own mailbox that email logging
+  filed; the mailbox's copy of one of the CRM's counts once. The subject shows only for an email of the CRM on a record the
+  viewer may open.
