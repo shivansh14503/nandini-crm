@@ -85,7 +85,7 @@ export function BoardCell({ widget, page, timed, tab, squeezed, kept, sx, style,
         name,
         about: widgetAbout(widget),
         notes: <DashletNotes widget={widget} page={page} timed={timed} onSet={actions?.onSet ?? null} onEdit={actions?.onEdit ?? null} />,
-        tools: arranging ? null : <DashletTools widget={widget} page={page} timed={timed} actions={actions} kept={kept} />,
+        tools: arranging ? null : <DashletTools widget={widget} page={page} timed={timed} tab={tab} actions={actions} kept={kept} />,
     };
     return (
         <Box ref={setNodeRef} data-cell={widget.id} data-widget-cell data-lifted={lifted || undefined} data-landed={landed || undefined} style={style} sx={{ ...sx, ...placeSx, ...(dimmed ? { opacity: 0.45 } : {}) }}>

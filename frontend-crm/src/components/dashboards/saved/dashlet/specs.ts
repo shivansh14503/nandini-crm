@@ -39,6 +39,8 @@ export interface DashletSpec {
      * left out where that is all of them. `ordered` false: they stand in one list by time, so their own order says nothing.
      */
     parts: { label: string; choices: readonly Choice[]; standard?: readonly string[]; ordered?: boolean } | null;
+    /** The pieces a time is about: the others show how things stand now, whatever time it has. Null: it is about all it shows. */
+    timedParts: readonly string[] | null;
     /** The figures it can go by; and the one it goes by until another is picked, null = the one picked beside it on the board. */
     measures: { label: string; choices: readonly Choice[]; standard: string | null } | null;
     /** Rows its list is made for; null = it is no list. */
@@ -50,7 +52,7 @@ export interface DashletSpec {
 /** The date a module's records go by when a dashlet that shows how things stand now is given a time. */
 export const NOW_DATES: Readonly<Partial<Record<ReportModule, string>>> = { tickets: 'dueDate', contracts: 'endDate', opportunities: 'createdAt', quotations: 'validUntil' };
 
-const spec = (part: Partial<DashletSpec>): DashletSpec => ({ screen: null, time: null, people: false, modules: [], lists: [], parts: null, measures: null, rows: null, holds: null, ...part });
+const spec = (part: Partial<DashletSpec>): DashletSpec => ({ screen: null, time: null, people: false, modules: [], lists: [], parts: null, timedParts: null, measures: null, rows: null, holds: null, ...part });
 
 const QUEUE_CHOICES: readonly Choice[] = [
     { key: 'activities', label: 'Activities', of: ['activities'] },
@@ -69,7 +71,8 @@ const breakdown = (standard: string | null) => spec({ screen: 'sales', time: 'pe
 const RENEWALS: readonly ReportModule[] = ['contracts', 'opportunities'];
 const TICKETS: readonly ReportModule[] = ['tickets'];
 const teamChoices = TEAM_COLUMNS.map((key): Choice => ({ key, label: COLUMN_FACES[key].label }));
-const teamTable = (...standard: TeamColumn[]) => spec({ screen: 'team', time: 'period', people: true, parts: { label: 'Columns', choices: teamChoices, standard }, rows: 10 });
+const TEAM_TIMED: readonly TeamColumn[] = ['won', 'deals', 'leads', 'activities'];
+const teamTable = (...standard: TeamColumn[]) => spec({ screen: 'team', time: 'period', people: true, parts: { label: 'Columns', choices: teamChoices, standard }, timedParts: TEAM_TIMED, rows: 10 });
 
 /** What is planned: activities, and the follow-ups of leads and deals. */
 const WORK: readonly ReportModule[] = ['activities', 'leads', 'opportunities'];
@@ -131,6 +134,8 @@ export const DASHLET_SPECS: Readonly<Record<BuiltInWidgetKey, DashletSpec>> = {
                 { key: 'expiring', label: 'Expiring quotations', of: ['quotations'] },
             ],
         },
+        // A deal is quiet because nothing is planned for it: no day can pick one.
+        timedParts: ['expiring'],
         rows: 6,
         holds: 8,
     }),
@@ -172,8 +177,9 @@ export const DASHLET_SPECS: Readonly<Record<BuiltInWidgetKey, DashletSpec>> = {
                 { key: 'resolution', label: 'Time to resolve' },
             ],
         },
+        timedParts: ['response', 'resolution'],
     }),
-    'ticket-queue': spec({ screen: 'support', time: 'date', people: true, modules: TICKETS, lists: TICKETS, rows: 8, holds: 10 }),
+    'ticket-queue': spec({ screen: 'support', time: 'date', people: true, modules: TICKETS, lists: TICKETS, rows: 6, holds: 10 }),
     'ticket-load': spec({ screen: 'support', time: 'date', people: true, modules: TICKETS, rows: 8 }),
     'ticket-trend': spec({ screen: 'support', time: 'period', people: true, modules: TICKETS }),
     'ticket-topics': spec({
@@ -205,6 +211,7 @@ export const DASHLET_SPECS: Readonly<Record<BuiltInWidgetKey, DashletSpec>> = {
                 { key: 'behind', label: 'Behind goal' },
             ],
         },
+        timedParts: ['won', 'activities', 'behind'],
     }),
     // How many deals were won is in the tooltip of what they brought in.
     'team-table': teamTable('won', 'leads', 'activities', 'days', 'overdue', 'openDeals', 'tickets'),

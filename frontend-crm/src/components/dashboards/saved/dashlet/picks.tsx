@@ -42,7 +42,7 @@ export function PicksProvider({ children }: { children: ReactNode }) {
 
 /** What a dashlet counts, as text: fields added to its rows make it no other list. */
 function countedBy(input: ScreenInput | null): string {
-    const records = Object.entries(input?.records ?? {}).flatMap(([module, { columns: _shown, ...tests }]) => (Object.keys(tests).length ? [[module, tests]] : []));
+    const records = Object.entries(input?.records ?? {}).flatMap(([module, { conditions, within }]) => (conditions || within ? [[module, { conditions, within }]] : []));
     return JSON.stringify(input && { ...input, records });
 }
 

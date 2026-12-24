@@ -20,6 +20,9 @@ export function measureOf<K extends string>(widget: Pick<Widget, 'source' | 'opt
     return all.find((other) => other === key) ?? null;
 }
 
+/** Rows of a list that runs a definition, until somebody says how many (backend LIST_WIDGET_ROWS). */
+export const LIST_ROWS = 10;
+
 /** The rows to ask the server for, when somebody set more than its answer holds: with one to spare, which a list shows in place of "Show all". */
 export function rowsToAsk(widget: Pick<Widget, 'source' | 'rows'>): number | undefined {
     const holds = specOf(widget)?.holds;

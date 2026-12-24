@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { DashboardFilterPick, DashboardFilters, DashboardPeople, DefaultPeriodPreset, PeopleChoice, Period, PeriodPreset } from '@/types/dashboard.types';
-import { daysText } from '../kit/numbers';
+import { daysApart, daysText } from '../kit/numbers';
 
 /**
  * Whose records and which period the Dashboard page shows (CRM-595). The pick stays on this device between visits,
@@ -174,6 +174,12 @@ export function usableFilters(pick: DashboardFilterPick, people: DashboardPeople
 export const presetLabel = (preset: PeriodPreset): string => PRESET_LABELS[preset];
 /** What a period is called: its preset, or the two days that were picked. */
 export const periodText = ({ preset, from, to }: Period, today: string): string => (preset === 'custom' && from && to ? daysText({ from, to }, today) : presetLabel(preset));
+
+/** What a list of days doesn't stretch over. */
+const LONG: ReadonlySet<PeriodPreset> = new Set(['last_quarter', 'last_90_days', 'this_quarter', 'this_year', 'next_quarter', 'next_90_days']);
+/** Whether a period can be picked where quarters and years can't (`short`), and two dates of one's own have `most` days. */
+export const takesPeriod = ({ short = false, most = Infinity }: { short?: boolean; most?: number }, { preset, from, to }: Period): boolean =>
+    !(short && LONG.has(preset)) && !(preset === 'custom' && from && to && daysApart(from, to) >= most);
 
 /** The periods a dashboard can open on. */
 export const DEFAULT_PERIOD_OPTIONS = DEFAULT_PERIODS.map((value) => ({ value, label: presetLabel(value) }));

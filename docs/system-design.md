@@ -5798,14 +5798,18 @@ a touch screen, and in one menu on a narrow card.
   for what shows how things stand now (open tickets due next week). A period that hasn't begun is compared with nothing.
   "Next 7 days" starts today, as in the Filter dialog. Three rules keep it from saying something else than it shows:
   - **It is about the figures it can reach.** Some dashlets show figures a time doesn't change (Late and Open among the ticket
-    figures, Overdue in the team table, quiet deals). `specs.ts` says which ones it is about (`timed`); a time is offered only
-    while one of those is shown, and the chip's tooltip names them and the date it goes by ("By Due Date").
+    figures, Overdue in the team table, quiet deals). `specs.ts` says which ones it is about (`timedParts`), and
+    `ownTime` in `dashlet/time.ts` is the one place that says whether a time counts; a time is offered only while one of
+    those is shown, and the chip's tooltip names them and the date it goes by ("By Due Date").
   - **It takes the place of a list's own days** when it is by the very date that list is about (`daysOfOwn`,
     `screen.context.ts`): contracts that end next quarter are all of them, not only those of the next 90 days, and quotations
     that expire next month are not cut off after a week. A report that keeps days of its own ("ends in the next 90 days") gives them
     up the same way, in the card, its records, its file and the email (`withoutDaysOf`, `dashboard.filters.ts`).
   - **An empty list says what it looked for** when a time or conditions of its own narrow it ("Nothing for next week",
     "Nothing meets its conditions"; `screens/nothing.ts`, `NoRows`), never that all is well.
+  "Coming up" draws 31 days at most, so two dates of one's own can't be further apart there.
+- **Chart Type** offers only the forms a card draws (`edit/chartForms.ts`): bars, parts of a whole, steps, columns or a line over
+  time, stacked, a number. A type a report brought along shows as the form it is drawn in.
 - **As many rows as somebody set** reach the server (`rows`) where its answer holds fewer by itself (`holds` in `specs.ts`).
 - **Whose board it is.** A change is kept on the dashboard itself for whoever may change it, and on a version of their own
   for anybody else (`DashboardPersonalLayout`, one row per person and board). The built-in tabs and "Standard reports" are

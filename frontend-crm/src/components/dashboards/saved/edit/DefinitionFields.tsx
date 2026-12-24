@@ -17,9 +17,8 @@ import type { Sx } from '../../kit/dash';
 import { FailNote, Ghost } from '../../kit/States';
 import { shapeOf } from '../board/reportOptions';
 import { WidgetShape } from '../board/WidgetShape';
-import { madeRows } from './changes';
 import { ConditionsField } from './ConditionsField';
-import { drawnBy, onForm, setupFor, type Setups } from './definitions';
+import { chartFormsOf, drawnBy, onForm, setupFor, type Setups } from './definitions';
 import { Field, Fold, Pictures, Section } from './fields';
 import { RowsField } from './RowsField';
 import { startSummary, startTable } from './starts';
@@ -33,6 +32,8 @@ export interface DefinitionFieldsProps {
     fresh: boolean;
     /** Runs another definition from now on, which is the dashlet's own. */
     onOwn: (definition: ReportDefinition, view: WidgetView) => void;
+    /** Something is typed that isn't handed on yet. */
+    onTyping: (on: boolean) => void;
     onChange: (part: Partial<WidgetDto>) => void;
     /** Its time and its people. */
     children: ReactNode;
@@ -50,10 +51,9 @@ const piecesSx: Sx = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', g
  * What can be set on a dashlet that runs a report definition: how it shows its records, and with which columns, groups and
  * totals, by the report builder's own pieces. A report stays as it is: the first change makes a copy that is the dashlet's own.
  */
-export function DefinitionFields({ widget, module, definition, fresh, onOwn, onChange, children }: DefinitionFieldsProps) {
+export function DefinitionFields({ widget, module, definition, fresh, onOwn, onTyping, onChange, children }: DefinitionFieldsProps) {
     const { view } = widget;
     const showsNumbers = useShowRecordNumber();
-    const rows = madeRows(widget);
     /** Related modules whose fields were asked for. */
     const [opened, setOpened] = useState<string[]>([]);
     const [made, setMade] = useState<Setups>({});
@@ -120,11 +120,11 @@ export function DefinitionFields({ widget, module, definition, fresh, onOwn, onC
                 {view === 'number' && setup.kind === 'summary' && <TotalField catalog={offered} definition={setup} onChange={own} />}
                 {view !== 'number' && (
                     <Box sx={piecesSx}>
-                        {setup.kind === 'table' ? <TableSetup catalog={offered} definition={setup} onChange={own} /> : <SummarySetup catalog={offered} definition={setup} onChange={own} />}
-                        {view === 'chart' && <ChartSetup catalog={offered} definition={setup} onChange={own} />}
+                        {setup.kind === 'table' ? <TableSetup catalog={offered} definition={setup} hints={false} onChange={own} /> : <SummarySetup catalog={offered} definition={setup} hints={false} onChange={own} />}
+                        {view === 'chart' && <ChartSetup catalog={offered} definition={setup} forms={chartFormsOf(setup)} onChange={own} />}
                     </Box>
                 )}
-                {rows !== null && <RowsField value={widget.rows} made={rows} onChange={(next) => onChange({ rows: next })} />}
+                {view === 'list' && <RowsField value={widget.rows} onTyping={onTyping} onChange={(next) => onChange({ rows: next })} />}
                 {view !== 'number' && (
                     <Fold label="Fields of related modules">
                         <RelatedFields

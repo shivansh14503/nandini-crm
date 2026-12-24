@@ -30,7 +30,7 @@ export function OrderedList({ label, ids, onOrder, children }: OrderedListProps)
                     <Box component="li" key={item.id} ref={ref} sx={{ ...rowSx, ...(onOrder ? {} : { pl: '4px' }) }}>
                         {onOrder && (
                             // The grip alone starts a drag: a swipe over the rest of the row scrolls the panel.
-                            <Box onPointerDown={onPointerDown} data-tip={canDrag ? 'Move\nDrag it, or Alt + arrow keys' : undefined} sx={{ display: 'grid', placeItems: 'center', flexShrink: 0, minWidth: 24, minHeight: 32, touchAction: canDrag ? 'none' : undefined }}>
+                            <Box onPointerDown={onPointerDown} data-tip={canDrag ? 'Move\nDrag it, or Alt + arrow keys' : undefined} sx={{ display: 'grid', placeItems: 'center', flexShrink: 0, minWidth: 24, minHeight: 32, touchAction: canDrag ? 'none' : undefined, '@media (pointer: coarse)': { minWidth: 40, minHeight: 40 } }}>
                                 <DragHandle disabled={!canDrag} />
                             </Box>
                         )}
