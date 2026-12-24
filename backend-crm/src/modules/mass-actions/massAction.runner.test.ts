@@ -417,6 +417,14 @@ describe('applyRecord', () => {
         }
     });
 
+    it('skips an opportunity locked by its sub-opportunities, with why (CRM-694)', async () => {
+        const locked = new HttpError('This opportunity has a sub-opportunity.', 403, { code: 'PARENT_LOCKED' });
+        const { service } = fakeService({ o1: { id: 'o1', opportunityCode: 'OPP-0001', type: '' } }, { o1: locked });
+        const outcome = await applyRecord('opportunities', 'update', { fieldKey: 'type', fieldType: 'select', value: 'New Business' }, service, { id: 1, username: 'asha', role: 'Admin' }, 'o1');
+        assert.equal(outcome.kind, 'skipped');
+        assert.equal((outcome as { reason: string }).reason, locked.message);
+    });
+
     it('reports a refused read as failed (an update needs the record)', async () => {
         const { service } = fakeService({});
         service.getById = async () => {

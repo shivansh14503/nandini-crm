@@ -7,6 +7,7 @@ import { leadFollowupWhere, opportunityFollowupWhere } from '../../activities/ac
 import { loadRatingConfig } from '../../leads/lead.followUp.js';
 import { overdueActivitiesWhere } from '../../notifications/morningSummary.service.js';
 import { canAccessRecord } from '../../shared/accessControl.js';
+import { lockedParentIds } from '../../sub-opportunities/subOpportunity.core.js';
 import { splitOwners } from '../dashboard.filters.js';
 import { assignedToOf } from '../dashboard.run.js';
 import { countedOf, type Asked } from './screen.context.js';
@@ -154,13 +155,21 @@ export async function overdueItems(asked: Asked, modules: readonly OverdueModule
 
 /**
  * A lead's or opportunity's follow-up as a row: its own kind and day, and recording it (on the record's form) for
- * someone who may change the record.
+ * someone who may change the record (not one locked for them by its sub-opportunities, CRM-694: `locked`).
  */
-export function asFollowup(row: RecordRowDto, item: Pick<OverdueItem, 'module' | 'owner' | 'createdBy' | 'type'>, user: Asked['user']): RecordRowDto {
+export function asFollowup(row: RecordRowDto, item: Pick<OverdueItem, 'module' | 'owner' | 'createdBy' | 'type'>, user: Asked['user'], locked: ReadonlySet<string>): RecordRowDto {
     if (item.module === 'activities') return row;
-    const mayEdit = canAccessRecord(user, { assignedTo: item.owner, createdBy: item.createdBy }, item.module, 'edit');
+    const mayEdit = canAccessRecord(user, { assignedTo: item.owner, createdBy: item.createdBy }, item.module, 'edit') && !(item.module === 'opportunities' && locked.has(row.id));
     return { ...row, type: item.type, actions: mayEdit ? ['followup'] : [] };
 }
+
+/** The opportunities among `items` the viewer can't record a follow-up on: locked by their sub-opportunities (CRM-694). */
+export const lockedDeals = (items: readonly { module: string; id: string }[], user: Asked['user']): Promise<Set<string>> =>
+    lockedParentIds(
+        prisma,
+        user,
+        items.filter(({ module }) => module === 'opportunities').map(({ id }) => id),
+    );
 
 /** Overdue items as rows, in the items' order. */
 export async function presentOverdue(items: readonly OverdueItem[], asked: Asked): Promise<RecordRowDto[]> {
@@ -175,10 +184,11 @@ export async function presentOverdue(items: readonly OverdueItem[], asked: Asked
             ),
         )
     ).flat();
+    const locked = await lockedDeals(items, asked.user);
     const rowOf = new Map(rows.map((row) => [row.key.toLowerCase(), row]));
     return items.flatMap((item) => {
         const row = rowOf.get(`${item.module}:${item.id}`.toLowerCase());
-        return row ? [withState(asFollowup(row, item, asked.user), { state: 'late', tone: 'bad', at: item.at?.toISOString() ?? null, day: item.at ? null : item.day })] : [];
+        return row ? [withState(asFollowup(row, item, asked.user, locked), { state: 'late', tone: 'bad', at: item.at?.toISOString() ?? null, day: item.at ? null : item.day })] : [];
     });
 }
 

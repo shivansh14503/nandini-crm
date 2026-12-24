@@ -112,6 +112,7 @@ export function EntityDetailDrawer({
     showBookmark: showBookmarkProp,
     persistent: persistentProp,
     module,
+    notice,
 }: EntityDetailDrawerProps) {
     const moduleColor = module ? getModuleColor(module) : undefined;
     // Admin › Roles: no Edit for a record the role can't edit (Own: only the user's own or created records). The
@@ -578,6 +579,7 @@ export function EntityDetailDrawer({
                     <FormFieldsSkeleton fields={10} columns={2} sx={{ pt: 0.5 }} />
                 ) : (
                     <>
+                        {activeTabIndex === overviewTabIndex && notice}
                         {auditEntity && activeTabIndex === overviewTabIndex && <RecordApprovalBanner module={auditEntity.type} entityId={auditEntity.id} />}
                         {allTabs[activeTabIndex]?.content ?? children}
                         {recordAudit && activeTabIndex === overviewTabIndex && allTabs[activeTabIndex]?.id !== CHANGES_TAB_ID && (

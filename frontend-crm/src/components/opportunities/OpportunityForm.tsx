@@ -11,6 +11,8 @@ import { ApiClientError } from '@/services/apiClient';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 import { CreateDevProjectButton } from '@/components/development-projects/CreateDevProjectButton';
 import { OpportunityQuoteButton } from './OpportunityQuoteAction';
+import { PARENT_LOCKED_MESSAGE, ParentLockedNotice } from './ParentLockedNotice';
+import { usePermissions } from '@/hooks/usePermissions';
 import { CreateSubOpportunityButton, OpportunityBillingSection } from '@/components/sub-opportunities/OpportunityBilling';
 
 // Icons
@@ -289,6 +291,8 @@ export default function OpportunityForm({
             assignedTo: found.assignedTo,
         });
     });
+    // It has a sub-opportunity and the role may not edit it any more (CRM-694): its page has no Edit, the edit form no save.
+    const locked = usePermissions().parentLocked(opportunityQuery.data);
     const opportunitySerials = useMemo(() => (load.complete ? lineItemSerials(watchedLines) : undefined), [load.complete, watchedLines]);
 
     // A lead conversion lands on the new opportunity's detail page with its message (see ConvertLeadForm).
@@ -391,7 +395,8 @@ export default function OpportunityForm({
                 <CommonFormLayout
                     loading={load.loading}
                     isDirty={isDirty}
-                    {...recordSaveGate(mode, load)}
+                    {...(mode === 'edit' && locked ? { saveDisabled: true, saveDisabledTooltip: PARENT_LOCKED_MESSAGE } : recordSaveGate(mode, load))}
+                    banner={locked ? <ParentLockedNotice /> : undefined}
                     breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
                     tabs={OPPORTUNITY_FORM_TABS}
                     activeTab={activeTab}
@@ -406,7 +411,7 @@ export default function OpportunityForm({
                     recordView={{
                         title: orgName || '',
                         code: showNumber('opportunity') ? recordCode : undefined,
-                        editHref: opportunityId ? ROUTES.OPPORTUNITY_EDIT(opportunityId) : undefined,
+                        editHref: opportunityId && !locked ? ROUTES.OPPORTUNITY_EDIT(opportunityId) : undefined,
                         editLabel: 'Edit Opportunity',
                         backHref: ROUTES.OPPORTUNITIES,
                         audit,

@@ -592,6 +592,9 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
   **Revise Quotation** stays Create on Quotations + open access (a revision is a new quotation, CRM-235), the Development
   Project version loop keeps its own Send versions / Test & close rights, tel: / mailto: links on visible phone numbers
   and emails stay, and an Edit-locked record pending approval stays locked for everyone as before.
+  **Edit after sub-opportunity** (`editParent`, CRM-694): Opportunities' own right (Yes / No, "Other rights"; No while
+  Edit is None). Once an opportunity has a sub-opportunity, a role edits it only with this right on top of its Edit at
+  its scope; what locks and what stays open is in §8.51.
 - **Super Admin** (`isSystem`): always full access and the admin panel; it can't be edited or deleted, and only a
   Super Admin can add, edit, deactivate, activate or reset the password of a Super Admin user, give / take the role,
   or move users to it (`403 SUPER_ADMIN_ONLY`).
@@ -6873,6 +6876,16 @@ Builder / record links CRM-474.
   Cancelled status and its Cancellation Reason / Cancelled On / By went; migration
   `20270406090000_remove_sub_opportunity_cancel` soft-deleted the rows that were Cancelled, each with a DELETE audit
   entry holding its cancellation details). So an opportunity with any sub-opportunity can't be deleted or Closed Lost.
+- **Locked parent** (CRM-694): from its first sub-opportunity on, an opportunity is edited only by roles with **Edit after
+  sub-opportunity** (Admin › Roles; migration `20270424090000_edit_after_sub_opportunity` starts it as Yes for admin and
+  manager roles). `opportunityService.update` refuses anyone else with `403 PARENT_LOCKED` (`assertParentEditable`), so
+  the form, follow-ups, bulk update (skipped with the reason), record transfer and import updates (refused in the preview)
+  are all held; a new quotation leaves the Sales Stage alone, and dashboards offer no follow-up on it. Records carry
+  `hasSubOpportunities`; `usePermissions().parentLocked` hides Edit in the list, drawer and record page, and
+  `ParentLockedNotice` says why (also on the edit form, whose Save is off). Only editing is locked: email, PDF, quotes,
+  linked activities and more sub-opportunities follow the role as before. What the CRM does by itself (workflow rules,
+  approvals, closing the fully billed parent, renamed organizations, a follow-up moved in a synced calendar) still
+  writes to it.
   Numbers are never reused. Migration `20270405090000_sub_opportunity_status_bill_by` renamed the stored statuses (Draft → In
   Process, Invoiced → Closed Won), the `invoicedAt` / `invoicedBy` columns and the saved reports' keys and values.
 - **Not the parent's (CRM-617):** a sub-opportunity has none of the deal's Commission (and payee bank details) or

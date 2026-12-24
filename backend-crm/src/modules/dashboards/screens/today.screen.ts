@@ -20,7 +20,7 @@ import { contractStands, endingRows } from './renewals.screen.js';
 import { waitingApprovals, type WaitingApprovals } from './screen.approvals.js';
 import { askedBy, cachedScreen, countedOf, periodDays, screenSchema, type Asked, type Clock, type CountedModule } from './screen.context.js';
 import { goalStanding } from './screen.goals.js';
-import { asFollowup, overdueItems, type OverdueItem, type OverdueModule } from './screen.overdue.js';
+import { asFollowup, lockedDeals, overdueItems, type OverdueItem, type OverdueModule } from './screen.overdue.js';
 import { presentRows, withState } from './screen.rows.js';
 import { standingOf, type TicketTimes } from './screen.tickets.js';
 import { QUEUE_KINDS, type DaysDto, type OwnGoalDto, type QueueGroup, type QueueKind, type QueueRowDto, type RecordRowDto, type RowModule, type TodayScreenDto } from './screen.types.js';
@@ -394,10 +394,11 @@ async function presentQueue(entries: readonly QueueEntry[], approvals: readonly 
     const idsOf = (module: RowModule) => entries.filter((entry) => entry.module === module).map(({ id }) => id);
     const rows = (await Promise.all(MODULES.map((module) => presentRows(module, idsOf(module), asked)))).flat();
     const rowOf = new Map([...rows, ...approvals].map((row) => [refOf(row), row]));
+    const locked = await lockedDeals(entries, asked.user);
     return entries.flatMap(({ group, module, id, followup, renewal, ...standing }): QueueRowDto[] => {
         const found = rowOf.get(refOf({ module, id }));
         if (!found) return [];
-        const row = withState(followup ? asFollowup(found, followup, asked.user) : found, standing);
+        const row = withState(followup ? asFollowup(found, followup, asked.user, locked) : found, standing);
         return [{ ...row, group, renewal: renewal === true, actions: standing.state === 'done' ? [] : row.actions }];
     });
 }

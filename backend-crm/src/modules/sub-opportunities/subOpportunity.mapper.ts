@@ -202,6 +202,7 @@ function detailsWithTotalsOff(parent: OpportunityDto) {
     const {
         lineItems: _lines,
         removedProductCategories: _removed,
+        hasSubOpportunities: _hasSubs,
         lumpSumDiscount: _lump,
         totalAmount: _total,
         totalDiscount: _discount,

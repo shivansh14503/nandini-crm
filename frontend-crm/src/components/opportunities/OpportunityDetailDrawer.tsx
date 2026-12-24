@@ -18,6 +18,7 @@ import { AppToast } from '@/components/common/AppToast';
 import { useOpportunity } from '@/hooks/queries';
 import { OPPORTUNITY_FORM_TABS } from './OpportunityForm';
 import { useOpportunityQuoteAction } from './OpportunityQuoteAction';
+import { ParentLockedNotice } from './ParentLockedNotice';
 import { CreateDevProjectButton } from '@/components/development-projects/CreateDevProjectButton';
 import { CreateSubOpportunityButton } from '@/components/sub-opportunities/OpportunityBilling';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -68,7 +69,7 @@ export function OpportunityDetailDrawer({
 
     // Create Quote / View Quote, shared with the opportunity's record page (CRM-378).
     // Create Quote only on an open opportunity the user may edit (CRM-489, CRM-585); View Quote to anyone who opens it.
-    const { canRecord } = usePermissions();
+    const { canRecord, parentLocked } = usePermissions();
     const quoteAction = useOpportunityQuoteAction(opp?.id, {
         enabled: open,
         editable: canRecord('opportunities', 'edit', opp),
@@ -77,6 +78,8 @@ export function OpportunityDetailDrawer({
     });
 
     if (!opp) return null;
+    // It has a sub-opportunity and the role may not edit it any more (CRM-694): no Edit, everything else stays.
+    const locked = parentLocked(opp);
 
     const handleEdit = () => {
         if (onEdit) {
@@ -98,7 +101,7 @@ export function OpportunityDetailDrawer({
             avatarBg={view.avatarBg}
             badges={view.badges}
             headerActions={{
-                onEdit: handleEdit,
+                onEdit: locked ? undefined : handleEdit,
                 onView: () => router.push(withListOrigin(ROUTES.OPPORTUNITY_DETAIL(opp.id))),
                 custom: <PdfActionsButton module="OPPORTUNITY" recordId={opp.id} variant="icon" />,
             }}
@@ -114,11 +117,16 @@ export function OpportunityDetailDrawer({
                     <CreateSubOpportunityButton opportunity={opp} />
                 </>
             }
-            primaryAction={{
-                label: 'Edit Opportunity',
-                onClick: handleEdit,
-                icon: <EditOutlinedIcon sx={{ fontSize: 16 }} />,
-            }}
+            notice={locked && <ParentLockedNotice />}
+            primaryAction={
+                locked
+                    ? undefined
+                    : {
+                          label: 'Edit Opportunity',
+                          onClick: handleEdit,
+                          icon: <EditOutlinedIcon sx={{ fontSize: 16 }} />,
+                      }
+            }
             secondaryAction={quoteAction ?? undefined}
         />
         <AppToast

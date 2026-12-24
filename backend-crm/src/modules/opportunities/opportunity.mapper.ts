@@ -9,6 +9,8 @@ export type OpportunityRow = Opportunity & {
     lineItems?: OpportunityLineItem[];
     /** The Documentation section's document (Document table), loaded with `OPPORTUNITY_DOCUMENT_INCLUDE`. */
     document?: OpportunityDocumentRow | null;
+    /** Its live sub-opportunities. */
+    subOpportunities?: { id: string }[];
 };
 
 /** `Opportunity` from frontend-crm/src/types/opportunity.types.ts. */
@@ -78,6 +80,8 @@ export interface OpportunityDto {
     roundOff: boolean;
     roundOffAmount: number;
     grandTotal: number;
+    /** It has a sub-opportunity (absent when none): only roles with Edit after sub-opportunity may edit it (CRM-694). */
+    hasSubOpportunities?: true;
     /** Closed Won On (CRM-671): when the deal was won, set by the system; null in any other stage. */
     closedWonAt: string | null;
     createdAt: string;
@@ -153,6 +157,7 @@ export function toOpportunityDto(row: OpportunityRow): OpportunityDto {
         roundOff: row.roundOff,
         roundOffAmount: decimalToNumber(row.roundOffAmount),
         grandTotal: decimalToNumber(row.grandTotal),
+        ...(row.subOpportunities?.length ? { hasSubOpportunities: true as const } : {}),
         closedWonAt: row.closedWonAt ? toIso(row.closedWonAt) : null,
         createdAt: toIso(row.createdAt),
         updatedAt: toIso(row.updatedAt),

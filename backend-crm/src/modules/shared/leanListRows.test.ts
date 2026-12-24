@@ -26,6 +26,13 @@ test('a lean opportunity row is the full DTO minus the line items, plus each lin
     assert.deepEqual({ ...lean, lineItemProducts: undefined }, { ...rest, lineItemProducts: undefined });
 });
 
+test('an opportunity says it has sub-opportunities only when it does (CRM-694)', () => {
+    const row = { id: 'o1', opportunityCode: 'OPP-1', createdAt: now, updatedAt: now, grandTotal: d(118) } as unknown as OpportunityRow;
+    assert.equal(toOpportunityDto({ ...row, subOpportunities: [{ id: 's1' }] }).hasSubOpportunities, true);
+    assert.equal(toOpportunityListDto({ ...row, subOpportunities: [{ id: 's1' }] }).hasSubOpportunities, true);
+    assert.equal('hasSubOpportunities' in toOpportunityDto({ ...row, subOpportunities: [] }), false);
+});
+
 test('a lean quotation row is the full DTO minus the line items', () => {
     const row = { id: 'q1', quotationCode: 'QT-1', organizationName: 'ACME', createdAt: now, updatedAt: now, opportunityRecord: { opportunityCode: 'OPP-1' } } as unknown as QuotationRow;
     const { lineItems, ...rest } = toQuotationDto({ ...row, lineItems: [line('l1', 'p1', 'Tally', 0)] as never });

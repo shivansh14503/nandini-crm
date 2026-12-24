@@ -1,8 +1,10 @@
 import { StatusCodes } from 'http-status-codes';
 import type { prisma, TransactionClient } from '../../config/prisma.js';
 import type { OpportunityLineItem } from '../../generated/prisma/client.js';
+import type { AuthUser } from '../../types/user.types.js';
 import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
 import { decimalToNumber, parseStringArray, stringifyStringArray } from '../../utils/mappers.js';
+import { canDo } from '../shared/accessControl.js';
 import { lineItemAmounts, roundMoney, toGstType } from '../shared/lineItemMath.js';
 import { unusedProductCategories } from '../shared/lineItems.js';
 import {
@@ -204,6 +206,25 @@ export async function assertNoSubOpportunities(tx: TransactionClient, ids: reado
             ? `This opportunity has sub-opportunity ${codes[0]}, so it can't be deleted.`
             : `${held.size} of these opportunities have sub-opportunities (${codes.slice(0, 3).join(', ')}${codes.length > 3 ? '…' : ''}), so they can't be deleted.`;
     throw new HttpError(message, StatusCodes.CONFLICT, { code: HAS_SUB_OPPORTUNITIES });
+}
+
+/** 403 code: the opportunity has a sub-opportunity and the role lacks Edit after sub-opportunity (CRM-694). */
+export const PARENT_LOCKED = 'PARENT_LOCKED';
+export const PARENT_LOCKED_MESSAGE = "This opportunity has a sub-opportunity, so your role can't edit it any more. An admin decides who can in Admin › Roles (Edit after sub-opportunity).";
+
+/** Whether the role may edit opportunities that have a sub-opportunity, on top of its Edit (Admin › Roles, CRM-694). */
+export const mayEditParents = (user: Pick<AuthUser, 'role'>): boolean => canDo(user, 'opportunities', 'editParent');
+
+/** Those of the opportunities `ids` that are locked for `user`: they have a sub-opportunity and the role lacks the right. */
+export async function lockedParentIds(db: TransactionClient | typeof prisma, user: Pick<AuthUser, 'role'>, ids: readonly string[]): Promise<Set<string>> {
+    if (ids.length === 0 || mayEditParents(user)) return new Set();
+    const rows = await db.subOpportunity.findMany({ where: { opportunityId: { in: [...ids] }, isDeleted: false }, select: { opportunityId: true } });
+    return new Set(rows.map((row) => row.opportunityId));
+}
+
+/** 403 PARENT_LOCKED when the opportunity has a sub-opportunity and the role may not edit it any more. */
+export async function assertParentEditable(tx: TransactionClient, user: Pick<AuthUser, 'role'>, opportunityId: string): Promise<void> {
+    if ((await lockedParentIds(tx, user, [opportunityId])).size > 0) throw new HttpError(PARENT_LOCKED_MESSAGE, StatusCodes.FORBIDDEN, { code: PARENT_LOCKED });
 }
 
 export const closedLostMessage = 'This opportunity has sub-opportunities, so it can\'t be Closed Lost.';

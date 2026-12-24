@@ -114,6 +114,8 @@ export interface Opportunity extends OpportunityFormData {
      */
     removedProductCategories?: string[];
     opportunityCode: string;
+    /** It has a sub-opportunity (absent when none): only roles with Edit after sub-opportunity may edit it (CRM-694). */
+    hasSubOpportunities?: boolean;
     /** Closed Won On (CRM-671): when the deal was won, set by the system; null in any other stage. */
     closedWonAt?: string | null;
     createdAt: string;
