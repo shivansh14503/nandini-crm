@@ -1930,6 +1930,7 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
 | `workflow_alert` (AUT-01) | a workflow rule's "Notify people" action ran on a record (§8.37); entityModule the record's module, entityId the record: opens `/<module>/<id>` | the people the rule names: the record's owner, the owner's manager, picked users, members of picked roles (active, non-group) | `workflow:<ruleId>:<recordId>:<run>:<action>:<username lower-cased>` |
 | `approval_request` / `approval_decision` (AUT-03) | a record waits for the person's approval (also each reminder and the escalation); the requester's request was approved, rejected or recalled by someone else (§8.43); a request opens `/approvals?request=<id>` (entityModule `approvals`), a decision the record's drawer, `/<module>?record=<id>` (entityModule the record's, CRM-681) | the people asked on the step; the requester | `approval:<requestId>:s<step>[:r<time> \| :esc]:<username lower-cased>`; `approval:<requestId>:<status>` |
 | `workers_down` (SYS-02) | no background worker has beaten for 3 minutes while Redis is up (§3.6c), once per outage; entityModule `jobs`, no entityId: opens `/admin/jobs` | every active, non-group user whose role holds the Monitoring admin area | `workers_down:<outage start ISO>:<username lower-cased>` |
+| `pulse_reminder` (CRM-688) | somebody presses Remind on a Pulse screen (§8.65): about the person's work in general (entityModule `dashboard`, no entityId: opens `/dashboard?id=today`) or one open record of theirs (entityModule its module, entityId the record). At most one of each in 2 hours, by whomever | the person reminded | `pulse_reminder:<username lower-cased>:<entityModule>:<entityId>:<ISO minute>` |
 | `dev_project_update` (CRM-310) | a committed development project step (`announceDevProject`, devProject.notify.ts): created; question / answer in the Discussion; Customization Requirement Checklist changed; developer changed; version sent; test result; On Hold / Resume / Cancel; Close / Reopen (CRM-311). entityModule `development-projects`: opens `/development-projects/<id>` | created → creator and developer; question → creator; answer → who asked; requirements → developer; developer changed → new and old developer; version sent → creator; test result, hold / resume / cancel / close / reopen → developer; never the person who did it (except on create) | `dev_project:<projectId>:<event>:<comment / version id or time>:<username lower-cased>` |
 | `dev_project_reminder` (CRM-310) | the reminder sweep on a business day (`sweepDevProjectReminders`, built-in workflow rules `devProject.testingReminder` / `devProject.overdueReminder`): a version Waiting for its test ≥ 2 working days (the rule's setting), or a running project past its Expected Close Date | creator (testing); creator and developer (overdue) | `dev_project_testing:<versionId>:<username>` / `dev_project_overdue:<projectId>:<business date>:<username>` |
 
@@ -7462,3 +7463,20 @@ on** (Pulse › Settings, `/pulse?tab=settings`, also Admin › Monitoring › P
 - **Kept**: details 90 days (setting), daily totals (`PulseDay`) a year. The 00:20 nightly job (`runPulseNightly`) writes
   the totals of finished days and deletes what is past its time, also while Pulse is off. A screen asking for a day the job
   missed writes its totals itself, so nothing depends on Redis.
+- **Right now** (CRM-688, `/pulse?tab=now&team=<manager>`; `pulse.now.ts`): one row a person, read again every 30 seconds
+  while the tab is in front. Active / idle = heard from in the last 3 minutes; else offline, or on leave (On leave, or
+  today in their Out of office days). Its tiles filter the list. The day strip joins the stretches of a day and lays calls,
+  meetings and visits over them (`pulse.busy.ts`: Activities whose Followup Type has the call, meeting, presentation or
+  visit icon, own ones and accepted invitations, once they began). The menu shows **Pulse** to who sees somebody, while it
+  is on.
+- **Needs attention** (`nowRow`, pure; the limits are settings): not signed in by a time of a working day (only people who
+  are recorded, and not on a visit), idle for long and not in a call or a meeting, many items late, or little done on time
+  on 2 of the last 3 working days. Never somebody on leave.
+- **Work due, late and on time** (`pulse.work.ts`): planned activities, the next follow-up of open leads and opportunities,
+  and open tickets (by the clock they wait on, as the dashboards do); done are completed activities and closed tickets, on
+  the day they were due. On time = done on that day or before it. Counted for the person, not for the viewer.
+- **What a viewer reads of a record**: its name and link only when they may open it (`pulse.records.ts` asks the module's
+  own list rules); else only its module. The same for what was changed (`pulse.events.ts`: the audit log's data changes,
+  one entry a request, without background jobs and "Sign in as").
+- **Remind** (`pulse.remind.ts`): a notification that says what is late and due, never how active somebody was. At most
+  one in 2 hours a person (and a record), by whomever; nobody reminds themselves.

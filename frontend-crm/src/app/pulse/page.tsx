@@ -12,14 +12,14 @@ const pending = <PendingPage variant="page" label="Loading Pulse..." />;
 function SignedInPulse() {
     const { user, loading } = useAuth();
     useRequireAuth();
-    const tab = useSearchParams().get('tab');
+    const params = useSearchParams();
 
     if (loading) return pending;
     if (!user) return null;
-    return <PulsePage tab={tab} />;
+    return <PulsePage tab={params.get('tab')} team={params.get('team')} />;
 }
 
-/** /pulse (CRM-685): `?tab=` opens a tab. Every hook runs inside the Suspense boundary (useSearchParams needs one). */
+/** /pulse (CRM-685): `?tab=` opens a tab, `&team=` narrows it to a manager's people. Every hook runs inside the Suspense boundary (useSearchParams needs one). */
 export default function Page() {
     return (
         <Suspense fallback={pending}>

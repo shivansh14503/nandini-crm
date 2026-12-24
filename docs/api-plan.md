@@ -2242,6 +2242,8 @@ An admin signed in as somebody else records nothing.
 | POST | `/api/pulse/beat` | any signed-in user | `{ page, record?: { module, id }, idleSeconds }` → `{ recording }`. What I have open now; the web app sends one a minute and on every change. `recording: false` tells it to stop. Outside business hours (when the setting says so) nothing is written |
 | POST | `/api/pulse/notice/accept` | any signed-in user | → the same as `/me`. `403 IMPERSONATION_FORBIDDEN` while signed in as somebody else |
 | GET | `/api/pulse/notice/people` | Monitoring area | `[{ username, name, photoUrl, acceptedAt }]`: who accepted the notice as it stands now, those who haven't first |
+| GET | `/api/pulse/now` | who sees somebody's activity | `?team` (a manager: them and the people below them) → `PulseNow` (`pulse.types.ts`): `{ asOf, day, workday, hours, people: PulseNowRow[], inUse, latest, teams }`, who needs attention first. A row has `state` (active \| idle \| offline \| leave), `flags` (missing \| idle \| late \| slipping), what is open, the day's stretches, `due: { total, done, late }`. Records the viewer may not open come without `id` and `name`. No people while Pulse is off |
+| POST | `/api/pulse/people/:username/remind` | who sees that person's activity | `{ record?: { module: activities \| leads \| opportunities \| tickets, id } }` → `{ remindedAt }`: a `pulse_reminder` notification about their work, or one open record of theirs. Reminded of the same within 2 hours: nothing is sent and the time of the last one comes back. 400 for yourself, or a record that isn't open work of theirs; 404 for somebody inactive |
 
 ## 3. Rate limits
 

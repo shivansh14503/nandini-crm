@@ -20,6 +20,8 @@ export interface NavLinkItem {
     adminArea?: AdminAreaKey;
     /** Shown only when the role may view this module (Admin › Roles); see `navGroupsFor`. */
     module?: PermissionModule;
+    /** Shown only to who sees other people's activity, while it is recorded (Pulse, CRM-688). */
+    pulse?: true;
 }
 
 export interface NavGroup {
@@ -42,6 +44,7 @@ export const NAV_ITEMS: readonly NavGroup[] = [
             { label: 'My Activities', href: `${ROUTES.ACTIVITIES}?mine=1`, module: 'activities' },
             { label: 'Calendar', href: ROUTES.CALENDAR, module: 'activities' },
             { label: 'Reports', href: ROUTES.REPORTS },
+            { label: 'Pulse', href: ROUTES.PULSE, pulse: true },
             { label: 'Email Templates', href: ROUTES.EMAIL_TEMPLATES },
         ],
     },
@@ -107,13 +110,14 @@ export const NAV_ITEMS: readonly NavGroup[] = [
 
 /**
  * The navigation a user sees: admin items are dropped for roles without their admin area, module items for
- * modules the role can't view (Admin › Roles), and groups left empty by them. A hidden item's children that stay
- * (Sub-opportunities for a role without the Opportunities list) take its place.
+ * modules the role can't view (Admin › Roles), Pulse unless `pulse` (who sees other people's activity, while it is
+ * recorded), and groups left empty by them. A hidden item's children that stay (Sub-opportunities for a role without the
+ * Opportunities list) take its place.
  */
-export function navGroupsFor(user: Pick<User, 'role' | 'access'> | null | undefined): readonly NavGroup[] {
+export function navGroupsFor(user: Pick<User, 'role' | 'access'> | null | undefined, pulse: boolean): readonly NavGroup[] {
     const permissions = user?.access?.permissions;
     const allowed = (item: NavLinkItem) =>
-        (!item.adminArea || hasAdminArea(user, item.adminArea)) && (!item.module || !permissions || levelOf(permissions, item.module, 'view') !== 'none');
+        (!item.pulse || pulse) && (!item.adminArea || hasAdminArea(user, item.adminArea)) && (!item.module || !permissions || levelOf(permissions, item.module, 'view') !== 'none');
     const visible = (items: readonly NavLinkItem[]): NavLinkItem[] =>
         items.flatMap((item) => {
             const children = item.children ? visible(item.children) : undefined;

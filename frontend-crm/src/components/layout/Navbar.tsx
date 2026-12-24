@@ -37,6 +37,7 @@ import { useAuth } from '../../context/AuthContext';
 import { GlobalSearch } from './GlobalSearch';
 import { ThemeModeToggle } from './ThemeModeToggle';
 import { ROUTES } from '@/config/constants';
+import { usePulseMe } from '@/hooks/queries/usePulse';
 import { usePermissions } from '@/hooks/usePermissions';
 import { isAdminUser } from '@/utils/adminRoles';
 import type { PermissionModule } from '@/utils/permissions';
@@ -653,7 +654,8 @@ export function Navbar() {
     // user menu are placeholders: never items, or a Create list, the user may not be allowed to see.
     const pending = loading && !user;
     // Admin-only items (Integrations) are left out for everyone else.
-    const navGroups = pending ? [] : navGroupsFor(user);
+    const { data: pulse } = usePulseMe();
+    const navGroups = pending ? [] : navGroupsFor(user, Boolean(pulse?.enabled && pulse.sees !== 'nobody'));
     // A docked detail drawer: end the bar 12px short of it and switch the right-side controls to icons.
     const panelWidth = useRightPanelWidth();
     const docked = panelWidth > 0;

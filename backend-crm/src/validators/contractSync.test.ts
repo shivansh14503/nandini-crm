@@ -1115,6 +1115,10 @@ describe('backend ↔ frontend contract', { skip }, () => {
         const { BUILT_IN_WIDGET_KEYS: frontendKeys } = await loadFrontend<{ BUILT_IN_WIDGET_KEYS: readonly string[] }>('types/dashboard.types.ts');
         assert.deepEqual(frontendKeys, [...BUILT_IN_WIDGET_KEYS]);
     });
+    it('frontend types/pulseScreens.types.ts is the text of the Pulse screens contract (CRM-688)', () => {
+        const text = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+        assert.equal(text(path.join(FRONTEND_SRC, 'types/pulseScreens.types.ts')), text(path.resolve(import.meta.dirname, '../modules/pulse/pulse.types.ts')));
+    });
     it('frontend types/integration.types.ts matches the connector catalog (INT-07)', async () => {
         const frontend = await loadFrontend<{
             CONNECTOR_CATEGORIES: readonly string[];
