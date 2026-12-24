@@ -1,5 +1,6 @@
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
 import { formFieldsOf, formTabsOf, type FormModuleKey } from '../form-configs/virtualForms.js';
+import { numberCell, type TableCell, type XlsxColumn } from '../../utils/xlsxWriter.js';
 import { instantToZonedWallClock } from '../../utils/zonedTime.js';
 import { formattedTextToPlain } from '../pdf/document/formattedText.js';
 import { APPROVAL_STATUS_FIELD, APPROVAL_STATUS_LABEL, isApprovalModule } from '../approvals/approval.constants.js';
@@ -16,7 +17,9 @@ import { CLOSED_WON_AT_FIELD, CLOSED_WON_AT_LABEL } from '../opportunities/oppor
  *
  * Cells keep one fixed format whatever the company display formats (as the browser's `utils/exportCells.ts`): dates
  * `28-Nov-2026`, instants `28-Nov-2026, 01:07 PM` on the business clock, numbers plain (`1234567.5`), amounts with two
- * decimals, lists joined with `; `, dropdown values by their option label, users by display name.
+ * decimals, lists joined with `; `, dropdown values by their option label, users by display name. In an Excel file the
+ * number, amount and percentage columns hold real numbers (`exportExcelCell`, CRM-695); codes made of digits (record
+ * numbers, phones, PIN codes) stay text.
  */
 
 export const CUSTOM_FIELDS_KEY = 'customFields';
@@ -324,6 +327,30 @@ export function formatExportCell(column: ExportColumn, value: unknown, ctx: Expo
     return label(text);
 }
 
-/** Column width in characters for the Excel sheet. */
-export const columnWidth = (column: ExportColumn) =>
-    valueColumn(column).field?.fieldType === 'textarea' ? 50 : Math.min(40, Math.max(12, column.label.length + 4));
+const NUMBER_TYPES = new Set(['number', 'amount', 'percentage']);
+
+/** Whether a column holds numbers, and whether they are amounts (two decimals). */
+export function columnNumbers(column: ExportColumn): 'amount' | 'number' | null {
+    const shown = valueColumn(column);
+    if (shown.total) return shown.total.money ? 'amount' : 'number';
+    const type = shown.field?.fieldType;
+    if (!type || !NUMBER_TYPES.has(type)) return null;
+    return type === 'amount' ? 'amount' : 'number';
+}
+
+/** One cell of an Excel file: the same value as `formatExportCell`, as a real number in a column of numbers. */
+export function exportExcelCell(column: ExportColumn, value: unknown, ctx: ExportCellContext): TableCell {
+    const text = formatExportCell(column, value, ctx);
+    return columnNumbers(column) ? numberCell(text) : text;
+}
+
+/** An Excel column headed `header`: a column of amounts is wide enough for a long one, which Excel would show as ####. */
+export const excelColumn = (header: string, amount: boolean): XlsxColumn => ({
+    header,
+    width: Math.min(40, Math.max(amount ? 16 : 12, header.length + 4)),
+    ...(amount ? { amount } : {}),
+});
+
+/** The Excel column of an export column. */
+export const exportExcelColumn = (column: ExportColumn): XlsxColumn =>
+    valueColumn(column).field?.fieldType === 'textarea' ? { header: column.label, width: 50 } : excelColumn(column.label, columnNumbers(column) === 'amount');

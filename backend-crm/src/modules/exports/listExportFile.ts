@@ -8,14 +8,15 @@ import { z } from 'zod';
 import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
-import { writeXlsx, type TableCell } from '../../utils/xlsxWriter.js';
+import { writeXlsx, type TableCell, type XlsxColumn } from '../../utils/xlsxWriter.js';
 import { zonedDayOf } from '../../utils/zonedTime.js';
 import { CSV_BOM, csvLine } from '../audit/auditExport.format.js';
 import type { FormModuleKey } from '../form-configs/virtualForms.js';
 import { formConfigService, type FormConfigsPayload } from '../form-configs/formConfig.service.js';
 import {
-    columnWidth,
     exportColumnCatalog,
+    exportExcelCell,
+    exportExcelColumn,
     formatExportCell,
     optionLabelsOf,
     readColumnValue,
@@ -103,11 +104,16 @@ export async function exportColumnsFor(
     return { columns: resolveExportColumns(catalog, keys), fieldSet: set.name };
 }
 
-/** Batches of cells for `ids`, read `BATCH_SIZE` records at a time (also a report's PDF, CRM-336). */
-export async function* cellBatches(prepared: PreparedListExport, columns: ExportColumn[], ctx: ExportCellContext): AsyncGenerator<string[][]> {
+/** Batches of cells for `ids`, made by `cellOf` and read `BATCH_SIZE` records at a time (also a report's PDF, CRM-336). */
+export async function* cellBatches<Cell extends TableCell>(
+    prepared: PreparedListExport,
+    columns: ExportColumn[],
+    ctx: ExportCellContext,
+    cellOf: (column: ExportColumn, value: unknown, ctx: ExportCellContext) => Cell,
+): AsyncGenerator<Cell[][]> {
     for (let i = 0; i < prepared.ids.length; i += BATCH_SIZE) {
         const rows = await prepared.rowsFor(prepared.ids.slice(i, i + BATCH_SIZE));
-        yield rows.map((row) => columns.map((column) => formatExportCell(column, readColumnValue((row ?? {}) as Record<string, unknown>, column, prepared.formModule), ctx)));
+        yield rows.map((row) => columns.map((column) => cellOf(column, readColumnValue((row ?? {}) as Record<string, unknown>, column, prepared.formModule), ctx)));
     }
 }
 
@@ -142,7 +148,7 @@ export interface TabularFile {
     format: ExportFileFormat;
     /** File name before the day; also the sheet name. */
     stem: string;
-    columns: { header: string; width: number }[];
+    columns: XlsxColumn[];
     batches: AsyncIterable<TableCell[][]>;
     /** Answer headers (`X-Export-*`) set once the file is written: gets the rows written. */
     headers?: (rows: number) => Record<string, string>;
@@ -208,8 +214,8 @@ export async function listExportTabular(prepared: PreparedListExport): Promise<{
         file: {
             format: prepared.options.format,
             stem: prepared.fileStem ?? prepared.formModule,
-            columns: columns.map((c) => ({ header: c.label, width: columnWidth(c) })),
-            batches: cellBatches(prepared, columns, ctx),
+            columns: columns.map(exportExcelColumn),
+            batches: cellBatches<TableCell>(prepared, columns, ctx, prepared.options.format === 'xlsx' ? exportExcelCell : formatExportCell),
         },
         fieldSet,
     };
