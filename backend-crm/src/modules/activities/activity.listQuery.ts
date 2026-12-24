@@ -32,10 +32,10 @@ const VIDEO_MEETING = Prisma.sql`(CASE ${col(A, 'conferenceProvider')} ${Prisma.
     ' ',
 )} END)`;
 
-/** Whether any of the activity's attendees is one: by name, by email, or a colleague by full name (as the search box finds them). */
+/** Whether any of the activity's attendees is one, by name or email (rules read them the same: `conditionRecord`). */
 const anyAttendee = (predicate: (value: Prisma.Sql) => Prisma.Sql) =>
-    Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[ActivityAttendee] AS [att] LEFT JOIN [dbo].[Users] AS [au] ON [au].[Username] = [att].[username]
-        CROSS APPLY (VALUES ([att].[name]), ([att].[email]), ([au].[fullName])) AS [who]([text]) WHERE [att].[activityId] = ${col(A, 'id')} AND ${predicate(Prisma.raw('[who].[text]'))})`;
+    Prisma.sql`EXISTS (SELECT 1 FROM [dbo].[ActivityAttendee] AS [att] CROSS APPLY (VALUES ([att].[name]), ([att].[email])) AS [who]([text])
+        WHERE [att].[activityId] = ${col(A, 'id')} AND ${predicate(Prisma.raw('[who].[text]'))})`;
 
 export const ACTIVITY_SHAPE: ModuleTableShape = {
     alias: A,

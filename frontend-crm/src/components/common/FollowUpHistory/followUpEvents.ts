@@ -26,6 +26,8 @@ export interface FollowUpEvent {
     unansweredCalls?: number;
     /** This change closed the record: a lead with that status, an opportunity at that Sales Stage. */
     closedAs?: string;
+    /** An earlier change was undone: what holds again. */
+    undone?: boolean;
     /** Why the Rating is what it is. */
     reason?: string;
 }
@@ -81,7 +83,7 @@ export function formatEventTime(iso: string): string {
 
 /**
  * Rebuilds the follow-up history from the record's audit rows (newest first in, newest first out): its creation,
- * every update that touched the follow-up fields, and a lead's conversion. Previous slots come from each diff's
+ * every update (or undo of one) that touched the follow-up fields or closed an opportunity, and a lead's conversion. Previous slots come from each diff's
  * `from` values, so the history stays right even when older rows are past the audit endpoint's limit.
  */
 export function buildFollowUpEvents(entries: AuditEntry[]): FollowUpEvent[] {
@@ -142,9 +144,11 @@ export function buildFollowUpEvents(entries: AuditEntry[]): FollowUpEvent[] {
             continue;
         }
 
-        if (entry.action !== 'UPDATE' && entry.action !== 'STATUS_CHANGE') continue;
+        const undone = entry.action === 'REVERT';
+        if (entry.action !== 'UPDATE' && entry.action !== 'STATUS_CHANGE' && !undone) continue;
         const touched = FOLLOW_UP_FIELDS.filter((field) => isDiff(changes[field]));
-        if (touched.length === 0) {
+        const closedAs = closed && stage ? stage : undefined;
+        if (touched.length === 0 && !closedAs) {
             // The Rating moving on by itself (the nightly ageing).
             if (isDiff(changes.rating)) {
                 events.push({
@@ -176,7 +180,8 @@ export function buildFollowUpEvents(entries: AuditEntry[]): FollowUpEvent[] {
             previous,
             next,
             retained: previous !== '' && previous === next,
-            closedAs: closed && stage ? stage : undefined,
+            closedAs,
+            undone,
         });
     }
 

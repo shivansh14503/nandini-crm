@@ -320,12 +320,12 @@ export default function OpportunityForm({
             } else if (mode === 'edit' && opportunityId) {
                 // Details only (no response; a closed deal staying closed): the stored response, remarks and follow-up
                 // stay. Closing sends no follow-up, and a response only when the deal is lost (none sent: its last one
-                // stays), which may be picked later too; a "no follow-up" response sends no next follow-up.
+                // stays); that and remarks may be added later too. A "no follow-up" response sends no next follow-up.
                 const { closed, response, stageChanged, remarks, noFollowUp } = followUpKind(values, responseRules);
                 const recorded = Boolean(response) && !closed;
                 const lostOn = values.salesStage === CLOSED_LOST_STAGE ? response : '';
                 const payload: Partial<OpportunityFormData> =
-                    closed && (stageChanged || lostOn)
+                    closed && (stageChanged || lostOn || remarks)
                         ? { ...(stageChanged || remarks ? values : omitKeys(values, ['remarks'])), customerResponse: lostOn, nextFollowupDate: '', nextFollowupTime: '' }
                         : !recorded
                           ? omitKeys(values, FOLLOW_UP_KEYS)

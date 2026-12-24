@@ -238,7 +238,8 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
             onResponseChange('', current);
             notify?.(`"${current}" doesn't fit Sales Stage ${next}. Pick a Customer Response for this stage.`, 'info');
         }
-        if (CLOSED_STAGES.has(previous)) onSuspendChange(false);
+        // Reopened with a response picked meanwhile: keep or reschedule, unless it takes no follow-up.
+        if (CLOSED_STAGES.has(previous) && !responseRules.noFollowUp(getValues('customerResponse') ?? '')) onSuspendChange(false);
     };
     const productCategory = useWatch({ control, name: 'productCategory' }) ?? [];
 

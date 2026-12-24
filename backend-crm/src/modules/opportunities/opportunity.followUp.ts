@@ -137,6 +137,12 @@ export function planOpportunityFollowUp(values: FollowUpState, responseRecorded:
     return { customerResponse: rule.value, nextFollowupDate: date, nextFollowupTime: time, followUpCleared: false };
 }
 
+/** What an undo may put back: no follow-up on a deal whose response takes none by now, and no time without its day. */
+export function planUndoneFollowUp(plan: FollowUpPlan, rules: ResponseRules): FollowUpPlan {
+    const takesNone = rules.responses.get(plan.customerResponse.toLowerCase())?.noFollowUp;
+    return plan.nextFollowupDate && !takesNone ? plan : { ...plan, nextFollowupDate: null, nextFollowupTime: '', followUpCleared: true };
+}
+
 /** A next follow-up as stored: `YYYY-MM-DD` and a time of day ('' when none). */
 export interface FollowUpSlot {
     date: string;

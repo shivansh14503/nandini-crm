@@ -137,7 +137,7 @@ function TimelineItem({ event, recordLabel, latest, last }: { event: FollowUpEve
                 ? 'Rating changed'
                 : (event.closedAs ?? 'Follow-up recorded');
     // The customer response is the title; creation is still marked on the timestamp line.
-    const title = event.kind === 'converted' || event.kind === 'rated' ? fallbackTitle : event.response || fallbackTitle;
+    const title = event.undone ? 'Change undone' : event.kind === 'converted' || event.kind === 'rated' ? fallbackTitle : event.response || fallbackTitle;
     const markCreated = event.kind === 'created' && Boolean(event.response);
     const showSlot = event.kind !== 'converted' && event.kind !== 'rated' && !event.closedAs;
 
@@ -198,13 +198,13 @@ function TimelineItem({ event, recordLabel, latest, last }: { event: FollowUpEve
             {event.closedAs && (
                 <Typography sx={{ mt: 0.6, fontSize: '0.74rem', color: 'var(--mui-palette-text-secondary)' }}>
                     {recordLabel} closed
-                    {event.response && (
+                    {(event.response || event.undone) && (
                         <>
                             {' '}
                             as <strong>{event.closedAs}</strong>
                         </>
-                    )}{' '}
-                    · follow-up removed
+                    )}
+                    {event.previous && ' · follow-up removed'}
                 </Typography>
             )}
 

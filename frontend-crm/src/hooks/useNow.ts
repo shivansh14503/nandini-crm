@@ -7,9 +7,12 @@ const LOOK_EVERY = 15_000;
 
 const listeners = new Set<() => void>();
 let timer = 0;
-const tell = () => listeners.forEach((changed) => changed());
+/** A tab in the background isn't told, and looks again as soon as it is back. */
+const tell = () => {
+    if (!document.hidden) listeners.forEach((changed) => changed());
+};
 
-/** One timer for everything that shows a time. A tab in the background is told late or not at all, so it looks again when it is back. */
+/** One timer for everything that shows a time. */
 function subscribe(changed: () => void) {
     if (listeners.size === 0) {
         timer = window.setInterval(tell, LOOK_EVERY);

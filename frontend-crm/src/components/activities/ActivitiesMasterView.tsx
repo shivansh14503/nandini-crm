@@ -92,9 +92,6 @@ const sortValue = (a: Activity, field: string): string | number => {
 
 const NO_RECORDS: Activity[] = [];
 
-/** Overdue, Today and Next 7 days go by the clock: on a page left open the server counts and lists them again every minute. */
-const COUNT_AGAIN_MS = 60_000;
-
 /** The activities list's rows on the server live under this key: every activity write refreshes them. */
 const ACTIVITY_LISTS_KEY = queryKeys.activities.lists();
 
@@ -330,6 +327,14 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const now = useNow();
     const nowMs = now.getTime();
     const weekAheadMs = nowMs + 7 * 24 * 60 * 60 * 1000;
+    // Overdue, Today and Next 7 days go by the clock on the server as well: it lists and counts them again with each new
+    // minute, when rows turn red here.
+    const countedAt = useRef(nowMs);
+    useEffect(() => {
+        if (embeddedInSearch || countedAt.current === nowMs) return;
+        countedAt.current = nowMs;
+        void queryClient.invalidateQueries({ queryKey: ACTIVITY_LISTS_KEY });
+    }, [embeddedInSearch, nowMs, queryClient]);
     const predicates = useMemo<Record<Exclude<ActivityFilterTab, 'all'>, (a: Activity) => boolean>>(() => {
         const at = new Date(nowMs);
         const isToday = (a: Activity) => {
@@ -383,7 +388,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
         ACTIVITY_LISTS_KEY,
         activityService,
         { criteria, pill, groupBy, sumBy },
-        { enabled: !embeddedInSearch && !resolution.loading, refetchInterval: COUNT_AGAIN_MS }
+        { enabled: !embeddedInSearch && !resolution.loading }
     );
     // While another grouping's counts are still on screen (kept as placeholder), treat the cards as loading.
     const summary = summaryMatches(summaryQuery.data, groupBy, sumBy) ? summaryQuery.data : undefined;
@@ -455,7 +460,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
         }),
         [search, sortField, sortOrder, criteria, pill, scorecardConfigured, scorecardActiveId, groupBy]
     );
-    const pageQuery = useServerListPage(ACTIVITY_LISTS_KEY, activityService, { ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch, refetchInterval: COUNT_AGAIN_MS });
+    const pageQuery = useServerListPage(ACTIVITY_LISTS_KEY, activityService, { ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
     const { refetch: refetchPage } = pageQuery;
     const refetch = useCallback(async () => {
         const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);

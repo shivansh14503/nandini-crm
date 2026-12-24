@@ -3765,8 +3765,8 @@ longer in it; the address master and libphonenumber remain there through the lea
   keeps the first `clock.now()` for as long as the page is open, and "Just now" or a missing Overdue mark would stay all
   day. What a component draws reads the minute with `useNow` (`hooks/useNow.ts`) and the day with `useBusinessToday`; the
   notification bell, the Activities list (Overdue marks, load window) and the activity drawer do. What the server counts
-  by the clock (the list's Overdue, Today and Next 7 days pills) is asked for again every minute (`refetchInterval` of
-  `useServerListPage` / `useServerListSummary`).
+  by the clock (the list's Overdue, Today and Next 7 days pills) is asked for again with each new minute of `useNow`, which
+  stands still in a background tab and moves on as soon as it is back.
 - **Theme:** MUI `cssVariables` with class-based colour schemes; see the root `CLAUDE.md` for the token rules.
 - **Filter pills follow the dropdowns:** a list's quick-view pills, scorecard cards and Filter dialog options read
   the same admin dropdown configuration as the forms (`useFormConfigs`, refreshed on the `form-configs` sync event
@@ -5661,7 +5661,8 @@ columns, the module's usual ones for a summary; on touch a line's first tap show
 A report groups by fields with one value per record. A built-in field whose value isn't a column of its own is named once,
 in the module's `specialSource` (a ticket's Helpdesk Team by name, a quotation's Trade Name from its organization, an
 activity's Video meeting by name, its Attendees, a project's requirement checklist): lists and reports filter by it, and
-sort and group by it when it is one value. Lists such as Attendees aren't offered as a grouping, and a saved report that
+sort and group by it when it is one value. Rules test the same value in memory (`testedValues` in
+`conditions/conditionFields.ts`): name a field in both. Lists such as Attendees aren't offered as a grouping, and a saved report that
 still has one says so in its setup. A ticket's Due Date and a
 contract's Renewal Reminder Date hold the wall clock (`wallClockColumns`), so their stored day is the day.
 `report.groupings.test.ts` runs every grouping the builder offers and checks that every form field can be filtered by.

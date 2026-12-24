@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
-import { opportunityEditFollowUp, planOpportunityFollowUp, type ResponseRules } from './opportunity.followUp.js';
+import { opportunityEditFollowUp, planOpportunityFollowUp, planUndoneFollowUp, type ResponseRules } from './opportunity.followUp.js';
 
 const rules: ResponseRules = {
     responses: new Map([
@@ -109,6 +109,17 @@ describe('opportunityEditFollowUp (CRM-608: the lead follow-up flow on opportuni
         const undo = (undoing: boolean) => opportunityEditFollowUp({ responseRecorded: false, plan: plan(back, false), remarks: 'Called', undoing, previous: gone, stage: { from: 'Closed Lost', to: 'Negotiation' } });
         assert.equal(undo(true), null);
         assert.equal(refusedAt(() => undo(false)), 'customerResponse');
+    });
+
+    it('an undo puts back no follow-up a deal may not have', () => {
+        const undone = (customerResponse: string, nextFollowupDate: string) => {
+            const { customerResponse: response, nextFollowupDate: day, nextFollowupTime: time } = planUndoneFollowUp(plan({ salesStage: 'Negotiation', customerResponse, nextFollowupDate, nextFollowupTime: '09:00 AM' }, false), rules);
+            return [response, day, time];
+        };
+        assert.deepEqual(undone('Requested Demo', '2026-11-20'), ['Requested Demo', '2026-11-20', '09:00 AM']);
+        assert.deepEqual(undone('', '2026-11-20'), ['', '2026-11-20', '09:00 AM']);
+        assert.deepEqual(undone('Do Not Contact', '2026-11-20'), ['Do Not Contact', null, '']);
+        assert.deepEqual(undone('Requested Demo', ''), ['Requested Demo', null, '']);
     });
 
     it('a picked response returns the history block: keep, new, or no follow-up', () => {

@@ -21,7 +21,7 @@ import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '
 import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefetch.js';
 import { assertReference } from '../shared/references.js';
 import { assertNotInPast, businessNow, nextFollowupCheck, type PastCheck } from '../../validators/notInPast.js';
-import { CLOSED_STAGES, isClosedStage, loadResponseRules, opportunityEditFollowUp, planOpportunityFollowUp, REMARKS_NEED_RESPONSE, type FollowUpPlan } from './opportunity.followUp.js';
+import { CLOSED_STAGES, isClosedStage, loadResponseRules, opportunityEditFollowUp, planOpportunityFollowUp, planUndoneFollowUp, REMARKS_NEED_RESPONSE, type FollowUpPlan } from './opportunity.followUp.js';
 import { assertStageNotApprovalPending, dealToClose, waitForApproval, type WaitingDeal } from './opportunity.approvalStage.js';
 import { closedWonAtFor, isClosedWon } from './opportunity.closedWon.js';
 import { assertLineSerials, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
@@ -470,7 +470,9 @@ export const opportunityService = {
             // response the next follow-up can't change.
             // The response a closed deal has already, sent back as it is, is none: it may be no option any more.
             const unchanged = closedStage && (input.customerResponse ?? '').trim() === before.customerResponse;
-            const plan = planOpportunityFollowUp(input, responseRecorded && !unchanged, await loadResponseRules(tx), businessNow());
+            const responseRules = await loadResponseRules(tx);
+            const planned = planOpportunityFollowUp(input, responseRecorded && !unchanged, responseRules, businessNow());
+            const plan = undoing ? planUndoneFollowUp(planned, responseRules) : planned;
             const followUp = opportunityEditFollowUp({
                 responseRecorded,
                 plan,
