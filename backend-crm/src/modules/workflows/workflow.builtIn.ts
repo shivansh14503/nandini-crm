@@ -26,6 +26,7 @@ export const BUILT_IN_RULE_KEYS = [
     'opportunity.approvalPending',
     'opportunity.approvedClosedWon',
     'opportunity.approvalReturn',
+    'subOpportunity.askDealApproval',
     'subOpportunity.closeParentWhenBilled',
     'lead.channelFirstCall',
     'ticket.reopenOnReply',
@@ -166,7 +167,7 @@ export const BUILT_IN_RULES: readonly BuiltInRuleInfo[] = [
         codeKey: 'opportunityCode',
         name: 'Ask to send an opportunity for approval when it is changed to Closed Won',
         description:
-            'Only for an opportunity that needs approval (Admin › Approvals, for example a discount over the limit). This is the only way an opportunity is sent for approval: at any other Sales Stage it asks nothing and nothing is held. Off, or when the conditions set here are not met: the opportunity closes as won without approval.',
+            'Only for an opportunity that needs approval (Admin › Approvals, for example a discount over the limit). An opportunity billed in parts is also asked about when a sub-opportunity is marked Closed Won (a rule of Sub-opportunities); otherwise, at any other Sales Stage, it asks nothing and nothing is held. Off, or when the conditions set here are not met: the opportunity closes as won without approval.',
         trigger: { type: 'fieldChanged', fields: ['salesStage'] },
         when: 'An opportunity that needs approval is saved as Closed Won',
         does: 'Holds the save and asks to send it for approval, or to go back and change it',
@@ -212,6 +213,19 @@ export const BUILT_IN_RULES: readonly BuiltInRuleInfo[] = [
         when: 'The approval request of an opportunity waiting to be Closed Won is rejected, recalled or cancelled',
         does: 'Sets the Sales Stage it had before',
         settings: [{ key: 'stage', kind: 'option', label: 'Sales Stage when there is no earlier one', dropdown: 'opportunity_sales_stage' }],
+    }),
+    rule({
+        key: 'subOpportunity.askDealApproval',
+        module: 'sub-opportunities',
+        entityType: 'SubOpportunity',
+        codeKey: 'subOpportunityCode',
+        name: 'Ask to send the opportunity for approval when a sub-opportunity is marked Closed Won',
+        description:
+            "Only for an opportunity that needs approval to be Closed Won (Admin › Approvals, for example over the discount policy). The whole opportunity is checked, not the part being billed, so its first sub-opportunity asks and the next ones don't once it is approved, unless what was approved changes. Off, or when the conditions set here are not met: the sub-opportunity is marked Closed Won, and the opportunity is only asked about when it is changed to Closed Won itself.",
+        trigger: { type: 'fieldChanged', fields: ['status'] },
+        when: 'A sub-opportunity of an opportunity that needs approval is marked Closed Won',
+        does: 'Holds it and asks to send the opportunity for approval',
+        settings: [],
     }),
     rule({
         key: 'subOpportunity.closeParentWhenBilled',

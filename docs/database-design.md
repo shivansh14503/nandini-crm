@@ -1,6 +1,9 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270426090000_combined_discount_policy` (Jira CRM-696: `ApprovalProcess.exemptAdmins`, §4.55; the `sales.discountPolicy`
+> setting in its new shape; `Product.maxDiscount` `No limit` renamed `Exempted`; approval processes of quotations that
+> tested only the discount policy deleted, their waiting requests cancelled), as of 2026-12-24. Before it
 > `20270425090000_sub_opportunity_document_rights` (Jira CRM-693: data only, `Roles.permissionsJson` gets `delete`, `import`
 > and `bulk` for sub-opportunities and `create`, `edit`, `delete`, `import` and `bulk` for documents, as far as each role's
 > Opportunities rights and the module's own View go, §4.1c), as of 2026-12-24. Before it
@@ -783,11 +786,11 @@ name, so the list holds only titles typed on the product form), `showTallySerial
 `20270321090000_show_tally_serial` set it to `Yes` on every product whose `tallySerialRequired` was `Yes`),
 `tallySerialRequired` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
 `product_tally_serial_required`, CRM-391: the shown serial is required; counts only with `showTallySerial` `Yes`), `multipleTallySerials` (NVARCHAR(3) `Yes` / `No`, default `No`, fixed dropdown
-`product_multiple_tally_serials`, CRM-443), `maxDiscount` (NVARCHAR(20) `Follow the policy` / `No limit` / `Own limit`,
-default `Follow the policy`, fixed dropdown `product_max_discount`, CRM-669: how the Discount Policy checks a quotation /
-opportunity line with the product, system-design §8.44), `maxDiscountPercent` DECIMAL(5,2) (the product's own line
-limit in %, set while `maxDiscount` is `Own limit`, required then and null otherwise by the products form's field rule;
-migration `20270418090000_product_max_discount`), `description`, `termsAndConditions`, `status` NVARCHAR(30) (`Active` / `Inactive`, default
+`product_multiple_tally_serials`, CRM-443; both are `No` while `showTallySerial` is `No`), `maxDiscount` (NVARCHAR(20) `Follow the policy` / `Own limit` / `Exempted`,
+default `Follow the policy`, fixed dropdown `product_max_discount`, CRM-669, CRM-698: how the discount policy checks an
+opportunity line with the product, system-design §8.44), `maxDiscountPercent` DECIMAL(5,2) (the product's own permissible
+discount in %, set while `maxDiscount` is `Own limit`, required then and null otherwise by the products form's field rule;
+migrations `20270418090000_product_max_discount`, `20270426090000_combined_discount_policy`), `description`, `termsAndConditions`, `status` NVARCHAR(30) (`Active` / `Inactive`, default
 `Active`; fixed dropdown `product_status`), `inactivityReason` NVARCHAR(500), `inactiveSince` DATETIME2 (the exact moment, shown as date + time) and
 `inactivatedBy` NVARCHAR(50) (username), `customDataJson`, audit/soft-delete. Only roles with the admin panel (`isAdminUser`) change
 `status`; making a product Inactive needs a reason and stamps `inactiveSince` / `inactivatedBy` (kept while it stays
@@ -2329,6 +2332,7 @@ record's. Audited on `ApprovalProcess` (module `approvals`).
 | `escalateTo` | NVARCHAR(50) NULL | Username; null = each waiting approver's manager |
 | `fallbackApprover` | NVARCHAR(50) NULL | Asked when a step finds nobody; null = `whenNobody` decides |
 | `whenNobody` | NVARCHAR(10) DEFAULT `'admins'` | `admins` \| `skip`: a step that finds nobody (and no fallback) asks the Automation admins, or is skipped. Migration `20270413090000_approval_when_nobody` (CRM-651) |
+| `exemptAdmins` | BIT DEFAULT 0 | 1: the process passes over what a full admin who reports to nobody saves. Migration `20270426090000_combined_discount_policy` (CRM-699) |
 | `holdsJson` | NVARCHAR(MAX) NULL | JSON array of what a record it applies to can't do until approved: `pdf`, `email`, `convert`, `closedWon`, `quoteStage` (the module's own only); null = all of the module's. Migration `20270414090000_approval_status` (CRM-653) |
 | `createdBy`, `updatedBy`, `createdAt`, `updatedAt` | | `updatedAt` is the stale-write token |
 

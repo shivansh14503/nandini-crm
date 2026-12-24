@@ -73,6 +73,13 @@ export interface ParentClosedWon {
     reason?: string;
 }
 
+/** The saved sub-opportunity of Mark as Closed Won, with what happened to its opportunity. */
+export interface ClosedWonResult extends SubOpportunity {
+    parentClosedWon?: ParentClosedWon;
+    /** Still In Process: its opportunity was sent for approval and has to be approved first (CRM-700). */
+    parentSentForApproval?: true;
+}
+
 export interface SubOpportunity extends SubOpportunityTotals {
     id: string;
     /** OPP-0042-S1. */

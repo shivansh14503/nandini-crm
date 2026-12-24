@@ -1193,7 +1193,7 @@ stays. Earlier entries below that mention partner companies are history.
       (Jira CRM-289): the opportunity drawer no longer offers "Revise Quote" (CRM-250, removed with its
       `opportunitySyncedAt` column); once a quotation exists its button is "View Quote", opening the latest version. Changed 2026-12-09 (Jira
       CRM-349): the revise form takes the organization's and contact's current name, GST, address, number and email.
-- [x] SAL-03 Discount policy (uses the product's MSP) — M, Should, P9. Jira CRM-424. **Done 2026-12-11.** Company setting `sales.discountPolicy` (limits per role on line and lump sum discount, below MSP), refused or sent for approval through AUT-03; Admin › Sales setup › Discount policy and a hint on the forms. See system design §8.44.
+- [x] SAL-03 Discount policy (uses the product's MSP) — M, Should, P9. Jira CRM-424. **Done 2026-12-11.** Company setting `sales.discountPolicy` (limits per role on line and lump sum discount, below MSP), refused or sent for approval through AUT-03; Admin › Sales setup › Discount policy and a hint on the forms. Replaced by the combined policy (Phase 34).
 - [ ] SAL-04 Targets and forecast — L, Should, P9
 - [x] SAL-05 Web-to-lead forms — L, Should, P3. Jira CRM-287 (2026-12-07): Admin › Web Forms (`/admin/web-forms`)
       builds forms from lead fields (Form Builder labels, custom fields included, plus Message), each with a hosted page
@@ -1906,6 +1906,17 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 - [x] One person's day: what they opened, their calls, meetings, emails and changes on one timeline (CRM-689).
 - [x] Team: work done on time, person by person and day by day, with an export (CRM-690).
 - [x] Everybody's own day in My Profile, and a daily summary email to each manager (CRM-691).
+
+### Phase 34 — Combined discount policy (epic CRM-696, 2026-12-24)
+
+One strict rule for everyone in place of limits per role (system design §8.44).
+
+- [x] The two checks on an opportunity, each product's discount and the combined benefit (product discounts + Commission +
+      Lump Sum Discount), with the default permissible discount and what counts set by an admin (CRM-697).
+- [x] Products: Follow the policy, Own limit or Exempted (CRM-698).
+- [x] An approval process can leave out an admin with no manager (CRM-699).
+- [x] A deal billed in parts is approved as a whole before its first sub-opportunity is Closed Won (CRM-700).
+- [x] The opportunity form shows the permissible limit and the actual benefit while it is filled in (CRM-701).
 
 ## Part 3 — Keeping these documents current
 

@@ -35,6 +35,7 @@ export interface ApprovalProcessRow {
     escalateTo: string | null;
     fallbackApprover: string | null;
     whenNobody: string;
+    exemptAdmins: boolean;
     holdsJson: string | null;
     createdBy: string;
     updatedBy: string | null;
@@ -94,6 +95,7 @@ export function toProcessDef(row: ApprovalProcessRow): ApprovalProcessDef {
         escalateTo: row.escalateTo,
         fallbackApprover: row.fallbackApprover,
         whenNobody: row.whenNobody === 'skip' ? 'skip' : 'admins',
+        exemptAdmins: row.exemptAdmins,
         holds: parseHolds(row.module as ApprovalModule, row.holdsJson),
     };
 }
@@ -125,6 +127,7 @@ const auditSnapshot = (def: ApprovalProcessDef) => ({
     escalateTo: def.escalateTo,
     fallbackApprover: def.fallbackApprover,
     whenNobody: def.whenNobody,
+    exemptAdmins: def.exemptAdmins,
     holds: def.holds,
 });
 
@@ -203,6 +206,7 @@ export async function checkedProcess(db: Db, module: ApprovalModule, body: Proce
         escalateTo: body.escalateHours ? escalateTo : null,
         fallbackApprover,
         whenNobody: body.whenNobody,
+        exemptAdmins: body.exemptAdmins,
         // Only the module's own holds; none sent: all of them.
         holds: body.holds ? MODULE_HOLDS[module].filter((hold) => body.holds?.includes(hold)) : [...MODULE_HOLDS[module]],
     };
@@ -219,6 +223,7 @@ const processData = (def: Omit<ApprovalProcessDef, 'id'>) => ({
     escalateTo: def.escalateTo,
     fallbackApprover: def.fallbackApprover,
     whenNobody: def.whenNobody,
+    exemptAdmins: def.exemptAdmins,
     holdsJson: JSON.stringify(def.holds),
 });
 

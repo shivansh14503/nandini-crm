@@ -5,6 +5,7 @@ import { Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogT
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 
+import { SendForApprovalDialog } from '@/components/approvals/SendForApprovalDialog';
 import { usePermissions } from '@/hooks/usePermissions';
 import { ApiClientError } from '@/services/apiClient';
 import { subOpportunityService } from '@/services/subOpportunity.service';
@@ -68,25 +69,32 @@ export async function deleteSubOpportunity(record: Pick<SubOpportunity, 'id' | '
     }
 }
 
-/** Mark as Closed Won: Invoice No and Invoice Date are needed by then (filled from the sub-opportunity, editable here). */
+/**
+ * Mark as Closed Won: Invoice No and Invoice Date are needed by then (filled from the sub-opportunity, editable here).
+ * An opportunity that needs approval first is sent for it from here, in the same dialog (CRM-700).
+ */
 function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpportunity; open: boolean; onClose: () => void; notify: Notify }) {
     const [invoiceNo, setInvoiceNo] = useState(record.invoiceNo);
     const [invoiceDate, setInvoiceDate] = useState(record.invoiceDate);
     const [submitted, setSubmitted] = useState(false);
     const [busy, setBusy] = useState(false);
     const [invoiceNoError, setInvoiceNoError] = useState('');
+    /** Why the opportunity needs approval before this one can be marked: the dialog that offers to send it. */
+    const [approval, setApproval] = useState<{ message: string; reasons: string[] } | null>(null);
     const missingNo = !invoiceNo.trim();
     const missingDate = !invoiceDate;
 
-    const confirm = async () => {
+    const confirm = async (sendForApproval = false) => {
         setSubmitted(true);
         if (missingNo || missingDate) return;
         setBusy(true);
         try {
-            const saved = await subOpportunityService.markClosedWon(record.id, { invoiceNo: invoiceNo.trim(), invoiceDate });
+            const saved = await subOpportunityService.markClosedWon(record.id, { invoiceNo: invoiceNo.trim(), invoiceDate, ...(sendForApproval && { sendForApproval }) });
             // Billing the last of the opportunity moves it to Closed Won (built-in workflow rule, CRM-661).
             const parent = saved.parentClosedWon;
-            if (parent && !parent.closed) {
+            if (saved.parentSentForApproval) {
+                notify(`${record.opportunityCode} was sent for approval. Mark ${record.subOpportunityCode} as Closed Won once it is approved.`, 'success');
+            } else if (parent && !parent.closed) {
                 notify(`${record.subOpportunityCode} is marked as Closed Won, but ${parent.opportunityCode} could not be moved to Closed Won: ${parent.reason ?? 'its save was refused.'}`, 'error');
             } else {
                 notify(
@@ -98,6 +106,11 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
             }
             onClose();
         } catch (err) {
+            if (err instanceof ApiClientError && err.details?.code === 'APPROVAL_REQUIRED' && err.details.approval) {
+                setApproval({ message: err.message, reasons: err.details.approval.reasons });
+                return;
+            }
+            setApproval(null);
             const invoiceError = err instanceof ApiClientError ? (err.details?.errors ?? []).find((e) => e.path?.[0] === 'invoiceNo') : undefined;
             if (invoiceError) setInvoiceNoError(invoiceError.message);
             notify(err instanceof Error ? err.message : 'It could not be marked as Closed Won.');
@@ -106,6 +119,19 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
         }
     };
 
+    if (approval) {
+        return (
+            <SendForApprovalDialog
+                open={open}
+                message={approval.message}
+                reasons={approval.reasons}
+                sending={busy}
+                error={null}
+                onSend={() => void confirm(true)}
+                onChange={onClose}
+            />
+        );
+    }
     return (
         <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
             <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>Mark as Closed Won</DialogTitle>

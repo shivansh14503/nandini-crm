@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../config/fieldLimits';
+import { FOLLOW_DISCOUNT_POLICY } from '../lib/line-items/discountBenefit';
 import { ACTIVE_PRODUCT_STATUS, PRODUCT_STATUSES } from '../types/product.types';
 import { customFieldsSchema, optionalLongText, optionalString, optionalText, requiredText } from './common';
 
@@ -23,7 +24,7 @@ export const productFormSchema = z
     tallySerialRequired: optionalString.default('No'),
     multipleTallySerials: optionalString.default('No'),
     /** CRM-669: Maximum Discount (%) is shown, required and emptied by Maximum Discount through the Field Rules. */
-    maxDiscount: optionalString.default('Follow the policy'),
+    maxDiscount: optionalString.default(FOLLOW_DISCOUNT_POLICY),
     maxDiscountPercent: optionalString,
     description: optionalLongText,
     termsAndConditions: optionalLongText,

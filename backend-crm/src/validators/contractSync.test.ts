@@ -1096,12 +1096,9 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.ok(constants.includes(`APPROVALS: '${AP.APPROVALS_PAGE}'`), 'ROUTES.APPROVALS');
         assert.ok(existsSync(path.join(FRONTEND_SRC, `app${AP.APPROVALS_PAGE}/page.tsx`)), 'the Approvals page');
     });
-    it('frontend types/discountPolicy.types.ts matches the discount policy modules, actions and default (SAL-03)', async () => {
+    it('frontend types/discountPolicy.types.ts matches the discount policy setting and default (CRM-696)', async () => {
         const frontend = await loadFrontend<Record<string, unknown> & { defaultDiscountPolicy: () => unknown }>('types/discountPolicy.types.ts');
         assert.equal(frontend.DISCOUNT_POLICY_SETTING_KEY, DISCOUNT_POLICY_SETTING.key);
-        assert.deepEqual(frontend.DISCOUNT_POLICY_MODULES, [...DP.DISCOUNT_POLICY_MODULES]);
-        assert.deepEqual(frontend.DISCOUNT_POLICY_ACTIONS, [...DP.DISCOUNT_POLICY_ACTIONS]);
-        assert.equal(frontend.MAX_POLICY_ROLES, DP.MAX_POLICY_ROLES);
         assert.deepEqual(frontend.defaultDiscountPolicy(), DP.defaultDiscountPolicy());
     });
     it('frontend types/reportSchedule.types.ts matches the scheduled report targets, formats, frequencies and limits (RPT-04)', async () => {

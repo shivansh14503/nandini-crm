@@ -102,6 +102,8 @@ export interface ApprovalProcessInput {
     /** Username asked when a step finds nobody; null: `whenNobody` decides. */
     fallbackApprover: string | null;
     whenNobody: WhenNobody;
+    /** A full admin who reports to nobody needs no approval (CRM-699). */
+    exemptAdmins: boolean;
     /** What a record this process applies to can't do until it is approved: some of MODULE_HOLDS of its module. */
     holds: HoldAction[];
 }

@@ -45,7 +45,7 @@ export async function closeParentWhenFullyBilled(
     const opportunityCode = parent.opportunityCode;
     const runRecord = { ...(await record()), id: sub.id };
     try {
-        await opportunityService.update(parent.id, { salesStage: CLOSED_WON_STAGE }, WORKFLOW_ACTOR);
+        await opportunityService.update(parent.id, { salesStage: CLOSED_WON_STAGE }, WORKFLOW_ACTOR, { savedFor: user.username });
     } catch (err) {
         const reason = err instanceof Error && err.message ? err.message : 'The opportunity could not be saved.';
         await run.log(prisma, runRecord, `${opportunityCode} not moved to ${CLOSED_WON_STAGE}: ${reason}`, user, 'failed');

@@ -10,7 +10,7 @@ export interface SendForApprovalDialogProps {
     open: boolean;
     /** What the record can't do as it is ("This opportunity needs approval."). */
     message: string;
-    /** Why, one line each ("Line 1: 25% discount is over your limit of 10%"). */
+    /** Why, one line each ("Gold: discount 25% (₹5,000) is over the permissible 10% (₹2,000)"). */
     reasons: readonly string[];
     sending: boolean;
     error: string | null;

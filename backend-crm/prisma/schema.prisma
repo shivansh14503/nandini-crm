@@ -940,11 +940,11 @@ model Product {
   tallySerialRequired String  @default("No") @db.NVarChar(3)
   /// Yes / No (fixed options, CRM-443): an opportunity line item with this product may hold several Tally Serial Nos.
   multipleTallySerials String @default("No") @db.NVarChar(3)
-  /// Maximum Discount (fixed `product_max_discount` options, CRM-669): how the Discount Policy checks a quotation /
-  /// opportunity line with this product. Follow the policy: the saver's role limit; No limit: the line is never
-  /// checked (nor its MSP); Own limit: Maximum Discount (%) below, in place of the role's line limit.
+  /// Maximum Discount (fixed `product_max_discount` options, CRM-669, CRM-698): how the Discount Policy checks an
+  /// opportunity line with this product. Follow the policy: its default permissible discount; Own limit: Maximum
+  /// Discount (%) below instead; Exempted: the line is left out of the policy.
   maxDiscount        String   @default("Follow the policy") @db.NVarChar(20)
-  /// The product's own line discount limit (% of the line's Gross Amount): set while Maximum Discount = Own limit
+  /// The product's own permissible discount (% of the line's Gross Amount): set while Maximum Discount = Own limit
   /// (required then, emptied otherwise by the products form's Field Rules), else null.
   maxDiscountPercent Decimal? @db.Decimal(5, 2)
   description        String?  @db.NVarChar(Max)
@@ -3811,6 +3811,8 @@ model ApprovalProcess {
   fallbackApprover String?  @db.NVarChar(50)
   /// A step that finds nobody and has no fallback approver: admins (ask the Automation admins) | skip (CRM-651).
   whenNobody       String   @default("admins") @db.NVarChar(10)
+  /// A full admin who reports to nobody needs no approval: the process passes over what they save (CRM-699).
+  exemptAdmins     Boolean  @default(false)
   /// What a record that isn't approved can't do (JSON HoldAction[], CRM-653); null: every hold of the module.
   holdsJson        String?  @db.NVarChar(Max)
   createdBy        String   @db.NVarChar(50)
