@@ -118,3 +118,75 @@ export interface PulseNow {
     latest: (PulseEvent & { person: PulsePerson })[];
     teams: PulseTeam[];
 }
+
+// ── One person's day ─────────────────────────────────────────────────────────
+
+export type PulseMomentKind = 'change' | 'open' | 'email' | 'signin' | PulseBusyKind;
+
+/** One thing a person did. */
+export interface PulseMoment {
+    id: string;
+    kind: PulseMomentKind;
+    at: string;
+    /** When it ended: a record they had open, a call, a meeting, a visit. */
+    to: string | null;
+    /** `Updated`, `Status changed`… for a change. */
+    action: string | null;
+    /** What changed, or an email's subject; null when the viewer may not read it. */
+    text: string | null;
+    record: PulseRecord | null;
+}
+
+/** A number of the day beside what is usual for the person; `usual` is null until there are enough days to tell. */
+export interface PulseFigure {
+    value: number;
+    usual: number | null;
+}
+
+/** Something still to do today. */
+export interface PulseTask {
+    record: PulseRecord;
+    /** Its Followup Type; null for a ticket. */
+    type: string | null;
+    /** The day it is due, and the moment when it has one. */
+    due: string;
+    at: string | null;
+    late: boolean;
+    remindedAt: string | null;
+}
+
+export interface PulsePersonDay {
+    asOf: string;
+    today: string;
+    day: string;
+    workday: boolean;
+    hours: PulseHours;
+    person: PulsePerson;
+    /** Their activity is recorded: they accepted the notice. */
+    recorded: boolean;
+    /** The details of days before this one are deleted: only how long they were active is left. */
+    detailsFrom: string;
+    /** The first day anything can be known of. */
+    firstDay: string;
+    /** What they are doing now; null for another day than today. */
+    now: PulseNowRow | null;
+    stretches: PulseStretch[];
+    /** The newest first. */
+    moments: PulseMoment[];
+    /** Usual = by this time of day, for today. Meetings count visits too; both null when Pulse leaves them out (a setting). */
+    calls: PulseFigure | null;
+    meetings: PulseFigure | null;
+    emails: PulseFigure;
+    changes: PulseFigure;
+    activeSeconds: PulseFigure;
+    recordsOpened: number;
+    /** Today: done and late as they stand now. Another day: done on time, and late when they weren't. */
+    due: PulseDue;
+    /** What is left of today, what is late first; empty for another day. */
+    tasks: PulseTask[];
+    /** Active seconds by module, and by record. */
+    modules: PulseShare[];
+    records: { record: PulseRecord; seconds: number }[];
+    /** Active seconds on the last working days up to this one. */
+    days: { day: string; activeSeconds: number }[];
+}

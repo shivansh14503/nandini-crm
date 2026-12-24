@@ -1,6 +1,6 @@
 import type { ApiResponse } from '@/types/api.types';
 import type { NoticePerson, PulseBeat, PulseMe } from '@/types/pulse.types';
-import type { PulseNow } from '@/types/pulseScreens.types';
+import type { PulseNow, PulsePersonDay } from '@/types/pulseScreens.types';
 import { apiClient } from './apiClient';
 
 const BASE = '/api/pulse';
@@ -23,7 +23,12 @@ export const pulseService = {
     async now(team: string | null): Promise<PulseNow> {
         return (await apiClient.get<ApiResponse<PulseNow>>(`${BASE}/now${team ? `?team=${encodeURIComponent(team)}` : ''}`)).data;
     },
-    async remind(username: string): Promise<{ remindedAt: string }> {
-        return (await apiClient.post<ApiResponse<{ remindedAt: string }>>(`${BASE}/people/${encodeURIComponent(username)}/remind`, {})).data;
+    /** One person's day; null = today. */
+    async day(username: string, date: string | null): Promise<PulsePersonDay> {
+        return (await apiClient.get<ApiResponse<PulsePersonDay>>(`${BASE}/people/${encodeURIComponent(username)}/day${date ? `?date=${date}` : ''}`)).data;
+    },
+    /** About their work in general, or about one open record of theirs. */
+    async remind(username: string, record: { module: string; id: string } | null): Promise<{ remindedAt: string }> {
+        return (await apiClient.post<ApiResponse<{ remindedAt: string }>>(`${BASE}/people/${encodeURIComponent(username)}/remind`, record ? { record } : {})).data;
     },
 };

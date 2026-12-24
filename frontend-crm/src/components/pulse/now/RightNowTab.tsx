@@ -13,8 +13,8 @@ import { useAuth } from '@/context/AuthContext';
 import { NOW_REFRESH_MS, usePulseNow, useRemindPerson } from '@/hooks/queries/usePulse';
 import type { PulseMe } from '@/types/pulse.types';
 import type { PulseNow } from '@/types/pulseScreens.types';
+import { ModuleBars } from '../kit/Bars';
 import { stripMarks } from '../kit/DayStrip';
-import { ModuleBars } from '../kit/ModuleBars';
 import { LivePill, TeamPill } from '../kit/pills';
 import { PulseCard } from '../kit/PulseCard';
 import { clockOf } from '../kit/time';
@@ -57,12 +57,12 @@ export function RightNowTab({ tabs, me, team }: RightNowTabProps) {
             }
         >
             {isError && <FailNote onRetry={refresh}>{data ? `Couldn’t refresh. This is from ${clockOf(data.asOf)}.` : 'Couldn’t read what people are doing.'}</FailNote>}
-            {data ? <Everyone data={data} stale={isPlaceholderData} /> : !isError && <Loading />}
+            {data ? <Everyone data={data} team={team} stale={isPlaceholderData} /> : !isError && <Loading />}
         </PulseFrame>
     );
 }
 
-function Everyone({ data, stale }: { data: PulseNow; stale: boolean }) {
+function Everyone({ data, team, stale }: { data: PulseNow; team: string | null; stale: boolean }) {
     const { user } = useAuth();
     const phone = useMediaQuery(useTheme().breakpoints.down('md'));
     const [filter, setFilter] = useState<NowFilter | null>(null);
@@ -89,7 +89,7 @@ function Everyone({ data, stale }: { data: PulseNow; stale: boolean }) {
                     sx={{ flex: '999 1 700px', maxWidth: '100%' }}
                 >
                     {rows.length > 0 ? (
-                        <List data={data} rows={rows} self={user?.username ?? ''} sending={remind.isPending ? remind.variables : null} onRemind={remind.mutate} />
+                        <List data={data} rows={rows} self={user?.username ?? ''} team={team} sending={remind.isPending ? remind.variables.username : null} onRemind={(username) => remind.mutate({ username, record: null })} />
                     ) : (
                         <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>{filter ? 'Nobody right now.' : 'Nobody reports to them.'}</Box>
                     )}

@@ -3,6 +3,7 @@ import { authenticate, forbidWhileImpersonating, requireAdminArea } from '../../
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { PULSE_AREA } from './pulse.access.js';
+import { personDay } from './pulse.day.js';
 import { acceptPulseNotice, noticeStatus, pulseMe } from './pulse.me.js';
 import { pulseNow } from './pulse.now.js';
 import { beatSchema, recordBeat } from './pulse.record.js';
@@ -17,6 +18,8 @@ import { remind } from './pulse.remind.js';
  *   GET  /notice/people  → who accepted the notice and who hasn't yet (Monitoring area)
  *   GET  /now?team=      → PulseNow: everybody I see with what they have open, their day so far, what is due and who needs
  *                          attention; `team` = a manager, for them and the people below them
+ *   GET  /people/:username/day?date=  → PulsePersonDay: one person's day (today by default); also my own, while the setting
+ *                          `access.ownDay` allows it
  *   POST /people/:username/remind  { record? } → { remindedAt }: a notification asking them to look at their work, or at one
  *                          open record of theirs; at most one in two hours, then `remindedAt` is that of the last
  *
@@ -49,6 +52,10 @@ pulseRouter.get('/notice/people', requireAdminArea(PULSE_AREA), async (_req: Req
 
 pulseRouter.get('/now', async (req: Request, res: Response) => {
     sendSuccess(res, await pulseNow(req.query, requireUser(req)));
+});
+
+pulseRouter.get('/people/:username/day', async (req: Request, res: Response) => {
+    sendSuccess(res, await personDay(String(req.params.username), req.query, requireUser(req)));
 });
 
 pulseRouter.post('/people/:username/remind', async (req: Request, res: Response) => {

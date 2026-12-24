@@ -1,38 +1,11 @@
 'use client';
 
 import { Box } from '@mui/material';
-import { dash, focusRing, HOVER, plainButton, pressedSx, stillSx, surface, tint, tnum, type, type Sx } from '@/components/dashboards/kit/dash';
-import { TickBar } from '@/components/dashboards/kit/TickBar';
+import { dash, focusRing, HOVER, plainButton, pressedSx, stillSx, surface, tint, type } from '@/components/dashboards/kit/dash';
 import type { PulseDue, PulseNowRow } from '@/types/pulseScreens.types';
-import { StateMark, WarnChip } from '../kit/marks';
+import { DueTile } from '../kit/DueTile';
+import { StateMark } from '../kit/marks';
 import { FILTERS, isIn, type NowFilter } from './nowText';
-
-const DUE_TIP = 'Follow-ups, tasks, calls, meetings and tickets\nDone of those due today';
-
-/** Work due today: what is done of it, and what is late. */
-export function DueTile({ due, sx }: { due: PulseDue; sx?: Sx }) {
-    return (
-        <Box data-tip={DUE_TIP} sx={{ flex: '2 1 280px', minWidth: 0, p: { xs: '12px 14px', md: '14px 20px 14px 18px' }, ...sx }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: 22, ...type.label }}>
-                <Box component="span" sx={{ flex: 1 }}>
-                    Due today
-                </Box>
-                {due.late > 0 && <WarnChip>{due.late} late</WarnChip>}
-            </Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: '16px', mt: '2px' }}>
-                <Box component="span" sx={{ whiteSpace: 'nowrap', ...tnum }}>
-                    <Box component="span" sx={{ ...type.value, fontSize: '1.75rem' }}>
-                        {due.done}
-                    </Box>
-                    <Box component="span" sx={{ ...type.label, ml: '6px' }}>
-                        of {due.total}
-                    </Box>
-                </Box>
-                <TickBar share={due.total ? due.done / due.total : 0} height={24} sx={{ flex: 1, minWidth: 0 }} />
-            </Box>
-        </Box>
-    );
-}
 
 export interface NowTilesProps {
     people: readonly PulseNowRow[];
