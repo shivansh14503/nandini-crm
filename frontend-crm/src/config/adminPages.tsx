@@ -38,6 +38,7 @@ import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
+import { PulseIcon } from '@/components/pulse/PulseIcon';
 import { ROUTES } from '@/config/constants';
 
 /**
@@ -499,6 +500,17 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         settings: [
             { label: 'Security alerts', href: `${ROUTES.AUDIT_LOG}?tab=alerts`, keywords: ['alerts', 'suspicious', 'mass delete', 'large export', 'admin granted'] },
         ],
+    },
+    {
+        key: 'pulse',
+        area: 'monitoring',
+        title: 'Pulse',
+        description: 'Who is using what in the CRM, how active they are and what they got done. Set what is recorded, who sees it, the notice staff accept first and when somebody needs attention.',
+        icon: <PulseIcon />,
+        href: ROUTES.PULSE,
+        highlights: ['Active and idle', 'Records opened', 'Needs attention', 'Notice to staff'],
+        keywords: ['pulse', 'user activity', 'employee activity', 'who is online', 'active time', 'idle time', 'monitoring', 'productivity', 'time spent'],
+        settings: [{ label: 'Pulse settings', href: ROUTES.PULSE_SETTINGS, keywords: ['record activity', 'idle after', 'needs attention', 'notice', 'privacy', 'daily summary', 'keep history'] }],
     },
     {
         key: 'system-health',

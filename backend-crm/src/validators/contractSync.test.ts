@@ -100,6 +100,7 @@ import {
 import { HEALTH_WARNING_LIMITS, HEALTH_WARNINGS_SETTING } from '../modules/system-health/systemHealth.setting.js';
 import { PURGE_AFTER_DAYS, RECYCLE_BIN_SETTING } from '../modules/recycle-bin/recycleBin.setting.js';
 import { BUSINESS_HOURS_SETTING, MAX_WINDOWS_PER_DAY, WEEKDAYS, defaultBusinessHours } from '../modules/business-hours/businessHours.setting.js';
+import * as pulseSetting from '../modules/pulse/pulse.setting.js';
 import { CURRENCIES_SETTING, RATE_SOURCES, REFRESH_HOURS, defaultCurrencySettings } from '../modules/currencies/currencies.setting.js';
 import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE, roundRate, SMALL_RATE_DECIMALS } from '../modules/currencies/currency.catalog.js';
 import { RATE_SOURCE_LABELS } from '../modules/currencies/rateSources.js';
@@ -999,6 +1000,14 @@ describe('backend ↔ frontend contract', { skip }, () => {
         assert.deepEqual([...frontend.WEEKDAYS], [...WEEKDAYS]);
         assert.deepEqual(frontend.defaultBusinessHours(), defaultBusinessHours());
     });
+    it('frontend types/pulse.types.ts matches the Pulse setting (CRM-685)', async () => {
+        const frontend = await loadFrontend<Record<string, unknown>>('types/pulse.types.ts');
+        assert.equal(frontend.PULSE_SETTING_KEY, pulseSetting.PULSE_SETTING.key);
+        for (const choices of ['IDLE_AFTER_CHOICES', 'ATTENTION_IDLE_CHOICES', 'ATTENTION_LATE_CHOICES', 'ATTENTION_ON_TIME_CHOICES', 'DETAIL_DAYS_CHOICES'] as const) {
+            assert.deepEqual(frontend[choices], pulseSetting[choices], choices);
+        }
+    });
+
     it('frontend types/currency.types.ts matches the currencies setting and rate sources (ORG-04)', async () => {
         const frontend = await loadFrontend<{
             CURRENCIES_SETTING_KEY: string;

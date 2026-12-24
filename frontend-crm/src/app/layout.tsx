@@ -17,6 +17,7 @@ import { BackgroundImports } from "@/components/common/import/BackgroundImports"
 import { AdminRecentPagesTracker } from "@/components/settings/admin-home/AdminRecentPagesTracker";
 import { SavedRecordApproval } from "@/components/approvals/SavedRecordApproval";
 import { RecordPageSaveFlash } from "@/components/common/RecordPageSaveFlash";
+import { PulseTracker } from "@/components/pulse/tracker/PulseTracker";
 import { AppFreshness } from "@/components/common/AppFreshness";
 import { APP_CONFIG } from "@/config/constants";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
@@ -70,6 +71,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <AdminRecentPagesTracker />
                 <RecordPageSaveFlash />
                 <SavedRecordApproval />
+                <PulseTracker />
               </Suspense>
               {/* A session that ends while unsaved edits are on screen: sign in again without leaving the page.
                   The dialog itself loads on demand the first time it is needed. */}

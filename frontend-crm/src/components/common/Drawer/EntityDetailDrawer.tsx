@@ -41,6 +41,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import type { OwnedRecord } from '@/utils/permissions';
 import { RecordApprovalBanner } from '@/components/approvals/RecordApprovalBanner';
 import { RaisedLayer } from '../RaisedLayer';
+import { useOpenRecord } from '@/components/pulse/tracker/openRecords';
 import { RecordEditableProvider } from '../RecordEditAccess';
 
 const CHANGES_TAB_ID = 'changes-tab';
@@ -124,6 +125,8 @@ export function EntityDetailDrawer({
             (typeof primaryActionProp?.label === 'string' && /^edit\b/i.test(primaryActionProp.label)));
     const headerActions = editAllowed || !headerActionsProp ? headerActionsProp : { ...headerActionsProp, onEdit: undefined };
     const primaryAction = editAllowed || !primaryIsEdit ? primaryActionProp : undefined;
+    // What the person has open, for Pulse (CRM-686).
+    useOpenRecord(open ? auditEntity?.type : undefined, auditEntity?.id);
     const [currentTab, setCurrentTab] = useResetTab<number>(defaultTabIndex);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
     const [internalCollapsed, setInternalCollapsed] = useState<boolean>(false);
