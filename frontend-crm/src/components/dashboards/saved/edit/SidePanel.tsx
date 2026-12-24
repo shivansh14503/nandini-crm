@@ -6,7 +6,8 @@ import { Box, Drawer, IconButton, useMediaQuery, useTheme } from '@mui/material'
 import { useRegisterRightPanel } from '@/components/layout/rightPanelStore';
 import { FLOAT_INSET, GLASS_RADIUS, GLASS_SHADOW } from '@/theme/glass';
 import { dash, type } from '../../kit/dash';
-import { PANEL_WIDTH } from '../board/panelWidth';
+import { BAR_TOP } from '../board/grid';
+import { PANEL_WIDTH, ROOMY } from '../board/panelWidth';
 
 /** The room at its sides. */
 export const PANEL_SIDE = { xs: '16px', md: '20px' } as const;
@@ -30,10 +31,13 @@ export interface SidePanelProps {
     onClose: () => void;
 }
 
-/** A panel at the right of a board: beside it on a wide window, over it on a narrower one, a sheet from the bottom on a phone. */
+/** A panel at the right of a board: beside it, over it where there is no room for both, a sheet from the bottom on a phone. */
 export function SidePanel({ title, aside, top, docked, clear = false, children, foot, onLeave, onClose }: SidePanelProps) {
     const phone = useMediaQuery(useTheme().breakpoints.down('sm'));
-    useRegisterRightPanel(docked, PANEL_WIDTH);
+    // The CRM's own bar ends short of it, as of a record's drawer; where too little of the bar would be left, it stands under it.
+    const beside = useMediaQuery(ROOMY);
+    const from = beside ? FLOAT_INSET : BAR_TOP;
+    useRegisterRightPanel(docked && beside, PANEL_WIDTH);
     return (
         <Drawer
             open
@@ -56,7 +60,7 @@ export function SidePanel({ title, aside, top, docked, clear = false, children, 
                         display: 'flex',
                         flexDirection: 'column',
                         ...(docked
-                            ? { width: PANEL_WIDTH, top: FLOAT_INSET, right: FLOAT_INSET, height: `calc(100% - ${FLOAT_INSET * 2}px)`, borderRadius: GLASS_RADIUS, border: `1px solid ${dash.line}`, boxShadow: GLASS_SHADOW }
+                            ? { width: PANEL_WIDTH, top: from, right: FLOAT_INSET, height: `calc(100% - ${from + FLOAT_INSET}px)`, borderRadius: GLASS_RADIUS, border: `1px solid ${dash.line}`, boxShadow: GLASS_SHADOW }
                             : phone
                               ? { height: '92dvh', borderRadius: '18px 18px 0 0' }
                               : { width: 'min(420px, calc(100vw - 48px))' }),

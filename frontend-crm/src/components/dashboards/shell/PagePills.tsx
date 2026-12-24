@@ -17,14 +17,19 @@ export const clockText = (ms: number) => {
     return wall ? fmtTime(wall.slice(11, 16)) : '';
 };
 
-/** When the numbers were read; a press reads all of them again. */
-export function UpdatedPill() {
+/** A time of day with as many digits as any has. */
+const TEN_O_CLOCK = new Date(2026, 0, 1, 10, 0).getTime();
+
+/** When the numbers were read; a press reads all of them again. `coming`: there will be some, though nothing is being read yet. */
+export function UpdatedPill({ coming }: { coming: boolean }) {
     const { reading, readAt, failed } = useDashboardPulse();
     const refresh = useRefreshNow();
     const time = readAt ? clockText(readAt) : '';
     // A dashboard with nothing on it yet.
-    if (!reading && !failed && !time) return null;
+    if (!reading && !failed && !time && !coming) return null;
     const text = failed ? 'Not updated' : reading || !time ? 'Updating…' : `Updated ${time}`;
+    /** As wide as it ever gets, so that nothing beside it moves while the page is read. */
+    const widest = `Updated ${clockText(TEN_O_CLOCK)}`;
     return (
         <Box
             component="button"
@@ -55,13 +60,13 @@ export function UpdatedPill() {
                 aria-hidden
                 sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, backgroundColor: failed ? dash.warn : 'var(--mui-palette-success-main)', boxShadow: `0 0 0 3px ${tint(failed ? dash.warn : 'var(--mui-palette-success-main)', 20)}`, opacity: reading ? 0.35 : 1, transition: `opacity ${HOVER}`, ...stillSx }}
             />
-            <Box component="span" sx={{ display: { xs: failed ? 'inline' : 'none', sm: 'inline' } }}>
+            <Box component="span" data-full={failed ? undefined : true} sx={{ display: { xs: failed ? 'inline' : 'none', sm: 'inline-grid' }, textAlign: 'left', '&::after': { content: `"${widest}"`, height: 0, overflow: 'hidden', visibility: 'hidden' } }}>
                 {text}
             </Box>
-            {/* On a phone the time says it all. */}
-            {!failed && time && (
-                <Box component="span" sx={{ display: { sm: 'none' } }}>
-                    {time}
+            {/* On a phone, and beside the editor of a dashlet, the time says it all. */}
+            {!failed && (
+                <Box component="span" data-brief sx={{ display: { sm: 'none' } }}>
+                    {time || '…'}
                 </Box>
             )}
         </Box>

@@ -19,6 +19,8 @@ export interface UseFormDraftGuardOptions<T = unknown> {
     navigate?: (href: string) => void;
     /** Called when the user confirms "Discard & Leave", before navigating, so the form can reset itself. */
     onDiscard?: () => void;
+    /** The page stays once the changes are saved or cancelled (a dashboard, not a form of its own): the guard's history entry is taken off again, so that Back works at the first press. */
+    stays?: boolean;
     /** @deprecated Drafts are no longer stored; ignored. */
     draftKey?: string;
     /** @deprecated Drafts are no longer stored; ignored. */
@@ -67,10 +69,12 @@ const isGuardEntry = () =>
  * Browser Back, and tab close / reload, and exposes a confirm-before-leave helper for Cancel buttons.
  * Nothing is ever persisted: leaving after "Discard & Leave" means the next visit starts blank.
  */
-export function useFormDraftGuard<T = unknown>({ isDirty, enabled = true, navigate, onDiscard }: UseFormDraftGuardOptions<T>) {
+export function useFormDraftGuard<T = unknown>({ isDirty, enabled = true, navigate, onDiscard, stays = false }: UseFormDraftGuardOptions<T>) {
     const router = useRouter();
     const [discardModalOpen, setDiscardModalOpen] = useState(false);
     const pendingNavCallback = useRef<(() => void) | null>(null);
+    /** What was asked about leads away from the page, and it is on its way there. */
+    const leavingPage = useRef(false);
     const active = enabled && isDirty;
 
     const navigateRef = useRef(navigate);
@@ -88,8 +92,9 @@ export function useFormDraftGuard<T = unknown>({ isDirty, enabled = true, naviga
     /** Kept for callers of the old API; there is no stored draft to clear. */
     const clearDraft = useCallback(() => {}, []);
 
-    const openModal = useCallback((proceed: () => void) => {
+    const openModal = useCallback((proceed: () => void, leaves = true) => {
         pendingNavCallback.current = proceed;
+        leavingPage.current = leaves;
         setDiscardModalOpen(true);
     }, []);
 
@@ -166,6 +171,14 @@ export function useFormDraftGuard<T = unknown>({ isDirty, enabled = true, naviga
         return () => window.removeEventListener('popstate', handlePopState);
     }, [active, openModal]);
 
+    useEffect(() => {
+        if (!stays || active || leavingPage.current || !isGuardEntry()) return;
+        // One step back is the same page: it stays where it was scrolled to.
+        const { scrollX, scrollY } = window;
+        window.addEventListener('popstate', () => requestAnimationFrame(() => window.scrollTo(scrollX, scrollY)), { once: true });
+        window.history.back();
+    }, [stays, active]);
+
     // 5. Confirm before an in-app exit (e.g. Cancel button) when there are unsaved changes.
     const confirmDiscard = useCallback(
         (onProceed: () => void) => {
@@ -173,14 +186,15 @@ export function useFormDraftGuard<T = unknown>({ isDirty, enabled = true, naviga
                 onProceed();
                 return;
             }
-            openModal(onProceed);
+            openModal(onProceed, !stays);
         },
-        [active, openModal]
+        [active, openModal, stays]
     );
 
     const handleKeepEditing = useCallback(() => {
         setDiscardModalOpen(false);
         pendingNavCallback.current = null;
+        leavingPage.current = false;
     }, []);
 
     const handleDiscardAndLeave = useCallback(() => {

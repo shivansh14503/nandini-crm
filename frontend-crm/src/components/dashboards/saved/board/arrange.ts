@@ -65,6 +65,24 @@ export function slotOf(widgets: readonly Placed[], id: string): Slot {
 /** Puts a widget at a place among the others. */
 export const put = <W extends Placed>(others: readonly W[], widget: W, { at, under }: Slot): W[] => settled([...others.slice(0, at), { ...widget, under }, ...others.slice(at)]);
 
+/** One more widget at a place among the others; the same list when it is there already. */
+export const withOne = <W extends Placed>(widgets: readonly W[], widget: W, slotIn: (widgets: readonly W[]) => Slot): readonly W[] =>
+    widgets.some(({ id }) => id === widget.id) ? widgets : put(widgets, widget, slotIn(widgets));
+
+/** After all the others. */
+export const atEnd = (widgets: readonly Placed[]): Slot => ({ at: widgets.length, under: false });
+
+/** Where a copy of a widget goes: beside it where its row has room for one more as wide, else right under it, so that no row breaks open. One as wide as the page gets the next row. */
+export function besideOf(widgets: readonly Placed[], id: string): Slot {
+    const cells = cellsOf(widgets);
+    const index = cells.findIndex(({ widgets: held }) => held.some((widget) => widget.id === id));
+    if (index < 0) return atEnd(widgets);
+    const cell = cells[index];
+    const taken = rowsOf(cells).find((row) => row.includes(cell))!.reduce((sum, { size }) => sum + SPAN[size], 0);
+    if (cell.size !== 'large' && taken + SPAN[cell.size] > COLUMNS) return { at: widgets.findIndex((widget) => widget.id === id) + 1, under: true };
+    return { at: cells.slice(0, index + 1).reduce((sum, { widgets: held }) => sum + held.length, 0), under: false };
+}
+
 /** What is needed to put a widget back that was taken off: where it stood, and what had stood under it. */
 export interface Taken<W extends Placed> {
     widget: W;
@@ -77,8 +95,11 @@ export function takenFrom<W extends Placed>(widgets: readonly W[], id: string): 
     const next = widgets[at + 1];
     return { widget: widgets[at], at, led: next?.under && !widgets[at].under ? next.id : null };
 }
-export const putBack = <W extends Placed>(widgets: readonly W[], { widget, at, led }: Taken<W>): W[] =>
-    settled([...widgets.slice(0, at), widget, ...widgets.slice(at)].map((other) => (other.id === led ? { ...other, under: true } : other)));
+/** Puts it back; one that is there already stays where it is. */
+export const putBack = <W extends Placed>(widgets: readonly W[], { widget, at, led }: Taken<W>): readonly W[] =>
+    widgets.some(({ id }) => id === widget.id)
+        ? widgets
+        : settled([...widgets.slice(0, at), widget, ...widgets.slice(at)].map((other) => (other.id === led ? { ...other, under: true } : other)));
 
 /** Gives a widget another width, and with it the whole column it stands in. */
 export function resize<W extends Placed>(widgets: readonly W[], id: string, size: WidgetSize): W[] {
@@ -119,6 +140,19 @@ export function keepOnly<W extends Placed>(widgets: readonly W[], shows: (widget
             const size = sizes.find(([, span]) => span === shares[i])?.[0] ?? cell.size;
             return cell.widgets.filter(shows).map((widget, j) => (widget.size === size && widget.under === j > 0 ? widget : { ...widget, size, under: j > 0 }));
         });
+    });
+}
+
+/**
+ * Where a column has lost cards that have nothing to show, a longer one beside it would end far below it: the last cards of
+ * that one get rows of their own then, as wide as the page.
+ */
+export function evened<W extends Placed>(widgets: readonly W[], shows: (widget: W) => boolean): W[] {
+    return rowsOf(cellsOf(widgets)).flatMap((row) => {
+        const there = row.map(({ widgets: held }) => held.filter(shows));
+        const short = Math.min(...row.flatMap(({ widgets: held }, i) => (there[i].length > 0 && there[i].length < held.length ? [there[i].length] : [])));
+        const leaving = there.flatMap((held) => held.slice(Math.min(short, held.length)));
+        return [...row.flatMap(({ widgets: held }) => held.filter((widget) => !leaving.includes(widget))), ...leaving.map((widget): W => ({ ...widget, under: false, size: 'large' }))];
     });
 }
 

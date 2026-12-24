@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { toWidget, type DashboardDto, type WidgetDto } from '@/types/dashboard.types';
-import { putBack, resize, takenFrom, without, type Taken } from './arrange';
+import { atEnd, putBack, resize, takenFrom, without, withOne, type Taken } from './arrange';
 
 interface Draft {
     widgets: WidgetDto[];
-    /** The board as it was read when the first thing was changed: what is saved replaces that one. */
+    /** The board as it was when the first thing was changed: what is saved replaces that one, and nothing newer. */
     of: DashboardDto;
 }
 
@@ -20,15 +20,15 @@ export function useDraft(dashboard: DashboardDto) {
     const [removed, setRemoved] = useState<Taken<WidgetDto>[]>([]);
     const widgets: readonly WidgetDto[] = draft?.widgets ?? dashboard.widgets;
 
-    const change = (next: (widgets: readonly WidgetDto[]) => WidgetDto[]) => setDraft((now) => ({ of: now?.of ?? dashboard, widgets: next(now?.widgets ?? dashboard.widgets) }));
+    const change = (next: (widgets: readonly WidgetDto[]) => readonly WidgetDto[]) => setDraft((now) => ({ of: now?.of ?? dashboard, widgets: [...next(now?.widgets ?? dashboard.widgets)] }));
 
     return {
         widgets,
         dirty: draft !== null && stored(draft.widgets) !== stored(draft.of.widgets),
-        /** When the version the draft started from was saved: the server refuses the draft if there is a newer one. */
-        since: (draft?.of ?? dashboard).updatedAt,
+        /** The version it started from. */
+        of: draft?.of ?? dashboard,
         order: (next: WidgetDto[]) => change(() => next),
-        add: (widget: WidgetDto) => change((now) => [...now, widget]),
+        add: (widget: WidgetDto) => change((now) => withOne(now, widget, atEnd)),
         resize: (id: string, size: WidgetDto['size']) => change((now) => resize(now, id, size)),
         /** Changes one widget. */
         edit: (id: string, part: Partial<WidgetDto>) => change((now) => now.map((widget) => (widget.id === id ? { ...widget, ...part } : widget))),
@@ -42,7 +42,7 @@ export function useDraft(dashboard: DashboardDto) {
         },
         /** Puts them back where they stood, the last one first. */
         undo: () => {
-            change((now) => removed.reduceRight(putBack, [...now]));
+            change((now) => removed.reduceRight<readonly WidgetDto[]>(putBack, now));
             setRemoved([]);
         },
         forget: () => setRemoved([]),

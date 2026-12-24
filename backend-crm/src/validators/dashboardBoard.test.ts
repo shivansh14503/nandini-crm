@@ -41,6 +41,10 @@ interface Arrange {
     put(others: readonly Placed[], widget: Placed, slot: Slot): Placed[];
     takenFrom(widgets: readonly Placed[], id: string): Taken | null;
     putBack(widgets: readonly Placed[], taken: Taken): Placed[];
+    withOne(widgets: readonly Placed[], widget: Placed, slotIn: (widgets: readonly Placed[]) => Slot): Placed[];
+    atEnd(widgets: readonly Placed[]): Slot;
+    besideOf(widgets: readonly Placed[], id: string): Slot;
+    evened(widgets: readonly Placed[], shows: (widget: Placed) => boolean): Placed[];
     resize(widgets: readonly Placed[], id: string, size: Size): Placed[];
     rowsOf(cells: readonly Pick<Cell, 'size'>[]): Pick<Cell, 'size'>[][];
     shareRow(row: readonly Cell[], shows: (cell: Cell) => boolean): number[];
@@ -95,6 +99,44 @@ describe('the dashlets of a board', { skip }, () => {
         assert.equal(textOf(both), 'tiles:large queue:wide week:small');
         assert.equal(textOf([a, b].reduceRight(putBack, both)), TODAY);
         assert.equal(takenFrom(board(TODAY), 'nobody'), null);
+    });
+
+    it('one that is there already is neither put back nor added a second time', async () => {
+        const { without, takenFrom, putBack, withOne, atEnd } = await load<Arrange>('saved/board/arrange.ts');
+        const taken = takenFrom(board(TODAY), 'goals')!;
+        // The same change made once more, on a board that has it.
+        assert.equal(textOf(putBack(putBack(without(board(TODAY), 'goals'), taken), taken)), TODAY);
+        const added = withOne(board('a:wide b:small'), { id: 'x', size: 'medium', under: false }, atEnd);
+        assert.equal(textOf(added), 'a:wide b:small x:medium');
+        assert.equal(withOne(added, { id: 'x', size: 'large', under: false }, atEnd), added);
+    });
+
+    it('a copy stands beside the one it was made of, or under it where the row is full', async () => {
+        const { withOne, besideOf } = await load<Arrange>('saved/board/arrange.ts');
+        const copied = (text: string, id: string) => {
+            const { size } = board(text).find((widget) => widget.id === id)!;
+            return textOf(withOne(board(text), { id: 'x', size, under: false }, (widgets) => besideOf(widgets, id)));
+        };
+        // Today’s list and one for tomorrow: the column beside them stays where it is.
+        assert.equal(copied(TODAY, 'queue'), 'tiles:large queue:wide ^x next:small ^goals ^week');
+        assert.equal(copied(TODAY, 'goals'), 'tiles:large queue:wide next:small ^goals ^x ^week');
+        assert.equal(copied(TODAY, 'tiles'), 'tiles:large x:large queue:wide next:small ^goals ^week');
+        assert.equal(copied('a:small b:small', 'a'), 'a:small x:small b:small');
+        assert.equal(copied('a:small ^b c:small', 'a'), 'a:small ^b x:small c:small');
+        assert.equal(copied('a:small b:small c:small d:medium', 'b'), 'a:small b:small ^x c:small d:medium');
+        assert.deepEqual(besideOf(board('a:small'), 'gone since'), { at: 1, under: false });
+    });
+
+    it('a column that lost cards doesn’t leave a hole beside a longer one', async () => {
+        const { evened } = await load<Arrange>('saved/board/arrange.ts');
+        const SUPPORT = 'tiles:large queue:wide ^trend load:small ^topics';
+        const without = (text: string, ...gone: string[]) => textOf(evened(board(text), ({ id }) => !gone.includes(id)));
+        assert.equal(without(SUPPORT), SUPPORT);
+        assert.equal(without(SUPPORT, 'load'), 'tiles:large queue:wide load:small ^topics trend:large');
+        // A column that is gone altogether leaves its room to the others already.
+        assert.equal(without(SUPPORT, 'load', 'topics'), SUPPORT);
+        assert.equal(without(TODAY, 'next', 'goals'), TODAY);
+        assert.equal(without('a:small ^b ^c d:small ^e f:small', 'e'), 'a:small d:small ^e f:small b:large c:large');
     });
 
     it('what stood under one that goes takes its place', async () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
@@ -10,7 +10,7 @@ import { useWidgetLibrary } from '@/hooks/queries/useDashboards';
 import { MAX_WIDGETS, sourceKey, type BuiltInWidgetKey, type LibraryWidget, type PeriodPreset, type WidgetDto } from '@/types/dashboard.types';
 import { presetLabel } from '../../filters/dashboardFilters';
 import { pillFieldSx } from '../../filters/pill';
-import { dash, ellipsis, HOVER, plainButton, stillSx, tint, tnum, type } from '../../kit/dash';
+import { dash, ellipsis, HOVER, plainButton, srOnly, stillSx, tint, tnum, type } from '../../kit/dash';
 import { EmptyNote, FailNote, Ghost } from '../../kit/States';
 import { useOwnModules } from '../edit/newDashlet';
 import { SidePanel } from '../edit/SidePanel';
@@ -21,7 +21,7 @@ import { panelColor, panelShape, WidgetShape, type Shape } from './WidgetShape';
 interface Entry {
     key: string;
     name: string;
-    /** What it shows, in one line. */
+    /** What it shows, in a sentence. */
     line: string;
     shape: Shape;
     color: string;
@@ -52,8 +52,8 @@ const reportEntry = (option: ReportOption): Entry => ({
 /** The dashlet that shows other days than today, too; and the days it is offered with, ready to add. */
 const PLANNER: BuiltInWidgetKey = 'today-queue';
 const PLANNED: readonly { preset: PeriodPreset; line: string }[] = [
-    { preset: 'tomorrow', line: 'Your calls, meetings and follow-ups of tomorrow, and what is due then.' },
-    { preset: 'next_7_days', line: 'Your calls, meetings and follow-ups of the next 7 days, day by day.' },
+    { preset: 'tomorrow', line: 'Tomorrow’s calls, meetings and follow-ups of yours, and what is due then.' },
+    { preset: 'next_7_days', line: 'The next 7 days, day by day: your calls, meetings and follow-ups.' },
 ];
 const plannedEntries = (panel: LibraryWidget): Entry[] =>
     PLANNED.map(({ preset, line }) => {
@@ -158,6 +158,8 @@ export function WidgetLibrary({ widgets, docked, onAdd, onNew, onClose }: Widget
                                         says={`Add ${entry.name}`}
                                         action="Add"
                                         full={full}
+                                        // Beside the board one sees it land; behind the list only this says that it did.
+                                        done={docked ? undefined : 'Added'}
                                         onAdd={() => onAdd(entry.make())}
                                         picture={<WidgetShape shape={entry.shape} color={entry.color} sx={{ width: 28, height: 19 }} />}
                                     />
@@ -201,11 +203,27 @@ interface EntryRowProps {
     picture: ReactNode;
     /** The dashboard holds as many as it can. */
     full: boolean;
+    /** What the row says for a moment after a press. */
+    done?: string;
     onAdd: () => void;
 }
 
+/** How long a row says that its dashlet was added. */
+const SAID_MS = 1_600;
+
 /** One thing to add; the whole row is the button. */
-const EntryRow = ({ name, line, says, action, picture, full, onAdd }: EntryRowProps) => (
+function EntryRow({ name, line, says, action, picture, full, done, onAdd }: EntryRowProps) {
+    const [added, setAdded] = useState(0);
+    useEffect(() => {
+        if (!added) return;
+        const timer = setTimeout(() => setAdded(0), SAID_MS);
+        return () => clearTimeout(timer);
+    }, [added]);
+    const press = () => {
+        if (done) setAdded(added + 1);
+        onAdd();
+    };
+    return (
     <Box
         component="button"
         type="button"
@@ -213,7 +231,7 @@ const EntryRow = ({ name, line, says, action, picture, full, onAdd }: EntryRowPr
         aria-disabled={full || undefined}
         aria-label={says}
         data-tip={full ? `Full\nA dashboard holds ${MAX_WIDGETS} dashlets at most` : `${name}\n${line}`}
-        onClick={full ? undefined : onAdd}
+        onClick={full ? undefined : press}
         sx={{
             ...plainButton,
             display: 'flex',
@@ -237,7 +255,7 @@ const EntryRow = ({ name, line, says, action, picture, full, onAdd }: EntryRowPr
             <Box component="span" sx={{ ...type.body, ...ellipsis, fontWeight: 500, color: full ? dash.muted : dash.ink }}>
                 {name}
             </Box>
-            <Box component="span" sx={{ ...type.small, ...ellipsis }}>
+            <Box component="span" sx={{ ...type.small, display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden' }}>
                 {line}
             </Box>
         </Box>
@@ -246,7 +264,13 @@ const EntryRow = ({ name, line, says, action, picture, full, onAdd }: EntryRowPr
             className="add"
             sx={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', height: 28, px: '10px', borderRadius: '8px', fontSize: '0.8125rem', fontWeight: 600, transition: `background-color ${HOVER}`, ...(full ? { color: dash.muted } : { color: dash.accentText, backgroundColor: tint(dash.accent, 9) }) }}
         >
-            {action}
+            {added ? done : action}
         </Box>
+        {done && (
+            <Box component="span" role="status" sx={srOnly}>
+                {added ? `${done}: ${name}` : ''}
+            </Box>
+        )}
     </Box>
-);
+    );
+}

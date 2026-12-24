@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
-import AddIcon from '@mui/icons-material/Add';
 import AnimationOutlinedIcon from '@mui/icons-material/AnimationOutlined';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import DashboardCustomizeOutlinedIcon from '@mui/icons-material/DashboardCustomizeOutlined';
@@ -15,6 +14,7 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import ScheduleSendOutlinedIcon from '@mui/icons-material/ScheduleSendOutlined';
 import SpaceDashboardOutlinedIcon from '@mui/icons-material/SpaceDashboardOutlined';
 import TvOutlinedIcon from '@mui/icons-material/TvOutlined';
+import ViewQuiltOutlinedIcon from '@mui/icons-material/ViewQuiltOutlined';
 import { Box, Button } from '@mui/material';
 import { setReducedMotion, useReducedMotion } from '@/components/common/motion/motionPreference';
 import { Navbar } from '@/components/layout/Navbar';
@@ -25,6 +25,7 @@ import { useDashboardMutations, useDashboardPeople, useDashboards, useSavedDashb
 import type { DashboardDto, DashboardFilterPick, DashboardFilters, DashboardListDto, DashboardPeople } from '@/types/dashboard.types';
 import type { ScreenDto } from '@/types/dashboardScreens.types';
 import { useDisplayFormats } from '@/utils/formats';
+import { guardNavigation } from '@/hooks/useFormDraftGuard';
 import { useBusinessToday } from '@/utils/userAvailability';
 import { ALL_TIME, carriedPick, EVERYONE, usableFilters } from './filters/dashboardFilters';
 import { canPickPeople, PeoplePill } from './filters/PeoplePill';
@@ -41,6 +42,7 @@ import { DashboardTabs } from './shell/DashboardTabs';
 import { dashboardHref, isScreenKey, pickedHref } from './shell/links';
 import { clockText, IconPill, MoreMenu, UpdatedPill, type MoreItem } from './shell/PagePills';
 import { usePicks } from './shell/usePicks';
+import { PILL_HEIGHT } from './filters/pill';
 import { enterFullscreen, leaveFullscreen } from './tv/tvScreen';
 
 // The board brings the charts and drag and drop with it, the dialogs their forms.
@@ -94,6 +96,7 @@ function Page({ id, tv }: DashboardPageProps) {
         // Back leads to another one; a dashboard that was just made opens with the library beside it.
         setAsked(open);
         if (adding !== open) setAdding(null);
+        if (arranging !== open) setArranging(null);
         setAsk(null);
     }
 
@@ -114,6 +117,8 @@ function Page({ id, tv }: DashboardPageProps) {
     // A wall display starts on an empty wall, not on the page with its bar and pickers.
     if (tv && !list.isError && !(key ? list.data : (saved.data ?? saved.isError))) return <Box aria-busy aria-label="Loading" sx={{ position: 'fixed', inset: 0, zIndex: 1250, backgroundColor: dash.page }} />;
 
+    /** Its controls stand in their places while a saved dashboard is still being read, so that nothing beside them moves. */
+    const here = Boolean(open && (board || (!key && !saved.isError)));
     const isArranging = Boolean(board && arranging === board.id);
     const isAdding = Boolean(board && adding === board.id);
     const changeable = Boolean(board && (board.canEdit || board.canPersonalize));
@@ -128,23 +133,34 @@ function Page({ id, tv }: DashboardPageProps) {
                         </Box>
                         {!isArranging && (
                             <Box component="header" sx={headerSx}>
-                                {list.data && open ? <OpenTabs list={list.data} open={open} name={name || 'Dashboards'} onNew={() => setAsk('new')} /> : <TabsGhost />}
+                                {/* While a dashlet is set up, a new dashboard would take the page away from under it: that is asked about first. */}
+                                {list.data && open ? <OpenTabs list={list.data} open={open} name={name || 'Dashboards'} onNew={() => guardNavigation(() => setAsk('new'))} /> : <TabsGhost />}
                                 {/* On a phone the pickers take a row of their own, under the name and the buttons. */}
                                 <Box sx={{ order: { xs: 1, sm: 0 }, ml: 'auto' }}>
-                                    <UpdatedPill />
+                                    <UpdatedPill coming={here && (!board || board.widgets.some(({ report, builtin }) => report || builtin))} />
                                 </Box>
                                 <Box sx={{ order: { xs: 2, sm: 0 }, display: 'flex', gap: '8px', flex: { xs: '1 1 100%', sm: '0 1 auto' }, minWidth: 0, '&:empty': { display: 'none' } }}>
-                                    {board && picks.people && canPickPeople(people) && <PeoplePill people={people} value={usable?.people ?? EVERYONE} onChange={(next) => setPick({ people: next })} />}
-                                    {board && picks.period && <PeriodPill value={pick.period} opensOn={opensOn} today={today} max={key ? today : null} onChange={(next) => setPick({ period: next })} />}
+                                    {here && picks.people && canPickPeople(people) && <PeoplePill people={people} value={usable?.people ?? EVERYONE} onChange={(next) => setPick({ people: next })} />}
+                                    {/* Which period it opens on isn't known before it has been read. */}
+                                    {here && picks.period && (
+                                        <Box inert={!board} sx={{ display: 'flex', flex: { xs: '1 1 0', sm: '0 0 auto' }, minWidth: 0, ...(board || pick.period ? {} : { visibility: 'hidden' }) }}>
+                                            <PeriodPill value={pick.period} opensOn={board ? opensOn : TABS_OPEN_ON} today={today} max={key ? today : null} onChange={(next) => setPick({ period: next })} />
+                                        </Box>
+                                    )}
                                 </Box>
-                                {board && open && list.data && (
-                                    <Box sx={{ order: { xs: 1, sm: 0 }, display: 'flex', gap: '8px' }}>
-                                        {changeable && (
-                                            <Box data-add sx={{ display: 'contents' }}>
-                                                <IconPill label="Add a dashlet" Icon={AddIcon} pressed={isAdding} onClick={() => setAdding(isAdding ? null : board.id)} />
+                                {here && list.data && (
+                                    <Box data-page-tools sx={{ order: { xs: 1, sm: 0 }, display: 'flex', gap: '8px' }}>
+                                        {/* On a phone it is in the menu: the name of the dashboard needs the room more. */}
+                                        {(changeable || !board) && (
+                                            <Box sx={{ display: { xs: 'none', sm: 'contents' } }}>
+                                                <IconPill label="Add a dashlet" Icon={DashboardCustomizeOutlinedIcon} pressed={isAdding} onClick={() => setAdding(isAdding ? null : open)} />
                                             </Box>
                                         )}
-                                        <PageMenu list={list.data} board={board} pick={pick} tv={!key || Boolean(screen?.tv)} still={still} onAsk={setAsk} onArrange={() => setArranging(board.id)} />
+                                        {board ? (
+                                            <PageMenu list={list.data} board={board} pick={pick} tv={!key || Boolean(screen?.tv)} still={still} onAsk={setAsk} onArrange={() => setArranging(board.id)} onAdd={() => setAdding(board.id)} />
+                                        ) : (
+                                            <Box sx={{ width: PILL_HEIGHT, '@media (pointer: coarse)': { width: 40 } }} />
+                                        )}
                                     </Box>
                                 )}
                             </Box>
@@ -226,8 +242,10 @@ const mainSx: Sx = {
     minWidth: 0,
     // The library or the editor of a dashlet stands beside the board.
     '&:has([data-beside])': { pr: `calc(24px + ${BESIDE_PANEL})` },
+    '&:has([data-beside]) [data-full]': { display: 'none' },
+    '&:has([data-beside]) [data-brief]': { display: 'inline' },
     // One thing at a time.
-    '&:has([data-editing]) [data-add]': { visibility: 'hidden' },
+    '&:has([data-editing]) [data-page-tools]': { visibility: 'hidden' },
 };
 const headerSx: Sx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', minWidth: 0 };
 
@@ -245,10 +263,11 @@ interface PageMenuProps {
     still: boolean;
     onAsk: (ask: DashboardAsk) => void;
     onArrange: () => void;
+    onAdd: () => void;
 }
 
 /** What else can be done with the open dashboard, the viewer's rights in mind. */
-function PageMenu({ list, board, pick, tv, still, onAsk, onArrange }: PageMenuProps) {
+function PageMenu({ list, board, pick, tv, still, onAsk, onArrange, onAdd }: PageMenuProps) {
     const router = useRouter();
     const desk = useDesk();
     const { setHome } = useDashboardMutations();
@@ -262,7 +281,12 @@ function PageMenu({ list, board, pick, tv, still, onAsk, onArrange }: PageMenuPr
         }
     };
     const items: MoreItem[] = [
-        ...(canEdit || canPersonalize ? [{ label: 'Customize', Icon: DashboardCustomizeOutlinedIcon, onClick: onArrange }] : []),
+        ...(canEdit || canPersonalize
+            ? [
+                  { label: 'Add a dashlet', Icon: DashboardCustomizeOutlinedIcon, onClick: onAdd },
+                  { label: 'Customize', Icon: ViewQuiltOutlinedIcon, onClick: onArrange },
+              ]
+            : []),
         ...(canEdit ? [{ label: 'Details', Icon: EditOutlinedIcon, onClick: () => onAsk('details') }] : []),
         { label: 'Save a copy', Icon: ContentCopyOutlinedIcon, onClick: () => onAsk('copy') },
         ...(scope === 'screen' ? [] : [{ label: 'Send on a schedule', Icon: ScheduleSendOutlinedIcon, onClick: () => onAsk('schedule') }]),
@@ -282,7 +306,8 @@ function PageMenu({ list, board, pick, tv, still, onAsk, onArrange }: PageMenuPr
                   },
               ]
             : []),
-        ...(id === list.homeId ? [] : [{ label: 'Open on this dashboard', Icon: HomeOutlinedIcon, onClick: () => void makeHome() }]),
+        // The page never opens on the standard reports.
+        ...(id === list.homeId || scope === 'starter' ? [] : [{ label: 'Open on this dashboard', Icon: HomeOutlinedIcon, onClick: () => void makeHome() }]),
         { label: 'Reduce motion', Icon: AnimationOutlinedIcon, checked: still, onClick: () => setReducedMotion(!still) },
         ...(canEdit ? [{ label: 'Delete', Icon: DeleteOutlineIcon, danger: true, apart: true, onClick: () => onAsk('delete') }] : []),
     ];

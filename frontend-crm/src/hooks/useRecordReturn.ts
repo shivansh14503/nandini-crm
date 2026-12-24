@@ -27,10 +27,14 @@ export interface RecordReturn {
     leave(listPath: string, recordId?: string | null): void;
 }
 
-/** The address before this one in the tab's history, where the browser tells. */
-function pageBefore(): string | null {
+/** How many steps back in the tab's history `url` is, with nothing but this page itself in between (a form adds an entry of its own while it has unsaved changes); null when it isn't, or where the browser doesn't tell. */
+function stepsBackTo(url: string): number | null {
     const { navigation } = window as { navigation?: { currentEntry: { index: number } | null; entries: () => { url: string | null }[] } };
-    return navigation?.entries()[(navigation.currentEntry?.index ?? 0) - 1]?.url ?? null;
+    const now = navigation?.currentEntry?.index;
+    if (!navigation || now === undefined) return null;
+    const before = navigation.entries().slice(0, now).map((entry) => entry.url);
+    const last = before.findLastIndex((entry) => entry !== window.location.href);
+    return last >= 0 && before[last] === url ? now - last : null;
 }
 
 /**
@@ -50,7 +54,8 @@ export function useRecordReturn(module: PermissionModule): RecordReturn {
         };
         /** Back in the history where the dashboard is the page before: it then stands where it was scrolled to. */
         const toDashboard = (path: string) => {
-            if (pageBefore() === new URL(path, window.location.href).href) router.back();
+            const steps = stepsBackTo(new URL(path, window.location.href).href);
+            if (steps) window.history.go(-steps);
             else router.push(path);
         };
         const leaveSaved = (flash: SaveFlash) => {

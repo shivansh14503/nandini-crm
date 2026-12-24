@@ -39,7 +39,15 @@ function Question({ title, text, action, doing, run, otherwise, onClose }: Quest
     );
 }
 
-/** The save was refused: a newer version is stored than the one these changes were made to. */
-export const NewerQuestion = ({ onLoad, onClose }: { onLoad: () => Promise<unknown>; onClose: () => void }) => (
-    <Question title="Somebody else changed this dashboard" text="Their version is saved, yours isn’t. Loading theirs drops your changes." action="Load theirs" doing="Loading…" run={onLoad} otherwise="Couldn’t read it. Try again." onClose={onClose} />
+/** The save was refused: a newer version is stored than the one these changes were made to. `own`: nobody else can have saved it, so it was made in another window. */
+export const NewerQuestion = ({ own, onLoad, onClose }: { own: boolean; onLoad: () => Promise<unknown>; onClose: () => void }) => (
+    <Question
+        title={own ? 'Changed in another window' : 'Somebody else changed this dashboard'}
+        text={own ? 'That version is saved, this one isn’t. Loading it drops what you changed here.' : 'Their version is saved, yours isn’t. Loading theirs drops your changes.'}
+        action={own ? 'Load it' : 'Load theirs'}
+        doing="Loading…"
+        run={onLoad}
+        otherwise="Couldn’t read it. Try again."
+        onClose={onClose}
+    />
 );

@@ -22,19 +22,25 @@ export interface Place {
     spans: Spans;
     /** A column of cards ends where it ends; so does the card beside it. */
     loose: boolean;
-    /** Below the width of a laptop the cards of a column stand in the grid themselves, each this wide from `md` up. */
+    /** Below the width of a laptop (`flatTo`) the cards of a column stand in the grid themselves, each this wide from `md` up. */
     flat: ReadonlyMap<string, number> | null;
+    flatTo: 'md' | 'lg';
 }
+
+/** Whether the cards of a column stand in the grid themselves in a window of this width. */
+const isFlat = ({ flat, flatTo }: Place, at: keyof Spans): boolean => flat !== null && (at !== 'lg' || flatTo === 'lg');
 
 export interface GridOptions {
     /** A built-in tab. It gives its lists the whole width up to that of a laptop, and closes the gap of a card with nothing to show. */
     tab: boolean;
+    /** The library or the editor stands beside it in a window that isn't wide enough for both: only small cards still stand side by side. */
+    squeezed?: boolean;
     /** Whether a card is there; one that isn't leaves its room to the others of its row. */
     shows?: (id: string) => boolean;
 }
 
 /** Where every cell of a board stands, by its id. Pure. */
-export function placesOf(cells: readonly Cell[], { tab, shows = () => true }: GridOptions): Map<string, Place> {
+export function placesOf(cells: readonly Cell[], { tab, squeezed = false, shows = () => true }: GridOptions): Map<string, Place> {
     const there = (cell: Cell) => cell.widgets.some(({ id }) => shows(id));
     return new Map(
         rowsOf(cells).flatMap((row) => {
@@ -45,10 +51,12 @@ export function placesOf(cells: readonly Cell[], { tab, shows = () => true }: Gr
             return row.map((cell, i): [string, Place] => {
                 const span = shares[i];
                 const narrow = span === 0 ? 0 : COLUMNS;
-                const spans: Spans = tab
-                    ? { xs: narrow, sm: narrow, md: small ? span : narrow, lg: span }
-                    : { xs: narrow, sm: span === SPAN.small ? COLUMNS / 2 : narrow, md: span, lg: span };
-                return [cell.id, { spans, loose, flat: tab && cell.widgets.length > 1 ? flatSpans(cell, shows) : null }];
+                const spans: Spans = squeezed
+                    ? { xs: narrow, sm: narrow, md: narrow, lg: span && cell.size === 'small' ? COLUMNS / 2 : narrow }
+                    : tab
+                      ? { xs: narrow, sm: narrow, md: small ? span : narrow, lg: span }
+                      : { xs: narrow, sm: span === SPAN.small ? COLUMNS / 2 : narrow, md: span, lg: span };
+                return [cell.id, { spans, loose, flat: tab && cell.widgets.length > 1 ? flatSpans(cell, shows) : null, flatTo: squeezed ? 'lg' : 'md' }];
             });
         }),
     );
@@ -63,13 +71,13 @@ function flatSpans({ size, widgets }: Cell, shows: (id: string) => boolean): Map
 const spanSx = (spans: Partial<Spans>): Sx => ({ gridColumn: Object.fromEntries(Object.entries(spans).map(([at, span]) => [at, `span ${span || COLUMNS}`])) });
 
 /** A cell: a column of cards, mostly of one. */
-export const cellSx = ({ spans, loose, flat }: Place): Sx => ({
-    ...spanSx(spans),
-    display: Object.fromEntries((Object.keys(spans) as (keyof Spans)[]).map((at) => [at, spans[at] === 0 ? 'none' : flat && at !== 'lg' ? 'contents' : 'flex'])),
+export const cellSx = (place: Place): Sx => ({
+    ...spanSx(place.spans),
+    display: Object.fromEntries((Object.keys(place.spans) as (keyof Spans)[]).map((at) => [at, place.spans[at] === 0 ? 'none' : isFlat(place, at) ? 'contents' : 'flex'])),
     flexDirection: 'column',
     gap: GAP,
     minWidth: 0,
-    ...(loose ? { alignSelf: 'start' } : {}),
+    ...(place.loose ? { alignSelf: 'start' } : {}),
 });
 
 /** A card in its cell: it fills a cell of its own, and stands in the grid itself where the cell has let it go. */
@@ -145,9 +153,9 @@ function spotOf({ heights, step, gap, at }: Track, widgets: readonly Cell['widge
     let row = 0;
     let open = 0;
     for (const cell of cells) {
-        const { spans, flat } = places.get(cell.id)!;
+        const place = places.get(cell.id)!;
         // Where the cards of a column have been let go, each is a cell of the row.
-        const parts = flat && at !== 'lg' ? cell.widgets.map((widget) => ({ span: at === 'md' ? (flat.get(widget.id) ?? COLUMNS) : COLUMNS, held: [widget] })) : [{ span: spans[at], held: cell.widgets }];
+        const parts = isFlat(place, at) ? cell.widgets.map((widget) => ({ span: at === 'md' || at === 'lg' ? (place.flat!.get(widget.id) ?? COLUMNS) : COLUMNS, held: [widget] })) : [{ span: place.spans[at], held: cell.widgets }];
         for (const { span, held } of parts) {
             if (column + span > COLUMNS) {
                 open += COLUMNS - column;
