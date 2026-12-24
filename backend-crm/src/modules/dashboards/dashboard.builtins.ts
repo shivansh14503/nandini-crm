@@ -135,7 +135,8 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         category: MY_WORK,
         module: 'activities',
         defaultSize: 'small',
-        available: seesAgenda,
+        // Whoever is invited to a meeting has it on their calendar, whatever their role lists.
+        available: () => true,
     },
     {
         key: 'week-ahead',
@@ -144,7 +145,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         category: MY_WORK,
         module: 'activities',
         defaultSize: 'small',
-        available: seesAgenda,
+        available: () => true,
     },
     {
         key: 'my-goals',

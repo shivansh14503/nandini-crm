@@ -49,7 +49,7 @@ const DashboardDialogs = dynamic(() => import('./saved/DashboardDialogs').then((
 const DashboardWall = dynamic(() => import('./wall/DashboardWall').then((m) => m.DashboardWall), { ssr: false });
 
 /** Nobody to pick: what the people picker falls back to when they can't be read. */
-const NOBODY: DashboardPeople = { seesOthers: false, team: 0, users: [] };
+const NOBODY: DashboardPeople = { seesOthers: false, team: 0, members: [], users: [] };
 /** The built-in tabs open on this month; what they count can't lie ahead of today. */
 const TABS_OPEN_ON = 'this_month';
 

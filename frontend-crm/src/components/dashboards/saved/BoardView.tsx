@@ -325,6 +325,7 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
                     key={editing.id}
                     widget={edited}
                     isNew={editing.isNew}
+                    forRole={board.scope === 'role' && canEdit}
                     page={page}
                     picks={picks}
                     docked={beside}

@@ -9,7 +9,7 @@ import { dash, HOVER, stillSx, tint, type Sx } from '../../kit/dash';
 import { DashletNotes } from '../dashlet/DashletNotes';
 import { DashletTools, type DashletActions } from '../dashlet/DashletTools';
 import { WidgetCard } from '../WidgetCard';
-import { widgetName } from '../widgetFace';
+import { widgetAbout, widgetName } from '../widgetFace';
 import { CardTools, Grip, type Locks } from './CardTools';
 import { nearestSize, pulledTo, UNDER_BARS } from './grid';
 
@@ -75,6 +75,7 @@ export function BoardCell({ widget, page, sx, style, landed, dimmed, lifted, act
     const name = widgetName(widget);
     const head = {
         name,
+        about: widgetAbout(widget),
         notes: <DashletNotes widget={widget} page={page} onSet={actions?.onSet ?? null} onEdit={actions?.onEdit ?? null} />,
         tools: arranging ? null : <DashletTools widget={widget} page={page} actions={actions} kept={widget.locked && !actions} />,
     };

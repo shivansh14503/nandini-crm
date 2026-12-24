@@ -9,6 +9,8 @@ import { dash, ellipsis, focusRing, HOVER, tnum, type, type Sx } from './dash';
 export interface DashletHead {
     /** What it is called on this board. */
     name: string;
+    /** What it shows, in a sentence: the name's tooltip. */
+    about?: string;
     /** What it is narrowed to besides the page: small chips after its name. */
     notes?: ReactNode;
     /** What can be done with it, at the right end. */

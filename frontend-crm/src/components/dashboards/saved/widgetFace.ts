@@ -4,6 +4,9 @@ import { keepOnly } from './board/arrange';
 /** What a widget of a board is called: the name it was given, else the name of what it shows. */
 export const widgetName = (widget: WidgetDto): string => widget.title ?? widget.report?.name ?? widget.builtin?.name ?? 'Dashlet';
 
+/** What a dashlet of the library shows, in a sentence; after the library's name for it, once it was given another. */
+export const widgetAbout = ({ title, builtin }: WidgetDto): string | undefined => builtin && [title && title !== builtin.name ? builtin.name : '', builtin.description].filter(Boolean).join('\n') || undefined;
+
 /** What is open to the viewer; a report that is gone stays, so that its maker can see and replace it. */
 const isOpen = ({ source, builtin }: WidgetDto) => runsDefinition(source) || builtin !== null;
 

@@ -31,6 +31,8 @@ export interface DashletEditorProps {
     /** As it stands now, with everything changed so far. */
     widget: WidgetDto;
     isNew: boolean;
+    /** It is set up for everybody in a role. */
+    forRole: boolean;
     /** What "Same as the page" stands for; null = not known yet. */
     page: DashboardFilters | null;
     /** The page has a picker for them. */

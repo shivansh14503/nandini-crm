@@ -87,18 +87,20 @@ export function useWidgetRun(input: WidgetRunInput | null) {
     });
 }
 
-/** The records the user opened last, across modules: the "Recently opened" widget. */
-export function useRecentlyOpened() {
-    return useQuery({ queryKey: RECENT_KEY, queryFn: ({ signal }) => dashboardService.recent(signal), ...DASHBOARD_LIVE });
+export const recentKey = (rows?: number) => [...RECENT_KEY, rows] as const;
+
+/** The records the user opened last, across modules: the "Recently opened" widget. `rows`: more of them than the usual few. */
+export function useRecentlyOpened(rows?: number) {
+    return useQuery({ queryKey: recentKey(rows), queryFn: ({ signal }) => dashboardService.recent(rows, signal), placeholderData: (previous) => previous, ...DASHBOARD_LIVE });
 }
 
-export const attentionKey = (people: PeopleChoice | null) => [...ATTENTION_KEY, people] as const;
+export const attentionKey = (people: PeopleChoice | null, rows?: number) => [...ATTENTION_KEY, people, rows] as const;
 
-/** The Needs attention widget for some people. Null: nothing to read yet. */
-export function useAttention(people: PeopleChoice | null) {
+/** The Needs attention widget for some people; `rows`: more of each kind than the usual few. Null: nothing to read yet. */
+export function useAttention(people: PeopleChoice | null, rows?: number) {
     return useQuery({
-        queryKey: attentionKey(people),
-        queryFn: ({ signal, queryKey }) => dashboardService.attention(people!, { signal, fresh: isFresh(queryKey) }),
+        queryKey: attentionKey(people, rows),
+        queryFn: ({ signal, queryKey }) => dashboardService.attention(people!, rows, { signal, fresh: isFresh(queryKey) }),
         enabled: people !== null,
         retry: false,
         placeholderData: (previous) => previous,

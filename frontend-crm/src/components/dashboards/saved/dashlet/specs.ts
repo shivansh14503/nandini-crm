@@ -43,12 +43,14 @@ export interface DashletSpec {
     measures: { label: string; choices: readonly Choice[]; standard: string | null } | null;
     /** Rows its list is made for; null = it is no list. */
     rows: number | null;
+    /** Rows the server's answer holds of its list; a dashlet that is to show more asks for them. Null: more than any list shows. */
+    holds: number | null;
 }
 
 /** The date a module's records go by when a dashlet that shows how things stand now is given a time. */
 export const NOW_DATES: Readonly<Partial<Record<ReportModule, string>>> = { tickets: 'dueDate', contracts: 'endDate', opportunities: 'createdAt', quotations: 'validUntil' };
 
-const spec = (part: Partial<DashletSpec>): DashletSpec => ({ screen: null, time: null, people: false, modules: [], lists: [], parts: null, measures: null, rows: null, ...part });
+const spec = (part: Partial<DashletSpec>): DashletSpec => ({ screen: null, time: null, people: false, modules: [], lists: [], parts: null, measures: null, rows: null, holds: null, ...part });
 
 const QUEUE_CHOICES: readonly Choice[] = [
     { key: 'activities', label: 'Activities', of: ['activities'] },
@@ -110,8 +112,9 @@ export const DASHLET_SPECS: Readonly<Record<BuiltInWidgetKey, DashletSpec>> = {
             ],
         },
         rows: 6,
+        holds: 8,
     }),
-    'recently-opened': spec({ rows: 8 }),
+    'recently-opened': spec({ rows: 8, holds: 8 }),
     'monthly-goals': spec({ people: true }),
     'sales-trend': spec({ screen: 'sales', time: 'period', people: true, modules: SALES, parts: { label: 'Figures', choices: salesChoices } }),
     'sales-pipeline': spec({ screen: 'sales', time: 'date', people: true, modules: ['opportunities'] }),
@@ -129,6 +132,7 @@ export const DASHLET_SPECS: Readonly<Record<BuiltInWidgetKey, DashletSpec>> = {
             ],
         },
         rows: 6,
+        holds: 8,
     }),
     'sales-sources': breakdown(null),
     'sales-people': breakdown(null),
@@ -148,9 +152,9 @@ export const DASHLET_SPECS: Readonly<Record<BuiltInWidgetKey, DashletSpec>> = {
             ],
         },
     }),
-    'contract-renewals': spec({ screen: 'renewals', time: 'date', people: true, modules: ['contracts'], lists: ['contracts'], rows: 6 }),
+    'contract-renewals': spec({ screen: 'renewals', time: 'date', people: true, modules: ['contracts'], lists: ['contracts'], rows: 6, holds: 8 }),
     'renewal-calendar': spec({ screen: 'renewals', people: true, modules: ['contracts'] }),
-    'won-and-billed': spec({ screen: 'renewals', time: 'date', people: true, modules: ['opportunities'], lists: ['opportunities'], rows: 6 }),
+    'won-and-billed': spec({ screen: 'renewals', time: 'date', people: true, modules: ['opportunities'], lists: ['opportunities'], rows: 6, holds: 8 }),
     'renewal-people': spec({ screen: 'renewals', people: true, modules: RENEWALS, rows: 6 }),
     'ticket-tiles': spec({
         screen: 'support',
@@ -169,7 +173,7 @@ export const DASHLET_SPECS: Readonly<Record<BuiltInWidgetKey, DashletSpec>> = {
             ],
         },
     }),
-    'ticket-queue': spec({ screen: 'support', time: 'date', people: true, modules: TICKETS, lists: TICKETS, rows: 8 }),
+    'ticket-queue': spec({ screen: 'support', time: 'date', people: true, modules: TICKETS, lists: TICKETS, rows: 8, holds: 10 }),
     'ticket-load': spec({ screen: 'support', time: 'date', people: true, modules: TICKETS, rows: 8 }),
     'ticket-trend': spec({ screen: 'support', time: 'period', people: true, modules: TICKETS }),
     'ticket-topics': spec({

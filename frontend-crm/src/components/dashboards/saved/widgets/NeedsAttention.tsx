@@ -12,7 +12,7 @@ import { EmptyNote, FailNote, GhostRows } from '../../kit/States';
 import { useDesk } from '../../records/desk';
 import { RecordRows } from '../../records/RecordRows';
 import type { BuiltInProps } from '../builtins';
-import { limitOf, partsOf } from '../dashlet/settings';
+import { limitOf, partsOf, rowsToAsk } from '../dashlet/settings';
 import { MoreLink } from './MoreRows';
 
 interface KindFace {
@@ -34,7 +34,7 @@ const KINDS: Readonly<Record<AttentionKind, KindFace>> = {
 /** What is slipping, kind by kind: tickets late or due soon, overdue work, approvals that wait for the viewer, and deals gone quiet. */
 export function NeedsAttention({ widget, name: title, filters }: BuiltInProps) {
     const desk = useDesk();
-    const { data, error, isPlaceholderData, refetch } = useAttention(filters && filters.people);
+    const { data, error, isPlaceholderData, refetch } = useAttention(filters && filters.people, rowsToAsk(widget));
     const [picked, setPicked] = useState<AttentionKind | null>(null);
     const limit = limitOf(widget);
     if (!data) return <Card title={title}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read what needs attention.')}</FailNote> : <GhostRows rows={limit} height={56} />}</Card>;

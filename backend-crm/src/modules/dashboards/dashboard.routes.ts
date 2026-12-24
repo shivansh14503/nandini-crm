@@ -61,9 +61,11 @@ import { dashboardIdParamSchema, dashboardService } from './dashboard.service.js
  *   PUT    /:id                 { name?, description?, roleIds?, widgets?, defaultPeriod?, updatedAt } → DashboardDto
  *                               403 · 404 · 409 STALE_WRITE
  *   DELETE /:id                 → { id }  403 · 404
- *   PUT    /:id/layout          { widgets } → DashboardDto  (the user's own arrangement of a tab, of 'starter', or of a role
- *                               dashboard they can't change; its locked widgets stay; the last save holds)
+ *   PUT    /:id/layout          { widgets, layoutAt? } → DashboardDto  (the user's own arrangement of a tab, of 'starter', or
+ *                               of a role dashboard they can't change; its locked widgets stay; layoutAt: when the
+ *                               arrangement the page read was saved, null = they had none)
  *                               400 (theirs to change, widgets) · 403 (a widget about a person they may not pick) · 404
+ *                               · 409 STALE_WRITE (saved in another window since)
  *   DELETE /:id/layout          → DashboardDto  ("Reset to default")  400 · 404
  */
 const router = Router();

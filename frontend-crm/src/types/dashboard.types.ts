@@ -198,6 +198,8 @@ export interface DashboardDto extends DashboardSummaryDto {
     canPersonalize: boolean;
     /** The widgets are the viewer's own arrangement of it, not the default. */
     personalized: boolean;
+    /** When that arrangement was saved; null while they have none. */
+    layoutAt: string | null;
     /** Null for what is built in. */
     updatedAt: string | null;
 }
@@ -341,6 +343,8 @@ export interface ScreenInput extends Partial<DashboardFilters> {
     records?: Partial<Record<ReportModule, RecordsAsk>>;
     /** Today's queue holds only these. */
     kinds?: QueueKind[];
+    /** As many rows as a dashlet lists, where the answer holds fewer by itself. */
+    rows?: number;
 }
 
 export interface WidgetRunDto {

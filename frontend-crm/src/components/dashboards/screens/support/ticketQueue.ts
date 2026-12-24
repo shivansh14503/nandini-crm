@@ -39,11 +39,15 @@ export const urgencyOf = (row: Pick<RecordRowDto, 'state' | 'tone'>): (typeof UR
 /**
  * The tickets the list starts with. The answer holds the first ten of all of them and of each part, by the time they have
  * left; a slow ticket's SLA can warn while others with less time left are fine, so the due soon ones are put together here.
- * No more than ten may be shown: past them the answer has gaps.
  */
 export const queueRows = (queue: readonly RecordRowDto[], part: TicketPart | null): RecordRowDto[] =>
     part ? queue.filter(TICKET_PARTS[part].holds) : URGENCY.flatMap((urgency) => queue.filter((row) => urgencyOf(row) === urgency));
-export const MOST_ROWS = 10;
+/** The rows of a list of `limit` that can be shown: past the ones the answer holds by itself, or was asked for, it has gaps. */
+export const shownRows = (count: number, limit: number): number => {
+    const wanted = count === limit + 1 ? count : limit;
+    return limit > ANSWERED ? wanted : Math.min(ANSWERED, wanted);
+};
+const ANSWERED = 10;
 
 /** What the tickets that were opened can be told apart by. */
 export const TICKET_TOPICS = {

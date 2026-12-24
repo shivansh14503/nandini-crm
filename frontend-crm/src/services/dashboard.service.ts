@@ -53,11 +53,12 @@ export const dashboardService = {
     setHome: async (dashboardId: string | null): Promise<{ homeId: string }> => (await apiClient.put<ApiResponse<{ homeId: string }>>(`${BASE}/home`, { dashboardId })).data,
     /** The panels the user may add to a dashboard. */
     library: async (): Promise<LibraryWidget[]> => (await apiClient.get<ApiResponse<{ widgets: LibraryWidget[] }>>(`${BASE}/library`)).data.widgets,
-    /** The records the user opened last, across modules. */
-    recent: async (signal?: AbortSignal): Promise<RecentlyOpenedRow[]> => (await apiClient.get<ApiResponse<{ rows: RecentlyOpenedRow[] }>>(`${BASE}/recent`, { signal })).data.rows,
-    /** The Needs attention widget: what is slipping among the page's people. */
-    attention: async (people: PeopleChoice, { fresh, signal }: ReadOptions = {}): Promise<AttentionDto> =>
-        (await apiClient.post<ApiResponse<AttentionDto>>(`${BASE}/attention`, { people, ...(fresh ? { fresh } : {}) }, { signal })).data,
+    /** The records the user opened last, across modules; `rows`: more of them than the usual few. */
+    recent: async (rows?: number, signal?: AbortSignal): Promise<RecentlyOpenedRow[]> =>
+        (await apiClient.get<ApiResponse<{ rows: RecentlyOpenedRow[] }>>(`${BASE}/recent${rows ? `?rows=${rows}` : ''}`, { signal })).data.rows,
+    /** The Needs attention widget: what is slipping among the page's people; `rows`: more of each kind than the usual few. */
+    attention: async (people: PeopleChoice, rows?: number, { fresh, signal }: ReadOptions = {}): Promise<AttentionDto> =>
+        (await apiClient.post<ApiResponse<AttentionDto>>(`${BASE}/attention`, { people, ...(rows ? { rows } : {}), ...(fresh ? { fresh } : {}) }, { signal })).data,
     /** The people whose goals the user may set, with this month's goals. */
     goalTargets: async (): Promise<GoalTargetsDto> => (await apiClient.get<ApiResponse<GoalTargetsDto>>(`${BASE}/goals`)).data,
     /** Sets goals from this month on. */
@@ -73,8 +74,8 @@ export const dashboardService = {
     remove: async (id: string): Promise<void> => {
         await apiClient.delete<ApiResponse<unknown>>(path(id));
     },
-    /** Saves the user's own arrangement of something built in, or of a role dashboard they can't change. */
-    saveLayout: async (id: string, widgets: Widget[]): Promise<DashboardDto> => (await apiClient.put<ApiResponse<DashboardDto>>(`${path(id)}/layout`, { widgets })).data,
+    /** Saves the user's own arrangement of something built in, or of a role dashboard they can't change. `layoutAt`: when the one it replaces was saved; 409 if there is a newer one. */
+    saveLayout: async (id: string, widgets: Widget[], layoutAt: string | null): Promise<DashboardDto> => (await apiClient.put<ApiResponse<DashboardDto>>(`${path(id)}/layout`, { widgets, layoutAt })).data,
     /** "Reset to default": drops that arrangement. */
     resetLayout: async (id: string): Promise<DashboardDto> => (await apiClient.delete<ApiResponse<DashboardDto>>(`${path(id)}/layout`)).data,
 };

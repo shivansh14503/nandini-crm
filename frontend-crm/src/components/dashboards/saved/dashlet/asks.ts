@@ -1,13 +1,13 @@
 import type { QueryKey } from '@tanstack/react-query';
-import { RECENT_KEY } from '@/hooks/queries/dashboardKeys';
 import { screenKey } from '@/hooks/queries/useDashboardScreens';
-import { attentionKey, widgetRunKey } from '@/hooks/queries/useDashboards';
+import { attentionKey, recentKey, widgetRunKey } from '@/hooks/queries/useDashboards';
 import { ADMIN_SESSIONS_QUERY_KEY } from '@/hooks/queries/useSessionsAdmin';
 import { systemHealthKeys } from '@/hooks/queries/useSystemHealth';
 import { runsDefinition, type BuiltInWidgetKey, type DashboardFilters, type RecordsAsk, type ScreenInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
 import { QUEUE_KINDS, type QueueKind, type ScreenKey } from '@/types/dashboardScreens.types';
 import type { ReportModule } from '@/types/report.types';
 import { ALL_TIME, EVERYONE } from '../../filters/dashboardFilters';
+import { rowsToAsk } from './settings';
 import { DASHLET_SPECS, NOW_DATES } from './specs';
 
 /**
@@ -69,6 +69,7 @@ export function screenOf(widget: Asking, page: DashboardFilters | null): { scree
     const { people, period } = filtersOf(widget, page);
     const days = screen === 'today' && time === 'days' ? widget.period : null;
     const kinds = kindsOf(key, widget, Boolean(days || records));
+    const rows = rowsToAsk(widget);
     return {
         screen,
         input: {
@@ -77,6 +78,7 @@ export function screenOf(widget: Asking, page: DashboardFilters | null): { scree
             ...(days ? { period: days } : {}),
             ...(kinds ? { kinds } : {}),
             ...(records ? { records } : {}),
+            ...(rows ? { rows } : {}),
         },
     };
 }
@@ -101,9 +103,9 @@ export function readsOf(widget: Asking, page: DashboardFilters | null, team: boo
     const people = widget.people ?? page.people ?? EVERYONE;
     switch (widget.source.widgetKey) {
         case 'needs-attention':
-            return [attentionKey(people)];
+            return [attentionKey(people, rowsToAsk(widget))];
         case 'recently-opened':
-            return [RECENT_KEY];
+            return [recentKey(rowsToAsk(widget))];
         case 'monthly-goals':
             return [team ? screenKey('team', goalsInput(people)) : screenKey('today', {})];
         case 'system-health':
