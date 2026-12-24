@@ -354,7 +354,6 @@ export function DevelopmentProjectsMasterView({ view: initialView }: Development
                 rowsPerPage,
                 totalCount,
                 entityLabel: 'Projects',
-                pageSizeOptions: [10, 25, 50],
                 onPageChange: setPage,
                 onRowsPerPageChange: (n) => {
                     setRowsPerPage(n);

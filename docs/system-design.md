@@ -1885,8 +1885,8 @@ to a background card (`BackgroundImports`, kept across reloads in sessionStorage
 (`notifyCrmUpdate`) when it finishes. Every finished import raises a snackbar, and the module's list
 (`CommonMasterView` with `importEntity`) switches to its largest page size on the first page so the new rows are in view.
 List page size: every `CommonMasterView` list starts at the smallest rows-per-page option that fits all its
-(filtered) records (50 products → 50 per page), capped at the largest option offered (50, or 100 on Organizations),
-and re-picks it as the count changes (`useAutoPageSize`, applied in a layout effect from the count the list already
+(filtered) records (50 products → 50 per page), capped at the largest option offered (100; every list offers 10, 25,
+50 and 100 from the shared `DEFAULT_PAGE_SIZE_OPTIONS`), and re-picks it as the count changes (`useAutoPageSize`, applied in a layout effect from the count the list already
 has, so no extra request and no flicker). A size the user picks in the selector is saved per list in localStorage
 (`crm_rows_per_page_<tableId>`) and is never overridden; the post-import jump is not saved as a choice. On a
 server-side list the auto size is known only after the first page answers, so a change of page size shows the

@@ -730,7 +730,6 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
                 rowsPerPage,
                 totalCount,
                 entityLabel: 'Activities',
-                pageSizeOptions: [10, 25, 50],
                 onPageChange: setPage,
                 onRowsPerPageChange: (n) => {
                     setRowsPerPage(n);

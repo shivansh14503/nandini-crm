@@ -243,7 +243,6 @@ export function SubOpportunitiesListView() {
                 rowsPerPage,
                 totalCount,
                 entityLabel: 'Sub-opportunities',
-                pageSizeOptions: [10, 25, 50],
                 onPageChange: setPage,
                 onRowsPerPageChange: (n) => {
                     setRowsPerPage(n);
