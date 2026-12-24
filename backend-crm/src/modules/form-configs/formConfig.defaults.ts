@@ -1,6 +1,7 @@
 import { ACTIVITY_REMINDERS, ACTIVITY_STATUSES } from '../activities/activity.schedule.js';
 import { DEV_PROJECT_STATUSES, TALLY_RELEASES } from '../development-projects/devProject.constants.js';
 import { BUILT_IN_QUOTE_STAGES, QUOTE_STAGE_DESCRIPTION, QUOTE_STAGE_RULES, QUOTE_STAGE_RULE_META_KEY } from '../quotations/quotation.stageOptions.js';
+import { MAX_DISCOUNT_OPTIONS } from '../shared/discountBenefit.js';
 
 /**
  * Default dropdown categories / options and built-in form field definitions, seeded by `formConfig.seed.ts`.
@@ -723,8 +724,8 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         label: 'Maximum Discount',
         module: 'products',
         description:
-            'Fixed options. How the Discount Policy checks a quotation or opportunity line with the product: Follow the policy (the role\'s limit), No limit (never checked, nor its MSP) or Own limit (Maximum Discount (%) in place of the role\'s line limit).',
-        options: withSystem(['Follow the policy', 'No limit', 'Own limit'], ['Follow the policy', 'No limit', 'Own limit']),
+            'Fixed options. How the Discount Policy checks an opportunity line with the product: Follow the policy (its default permissible discount), Own limit (the product\'s Maximum Discount (%) instead) or Exempted (left out of the policy).',
+        options: withSystem([...MAX_DISCOUNT_OPTIONS], [...MAX_DISCOUNT_OPTIONS]),
     },
     {
         key: 'product_type',
@@ -1206,7 +1207,7 @@ const RAW_DEFAULT_FIELDS: DefaultField[] = [
         sel('tallySerialRequired', 'Tally Serial Required', 'product_tally_serial_required'),
         // CRM-443: Yes lets that line hold several Tally Serial Nos.
         sel('multipleTallySerials', 'Multiple Tally Serials', 'product_multiple_tally_serials'),
-        // CRM-669: how the Discount Policy checks this product's quotation / opportunity lines. The form's field rule
+        // CRM-669, CRM-698: how the Discount Policy checks this product's opportunity lines. The form's field rule
         // (PRODUCT_MAX_DISCOUNT_RULES) shows and requires Maximum Discount (%) only for Own limit.
         sel('maxDiscount', 'Maximum Discount', 'product_max_discount'),
         t('maxDiscountPercent', 'Maximum Discount (%)', { type: 'percentage' }),

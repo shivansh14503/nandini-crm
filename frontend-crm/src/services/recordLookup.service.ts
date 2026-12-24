@@ -73,6 +73,10 @@ export interface ProductLookupItem {
     multipleTallySerials?: string;
     /** The title a contract for it takes (CRM-466): empty unless Contract Create = Yes. */
     contractTitle?: string;
+    /** How the discount policy checks its lines (CRM-696): Follow the policy, Own limit or Exempted. */
+    maxDiscount?: string;
+    /** Its own permissible discount in %, with Own limit ('' otherwise). */
+    maxDiscountPercent?: string;
 }
 
 /**

@@ -15,7 +15,9 @@ import { subOpportunityService } from './subOpportunity.service.js';
  *   PUT    /:id          { lineItems?: [{ parentLineItemId, quantity? | amount?, tallySerialNo?, description?, note? }],
  *                         invoiceNo?, invoiceDate? } In Process only (PATCH alias). 400 line problems · 409 OVER_BILLED ·
  *                         409 NOT_IN_PROCESS
- *   POST   /:id/close-won  { invoiceNo?, invoiceDate? } In Process → Closed Won (both needed by then; details frozen)
+ *   POST   /:id/close-won  { invoiceNo?, invoiceDate?, sendForApproval? } In Process → Closed Won (both needed by then;
+ *                         details frozen). 409 APPROVAL_REQUIRED (approval.reasons) while the opportunity needs approval to
+ *                         be Closed Won; sendForApproval sends it, and this one stays In Process (CRM-700)
  *   DELETE /:id          to the recycle bin, In Process or Closed Won (CRM-693); what it billed can be billed again
  *   POST   /bulk-delete  { ids } → { deleted, ids, notFound } (Delete and Bulk action)
  * No print (CRM-618), no cancel (CRM-624).
@@ -40,7 +42,8 @@ router.put('/:id', requirePermission('sub-opportunities', 'edit'), withId, updat
 router.patch('/:id', requirePermission('sub-opportunities', 'edit'), withId, update);
 router.post('/:id/close-won', requirePermission('sub-opportunities', 'edit'), withId, async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    sendSuccess(res, await subOpportunityService.markClosedWon(String(req.params.id), body, requireUser(req)), 'Sub-opportunity marked as Closed Won');
+    const saved = await subOpportunityService.markClosedWon(String(req.params.id), body, requireUser(req));
+    sendSuccess(res, saved, saved.parentSentForApproval ? 'Opportunity sent for approval' : 'Sub-opportunity marked as Closed Won');
 });
 router.post('/bulk-delete', requirePermission('sub-opportunities', 'delete'), requirePermission('sub-opportunities', 'bulk'), validateRequest({ body: bulkIdsSchema }), async (req, res) => {
     const result = await subOpportunityService.bulkRemove((req.body as { ids: string[] }).ids, requireUser(req));

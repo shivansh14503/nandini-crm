@@ -33,7 +33,7 @@ describe('Approval Pending stage (CRM-682)', () => {
         const { deal, runs, audits, tx } = dealAt(APPROVAL_PENDING_STAGE);
         await returnUnapprovedDeal(tx, 'o1', 'Negotiation', 'rejected', 'boss');
         assert.equal(deal.salesStage, 'Negotiation');
-        // Not an edit: whose discount limits apply (the last editor) must not change.
+        // Not an edit: the last editor must not change.
         assert.equal('updatedBy' in deal, false);
         assert.deepEqual(audits, [{ salesStage: { from: APPROVAL_PENDING_STAGE, to: 'Negotiation' }, reason: 'Approval request rejected' }]);
         assert.deepEqual(runs, [builtInRule('opportunity.approvalReturn').id]);

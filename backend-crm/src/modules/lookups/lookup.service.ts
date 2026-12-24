@@ -165,6 +165,9 @@ export interface ProductLookupDto {
     tallySerialRequired: string;
     /** Yes / No: that line may hold several Tally Serial Nos (CRM-443). */
     multipleTallySerials: string;
+    /** How the Discount Policy checks a line with it (CRM-698), and its own permissible discount in % (empty unless Own limit). */
+    maxDiscount: string;
+    maxDiscountPercent: string;
     /** The title a contract for it takes (CRM-466): empty unless Contract Create = Yes. */
     contractTitle: string;
 }
@@ -545,6 +548,8 @@ export const lookupService = {
                 showTallySerial: p.showTallySerial,
                 tallySerialRequired: p.tallySerialRequired,
                 multipleTallySerials: p.multipleTallySerials,
+                maxDiscount: p.maxDiscount,
+                maxDiscountPercent: p.maxDiscountPercent?.toString() ?? '',
                 contractTitle: p.contractTitle ?? '',
             }));
         };

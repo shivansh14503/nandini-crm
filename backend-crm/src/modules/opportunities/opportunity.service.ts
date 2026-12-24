@@ -1,6 +1,5 @@
 import type { SentDeal } from '../approvals/approval.engine.js';
 import { assertNotAwaitingApproval } from '../approvals/approval.lock.js';
-import { assertDiscountPolicy } from '../discount-policy/discountPolicy.service.js';
 import { ENV } from '../../config/env.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -258,8 +257,6 @@ export async function createOpportunityRecord(
     const lines = await prepareOpportunityLines(tx, null, input, lookups.followProductCategory === false ? null : []);
     input.lineItems = lines.items;
     assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
-    // Discount policy (SAL-03): the saver's limits on line discounts, the lump sum and rates below MSP.
-    await assertDiscountPolicy(tx, 'opportunities', user, { lineItems: input.lineItems, lumpSumDiscount: input.lumpSumDiscount });
     await assertLineSerials(tx, { opportunityId: null, organizationId: links.organization.id }, input.lineItems);
     // GST: IGST or CGST + SGST by the organization's state and the company's (Summary Breakdown, CRM-111).
     const gstType = await opportunityGstType(tx, links.organization.id);
@@ -428,8 +425,9 @@ export const opportunityService = {
      * on the values this edit saves; with `sendForApproval` it is saved at Approval Pending and sent (CRM-682).
      * An opportunity with a sub-opportunity is edited only by roles with Edit after sub-opportunity (403 PARENT_LOCKED, CRM-694).
      * `approved`: the approvals engine closes the deal its request was approved for, which keeps its last editor.
+     * `savedFor`: whose doing a save by the user `workflow` is, when it isn't the last editor's (its approval looks at them).
      */
-    async update(id: string, sentBody: Record<string, unknown>, user: AuthUser, { approved = false } = {}): Promise<OpportunityDto> {
+    async update(id: string, sentBody: Record<string, unknown>, user: AuthUser, { approved = false, savedFor }: { approved?: boolean; savedFor?: string } = {}): Promise<OpportunityDto> {
         const { send, values: body } = takeSendForApproval(sentBody);
         const responseRecorded = typeof body.customerResponse === 'string' && body.customerResponse.trim() !== '';
         // A details-only edit keeps the stored Customer Response (an empty one sent is not a cleared response).
@@ -499,17 +497,7 @@ export const opportunityService = {
                 await assertLineItemsInCategories(tx, input.lineItems, { selected: input.productCategory, before: before.productCategory }, await savedLineProductIds(tx, id));
             }
             // Checked when the edit sends the lines or the lump sum (older records keep taking unrelated edits).
-            if (lines || 'lumpSumDiscount' in patch) {
-                assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
-                // Discount policy (SAL-03): only what this edit raised counts against the saver's limits.
-                await assertDiscountPolicy(
-                    tx,
-                    'opportunities',
-                    user,
-                    { lineItems: input.lineItems, lumpSumDiscount: input.lumpSumDiscount },
-                    { lineItems: before.lineItems, lumpSumDiscount: before.lumpSumDiscount },
-                );
-            }
+            if (lines || 'lumpSumDiscount' in patch) assertLumpSumWithinTotal(input.lineItems, input.lumpSumDiscount);
             // Line serials (CRM-390/391/445): checked when the edit sends the lines, or moves the deal to Closed Won (an
             // older deal saved before serials were required at every save can't be won without them).
             if (lines || ('salesStage' in patch && isClosedWon(input.salesStage))) {
@@ -530,8 +518,8 @@ export const opportunityService = {
             let waiting: WaitingDeal | null = null;
             if (isClosedWon(input.salesStage) && !approved) {
                 const values = { input, organizationName: links.organization.name, contact: links.contact.name, assignedTo, computed, gstType };
-                // A change the CRM makes by itself (a workflow rule) is measured by the limits of the person who saved it last.
-                const savedBy = user.id === WORKFLOW_ACTOR.id ? before.updatedBy : user.username;
+                // A change the CRM makes by itself (a workflow rule) is the doing of the person who saved it last.
+                const savedBy = savedFor ?? (user.id === WORKFLOW_ACTOR.id ? before.updatedBy : user.username);
                 waiting = await waitForApproval(tx, before, dealToClose(before, values, { createdBy: before.createdBy, savedBy }), send);
                 if (waiting) {
                     // Still open meanwhile: it keeps the follow-up a closed deal would drop.

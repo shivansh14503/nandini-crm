@@ -17,6 +17,7 @@ import {
     stepIsEmpty,
     stepOutcome,
     usesChangeOperator,
+    withPolicyReasons,
     type ApprovalStep,
 } from './approval.core.js';
 import { parseSteps } from './approval.processes.js';
@@ -59,7 +60,12 @@ describe('approvalFields', () => {
     it('adds the line item figures only where the module has line items', () => {
         assert.deepEqual(
             approvalFields('quotations', base).map((f) => f.key),
-            ['status', 'maxLineDiscountPercent', 'totalDiscountPercent', 'lumpSumDiscount', 'grandTotalInr', 'discountPolicyBreach'],
+            ['status', 'maxLineDiscountPercent', 'totalDiscountPercent', 'lumpSumDiscount', 'grandTotalInr'],
+        );
+        // The discount policy checks opportunities only (CRM-696).
+        assert.deepEqual(
+            approvalFields('opportunities', base).map((f) => f.key),
+            ['status', 'maxLineDiscountPercent', 'totalDiscountPercent', 'lumpSumDiscount', 'grandTotalInr', 'discountPolicyBreach', 'discountProductBreach', 'discountBenefitBreach'],
         );
         assert.deepEqual(approvalFields('tickets', base), base);
     });
@@ -112,6 +118,33 @@ describe('conditions of a process', () => {
         assert.equal(reasons.length, 2);
         assert.match(reasons[0], /^Highest Line Discount % .*10$/);
         assert.match(reasons[1], /^Status /);
+    });
+});
+
+describe('withPolicyReasons (CRM-696)', () => {
+    const fields = approvalFields('opportunities', []);
+    const over = (field: string, value = 'yes'): ConditionGroup => ({ match: 'any', conditions: [{ field, op: 'is', value }, { field: 'grandTotalInr', op: 'gt', value: '100' }] });
+    const breaches = {
+        discountProductBreach: { reasons: ['Gold: discount 15% is over'], figures: 'a' },
+        discountBenefitBreach: { reasons: ['Combined benefit is over'], figures: 'b' },
+        discountPolicyBreach: { reasons: ['Gold: discount 15% is over', 'Combined benefit is over'], figures: 'a||b' },
+    };
+    const reasonsOf = (root: ConditionGroup, found: typeof breaches | object) => {
+        const record = { grandTotalInr: 500, ...Object.fromEntries(['discountPolicyBreach', 'discountProductBreach', 'discountBenefitBreach'].map((key) => [key, key in found])) };
+        return withPolicyReasons(root, matchedReasons(root, evaluateConditions(root, record, fields, context).rules, fields), found);
+    };
+
+    it("puts the policy's words in place of the Yes / No condition, keeping the others", () => {
+        assert.deepEqual(reasonsOf(over('discountPolicyBreach'), breaches), ['Grand Total (₹) is more than 100', 'Gold: discount 15% is over', 'Combined benefit is over']);
+    });
+
+    it('names only the check the process tests', () => {
+        assert.deepEqual(reasonsOf(over('discountBenefitBreach'), breaches).slice(1), ['Combined benefit is over']);
+        assert.deepEqual(reasonsOf(over('discountProductBreach'), breaches).slice(1), ['Gold: discount 15% is over']);
+    });
+
+    it('leaves the reasons of a deal within the policy alone', () => {
+        assert.deepEqual(reasonsOf(over('discountPolicyBreach', 'no'), {}), ['Over the Discount Policy is No', 'Grand Total (₹) is more than 100']);
     });
 });
 

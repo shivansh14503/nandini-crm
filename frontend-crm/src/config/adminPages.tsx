@@ -314,11 +314,11 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'discount-policy',
         area: 'sales',
         title: 'Discount policy',
-        description: 'The highest discount each role may give on a line item and as a Lump Sum Discount on quotations and opportunities, and who may sell below a product’s MSP. Over the limit, the save is refused or the record needs approval.',
+        description: 'When an opportunity’s discounts need approval: the permissible discount of products without one of their own, whether each product and the combined benefit of the deal are checked, and whether Commission and Lump Sum Discount count.',
         icon: <PercentOutlinedIcon />,
         href: ROUTES.ADMIN_DISCOUNT_POLICY,
-        highlights: ['Limits per role', 'Line and lump sum discount', 'Below MSP', 'Block or send for approval'],
-        keywords: ['discount', 'discount limit', 'maximum discount', 'msp', 'minimum selling price', 'lump sum', 'price approval', 'quotation discount'],
+        highlights: ['Default permissible discount', 'Individual product discount', 'Combined opportunity benefit'],
+        keywords: ['discount', 'discount limit', 'maximum discount', 'permissible discount', 'exempted', 'combined benefit', 'commission', 'lump sum', 'price approval', 'manager approval'],
     },
     // Service setup
     {

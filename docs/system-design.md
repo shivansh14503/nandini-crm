@@ -1,6 +1,6 @@
 # Nandini CRM — System Design
 
-> **Status:** living document. Describes the system as built (code as of 2026-12-24: real numbers in Excel exports, CRM-695 (§8.19); Pulse, who is using what in the CRM (§8.65); how a change to a dashboard is kept when it is open twice, and what a dashlet's own time means (§8.33); as of 2026-12-23: dashlets that everybody sets up for themselves, and a tab for each saved dashboard (§8.33); as of 2026-12-22: the redesigned Dashboard page (§8.33); as of 2026-12-16: record PDF Preview in the browser's own viewer, titled by the file name, CRM-578 (§8.61); Admin › Global Search settings, CRM-574, fields users can search by, CRM-583 / CRM-584 (§8.60); document file names, CRM-572 (§8.58); picker fills taken back with the pick, CRM-568 (§8.57); as of 2026-12-08: Development Projects from a won opportunity, CRM-315; Close Project, Reopen and Timeline, CRM-311; emails, bell alerts and reminders, CRM-310; version loop, CRM-309, screens, CRM-308, and backend foundation, CRM-307 (§8.31); company profile, logo, financial year start and time zone, ORG-01 (§8.30); currencies and exchange rates on quotations, ORG-04 (§8.29); as of 2026-12-07: jobs monitor and worker heartbeat, SYS-02 (§3.6c); web-to-lead forms, SAL-05 (§8.28); IndiaMART enquiries into leads, INT-01 (§8.25); one Admin › Integrations page with All integrations, Calendar & email and People tabs, INT-07 + CRM-275 (§8.25, §8.5); as of 2026-12-05: auto-assignment engine and rule run log, AUT-02 + F-05: engine, admin page, "Why was this assigned?" and the blank Assigned To on the lead form (§8.22); business hours and the business time core, ORG-02 (§8.21); recycle bin and purge after N days, DAT-06 (§8.20); server-built CSV / Excel list exports and export field sets, DAT-05 PR B (§8.19); export limit per role and Export history, DAT-05 PR A (§8.19); saved column mappings, DAT-04 PR E (§8.18); import preview, DAT-04 PR C (§5 Import flow); update existing records by import, DAT-04 PR B / CRM-261 (§5 Import flow); "Undo this import", DAT-04 PR D / CRM-261 (§5.11, the `crm-import-undo` queue, resume in the §5.10 sweep); import runs and read-only Import history, DAT-04 PR A / CRM-261 (§5 Import flow, §5.10 interrupted import sweep, §8.18); as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
+> **Status:** living document. Describes the system as built (code as of 2026-12-24: the combined discount policy, one rule for everyone (§8.44); real numbers in Excel exports, CRM-695 (§8.19); Pulse, who is using what in the CRM (§8.65); how a change to a dashboard is kept when it is open twice, and what a dashlet's own time means (§8.33); as of 2026-12-23: dashlets that everybody sets up for themselves, and a tab for each saved dashboard (§8.33); as of 2026-12-22: the redesigned Dashboard page (§8.33); as of 2026-12-16: record PDF Preview in the browser's own viewer, titled by the file name, CRM-578 (§8.61); Admin › Global Search settings, CRM-574, fields users can search by, CRM-583 / CRM-584 (§8.60); document file names, CRM-572 (§8.58); picker fills taken back with the pick, CRM-568 (§8.57); as of 2026-12-08: Development Projects from a won opportunity, CRM-315; Close Project, Reopen and Timeline, CRM-311; emails, bell alerts and reminders, CRM-310; version loop, CRM-309, screens, CRM-308, and backend foundation, CRM-307 (§8.31); company profile, logo, financial year start and time zone, ORG-01 (§8.30); currencies and exchange rates on quotations, ORG-04 (§8.29); as of 2026-12-07: jobs monitor and worker heartbeat, SYS-02 (§3.6c); web-to-lead forms, SAL-05 (§8.28); IndiaMART enquiries into leads, INT-01 (§8.25); one Admin › Integrations page with All integrations, Calendar & email and People tabs, INT-07 + CRM-275 (§8.25, §8.5); as of 2026-12-05: auto-assignment engine and rule run log, AUT-02 + F-05: engine, admin page, "Why was this assigned?" and the blank Assigned To on the lead form (§8.22); business hours and the business time core, ORG-02 (§8.21); recycle bin and purge after N days, DAT-06 (§8.20); server-built CSV / Excel list exports and export field sets, DAT-05 PR B (§8.19); export limit per role and Export history, DAT-05 PR A (§8.19); saved column mappings, DAT-04 PR E (§8.18); import preview, DAT-04 PR C (§5 Import flow); update existing records by import, DAT-04 PR B / CRM-261 (§5 Import flow); "Undo this import", DAT-04 PR D / CRM-261 (§5.11, the `crm-import-undo` queue, resume in the §5.10 sweep); import runs and read-only Import history, DAT-04 PR A / CRM-261 (§5 Import flow, §5.10 interrupted import sweep, §8.18); as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
 > Update it in the same change that alters architecture, infrastructure, Redis usage, queues or security.
 > Related: [Database design](database-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
@@ -6293,7 +6293,8 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   - **Sub-opportunities (CRM-661)**: *the opportunity moves to Closed Won once its sub-opportunities bill every
     line*, asked by Mark as Closed Won after it commits (`closeParentWhenFullyBilled`; §8.51). Its run row is `done`
     when the opportunity moved and `failed`, with the opportunity save's refusal, when it couldn't
-    (`InSaveRun.log(…, 'failed')`).
+    (`InSaveRun.log(…, 'failed')`). *Marked as Closed Won → ask to send its opportunity for approval* (CRM-700,
+    `subOpportunity.askDealApproval`): before that, when the opportunity would need approval to be Closed Won (§8.51).
   - **Development Projects (CRM-644)**: *the creator and the developer hear of what happens on a project*
     (`announceDevProject`, one run row per event that told someone), *the creator is reminded of a version waiting for
     its test* (setting: working days, 1 to 30, built-in 2) and *the creator and the developer are reminded of a project
@@ -6560,8 +6561,11 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   members (CRM-650), all at once; "Any one of them (OR)" (`any`) passes on the first approval and closes the others'
   tasks ("Not needed"), "All of them (AND)" (`all`) needs everyone; one rejection rejects. Steps run one after the
   other. A step that names one person (the manager alone, or one named person) has no choice to make. Quotations and opportunities also offer Highest Line Discount %, Total Discount %,
-  Lump Sum Discount, Grand Total (₹) (`approval.core.ts` `approvalRecord`) and Over the Discount Policy (Yes / No, §8.44). The first active process, in order,
-  whose conditions hold is the record's.
+  Lump Sum Discount and Grand Total (₹) (`approval.core.ts` `approvalRecord`), opportunities the discount policy's Yes / No
+  fields (§8.44). The first active process, in order, whose conditions hold is the record's.
+- **An admin with no manager needs no approval** (`exemptAdmins`, CRM-699; a tick box per process, off unless ticked): the
+  process passes over a record sent, or last saved, by someone whose role has full admin access and who reports to
+  nobody (an inactive or group user in Reports To counts as nobody). The next process whose conditions hold still applies.
 - **When a request is made (CRM-678).** Only when someone presses **Send for approval**:
   `approvalStanding(module, id, sendBy)`; without `sendBy` nothing is ever created. **An opportunity has no such button
   (CRM-684):** the dialog on its change to Closed Won, below, is the only way to send it (`submit` answers `409`), and
@@ -6608,7 +6612,7 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   - *approved → Closed Won*, as a normal save by the workflow actor, so quotations, serials and Closed Won On follow. A
     save that is refused (e.g. a required field) is logged as failed and the requester is told.
   - *rejected, recalled or cancelled → back to the stage it came from*.
-  These moves leave `updatedBy` alone: the discount policy measures the last editor's limits. "Approval Pending" is a
+  These moves leave `updatedBy` alone: `exemptAdmins` looks at who saved the deal last. "Approval Pending" is a
   system Sales Stage option that can't be picked by hand (`400`), and a quotation created meanwhile leaves the waiting
   deal's stage alone.
 - **Approval Status (CRM-652).** Table `ApprovalStatus` (one row per record an approval applies to; no row: none
@@ -6656,46 +6660,44 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   / Recall and "Send for approval" (not on an opportunity), and what is held (`holds` of `GET …/record`). The banner asks for a record's
   standing only while approvals are on. The Filter dialog of every approval module lists Approval Status.
 
-### 8.44 Discount policy (SAL-03, CRM-424)
+### 8.44 Discount policy (CRM-696; first built as SAL-03, CRM-424)
 
-Admin › Sales setup › Discount policy (`/admin/discount-policy`): the highest discount a role may give on a line item
-(% of the line's Gross Amount) and as a Lump Sum Discount (% of the Total Taxable Amount), and whether it may sell
-below a product's MSP (the line's rate after its discount, in rupees, against `Product.msp`; products without an MSP
-are never below it). One company setting, `sales.discountPolicy` (Sales setup area): `{ enabled, action, modules,
-everyone, roles[] }`. **Off by default.** A role without a row follows `everyone`; an empty percentage is no limit.
-Code: `modules/discount-policy` (`discountPolicy.core.ts` is pure).
+Admin › Sales setup › Discount policy (`/admin/discount-policy`): when an **opportunity's** discounts need approval
+before it can be Closed Won. The same limits for everyone, whoever saves. Quotations aren't checked, and no discount
+ever stops a save. One company setting, `sales.discountPolicy` (Sales setup area): `{ enabled, defaultPercent,
+checkProducts, checkCombined, countCommission, countLumpSum }`. **Off by default**, and it can't be switched on without
+a default percentage: there is no built-in one. Code: `modules/discount-policy`; the rule itself is
+`shared/discountBenefit.ts`, pure and the same file as the frontend's `lib/line-items/discountBenefit.ts` (a test
+compares them).
 
-- **Whose limits.** The person saving (their role), whoever owns the record. Applies to quotations and
-  opportunities (the admin can untick either), through every path that saves them: forms, imports, mass update,
-  Convert Lead, workflow rules.
-- **`block`.** `assertDiscountPolicy` in the quotation and opportunity services (beside the Lump Sum check, so only
-  when an edit sends the lines or the lump sum) answers `400` with the fields at fault (`lineItems.<n>.discount`,
-  `lumpSumDiscount`). Only what the save **raises** counts: a discount already on the record (given by someone with a
-  higher limit) stays when another person edits the rest. A new quotation is measured against its opportunity's
-  discounts, a revision against the version it revises.
-- **`approval`.** The save goes through and the person is asked to send the record for approval or change the discount:
-  a quotation once it is saved, an opportunity only when it is changed to Closed Won (CRM-683). Nothing is sent by
-  itself (CRM-678). The approvals engine (§8.43) works out what the record has over the limits
-  of the person who last saved it (`discountBreachText`) and offers it as the Yes / No condition field
-  `discountPolicyBreach` ("Over the Discount Policy", Yes when anything is over; CRM-668, before that a text field
-  tested with "is not empty"). A process with "Over the Discount Policy is Yes" asks for approval, the policy's words
-  are the request's reasons, and the approval's fingerprint holds those words, so a changed figure asks again. Saving the policy with this action makes that process ("Over the discount
-  policy": the requester's manager approves) for each module that has none testing the field. While approvals are
-  switched off the policy blocks instead, so a limit is never without effect.
-- **Per-product limits (CRM-669).** Every product has a **Maximum Discount** (`Product.maxDiscount`, fixed dropdown
-  `product_max_discount`): **Follow the policy** (default; the line takes the role's line limit), **No limit** (its
-  lines are never over the policy: neither the line discount nor the MSP check, so never blocked or sent for approval)
-  or **Own limit** (**Maximum Discount (%)**, `maxDiscountPercent`, **replaces** the role's line limit on its lines,
-  for every role, stricter or looser; the owner chose "replaces" over "the stricter of the two"). Maximum Discount (%)
-  shows and is required only for Own limit through a seeded products Field Rule (`PRODUCT_MAX_DISCOUNT_RULES`). The
-  Lump Sum Discount limit and the role's Below MSP switch still come from the role (Own limit lines keep the MSP
-  check). Product limits work only while the policy is on and covers the module. `discountBreaches` takes the
-  products' limits (`ProductDiscountLimits`: id → % or null for No limit); `productsOf` reads the lines' products once
-  (MSP and limit together). An Own limit counts even for a role with no limits at all.
-- **Forms.** `DiscountPolicyHint` above the line items of the quotation and opportunity forms tells the user their
-  limits and what happens over them, and that some products have their own limit (`GET /api/discount-policy/mine`,
-  `productLimits`). Admin › Discount Policy explains the per-product settings under Limits and links to the Product
-  Catalog.
+- **Permissible discount of a line** = Gross Amount × its permissible %. The product's **Maximum Discount**
+  (`Product.maxDiscount`, fixed dropdown `product_max_discount`; CRM-669, CRM-698) says which: **Follow the policy**
+  (default; also a product typed by hand) the policy's default, **Own limit** the product's Maximum Discount (%)
+  (`maxDiscountPercent`, shown and required only then by the seeded products Field Rule `PRODUCT_MAX_DISCOUNT_RULES`),
+  **Exempted** none: the line is left out of both checks and of every sum.
+- **Check 1, individual product discount** (`checkProducts`): a line's discount amount is over its permissible discount.
+- **Check 2, combined opportunity benefit** (`checkCombined`): *actual benefit* (the lines' discounts + Commission while
+  Commission is Yes + Lump Sum Discount; the last two while `countCommission` / `countLumpSum`) is over the *permissible
+  limit* (the lines' permissible discounts added up). A deal of Exempted products alone has a limit of 0.
+- Amounts are compared to the paisa: a discount exactly on its limit is within it.
+- **Who approves** is the approvals engine's (§8.43). The policy gives it three Yes / No condition fields for
+  opportunities (`DISCOUNT_BREACH_LABELS`): `discountPolicyBreach` "Over the Discount Policy" (either check),
+  `discountProductBreach` "Over a Product's Permissible Discount" and `discountBenefitBreach` "Over the Combined
+  Permissible Limit". What is over, in words, are the request's reasons, and the figures are what the approval covers,
+  so a changed figure asks again. Saving the policy as on makes the process "Over the discount policy" when no process of
+  the opportunities tests one of the fields (`ensureDiscountApprovalProcess`): the requester's manager approves, and an
+  admin with no manager needs no approval (`exemptAdmins`).
+- **When it is asked** is the workflow engine's: the built-in rules `opportunity.askApproval` (changed to Closed Won, or a
+  won deal whose commission, lump sum or lines change) and `subOpportunity.askDealApproval` (a sub-opportunity marked
+  as Closed Won, §8.51).
+- While approvals are off, or no active process asks for the policy and holds Closed Won, nothing is checked; the page
+  says so (`GET /api/admin/discount-policy/status`).
+- **On the form** (CRM-701): `DiscountPolicySection` under the line items of the opportunity form (create and edit) shows
+  the permissible limit, the actual benefit with what it is made of, what is left or over, each product over its own
+  permissible discount and the exempted ones, live, from `GET /api/discount-policy` and the lines' products.
+- Migration `20270426090000_combined_discount_policy` moved the first policy over: its "Everyone else" line limit became
+  the default percentage (none: the policy is off until an admin enters one); limits per role, the Lump Sum Discount
+  limit, the MSP switch, refused saves and the check on quotations are gone.
 
 ### 8.45 Helpdesk teams and queues (SVC-01, CRM-435)
 
@@ -6911,6 +6913,15 @@ Builder / record links CRM-474.
   alone; a refused save leaves the part Closed Won and the parent where it was, with a `failed` run row giving the
   reason, and Mark as Closed Won returns `parentClosedWon` so the screen says what happened. Only Mark as Closed Won
   runs it: a parent edit that lowers its lines to what is billed doesn't close the deal.
+- **The deal is approved before its first invoice (CRM-700).** A deal billed in parts is invoiced long before it is
+  Closed Won itself. So Mark as Closed Won first asks, as if the whole parent were being closed as won, whether an approval
+  process that holds Closed Won applies to it (the discount policy, §8.44, or any other): `dealHeldFromBilling`
+  (`subOpportunity.dealApproval.ts`), while the built-in rule `subOpportunity.askDealApproval` (Admin › Workflows ›
+  Sub-opportunities) is on and its conditions on the sub-opportunity hold. The parent is measured, never the part. The
+  dialog shows the reasons and sends the parent; the part keeps its typed Invoice No / Date and stays In Process, the
+  parent keeps its Sales Stage (its next stage would stop the billing) and is locked while it waits. Someone marks the
+  part as Closed Won once the parent is approved. The approval is remembered, so later parts and the parent's own move
+  to Closed Won pass, until a figure it covers changes.
 - **One way of billing per opportunity.** Billed in full = the parent's own Invoice No / Date (then no
   sub-opportunities); billed in parts = sub-opportunities (then the parent's Invoice No / Date stay empty, the last
   part is one more sub-opportunity). Made only at Sales Stage PO or Advance Received (`BILLABLE_SALES_STAGES`):

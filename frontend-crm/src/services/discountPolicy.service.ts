@@ -1,13 +1,14 @@
 import type { ApiResponse } from '../types/api.types';
-import type { DiscountPolicyOptions, MyDiscountLimits } from '../types/discountPolicy.types';
+import type { DiscountPolicy, DiscountPolicyStatus } from '../types/discountPolicy.types';
 import { apiClient } from './apiClient';
 
-/** Discount policy (SAL-03): backend modules/discount-policy/discountPolicy.routes.ts. The policy itself is an admin setting. */
+/** Discount policy (CRM-696): backend modules/discount-policy/discountPolicy.routes.ts. The policy itself is an admin setting. */
 export const discountPolicyService = {
-    async mine(): Promise<MyDiscountLimits> {
-        return (await apiClient.get<ApiResponse<MyDiscountLimits>>('/api/discount-policy/mine')).data;
+    /** The policy as it works now: `enabled` is false while nothing would ask for approval. */
+    async current(): Promise<DiscountPolicy> {
+        return (await apiClient.get<ApiResponse<DiscountPolicy>>('/api/discount-policy')).data;
     },
-    async options(): Promise<DiscountPolicyOptions> {
-        return (await apiClient.get<ApiResponse<DiscountPolicyOptions>>('/api/admin/discount-policy/options')).data;
+    async status(): Promise<DiscountPolicyStatus> {
+        return (await apiClient.get<ApiResponse<DiscountPolicyStatus>>('/api/admin/discount-policy/status')).data;
     },
 };

@@ -25,9 +25,9 @@ export interface ProductDto {
     tallySerialRequired: string;
     /** Yes / No (CRM-443). */
     multipleTallySerials: string;
-    /** Follow the policy / No limit / Own limit (CRM-669). */
+    /** Follow the policy / Own limit / Exempted (CRM-669, CRM-698). */
     maxDiscount: string;
-    /** The product's own line discount limit in %; empty unless Maximum Discount = Own limit. */
+    /** The product's own permissible discount in %; empty unless Maximum Discount = Own limit. */
     maxDiscountPercent: string;
     description: string;
     termsAndConditions: string;
@@ -104,8 +104,9 @@ export function toProductData(input: ProductInput): Omit<Prisma.ProductUnchecked
         // Emptied with Contract Create No by the products form's Field Rules (CRM-607).
         contractTitle: nullable(input.contractTitle),
         showTallySerial: input.showTallySerial,
-        tallySerialRequired: input.tallySerialRequired,
-        multipleTallySerials: input.multipleTallySerials,
+        // Emptied while Show Tally Serial No is No by the products form's Field Rules (CRM-537): stored as No.
+        tallySerialRequired: input.tallySerialRequired ?? 'No',
+        multipleTallySerials: input.multipleTallySerials ?? 'No',
         maxDiscount: input.maxDiscount,
         // Emptied unless Maximum Discount is Own limit by the products form's Field Rules (CRM-669).
         maxDiscountPercent: input.maxDiscountPercent ?? null,

@@ -26,12 +26,6 @@ export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 export const ACTIVE_PRODUCT_STATUS: ProductStatus = 'Active';
 export const INACTIVE_PRODUCT_STATUS: ProductStatus = 'Inactive';
 
-/**
- * The fixed `product_max_discount` options (CRM-669), mirrors backend product.validator.ts. Follow the policy: the
- * saver's role limit; No limit: never checked (nor its MSP); Own limit: Maximum Discount (%) in place of the role's.
- */
-export const MAX_DISCOUNT_OPTIONS: string[] = ['Follow the policy', 'No limit', 'Own limit'];
-export const FOLLOW_DISCOUNT_POLICY = 'Follow the policy';
 /** Dropdown category of the product Status. */
 export const PRODUCT_STATUS_CATEGORY = 'product_status';
 /**
@@ -65,9 +59,9 @@ export interface ProductFormData {
     tallySerialRequired: string;
     /** Yes / No (CRM-443): that line may hold several Tally Serial Nos. */
     multipleTallySerials: string;
-    /** Follow the policy / No limit / Own limit (CRM-669): how the Discount Policy checks this product's lines. */
+    /** Follow the policy / Own limit / Exempted (CRM-669, CRM-698): how the discount policy checks this product's lines. */
     maxDiscount: string;
-    /** The product's own line discount limit in %, set while Maximum Discount = Own limit. */
+    /** The product's own permissible discount in %, set while Maximum Discount = Own limit. */
     maxDiscountPercent: string;
     description: string;
     termsAndConditions: string;
