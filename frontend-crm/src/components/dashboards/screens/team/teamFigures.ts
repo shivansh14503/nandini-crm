@@ -85,6 +85,8 @@ type Asked = Pick<TeamScreenDto, 'period' | 'day'>;
 
 /** The days the period has covered so far, as text. */
 export const spanOf = ({ period, day }: Asked) => (period ? daysText(untilToday(period, day), day) : 'All time');
+/** The period has ended: what is short of a goal now stays short. */
+export const isOver = ({ period, day }: Asked): boolean => period !== null && period.to < day;
 /** The days it is compared with; undefined = nothing to compare with. */
 export const againstOf = ({ period, day }: Asked) => (period?.previous ? daysText(period.previous, day) : undefined);
 
@@ -153,7 +155,7 @@ export function factOf(row: TeamRowDto, key: TeamFactKey, data: Asked): TeamFact
         tip: [
             money ? write(value) : said,
             now ? (now === true ? '' : now) : money && row.won ? `${plural(row.won.deals, 'deal')} won · ${span}` : span,
-            ...(cell && goal ? [`Goal ${write(goal.target)}${goal.actual === value ? '' : ` for some of the months: ${write(goal.actual)} so far`}`, `Even pace by today: ${write(Math.round(cell.expected ?? 0))}`] : []),
+            ...(cell && goal ? [`Goal ${write(goal.target)}${goal.actual === value ? '' : ` for some of the months: ${write(goal.actual)}${isOver(data) ? '' : ' so far'}`}`, isOver(data) ? '' : `Even pace by today: ${write(Math.round(cell.expected ?? 0))}`] : []),
             before ? `${before}: ${write(cell.previous ?? 0)}` : '',
         ]
             .filter(Boolean)
@@ -212,20 +214,21 @@ const FLAG_COLUMNS: Readonly<Record<TeamFlag, readonly TeamColumn[]>> = { behind
 export const flagsIn = ({ flags }: TeamRowDto, columns: readonly TeamColumn[]) => flags.filter((flag) => FLAG_COLUMNS[flag].some((column) => columns.includes(column)));
 
 /** What exactly is wrong with a person's work: the tooltip of a problem. */
-export function problemTip(flag: TeamFlag, row: TeamRowDto, data: Pick<TeamScreenDto, 'workdays' | 'day'>): string {
+export function problemTip(flag: TeamFlag, row: TeamRowDto, data: Pick<TeamScreenDto, 'workdays' | 'day' | 'period'>): string {
     if (flag === 'overdue') return `${plural(row.overdue ?? 0, 'overdue', 'overdue')}\n${COLUMN_FACES.overdue.tip}`;
     if (flag === 'silent')
         return `Nothing done\n${silentDays(data)
             .map((day) => fmtShortDay(day, { weekday: true }))
             .join(', ')}`;
+    const over = isOver(data);
     const goals = GOALS.flatMap((key) => {
         const cell = row[key];
         const goal = cell && goalOf(cell);
         if (!goal || !gapOf(cell)) return [];
         const write = (figure: number) => exactFigure(Math.round(figure), key === 'won');
-        return [`${FACTS[key].title}: ${write(goal.actual)} of ${write(goal.target)}, even pace ${write(cell.expected ?? 0)}`];
+        return [`${FACTS[key].title}: ${write(goal.actual)} of ${write(goal.target)}${over ? '' : `, even pace ${write(cell.expected ?? 0)}`}`];
     });
-    return ['Behind an even pace', ...goals].join('\n');
+    return [over ? 'More than a tenth short' : 'Behind an even pace', ...goals].join('\n');
 }
 
 // ── Order ────────────────────────────────────────────────────────────────────

@@ -8,8 +8,8 @@ import { Card, LegendItem, Swatch } from '../../kit/Card';
 import { dash, ellipsis, focusRing, hatch, HOVER, MORPH, stillSx, tint, tnum, type } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
 import { exactMoney, plural } from '../../kit/numbers';
-import { EmptyNote } from '../../kit/States';
 import { useDesk } from '../../records/desk';
+import { NoRows } from '../asked';
 
 export interface PipelinePanelProps {
     pipeline: NonNullable<SalesScreenDto['pipeline']>;
@@ -51,7 +51,7 @@ export function PipelinePanel({ pipeline, stale, title }: PipelinePanelProps) {
             stale={stale}
         >
             {count === 0 ? (
-                <EmptyNote Icon={InsightsOutlinedIcon} title="Open deals show here by Sales Stage" />
+                <NoRows of={['opportunities']} Icon={InsightsOutlinedIcon} title="Open deals show here by Sales Stage" />
             ) : (
                 <Box sx={{ containerType: 'inline-size', mx: '-10px' }}>
                     <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>

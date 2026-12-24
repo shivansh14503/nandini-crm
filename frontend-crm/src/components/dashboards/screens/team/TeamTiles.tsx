@@ -11,8 +11,8 @@ import { TileRow } from '../../kit/Layout';
 import { plural } from '../../kit/numbers';
 import { GoalBar, StatTile, type StatTileProps } from '../../kit/Tiles';
 import { useDesk } from '../../records/desk';
-import { againstOf, COLUMN_FACES, openTeamTiles, spanOf, type TeamTile } from './teamFigures';
-import { TEAM_FLAGS } from './TeamMarks';
+import { againstOf, COLUMN_FACES, isOver, openTeamTiles, spanOf, type TeamTile } from './teamFigures';
+import { flagFace } from './TeamMarks';
 
 /** What is left and what is reached stay on one line each on the narrowest phones. */
 const GOAL_LINE: Sx = { '& > span': { flexWrap: 'wrap', columnGap: '4px', whiteSpace: 'nowrap' } };
@@ -35,6 +35,7 @@ export function TeamTiles({ data, stale, title, tiles, flag, onFlag }: TeamTiles
     const { won, activities, overdue, goals, withGoal, behind, people } = data;
     const span = spanOf(data);
     const against = againstOf(data);
+    const late = flagFace('behind', isOver(data));
     const many = people.filter(({ flags }) => flags.includes('overdue')).length;
     // The team's own figures count more than the people below them do.
     const tipOf = (column: 'won' | 'activities' | 'overdue') => `${COLUMN_FACES[column].tip}${data.narrowed ? '' : '\nGroup logins and unassigned records included'}`;
@@ -68,12 +69,12 @@ export function TeamTiles({ data, stale, title, tiles, flag, onFlag }: TeamTiles
             onPress: overdue ? () => desk.show({ title: 'Overdue', set: 'overdue-work' }) : undefined,
         },
         behind: {
-            label: 'Behind goal',
-            Icon: TEAM_FLAGS.behind.Icon,
+            label: `${late.label} goal`,
+            Icon: late.Icon,
             value: `${fmtCount(behind)} / ${fmtCount(withGoal)}`,
             tone: behind ? 'warn' : undefined,
-            note: behind ? 'people with a goal' : 'all on pace',
-            tip: TEAM_FLAGS.behind.rule,
+            note: behind ? 'people with a goal' : isOver(data) ? 'none missed' : 'all on pace',
+            tip: late.rule,
             ...(behind && onFlag ? { pressed: flag === 'behind', onPress: () => onFlag(flag === 'behind' ? null : 'behind') } : {}),
         },
     };

@@ -4,21 +4,18 @@ import type { MedianDto, SupportScreenDto, TicketLoadDto } from '@/types/dashboa
 import { fmtCount } from '@/utils/formats';
 import { LegendItem, Swatch } from '../kit/Card';
 import { dash, hatch, tint } from '../kit/dash';
+import { exactWait, shortWait } from '../kit/numbers';
 import { standingOf } from '../records/standing';
 import { useNow } from '../records/useNow';
 import { GrowingChip } from '../screens/support/GrowingChip';
-import { queueRows, urgencyOf } from '../screens/support/ticketQueue';
+import { ENOUGH, isPoor, queueRows, urgencyOf } from '../screens/support/ticketQueue';
 import { heightFor, WallBody, type WallPanel } from './WallBody';
 import { historyFoot, QUIET_BAR, shareFoot, WallChange, type WallTile } from './WallNumbers';
 import { ROW, RowBar, TALL_ROW, WallRows, type WallRow } from './WallRows';
 import { FlowTrend, LEAST_CHART } from './WallTrends';
-import { exactWait, shortWait } from './wallWords';
 
 /** The rows of the list beside the chart. */
 const TOP = 5;
-/** From this many tickets on, how many were in time says something: then under half of them is a problem (the Support screen's rule). */
-const ENOUGH = 5;
-const isPoor = ({ count, inTime }: MedianDto) => count >= ENOUGH && inTime * 2 < count;
 
 /** How many tickets were open at the end of each bar, back from the ones open now. Null for a period that is over. */
 export function backlogOf({ open, period: { buckets }, opened, closed }: Pick<SupportScreenDto, 'open' | 'period' | 'opened' | 'closed'>): (number | null)[] | null {
@@ -49,15 +46,15 @@ export function SupportWall({ data, stale }: { data: SupportScreenDto; stale: bo
     const share = (key: string, part: number) => shareFoot(part, open, worst === key ? hatch(key === 'late' ? dash.bad : dash.warn) : QUIET_BAR);
     const backlog = backlogOf(data);
     const urgent = useUrgentPanel(data);
-    const wait = (key: 'response' | 'resolution', label: string, { value, previous, count, inTime }: MedianDto): WallTile => ({
+    const wait = (key: 'response' | 'resolution', label: string, { value, previous, count, aimed, inTime }: MedianDto): WallTile => ({
         key,
         label,
         value: value === null ? '—' : shortWait(value),
         tone: warnFor(key),
         // A change from a handful of tickets says nothing: then only what it was.
         note: value === null ? 'none yet' : previous !== null && (count < ENOUGH || previous <= 0 ? `was ${shortWait(previous)}` : <WallChange value={value} previous={previous} base={count} />),
-        said: [count ? `${inTime} of ${count} in time` : '', previous === null ? '' : `was ${exactWait(previous)}`].filter(Boolean).join(', '),
-        foot: count > 0 ? shareFoot(inTime, count, worst === key ? hatch(dash.warn) : tint(dash.accent, 60), 'In time') : null,
+        said: [aimed ? `${inTime} of ${aimed} in time` : '', previous === null ? '' : `was ${exactWait(previous)}`].filter(Boolean).join(', '),
+        foot: aimed > 0 ? shareFoot(inTime, aimed, worst === key ? hatch(dash.warn) : tint(dash.accent, 60), 'In time') : null,
     });
     const tiles: WallTile[] = [
         { key: 'late', label: 'Late', value: late, tone: late ? 'bad' : undefined, big: late > 0, note: open ? `of ${fmtCount(open)} open` : 'none open', foot: share('late', late) },

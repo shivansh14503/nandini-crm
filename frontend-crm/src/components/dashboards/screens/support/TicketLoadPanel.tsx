@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
 import { Box } from '@mui/material';
 import type { SupportScreenDto, TicketLoadDto } from '@/types/dashboardScreens.types';
 import { fmtCount } from '@/utils/formats';
 import { Card, LegendItem, MoreButton, Swatch } from '../../kit/Card';
 import { dash, ellipsis, focusRing, hatch, HOVER, MORPH, stillSx, tint, type } from '../../kit/dash';
+import { useShowAll } from '../../kit/useShowAll';
 import { useDesk } from '../../records/desk';
 import { OwnerMark } from '../../records/RecordRows';
 
@@ -29,7 +29,7 @@ const PARTS = [
 /** Who has the open tickets, and whose are late: a bar for each person, all on one scale. A row lists that person's. */
 export function TicketLoadPanel({ data: { load }, stale, title, limit }: TicketLoadPanelProps) {
     const desk = useDesk();
-    const [all, setAll] = useState(false);
+    const [all, showAll] = useShowAll(limit);
     const max = Math.max(...load.map((row) => row.open));
     const people = load.filter((row) => row.person);
     const nobodys = load.filter((row) => !row.person);
@@ -55,7 +55,7 @@ export function TicketLoadPanel({ data: { load }, stale, title, limit }: TicketL
                     />
                 ))}
             </Box>
-            {load.length > shown.length && <MoreButton onClick={() => setAll(true)} sx={{ ml: '-10px' }}>Show all {fmtCount(load.length)}</MoreButton>}
+            {load.length > shown.length && <MoreButton onClick={showAll} sx={{ ml: '-10px' }}>Show all {fmtCount(load.length)}</MoreButton>}
         </Card>
     );
 }

@@ -33,7 +33,18 @@ export function SignedInNow({ name: title }: BuiltInProps) {
     const orMore = data.more ? '+' : '';
     const shown = people.length <= LIMIT + 1 ? people : people.slice(0, LIMIT);
     return (
-        <Card {...frame} tip={data.available ? `${plural(data.sessions.length, 'session')}${orMore && ' or more'}` : undefined} figure={people.length > 0 && `${fmtCount(people.length)}${orMore}`} flush>
+        <Card
+            {...frame}
+            figure={
+                people.length > 0 && (
+                    <span data-tip={`${plural(data.sessions.length, 'session')}${orMore && ' or more'}`}>
+                        {fmtCount(people.length)}
+                        {orMore}
+                    </span>
+                )
+            }
+            flush
+        >
             {!people.length ? (
                 <EmptyNote Icon={LoginIcon} title={data.available ? 'Nobody is signed in' : 'Sessions can’t be read right now'} />
             ) : (

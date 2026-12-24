@@ -10,15 +10,24 @@ import { Box } from '@mui/material';
 import type { TeamFlag, TeamRowDto, TeamScreenDto } from '@/types/dashboardScreens.types';
 import { dash, HOVER, hueText, plainButton, srOnly, tint, tnum, type Sx } from '../../kit/dash';
 import { useDesk } from '../../records/desk';
-import { flagsIn, problemTip, type TeamColumn, type TeamFact } from './teamFigures';
+import { flagsIn, isOver, problemTip, type TeamColumn, type TeamFact } from './teamFigures';
 
+interface FlagFace {
+    label: string;
+    Icon: SvgIconComponent;
+    tone: 'warn' | 'bad';
+    rule: string;
+}
 /** The problems a person can have, in the order they are named. */
-export const TEAM_FLAGS: Readonly<Record<TeamFlag, { label: string; Icon: SvgIconComponent; tone: 'warn' | 'bad'; rule: string }>> = {
+export const TEAM_FLAGS: Readonly<Record<TeamFlag, FlagFace>> = {
     behind: { label: 'Behind', Icon: TrendingDownIcon, tone: 'warn', rule: 'More than a tenth of a goal under an even pace' },
     overdue: { label: 'Overdue', Icon: AssignmentLateOutlinedIcon, tone: 'bad', rule: 'Five or more overdue' },
     silent: { label: 'Silent', Icon: PauseCircleOutlinedIcon, tone: 'warn', rule: 'Nothing done on the last two working days' },
 };
 export const TEAM_FLAG_KEYS = Object.keys(TEAM_FLAGS) as TeamFlag[];
+const MISSED: FlagFace = { ...TEAM_FLAGS.behind, label: 'Missed', rule: 'More than a tenth short of a goal' };
+/** What a problem is called over a period: once that is `over`, nobody can catch up with a goal any more. */
+export const flagFace = (flag: TeamFlag, over: boolean): FlagFace => (over && flag === 'behind' ? MISSED : TEAM_FLAGS[flag]);
 
 /** A word or a number in the colour of its problem, on a patch of it: seen without the colour too. */
 const patchSx = (tone: 'warn' | 'bad'): Sx => ({ color: hueText(tone), backgroundColor: tint(dash[tone], tone === 'bad' ? 11 : 16), fontWeight: 600 });
@@ -71,7 +80,7 @@ export interface ProblemChipsProps {
     row: TeamRowDto;
     /** The columns of the table the person stands in. */
     columns: readonly TeamColumn[];
-    data: Pick<TeamScreenDto, 'workdays' | 'day'>;
+    data: Pick<TeamScreenDto, 'workdays' | 'day' | 'period'>;
 }
 
 /** What a person needs help with. Someone on leave has only that said: their problems are their work's, not theirs. */
@@ -79,12 +88,13 @@ export function ProblemChips({ row, columns, data }: ProblemChipsProps) {
     if (row.person.away) return <Chip label="On leave" Icon={BeachAccessOutlinedIcon} tip="On leave" />;
     const flags = flagsIn(row, columns);
     const [named, rest] = [flags.slice(0, NAMED), flags.slice(NAMED)];
+    const faceOf = (flag: TeamFlag) => flagFace(flag, isOver(data));
     return (
         <>
             {named.map((flag) => (
-                <Chip key={flag} {...TEAM_FLAGS[flag]} tip={problemTip(flag, row, data)} />
+                <Chip key={flag} {...faceOf(flag)} tip={problemTip(flag, row, data)} />
             ))}
-            {rest.length > 0 && <Chip label={`+${rest.length}`} say={rest.map((flag) => TEAM_FLAGS[flag].label).join(', ')} tip={rest.map((flag) => `${TEAM_FLAGS[flag].label}\n${problemTip(flag, row, data)}`).join('\n')} />}
+            {rest.length > 0 && <Chip label={`+${rest.length}`} say={rest.map((flag) => faceOf(flag).label).join(', ')} tip={rest.map((flag) => `${faceOf(flag).label}\n${problemTip(flag, row, data)}`).join('\n')} />}
         </>
     );
 }

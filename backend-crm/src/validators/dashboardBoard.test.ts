@@ -1,6 +1,7 @@
 /**
- * The boards of the Dashboard page: how their dashlets stand (frontend-crm components/dashboards/saved/board/arrange.ts) and
- * which saved dashboards have a tab (shell/tabRow.ts). Runs the frontend's pure code; the page itself has no test runner.
+ * The boards of the Dashboard page: how their dashlets stand (frontend-crm components/dashboards/saved/board/arrange.ts),
+ * which saved dashboards have a tab (shell/tabRow.ts), what an empty list may say (screens/nothing.ts) and when customers wait
+ * too long (screens/support/ticketQueue.ts). Runs the frontend's pure code; the page itself has no test runner.
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -253,5 +254,58 @@ describe('the tabs of the saved dashboards', { skip }, () => {
         assert.equal(fit(50, 'b'), 'b');
         // One that is too wide ends the row: an older, shorter one in its place would come and go with every resize.
         assert.equal([...tabsThatFit([{ id: 'a', width: 40 }, { id: 'b', width: 300 }, { id: 'c', width: 100 }], 200, { open: 'today', homeId: 'today' }, 2)].join(), 'c');
+    });
+});
+
+interface Asked {
+    records?: Record<string, { conditions?: { match: string; conditions: unknown[] } | null; within?: { field: string; period: { preset: string } } | null; columns?: string[] }>;
+}
+interface Nothing {
+    nothingOf(asked: Asked | null, modules: readonly string[], nameOf: (period: { preset: string }) => string): string | null;
+    inSentence(period: { preset: string }, name: string): string;
+}
+
+describe('a list without rows', { skip }, () => {
+    const NAMES: Readonly<Record<string, string>> = { tomorrow: 'Tomorrow', next_month: 'Next month', custom: '1–12 Jan' };
+    const says = async (asked: Asked | null, ...modules: string[]) => (await load<Nothing>('screens/nothing.ts')).nothingOf(asked, modules, ({ preset }) => NAMES[preset]);
+    const within = (preset: string) => ({ within: { field: 'dueDate', period: { preset } } });
+    const conditions = { match: 'all', conditions: [{ field: 'ticketPriority', op: 'in', values: ['High'] }] };
+
+    it('speaks for all records only when nothing narrows it', async () => {
+        assert.equal(await says(null, 'tickets'), null);
+        assert.equal(await says({}, 'tickets'), null);
+        // Neither fields added to its rows, nor every date, nor a group of conditions without one leave a record out.
+        assert.equal(await says({ records: { tickets: { columns: ['dueDate'], conditions: { match: 'all', conditions: [] }, ...within('all') } } }, 'tickets'), null);
+    });
+
+    it('names its time and its conditions', async () => {
+        assert.equal(await says({ records: { tickets: within('tomorrow') } }, 'tickets'), 'Nothing for tomorrow');
+        assert.equal(await says({ records: { tickets: within('custom') } }, 'tickets'), 'Nothing for 1–12 Jan');
+        assert.equal(await says({ records: { tickets: { conditions } } }, 'tickets'), 'Nothing meets its conditions');
+        assert.equal(await says({ records: { tickets: { conditions, ...within('next_month') } } }, 'tickets'), 'Nothing for next month meets its conditions');
+    });
+
+    it('goes by its own records: a time of the quotations says nothing about quiet deals', async () => {
+        const asked = { records: { quotations: within('next_month') } };
+        assert.equal(await says(asked, 'opportunities'), null);
+        assert.equal(await says(asked, 'quotations'), 'Nothing for next month');
+        assert.equal(await says({ records: { leads: { conditions } } }, 'activities', 'leads'), 'Nothing meets its conditions');
+    });
+
+    it('writes a number of days as in a sentence', async () => {
+        const { inSentence } = await load<Nothing>('screens/nothing.ts');
+        assert.equal(inSentence({ preset: 'next_7_days' }, 'Next 7 days'), 'the next 7 days');
+        assert.equal(inSentence({ preset: 'this_year' }, 'This financial year'), 'this financial year');
+    });
+});
+
+describe('how long customers wait', { skip }, () => {
+    it('is held against the tickets that have a target for it', async () => {
+        const { isPoor } = await load<{ isPoor(wait: { count: number; aimed: number; inTime: number }): boolean }>('screens/support/ticketQueue.ts');
+        assert.equal(isPoor({ count: 40, aimed: 10, inTime: 4 }), true);
+        // Ten had a target and half of them made it: that the other thirty had none is no delay.
+        assert.equal(isPoor({ count: 40, aimed: 10, inTime: 5 }), false);
+        assert.equal(isPoor({ count: 40, aimed: 0, inTime: 0 }), false);
+        assert.equal(isPoor({ count: 40, aimed: 4, inTime: 0 }), false);
     });
 });

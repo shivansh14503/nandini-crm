@@ -35,6 +35,11 @@ export function minutesText(minutes: number, dayMinutes = 24 * 60): string {
     return hours ? `${Math.floor(total / dayMinutes)}d ${hours}h` : `${Math.floor(total / dayMinutes)}d`;
 }
 
+/** Business hours, to the minute: days would leave open how long a day is. */
+export const exactWait = (minutes: number): string => minutesText(minutes, Infinity);
+/** The same at a glance: from ten hours up the minutes are left out. */
+export const shortWait = (minutes: number): string => exactWait(minutes < 600 ? minutes : Math.floor(minutes / 60) * 60);
+
 // ── Days ─────────────────────────────────────────────────────────────────────
 
 const DAY_MS = 86_400_000;

@@ -4,10 +4,11 @@ import QueryStatsIcon from '@mui/icons-material/QueryStats';
 import { Box } from '@mui/material';
 import { Card, Swatch } from '../../kit/Card';
 import { dash, ellipsis, hatch, HOVER, hueMark, MORPH, stillSx, tnum } from '../../kit/dash';
+import { columnsSx } from '../../kit/Layout';
 import { plural, shareText } from '../../kit/numbers';
 import { EmptyNote } from '../../kit/States';
 import { MoreRows, useRowLimit } from './MoreRows';
-import { askFor, columnsSx, Headline, ReportFigure, rowSx, totalOf, Wide, type ReportFormProps } from './reportForm';
+import { askFor, Headline, ReportFigure, rowSx, totalOf, Wide, type ReportFormProps } from './reportForm';
 import { byValue, exactText, isDue, marksOf, OVERDUE, pointsOf, undrawable, type ReportPoint } from './reportPoints';
 import { MOST_SERIES, OTHER_COLOR, useSeriesColors } from './seriesColors';
 

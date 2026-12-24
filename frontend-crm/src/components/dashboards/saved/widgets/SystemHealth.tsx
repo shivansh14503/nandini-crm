@@ -53,15 +53,10 @@ export function SystemHealth({ name: title }: BuiltInProps) {
     return (
         <Card
             {...frame}
-            tip={`Checked ${relativeTime(data.checkedAt, now).toLowerCase()}`}
             figure={
-                worst ? (
-                    <Box component="span" sx={{ color: hueText(worst), fontWeight: 600 }}>
-                        {plural(problems.length, 'problem')}
-                    </Box>
-                ) : (
-                    'All working'
-                )
+                <Box component="span" data-tip={`Checked ${relativeTime(data.checkedAt, now).toLowerCase()}`} sx={worst ? { color: hueText(worst), fontWeight: 600 } : {}}>
+                    {worst ? plural(problems.length, 'problem') : 'All working'}
+                </Box>
             }
             flush
         >

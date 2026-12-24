@@ -67,11 +67,8 @@ export const Headline = ({ name, value, plotted }: { name?: string | null; value
     </>
 );
 
-
-/** Around rows that stand in columns on a wide card. */
+/** Around rows that stand in columns on a wide card (`columnsSx`). */
 export const Wide = ({ children, sx }: { children: ReactNode; sx?: Sx }) => <Box sx={{ containerType: 'inline-size', minWidth: 0, ...sx }}>{children}</Box>;
-/** Rows of a card as wide as the page stand in two or three columns: a name and its figure stay close enough to be read together. */
-export const columnsSx: Sx = { columnGap: '36px', '& > li': { breakInside: 'avoid' }, '@container (min-width: 760px)': { columnCount: 2 }, '@container (min-width: 1180px)': { columnCount: 3 } };
 
 /** A row that lists its records when it is pressed. */
 export const rowSx: Sx = {

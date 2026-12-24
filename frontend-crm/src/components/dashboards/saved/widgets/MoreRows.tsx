@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Box } from '@mui/material';
 import { fmtCount } from '@/utils/formats';
 import { MoreButton } from '../../kit/Card';
 import { dash, focusRing, HOVER, tint, type Sx } from '../../kit/dash';
+import { useShowAll } from '../../kit/useShowAll';
 
 /** A list this long is opened in full on the card; a longer one on the page that has all of it, where there is one. */
 const IN_PLACE = 40;
@@ -18,10 +19,10 @@ interface More {
 
 /** The first rows of a list, and what its "Show all" needs. */
 export function useRowLimit<R>(rows: readonly R[], limit: number): [shown: readonly R[], more: More] {
-    const [all, setAll] = useState(false);
+    const [all, showAll] = useShowAll(limit);
     // One hidden row is worth its place more than a button that says so.
     const open = all || rows.length <= limit + 1;
-    return [open ? rows : rows.slice(0, limit), { count: open ? 0 : rows.length, onAll: () => setAll(true) }];
+    return [open ? rows : rows.slice(0, limit), { count: open ? 0 : rows.length, onAll: showAll }];
 }
 
 export const MoreRows = ({ count, onAll, href, sx }: More & { href?: string; sx?: Sx }) =>

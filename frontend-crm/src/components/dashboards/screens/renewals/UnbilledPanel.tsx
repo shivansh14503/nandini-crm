@@ -26,6 +26,7 @@ export function UnbilledPanel({ data, stale, title, limit }: UnbilledPanelProps)
         <SplitListCard
             title={title}
             noun="deal"
+            module="opportunities"
             total={worthOf(unbilled)}
             tip="Grand Total minus what has been billed"
             parts={parts}

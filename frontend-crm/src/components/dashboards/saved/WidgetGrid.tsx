@@ -31,8 +31,8 @@ export function WidgetGrid({ widgets, page }: WidgetGridProps) {
                         <Box key={cell.id} sx={cellSx(place)}>
                             {cell.widgets.map((widget) => (
                                 <Box key={widget.id} data-widget-cell sx={{ ...cardSx(place, widget.id), containerType: 'inline-size', containerName: 'dashlet' }}>
-                                    <DashletHeadProvider head={{ name: widgetName(widget), notes: <DashletNotes widget={widget} page={page} onSet={null} onEdit={null} /> }}>
-                                        <WidgetCard widget={widget} page={page} />
+                                    <DashletHeadProvider head={{ name: widgetName(widget), notes: <DashletNotes widget={widget} page={page} timed onSet={null} onEdit={null} /> }}>
+                                        <WidgetCard widget={widget} page={page} tab={false} />
                                     </DashletHeadProvider>
                                 </Box>
                             ))}

@@ -5707,7 +5707,7 @@ with what to do about it on the row.
 
 | Problem | Rule | Action |
 | --- | --- | --- |
-| Behind the goal | more than a tenth of the goal under an even pace, and not reached | Set goals, for whoever may |
+| Behind the goal ("Missed" once its months are over) | more than a tenth of the goal under an even pace, and not reached | Set goals, for whoever may |
 | Quiet deal | open, no change, activity or email for 14 days, nothing planned, no follow-up date (`QUIET_DAYS`) | call, WhatsApp, Plan |
 | Quotation expiring | open by its stage's rule, Valid Until within 7 days ahead or 7 days ago | call, WhatsApp, Plan |
 | Ticket late / due soon | past its moment / within 24 hours of it, or at the SLA's warning point | open it, Plan |
@@ -5788,7 +5788,7 @@ a touch screen, and in one menu on a narrow card.
 | Conditions | in `source.definition`, or `options.conditions` by module | which records count, as in a report |
 | Columns | in `source.definition`, or `options.columns` by module | those of the list; for a built-in list, up to 8 fields besides the usual ones |
 | Figures, kinds of work, columns of a table | `options.parts` | which of them, in which order |
-| The figure it goes by | `options.measure` | else the one picked in "Sales over time" beside it |
+| The figure it goes by | `options.measure` | else the one "Sales over time" on the same page shows (`trendFigure.ts`) |
 | Rows | `rows` | of a list, 1 to 50 |
 | Place and width | the order, `under`, `size` | |
 
@@ -5803,7 +5803,8 @@ a touch screen, and in one menu on a narrow card.
   - **It takes the place of a list's own days** when it is by the very date that list is about (`daysOfOwn`,
     `screen.context.ts`): contracts that end next quarter are all of them, not only those of the next 90 days, and quotations
     that expire next month are not cut off after a week.
-  - **An empty list says what it looked for** ("Nothing for next week"), never that all is well.
+  - **An empty list says what it looked for** when a time or conditions of its own narrow it ("Nothing for next week",
+    "Nothing meets its conditions"; `screens/nothing.ts`, `NoRows`), never that all is well.
 - **As many rows as somebody set** reach the server (`rows`) where its answer holds fewer by itself (`holds` in `specs.ts`).
 - **Whose board it is.** A change is kept on the dashboard itself for whoever may change it, and on a version of their own
   for anybody else (`DashboardPersonalLayout`, one row per person and board). The built-in tabs and "Standard reports" are
@@ -5846,7 +5847,8 @@ the states in `States.tsx`. Keep to it when adding a panel:
 - **Numbers** are short on the screen and cut off, never rounded up (`₹12.4L`, `₹1.2Cr`; `fmtMoneyCompact`), and exact
   in the tooltip. No data is `—`. A change from fewer than 5 is said in grey ("was 3"), not as a percentage.
 - **Words**: names, numbers, units and one- or two-word baselines. Explanations live in tooltips (`data-tip`, also shown
-  on keyboard focus and on a tap); sentences only in empty and failed states.
+  on keyboard focus and on a tap; `data-tip-cut` adds the text itself only where it is cut off); sentences only in empty
+  and failed states. The tooltip of a dashlet's name says what it shows.
 - **Motion** shows a change and nothing else: bars move to their new size, a press answers at once. Values never count
   up. It is off under the device's "reduce motion" setting and the menu's **Reduce motion** (`crm:dashboard:motion`,
   which also stills the Reports page charts).

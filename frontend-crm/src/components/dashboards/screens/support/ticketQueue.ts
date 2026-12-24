@@ -1,9 +1,11 @@
-import type { RecordField, RecordRowDto, RecordSetKey, SupportScreenDto } from '@/types/dashboardScreens.types';
+import type { MedianDto, RecordField, RecordRowDto, RecordSetKey, SupportScreenDto } from '@/types/dashboardScreens.types';
 
 /** What the ticket dashlets share: the figures over the list, the parts of the open tickets, and what tickets are about. */
 
 /** From this many tickets on, a share or a change in percent says something. */
 export const ENOUGH = 5;
+/** Customers wait too long: under half of the tickets with a target for it made it. */
+export const isPoor = ({ aimed, inTime }: Pick<MedianDto, 'aimed' | 'inTime'>): boolean => aimed >= ENOUGH && inTime * 2 < aimed;
 
 /** The figures, in the order they stand. */
 export const TICKET_TILES = ['late', 'soon', 'unassigned', 'open', 'response', 'resolution'] as const;

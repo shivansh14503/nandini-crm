@@ -9,6 +9,7 @@ import { useScreen } from '@/hooks/queries/useDashboardScreens';
 import type { DashboardDto, DashboardFilters, DashboardPeople } from '@/types/dashboard.types';
 import type { ScreenDtos } from '@/types/dashboardScreens.types';
 import { useBusinessToday } from '@/utils/userAvailability';
+import { periodText } from '../filters/dashboardFilters';
 import { failureText } from '../kit/failureText';
 import { leaveFullscreen } from '../tv/tvScreen';
 import { SalesWall } from './SalesWall';
@@ -18,7 +19,7 @@ import { TeamWall } from './TeamWall';
 import { WallGhost } from './WallBody';
 import { WallFrame } from './WallFrame';
 import { NoteButton, WallNote } from './WallNote';
-import { periodText, spanText, whoseText } from './wallWords';
+import { spanText, whoseText } from './wallWords';
 
 export interface DashboardWallProps {
     name: string;
@@ -47,7 +48,8 @@ export function DashboardWall({ name, board, filters, people, onExit }: Dashboar
     const today = useBusinessToday();
     const whose = whoseText(filters, people, user ? displayName(user) : '');
     const tab = board.scope === 'screen' && !board.personalized ? board.id : null;
-    if (!tab) return <SavedWall dashboard={board} name={name} caption={captionOf(whose, filters ? periodText(filters, today) : '')} filters={filters} onExit={onExit} />;
+    // The period as it was picked: each dashlet works out its own days.
+    if (!tab) return <SavedWall dashboard={board} name={name} caption={captionOf(whose, filters ? periodText(filters.period, today) : '')} filters={filters} onExit={onExit} />;
     const wall = { name, whose, filters, onExit };
     switch (tab) {
         case 'sales':

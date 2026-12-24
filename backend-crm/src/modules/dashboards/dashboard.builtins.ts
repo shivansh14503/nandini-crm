@@ -159,7 +159,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     {
         key: 'today-schedule',
         name: 'My schedule',
-        description: 'Your calls, meetings, tasks and follow-ups of today, in the order they are due.',
+        description: 'Your calls, meetings, tasks and follow-ups of the day, in the order they are due.',
         category: MY_WORK,
         module: 'activities',
         defaultSize: 'small',
@@ -195,7 +195,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     {
         key: 'my-renewals',
         name: 'My contract renewals',
-        description: 'Your contracts that end in the next 30 days, soonest first.',
+        description: 'Your contracts that end soon, soonest first.',
         category: MY_WORK,
         module: 'contracts',
         defaultSize: 'small',
@@ -313,7 +313,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     {
         key: 'contract-renewals',
         name: 'Contract renewals',
-        description: 'The contracts that ended or end in the next 90 days, with their value.',
+        description: 'The contracts that ended lately or end soon, with their value.',
         category: SALES,
         module: 'contracts',
         defaultSize: 'medium',

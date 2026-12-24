@@ -10,11 +10,12 @@ import { pillFieldSx } from '../../filters/pill';
 import { Card, CARD_PAD, MoreButton, Segmented } from '../../kit/Card';
 import { dash, type Sx } from '../../kit/dash';
 import { EmptyNote } from '../../kit/States';
+import { useShowAll } from '../../kit/useShowAll';
 import { DayLegend } from './DayCells';
 import { SetGoals } from './SetGoals';
 import { TeamBlocks } from './TeamBlocks';
-import { COLUMN_FACES, goalOf, numberOf, roomFor, rowsOf, type TeamColumn, type TeamSort } from './teamFigures';
-import { TEAM_FLAG_KEYS, TEAM_FLAGS } from './TeamMarks';
+import { COLUMN_FACES, goalOf, isOver, numberOf, roomFor, rowsOf, type TeamColumn, type TeamSort } from './teamFigures';
+import { flagFace, TEAM_FLAG_KEYS } from './TeamMarks';
 import { TeamTable } from './TeamTable';
 
 export interface TeamTablePanelProps {
@@ -39,7 +40,7 @@ export interface TeamTablePanelProps {
  */
 export function TeamTablePanel({ data, stale, title, columns, flag: picked, onFlag, limit }: TeamTablePanelProps) {
     const [order, setOrder] = useState<TeamSort | null>(null);
-    const [all, setAll] = useState(false);
+    const [all, showAll] = useShowAll(limit);
     /** The numbers as they were when the pointer came onto the list; null = it isn't on it. */
     const [held, setHeld] = useState<TeamScreenDto | null>(null);
 
@@ -61,8 +62,10 @@ export function TeamTablePanel({ data, stale, title, columns, flag: picked, onFl
     const narrow = `@container (max-width: ${room.table - 1}px)`;
     const inTable: Sx = { display: 'contents', [narrow]: { display: 'none' } };
     const inBlocks: Sx = { display: 'none', [narrow]: { display: 'block' } };
-    const problems = TEAM_FLAG_KEYS.map((key) => ({ key, label: TEAM_FLAGS[key].label, count: people.filter(({ flags }) => flags.includes(key)).length, tip: TEAM_FLAGS[key].rule })).filter(({ count }) => count > 0);
-    const filter = onFlag && people.length > 1 && problems.length > 0 && { label: 'Problem', items: [{ key: 'all' as const, label: 'Everyone' }, ...problems], value: flag ?? ('all' as const), onChange: (key: TeamFlag | 'all') => onFlag(key === 'all' ? null : key) };
+    const problems = TEAM_FLAG_KEYS.map((key) => ({ key, face: flagFace(key, isOver(data)) }))
+        .map(({ key, face }) => ({ key, label: face.label, count: people.filter(({ flags }) => flags.includes(key)).length, tip: face.rule }))
+        .filter(({ count }) => count > 0);
+    const filter = onFlag && people.length > 1 && problems.length > 0 && { label: 'Problem', items: [{ key: 'all' as const, label: 'Everyone' }, ...problems], value: flag ?? ('all' as const), stale, onChange: (key: TeamFlag | 'all') => onFlag(key === 'all' ? null : key) };
     const list = { title, rows: listed, columns: shown, data, room, top: Math.max(1, ...people.flatMap(({ won }) => (won ? [won.value, goalOf(won)?.mark ?? 0] : []))) };
 
     return (
@@ -99,7 +102,7 @@ export function TeamTablePanel({ data, stale, title, columns, flag: picked, onFl
         >
             {filter && (
                 <Box sx={{ ...inBlocks, px: CARD_PAD, pb: '10px' }}>
-                    <Segmented {...filter} sx={{ display: 'flex', '& > button': { flex: '1 1 auto', justifyContent: 'center', px: '6px' } }} />
+                    <Segmented {...filter} sx={{ display: 'flex', '& > *': { flex: '1 1 auto', justifyContent: 'center' }, '& button': { px: '6px' } }} />
                 </Box>
             )}
             {rows.length ? (
@@ -111,7 +114,7 @@ export function TeamTablePanel({ data, stale, title, columns, flag: picked, onFl
                 <EmptyNote Icon={GroupsOutlinedIcon} title="Nobody with work in this period" />
             )}
             {rows.length > listed.length && (
-                <MoreButton onClick={() => setAll(true)} sx={{ ml: { xs: '6px', md: '10px' } }}>
+                <MoreButton onClick={showAll} sx={{ ml: { xs: '6px', md: '10px' } }}>
                     Show all {fmtCount(rows.length)}
                 </MoreButton>
             )}

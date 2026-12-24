@@ -12,8 +12,8 @@ import { FailNote, Ghost, GhostCard, GhostRows } from '../../kit/States';
 
 /** The shape of a dashlet while it is read for the first time, as tall as what is coming. */
 export type Shape =
-    /** A list: how many rows, and how tall each is. */
-    | { rows: number; height: number }
+    /** A list: how many rows, how tall each is, and what stands over and under them. */
+    | { rows: number; height: number; over: number; under: number }
     /** One block: a chart, a figure. */
     | { height: number | { xs: number; md: number } }
     /** A row of tiles. */
@@ -29,7 +29,7 @@ function Coming({ title, shape }: { title: string; shape: Shape }) {
             </TileRow>
         );
     }
-    return <Card title={title}>{'rows' in shape ? <GhostRows {...shape} /> : <Ghost sx={{ height: shape.height }} />}</Card>;
+    return <Card title={title}>{'rows' in shape ? <GhostRows rows={shape.rows} height={shape.height} sx={{ pt: `${shape.over}px`, pb: `${shape.under}px` }} /> : <Ghost sx={{ height: shape.height }} />}</Card>;
 }
 
 export interface ScreenWidgetProps<K extends ScreenKey> {

@@ -57,7 +57,7 @@ export function NeedsAttention({ widget, name: title, filters }: BuiltInProps) {
     const items = groups.map((group): Segment<AttentionKind> => ({ key: group.kind, label: KINDS[group.kind].label, count: group.count, tip: `${KINDS[group.kind].title}\n${KINDS[group.kind].rule}` }));
     const moreSx = { mx: { xs: '6px', md: '10px' } };
     return (
-        <Card title={title} figure={items.length === 1 && [face.title, count > 0 && fmtCount(count)].filter(Boolean).join(' · ')} aside={items.length > 1 && <Segmented label={title} items={items} value={kind} onChange={setPicked} />} stale={isPlaceholderData} flush>
+        <Card title={title} figure={items.length === 1 && [face.title, count > 0 && fmtCount(count)].filter(Boolean).join(' · ')} aside={items.length > 1 && <Segmented label={title} items={items} value={kind} onChange={setPicked} stale={isPlaceholderData} />} stale={isPlaceholderData} flush>
             {count === 0 ? (
                 <EmptyNote Icon={TaskAltIcon} title={face.none} />
             ) : (

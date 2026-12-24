@@ -1,13 +1,14 @@
 'use client';
 
-import { useState } from 'react';
 import { Box } from '@mui/material';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import type { RankRowDto } from '@/types/dashboardScreens.types';
 import { MoreButton } from './Card';
-import { dash, ellipsis, focusRing, HOVER, hueMark, MORPH, stillSx, tint, tnum, type, type Hue, type Sx } from './dash';
+import { dash, ellipsis, focusRing, HOVER, hueMark, MORPH, stillSx, tint, tnum, type, type Hue } from './dash';
 import { Figure } from './Figure';
+import { columnsSx } from './Layout';
 import { exactFigure, shareText } from './numbers';
+import { useShowAll } from './useShowAll';
 
 export interface RankListProps {
     rows: readonly RankRowDto[];
@@ -25,19 +26,16 @@ export interface RankListProps {
     limit?: number;
 }
 
-/** On a card as wide as the page the rows stand in two or three columns: a name and its figure stay close enough to be read together. */
-const ACROSS: Sx = { columnGap: '36px', '& > li': { breakInside: 'avoid' }, '@container (min-width: 760px)': { columnCount: 2 }, '@container (min-width: 1180px)': { columnCount: 3 } };
-
 /** The top of a breakdown: a name, its figure, its share, and a slim bar along the bottom edge. */
 export function RankList({ rows, total, money = false, hue = 'accent', onPick, unset = 'Not set', empty, limit = 7 }: RankListProps) {
-    const [all, setAll] = useState(false);
+    const [all, showAll] = useShowAll(limit);
     if (!rows.length) return <Box sx={{ ...type.label, color: dash.muted, py: 2 }}>{empty}</Box>;
     // One hidden row is worth its place more than a button that says so.
     const shown = all || rows.length <= limit + 1 ? rows : rows.slice(0, limit);
     const max = Math.max(...rows.map((row) => row.value));
     return (
         <Box sx={{ mx: '-10px', display: 'flex', flexDirection: 'column', containerType: 'inline-size' }}>
-            <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', ...ACROSS }}>
+            <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', ...columnsSx }}>
                 {shown.map((row) => {
                     const share = total === null ? null : shareText(row.value, total);
                     const name = row.key ? row.label : unset;
@@ -93,7 +91,7 @@ export function RankList({ rows, total, money = false, hue = 'accent', onPick, u
                     );
                 })}
             </Box>
-            {rows.length > shown.length && <MoreButton onClick={() => setAll(true)}>Show all {rows.length}</MoreButton>}
+            {rows.length > shown.length && <MoreButton onClick={showAll}>Show all {rows.length}</MoreButton>}
         </Box>
     );
 }

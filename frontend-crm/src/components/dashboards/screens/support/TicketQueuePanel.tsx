@@ -5,9 +5,9 @@ import type { SupportScreenDto } from '@/types/dashboardScreens.types';
 import { fmtCount } from '@/utils/formats';
 import { Card, MoreButton } from '../../kit/Card';
 import { FilterChip } from '../../kit/FilterChip';
-import { EmptyNote } from '../../kit/States';
 import { useDesk } from '../../records/desk';
 import { RecordRows } from '../../records/RecordRows';
+import { NoRows } from '../asked';
 import { queueRows, shownRows, TICKET_PARTS, urgencyOf, type TicketPart } from './ticketQueue';
 
 export interface TicketQueuePanelProps {
@@ -34,7 +34,7 @@ export function TicketQueuePanel({ data, stale, title, part, onClear, limit }: T
     return (
         <Card title={title} figure={count > 0 && fmtCount(count)} aside={part && <FilterChip label={TICKET_PARTS[part].label} onClear={onClear} />} stale={stale} flush>
             {count === 0 ? (
-                <EmptyNote Icon={TaskAltIcon} title={none} />
+                <NoRows of={['tickets']} Icon={TaskAltIcon} title={none} />
             ) : (
                 <>
                     <RecordRows key={part ?? 'all'} label={all} rows={rows} lead="owner" asOf={data.asOf} today={data.day} groupOf={part ? undefined : urgencyOf} />

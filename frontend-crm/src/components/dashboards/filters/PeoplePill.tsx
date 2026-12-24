@@ -27,8 +27,11 @@ export const peopleOptions = (people: DashboardPeople): PeopleOption[] => [
 /** Picking people changes nothing for someone who only sees their own records. */
 export const canPickPeople = (people: DashboardPeople | undefined): people is DashboardPeople => Boolean(people && (people.seesOthers || people.users.length > 0));
 
-/** What a pick is called: `Everyone`, `Me`, `My team (6)`, a name. */
-export const peopleLabel = (people: DashboardPeople, choice: PeopleChoice) => peopleOptions(people).find((option) => option.key === peopleKey(choice))?.label ?? 'Everyone';
+/** What a pick is called: `Everyone`, `Me`, `My team (6)`, a name. An admin can set a dashlet of a role to people its viewer couldn't pick. */
+export const peopleLabel = (people: DashboardPeople, choice: PeopleChoice) => peopleOptions(people).find((option) => option.key === peopleKey(choice))?.label ?? (choice.kind === 'user' ? 'One person' : 'My team');
+
+/** Whether the viewer may look at somebody's numbers: at their own, and at those of everybody they can pick. */
+export const mayLookAt = (username: string, viewer: string | undefined, { users }: DashboardPeople): boolean => [viewer, ...users.map((user) => user.username)].some((open) => open?.toLowerCase() === username.toLowerCase());
 
 /** Whose records a dashboard counts. */
 export function PeoplePill({ people, value, onChange }: { people: DashboardPeople; value: PeopleChoice; onChange: (choice: PeopleChoice) => void }) {

@@ -45,8 +45,7 @@ export function useRecordsTable({ source, module, people, reached }: ReportListI
     };
     if (report.definition === null) return { table: null, failed: false, retry };
     if (!report.definition || !team.data || !catalog.data || !viewer) return { table: undefined, failed, retry };
-    const tests = pageTests(reached, people, viewer, team.data);
-    return { table: tests && recordsTable(report.definition, catalog.data, tests, reached.period?.field ?? null), failed: false, retry };
+    return { table: recordsTable(report.definition, catalog.data, pageTests(reached, people, viewer, team.data), reached.period?.field ?? null), failed: false, retry };
 }
 
 /** The records of a dashlet behind some marks, page after page. They are read again along with the rest of the dashboard. */

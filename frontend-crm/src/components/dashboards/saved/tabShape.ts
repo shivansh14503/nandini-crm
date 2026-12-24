@@ -10,8 +10,8 @@ export interface TabShape {
 
 const NO_SHAPE: TabShape = { hidden: [], short: [] };
 
-/** A load list of so few people is no match for the list and the chart beside it. */
-const FEW = 3;
+/** A load list of so few people is no match for the list and the chart beside it: the chart moves under both, and the list takes the room. */
+export const FEW = 3;
 const isShort = ({ source }: WidgetDto, data: ScreenDtos[ScreenKey]): boolean => source.kind === 'builtin' && source.widgetKey === 'ticket-load' && 'load' in data && data.load.length <= FEW;
 
 const idsOf = (widgets: readonly WidgetDto[]) => widgets.map(({ id }) => id);
