@@ -5,7 +5,7 @@ import type { ScreenInput } from '@/types/dashboard.types';
 
 /**
  * What is pressed on one dashlet and narrows another: a figure of a row of tiles and the list beside it. It holds between
- * dashlets of one board that ask the server for the same, so that the list has as many rows as the figure says.
+ * dashlets of one board that count the same, so that the list has as many rows as the figure says.
  */
 
 interface Picks {
@@ -40,13 +40,19 @@ export function PicksProvider({ children }: { children: ReactNode }) {
     return <PicksContext value={picks}>{children}</PicksContext>;
 }
 
+/** What a dashlet counts, as text: fields added to its rows make it no other list. */
+function countedBy(input: ScreenInput | null): string {
+    const records = Object.entries(input?.records ?? {}).flatMap(([module, { columns: _shown, ...tests }]) => (Object.keys(tests).length ? [[module, tests]] : []));
+    return JSON.stringify(input && { ...input, records });
+}
+
 /**
- * The pick called `name` among the dashlets that ask for `input`; null = nothing is narrowed. `obeys`: the caller is a list
+ * The pick called `name` among the dashlets that count the same as `input`; null = nothing is narrowed. `obeys`: the caller is a list
  * that narrows itself to it. `heard`: there is such a list on the board, so that a press has something to narrow.
  */
 export function usePick<K extends string>(name: string, input: ScreenInput | null, obeys = false): [K | null, (next: K | null) => void, heard: boolean] {
     const { held, hold, heard, hear } = useContext(PicksContext);
-    const key = `${name} ${JSON.stringify(input)}`;
+    const key = `${name} ${countedBy(input)}`;
     useEffect(() => (obeys ? hear(key) : undefined), [obeys, hear, key]);
     return [(held.get(key) as K | undefined) ?? null, (next) => hold(key, next), (heard.get(key) ?? 0) > 0];
 }

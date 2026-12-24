@@ -108,7 +108,7 @@ export function backTo({ source, report, title }: Origin, widget: WidgetDto): Pa
 
 /** The date a period goes by while nobody picked one (backend `autoPeriodField`): the first date it is grouped by, else the day a record was made; null = the definition keeps dates of its own. */
 export function usualDate(definition: ReportDefinition, dates: readonly { key: string }[]): string | null {
-    if (keepsDates(definition)) return null;
+    if (keepsDates(definition, dates)) return null;
     const groups = definition.kind === 'summary' ? definition.groups : definition.chartBy ? [definition.chartBy] : [];
     const has = (key: string) => dates.some((date) => date.key === key);
     return groups.find(({ fieldKey }) => has(fieldKey))?.fieldKey ?? (has('createdAt') ? 'createdAt' : null);

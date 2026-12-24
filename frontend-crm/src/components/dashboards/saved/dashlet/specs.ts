@@ -69,6 +69,9 @@ const TICKETS: readonly ReportModule[] = ['tickets'];
 const teamChoices = TEAM_COLUMNS.map((key): Choice => ({ key, label: COLUMN_FACES[key].label }));
 const teamTable = (...standard: TeamColumn[]) => spec({ screen: 'team', time: 'period', people: true, parts: { label: 'Columns', choices: teamChoices, standard }, rows: 10 });
 
+/** What is planned: activities, and the follow-ups of leads and deals. */
+const WORK: readonly ReportModule[] = ['activities', 'leads', 'opportunities'];
+
 /** One kind of what needs the viewer. */
 const mine = (part: Partial<DashletSpec>) => spec({ screen: 'today', rows: 6, ...part });
 
@@ -86,12 +89,12 @@ export const DASHLET_SPECS: Readonly<Record<BuiltInWidgetKey, DashletSpec>> = {
             ],
         },
     }),
-    'today-queue': spec({ screen: 'today', time: 'days', modules: ['activities', 'leads', 'opportunities', 'tickets', 'contracts'], lists: ['activities', 'tickets', 'contracts'], parts: { label: 'Kinds', choices: QUEUE_CHOICES, ordered: false }, rows: 10 }),
+    'today-queue': spec({ screen: 'today', time: 'days', modules: ['activities', 'leads', 'opportunities', 'tickets', 'contracts'], lists: ['activities', 'leads', 'opportunities', 'tickets', 'contracts'], parts: { label: 'Kinds', choices: QUEUE_CHOICES, ordered: false }, rows: 10 }),
     'next-up': spec({ screen: 'today' }),
     'week-ahead': spec({ screen: 'today', time: 'days' }),
     'my-goals': spec({ screen: 'today' }),
-    'today-schedule': mine({ time: 'days', modules: ['activities', 'leads', 'opportunities'], lists: ['activities'] }),
-    'overdue-work': mine({ modules: ['activities', 'leads', 'opportunities'], lists: ['activities'] }),
+    'today-schedule': mine({ time: 'days', modules: WORK, lists: WORK }),
+    'overdue-work': mine({ modules: WORK, lists: WORK }),
     'approvals-waiting': mine({}),
     'my-tickets': mine({ time: 'days', modules: TICKETS, lists: TICKETS }),
     'my-renewals': mine({ time: 'days', modules: ['contracts'], lists: ['contracts'] }),

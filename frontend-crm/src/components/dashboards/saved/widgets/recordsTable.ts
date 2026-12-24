@@ -8,17 +8,16 @@ import { MAX_REPORT_CONDITION_DEPTH, type ReportCatalog, type ReportConditions, 
 /** How the records behind a mark of a report dashlet are asked for: the report as a table, narrowed to the page's people and period as the dashlet itself was. */
 
 const DATE_WORDS = /^(before|after|today|yesterday|tomorrow|this_|last_|next_|within_|older_)/;
-const A_DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Counted in days from a record's dates. */
 const AGES: ReadonlySet<string> = new Set(['ageDays', 'unmodifiedDays']);
 
-const testsDates = ({ conditions }: ConditionGroup): boolean =>
-    conditions.some((node) => (isConditionGroup(node) ? testsDates(node) : DATE_WORDS.test(node.op) || AGES.has(node.field) || A_DAY.test(node.value ?? '')));
+const testsDates = ({ conditions }: ConditionGroup, dates: ReadonlySet<string>): boolean =>
+    conditions.some((node) => (isConditionGroup(node) ? testsDates(node, dates) : DATE_WORDS.test(node.op) || dates.has(node.field) || AGES.has(node.field)));
 
-/** The report has a period of its own: `next 90 days`, or groups against today. */
-export function keepsDates(definition: ReportDefinition): boolean {
+/** The report has dates of its own (backend `autoPeriodField`): it tests one of the `dates` of its records, or groups against today. */
+export function keepsDates(definition: ReportDefinition, dates: readonly { key: string }[]): boolean {
     const groups = definition.kind === 'summary' ? definition.groups : definition.chartBy ? [definition.chartBy] : [];
-    return groups.some(({ bucket }) => bucket === 'due') || Boolean(definition.conditions && testsDates(definition.conditions));
+    return groups.some(({ bucket }) => bucket === 'due') || Boolean(definition.conditions && testsDates(definition.conditions, new Set(dates.map(({ key }) => key))));
 }
 
 /** The owners the page's people stand for; null when they can't be named: somebody who may pick anyone has a team that isn't listed anywhere. */

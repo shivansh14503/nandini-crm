@@ -31,6 +31,7 @@ import { hides } from './dashlet/hides';
 import { PicksProvider } from './dashlet/picks';
 import { startOf } from './dashlet/time';
 import { ResetDialog } from './dialogs/ConfirmDialogs';
+import { NAME_MAX } from './dialogs/DetailsFields';
 import { useNewDashlet } from './edit/newDashlet';
 import { TabEmpty } from './TabStates';
 import { shownBoard, widgetName } from './widgetFace';
@@ -67,6 +68,8 @@ const LANDED_MS = 1_400;
 const NONE: readonly string[] = [];
 const NOBODY: ReadonlySet<string> = new Set();
 const FULL = `A dashboard holds ${MAX_WIDGETS} dashlets at most.`;
+/** What the name of a duplicate ends in. */
+const COPY = ' copy';
 
 /**
  * A board of dashlets: a built-in tab or a dashboard somebody put together. Each dashlet is refreshed, set up, copied and
@@ -152,7 +155,7 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
             onResize: (size) => keep(resize(widgets, widget.id, size)),
             onDuplicate: () => {
                 if (widgets.length >= MAX_WIDGETS) return desk.say(FULL, true);
-                const copy: WidgetDto = { ...widget, id: newWidgetId(), title: `${widgetName(widget)} copy`, locked: false };
+                const copy: WidgetDto = { ...widget, id: newWidgetId(), title: `${widgetName(widget).slice(0, NAME_MAX - COPY.length).trimEnd()}${COPY}`, locked: false };
                 const cells = cellsOf(widgets);
                 const at = cells.findIndex((cell) => cell.widgets.some((other) => other.id === widget.id));
                 keep(put(widgets, copy, { at: cells.slice(0, at + 1).reduce((sum, cell) => sum + cell.widgets.length, 0), under: false }));
