@@ -24,6 +24,7 @@ export const TICKET_SHAPE: ModuleTableShape = {
     columns: new Set(Object.values(Prisma.TicketScalarFieldEnum)),
     // No DATE columns: `dueDate` is a wall clock stored as a datetime (see the Filter dialog override below).
     dayColumns: new Set(),
+    wallClockColumns: new Set(['dueDate']),
     bitColumns: new Set(['amcFlag', 'cloudFlag', 'isDeleted']),
     customDataColumn: 'customDataJson',
     customValueEntity: 'Ticket',
@@ -111,7 +112,7 @@ export function searchSql(search: string, parts: Pick<TicketParts, 'extra'>): Pr
 
 const NUMBER_TYPES = new Set(['number', 'amount', 'percentage']);
 
-/** The helpdesk team's name (SVC-01): what the Helpdesk Team column shows, filters and sorts by. */
+/** The helpdesk team's name (SVC-01): what the Helpdesk Team column shows, filters, sorts and groups by. */
 const TEAM_NAME = Prisma.sql`ISNULL((SELECT [g].[name] FROM [dbo].[SecurityGroups] AS [g] WHERE [g].[id] = ${col(T, 'teamId')}), '')`;
 
 /** Positions 1..50 of the ticket number (NVARCHAR(50)), as an inline table. */
@@ -180,6 +181,7 @@ export const ticketListQueries = createListQueries<TicketDto, TicketExtra>({
     defaultGroupBy: 'ticketStatus',
     defaultSort: 'ticketNumber',
     sortExprFor,
+    groupExprFor: (fieldKey) => (fieldKey === 'team' ? TEAM_NAME : null),
     searchSql: (search, parts) => searchSql(search, parts),
     loadExtra: async () => ({ showNumber: (await shownNumberModules()).has('ticket') }),
     extendFields: (fields) => {

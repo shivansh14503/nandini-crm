@@ -2,6 +2,7 @@ import { prisma } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { addDays, zonedStartOfDay } from '../../utils/zonedTime.js';
+import { VIDEO_PROVIDER_LABELS } from '../calendar-sync/conference.rules.js';
 import { FOLLOWUP_TYPE_CATEGORY_KEY } from '../form-configs/formConfig.defaults.js';
 import { activeOptionValues } from '../products/product.listQuery.js';
 import { hasGlobalAccess, type AccessAction } from '../shared/accessControl.js';
@@ -171,6 +172,14 @@ export function activitySortExprFor(sortBy: string, parts: Pick<ListParts, 'conf
     }
 }
 
+// ── Grouping ─────────────────────────────────────────────────────────────────
+
+/** Video meeting by name (`Google Meet`), as the list shows it: the column holds the provider's key. */
+const VIDEO_MEETING = Prisma.sql`(CASE ${col(A, 'conferenceProvider')} ${Prisma.join(
+    Object.entries(VIDEO_PROVIDER_LABELS).map(([provider, label]) => Prisma.sql`WHEN ${provider} THEN ${label}`),
+    ' ',
+)} END)`;
+
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
 /** List rows (the GET list's views, with `viewer`) for `ids`, in that order; no access filter (the engine scopes ids). */
@@ -194,6 +203,7 @@ export const activityListQueries = createListQueries<ActivityView>({
     defaultGroupBy: 'status',
     defaultSort: 'startAt',
     sortExprFor: (sortBy, parts) => activitySortExprFor(sortBy, parts),
+    groupExprFor: (fieldKey) => (fieldKey === 'videoMeeting' ? VIDEO_MEETING : null),
     searchSql: (search) => activitySearchSql(search),
     accessSql: activityAccessSql,
     extendFields: (fields) => {

@@ -44,6 +44,7 @@ import { ClampedText } from '@/components/common/ClampedText';
 import { activityResponseCategory, CUSTOMER_RESPONSES } from '@/components/forms/FollowUpDecision';
 import { useActivity, useDeleteActivity, useDeleteActivityScoped } from '@/hooks/queries/useActivities';
 import { useActivityResponseLabel, useDropdownOptionLabel, useModuleFormConfig } from '@/hooks/queries/useFormConfigs';
+import { useNow } from '@/hooks/useNow';
 import { activityService } from '@/services/activity.service';
 import { ActivityBusyTimes } from './ActivityBusyTimes';
 import { ActivityCalendarNotes } from './ActivityCalendarNotes';
@@ -414,6 +415,7 @@ export function ActivityDetailDrawer({ activity, activityId, open, onClose, onEd
     const { user } = useAuth();
     const a = fresh ?? activity ?? null;
     const clock = useBusinessClock();
+    const now = useNow();
     const typeLabel = useActivityTypeLabel();
     const responseLabel = useActivityResponseLabel();
     const deleteMutation = useDeleteActivity();
@@ -428,7 +430,6 @@ export function ActivityDetailDrawer({ activity, activityId, open, onClose, onEd
     if (!a) return null;
 
     const timeZone = a.timeZone || clock.timeZone;
-    const now = clock.now();
     const canEdit = a.viewer?.canEdit ?? false;
     const myResponse = a.viewer?.myResponse ?? null;
     const isNote = a.followupType === NOTE_TYPE;

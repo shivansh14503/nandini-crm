@@ -129,7 +129,10 @@ export interface ListModuleDef<Dto, X = unknown, ExportDto = Dto> {
      * built-in totals, `builtin.grandTotal` → the column of that name, or a plain column).
      */
     amountExprFor?: (key: string, parts: ListParts<X>) => Prisma.Sql | null;
-    /** Grouping expression for a card field the form doesn't know (default: a column of the same name). */
+    /**
+     * What a field groups by when its value isn't a column of its own: a form field kept elsewhere (a ticket's Helpdesk
+     * Team), or a card field the form doesn't know (default: a column of the same name).
+     */
     groupExprFor?: (fieldKey: string, parts: ListParts<X>) => Prisma.Sql | null;
     /**
      * How a typed field value finds its record (`POST /resolve`, CRM-153): the exact (trimmed, case-insensitive) label
@@ -426,8 +429,8 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
     /** A field's value as text for grouping / card matching (null when the field has no single value). */
     function groupExpr(parts: ListParts<X>, fieldKey: string): Prisma.Sql | null {
         const field = formFields(parts.configs).find((f) => f.fieldKey === fieldKey && !f.isDeleted);
-        let expr = field ? fieldScalar(shape, field) : null;
-        if (!field) expr = def.groupExprFor?.(fieldKey, parts) ?? (statusModule && fieldKey === APPROVAL_STATUS_FIELD ? approvalStatusSql(statusModule, col(A, 'id')) : shape.columns.has(fieldKey) ? col(A, fieldKey) : null);
+        let expr = (field ? fieldScalar(shape, field) : null) ?? def.groupExprFor?.(fieldKey, parts) ?? null;
+        if (!field) expr ??= (statusModule && fieldKey === APPROVAL_STATUS_FIELD ? approvalStatusSql(statusModule, col(A, 'id')) : shape.columns.has(fieldKey) ? col(A, fieldKey) : null);
         return expr ? Prisma.sql`ISNULL(CAST(${expr} AS NVARCHAR(400)), '')` : null;
     }
 
@@ -459,7 +462,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         let day: Prisma.Sql | null = null;
         if (field && DATE_TYPES.has(field.fieldType)) {
             const scalar = fieldScalar(shape, field);
-            const storage = !field.isSystem ? 'text' : shape.dayColumns.has(field.fieldKey) ? 'day' : 'timestamp';
+            const storage = !field.isSystem ? 'text' : shape.dayColumns.has(field.fieldKey) || shape.wallClockColumns?.has(field.fieldKey) ? 'day' : 'timestamp';
             day = scalar ? dayTextSql(scalar, storage, offsetMinutes) : null;
         } else if (!field && RECORD_DATE_COLUMNS.has(group.fieldKey)) {
             day = dayTextSql(col(A, group.fieldKey), 'timestamp', offsetMinutes);

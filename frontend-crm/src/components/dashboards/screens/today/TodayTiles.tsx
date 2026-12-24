@@ -11,7 +11,7 @@ import { TileRow } from '../../kit/Layout';
 import { TickBar } from '../../kit/TickBar';
 import { StatTile, type StatTileProps } from '../../kit/Tiles';
 import { standingOf } from '../../records/standing';
-import { useNow } from '../../records/useNow';
+import { useNow } from '@/hooks/useNow';
 import { openTodayTiles, type QueuePart, type TodayTile } from './todayQueue';
 
 export interface TodayTilesProps {

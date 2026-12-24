@@ -7,7 +7,7 @@ import { useReducedMotion } from '@/components/common/motion/motionPreference';
 import { DASHBOARD_REFRESH_MS } from '@/hooks/queries/dashboardKeys';
 import { useDashboardPulse } from '@/hooks/queries/useDashboardScreens';
 import { dash, ellipsis, stillSx, tint, tnum } from '../kit/dash';
-import { useNow } from '../records/useNow';
+import { useNow } from '@/hooks/useNow';
 import { clockText } from '../shell/PagePills';
 import { useScreenAwake } from '../tv/tvScreen';
 import type { TvPages } from '../tv/useTvPages';

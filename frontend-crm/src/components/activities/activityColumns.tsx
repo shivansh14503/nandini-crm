@@ -12,6 +12,7 @@ import { type DataTableColumn } from '../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { findCrmUser } from '@/services/masterData.store';
 import { useActivityResponseLabel } from '@/hooks/queries/useFormConfigs';
+import { useNow } from '@/hooks/useNow';
 import type { Activity, ActivityCalendarState } from '@/types/activity.types';
 import { isFollowUpActivity, isVideoProvider, NOTE_TYPE, PLANNED_STATUS, VIDEO_PROVIDER_LABELS } from '@/types/activity.types';
 import { ActivityStatusPill, ActivityTypeChip, ActivityTypeIcon, FollowUpChip } from './ActivityBadges';
@@ -64,6 +65,27 @@ export function activityCalendarLabel(calendar: ActivityCalendarState | null | u
 
 const userName = (username: string | undefined) => (username ? findCrmUser(username)?.name || username : '');
 
+/** When an activity is, in red once it is overdue. A cell tells the time itself, so that it changes on a page left open. */
+function StartCell({ activity, timeZone }: { activity: Activity; timeZone: string }) {
+    const now = useNow();
+    return (
+        <Typography
+            sx={{
+                ...plainCellSx,
+                whiteSpace: 'nowrap',
+                ...(isActivityOverdue(activity, now) && { color: 'var(--mui-palette-error-main)', fontWeight: 600 }),
+            }}
+        >
+            {formatActivityWhen(activity, timeZone, now) || '-'}
+        </Typography>
+    );
+}
+
+function StatusCell({ activity }: { activity: Activity }) {
+    const now = useNow();
+    return <ActivityStatusPill status={activity.status} overdue={isActivityOverdue(activity, now)} />;
+}
+
 const plainCellSx = { fontSize: '0.78rem', color: 'var(--crm-slate-600)' } as const;
 const linkCellSx = { display: 'block', fontSize: '0.8rem', fontWeight: 600, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
 const textCellSx = { fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-slate-700)', maxWidth: 240 } as const;
@@ -79,14 +101,12 @@ export function useActivityColumns(
     openRecord: (record: Activity) => void,
     { serverFiltered = false }: { serverFiltered?: boolean } = {}
 ): DataTableColumn<Activity>[] {
-    const clock = useBusinessClock();
+    const { timeZone } = useBusinessClock();
     const responseLabel = useActivityResponseLabel();
-    const { timeZone } = clock;
     // Linked-record fields whose Form Builder switch opens the record in a new tab (CRM-380).
     const newTab = useNewTabLinkFields('activities');
 
     return useMemo(() => {
-        const now = clock.now();
         const tzOf = (a: Activity) => a.timeZone || timeZone;
         return [
             {
@@ -136,15 +156,7 @@ export function useActivityColumns(
                     a.followupType === NOTE_TYPE ? (
                         <Typography sx={{ ...plainCellSx, color: 'var(--mui-palette-text-muted)' }}>-</Typography>
                     ) : (
-                        <Typography
-                            sx={{
-                                ...plainCellSx,
-                                whiteSpace: 'nowrap',
-                                ...(isActivityOverdue(a, now) && { color: 'var(--mui-palette-error-main)', fontWeight: 600 }),
-                            }}
-                        >
-                            {formatActivityWhen(a, tzOf(a), now) || '-'}
-                        </Typography>
+                        <StartCell activity={a} timeZone={tzOf(a)} />
                     ),
             },
             {
@@ -153,7 +165,7 @@ export function useActivityColumns(
                 label: 'STATUS',
                 sortable: true,
                 minWidth: 120,
-                render: (a) => (a.followupType === NOTE_TYPE ? <Typography sx={plainCellSx}>Note</Typography> : <ActivityStatusPill status={a.status} overdue={isActivityOverdue(a, now)} />),
+                render: (a) => (a.followupType === NOTE_TYPE ? <Typography sx={plainCellSx}>Note</Typography> : <StatusCell activity={a} />),
             },
             {
                 id: 'relatedTo',
@@ -347,5 +359,5 @@ export function useActivityColumns(
                 render: (a) => <Typography sx={plainCellSx}>{userName(a.createdBy) || '-'}</Typography>,
             },
         ] satisfies DataTableColumn<Activity>[];
-    }, [clock, timeZone, openRecord, responseLabel, serverFiltered, newTab]);
+    }, [timeZone, openRecord, responseLabel, serverFiltered, newTab]);
 }

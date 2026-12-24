@@ -15,12 +15,12 @@ import { lineItemAmounts } from '../shared/lineItemMath.js';
 import { assertActionApproved, assertNotAwaitingApproval } from '../approvals/approval.lock.js';
 import { assertDeletedRow, lockRecords, restoreData, runInTransaction, softDeleteData, type BulkDeleteResult } from '../shared/transactions.js';
 import { opportunityInclude } from '../opportunities/opportunity.service.js';
+import { CLOSED_LOST_STAGE } from '../opportunities/opportunity.validator.js';
 import { toOpportunityDto } from '../opportunities/opportunity.mapper.js';
 import {
     billingSummary,
     billsRestOfParent,
     buildSubLines,
-    CLOSED_LOST_STAGE,
     CLOSED_WON,
     IN_PROCESS,
     isBillableStage,

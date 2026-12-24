@@ -25,7 +25,7 @@ import { exactMoney } from '../kit/numbers';
 import { useDesk } from './desk';
 import { cellsOf, CellsInLine, ColumnCell, ColumnName, columnsOf, roomFor, type AddedColumn } from './rowCells';
 import { standingOf } from './standing';
-import { useNow } from './useNow';
+import { useNow } from '@/hooks/useNow';
 
 const ACTIONS: Readonly<Record<RowAction, { label: string; Icon: SvgIconComponent; tip: string }>> = {
     done: { label: 'Done', Icon: CheckIcon, tip: 'Mark it complete' },

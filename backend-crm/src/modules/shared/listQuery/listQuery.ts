@@ -140,6 +140,8 @@ export interface ModuleTableShape {
     columns: ReadonlySet<string>;
     /** Columns stored as SQL DATE (calendar days, not instants). */
     dayColumns: ReadonlySet<string>;
+    /** Datetime columns that hold the business wall clock as if it were UTC (a ticket's Due Date): their stored day is the day, no time zone is added. */
+    wallClockColumns?: ReadonlySet<string>;
     /** Columns stored as BIT. */
     bitColumns: ReadonlySet<string>;
     /** JSON column holding the custom field values. */

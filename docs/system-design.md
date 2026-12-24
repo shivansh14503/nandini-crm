@@ -3761,6 +3761,11 @@ longer in it; the address master and libphonenumber remain there through the lea
   mode with the default panic threshold: a component the compiler can't prove safe is left as written, never a build
   error. The compiler's lint rules already run through `eslint-plugin-react-hooks` (recommended, via
   `eslint-config-next`). Production builds take longer to compile (about 35-46 s instead of about 16 s on the dev box).
+  **The time of day is never read in a render**: the business clock object stays the same all along, so the compiler
+  keeps the first `clock.now()` for as long as the page is open, and "Just now" or a missing Overdue mark would stay all
+  day. What a component draws reads the minute with `useNow` (`hooks/useNow.ts`) and the day with `useBusinessToday`; the
+  notification bell, the Activities list (Overdue marks, load window, and the Overdue pill, counted again when a row turns
+  overdue) and the activity drawer do.
 - **Theme:** MUI `cssVariables` with class-based colour schemes; see the root `CLAUDE.md` for the token rules.
 - **Filter pills follow the dropdowns:** a list's quick-view pills, scorecard cards and Filter dialog options read
   the same admin dropdown configuration as the forms (`useFormConfigs`, refreshed on the `form-configs` sync event
@@ -5652,6 +5657,11 @@ columns or stacked columns with a legend (first 60), a line or an area (first 12
 six largest parts and Other, a funnel (each band with its share of the first), or one figure. A click on a bar,
 column, part, slice or point opens the records behind it in a dialog (`ReportDrillDialog`: a table report's own
 columns, the module's usual ones for a summary; on touch a line's first tap shows the value and the second opens).
+A report groups by fields with one value per record. One whose value isn't a column of its own says where it is with the
+list engine's `groupExprFor` (a ticket's Helpdesk Team by name, a quotation's Trade Name from its organization, an
+activity's Video meeting by name); lists such as an activity's Attendees aren't offered. A ticket's Due Date and a
+contract's Renewal Reminder Date hold the wall clock (`wallClockColumns`), so their stored day is the day.
+`report.groupings.test.ts` runs every grouping the builder offers.
 Charts are plain SVG / boxes, no chart library; series colours are the `--crm-chart-series-*` tokens (validated for
 colour-blind separation in both modes), a single series uses the brand accent, and every mark has a tooltip. Shared
 readers may change and run a report but only save a copy.
@@ -5661,7 +5671,8 @@ reports and opened at `/reports/standard/<id>` in the same builder, read only ("
 fields and system dropdown values (checked by `report.standard.test.ts`), and their date windows are worked out from
 today on each request. Pipeline by stage and month, lead source performance and conversion, follow-ups due and
 overdue by person (Planned activities by Assigned to and Start, due), activities by person (last 30 days), quotation
-win rate and value, lost reasons (Closed Lost opportunities by Customer Response), tickets by status, contract
+win rate and value, lost reasons (Closed Lost opportunities by the Customer Response they were lost on, which stays on a
+lost deal), tickets by status, contract
 renewals (ending in the next 90 days). "Sign-ins by user" reads the sign-in history instead of a module, so the page
 builds it for Monitoring admins from the Audit Log's users summary.
 
@@ -6144,8 +6155,8 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
     unchanged value is skipped. Duplicate rules run for the changed fields only; a warn rule fails the action. The value
     is typed in, **copied from another field** of the record (`from: 'field'`, dates as `YYYY-MM-DD`; a value the field
     refuses fails the action) or, for a date field, **today ± N days** (`from: 'today'`, business time zone, up to
-    3,650 days) (CRM-632). An opportunity's Sales Stage set this way changes like a bulk update: no Customer Response,
-    no follow-up history row, the next follow-up stays (a closed stage clears it) — the workflow had no conversation to
+    3,650 days) (CRM-632). An opportunity's Sales Stage set this way changes like a bulk update: no new Customer
+    Response, no follow-up history row, the next follow-up stays (a closed stage clears it) — the workflow had no conversation to
     report (owner's ask #7, my choice; the editor says so under the field).
   - *Update a related record* (CRM-632): one field of the record's organization, contact or opportunity (the merge
     relations of `workflow.context.ts`), through that module's service with its own rules; skipped when the record
@@ -6526,7 +6537,8 @@ refused because a form has no previous value) and one or more **actions**:
   create vs edit and the previous value), Activity Note / Task (system types calendar sync relies on; owner's choice
   2026-12-17), a ticket's owner (Assigned to or a Helpdesk Team), status changes with a reason dialog, line item Tally
   Serial checks, address copy, value formats (GST, PIN, PAN, IFSC), GST Number duplicate checks only for GST
-  registration types, Closed Won / Lost taking no Customer Response (Response Rules tab).
+  registration types, Closed Won / Lost taking no Customer Response (Response Rules tab; a
+  lost deal keeps its last one).
 - Starting rules (migration `20270225090000_field_rules_advance_amount`, CRM-387 / CRM-388): Opportunities "Advance
   Amount" shown at Advance Received and Closed Won, required at Advance Received, can't be more than Actual (Before Tax).
 - Products (migration `20270321090000_show_tally_serial`, CRM-537, `PRODUCT_TALLY_SERIAL_RULES`): Show Tally Serial No

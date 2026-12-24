@@ -26,6 +26,7 @@ export const CONTRACT_SHAPE: ModuleTableShape = {
     alias: CT,
     columns: new Set(Object.values(Prisma.ContractScalarFieldEnum)),
     dayColumns: new Set(['startDate', 'endDate', 'invoiceDate']),
+    wallClockColumns: new Set(['renewalReminderDate']),
     bitColumns: new Set(['isDeleted']),
     customDataColumn: 'customDataJson',
     customValueEntity: 'Contract',

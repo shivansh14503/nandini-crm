@@ -19,7 +19,7 @@ import { scorecardSumBy } from '@/components/common/scorecard/useModuleScorecard
 import { resolveScorecard, type ResolvedScorecard } from '@/components/common/scorecard/scorecardUtils';
 import { leadStatusSummaryItemsFromCounts } from '@/components/leads/master/leadStatusCards';
 import { devProjectSummaryItemsFromCounts } from '@/components/development-projects/devProjectBadges';
-import { useActivityWindowCondition } from '@/components/activities/activityTime';
+import { useActivityWindowCondition } from '@/components/activities/useActivityWindowCondition';
 import { ROUTES } from '@/config/constants';
 import { useModuleListSummary } from '@/hooks/queries/useListEngineQueries';
 import { summaryMatches, type ListSummaryQuery } from '@/services/listQuery.service';

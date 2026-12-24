@@ -45,15 +45,26 @@ describe('planOpportunityFollowUp', () => {
         assert.equal(refusedAt(() => plan({ salesStage: 'Demo', customerResponse: 'Requested Demo', nextFollowupDate: '2026-11-25', nextFollowupTime: '10:30 AM' })), undefined);
     });
 
-    it('clears the response and the follow-up at Closed Won / Closed Lost', () => {
-        for (const salesStage of ['Closed Won', 'Closed Lost']) {
-            assert.deepEqual(plan({ salesStage, customerResponse: 'Requested Demo', ...future }), {
+    it('clears the response and the follow-up at Closed Won', () => {
+        for (const recorded of [true, false]) {
+            assert.deepEqual(plan({ salesStage: 'Closed Won', customerResponse: 'Requested Demo', ...future }, recorded), {
                 customerResponse: '',
                 nextFollowupDate: null,
                 nextFollowupTime: '',
                 followUpCleared: true,
             });
         }
+    });
+
+    it('keeps what the deal was lost on at Closed Lost, without a follow-up', () => {
+        const lost = (customerResponse: string, recorded: boolean) => plan({ salesStage: 'Closed Lost', customerResponse, ...future }, recorded);
+        const cleared = { nextFollowupDate: null, nextFollowupTime: '', followUpCleared: true };
+        // The stored one, also when it is no option any more; or the one the save sends, whatever stages it may be picked at.
+        assert.deepEqual(lost('Requested Demo', false), { customerResponse: 'Requested Demo', ...cleared });
+        assert.deepEqual(lost('Old answer', false), { customerResponse: 'Old answer', ...cleared });
+        assert.deepEqual(lost('requested demo', true), { customerResponse: 'Requested Demo', ...cleared });
+        assert.deepEqual(lost('', false), { customerResponse: '', ...cleared });
+        assert.equal(refusedAt(() => lost('Made up', true)), 'customerResponse');
     });
 
     it('keeps Do Not Contact but clears the follow-up', () => {

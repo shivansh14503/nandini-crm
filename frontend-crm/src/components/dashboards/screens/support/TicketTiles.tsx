@@ -16,7 +16,7 @@ import { daysText, exactWait, shareText, shortWait, untilToday } from '../../kit
 import { StatTile, type StatTileProps } from '../../kit/Tiles';
 import { useDesk } from '../../records/desk';
 import { span } from '../../records/standing';
-import { useNow } from '../../records/useNow';
+import { useNow } from '@/hooks/useNow';
 import { GrowingChip } from './GrowingChip';
 import { ENOUGH, isPoor, openTicketTiles, queueRows, TICKET_PARTS, type TicketPart, type TicketTile } from './ticketQueue';
 

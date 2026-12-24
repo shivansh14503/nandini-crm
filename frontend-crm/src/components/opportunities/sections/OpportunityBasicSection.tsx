@@ -66,7 +66,7 @@ import { LINE_ITEM_TOTAL_LABELS } from '@/lib/line-items';
 import { fmtDayOrRaw, fmtMoney } from '@/utils/formats';
 import { LINE_ITEM_CARD_AMOUNTS } from '@/components/common/scorecard/stageScorecard';
 import { CUSTOMER_RESPONSES, FieldGlow, useFollowUpDecision } from '@/components/forms/FollowUpDecision';
-import { CLOSED_STAGES, useOpportunityResponseConfig } from '@/utils/opportunityResponseRules';
+import { CLOSED_LOST_STAGE, CLOSED_STAGES, useOpportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { FOLLOW_UP_ACTIVITY_HINT, FOLLOW_UP_ACTIVITY_SHORT_HINT, useFollowUpActivitiesOn } from '@/utils/followUpActivities';
 
 type F = OpportunityFormData;
@@ -435,7 +435,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
 
                     {/* Picked to record a follow-up (a new opportunity has none to report on yet), from the responses that
                         fit the Sales Stage; left empty, the edit changes details only. Needed when the Sales Stage
-                        changes. A closed deal takes none. */}
+                        changes. Closing a deal takes none. */}
                     {mode !== 'create' && !closed && (
                         <Box ref={setResponseAnchor} sx={{ minWidth: 0, '&& > *': { mb: 0 } }}>
                             <RhfSelect<F>
@@ -454,7 +454,11 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
                     )}
 
                     {closed ? (
-                        <FollowUpNote>A closed deal keeps no Customer Response or next follow-up: both are cleared when you save.</FollowUpNote>
+                        <FollowUpNote>
+                            {stage === CLOSED_LOST_STAGE
+                                ? 'A lost deal takes no next follow-up: it is cleared when you save. Its last Customer Response stays, as what it was lost on.'
+                                : 'A won deal keeps no Customer Response or next follow-up: both are cleared when you save.'}
+                        </FollowUpNote>
                     ) : skipsFollowUp ? (
                         <FollowUpNote>{`"${response}" takes no more follow-ups: the next follow-up is removed when you save.`}</FollowUpNote>
                     ) : (

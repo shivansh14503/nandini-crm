@@ -305,7 +305,7 @@ export async function createOpportunityRecord(
 /**
  * What an opportunity save recorded, for its follow-up activity (spec §11.2): a response with a new slot → `new`;
  * a response that clears the follow-up (Do Not Contact) → `closed` (the activity is completed with it); a response
- * keeping the slot → `keep`; a closed stage (planOpportunityFollowUp stores no response there) or no response → none
+ * keeping the slot → `keep`; a closed stage (nothing is planned there) or no response → none
  * (a closed stage then cancels the open activity, as the opportunity is no longer open).
  */
 export function opportunityFollowUpOutcome(
@@ -390,7 +390,7 @@ export const opportunityService = {
         // A Commission left out starts on the admin's default, as the form pre-selects it (none: stays empty, CRM-495).
         input.commission ??= await loadCommissionDefault();
         assertHasLineItems(input.lineItems, 'opportunity');
-        // Sales Stage → Customer Response → follow-up (opportunity.followUp.ts): a closed stage stores neither.
+        // Sales Stage → Customer Response → follow-up (opportunity.followUp.ts): a closed stage stores no follow-up.
         const plan = planOpportunityFollowUp(input, Boolean(input.customerResponse?.trim()), await loadResponseRules(prisma), businessNow());
         applyFollowUpPlan(input, plan);
         input.customFields = await validateModulePayload('opportunities', { ...body, ...plan, ...ruleDerivedValues(input) }, input.customFields, {
@@ -420,7 +420,8 @@ export const opportunityService = {
     /**
      * An edit either records a follow-up (a Customer Response is sent: it must fit the Sales Stage, a FOLLOW_UP history
      * row is written) or changes details only (no response: the stored response, remarks and next follow-up stay).
-     * Moving to Closed Won / Closed Lost clears both and takes its remarks without a response. See
+     * Moving to Closed Won / Closed Lost clears the follow-up and takes its remarks without a response; only Closed Won
+     * clears the response, a lost deal keeps the one it was lost on. See
      * `opportunityEditFollowUp` (CRM-608) and docs/api-plan.md, Opportunities.
      *
      * A deal that isn't approved is closed as won only once it is, when its approval process holds that (CRM-653). Tested
@@ -463,7 +464,7 @@ export const opportunityService = {
             if ('lineItems' in patch) assertHasLineItems(input.lineItems, 'opportunity');
             await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile', existing.document?.documentFileId);
             // A Customer Response sent with the edit records a follow-up: it must fit the Sales Stage and (unless it
-            // takes no follow-up) come with a next follow-up later than now. A closed stage clears both. Without a
+            // takes no follow-up) come with a next follow-up later than now. A closed stage clears the follow-up. Without a
             // response the next follow-up can't change.
             const plan = planOpportunityFollowUp(input, responseRecorded, await loadResponseRules(tx), businessNow());
             const followUp = opportunityEditFollowUp({

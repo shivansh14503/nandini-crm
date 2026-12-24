@@ -6,8 +6,7 @@ import type { Activity, ActivityFormData, ActivityMeta } from '@/types/activity.
 import { NOTE_TYPE, isVideoProvider } from '@/types/activity.types';
 import type { ActivityFormValues } from '@/validations/activity.schema';
 import { fromApiSchedule, toApiSchedule } from '@/utils/activitySchedule';
-import { addDays, instantToZonedWallClock, isDay, isWallClock } from '@/utils/zonedTime';
-import type { FilterCondition } from '@/components/common/TableFilter/types';
+import { instantToZonedWallClock, isDay, isWallClock } from '@/utils/zonedTime';
 import { fmtDay, fmtShortDay, fmtTime, getDisplayFormats } from '@/utils/formats';
 import { shortDayOrder } from '@/lib/display-formats/displayFormats';
 
@@ -58,20 +57,6 @@ export const ACTIVITY_WINDOWS: ActivityWindow[] = [
     { id: 'upcoming', label: 'Last 7 days – next 180 days', back: 7, ahead: 180 },
     { id: 'year', label: 'Last 365 days – next 365 days', back: 365, ahead: 365 },
 ];
-
-/**
- * A load window as the `window` Filter condition the activities list engine reads (business days, inclusive):
- * activities whose time overlaps it, and notes written in it. Shared by the Activities list and the Admin › List
- * Scorecards preview, so both count the same activities.
- */
-export function useActivityWindowCondition(window: ActivityWindow = ACTIVITY_WINDOWS[0]): FilterCondition {
-    const clock = useBusinessClock();
-    const todayKey = instantToZonedWallClock(clock.now(), clock.timeZone).slice(0, 10);
-    return useMemo<FilterCondition>(
-        () => ({ op: 'between', value: addDays(todayKey, -window.back), value2: addDays(todayKey, window.ahead) }),
-        [todayKey, window]
-    );
-}
 
 /** Short name of the zone at `at` (`IST`), or its GMT offset when the locale has none. */
 export function timeZoneAbbr(timeZone: string, at: Date = new Date()): string {

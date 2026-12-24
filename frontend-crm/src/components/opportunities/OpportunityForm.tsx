@@ -319,7 +319,8 @@ export default function OpportunityForm({
                 message = withFollowUpActivityFlash('Opportunity created successfully! Added to your sales pipeline.', followUpActivities, !closed && Boolean(values.nextFollowupDate));
             } else if (mode === 'edit' && opportunityId) {
                 // Details only (no response; a closed deal staying closed): the stored response, remarks and follow-up
-                // stay. Closing stores no response and no follow-up, a "no follow-up" response no next follow-up.
+                // stay. Closing sends no response (the server keeps the last one of a lost deal) and no follow-up, a "no
+                // follow-up" response no next follow-up.
                 const { closed, response, stageChanged, noFollowUp } = followUpKind(values, responseRules);
                 const recorded = Boolean(response) && !closed;
                 const payload: Partial<OpportunityFormData> =
