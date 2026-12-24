@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { FormConfigsPayload, FormFieldDefinitionDto } from '../form-configs/formConfig.service.js';
-import { exportColumnCatalog, exportDate, exportInstant, formatExportCell, readColumnValue, resolveExportColumns, type ExportCellContext, type ExportColumn } from './exportColumns.js';
+import {
+    exportColumnCatalog,
+    exportDate,
+    exportExcelCell,
+    exportExcelColumn,
+    exportInstant,
+    formatExportCell,
+    readColumnValue,
+    resolveExportColumns,
+    type ExportCellContext,
+    type ExportColumn,
+} from './exportColumns.js';
 
 /** DAT-05 PR B: the columns and cells of server-built list exports. */
 
@@ -86,9 +97,9 @@ describe('exportColumnCatalog', () => {
     });
 });
 
-describe('formatExportCell', () => {
-    const col = (f: FormFieldDefinitionDto) => ({ key: f.fieldKey, label: f.label, group: 'Overview', field: f });
+const col = (f: FormFieldDefinitionDto): ExportColumn => ({ key: f.fieldKey, label: f.label, group: 'Overview', field: f });
 
+describe('formatExportCell', () => {
     it('reads built-in fields by key and custom fields under customFields', () => {
         const row = { leadCode: 'L-1', name: 'Asha', customFields: { budget: '1200.5' } };
         const catalog = exportColumnCatalog(configs([field('name', 'Name'), field('budget', 'Budget', { isSystem: false, fieldType: 'amount' })]), 'leads');
@@ -117,5 +128,35 @@ describe('formatExportCell', () => {
         assert.equal(exportInstant('2026-11-27T18:40:00.000Z', 'Asia/Kolkata'), '28-Nov-2026, 12:10 AM');
         assert.equal(formatExportCell({ key: 'record.createdBy', label: 'Created By', group: 'Record', record: 'createdBy' }, 'RAVI', ctx), 'Ravi Kumar');
         assert.equal(formatExportCell(col(field('nextFollowupDate', 'Next', { fieldType: 'datetime' })), '2026-11-28', ctx), '28-Nov-2026');
+    });
+});
+
+describe('exportExcelCell (CRM-695)', () => {
+    const total = (money: boolean): ExportColumn => ({ key: 't', label: 'Quotations: Grand Total', group: 'Quotations', total: { id: 't', money } });
+    const linked = (column: ExportColumn): ExportColumn => ({ ...column, related: { link: 'organizationId', module: 'organizations', column } });
+
+    it('writes number, amount and percentage columns and totals as real numbers', () => {
+        assert.equal(exportExcelCell(col(field('grandTotal', 'Grand Total', { fieldType: 'amount' })), '118000.456', ctx), 118000.46);
+        assert.equal(exportExcelCell(col(field('discount', 'Discount (%)', { fieldType: 'percentage' })), 12.5, ctx), 12.5);
+        assert.equal(exportExcelCell(col(field('visits', 'Visits', { fieldType: 'number', isSystem: false })), '4', ctx), 4);
+        assert.equal(exportExcelCell(total(true), 2500, ctx), 2500);
+        assert.equal(exportExcelCell(total(false), 1 / 3, ctx), 0.3333);
+        assert.equal(exportExcelCell(linked(col(field('turnover', 'Turnover', { fieldType: 'amount' }))), 99.5, ctx), 99.5);
+    });
+
+    it('keeps codes made of digits as text, and an empty number empty', () => {
+        assert.equal(exportExcelCell(col(field('mobile', 'Mobile', { fieldType: 'phone' })), '09811234567', ctx), '09811234567');
+        assert.equal(exportExcelCell(col(field('pincode', 'PIN Code', { fieldType: 'pincode' })), '302001', ctx), '302001');
+        assert.equal(exportExcelCell(col(field('tallySerial', 'Tally Serial')), '712345678', ctx), '712345678');
+        assert.equal(exportExcelCell({ key: 'record.number', label: 'Product Code', group: 'Record', record: 'number' }, '1001', ctx), '1001');
+        assert.equal(exportExcelCell(col(field('visits', 'Visits', { fieldType: 'number' })), null, ctx), '');
+        assert.equal(exportExcelCell(col(field('visits', 'Visits', { fieldType: 'number' })), 'about 4', ctx), 'about 4');
+    });
+
+    it('marks columns of amounts and makes them wide enough for a long one', () => {
+        assert.deepEqual(exportExcelColumn(col(field('cost', 'Cost', { fieldType: 'amount' }))), { header: 'Cost', width: 16, amount: true });
+        assert.deepEqual(exportExcelColumn(total(true)), { header: 'Quotations: Grand Total', width: 27, amount: true });
+        assert.deepEqual(exportExcelColumn(col(field('visits', 'Visits', { fieldType: 'number' }))), { header: 'Visits', width: 12 });
+        assert.deepEqual(exportExcelColumn(col(field('notes', 'Notes', { fieldType: 'textarea' }))), { header: 'Notes', width: 50 });
     });
 });

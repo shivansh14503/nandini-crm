@@ -7,7 +7,8 @@ import { createDeflateRaw, deflateRawSync } from 'node:zlib';
  * A one-sheet .xlsx written as a stream, so memory stays flat whatever the row count (SheetJS builds the whole
  * workbook in memory: ~1.2 GB for 100 k rows × 24 columns). Text cells are inline strings; the header row is bold,
  * frozen and filterable. The file is a ZIP (deflate, data descriptors) of the minimal SpreadsheetML parts.
- * Used by the audit log export (modules/audit/auditExport.service.ts); read back by exceljs in xlsxWriter.test.ts.
+ * Used by the list and report exports (modules/exports/listExportFile.ts) and the audit log export
+ * (modules/audit/auditExport.service.ts); read back by exceljs in xlsxWriter.test.ts.
  */
 
 // ── ZIP ──────────────────────────────────────────────────────────────────────
@@ -176,12 +177,27 @@ export function columnName(index: number): string {
 
 const STYLE_HEADER = 1;
 const STYLE_WRAP = 2;
+const STYLE_WHOLE = 3;
+const STYLE_AMOUNT = 4;
 
 /** Text, or a number a spreadsheet can add up. */
 export type TableCell = string | number;
 
-function cellXml(ref: string, value: TableCell, style: number): string {
-    if (typeof value === 'number') return `<c r="${ref}" s="${style}"><v>${value}</v></c>`;
+/** Excel keeps 15 digits of a number. */
+const MAX_EXCEL_NUMBER = 1e15;
+
+/** `text` as a number cell; as it is when it's empty, isn't a number, or has more digits than Excel keeps. */
+export function numberCell(text: string): TableCell {
+    if (text.trim() === '') return text;
+    const n = Number(text);
+    return Number.isFinite(n) && Math.abs(n) < MAX_EXCEL_NUMBER ? n : text;
+}
+
+/** A number's style: two decimals in an amount column; a whole number in full (Excel shortens 12 digits to 1.23E+11). */
+const numberStyle = (value: number, amount: boolean | undefined) => (amount ? STYLE_AMOUNT : Number.isInteger(value) ? STYLE_WHOLE : STYLE_WRAP);
+
+function cellXml(ref: string, value: TableCell, style: number, amount?: boolean): string {
+    if (typeof value === 'number') return `<c r="${ref}" s="${numberStyle(value, amount)}"><v>${value}</v></c>`;
     const text = value.length > MAX_CELL_LENGTH ? `${value.slice(0, MAX_CELL_LENGTH - 1)}…` : value;
     const space = /^\s|\s$|\n/.test(text) ? ' xml:space="preserve"' : '';
     return `<c r="${ref}" t="inlineStr" s="${style}"><is><t${space}>${xmlEscape(text)}</t></is></c>`;
@@ -190,8 +206,8 @@ function cellXml(ref: string, value: TableCell, style: number): string {
 /** Column letters by index, cached: every cell carries its reference (`B7`), which stricter readers such as exceljs need. */
 const COLUMN_NAMES: string[] = [];
 
-function rowXml(index: number, cells: readonly TableCell[], style: number): string {
-    return `<row r="${index}">${cells.map((cell, i) => cellXml(`${(COLUMN_NAMES[i] ??= columnName(i))}${index}`, cell, style)).join('')}</row>`;
+function rowXml(index: number, cells: readonly TableCell[], style: number, columns: readonly XlsxColumn[] = []): string {
+    return `<row r="${index}">${cells.map((cell, i) => cellXml(`${(COLUMN_NAMES[i] ??= columnName(i))}${index}`, cell, style, columns[i]?.amount)).join('')}</row>`;
 }
 
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -202,13 +218,15 @@ const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const CONTENT_TYPES = `${XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
 const ROOT_RELS = `${XML_HEAD}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="${REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
 const WORKBOOK_RELS = `${XML_HEAD}<Relationships xmlns="${PKG_REL_NS}"><Relationship Id="rId1" Type="${REL_NS}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${REL_NS}/styles" Target="styles.xml"/></Relationships>`;
-/** 0: normal, 1: bold header, 2: wrapped text aligned to the top (multi-line cells). */
-const STYLES = `${XML_HEAD}<styleSheet xmlns="${NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+/** 0: normal, 1: bold header, 2: wrapped text aligned to the top (multi-line cells), 3: a whole number (`0`), 4: an amount (`0.00`). */
+const STYLES = `${XML_HEAD}<styleSheet xmlns="${NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 export interface XlsxColumn {
     header: string;
     /** Width in characters. */
     width: number;
+    /** Its numbers are amounts, shown with two decimals. */
+    amount?: boolean;
 }
 
 /**
@@ -225,7 +243,7 @@ export async function writeXlsx(file: FileHandle, sheetName: string, columns: Xl
         yield `${XML_HEAD}<worksheet xmlns="${NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>`;
         yield rowXml(1, columns.map((column) => column.header), STYLE_HEADER);
         for await (const batch of rows) {
-            yield batch.map((cells) => rowXml(++written + 1, cells, STYLE_WRAP)).join('');
+            yield batch.map((cells) => rowXml(++written + 1, cells, STYLE_WRAP, columns)).join('');
         }
         yield `</sheetData><autoFilter ref="A1:${lastColumn}${written + 1}"/></worksheet>`;
     }

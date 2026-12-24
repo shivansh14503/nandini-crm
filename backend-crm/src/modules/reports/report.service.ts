@@ -5,9 +5,10 @@ import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
+import { numberCell, type TableCell } from '../../utils/xlsxWriter.js';
 import { optionalLongText } from '../../validators/common.js';
 import { businessToday } from '../../validators/notInPast.js';
-import { exportColumnCatalog, formatExportCell, readColumnValue, type ExportColumn } from '../exports/exportColumns.js';
+import { excelColumn, exportColumnCatalog, formatExportCell, readColumnValue, type ExportColumn } from '../exports/exportColumns.js';
 import {
     cellBatches,
     EXPORT_FILE_FORMATS,
@@ -462,7 +463,7 @@ export async function reportPdfSection(
         const numeric = columns.map((c) => NUMERIC_TYPES.has(columnType(c)));
         const rows: ReportPdfRow[] = [];
         if (table) {
-            for await (const batch of cellBatches({ ...prepared, ids: prepared.ids.slice(0, maxRows) }, columns, ctx)) {
+            for await (const batch of cellBatches({ ...prepared, ids: prepared.ids.slice(0, maxRows) }, columns, ctx, formatExportCell)) {
                 for (const cells of batch) {
                     rows.push({
                         cells: cells.map((cell, i) => {
@@ -594,8 +595,12 @@ async function reportTabular(
         return { file, total: prepared.total, limitedBy: prepared.limitedBy, truncated: prepared.total > prepared.ids.length, empty: prepared.total === 0 };
     }
     const summary = await runSummary(module, definition, configs, user, narrow);
-    const headers = [...summary.groups.map((g) => g.label), 'Records', ...summary.measures.map((m) => m.label)];
-    const line = (labels: string[], count: number, values: (number | null)[]) => [...labels, String(count), ...values.map((v, i) => measureCell(v, summary.measures[i].money))];
+    // Real numbers in an Excel file; a CSV keeps an amount's two decimals.
+    const measure = (value: number | null, money: boolean): TableCell => {
+        const text = measureCell(value, money);
+        return format === 'xlsx' ? numberCell(text) : text;
+    };
+    const line = (labels: string[], count: number, values: (number | null)[]): TableCell[] => [...labels, count, ...values.map((v, i) => measure(v, summary.measures[i].money))];
     const cells = [
         ...summaryFileRows(summary).map((row) => line(row.labels, row.count, row.values)),
         line(summary.groups.length ? ['Total', ...summary.groups.slice(1).map(() => '')] : [], summary.total.count, summary.total.values),
@@ -604,7 +609,7 @@ async function reportTabular(
         file: {
             format,
             stem,
-            columns: headers.map((header) => ({ header, width: Math.min(40, Math.max(12, header.length + 4)) })),
+            columns: [...summary.groups.map((g) => excelColumn(g.label, false)), excelColumn('Records', false), ...summary.measures.map((m) => excelColumn(m.label, m.money))],
             batches: (async function* () {
                 yield cells;
             })(),

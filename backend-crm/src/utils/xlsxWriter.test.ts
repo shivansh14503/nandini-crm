@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import ExcelJS from 'exceljs';
-import { columnName, writeXlsx, xmlEscape } from './xlsxWriter.js';
+import { columnName, numberCell, writeXlsx, xmlEscape } from './xlsxWriter.js';
 import { plainCellValue } from './xlsxReader.js';
 
 /** Reads a file back with exceljs: the sheet names and the named sheet's rows as text, empty cells as ''. */
@@ -81,6 +81,30 @@ describe('xlsxWriter', () => {
             const { sheet } = await readBack(file, 'Pulse team');
             assert.equal(sheet.getCell('A2').value, 4.25);
             assert.equal(sheet.getCell('B2').value, '4.25');
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('makes a number of a text that holds one, and leaves any other text alone', () => {
+        assert.deepEqual(['1234.50', '-0.4', '0', '18'].map(numberCell), [1234.5, -0.4, 0, 18]);
+        assert.deepEqual(['', ' ', '12; 15', 'Yes', '1234567890123456'].map(numberCell), ['', ' ', '12; 15', 'Yes', '1234567890123456']);
+    });
+
+    it('shows an amount with two decimals and a whole number in full', async () => {
+        const dir = await mkdtemp(path.join(os.tmpdir(), 'xlsx-writer-'));
+        try {
+            const file = path.join(dir, 'formats.xlsx');
+            const handle = await open(file, 'w');
+            const rows = async function* () {
+                yield [[1234.5, 123456789012, 12.5], ['', 'none', 7]];
+            };
+            await writeXlsx(handle, 'Report', [{ header: 'Grand Total', width: 16, amount: true }, { header: 'Visits', width: 16 }, { header: 'Discount (%)', width: 16 }], rows());
+            await handle.close();
+            const { sheet } = await readBack(file, 'Report');
+            assert.deepEqual(['A2', 'B2', 'C2', 'C3'].map((ref) => sheet.getCell(ref).value), [1234.5, 123456789012, 12.5, 7]);
+            assert.deepEqual(['A2', 'B2', 'C2', 'C3'].map((ref) => sheet.getCell(ref).numFmt), ['0.00', '0', undefined, '0']);
+            assert.equal(sheet.getCell('B3').value, 'none');
         } finally {
             await rm(dir, { recursive: true, force: true });
         }
