@@ -4,6 +4,7 @@ import type { OpportunityLineItem } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError, type ApiFieldError } from '../../utils/httpError.js';
 import { decimalToNumber, parseStringArray, stringifyStringArray } from '../../utils/mappers.js';
+import { CLOSED_LOST_STAGE } from '../opportunities/opportunity.validator.js';
 import { canDo } from '../shared/accessControl.js';
 import { lineItemAmounts, roundMoney, toGstType } from '../shared/lineItemMath.js';
 import { unusedProductCategories } from '../shared/lineItems.js';
@@ -12,7 +13,6 @@ import {
     billedLineIssues,
     billsRestOfParent,
     buildSubLines,
-    CLOSED_LOST_STAGE,
     CLOSED_WON,
     IN_PROCESS,
     lineBilling,

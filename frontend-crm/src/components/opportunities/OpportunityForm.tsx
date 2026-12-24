@@ -4,7 +4,7 @@ import { NO_PAST_DATES } from '@/utils/pastDates';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { followUpEditIssues } from '../forms/FollowUpDecision';
-import { CLOSED_STAGES, useOpportunityResponseConfig, type OpportunityResponseConfig } from '@/utils/opportunityResponseRules';
+import { CLOSED_LOST_STAGE, CLOSED_STAGES, useOpportunityResponseConfig, type OpportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch, type Path } from 'react-hook-form';
 import { ApiClientError } from '@/services/apiClient';
@@ -319,12 +319,14 @@ export default function OpportunityForm({
                 message = withFollowUpActivityFlash('Opportunity created successfully! Added to your sales pipeline.', followUpActivities, !closed && Boolean(values.nextFollowupDate));
             } else if (mode === 'edit' && opportunityId) {
                 // Details only (no response; a closed deal staying closed): the stored response, remarks and follow-up
-                // stay. Closing stores no response and no follow-up, a "no follow-up" response no next follow-up.
-                const { closed, response, stageChanged, noFollowUp } = followUpKind(values, responseRules);
+                // stay. Closing sends no follow-up, and a response only when the deal is lost (none sent: its last one
+                // stays); that and remarks may be added later too. A "no follow-up" response sends no next follow-up.
+                const { closed, response, stageChanged, remarks, noFollowUp } = followUpKind(values, responseRules);
                 const recorded = Boolean(response) && !closed;
+                const lostOn = values.salesStage === CLOSED_LOST_STAGE ? response : '';
                 const payload: Partial<OpportunityFormData> =
-                    closed && stageChanged
-                        ? { ...values, customerResponse: '', nextFollowupDate: '', nextFollowupTime: '' }
+                    closed && (stageChanged || lostOn || remarks)
+                        ? { ...(stageChanged || remarks ? values : omitKeys(values, ['remarks'])), customerResponse: lostOn, nextFollowupDate: '', nextFollowupTime: '' }
                         : !recorded
                           ? omitKeys(values, FOLLOW_UP_KEYS)
                           : noFollowUp
@@ -454,7 +456,7 @@ export default function OpportunityForm({
                     }
                 >
                     <div hidden={activeTab !== 'basic'}>
-                        <OpportunityBasicSection notify={showToast} onDecisionPendingChange={setFollowUpPending} savedStage={savedStage} />
+                        <OpportunityBasicSection notify={showToast} onDecisionPendingChange={setFollowUpPending} savedStage={savedStage} lastResponse={opportunityQuery.data?.customerResponse} />
                         <DynamicModuleCustomFields module="opportunities" tabKey="basic" />
                         {/* Every Tally serial on the deal's line items, read only (CRM-446). */}
                         {mode === 'view' && <TallySerialNosSection serials={opportunitySerials} />}

@@ -1,6 +1,7 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270427090000_lost_customer_response` (data only: lost deals get the Customer Response they were lost on back from the audit log), before it
 > `20270426090000_combined_discount_policy` (Jira CRM-696: `ApprovalProcess.exemptAdmins`, §4.55; the `sales.discountPolicy`
 > setting in its new shape; `Product.maxDiscount` `No limit` renamed `Exempted`; approval processes of quotations that
 > tested only the discount policy deleted, their waiting requests cancelled), as of 2026-12-24. Before it
@@ -522,7 +523,8 @@ required field for leads (closed leads have none).
 
 `Opportunity`: `opportunityCode` (UNIQUE), `productCategoryJson`, `contact`/`contactId`,
 `organizationName`/`organizationId`, `contactNumber` (optional), `contactEmail`, `referredBy` + `referredById` / `partnerCompany` (as on leads: required for Lead Source CA / Reference and Partner), `type`, `salesStage`, `leadSource`,
-`leadGivenBy`, `nextFollowupDate`/`Time`, `followupType`, `customerResponse` (as on leads), `remarks`, `description`, `assignedTo`,
+`leadGivenBy`, `nextFollowupDate`/`Time`, `followupType`, `customerResponse` (as on leads; NULL / empty at Closed Won, at Closed Lost the one the
+deal was lost on, given back to older lost deals from the audit log by migration `20270427090000_lost_customer_response`), `remarks`, `description`, `assignedTo`,
 billing (`invoiceNo`, `invoiceDate`; `tallySerialNo` is legacy since CRM-390: the serial is on each line item, the
 column keeps only the value of an opportunity that had no line item when migration
 `20270224090000_line_item_tally_serials` moved the others to their first line, and is never written), `commission` (fixed `Yes` / `No`; NULL until picked when the admin's dropdown has no default option, CRM-495) with

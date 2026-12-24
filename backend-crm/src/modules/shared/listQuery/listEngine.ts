@@ -459,7 +459,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
         let day: Prisma.Sql | null = null;
         if (field && DATE_TYPES.has(field.fieldType)) {
             const scalar = fieldScalar(shape, field);
-            const storage = !field.isSystem ? 'text' : shape.dayColumns.has(field.fieldKey) ? 'day' : 'timestamp';
+            const storage = !field.isSystem ? 'text' : shape.dayColumns.has(field.fieldKey) || shape.wallClockColumns?.has(field.fieldKey) ? 'day' : 'timestamp';
             day = scalar ? dayTextSql(scalar, storage, offsetMinutes) : null;
         } else if (!field && RECORD_DATE_COLUMNS.has(group.fieldKey)) {
             day = dayTextSql(col(A, group.fieldKey), 'timestamp', offsetMinutes);

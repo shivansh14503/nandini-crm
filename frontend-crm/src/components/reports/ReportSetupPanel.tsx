@@ -197,6 +197,9 @@ export function TableSetup({ catalog, definition, hints = true, onChange }: Setu
     );
 }
 
+/** Under a picker whose field the catalog doesn't offer (any more). */
+const NoGrouping = () => <Typography sx={{ ...hintSx, mt: 0.5 }}>This field can&apos;t be grouped by any more. Pick another or remove it.</Typography>;
+
 export function SummarySetup({ catalog, definition, hints = true, onChange }: SetupProps<SummaryDefinition>) {
     const groupType = (key: string) => catalog.groupBy.find((g) => g.key === key)?.type ?? '';
     const setGroup = (index: number, fieldKey: string | null) => {
@@ -229,6 +232,7 @@ export function SummarySetup({ catalog, definition, hints = true, onChange }: Se
                                         value={g.fieldKey}
                                         onChange={(key) => key && setGroup(i, key)}
                                     />
+                                    {!catalog.groupBy.some((o) => o.key === g.fieldKey) && <NoGrouping />}
                                 </Box>
                                 {isDate && (
                                     <BucketSelect
@@ -427,6 +431,7 @@ export function ChartSetup({ catalog, definition, forms, onChange }: ChartSetupP
                                         onChange({ ...table, chartBy: key ? { fieldKey: key, ...(DATE_TYPES.has(type) ? { bucket: table.chartBy?.bucket ?? 'month' } : {}) } : null });
                                     }}
                                 />
+                                {table.chartBy && !catalog.groupBy.some((o) => o.key === table.chartBy?.fieldKey) && <NoGrouping />}
                             </Box>
                             {table.chartBy && DATE_TYPES.has(byType) && (
                                 <BucketSelect label="Chart dates by" value={table.chartBy.bucket ?? 'month'} onChange={(bucket) => onChange({ ...table, chartBy: { ...table.chartBy!, bucket } })} />

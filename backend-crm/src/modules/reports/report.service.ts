@@ -896,9 +896,9 @@ async function assertKnown(module: ReportModule, definition: ReportDefinition, u
     }
     const bad = unknownDefinitionKeys(definition, runCatalog(configs, module, run));
     if (bad.length) {
-        throw new HttpError(`These fields are not on the form: ${bad.slice(0, 5).join(', ')}.`, StatusCodes.BAD_REQUEST, {
+        throw new HttpError(`This report can't use these fields any more: ${bad.slice(0, 5).join(', ')}.`, StatusCodes.BAD_REQUEST, {
             code: 'VALIDATION_ERROR',
-            errors: [{ path: ['definition'], message: 'Some fields are no longer on the form. Pick them again.' }],
+            errors: [{ path: ['definition'], message: 'Some fields can’t be used here any more. Pick others or remove them.' }],
         });
     }
     const problems = await REPORT_QUERIES[module].conditionProblems(scope, user);

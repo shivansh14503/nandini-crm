@@ -10,7 +10,7 @@ import { EmptyNote } from '../../kit/States';
 import { useDesk } from '../../records/desk';
 import { RowActions, StandingChip } from '../../records/RecordRows';
 import { countdown } from '../../records/standing';
-import { useNow } from '../../records/useNow';
+import { useNow } from '@/hooks/useNow';
 import { nextUp } from './todayQueue';
 
 /** From this close on, the time left is a warning. */

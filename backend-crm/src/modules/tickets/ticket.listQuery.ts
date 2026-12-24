@@ -19,14 +19,19 @@ import { TICKET_CLOSED_STATUSES, TICKET_PRIORITIES, TICKET_STATUSES } from './ti
 
 const T = 't';
 
+/** The helpdesk team's name (SVC-01): what the Helpdesk Team column shows, filters, sorts and groups by. */
+const TEAM_NAME = Prisma.sql`ISNULL((SELECT [g].[name] FROM [dbo].[SecurityGroups] AS [g] WHERE [g].[id] = ${col(T, 'teamId')}), '')`;
+
 export const TICKET_SHAPE: ModuleTableShape = {
     alias: T,
     columns: new Set(Object.values(Prisma.TicketScalarFieldEnum)),
     // No DATE columns: `dueDate` is a wall clock stored as a datetime (see the Filter dialog override below).
     dayColumns: new Set(),
+    wallClockColumns: new Set(['dueDate']),
     bitColumns: new Set(['amcFlag', 'cloudFlag', 'isDeleted']),
     customDataColumn: 'customDataJson',
     customValueEntity: 'Ticket',
+    specialSource: (key) => (key === 'team' ? { scalar: TEAM_NAME } : undefined),
 };
 
 // ── Pills (tabs) ─────────────────────────────────────────────────────────────
@@ -110,9 +115,6 @@ export function searchSql(search: string, parts: Pick<TicketParts, 'extra'>): Pr
 // ── Sorting ──────────────────────────────────────────────────────────────────
 
 const NUMBER_TYPES = new Set(['number', 'amount', 'percentage']);
-
-/** The helpdesk team's name (SVC-01): what the Helpdesk Team column shows, filters and sorts by. */
-const TEAM_NAME = Prisma.sql`ISNULL((SELECT [g].[name] FROM [dbo].[SecurityGroups] AS [g] WHERE [g].[id] = ${col(T, 'teamId')}), '')`;
 
 /** Positions 1..50 of the ticket number (NVARCHAR(50)), as an inline table. */
 const NUMBER_POSITIONS = Prisma.raw(`(VALUES ${Array.from({ length: 50 }, (_, i) => `(${i + 1})`).join(', ')}) AS [pos]([n])`);

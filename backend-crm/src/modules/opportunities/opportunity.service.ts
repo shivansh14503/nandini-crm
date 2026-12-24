@@ -4,6 +4,7 @@ import { ENV } from '../../config/env.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
+import { currentRevertTarget } from '../../services/auditContext.js';
 import { cacheService } from '../../services/cache.service.js';
 import type { AuthUser } from '../../types/user.types.js';
 import type { PaginatedResult } from '../../utils/apiResponse.js';
@@ -20,7 +21,7 @@ import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere } from '
 import { findOrganizationByName, type PrefetchedLookups } from '../shared/prefetch.js';
 import { assertReference } from '../shared/references.js';
 import { assertNotInPast, businessNow, nextFollowupCheck, type PastCheck } from '../../validators/notInPast.js';
-import { CLOSED_STAGES, isClosedStage, loadResponseRules, opportunityEditFollowUp, planOpportunityFollowUp, REMARKS_NEED_RESPONSE, type FollowUpPlan } from './opportunity.followUp.js';
+import { CLOSED_STAGES, isClosedStage, loadResponseRules, opportunityEditFollowUp, planOpportunityFollowUp, planUndoneFollowUp, REMARKS_NEED_RESPONSE, type FollowUpPlan } from './opportunity.followUp.js';
 import { assertStageNotApprovalPending, dealToClose, waitForApproval, type WaitingDeal } from './opportunity.approvalStage.js';
 import { closedWonAtFor, isClosedWon } from './opportunity.closedWon.js';
 import { assertLineSerials, syncOpportunityTallySerials } from './opportunity.tallySerials.js';
@@ -302,7 +303,7 @@ export async function createOpportunityRecord(
 /**
  * What an opportunity save recorded, for its follow-up activity (spec §11.2): a response with a new slot → `new`;
  * a response that clears the follow-up (Do Not Contact) → `closed` (the activity is completed with it); a response
- * keeping the slot → `keep`; a closed stage (planOpportunityFollowUp stores no response there) or no response → none
+ * keeping the slot → `keep`; a closed stage (nothing is planned there) or no response → none
  * (a closed stage then cancels the open activity, as the opportunity is no longer open).
  */
 export function opportunityFollowUpOutcome(
@@ -387,7 +388,7 @@ export const opportunityService = {
         // A Commission left out starts on the admin's default, as the form pre-selects it (none: stays empty, CRM-495).
         input.commission ??= await loadCommissionDefault();
         assertHasLineItems(input.lineItems, 'opportunity');
-        // Sales Stage → Customer Response → follow-up (opportunity.followUp.ts): a closed stage stores neither.
+        // Sales Stage → Customer Response → follow-up (opportunity.followUp.ts): a closed stage stores no follow-up.
         const plan = planOpportunityFollowUp(input, Boolean(input.customerResponse?.trim()), await loadResponseRules(prisma), businessNow());
         applyFollowUpPlan(input, plan);
         input.customFields = await validateModulePayload('opportunities', { ...body, ...plan, ...ruleDerivedValues(input) }, input.customFields, {
@@ -417,7 +418,8 @@ export const opportunityService = {
     /**
      * An edit either records a follow-up (a Customer Response is sent: it must fit the Sales Stage, a FOLLOW_UP history
      * row is written) or changes details only (no response: the stored response, remarks and next follow-up stay).
-     * Moving to Closed Won / Closed Lost clears both and takes its remarks without a response. See
+     * Moving to Closed Won / Closed Lost clears the follow-up and takes its remarks without a response; only Closed Won
+     * clears the response, a lost deal keeps the one it was lost on. See
      * `opportunityEditFollowUp` (CRM-608) and docs/api-plan.md, Opportunities.
      *
      * A deal that isn't approved is closed as won only once it is, when its approval process holds that (CRM-653). Tested
@@ -428,9 +430,12 @@ export const opportunityService = {
      */
     async update(id: string, sentBody: Record<string, unknown>, user: AuthUser, { approved = false, savedFor }: { approved?: boolean; savedFor?: string } = {}): Promise<OpportunityDto> {
         const { send, values: body } = takeSendForApproval(sentBody);
-        const responseRecorded = typeof body.customerResponse === 'string' && body.customerResponse.trim() !== '';
+        // An undo (Audit Log, "Undo this import") puts back what was recorded then, response, remarks and follow-up alike: it
+        // is no new follow-up, so none of the rules for recording one apply.
+        const undoing = currentRevertTarget()?.entityId === id;
+        const responseRecorded = !undoing && typeof body.customerResponse === 'string' && body.customerResponse.trim() !== '';
         // A details-only edit keeps the stored Customer Response (an empty one sent is not a cleared response).
-        const sent = responseRecorded ? body : omitKeys(body, ['customerResponse']);
+        const sent = responseRecorded || undoing ? body : omitKeys(body, ['customerResponse']);
         const fieldConfig = await loadModuleFieldConfig('opportunities');
         const context = await loadFollowUpContext();
         const { updated, rows, quotationsMoved, request } = await retryOnceOnUniqueViolation(() => runInTransaction(async (tx) => {
@@ -445,10 +450,10 @@ export const opportunityService = {
             // Remarks go with a recorded follow-up, or with closing the deal (which takes no response); otherwise typed
             // remarks are refused rather than dropped, and an empty one keeps the stored remarks.
             const closedStage = isClosedStage(String(('salesStage' in sent ? sent.salesStage : before.salesStage) ?? ''));
-            if (!responseRecorded && !closedStage && typeof sent.remarks === 'string' && sent.remarks.trim()) {
+            if (!responseRecorded && !closedStage && !undoing && typeof sent.remarks === 'string' && sent.remarks.trim()) {
                 throwFieldIssues([{ path: ['customerResponse'], message: REMARKS_NEED_RESPONSE }]);
             }
-            const patch = responseRecorded || closedStage ? sent : omitKeys(sent, ['remarks']);
+            const patch = responseRecorded || closedStage || undoing ? sent : omitKeys(sent, ['remarks']);
             const merged: Record<string, unknown> = { ...before, ...patch };
             // Retyping a name without picking a record means "re-link by name", not "keep the old id".
             if ('organizationName' in patch && !('organizationId' in patch)) delete merged.organizationId;
@@ -461,13 +466,18 @@ export const opportunityService = {
             if ('lineItems' in patch) assertHasLineItems(input.lineItems, 'opportunity');
             await assertRecordFile(tx, 'opportunities', input.documentFile, 'documentFile', existing.document?.documentFileId);
             // A Customer Response sent with the edit records a follow-up: it must fit the Sales Stage and (unless it
-            // takes no follow-up) come with a next follow-up later than now. A closed stage clears both. Without a
+            // takes no follow-up) come with a next follow-up later than now. A closed stage clears the follow-up. Without a
             // response the next follow-up can't change.
-            const plan = planOpportunityFollowUp(input, responseRecorded, await loadResponseRules(tx), businessNow());
+            // The response a closed deal has already, sent back as it is, is none: it may be no option any more.
+            const unchanged = closedStage && (input.customerResponse ?? '').trim() === before.customerResponse;
+            const responseRules = await loadResponseRules(tx);
+            const planned = planOpportunityFollowUp(input, responseRecorded && !unchanged, responseRules, businessNow());
+            const plan = undoing ? planUndoneFollowUp(planned, responseRules) : planned;
             const followUp = opportunityEditFollowUp({
                 responseRecorded,
                 plan,
                 remarks: input.remarks ?? '',
+                undoing,
                 previous: { date: before.nextFollowupDate ?? '', time: before.nextFollowupTime ?? '' },
                 stage: { from: before.salesStage, to: input.salesStage },
             });
@@ -478,7 +488,7 @@ export const opportunityService = {
                 previousCustomFields: before.customFields,
                 clearInto: input,
             });
-            assertNotInPast(opportunityPastChecks(input, before));
+            if (!undoing) assertNotInPast(opportunityPastChecks(input, before));
             // Task / Note are Activities-only: refused when the value changes to one (a stored one stays editable).
             throwFieldIssues(activityOnlyTypeIssues(input.followupType, before.followupType));
 

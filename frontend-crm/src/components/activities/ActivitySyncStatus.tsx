@@ -9,6 +9,7 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import ReplayIcon from '@mui/icons-material/Replay';
 import SendOutlinedIcon from '@mui/icons-material/SendOutlined';
 import { useAuth } from '@/context/AuthContext';
+import { useNow } from '@/hooks/useNow';
 import { activityService } from '@/services/activity.service';
 import { findCrmUser } from '@/services/masterData.store';
 import { PLANNED_STATUS, type Activity, type ActivityCalendarState } from '@/types/activity.types';
@@ -71,9 +72,9 @@ export function calendarProviderName(provider: string | null | undefined): strin
 }
 
 /** "just now", "5 min ago", "3 h ago", else the business-timezone date and time. */
-function ago(iso: string | null | undefined, timeZone: string): string {
+function ago(iso: string | null | undefined, timeZone: string, now: Date): string {
     if (!iso) return '';
-    const ms = Date.now() - Date.parse(iso);
+    const ms = now.getTime() - Date.parse(iso);
     if (Number.isNaN(ms)) return '';
     const minutes = Math.floor(ms / 60_000);
     if (minutes < 1) return 'just now';
@@ -93,10 +94,10 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const ADD_AGAIN_PAST_MS = 24 * 60 * 60 * 1000;
 
 /** Add again would be accepted: planned, and not over for longer than the create window. */
-function canAddAgain(activity: Pick<Activity, 'status' | 'startAt' | 'endAt'>): boolean {
+function canAddAgain(activity: Pick<Activity, 'status' | 'startAt' | 'endAt'>, now: Date): boolean {
     if (activity.status !== PLANNED_STATUS) return false;
     const end = Date.parse(activity.endAt || activity.startAt);
-    return !Number.isFinite(end) || end > Date.now() - ADD_AGAIN_PAST_MS;
+    return !Number.isFinite(end) || end > now.getTime() - ADD_AGAIN_PAST_MS;
 }
 
 /** A sentence for our own error codes; the provider's own text (owner / editors) otherwise. */
@@ -158,6 +159,7 @@ export function showsSyncStatus(activity: Pick<Activity, 'calendar' | 'assignedT
 
 export function ActivitySyncStatus({ activity, onRefresh, onNotify }: ActivitySyncStatusProps) {
     const { user } = useAuth();
+    const now = useNow();
     const calendar = activity.calendar ?? null;
     const [busy, setBusy] = useState(false);
     const sending = Boolean(calendar && (calendar.pending || calendar.state === 'pending'));
@@ -220,7 +222,7 @@ export function ActivitySyncStatus({ activity, onRefresh, onNotify }: ActivitySy
             </Box>
         );
     } else if (calendar.state === 'synced') {
-        line = <Typography sx={lineSx}>{`On ${theirs}${calendar.lastSyncedAt ? ` · synced ${ago(calendar.lastSyncedAt, timeZone)}` : ''}`}</Typography>;
+        line = <Typography sx={lineSx}>{`On ${theirs}${calendar.lastSyncedAt ? ` · synced ${ago(calendar.lastSyncedAt, timeZone, now)}` : ''}`}</Typography>;
     } else if (calendar.state === 'error') {
         line = <Typography sx={lineSx}>{`Not updated in ${theirs}`}</Typography>;
         errorBox = (
@@ -310,7 +312,7 @@ export function ActivitySyncStatus({ activity, onRefresh, onNotify }: ActivitySy
             ? `Adding it to ${theirs} again as a private copy: ${ownerName} sends the invitations.`
             : `Adding it to ${theirs} again.`;
     const addAgain =
-        calendar.state === 'removed_remote' && canEdit && canAddAgain(activity) ? (
+        calendar.state === 'removed_remote' && canEdit && canAddAgain(activity, now) ? (
             <Button size="small" startIcon={<ReplayIcon sx={{ fontSize: 16 }} />} onClick={() => retry(addAgainMessage)} disabled={busy} sx={outlinedSx}>
                 Add again
             </Button>

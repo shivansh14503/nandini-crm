@@ -16,7 +16,7 @@ import { dash, ellipsis, hueText, tint, type } from '../../kit/dash';
 import { failureText } from '../../kit/failureText';
 import { plural } from '../../kit/numbers';
 import { FailNote, GhostRows } from '../../kit/States';
-import { useNow } from '../../records/useNow';
+import { useNow } from '@/hooks/useNow';
 import type { BuiltInProps } from '../builtins';
 import { lineListSx, lineRowSx, pressRowSx, wholeRowSx } from './lineList';
 import { Wide } from './reportForm';

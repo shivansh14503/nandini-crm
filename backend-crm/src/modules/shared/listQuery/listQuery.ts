@@ -140,6 +140,8 @@ export interface ModuleTableShape {
     columns: ReadonlySet<string>;
     /** Columns stored as SQL DATE (calendar days, not instants). */
     dayColumns: ReadonlySet<string>;
+    /** Datetime columns that hold the business wall clock as if it were UTC (a ticket's Due Date): their stored day is the day, no time zone is added. */
+    wallClockColumns?: ReadonlySet<string>;
     /** Columns stored as BIT. */
     bitColumns: ReadonlySet<string>;
     /** JSON column holding the custom field values. */
@@ -150,8 +152,9 @@ export interface ModuleTableShape {
      */
     customValueEntity: string | null;
     /**
-     * Built-in fields whose values aren't a plain column of the same name: a JSON array column, or child rows
-     * (e.g. emails). Return the value source for the key, or undefined for "plain column".
+     * Built-in fields whose values aren't a plain column of the same name: a JSON array column, child rows (e.g.
+     * emails), or a value kept elsewhere (a quotation's Trade Name). Return the value source for the key, or undefined for
+     * "plain column". What it names is what the field filters, sorts and (one value per record) groups by.
      */
     specialSource?: (fieldKey: string) => ValueSource | undefined;
 }

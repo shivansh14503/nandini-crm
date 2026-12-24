@@ -80,8 +80,11 @@ export function columnType(column: ExportColumn): string {
 
 const toOption = (c: ExportColumn): ReportFieldOption => ({ key: c.key, label: c.label, group: c.group, type: columnType(c), ...(c.related ? { link: c.related.link } : {}) });
 
+/** Lookup fields that hold a list, not one value: an activity's Attendees. */
+const LISTS: ReadonlySet<string> = new Set(['activities.attendees']);
+
 /** Whether a field holds one value a summary can group by (multi-selects and lists can't). */
-const groupable = (f: FormFieldDefinitionDto) => GROUPABLE_TYPES.has(f.fieldType);
+const groupable = (f: FormFieldDefinitionDto) => GROUPABLE_TYPES.has(f.fieldType) && !(f.isSystem && LISTS.has(`${f.module}.${f.fieldKey}`));
 
 /** The groupings a module's own columns give: one-value form fields and the record columns above. */
 function groupOptions(columns: readonly ExportColumn[]): ReportFieldOption[] {

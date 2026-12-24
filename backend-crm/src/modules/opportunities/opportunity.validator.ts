@@ -25,7 +25,8 @@ import { lineItemListSchema, roundOffSchema } from '../shared/lineItems.js';
 
 export const COMMISSION_TYPES = ['Self', 'Other'] as const;
 
-export const CLOSED_SALES_STAGES = ['Closed Won', 'Closed Lost'] as const;
+export const CLOSED_LOST_STAGE = 'Closed Lost';
+export const CLOSED_SALES_STAGES = ['Closed Won', CLOSED_LOST_STAGE] as const;
 export const QUOTE_SALES_STAGE = 'Proposal/Price Quote';
 /** Upload Doc: the id of an uploaded RecordFile, sent as the id or as the file object the API returns (`{ id, … }`). */
 const documentFileRef = z.preprocess(

@@ -36,6 +36,7 @@ import { useBulkDeleteActivitiesWithResult, useDeleteActivity, useDeleteActivity
 import { queryKeys } from '@/hooks/queries/queryKeys';
 import { useServerListPage, useServerListSummary } from '@/hooks/queries/useServerList';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useNow } from '@/hooks/useNow';
 import { activityService, type ActivityListPill, type ActivityListQuery } from '@/services/activity.service';
 import { summaryMatches, exportCutNote } from '@/services/listQuery.service';
 import type { FilterCondition } from '../common/TableFilter/types';
@@ -48,12 +49,14 @@ import { activityCalendarLabel, useActivityColumns } from './activityColumns';
 import { relatedModuleLabel } from './activityLinks';
 import { useActivityTypeLabel } from './ActivityBadges';
 import { attendeeLabel } from './RhfAttendeesField';
-import { ACTIVITY_WINDOWS, activitySortTime, isActivityOverdue, useActivityWindowCondition, useBusinessClock } from './activityTime';
+import { ACTIVITY_WINDOWS, activitySortTime, isActivityOverdue, useBusinessClock } from './activityTime';
+import { useActivityWindowCondition } from './useActivityWindowCondition';
 import { useDropdownPillOptions } from '../common/filterPills/useDropdownPillOptions';
 import { FOLLOWUP_TYPE_CATEGORY_KEY } from '@/utils/formConfig';
 import { type CsvColumn } from '@/utils/csvExport';
 import { exportDate, exportDateTime, exportList, exportUser, exportYesNo, selectedOrAll } from '@/utils/exportCells';
 import { useActivityResponseLabel } from '@/hooks/queries/useFormConfigs';
+import { useBusinessToday } from '@/utils/userAvailability';
 
 /** Quick-view pills ('all' = none picked). `type` is a Followup Type the nav asked for that has no pill of its own. */
 export type ActivityFilterTab = 'all' | 'mine' | 'today' | 'overdue' | 'next7' | 'calls' | 'meetings' | 'tasks' | 'notes' | 'type';
@@ -128,7 +131,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const [windowMenu, setWindowMenu] = useState<HTMLElement | null>(null);
     const activeWindow = ACTIVITY_WINDOWS.find((w) => w.id === windowId) ?? ACTIVITY_WINDOWS[0];
     const { timeZone } = clock;
-    const todayKey = instantToZonedWallClock(clock.now(), timeZone).slice(0, 10);
+    const todayKey = useBusinessToday();
     // The window as a Filter condition (business days, inclusive), as the server list engine reads it: activities
     // whose time overlaps it, and notes written in it (as GET /api/activities?from&to did).
     const windowCondition = useActivityWindowCondition(activeWindow);
@@ -321,9 +324,17 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
 
     // ── Quick View Pills ──────────────────────────────────────────────────────
     // The list counts and applies them on the server; the search results test their own rows with `predicates`.
-    const now = clock.now();
+    const now = useNow();
     const nowMs = now.getTime();
     const weekAheadMs = nowMs + 7 * 24 * 60 * 60 * 1000;
+    // Overdue, Today and Next 7 days go by the clock on the server as well: it lists and counts them again with each new
+    // minute, when rows turn red here.
+    const countedAt = useRef(nowMs);
+    useEffect(() => {
+        if (embeddedInSearch || countedAt.current === nowMs) return;
+        countedAt.current = nowMs;
+        void queryClient.invalidateQueries({ queryKey: ACTIVITY_LISTS_KEY });
+    }, [embeddedInSearch, nowMs, queryClient]);
     const predicates = useMemo<Record<Exclude<ActivityFilterTab, 'all'>, (a: Activity) => boolean>>(() => {
         const at = new Date(nowMs);
         const isToday = (a: Activity) => {

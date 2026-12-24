@@ -126,8 +126,15 @@ describe('formatExportCell', () => {
         assert.equal(exportDate('2026-11-28T00:00:00.000Z', 'Asia/Kolkata'), '28-Nov-2026');
         assert.equal(exportInstant('2026-11-28T07:37:00.000Z', 'Asia/Kolkata'), '28-Nov-2026, 01:07 PM');
         assert.equal(exportInstant('2026-11-27T18:40:00.000Z', 'Asia/Kolkata'), '28-Nov-2026, 12:10 AM');
+        // A ticket's Due Date is the wall clock already: no time zone moves it, not even the server's own.
+        for (const zone of ['Asia/Kolkata', 'UTC', 'America/New_York']) assert.equal(exportInstant('2026-12-31T18:30', zone), '31-Dec-2026, 06:30 PM');
         assert.equal(formatExportCell({ key: 'record.createdBy', label: 'Created By', group: 'Record', record: 'createdBy' }, 'RAVI', ctx), 'Ravi Kumar');
         assert.equal(formatExportCell(col(field('nextFollowupDate', 'Next', { fieldType: 'datetime' })), '2026-11-28', ctx), '28-Nov-2026');
+    });
+
+    it('names a video meeting as the list does', () => {
+        const cell = (value: string) => formatExportCell(col(field('videoMeeting', 'Video meeting', { fieldType: 'lookup' })), value, ctx);
+        assert.deepEqual([cell('meet'), cell('teams'), cell('')], ['Google Meet', 'Microsoft Teams', '']);
     });
 });
 

@@ -39,7 +39,6 @@ export const toSubOpportunityStatus = (value: string | null | undefined): SubOpp
  * only Closed Lost is refused while it has a sub-opportunity.
  */
 export const BILLABLE_SALES_STAGES: readonly string[] = ['PO', 'Advance Received'];
-export const CLOSED_LOST_STAGE = 'Closed Lost';
 export const isBillableStage = (salesStage: string | null | undefined): boolean => BILLABLE_SALES_STAGES.includes((salesStage ?? '').trim());
 
 /** Billing Status of an opportunity, worked out and never typed. */

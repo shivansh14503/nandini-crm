@@ -14,7 +14,7 @@ import { ellipsis, type } from '../../kit/dash';
 import { failureText } from '../../kit/failureText';
 import { plural } from '../../kit/numbers';
 import { EmptyNote, FailNote, GhostRows } from '../../kit/States';
-import { useNow } from '../../records/useNow';
+import { useNow } from '@/hooks/useNow';
 import type { BuiltInProps } from '../builtins';
 import { lineListSx, lineRowSx } from './lineList';
 import { MoreLink } from './MoreRows';

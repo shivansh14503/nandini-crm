@@ -10,7 +10,7 @@ import { Card } from '../../kit/Card';
 import { dash, ellipsis, type } from '../../kit/dash';
 import { failureText } from '../../kit/failureText';
 import { EmptyNote, FailNote, GhostRows } from '../../kit/States';
-import { useNow } from '../../records/useNow';
+import { useNow } from '@/hooks/useNow';
 import type { BuiltInProps } from '../builtins';
 import { limitOf, rowsToAsk } from '../dashlet/settings';
 import { lineListSx, lineRowSx, pressRowSx, wholeRowSx } from './lineList';

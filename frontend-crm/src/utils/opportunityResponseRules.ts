@@ -13,13 +13,15 @@ import { findCategory, moduleFields } from '@/utils/formConfig';
 export const OPPORTUNITY_STAGES_META_KEY = 'opportunityStages';
 /** Response option meta: picking it clears the next follow-up (Do Not Contact). */
 export const NO_FOLLOW_UP_META_KEY = 'noFollowUp';
-/** Stages that end the deal: no response, no follow-up. */
-export const CLOSED_STAGES: ReadonlySet<string> = new Set(['Closed Won', 'Closed Lost']);
+/** The closed stage that keeps its last Customer Response: what the deal was lost on. */
+export const CLOSED_LOST_STAGE = 'Closed Lost';
+/** Stages that end the deal: no follow-up, no response asked for. */
+export const CLOSED_STAGES: ReadonlySet<string> = new Set(['Closed Won', CLOSED_LOST_STAGE]);
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
- * Whether the deal is closed (Closed Won / Closed Lost): it takes no response and no follow-up, and offers no Create
+ * Whether the deal is closed (Closed Won / Closed Lost): it takes no new response and no follow-up, and offers no Create
  * Quote, Create Development Project or Create Sub-opportunity (CRM-585). Same as the server's `isClosedStage`.
  */
 export const isClosedStage = (stage: string | null | undefined): boolean => {

@@ -6,7 +6,7 @@ import { LegendItem, Swatch } from '../kit/Card';
 import { dash, hatch, tint } from '../kit/dash';
 import { exactWait, shortWait } from '../kit/numbers';
 import { standingOf } from '../records/standing';
-import { useNow } from '../records/useNow';
+import { useNow } from '@/hooks/useNow';
 import { GrowingChip } from '../screens/support/GrowingChip';
 import { ENOUGH, isPoor, queueRows, urgencyOf } from '../screens/support/ticketQueue';
 import { heightFor, WallBody, type WallPanel } from './WallBody';

@@ -37,6 +37,7 @@ import {
     useNotifications,
     useUnreadNotificationCount,
 } from '@/hooks/queries/useNotifications';
+import { useNow } from '@/hooks/useNow';
 import { getModuleColor, type ModuleKey } from '@/theme/moduleColors';
 import type { CrmNotification } from '@/types/notification.types';
 import { addDays, instantToZonedWallClock, zonedDayOf } from '@/utils/zonedTime';
@@ -329,7 +330,7 @@ function NotificationPanel({ unreadCount, onOpen, onSettings }: NotificationPane
     const clock = useBusinessClock();
     // Row times follow the company formats (activityTime helpers): re-render when they change.
     useDisplayFormats();
-    const now = clock.now();
+    const now = useNow();
     const loaded = list.data?.pages.flatMap((page) => page.data) ?? [];
     // In Unread, rows read here (a click, Mark all as read) leave the list at once.
     const rows = unreadOnly ? loaded.filter((row) => !row.readAt) : loaded;

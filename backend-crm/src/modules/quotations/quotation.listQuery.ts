@@ -26,8 +26,13 @@ export const QUOTATION_SHAPE: ModuleTableShape = {
     bitColumns: new Set(['roundOff', 'copyAddressFromBilling', 'isDeleted']),
     customDataColumn: 'customDataJson',
     customValueEntity: 'Quotation',
-    // Product Category (copied from the opportunity) is a JSON list, filtered element by element as on opportunities.
-    specialSource: (key) => (key === 'productCategory' ? { jsonArray: col(Q, 'productCategoryJson') } : undefined),
+    specialSource: (key) => {
+        // Product Category (copied from the opportunity) is a JSON list, filtered element by element as on opportunities.
+        if (key === 'productCategory') return { jsonArray: col(Q, 'productCategoryJson') };
+        // Trade Name is the organization's, shown on its quotations (quotation.mapper.ts).
+        if (key === 'tradeName') return { scalar: Prisma.sql`(SELECT [org].[tradeName] FROM [dbo].[Organization] AS [org] WHERE [org].[id] = ${col(Q, 'organizationId')})` };
+        return undefined;
+    },
 };
 
 /** Quick view pills of the Quotations list (`'all'` = none). */

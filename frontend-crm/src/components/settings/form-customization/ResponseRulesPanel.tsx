@@ -69,7 +69,7 @@ export function ResponseRulesPanel({ configs, canEdit, notify, onManageOptions }
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
                     On an opportunity edit, the <strong>Sales Stage</strong> decides which <strong>Customer Responses</strong> can be picked; changing the
                     stage clears a response that doesn&apos;t fit. <strong>Closed Won</strong> and <strong>Closed Lost</strong> take no response and no next
-                    follow-up. The same list is used on Leads, where each option sets the Rating.
+                    follow-up; a lost deal keeps its last response, which the report &ldquo;Lost reasons&rdquo; counts by. The same list is used on Leads, where each option sets the Rating.
                 </Typography>
             </Box>
 
