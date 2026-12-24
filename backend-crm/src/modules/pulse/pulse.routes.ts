@@ -4,7 +4,9 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { PULSE_AREA } from './pulse.access.js';
 import { acceptPulseNotice, noticeStatus, pulseMe } from './pulse.me.js';
+import { pulseNow } from './pulse.now.js';
 import { beatSchema, recordBeat } from './pulse.record.js';
+import { remind } from './pulse.remind.js';
 
 /**
  * /api/pulse (epic CRM-685): who is using what in the CRM. The settings are the company setting `monitoring.pulse`
@@ -13,6 +15,10 @@ import { beatSchema, recordBeat } from './pulse.record.js';
  *   POST /beat           { page, record?, idleSeconds } → { recording }: what I have open now; each minute from the web app
  *   POST /notice/accept  → PulseMeDto: I accept the notice as it stands now
  *   GET  /notice/people  → who accepted the notice and who hasn't yet (Monitoring area)
+ *   GET  /now?team=      → PulseNow: everybody I see with what they have open, their day so far, what is due and who needs
+ *                          attention; `team` = a manager, for them and the people below them
+ *   POST /people/:username/remind  { record? } → { remindedAt }: a notification asking them to look at their work, or at one
+ *                          open record of theirs; at most one in two hours, then `remindedAt` is that of the last
  *
  * An admin signed in as somebody else records nothing: a beat from such a session is ignored, and accepting the notice
  * for the person is refused (403 IMPERSONATION_FORBIDDEN).
@@ -39,4 +45,12 @@ pulseRouter.post('/notice/accept', forbidWhileImpersonating, async (req: Request
 
 pulseRouter.get('/notice/people', requireAdminArea(PULSE_AREA), async (_req: Request, res: Response) => {
     sendSuccess(res, await noticeStatus());
+});
+
+pulseRouter.get('/now', async (req: Request, res: Response) => {
+    sendSuccess(res, await pulseNow(req.query, requireUser(req)));
+});
+
+pulseRouter.post('/people/:username/remind', async (req: Request, res: Response) => {
+    sendSuccess(res, await remind(String(req.params.username), req.body, requireUser(req)));
 });

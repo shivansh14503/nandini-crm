@@ -9,7 +9,7 @@ import { TipLayer } from '@/components/dashboards/kit/TipLayer';
 import { PulseIcon } from './PulseIcon';
 import { pulseHref, type PulseTab } from './tabs';
 
-const LABELS: Record<PulseTab, string> = { settings: 'Settings' };
+const LABELS: Record<PulseTab, string> = { now: 'Right now', settings: 'Settings' };
 
 export interface PulseFrameProps {
     /** The tabs the person may open. */

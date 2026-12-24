@@ -26,6 +26,7 @@ import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlin
 import GppMaybeOutlinedIcon from '@mui/icons-material/GppMaybeOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined';
+import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import MarkEmailUnreadOutlinedIcon from '@mui/icons-material/MarkEmailUnreadOutlined';
 import UnsubscribeOutlinedIcon from '@mui/icons-material/UnsubscribeOutlined';
 import { ROUTES } from '@/config/constants';
@@ -95,6 +96,7 @@ const KIND_ICONS: Record<string, SvgIconComponent> = {
     sla_alert: TimerOutlinedIcon,
     ticket_email: MarkEmailUnreadOutlinedIcon,
     helpdesk_mailbox_issue: UnsubscribeOutlinedIcon,
+    pulse_reminder: NotificationsActiveOutlinedIcon,
 };
 
 /** Modules whose notifications' icon tile takes the module's tint; others stay neutral. */

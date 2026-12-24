@@ -1,11 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { pulseService } from '@/services/pulse.service';
+import type { PulseNow } from '@/types/pulseScreens.types';
 
 export const pulseKeys = {
     all: ['pulse'] as const,
     me: ['pulse', 'me'] as const,
     noticePeople: ['pulse', 'notice-people'] as const,
+    now: ['pulse', 'now'] as const,
 };
 
 /** How soon an open tab notices that an admin turned Pulse on or off, or changed the notice. */
@@ -24,3 +26,20 @@ export function useAcceptPulseNotice() {
 
 /** Who accepted the notice and who hasn't (Monitoring area). */
 export const usePulseNoticePeople = (enabled: boolean) => useQuery({ queryKey: pulseKeys.noticePeople, queryFn: () => pulseService.noticePeople(), enabled });
+
+/** How often Right now reads itself again while its tab is in front. */
+export const NOW_REFRESH_MS = 30_000;
+
+/** What everybody is doing right now; `team` narrows it to a manager and the people below them. */
+export const usePulseNow = (team: string | null, enabled: boolean) =>
+    useQuery({ queryKey: [...pulseKeys.now, team], queryFn: () => pulseService.now(team), enabled, refetchInterval: NOW_REFRESH_MS, refetchIntervalInBackground: false, refetchOnWindowFocus: true, placeholderData: keepPreviousData });
+
+/** Asks somebody to look at their work, with a notification. */
+export function useRemindPerson() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (username: string) => pulseService.remind(username),
+        onSuccess: ({ remindedAt }, username) =>
+            queryClient.setQueriesData<PulseNow>({ queryKey: pulseKeys.now }, (now) => now && { ...now, people: now.people.map((row) => (row.person.username === username ? { ...row, remindedAt } : row)) }),
+    });
+}

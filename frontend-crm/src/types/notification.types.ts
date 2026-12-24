@@ -25,6 +25,7 @@ export const NOTIFICATION_KINDS = [
     'sla_alert',
     'ticket_email',
     'helpdesk_mailbox_issue',
+    'pulse_reminder',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -43,7 +44,8 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * about the record itself and opens its drawer (CRM-681). sla_alert (AUT-04, a ticket's SLA at
  * 75% or breached) is about a ticket (`tickets`) and opens it. ticket_email (SVC-02, a new email ticket or a customer's
  * reply) opens the ticket. `helpdesk-teams`: helpdesk_mailbox_issue (SVC-02, a support mailbox can't be read), the
- * entity id is the team; opens Admin › Service setup › Helpdesk Teams.
+ * entity id is the team; opens Admin › Service setup › Helpdesk Teams. pulse_reminder (Pulse, CRM-688, a manager asks the
+ * user to look at their work) is about one late record, or `dashboard`; opens the record or the Dashboard's Today tab.
  */
 export type NotificationEntityModule =
     | 'activities'
@@ -63,6 +65,7 @@ export type NotificationEntityModule =
     | 'jobs'
     | 'approvals'
     | 'helpdesk-teams'
+    | 'dashboard'
     | '';
 
 /** One notification of the bell (named so it doesn't shadow the browser's own `Notification` type). */

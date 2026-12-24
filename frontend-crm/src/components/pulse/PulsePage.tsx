@@ -7,6 +7,7 @@ import { dash, surface } from '@/components/dashboards/kit/dash';
 import { EmptyNote, FailNote } from '@/components/dashboards/kit/States';
 import { usePulseMe } from '@/hooks/queries/usePulse';
 import { PulseIcon } from './PulseIcon';
+import { RightNowTab } from './now/RightNowTab';
 import { PulseSettingsTab } from './settings/PulseSettingsTab';
 import { tabsFor } from './tabs';
 
@@ -14,13 +15,13 @@ import { tabsFor } from './tabs';
  * The Pulse page (CRM-685): who is using what right now, one person's day, the team's work over days, and the settings.
  * Admins with the Monitoring area see everyone, managers the people who report to them.
  */
-export function PulsePage({ tab }: { tab: string | null }) {
+export function PulsePage({ tab, team }: { tab: string | null; /** The manager whose people are shown. */ team: string | null }) {
     const { data: me, isError, refetch } = usePulseMe();
     if (!me && !isError) return <PendingPage variant="page" label="Loading Pulse..." />;
 
     const tabs = me ? tabsFor(me) : [];
     const open = tabs.find((other) => other === tab) ?? tabs[0];
-    if (!open) {
+    if (!me || !open) {
         return (
             <Box sx={{ minHeight: '100vh', backgroundColor: dash.page }}>
                 <Navbar />
@@ -36,5 +37,5 @@ export function PulsePage({ tab }: { tab: string | null }) {
             </Box>
         );
     }
-    return <PulseSettingsTab tabs={tabs} />;
+    return open === 'now' ? <RightNowTab tabs={tabs} me={me} team={team} /> : <PulseSettingsTab tabs={tabs} />;
 }
