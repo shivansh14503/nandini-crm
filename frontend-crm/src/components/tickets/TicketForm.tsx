@@ -393,7 +393,7 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                                     placeholder="e.g. name@company.com"
                                 />
                             </LockedInputs>
-                            <RhfSelect<TicketFormData> name="leftJob" label="Left Job" options={['No', 'Yes']} />
+                            <RhfSelect<TicketFormData> name="leftJob" alwaysSet label="Left Job" options={['No', 'Yes']} />
 
                             {/* ── Classification ── */}
                             <RhfLookup<TicketFormData, 'natureOfCall'>
@@ -407,11 +407,11 @@ export default function TicketForm({ mode = 'create', initialData, ticketId, bre
                                 placeholder="Search or select nature of call..."
                             />
                             <RhfSelect<TicketFormData> name="ticketPriority" label="Ticket Priority" required options={TICKET_PRIORITIES} />
-                            <RhfSelect<TicketFormData> name="ticketStatus" label="Ticket Status" options={TICKET_STATUSES} />
+                            <RhfSelect<TicketFormData> name="ticketStatus" alwaysSet label="Ticket Status" options={TICKET_STATUSES} />
 
                             {/* ── Channel ── */}
-                            <RhfSelect<TicketFormData> name="source" label="Source" options={TICKET_SOURCES} />
-                            <RhfSelect<TicketFormData> name="supportType" label="Support Type" options={SUPPORT_TYPES} />
+                            <RhfSelect<TicketFormData> name="source" alwaysSet label="Source" options={TICKET_SOURCES} />
+                            <RhfSelect<TicketFormData> name="supportType" alwaysSet label="Support Type" options={SUPPORT_TYPES} />
                             <RhfSelect<TicketFormData> name="supportMode" label="Support Mode" required options={SUPPORT_MODES} />
 
                             {/* ── Scheduling & ownership ── */}

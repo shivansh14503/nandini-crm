@@ -457,7 +457,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
             body = (
                 <>
                     <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 0.6fr) minmax(0, 1fr)' } }}>
-                        <TextField select size="small" label="Related record" value={action.relation} onChange={(e) => set({ relation: e.target.value, fieldKey: '', value: undefined })} sx={inputSx}>
+                        <TextField select size="small" label="Related record" value={action.relation} slotProps={{ select: { clearTo: '' } }} onChange={(e) => set({ relation: e.target.value, fieldKey: '', value: undefined })} sx={inputSx}>
                             {options.relations
                                 .filter((r) => r.settableFields.length)
                                 .map((r) => (
@@ -535,7 +535,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
                         </>
                     )}
                     {action.mode === 'relatedOwner' && (
-                        <TextField select size="small" label="Whose owner" value={action.relation ?? ''} onChange={(e) => set({ relation: e.target.value })} sx={{ ...inputSx, maxWidth: 320 }}>
+                        <TextField select size="small" label="Whose owner" value={action.relation ?? ''} slotProps={{ select: { clearTo: '' } }} onChange={(e) => set({ relation: e.target.value })} sx={{ ...inputSx, maxWidth: 320 }}>
                             {ownerRelations.map((r) => (
                                 <MenuItem key={r.key} value={r.key}>
                                     The {r.label.toLowerCase()}&apos;s owner
@@ -739,7 +739,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
             body = (
                 <>
                     <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
-                        <TextField select size="small" label="Activity type" value={action.activityType} onChange={(e) => set({ activityType: e.target.value })} sx={inputSx}>
+                        <TextField select size="small" label="Activity type" value={action.activityType} slotProps={{ select: { clearTo: '' } }} onChange={(e) => set({ activityType: e.target.value })} sx={inputSx}>
                             {options.activityTypes.map((t) => (
                                 <MenuItem key={t.value} value={t.value}>
                                     {t.label}
@@ -797,7 +797,7 @@ export function WorkflowActionEditor({ module, action, options, catalog, catalog
             const templates = options.emailTemplates;
             body = templates.length ? (
                 <>
-                    <TextField select size="small" label="Email template" value={action.templateId} onChange={(e) => set({ templateId: e.target.value })} sx={{ ...inputSx, maxWidth: 420 }}>
+                    <TextField select size="small" label="Email template" value={action.templateId} slotProps={{ select: { clearTo: '' } }} onChange={(e) => set({ templateId: e.target.value })} sx={{ ...inputSx, maxWidth: 420 }}>
                         {templates.map((t) => (
                             <MenuItem key={t.id} value={t.id}>
                                 {t.name}

@@ -7,10 +7,10 @@ import {
     Chip,
     Switch,
     FormControl,
-    Select,
     MenuItem,
     InputAdornment,
 } from '@mui/material';
+import { Select } from '@/components/common/Select';
 // Raw text inputs show the admin-configured placeholder of the FormField they sit in.
 import { ConfiguredTextField as TextField } from '@/components/forms/ConfiguredTextField';
 import { OrganizationNameAutocomplete } from '../OrganizationNameAutocomplete';
@@ -480,6 +480,8 @@ function OverviewTabInner({
                         label="Account Status"
                         placeholder="Select Account Status"
                         value={currentAccountStatus || 'Active'}
+                        // Never empty: the × goes back to the status the form opened with.
+                        clearTo={formState.defaultValues?.accountStatus || 'Active'}
                         onChange={(v) => {
                             const val = v as AccountStatus;
                             if (val === 'Inactive' && currentAccountStatus !== 'Inactive') {

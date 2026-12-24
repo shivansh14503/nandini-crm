@@ -487,7 +487,7 @@ function LookupDialog<T extends { id: string }>({
                                             input: isLocked(f.key) ? { endAdornment: lockAdornment } : undefined,
                                             // An empty-valued option ("All") shows its label when picked, not a blank box.
                                             ...((f.options ?? []).some((o) => o.value === '') && {
-                                                select: { displayEmpty: true },
+                                                select: { clearTo: '', displayEmpty: true },
                                                 inputLabel: { shrink: true },
                                             }),
                                         }}

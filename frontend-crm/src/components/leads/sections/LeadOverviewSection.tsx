@@ -235,6 +235,7 @@ export function LeadOverviewSection({ notify, onDecisionPendingChange, onDecisio
                     <RhfSelect<LeadFormData> name="leadType" label="Lead Type" required options={LEAD_TYPES} placeholder="Select Lead Type" />
                     <RhfSelect<LeadFormData>
                         name="status"
+                        alwaysSet
                         label="Status"
                         hint="Default: New"
                         options={LEAD_STATUSES}

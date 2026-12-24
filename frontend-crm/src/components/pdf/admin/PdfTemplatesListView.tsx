@@ -2,7 +2,8 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Box, Button, FormControl, IconButton, InputLabel, MenuItem, Select, Tooltip, Typography } from '@mui/material';
+import { Box, Button, FormControl, IconButton, InputLabel, MenuItem, Tooltip, Typography } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import AddIcon from '@mui/icons-material/Add';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
@@ -204,7 +205,7 @@ export function PdfTemplatesListView() {
                 </Box>
                 <FormControl size="small" sx={{ ...inputSx, minWidth: 170 }}>
                     <InputLabel id="pdf-module-filter">Module</InputLabel>
-                    <Select labelId="pdf-module-filter" label="Module" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value as ModuleFilter)}>
+                    <Select labelId="pdf-module-filter" label="Module" value={moduleFilter} clearTo="ALL" onChange={(e) => setModuleFilter(e.target.value as ModuleFilter)}>
                         <MenuItem value="ALL">All modules</MenuItem>
                         {PDF_MODULES.map((m) => (
                             <MenuItem key={m} value={m}>

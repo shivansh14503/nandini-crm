@@ -10,7 +10,6 @@ import {
     InputLabel,
     MenuItem,
     Radio,
-    Select,
     Table,
     TableBody,
     TableCell,
@@ -19,6 +18,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import RadioButtonCheckedRoundedIcon from '@mui/icons-material/RadioButtonCheckedRounded';
 import RadioButtonUncheckedRoundedIcon from '@mui/icons-material/RadioButtonUncheckedRounded';
 import { inputSx } from '@/components/settings/form-customization/builderUi';

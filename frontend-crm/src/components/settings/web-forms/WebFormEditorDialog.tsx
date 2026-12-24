@@ -297,6 +297,7 @@ export function WebFormEditorDialog({ form, meta, saving, onSave, onClose }: Web
                             size="small"
                             required
                             value={draft.leadSource}
+                            slotProps={{ select: { clearTo: '' } }}
                             onChange={(e) => set({ leadSource: e.target.value })}
                             error={Boolean(show('leadSource'))}
                             helperText={show('leadSource') ?? (draft.leadSource && !sources.includes(draft.leadSource) ? 'This option was removed: pick another.' : undefined)}

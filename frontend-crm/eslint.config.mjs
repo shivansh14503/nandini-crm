@@ -31,6 +31,23 @@ const eslintConfig = defineConfig([
     ],
     rules: { "no-restricted-syntax": ["warn", NO_HEX_COLOR] },
   },
+  // Dropdowns: the app's Select has the clear (×) button (.claude/rules/dropdown-clear.md); `TextField select` gets it
+  // from the theme.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/components/common/Select.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "@mui/material", importNames: ["Select", "NativeSelect"], message: "Import Select from '@/components/common/Select': it has the clear (×) button." },
+            { name: "@mui/material/Select", message: "Import Select from '@/components/common/Select': it has the clear (×) button." },
+          ],
+        },
+      ],
+    },
+  },
   // List screens: quick-view filter pills must follow the admin's dropdowns (useDropdownPillOptions), never a
   // hand-written list of option values, or a removed option keeps its pill. Flat config replaces a rule's options
   // per file, so the hex check is repeated here.

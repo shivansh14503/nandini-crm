@@ -350,7 +350,7 @@ export function AuditLogView() {
                     else setTime({ op: value as FilterCondition['op'] });
                 }}
                 sx={{ ...inputSx, width: { xs: '100%', sm: 170 } }}
-                slotProps={{ htmlInput: { 'aria-label': 'Date' } }}
+                slotProps={{ select: { clearTo: 'all' }, htmlInput: { 'aria-label': 'Date' } }}
             >
                 {DATE_CHOICES.map((c) => (
                     <MenuItem key={c.value} value={c.value} sx={{ fontSize: '0.85rem' }}>

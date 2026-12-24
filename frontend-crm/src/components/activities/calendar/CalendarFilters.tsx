@@ -236,7 +236,8 @@ export function CalendarFilters({ values, onChange, me, typeOptions, typeLabel, 
                     onChange={(_, next) => set({ users: next.length === 1 && next[0].toLowerCase() === me.toLowerCase() ? [] : next })}
                     getOptionLabel={userLabel}
                     filterSelectedOptions
-                    disableClearable
+                    // The × goes back to just me.
+                    disableClearable={onlyMe}
                     isOptionEqualToValue={(a, b) => a.toLowerCase() === b.toLowerCase()}
                     // Away colleagues stay listed; the chip explains an empty calendar (out of office until …, on leave).
                     renderOption={(props, username) => {

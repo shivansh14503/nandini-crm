@@ -384,7 +384,7 @@ export function UsersView() {
                             setPage(0);
                         }}
                         sx={{ ...inputSx, width: { xs: 'calc(50% - 4px)', sm: 190 } }}
-                        slotProps={{ htmlInput: { 'aria-label': 'Role' }, select: { displayEmpty: true } }}
+                        slotProps={{ htmlInput: { 'aria-label': 'Role' }, select: { clearTo: ALL, displayEmpty: true } }}
                     >
                         <MenuItem value={ALL} sx={{ fontSize: '0.85rem' }}>
                             All roles
@@ -407,7 +407,7 @@ export function UsersView() {
                             setPage(0);
                         }}
                         sx={{ ...inputSx, width: { xs: 'calc(50% - 4px)', sm: 190 } }}
-                        slotProps={{ htmlInput: { 'aria-label': 'Department' }, select: { displayEmpty: true } }}
+                        slotProps={{ htmlInput: { 'aria-label': 'Department' }, select: { clearTo: ALL, displayEmpty: true } }}
                     >
                         <MenuItem value={ALL} sx={{ fontSize: '0.85rem' }}>
                             All departments

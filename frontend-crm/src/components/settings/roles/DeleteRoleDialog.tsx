@@ -85,6 +85,7 @@ function DeleteRole({ role, roles, onClose, onDeleted }: DeleteRoleDialogProps &
                             size="small"
                             label="Move users to"
                             value={reassignTo}
+                            slotProps={{ select: { clearTo: '' } }}
                             onChange={(e) => {
                                 setReassignTo(e.target.value === '' ? '' : Number(e.target.value));
                                 setError(null);

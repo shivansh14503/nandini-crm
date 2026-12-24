@@ -2,7 +2,8 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, FormControl, FormHelperText, InputLabel, MenuItem, Select, Skeleton, Typography } from '@mui/material';
+import { Alert, Box, Button, FormControl, FormHelperText, InputLabel, MenuItem, Skeleton, Typography } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import JoinInnerOutlinedIcon from '@mui/icons-material/JoinInnerOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { EmptyState, PillTabs, errorMessage, inputSx } from '@/components/settings/form-customization/builderUi';

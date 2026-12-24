@@ -68,7 +68,7 @@ export function ChoiceField<T extends number | null>({
             size="small"
             value={value ?? OFF}
             onChange={(event) => onChange((event.target.value === OFF ? null : Number(event.target.value)) as T)}
-            slotProps={{ htmlInput: { 'aria-label': label } }}
+            slotProps={{ select: { clearTo: offLabel ? OFF : undefined }, htmlInput: { 'aria-label': label } }}
             sx={{ ...inputSx, width: FIELD_WIDTH }}
         >
             {choices.map((choice) => (

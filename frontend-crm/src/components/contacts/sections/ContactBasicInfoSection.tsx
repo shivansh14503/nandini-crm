@@ -36,7 +36,7 @@ export function ContactBasicInfoSection({ notices = {} }: { notices?: Partial<Re
                 lookupType="organization"
                 onSelectRecord={(org) => setValue('organizationId', org.id, { shouldDirty: true })}
             />
-            <RhfSelect<ContactFormData> name="leftJob" label="Left Job" options={['No', 'Yes']} placeholder="Select" />
+            <RhfSelect<ContactFormData> name="leftJob" alwaysSet label="Left Job" options={['No', 'Yes']} placeholder="Select" />
             <RhfCheckbox<ContactFormData> name="isPrimaryContact" label="Is Primary Contact" alignWithInputs />
         </FormGrid>
     );

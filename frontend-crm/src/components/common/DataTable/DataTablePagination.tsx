@@ -7,9 +7,9 @@ import {
     FormControl,
     IconButton,
     MenuItem,
-    Select,
     Typography,
 } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';

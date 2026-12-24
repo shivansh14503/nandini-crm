@@ -525,6 +525,7 @@ export function ActivityFormFields({
                         <LockedField locked={isLocked('status')} reason={lockReason}>
                             <RhfSelect<ActivityFormValues>
                                 name="status"
+                                alwaysSet
                                 label="Status"
                                 required
                                 options={[...ACTIVITY_STATUSES]}

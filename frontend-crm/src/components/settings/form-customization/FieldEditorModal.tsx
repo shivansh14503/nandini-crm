@@ -680,7 +680,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                                         ? "Users pick one of this module's records; a click on it opens the record. Can't be changed later."
                                         : 'Fixed: the values stored are records of this module.'
                                 }
-                                slotProps={{ select: { displayEmpty: true } }}
+                                slotProps={{ select: { clearTo: '', displayEmpty: true } }}
                             >
                                 <MenuItem value="" disabled sx={{ fontSize: '0.85rem' }}>
                                     Choose a module
@@ -844,6 +844,7 @@ export function FieldEditorModal({ open, onClose, module, configs, field, defaul
                                 size="small"
                                 fullWidth
                                 value={draft.dropdownCategoryKey}
+                                slotProps={{ select: { clearTo: field?.dropdownCategoryKey ?? '' } }}
                                 onChange={(e) => set('dropdownCategoryKey', e.target.value)}
                                 disabled={builtIn}
                                 helperText={builtIn ? "Built-in fields keep their dropdown. Edit its options under Dropdowns." : undefined}

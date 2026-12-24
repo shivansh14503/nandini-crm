@@ -114,10 +114,10 @@ function HolidayForm({ open, holiday, onClose, onSaved }: HolidayFormDialogProps
                                     required
                                     size="small"
                                     value={day ? Number(day) : ''}
-                                    onChange={(e) => setMonthDay(month, pad(Number(e.target.value)))}
+                                    onChange={(e) => setMonthDay(month, e.target.value === '' ? '' : pad(Number(e.target.value)))}
                                     error={Boolean(dateError) && !day}
                                     sx={inputSx}
-                                    slotProps={{ select: { MenuProps: { slotProps: { paper: { sx: { maxHeight: 280 } } } } } }}
+                                    slotProps={{ select: { clearTo: '', MenuProps: { slotProps: { paper: { sx: { maxHeight: 280 } } } } } }}
                                 >
                                     {Array.from({ length: month ? daysInMonth(Number(month)) : 31 }, (_, i) => i + 1).map((d) => (
                                         <MenuItem key={d} value={d} sx={{ fontSize: '0.85rem' }}>
@@ -131,10 +131,10 @@ function HolidayForm({ open, holiday, onClose, onSaved }: HolidayFormDialogProps
                                     required
                                     size="small"
                                     value={month ? Number(month) : ''}
-                                    onChange={(e) => setMonthDay(pad(Number(e.target.value)), day)}
+                                    onChange={(e) => setMonthDay(e.target.value === '' ? '' : pad(Number(e.target.value)), day)}
                                     error={Boolean(dateError) && !month}
                                     sx={inputSx}
-                                    slotProps={{ select: { MenuProps: { slotProps: { paper: { sx: { maxHeight: 280 } } } } } }}
+                                    slotProps={{ select: { clearTo: '', MenuProps: { slotProps: { paper: { sx: { maxHeight: 280 } } } } } }}
                                 >
                                     {MONTH_NAMES.map((name, i) => (
                                         <MenuItem key={name} value={i + 1} sx={{ fontSize: '0.85rem' }}>

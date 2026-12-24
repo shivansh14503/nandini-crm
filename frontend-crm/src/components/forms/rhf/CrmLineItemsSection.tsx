@@ -16,7 +16,6 @@ import {
     InputAdornment,
     MenuItem,
     Paper,
-    Select,
     TextField,
     Tooltip,
     Typography,
@@ -24,6 +23,7 @@ import {
     type SxProps,
     type Theme,
 } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import AddIcon from '@mui/icons-material/Add';
 import ClearIcon from '@mui/icons-material/Clear';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
@@ -460,11 +460,11 @@ const columnsFor = (withGst: boolean) =>
         'minmax(112px, 1fr)', // Rate
         'minmax(120px, 1fr)', // Gross Amount
         'minmax(112px, 128px)', // Discount (value + % / ₹ picker)
-        ...(withGst ? ['minmax(92px, 108px)'] : []), // GST
+        ...(withGst ? ['minmax(120px, 132px)'] : []), // GST (value + × + arrow)
         'minmax(128px, 1fr)', // Taxable Amount
     ].join(' ');
 /** Width of the GST column and its gap, taken off the lines' minimum width when there is no GST. */
-const GST_COLUMN_ROOM = 104;
+const GST_COLUMN_ROOM = 132;
 const GRIP_COLUMN = '32px';
 const ACTION_COLUMN = '56px';
 
@@ -1092,7 +1092,7 @@ export function CrmLineItemsEditor({
 
     const showActions = lines.length > 1;
     const gridTemplateColumns = [showActions ? GRIP_COLUMN : '', columnsFor(gstApplies), showActions ? ACTION_COLUMN : ''].filter(Boolean).join(' ');
-    const linesMinWidth = (showActions ? 1120 : 1000) - (gstApplies ? 0 : GST_COLUMN_ROOM);
+    const linesMinWidth = (showActions ? 1148 : 1028) - (gstApplies ? 0 : GST_COLUMN_ROOM);
     const amountHeading = (label: string) => `${label} (${symbol})`;
     const discountTypeSymbol = (type: LineItemDiscountType) => (type === 'amount' ? symbol : '%');
 
@@ -1354,6 +1354,7 @@ export function CrmLineItemsEditor({
                                                 <FormControl size="small" fullWidth error={Boolean(errs.taxRate)} sx={lockedTax ? lockedSx : fieldSx}>
                                                     <Select
                                                         value={item.taxRate}
+                                                        clearTo=""
                                                         displayEmpty
                                                         // GST % lines up on the right like the other numbers in the row.
                                                         sx={{ '& .MuiSelect-select': { textAlign: 'right' } }}

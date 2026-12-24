@@ -51,6 +51,7 @@ function OptionMapEditor({ setting, value, onChange, issue }: { setting: BuiltIn
                         size="small"
                         label={setting.fromLabel}
                         value={pair.from}
+                        slotProps={{ select: { clearTo: '' } }}
                         onChange={(e) => setRow(i, { from: e.target.value })}
                         sx={{ ...inputSx, flex: '1 1 180px', minWidth: 0 }}
                     >
@@ -68,6 +69,7 @@ function OptionMapEditor({ setting, value, onChange, issue }: { setting: BuiltIn
                         size="small"
                         label={setting.toLabel}
                         value={pair.to}
+                        slotProps={{ select: { clearTo: '' } }}
                         onChange={(e) => setRow(i, { to: e.target.value })}
                         sx={{ ...inputSx, flex: '1 1 180px', minWidth: 0 }}
                     >
@@ -209,6 +211,7 @@ export function BuiltInRuleDialog({ module, rule, fields, saving, onSave, onRese
                                     size="small"
                                     label={setting.label}
                                     value={setting.options.some((o) => o.value === value) ? value : ''}
+                                    slotProps={{ select: { clearTo: '' } }}
                                     onChange={(e) => setSettings((s) => ({ ...s, [setting.key]: e.target.value }))}
                                     error={Boolean(issue)}
                                     helperText={issue ?? undefined}

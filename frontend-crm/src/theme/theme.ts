@@ -8,6 +8,7 @@ import {
     NoOptionsMessage,
     emptyDropdownRowSx,
 } from '@/components/common/EmptyDropdownMessage';
+import { Select } from '@/components/common/Select';
 
 /*
  * Light and dark color schemes, emitted as CSS variables (`--mui-palette-*`).
@@ -268,11 +269,15 @@ export const theme = createTheme({
             defaultProps: { autoHighlight: true, noOptionsText: createElement(NoOptionsMessage) },
             styleOverrides: {
                 noOptions: { ...emptyDropdownRowSx },
+                // MUI shows the × on hover and focus only; a touch screen has no hover (CRM-704, as in Select.tsx).
+                clearIndicator: { '@media (pointer: coarse)': { visibility: 'visible' } },
                 option: {
                     '&.Mui-focused:not([aria-selected="true"])': { backgroundColor: 'var(--mui-palette-primary-soft)' },
                 },
             },
         },
+        // `TextField select` draws the app's Select, with its clear (×) button (CRM-704).
+        MuiTextField: { defaultProps: { slots: { select: Select } } },
         MuiPopover: { defaultProps: { disableScrollLock: true } },
         // Soft/softBorder dark values are opaque blends on paper (same as --crm-*-50 / -200 in color-scale.css).
         // MUI lightens Paper in dark mode with a white overlay per elevation; we use flat surfaces instead.

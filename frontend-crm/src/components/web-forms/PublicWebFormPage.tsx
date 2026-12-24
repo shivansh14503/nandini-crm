@@ -140,7 +140,7 @@ function FieldInput({ field, value, error, onChange }: { field: PublicWebFormFie
             );
         case 'select':
             return (
-                <TextField select {...common} value={text} onChange={(e) => onChange(e.target.value)}>
+                <TextField select {...common} value={text} onChange={(e) => onChange(e.target.value)} slotProps={{ select: { clearTo: '' } }}>
                     {!field.required && (
                         <MenuItem value="">
                             <em>None</em>

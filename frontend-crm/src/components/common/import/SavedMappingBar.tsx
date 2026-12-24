@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Box, Button, IconButton, ListSubheader, Menu, MenuItem, Select, Typography } from '@mui/material';
+import { Box, Button, IconButton, ListSubheader, Menu, MenuItem, Typography } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import { BookmarkAddOutlined, MoreVertRounded } from '@mui/icons-material';
 import type { SavedImportMapping } from '@/services/importMappings.service';
 import type { AppliedMapping } from './importMapping';
@@ -77,6 +78,7 @@ export function SavedMappingBar(props: SavedMappingBarProps) {
                 <Select
                     size="small"
                     value={value}
+                    clearTo="auto"
                     labelId={LABEL_ID}
                     disabled={props.busy}
                     onChange={(e) => props.onPick(String(e.target.value))}

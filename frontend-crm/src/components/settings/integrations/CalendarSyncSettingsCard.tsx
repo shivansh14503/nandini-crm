@@ -232,6 +232,7 @@ export function CalendarSyncSettingsCard({
                         size="small"
                         label="Reminder on follow-up activities"
                         value={form.followUpReminder ?? NO_REMINDER}
+                        slotProps={{ select: { clearTo: NO_REMINDER } }}
                         onChange={(e) => set('followUpReminder', e.target.value === NO_REMINDER ? null : (e.target.value as ActivityReminder))}
                         disabled={save.isPending}
                         error={Boolean(errors.followUpReminder)}
@@ -310,6 +311,7 @@ export function CalendarSyncSettingsCard({
                             size="small"
                             label="Type of imported meetings"
                             value={importTypeListed ? form.importFollowupType : ''}
+                            slotProps={{ select: { clearTo: '' } }}
                             onChange={(e) => set('importFollowupType', e.target.value)}
                             disabled={save.isPending}
                             error={Boolean(errors.importFollowupType) || importTypeMissing}

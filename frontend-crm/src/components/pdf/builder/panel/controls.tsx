@@ -10,7 +10,6 @@ import {
     IconButton,
     InputAdornment,
     MenuItem,
-    Select,
     Switch,
     TextField,
     ToggleButton,
@@ -18,6 +17,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';

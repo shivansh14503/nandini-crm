@@ -307,7 +307,7 @@ function LimitCells({
                 disabled={disabled}
                 onChange={(e) => setHot(e.target.value)}
                 sx={selectSx}
-                slotProps={{ htmlInput: { 'aria-label': 'Hot up to' }, select: { MenuProps: { slotProps: { paper: { sx: { maxHeight: 320 } } } } } }}
+                slotProps={{ htmlInput: { 'aria-label': 'Hot up to' }, select: { clearTo: OFF, MenuProps: { slotProps: { paper: { sx: { maxHeight: 320 } } } } } }}
             >
                 <MenuItem value={OFF} sx={menuItemSx}>
                     Off
@@ -325,7 +325,7 @@ function LimitCells({
                 disabled={disabled}
                 onChange={(e) => setWarm(e.target.value)}
                 sx={selectSx}
-                slotProps={{ htmlInput: { 'aria-label': 'Warm up to' }, select: { MenuProps: { slotProps: { paper: { sx: { maxHeight: 320 } } } } } }}
+                slotProps={{ htmlInput: { 'aria-label': 'Warm up to' }, select: { clearTo: OFF, MenuProps: { slotProps: { paper: { sx: { maxHeight: 320 } } } } } }}
             >
                 <MenuItem value={NO_LIMIT} sx={menuItemSx}>
                     {warmFrom === start ? 'Always' : `${warmFrom}+ (no limit)`}

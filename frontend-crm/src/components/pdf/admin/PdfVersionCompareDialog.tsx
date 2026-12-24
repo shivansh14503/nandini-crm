@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Select, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { errorMessage, PillTabs, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';

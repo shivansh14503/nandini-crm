@@ -1,5 +1,6 @@
 import React from 'react';
-import { FormControl, Select, MenuItem, Typography, Box } from '@mui/material';
+import { FormControl, MenuItem, Typography, Box } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import { fieldSx } from './FormField';
 import { useFormMode } from '@/context/FormModeContext';
 import { useCurrentFieldName, useFieldOverride } from '@/context/FormConfigContext';
@@ -28,6 +29,11 @@ export interface StyledSelectProps {
     keepOptions?: boolean;
     /** What the open menu says when there is nothing to pick, e.g. where options come from. Default "No options available". */
     emptyText?: string;
+    /**
+     * What the × inside puts back; it shows while another value is picked. Default `''` (empties the field). A field
+     * that always holds a value passes that value (its "None" option, or the one the record had).
+     */
+    clearTo?: string;
 }
 
 /**
@@ -48,6 +54,7 @@ export function StyledSelect({
     fieldSize,
     keepOptions = false,
     emptyText,
+    clearTo = '',
 }: StyledSelectProps) {
     const { mode } = useFormMode();
     const fieldName = useCurrentFieldName();
@@ -86,6 +93,7 @@ export function StyledSelect({
                 displayEmpty
                 disabled={disabled}
                 value={value}
+                clearTo={clearTo}
                 onChange={(e) => onChange(e.target.value)}
                 renderValue={(selected) => {
                     if (!selected) {

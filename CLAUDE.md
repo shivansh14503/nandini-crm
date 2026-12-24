@@ -24,6 +24,11 @@ Every dropdown auto-highlights its top match while typing filters the list, and 
 **Tab** while the list is open, through one app-wide handler; new dropdowns must be MUI `Autocomplete` / `Select` so they inherit it: see
 [.claude/rules/dropdown-keyboard.md](.claude/rules/dropdown-keyboard.md).
 
+Every dropdown has a **clear (×) button** inside that empties it: import `Select` from
+`@/components/common/Select` (never `@mui/material`; `TextField select` gets it from the theme) and say with `clearTo` /
+`alwaysSet` what the × goes back to when that isn't "empty": see
+[.claude/rules/dropdown-clear.md](.claude/rules/dropdown-clear.md).
+
 Titled sections of a form or record view tab are **section cards**: wrap each section in `FormSection` (or
 `SectionCard` outside record forms) from `@/components/forms`, never a heading plus `<Divider>`: see
 `docs/system-design.md` §8.23. Section names always show in **capital letters** through those shared components

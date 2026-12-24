@@ -14,9 +14,9 @@ import {
     MenuItem,
     Radio,
     RadioGroup,
-    Select,
     Typography,
 } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import { useQuery } from '@tanstack/react-query';
 import { exportCutNote, type ExportFieldSetOption, type ExportFileFormat, type ExportFileRequest, type ExportFileResult } from '@/services/listQuery.service';
 import { saveBlob } from '@/utils/csvExport';
@@ -149,6 +149,7 @@ export function ExportDialog({ listKey, noun, server, onClose, onDone, onFallbac
                         fullWidth
                         labelId="export-fields-label"
                         value={sets.isLoading ? ALL_FIELDS : picked}
+                        clearTo={ALL_FIELDS}
                         disabled={busy || sets.isLoading}
                         onChange={(e) => setFieldSet(String(e.target.value))}
                         sx={{ fontSize: '0.84rem', backgroundColor: 'var(--mui-palette-background-paper)' }}

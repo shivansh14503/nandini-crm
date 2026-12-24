@@ -121,7 +121,7 @@ export function OpensOnField({ value, onChange }: { value: Details['defaultPerio
             <Label htmlFor={id} tip={'The period it starts with\nAnyone can pick another one on the page.'}>
                 Opens on
             </Label>
-            <TextField id={id} select fullWidth size="small" value={value ?? ALL_TIME} onChange={(event) => onChange(event.target.value === ALL_TIME ? null : (event.target.value as DefaultPeriodPreset))} sx={inputSx}>
+            <TextField id={id} select fullWidth size="small" value={value ?? ALL_TIME} slotProps={{ select: { clearTo: ALL_TIME } }} onChange={(event) => onChange(event.target.value === ALL_TIME ? null : (event.target.value as DefaultPeriodPreset))} sx={inputSx}>
                 {DEFAULT_PERIOD_OPTIONS.map((option) => (
                     <MenuItem key={option.value} value={option.value}>
                         {option.label}

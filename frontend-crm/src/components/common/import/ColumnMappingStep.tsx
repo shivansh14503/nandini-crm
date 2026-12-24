@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Alert, Box, MenuItem, Select, Typography } from '@mui/material';
+import { Alert, Box, MenuItem, Typography } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import type { ColumnMapping, ImportEntityConfig, ParsedFile } from './types';
 
 export interface ColumnMappingStepProps {

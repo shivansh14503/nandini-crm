@@ -417,6 +417,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
 
                     <RhfSelect<F>
                         name="salesStage"
+                        alwaysSet
                         label="Sales Stage"
                         required
                         hint="Pipeline phase"

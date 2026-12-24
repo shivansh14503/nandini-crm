@@ -149,7 +149,7 @@ function CardsPanel({ module, configs, draft, base, edit, disabled }: ScorecardE
                         disabled={disabled || dropdownFields.length === 0}
                         error={fieldMissing}
                         sx={inputSx}
-                        slotProps={{ select: { displayEmpty: true } }}
+                        slotProps={{ select: { clearTo: '', displayEmpty: true } }}
                     >
                         {dropdownFields.map((f) => (
                             <MenuItem key={f.fieldKey} value={f.fieldKey} sx={{ fontSize: '0.85rem' }}>
