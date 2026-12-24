@@ -12,11 +12,11 @@ import {
     DialogTitle,
     IconButton,
     MenuItem,
-    Select,
     TextField,
     Tooltip,
     Typography,
 } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
@@ -145,9 +145,9 @@ export interface FormFieldsBuilderPanelProps {
 
 const SIZES: (ConfigFieldSize | '')[] = ['', 'xs', 'sm', 'md', 'lg', 'full'];
 /** Field, type, width, then the Required / Form / Drawer / New tab switches and the row's actions. */
-export const GRID_COLUMNS = '28px minmax(180px, 1.6fr) 120px 92px 70px 70px 70px 70px 104px';
+export const GRID_COLUMNS = '28px minmax(180px, 1.6fr) 120px 112px 70px 70px 70px 70px 104px';
 /** Convert Lead's rows: no Drawer column (it has no drawer of its own) and no edit / delete actions. */
-export const CONVERT_GRID_COLUMNS = '28px minmax(180px, 1.6fr) 120px 92px 70px 70px';
+export const CONVERT_GRID_COLUMNS = '28px minmax(180px, 1.6fr) 120px 112px 70px 70px';
 
 /** Every field of a module grouped by tab and section, with inline toggles and the field editor. */
 export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsavedTabs }: FormFieldsBuilderPanelProps) {
@@ -304,7 +304,7 @@ export function FormFieldsBuilderPanel({ module, configs, canEdit, notify, unsav
             </Box>
 
             <Box sx={{ overflowX: 'auto' }}>
-                <Box sx={{ minWidth: 900 }}>
+                <Box sx={{ minWidth: 920 }}>
                     {/* Column headings */}
                     <Box
                         sx={{

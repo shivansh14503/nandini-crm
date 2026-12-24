@@ -487,7 +487,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
                                 }
                                 placeholder="Select Contract Title"
                             />
-                            <RhfSelect<ContractFormData> name="status" label="Status" required options={[...CONTRACT_STATUSES]} placeholder="Select Status" />
+                            <RhfSelect<ContractFormData> name="status" alwaysSet label="Status" required options={[...CONTRACT_STATUSES]} placeholder="Select Status" />
                             <RhfAmountField<ContractFormData> name="contractValue" label="Contract Value" hint="Total contract amount (₹)" />
                             <RhfLookup<ContractFormData, 'user'>
                                 name="assignedTo"

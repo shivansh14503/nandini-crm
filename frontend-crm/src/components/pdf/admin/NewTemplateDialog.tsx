@@ -12,12 +12,12 @@ import {
     FormControl,
     InputLabel,
     MenuItem,
-    Select,
     Skeleton,
     Typography,
     useMediaQuery,
     useTheme,
 } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { usePdfContext, usePdfStarters, usePdfTemplate } from '@/hooks/queries/usePdfTemplates';

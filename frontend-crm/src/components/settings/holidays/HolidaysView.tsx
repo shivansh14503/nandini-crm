@@ -279,7 +279,7 @@ export function HolidaysView() {
                             resetPage();
                         }}
                         sx={{ ...inputSx, width: { xs: 'calc(50% - 4px)', sm: 140 } }}
-                        slotProps={{ htmlInput: { 'aria-label': 'Year' } }}
+                        slotProps={{ select: { clearTo: ALL }, htmlInput: { 'aria-label': 'Year' } }}
                     >
                         <MenuItem value={ALL} sx={{ fontSize: '0.85rem' }}>
                             All years
@@ -299,7 +299,7 @@ export function HolidaysView() {
                             resetPage();
                         }}
                         sx={{ ...inputSx, width: { xs: 'calc(50% - 4px)', sm: 150 } }}
-                        slotProps={{ htmlInput: { 'aria-label': 'Status' } }}
+                        slotProps={{ select: { clearTo: ALL }, htmlInput: { 'aria-label': 'Status' } }}
                     >
                         <MenuItem value={ALL} sx={{ fontSize: '0.85rem' }}>
                             All statuses

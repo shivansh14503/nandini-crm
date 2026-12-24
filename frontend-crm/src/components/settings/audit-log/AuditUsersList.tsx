@@ -224,7 +224,7 @@ export function useAuditUsersList({
                 value={status}
                 onChange={(e) => setStatus(e.target.value as StatusFilter)}
                 sx={{ ...inputSx, width: { xs: 'calc(50% - 4px)', sm: 190 } }}
-                slotProps={{ htmlInput: { 'aria-label': 'Which users' } }}
+                slotProps={{ select: { clearTo: 'all' }, htmlInput: { 'aria-label': 'Which users' } }}
             >
                 {STATUS_CHOICES.map((c) => (
                     <MenuItem key={c.value} value={c.value} sx={{ fontSize: '0.85rem' }}>

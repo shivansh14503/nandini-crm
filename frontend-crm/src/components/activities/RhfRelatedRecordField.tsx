@@ -157,7 +157,7 @@ export function RhfRelatedRecordField({
                     sx={fieldSx}
                     slotProps={{
                         htmlInput: { 'aria-label': `${label} type` },
-                        select: {
+                        select: { clearTo: NONE,
                             displayEmpty: true,
                             renderValue: (v) =>
                                 v ? (

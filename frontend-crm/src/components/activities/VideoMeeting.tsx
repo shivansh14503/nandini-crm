@@ -126,6 +126,7 @@ export function RhfVideoMeetingField<T extends FieldValues>({
         >
             <StyledSelect
                 value={value || NONE}
+                clearTo={NONE}
                 onChange={(next: string) => field.onChange(next === NONE ? '' : next)}
                 options={[NONE, ...VIDEO_PROVIDERS]}
                 optionLabels={optionLabels}

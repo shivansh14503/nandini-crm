@@ -475,7 +475,7 @@ export function EmailValidationView() {
                         value={filter.status}
                         onChange={(e) => setFilter((f) => ({ ...f, status: e.target.value as AddressStatusFilter }))}
                         sx={{ ...inputSx, width: { xs: '100%', sm: 250 } }}
-                        slotProps={{ htmlInput: { 'aria-label': 'Status' } }}
+                        slotProps={{ select: { clearTo: 'all' }, htmlInput: { 'aria-label': 'Status' } }}
                     >
                         {STATUS_FILTERS.map((o) => (
                             <MenuItem key={o.value} value={o.value} sx={{ fontSize: '0.85rem' }}>

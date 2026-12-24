@@ -72,6 +72,7 @@ export function RunWorkflowDialog({ open, module, ids, onClose }: RunWorkflowDia
                         size="small"
                         label="Rule"
                         value={ruleId}
+                        slotProps={{ select: { clearTo: '' } }}
                         onChange={(e) => {
                             setRuleId(e.target.value);
                             run.reset();

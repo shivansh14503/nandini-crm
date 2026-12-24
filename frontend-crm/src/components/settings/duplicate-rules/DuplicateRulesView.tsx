@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Alert, Box, Button, FormControl, InputLabel, MenuItem, Select, Skeleton, Tab, Tabs, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Alert, Box, Button, FormControl, InputLabel, MenuItem, Skeleton, Tab, Tabs, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import { AppToast } from '@/components/common/AppToast';

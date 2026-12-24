@@ -876,6 +876,7 @@ function Toolbar({
                 size="small"
                 label="Preview with"
                 value={records.some((r) => r.id === sampleId) ? sampleId : SAMPLE_RECORD_ID}
+                slotProps={{ select: { clearTo: SAMPLE_RECORD_ID } }}
                 onChange={(e) => onSample(e.target.value)}
                 sx={{ ...inputSx, flex: '1 1 200px', maxWidth: { sm: 280 }, minWidth: 0 }}
             >

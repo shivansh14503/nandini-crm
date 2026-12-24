@@ -337,6 +337,7 @@ export default function ProductForm({
 
                                 <RhfSelect<ProductFormData>
                                     name="contractCreate"
+                                    alwaysSet
                                     label="Contract Create"
                                     options={YES_NO_OPTIONS}
                                 />
@@ -353,6 +354,7 @@ export default function ProductForm({
                                 {/* CRM-537: the form's field rule shows the two below only while this is Yes. */}
                                 <RhfSelect<ProductFormData>
                                     name="showTallySerial"
+                                    alwaysSet
                                     label="Show Tally Serial No"
                                     hint="Yes: opportunity line items show its Tally Serial No"
                                     options={YES_NO_OPTIONS}
@@ -360,6 +362,7 @@ export default function ProductForm({
 
                                 <RhfSelect<ProductFormData>
                                     name="tallySerialRequired"
+                                    alwaysSet
                                     label="Tally Serial Required"
                                     hint="Yes: the shown Tally Serial No must be filled at every save"
                                     options={YES_NO_OPTIONS}
@@ -367,6 +370,7 @@ export default function ProductForm({
 
                                 <RhfSelect<ProductFormData>
                                     name="multipleTallySerials"
+                                    alwaysSet
                                     label="Multiple Tally Serials"
                                     hint="Yes: a line item can hold more than one Tally Serial No"
                                     options={YES_NO_OPTIONS}
@@ -376,6 +380,7 @@ export default function ProductForm({
                                     rule shows and requires Maximum Discount (%) only for Own limit. */}
                                 <RhfSelect<ProductFormData>
                                     name="maxDiscount"
+                                    alwaysSet
                                     label="Maximum Discount"
                                     hint="Exempted: never needs approval for its discount"
                                     options={[...MAX_DISCOUNT_OPTIONS]}

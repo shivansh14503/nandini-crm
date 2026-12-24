@@ -229,15 +229,15 @@ export function resolveFieldMaxLength(fieldName?: string, explicitMaxLength?: nu
 }
 
 /**
- * Width that fits a dropdown's longest option (closed select shows the value plus a ~32px arrow).
+ * Width that fits a dropdown's longest option (closed select shows the value plus ~60px for its arrow and ×).
  * Capped at `md`: longer options are ellipsized in the closed control and shown in full in the menu.
  * Returns undefined while there are no options so name / type inference can decide.
  */
 export function resolveOptionsFieldSize(options: readonly string[]): FieldSize | undefined {
     if (options.length === 0) return undefined;
     const longest = Math.max(...options.map((o) => o.length));
-    if (longest <= 10) return 'xs';
-    if (longest <= 20) return 'sm';
+    if (longest <= 8) return 'xs';
+    if (longest <= 18) return 'sm';
     return 'md';
 }
 

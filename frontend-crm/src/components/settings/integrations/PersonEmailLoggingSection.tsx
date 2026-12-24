@@ -89,6 +89,7 @@ export function PersonEmailLoggingSection({ username, onToast }: { username: str
                         size="small"
                         label="Log this person's emails with customers"
                         value={data.mode ?? DEFAULT}
+                        slotProps={{ select: { clearTo: DEFAULT } }}
                         onChange={(e) => void changeMode(e.target.value)}
                         disabled={busy}
                         helperText="Saved at once and kept in the audit log."

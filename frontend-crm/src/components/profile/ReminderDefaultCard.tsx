@@ -68,6 +68,7 @@ export function ReminderDefaultCard({ preferences, notify }: { preferences: Pref
                     size="small"
                     label="Default reminder"
                     value={toSelectValue(value)}
+                    slotProps={{ select: { clearTo: COMPANY_DEFAULT } }}
                     onChange={(e) => {
                         setDraft(fromSelectValue(e.target.value));
                         setError('');

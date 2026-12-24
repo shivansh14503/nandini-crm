@@ -218,6 +218,7 @@ function VideoMeetingSelect({
             size="small"
             label="Video meeting"
             value={value || NO_VIDEO}
+            slotProps={{ select: { clearTo: NO_VIDEO } }}
             onChange={(e) => onChange(e.target.value === NO_VIDEO ? '' : (e.target.value as BookingVideoProvider))}
             disabled={disabled || (!typeOffersVideo && !value)}
             error={Boolean(error)}
@@ -434,6 +435,7 @@ export function BookingLinkDialog({
                         size="small"
                         label="Activity type"
                         value={draft.followupType}
+                        slotProps={{ select: { clearTo: '' } }}
                         // A type without video meetings drops the choice (the API would refuse it for the new type).
                         onChange={(e) => setDraft((d) => ({ ...d, followupType: e.target.value, videoMeeting: offersVideo(e.target.value) ? d.videoMeeting : '' }))}
                         sx={inputSx}
@@ -496,7 +498,7 @@ export function BookingLinkDialog({
                         disabled={saving}
                         onChange={(v) => set('videoMeeting', v)}
                     />
-                    <TextField select size="small" label="Reminder for you" value={draft.reminder} onChange={(e) => set('reminder', e.target.value)} sx={inputSx} helperText=" ">
+                    <TextField select size="small" label="Reminder for you" value={draft.reminder} slotProps={{ select: { clearTo: NO_REMINDER } }} onChange={(e) => set('reminder', e.target.value)} sx={inputSx} helperText=" ">
                         <MenuItem value={NO_REMINDER}>No reminder</MenuItem>
                         {ACTIVITY_REMINDERS.map((r) => (
                             <MenuItem key={r} value={r}>

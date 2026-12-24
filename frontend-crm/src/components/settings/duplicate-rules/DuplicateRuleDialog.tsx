@@ -19,12 +19,12 @@ import {
     MenuItem,
     Radio,
     RadioGroup,
-    Select,
     TextField,
     Typography,
     useMediaQuery,
     useTheme,
 } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import {
@@ -293,7 +293,6 @@ export function DuplicateRuleDialog({ module, rule, rules, ruleFields, onSave, o
                                         <Autocomplete
                                             multiple
                                             size="small"
-                                            disableClearable
                                             options={columns}
                                             value={current?.fields ?? []}
                                             getOptionLabel={(f) => targetFieldLabel(target, f, ruleFields.fields)}

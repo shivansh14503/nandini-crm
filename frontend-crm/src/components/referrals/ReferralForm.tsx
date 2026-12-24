@@ -101,6 +101,7 @@ export function ReferralFormFields({ referralId, readOnly = false }: { referralI
                     />
                     <RhfSelect<ReferralFormData>
                         name="status"
+                        alwaysSet
                         label="Status"
                         required
                         hint="Only Active referrals can be picked as Referred By"

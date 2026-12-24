@@ -404,7 +404,7 @@ export function WorkflowEditorDialog({ module, rule, template = null, options, s
                                     <MenuItem value="before">before</MenuItem>
                                     <MenuItem value="after">after</MenuItem>
                                 </TextField>
-                                <TextField select size="small" label="Date field" value={trigger.field} onChange={(e) => set({ trigger: { ...trigger, field: e.target.value } })} sx={inputSx}>
+                                <TextField select size="small" label="Date field" value={trigger.field} slotProps={{ select: { clearTo: '' } }} onChange={(e) => set({ trigger: { ...trigger, field: e.target.value } })} sx={inputSx}>
                                     {dateFields.map((f) => (
                                         <MenuItem key={f.key} value={f.key}>
                                             {f.label}

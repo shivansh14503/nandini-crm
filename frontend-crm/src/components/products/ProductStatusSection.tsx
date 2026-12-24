@@ -62,6 +62,7 @@ export function ProductStatusSection({ saved }: { saved: SavedProductStatus | nu
                 <FormGrid columns={3}>
                     <RhfSelect<ProductFormData>
                         name="status"
+                        alwaysSet
                         label="Status"
                         options={[...PRODUCT_STATUSES]}
                         disabled={!isAdmin}

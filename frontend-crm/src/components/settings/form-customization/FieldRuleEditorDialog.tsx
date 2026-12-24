@@ -106,7 +106,7 @@ function ValueInput({ target, value, onChange, label, error, disabled }: ValueIn
     }
     if (target?.kind === 'boolean') {
         return (
-            <TextField select size="small" label={label} value={value} onChange={(e) => onChange(e.target.value)} error={error} disabled={disabled} sx={inputSx}>
+            <TextField select size="small" label={label} value={value} slotProps={{ select: { clearTo: '' } }} onChange={(e) => onChange(e.target.value)} error={error} disabled={disabled} sx={inputSx}>
                 <MenuItem value="yes">Yes</MenuItem>
                 <MenuItem value="no">No</MenuItem>
             </TextField>

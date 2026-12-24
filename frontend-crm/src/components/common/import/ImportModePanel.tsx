@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Box, ButtonBase, Checkbox, FormControlLabel, MenuItem, Select, Typography } from '@mui/material';
+import { Box, ButtonBase, Checkbox, FormControlLabel, MenuItem, Typography } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import { AddCircleOutlineRounded, EditNoteRounded } from '@mui/icons-material';
 import type { ImportMatchBy } from '@/services/import.service';
 import { ImportDuplicateModeSelect } from './ImportDuplicateModeSelect';

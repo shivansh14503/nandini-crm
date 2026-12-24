@@ -15,13 +15,13 @@ import {
     Divider,
     IconButton,
     MenuItem,
-    Select,
     Skeleton,
     ToggleButton,
     ToggleButtonGroup,
     Tooltip,
     Typography,
 } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import PublishRoundedIcon from '@mui/icons-material/PublishRounded';

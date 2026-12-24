@@ -94,7 +94,7 @@ function CheckValueInput({ check, onChange }: { check: FieldCheck; onChange: (pa
                     value={check.value ?? ''}
                     onChange={(e) => onChange({ value: e.target.value })}
                     sx={{ ...inputSx, width: { xs: '100%', sm: 220 } }}
-                    slotProps={{ htmlInput: { 'aria-label': label } }}
+                    slotProps={{ select: { clearTo: '' }, htmlInput: { 'aria-label': label } }}
                 >
                     {Object.entries(choices).map(([value, text]) => (
                         <MenuItem key={value} value={value} sx={{ fontSize: '0.85rem' }}>

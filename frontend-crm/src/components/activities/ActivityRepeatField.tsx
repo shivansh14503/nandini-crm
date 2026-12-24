@@ -148,7 +148,7 @@ export function ActivityRepeatField({ value, onChange, startDay, disabled = fals
                 onChange={(e) => pick(e.target.value as RepeatPreset)}
                 disabled={disabled}
                 sx={inputSx}
-                slotProps={{ input: { startAdornment: <RepeatIcon sx={{ fontSize: 18, mr: 1, color: 'var(--mui-palette-text-muted)' }} /> } }}
+                slotProps={{ select: { clearTo: 'none' }, input: { startAdornment: <RepeatIcon sx={{ fontSize: 18, mr: 1, color: 'var(--mui-palette-text-muted)' }} /> } }}
             >
                 {(Object.keys(labels) as RepeatPreset[]).map((key) => (
                     <MenuItem key={key} value={key} sx={{ fontSize: '0.85rem' }}>

@@ -165,7 +165,7 @@ export function EmailTemplatesView() {
                             value={module}
                             onChange={(e) => setModule(e.target.value as TemplateModule | 'any')}
                             sx={{ ...inputSx, minWidth: { sm: 180 } }}
-                            slotProps={{ htmlInput: { 'aria-label': 'Used for' } }}
+                            slotProps={{ select: { clearTo: 'any' }, htmlInput: { 'aria-label': 'Used for' } }}
                         >
                             <MenuItem value="any">Every module</MenuItem>
                             {TEMPLATE_MODULES.map((m) => (

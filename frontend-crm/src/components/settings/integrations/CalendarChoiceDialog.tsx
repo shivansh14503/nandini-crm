@@ -144,6 +144,7 @@ export function CalendarChoiceDialog({
                     label="Provider"
                     size="small"
                     value={provider}
+                    slotProps={{ select: { clearTo: BY_DOMAIN } }}
                     onChange={(e) => setProvider(e.target.value)}
                     disabled={busy || excluded}
                     error={Boolean(errors.provider)}

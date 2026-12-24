@@ -359,7 +359,7 @@ export default function DevelopmentProjectForm({ mode = 'create', projectId, ini
                             </LockedInputs>
                             {/* An advance taken from the opportunity locks Advance Received (Yes) with it (CRM-409). */}
                             <LockedInputs locked={fromOpportunity('advanceAmount')}>
-                                <RhfSelect<DevelopmentProjectFormData> name="advanceReceived" label="Advance Received" options={ADVANCE_RECEIVED_OPTIONS} />
+                                <RhfSelect<DevelopmentProjectFormData> name="advanceReceived" alwaysSet label="Advance Received" options={ADVANCE_RECEIVED_OPTIONS} />
                                 {/* Shown, required and emptied by Advance Received, and within the Project Amount: Field Rules (CRM-607). */}
                                 <RhfAmountField<DevelopmentProjectFormData>
                                     name="advanceAmount"

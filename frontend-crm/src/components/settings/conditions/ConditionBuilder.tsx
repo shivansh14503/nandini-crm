@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Autocomplete, Box, Button, IconButton, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
+import { Autocomplete, Box, Button, IconButton, InputAdornment, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { AsyncOptionsControl } from '@/components/common/TableFilter/TableFilterModal';

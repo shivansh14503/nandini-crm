@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Box, MenuItem, Select, Typography } from '@mui/material';
+import { Box, MenuItem, Typography } from '@mui/material';
+import { Select } from '@/components/common/Select';
 import type { ImportDuplicateMode } from '@/services/import.service';
 
 const OPTIONS: { value: ImportDuplicateMode; label: string }[] = [

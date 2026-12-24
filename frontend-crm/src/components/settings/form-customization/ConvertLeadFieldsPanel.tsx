@@ -252,7 +252,7 @@ export function ConvertLeadFieldsPanel({ module, configs, canEdit, notify }: Con
             </Box>
 
             <Box sx={{ overflowX: 'auto' }}>
-                <Box sx={{ minWidth: 820 }}>
+                <Box sx={{ minWidth: 840 }}>
                     <Box
                         sx={{
                             display: 'grid',

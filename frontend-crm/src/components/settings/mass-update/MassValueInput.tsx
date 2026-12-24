@@ -104,7 +104,8 @@ export function MassValueInput({ module, field, value, onChange, disabled, label
                     size="small"
                     label={label}
                     value={typeof value === 'boolean' ? (value ? 'yes' : 'no') : ''}
-                    onChange={(e) => onChange(e.target.value === 'yes')}
+                    slotProps={{ select: { clearTo: '' } }}
+                    onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value === 'yes')}
                     disabled={disabled}
                     sx={{ ...inputSx, width: '100%', maxWidth: 220 }}
                 >
