@@ -480,7 +480,6 @@ export function QuotationsMasterView() {
                 rowsPerPage,
                 totalCount,
                 entityLabel: 'Quotations',
-                pageSizeOptions: [10, 25, 50],
                 onPageChange: (newPage) => setPage(newPage),
                 onRowsPerPageChange: (newRows) => {
                     setRowsPerPage(newRows);

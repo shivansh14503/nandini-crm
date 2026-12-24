@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DataTablePaginationProps } from './types';
 
 /** Page sizes the pagination bar offers when the view doesn't set its own (DataTablePagination's default). */
-export const DEFAULT_PAGE_SIZE_OPTIONS = [10, 25, 50];
+export const DEFAULT_PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
 const STORAGE_PREFIX = 'crm_rows_per_page_';
 
