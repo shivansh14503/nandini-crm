@@ -2113,7 +2113,7 @@ is theirs again when it does.
 | `dashboardId` | NVARCHAR(50) PK, FK → `Dashboard.id` | A tab's key, `starter` or a role dashboard. ON DELETE CASCADE: goes with its dashboard |
 | `owner` | NVARCHAR(50) PK | Username of whose arrangement it is |
 | `widgetsJson` | NVARCHAR(MAX) | Like `Dashboard.widgetsJson`: the widgets the user kept, added, changed, moved and resized. A `locked` entry keeps only its place (`under` included) and width; what it shows, and for which time, people and conditions, is read from the dashboard |
-| `createdAt`, `updatedAt` | DATETIME2 | |
+| `createdAt`, `updatedAt` | DATETIME2 | `updatedAt` goes out as `layoutAt` and is the optimistic-lock token of PUT `/:id/layout` (409 `STALE_WRITE` for a second window) |
 
 Primary key `(dashboardId, owner)`: one arrangement per user and dashboard.
 

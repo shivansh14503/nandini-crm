@@ -295,13 +295,13 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
         onAdding(false);
         edit(widget, true);
     };
-    const closeLibrary = useCallback(() => {
+    const closeLibrary = () => {
         setLibrary(false);
         onAdding(false);
         // The button that opened it: the bar's, or one of the page's own.
         const opener = addButton.current ?? Array.from(document.querySelectorAll<HTMLElement>('[data-page-tools] button')).find((button) => button.offsetParent);
         opener?.focus({ preventScroll: true });
-    }, [onAdding]);
+    };
 
     const gone = arranging ? draft.removed : removed.map(({ widget }) => widget);
     return (
