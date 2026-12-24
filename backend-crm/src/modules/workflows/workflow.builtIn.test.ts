@@ -17,6 +17,8 @@ describe('built-in workflow rules (CRM-642)', () => {
         // CRM-661: listed under Sub-opportunities, though it moves the opportunity.
         assert.equal(builtInRule('subOpportunity.closeParentWhenBilled').id, 'builtin-subopportunity-closeparentwhenbilled');
         assert.equal(builtInRule('subOpportunity.closeParentWhenBilled').module, 'sub-opportunities');
+        // CRM-700: listed there too, though it asks about the opportunity.
+        assert.equal(builtInRule('subOpportunity.askDealApproval').module, 'sub-opportunities');
     });
 
     it('reads stored settings, keeping only the rule\'s own keys in their shape', () => {

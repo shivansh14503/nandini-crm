@@ -1,7 +1,7 @@
 import type { ApiResponse, PaginatedResponse, PaginationParams } from '../types/api.types';
 import type {
+    ClosedWonResult,
     OpportunityBilling,
-    ParentClosedWon,
     SubOpportunity,
     SubOpportunityInput,
     SubOpportunityLineInput,
@@ -21,15 +21,15 @@ const opportunityPath = (opportunityId: string, path: string) => `${OPPORTUNITY_
 
 /**
  * Mark as Closed Won: the saved record goes into this tab's caches, as a save does. When it billed the last of the
- * opportunity, `parentClosedWon` says whether the opportunity moved to Closed Won (CRM-661); its views then reload.
+ * opportunity, `parentClosedWon` says whether the opportunity moved to Closed Won (CRM-661); its views then reload. An
+ * opportunity that needs approval first refuses it (409 APPROVAL_REQUIRED, with the reasons); `sendForApproval` then
+ * sends the opportunity, and the sub-opportunity waits In Process (`parentSentForApproval`, CRM-700).
  */
-async function markClosedWon(id: string, body: { invoiceNo?: string; invoiceDate?: string }): Promise<SubOpportunity & { parentClosedWon?: ParentClosedWon }> {
-    const { parentClosedWon, ...saved } = (
-        await apiClient.post<ApiResponse<SubOpportunity & { parentClosedWon?: ParentClosedWon }>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/close-won`, body)
-    ).data;
+async function markClosedWon(id: string, body: { invoiceNo?: string; invoiceDate?: string; sendForApproval?: boolean }): Promise<ClosedWonResult> {
+    const { parentClosedWon, parentSentForApproval, ...saved } = (await apiClient.post<ApiResponse<ClosedWonResult>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/close-won`, body)).data;
     notifyCrmUpdate(SUB_OPPORTUNITY_ENDPOINT, id, saved);
-    if (parentClosedWon?.closed) notifyCrmUpdate(OPPORTUNITY_ENDPOINT, parentClosedWon.opportunityId);
-    return parentClosedWon ? { ...saved, parentClosedWon } : saved;
+    if (parentClosedWon?.closed || parentSentForApproval) notifyCrmUpdate(OPPORTUNITY_ENDPOINT, saved.opportunityId);
+    return { ...saved, ...(parentClosedWon && { parentClosedWon }), ...(parentSentForApproval && { parentSentForApproval }) };
 }
 
 export const subOpportunityService = {

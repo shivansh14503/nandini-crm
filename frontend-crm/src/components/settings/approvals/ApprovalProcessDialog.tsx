@@ -69,6 +69,7 @@ interface Draft {
     escalateTo: string | null;
     fallbackApprover: string | null;
     whenNobody: WhenNobody;
+    exemptAdmins: boolean;
     holds: HoldAction[];
 }
 
@@ -109,6 +110,7 @@ function draftOf(module: ApprovalModule, process: ApprovalProcess | null): Draft
             escalateTo: null,
             fallbackApprover: null,
             whenNobody: 'admins',
+            exemptAdmins: false,
             holds: [...MODULE_HOLDS[module]],
         };
     }
@@ -123,6 +125,7 @@ function draftOf(module: ApprovalModule, process: ApprovalProcess | null): Draft
         escalateTo: process.escalateTo,
         fallbackApprover: process.fallbackApprover,
         whenNobody: process.whenNobody,
+        exemptAdmins: process.exemptAdmins,
         holds: process.holds,
     };
 }
@@ -315,6 +318,7 @@ export function ApprovalProcessDialog({ module, process, options, saving, onSave
                 escalateTo: escalateHours === null ? null : draft.escalateTo,
                 fallbackApprover: draft.fallbackApprover,
                 whenNobody: draft.whenNobody,
+                exemptAdmins: draft.exemptAdmins,
                 holds: MODULE_HOLDS[module].filter((hold) => draft.holds.includes(hold)),
             });
         } catch (err) {
@@ -361,7 +365,7 @@ export function ApprovalProcessDialog({ module, process, options, saving, onSave
                     />
                     <Typography sx={hintSx}>
                         {module === 'opportunities'
-                            ? 'Whoever changes an opportunity to Closed Won is asked to send it for approval first (a built-in rule in Workflows › Opportunities). Before that it works as usual: nothing is held.'
+                            ? 'Whoever changes an opportunity to Closed Won, or marks one of its sub-opportunities as Closed Won, is asked to send the opportunity for approval first (built-in rules in Workflows). Before that it works as usual: nothing is held.'
                             : `A ${noun} is checked each time it is saved, and its editor is asked to send it for approval.`}{' '}
                         Once approved, it needs approval again only when one of the values tested here changes.
                     </Typography>
@@ -433,6 +437,16 @@ export function ApprovalProcessDialog({ module, process, options, saving, onSave
                             </MenuItem>
                         ))}
                     </TextField>
+                    <Box>
+                        <FormControlLabel
+                            sx={{ m: 0, '& .MuiFormControlLabel-label': { fontSize: '0.84rem' } }}
+                            control={<Checkbox size="small" checked={draft.exemptAdmins} onChange={(e) => set({ exemptAdmins: e.target.checked })} />}
+                            label="An admin with no manager needs no approval"
+                        />
+                        <Typography sx={hintSx}>
+                            For someone whose role has full admin access and who reports to nobody (Reports To in Admin › Users): this process doesn’t apply to what they save.
+                        </Typography>
+                    </Box>
                 </Section>
 
                 {MODULE_HOLDS[module].length > 0 && (

@@ -75,8 +75,8 @@ function fromStageOf(changesJson: string | null): string | null {
 }
 
 /**
- * Moves a deal between stages for its approval. Not an edit: the record's last editor stays (their discount limits are
- * what the approval is about), and nothing is checked that could keep a rejected deal from going back.
+ * Moves a deal between stages for its approval. Not an edit: the record's last editor stays (whose deal it is decides
+ * whether a process lets it pass, CRM-699), and nothing is checked that could keep a rejected deal from going back.
  */
 async function moveDeal(tx: TransactionClient, id: string, from: string, to: string, by: string, reason: string): Promise<void> {
     await tx.opportunity.updateMany({ where: { id }, data: { salesStage: to, ...(isClosedWon(to) ? {} : { closedWonAt: null }) } });

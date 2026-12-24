@@ -1,137 +1,62 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { breachText, defaultDiscountPolicy, discountBreaches, discountFigures, hasLimits, hasOwnProductLimits, limitsFor, type DiscountLimits, type DiscountPolicy, type PolicyLine } from './discountPolicy.core.js';
+import { DEFAULT_DISPLAY_FORMATS } from '../company-formats/core/displayFormats.js';
+import type { DiscountBenefit } from '../shared/discountBenefit.js';
+import { defaultDiscountPolicy, discountBreaches } from './discountPolicy.core.js';
+import { discountPolicySchema } from './discountPolicy.setting.js';
 
-const line = (patch: Partial<PolicyLine> = {}): PolicyLine => ({ productId: 'p1', productName: 'Tally Prime Gold', quantity: 2, rate: 1000, discount: 10, discountType: 'percentage', ...patch });
-const LIMITS: DiscountLimits = { lineDiscountPercent: 10, lumpSumPercent: 5, belowMsp: false };
-const MSP = new Map([['p1', 850]]);
+const WITHIN: DiscountBenefit = { productsOver: [], overBy: 0, permissibleLimit: 20_000, actualBenefit: 17_000, productDiscount: 13_000, commission: 4_000, lumpSumDiscount: 0 };
+const GOLD = { index: 0, productName: 'Gold', discountPercent: 12.5, discountAmount: 12_500.5, permissiblePercent: 10, permissibleAmount: 10_000 };
+const breaches = (patch: Partial<DiscountBenefit>) => discountBreaches({ ...WITHIN, ...patch }, DEFAULT_DISPLAY_FORMATS);
 
-describe('discount policy core (SAL-03)', () => {
-    it('ships off, with no limits for anyone', () => {
-        const policy = defaultDiscountPolicy();
-        assert.equal(policy.enabled, false);
-        assert.equal(hasLimits(limitsFor(policy, 3)), false);
+describe('the discount policy setting (CRM-696)', () => {
+    const on = { ...defaultDiscountPolicy(), enabled: true, defaultPercent: 10 };
+    const messages = (value: unknown) => discountPolicySchema.safeParse(value).error?.issues.map((issue) => [issue.path.join('.'), issue.message]) ?? [];
+
+    it('ships off, without a percentage of its own', () => {
+        assert.deepEqual(messages(defaultDiscountPolicy()), []);
+        assert.equal(defaultDiscountPolicy().enabled, false);
+        assert.equal(defaultDiscountPolicy().defaultPercent, null);
     });
 
-    it('a role with its own row follows it; everyone else follows the common limits', () => {
-        const policy: DiscountPolicy = { ...defaultDiscountPolicy(), everyone: LIMITS, roles: [{ roleId: 7, lineDiscountPercent: null, lumpSumPercent: 20, belowMsp: true }] };
-        assert.deepEqual(limitsFor(policy, 7), { lineDiscountPercent: null, lumpSumPercent: 20, belowMsp: true });
-        assert.deepEqual(limitsFor(policy, 8), LIMITS);
-        assert.deepEqual(limitsFor(policy, null), LIMITS);
+    it('is switched on only with a percentage and a check', () => {
+        assert.deepEqual(messages(on), []);
+        assert.deepEqual(messages({ ...on, defaultPercent: null }), [['defaultPercent', 'Enter the default permissible discount before you switch the policy on.']]);
+        assert.deepEqual(messages({ ...on, checkProducts: false }), []);
+        assert.deepEqual(messages({ ...on, checkProducts: false, checkCombined: false }), [['checkProducts', 'Pick at least one check, or switch the policy off.']]);
     });
 
-    it('works out each line discount as a % of its gross amount, for both discount types', () => {
-        const figures = discountFigures([line(), line({ discount: 500, discountType: 'amount' })], 0, new Map());
-        assert.deepEqual(figures.linePercents, [10, 25]);
+    it('takes 0 to 100 with at most 2 decimals', () => {
+        for (const percent of [0, 0.07, 12.35, 100]) assert.deepEqual(messages({ ...on, defaultPercent: percent }), [], String(percent));
+        for (const percent of [-1, 100.5, 12.345]) assert.equal(messages({ ...on, defaultPercent: percent }).length, 1, String(percent));
+    });
+});
+
+describe('what an approval process reads of the policy (CRM-696)', () => {
+    it('finds nothing on a deal within it', () => {
+        assert.deepEqual(breaches({}), {});
     });
 
-    it('works out the lump sum as a % of the Total Taxable Amount', () => {
-        // Two lines of 2 × 1000 less 10% = 1800 each: 3600 taxable.
-        assert.equal(discountFigures([line(), line()], 360, new Map()).lumpSumPercent, 10);
-        assert.equal(discountFigures([], 100, new Map()).lumpSumPercent, 0);
+    it('says which product is over, and which fields are Yes', () => {
+        const found = breaches({ productsOver: [GOLD] });
+        assert.deepEqual(Object.keys(found).sort(), ['discountPolicyBreach', 'discountProductBreach']);
+        assert.deepEqual(found.discountProductBreach?.reasons, ['Gold: discount 12.5% (₹12,500.50) is over the permissible 10% (₹10,000)']);
+        assert.deepEqual(found.discountPolicyBreach, found.discountProductBreach);
     });
 
-    it('finds lines whose rate after the discount is under the MSP, in rupees', () => {
-        assert.deepEqual(discountFigures([line({ discount: 20 })], 0, MSP).belowMsp, [{ index: 0, name: 'Tally Prime Gold', netRate: 800 }]);
-        assert.deepEqual(discountFigures([line({ discount: 15 })], 0, MSP).belowMsp, []);
-        // A quotation in dollars at ₹80: 12 a unit less 10% = 10.80 = ₹864, above the MSP; less 20% = ₹768, below.
-        assert.deepEqual(discountFigures([line({ rate: 12 })], 0, MSP, 80).belowMsp, []);
-        assert.equal(discountFigures([line({ rate: 12, discount: 20 })], 0, MSP, 80).belowMsp.length, 1);
-        // A line without a product, or a product without an MSP, is never below it.
-        assert.deepEqual(discountFigures([line({ productId: '', discount: 90 }), line({ productId: 'p2', discount: 90 })], 0, MSP).belowMsp, []);
+    it('says what the combined benefit is made of, leaving out what is 0', () => {
+        assert.deepEqual(breaches({ actualBenefit: 1_23_000, overBy: 1_03_000, lumpSumDiscount: 1_06_000 }).discountBenefitBreach?.reasons, [
+            'Combined benefit ₹1,23,000 is ₹1,03,000 over the permissible limit of ₹20,000 (product discounts ₹13,000 + Commission ₹4,000 + Lump Sum Discount ₹1,06,000)',
+        ]);
+        assert.deepEqual(breaches({ actualBenefit: 21_000, overBy: 1_000, productDiscount: 21_000, commission: 0 }).discountBenefitBreach?.reasons, [
+            'Combined benefit ₹21,000 is ₹1,000 over the permissible limit of ₹20,000 (product discounts ₹21,000)',
+        ]);
     });
 
-    it('reports what is over the limits, with the field at fault', () => {
-        const lines = [line(), line({ discount: 20 })];
-        const breaches = discountBreaches(lines, discountFigures(lines, 400, MSP), LIMITS);
-        assert.deepEqual(
-            breaches.map((b) => [b.kind, b.path.join('.')]),
-            [
-                ['line', 'lineItems.1.discount'],
-                ['lumpSum', 'lumpSumDiscount'],
-                ['msp', 'lineItems.1.discount'],
-            ],
-        );
-        assert.match(breaches[0].message, /up to 10% discount on a line item: Tally Prime Gold has 20%/);
-        assert.equal(breachText(breaches), 'Line discount 20% on Tally Prime Gold (limit 10%); Lump Sum Discount 11.76% of the Total Taxable Amount (limit 5%); Tally Prime Gold is below its MSP');
-    });
-
-    it('nothing is over when the figures sit on the limits or there are none', () => {
-        const lines = [line()];
-        assert.deepEqual(discountBreaches(lines, discountFigures(lines, 90, MSP), LIMITS), []);
-        const high = [line({ discount: 90 })];
-        assert.deepEqual(discountBreaches(high, discountFigures(high, 100, MSP), { lineDiscountPercent: null, lumpSumPercent: null, belowMsp: true }), []);
-    });
-
-    it('with the saved record, only what the save made worse counts', () => {
-        const saved = [line({ discount: 20 })];
-        const before = { lines: saved, figures: discountFigures(saved, 200, MSP) };
-        // Another field was edited: the 20% a manager gave, its lump sum and its below-MSP rate stay.
-        assert.deepEqual(discountBreaches(saved, discountFigures(saved, 200, MSP), LIMITS, before), []);
-        // Raised further: over again.
-        const raised = [line({ discount: 25 })];
-        assert.deepEqual(
-            discountBreaches(raised, discountFigures(raised, 300, MSP), LIMITS, before).map((b) => b.kind),
-            ['line', 'lumpSum', 'msp'],
-        );
-        // A new line over the limit counts even beside an old one.
-        const added = [line({ discount: 20 }), line({ productId: 'p9', productName: 'Tally Server', discount: 15 })];
-        assert.deepEqual(
-            discountBreaches(added, discountFigures(added, 200, MSP), LIMITS, before).map((b) => b.path.join('.')),
-            ['lineItems.1.discount'],
-        );
-    });
-
-    describe('per-product Maximum Discount (CRM-669)', () => {
-        const NONE: DiscountLimits = { lineDiscountPercent: null, lumpSumPercent: null, belowMsp: true };
-        const server = (patch: Partial<PolicyLine> = {}) => line({ productId: 'p2', productName: 'Tally Server', ...patch });
-
-        it('an Own limit replaces the role limit on its lines, stricter or looser', () => {
-            const lines = [line({ discount: 8 }), server({ discount: 8 })];
-            const products = new Map([['p1', 5]]);
-            const breaches = discountBreaches(lines, discountFigures(lines, 0, new Map()), LIMITS, undefined, products);
-            // p1 has its own 5%: 8% is over it, though the role allows 10%. p2 follows the role: 8% is fine.
-            assert.deepEqual(breaches.map((b) => b.path.join('.')), ['lineItems.0.discount']);
-            assert.match(breaches[0].message, /Tally Prime Gold can take up to 5% discount on a line item \(its own limit\): this line has 8%/);
-            assert.equal(breachText(breaches), 'Line discount 8% on Tally Prime Gold (product limit 5%)');
-            // Looser than the role: 25% is within its own 30%.
-            const high = [line({ discount: 25 })];
-            assert.deepEqual(discountBreaches(high, discountFigures(high, 0, new Map()), LIMITS, undefined, new Map([['p1', 30]])), []);
-        });
-
-        it('an Own limit applies even to a role without limits', () => {
-            const lines = [line({ discount: 8 })];
-            assert.equal(discountBreaches(lines, discountFigures(lines, 0, new Map()), NONE, undefined, new Map([['p1', 5]])).length, 1);
-        });
-
-        it('a No limit line is never over the policy, neither its discount nor its MSP', () => {
-            const lines = [line({ discount: 60 }), server({ discount: 60 })];
-            const breaches = discountBreaches(lines, discountFigures(lines, 0, new Map([['p1', 850], ['p2', 850]])), LIMITS, undefined, new Map([['p1', null]]));
-            assert.deepEqual(
-                breaches.map((b) => [b.kind, b.path.join('.')]),
-                [
-                    ['line', 'lineItems.1.discount'],
-                    ['msp', 'lineItems.1.discount'],
-                ],
-            );
-        });
-
-        it('the lump sum limit stays the role\'s', () => {
-            const lines = [line({ discount: 0 })];
-            assert.deepEqual(discountBreaches(lines, discountFigures(lines, 400, new Map()), LIMITS, undefined, new Map([['p1', null]])).map((b) => b.kind), ['lumpSum']);
-        });
-
-        it('with the saved record, a discount already given under its own limit stays', () => {
-            const saved = [line({ discount: 8 })];
-            const products = new Map([['p1', 5]]);
-            const before = { lines: saved, figures: discountFigures(saved, 0, new Map()) };
-            assert.deepEqual(discountBreaches(saved, discountFigures(saved, 0, new Map()), LIMITS, before, products), []);
-        });
-
-        it('knows when products have limits of their own', () => {
-            assert.equal(hasOwnProductLimits(new Map()), false);
-            assert.equal(hasOwnProductLimits(new Map([['p1', null]])), false);
-            assert.equal(hasOwnProductLimits(new Map([['p1', null], ['p2', 3]])), true);
-        });
+    it('gives the general field both checks, and other figures when one changes', () => {
+        const both = breaches({ productsOver: [GOLD], overBy: 1, actualBenefit: 20_001 });
+        assert.equal(both.discountPolicyBreach?.reasons.length, 2);
+        assert.notEqual(both.discountPolicyBreach?.figures, breaches({ productsOver: [GOLD], overBy: 2, actualBenefit: 20_002 }).discountPolicyBreach?.figures);
+        assert.notEqual(both.discountPolicyBreach?.figures, breaches({ productsOver: [{ ...GOLD, discountAmount: 13_000 }], overBy: 1, actualBenefit: 20_001 }).discountPolicyBreach?.figures);
     });
 });

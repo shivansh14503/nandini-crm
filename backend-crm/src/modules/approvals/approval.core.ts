@@ -1,5 +1,5 @@
 import { describeRule, isConditionGroup, type ConditionField, type ConditionGroup, type ConditionNode, type RuleResult } from '../conditions/core/conditions.js';
-import { DISCOUNT_BREACH_FIELD, DISCOUNT_BREACH_LABEL } from '../discount-policy/discountPolicy.core.js';
+import { DISCOUNT_BREACH_FIELDS, DISCOUNT_BREACH_LABELS, isDiscountBreachField, type DiscountBreaches } from '../discount-policy/discountPolicy.core.js';
 import { MODULE_HOLDS, type ApprovalModule, type ApprovalStatusValue, type HoldAction, type RequestStatus, type StepMode, type TaskSource, type TaskStatus, type WhenNobody } from './approval.constants.js';
 
 /**
@@ -41,6 +41,8 @@ export interface ApprovalProcessDef {
     fallbackApprover: string | null;
     /** A step that finds nobody (and no fallback approver): ask the Automation admins, or skip the step. */
     whenNobody: WhenNobody;
+    /** A full admin who reports to nobody needs no approval: the process doesn't apply to what they save (CRM-699). */
+    exemptAdmins: boolean;
     /** What a record this process applies to can't do until it is approved (CRM-653): some of its module's holds. */
     holds: HoldAction[];
 }
@@ -53,18 +55,21 @@ export const LINE_ITEM_FIELDS: readonly ConditionField[] = [
     { key: 'totalDiscountPercent', label: 'Total Discount % (lines and lump sum)', kind: 'number', unit: 'percent' },
     { key: 'lumpSumDiscount', label: 'Lump Sum Discount', kind: 'number', unit: 'amount' },
     { key: 'grandTotalInr', label: 'Grand Total (₹)', kind: 'number', unit: 'rupees' },
-    // Whether the record is over the discount policy (SAL-03): Yes / No (CRM-668). Filled in by the engine, which
-    // gives the approver the policy's own words for what is over it.
-    { key: DISCOUNT_BREACH_FIELD, label: DISCOUNT_BREACH_LABEL, kind: 'boolean' },
 ];
 
-export const LINE_ITEM_MODULES: ReadonlySet<ApprovalModule> = new Set(['quotations', 'opportunities']);
+/**
+ * Whether an opportunity is over the discount policy, over either check and over each (CRM-696): Yes / No. Filled in by
+ * the engine, which gives the approver the policy's own words for what is over it.
+ */
+const DISCOUNT_POLICY_FIELDS: readonly ConditionField[] = DISCOUNT_BREACH_FIELDS.map((key) => ({ key, label: DISCOUNT_BREACH_LABELS[key], kind: 'boolean' }));
 
-/** The module's condition fields plus the line item figures, where the module has line items. */
+const LINE_ITEM_MODULES: ReadonlySet<ApprovalModule> = new Set(['quotations', 'opportunities']);
+
+/** The module's condition fields plus the line item figures, where the module has line items, and an opportunity's discount policy. */
 export function approvalFields(module: ApprovalModule, fields: readonly ConditionField[]): ConditionField[] {
     if (!LINE_ITEM_MODULES.has(module)) return [...fields];
-    const extra = LINE_ITEM_FIELDS.filter((f) => !fields.some((x) => x.key === f.key));
-    return [...fields, ...extra];
+    const extra = [...LINE_ITEM_FIELDS, ...(module === 'opportunities' ? DISCOUNT_POLICY_FIELDS : [])];
+    return [...fields, ...extra.filter((f) => !fields.some((x) => x.key === f.key))];
 }
 
 const num = (value: unknown): number => {
@@ -159,6 +164,15 @@ export function matchedReasons(root: ConditionGroup, results: readonly RuleResul
         if (node && !isConditionGroup(node)) out.push(describeRule(node, fields));
     }
     return [...new Set(out)];
+}
+
+/** `matchedReasons` with what is over the discount policy in the policy's own words, which say more than "Over the Discount Policy is Yes". */
+export function withPolicyReasons(root: ConditionGroup, reasons: readonly string[], breaches: DiscountBreaches): string[] {
+    const over = conditionFieldKeys(root)
+        .filter(isDiscountBreachField)
+        .flatMap((key) => breaches[key]?.reasons ?? []);
+    if (over.length === 0) return [...reasons];
+    return [...new Set([...reasons.filter((reason) => !DISCOUNT_BREACH_FIELDS.some((key) => reason.startsWith(DISCOUNT_BREACH_LABELS[key]))), ...over])];
 }
 
 // ── Steps ────────────────────────────────────────────────────────────────────

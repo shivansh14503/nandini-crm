@@ -65,6 +65,8 @@ const processBody = {
     escalateTo: optionalUsername,
     fallbackApprover: optionalUsername,
     whenNobody: z.enum(WHEN_NOBODY).default('admins'),
+    /** A full admin who reports to nobody needs no approval (CRM-699). */
+    exemptAdmins: z.boolean().default(false),
     /** What a record that isn't approved can't do (CRM-653); left out: every hold of the module. */
     holds: z
         .array(z.enum(HOLD_ACTIONS))

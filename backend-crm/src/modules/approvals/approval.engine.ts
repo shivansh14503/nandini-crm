@@ -20,12 +20,12 @@ import { APPROVAL_PENDING_STAGE, asClosedWon } from '../opportunities/opportunit
 import type { RecordEvent, RecordEventHandler } from '../record-events/recordEvents.handlers.js';
 import { normalizeRole, SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
 import { adminRoleNames } from '../roles/roleRegistry.js';
-import { hasAdminArea } from '../shared/accessControl.js';
+import { hasAdminArea, isFullAdmin } from '../shared/accessControl.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { APPROVALS_ENTITY_MODULE, APPROVAL_USER, isApprovalModule, MAX_STEP_APPROVERS, MODULE_HOLDS, SWEEP_BATCH, type ApprovalModule, type HoldAction, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
-import { DISCOUNT_BREACH_FIELD, DISCOUNT_BREACH_LABEL } from '../discount-policy/discountPolicy.core.js';
-import { discountBreachText } from '../discount-policy/discountPolicy.service.js';
-import { LINE_ITEM_MODULES, approvalRecord, conditionFieldKeys, fingerprintOf, gateState, heldText, matchedReasons, parseHolds, statusOfGate, stepOutcome, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
+import { DISCOUNT_BREACH_FIELDS, isDiscountBreachField, type DiscountBreaches } from '../discount-policy/discountPolicy.core.js';
+import { dealDiscountBreaches } from '../discount-policy/discountPolicy.service.js';
+import { approvalRecord, fingerprintOf, gateState, heldText, matchedReasons, parseHolds, statusOfGate, stepOutcome, withPolicyReasons, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
 import { setApprovalStatus, syncApprovalStatus } from './approval.status.js';
 import { openKeyOf } from './approval.lock.js';
 import { activeProcesses, approvalConditionFields, parseSteps, toProcessDef, type ApprovalProcessRow } from './approval.processes.js';
@@ -109,31 +109,38 @@ interface Assessment {
     last: ApprovalRequest | null;
 }
 
-/** A record as the entry conditions read it, and what it has over the discount policy, in words. */
-async function readable(module: ApprovalModule, raw: Record<string, unknown>, now: Date): Promise<{ record: ReturnType<typeof conditionRecord>; breach: string }> {
-    // Whether the record is over the discount policy (SAL-03) is a Yes / No condition field like the line item figures.
-    const breach = LINE_ITEM_MODULES.has(module) ? await discountBreachText(module, raw) : '';
-    const values = approvalRecord(module, { ...raw, [DISCOUNT_BREACH_FIELD]: breach !== '' });
-    return { record: conditionRecord(values, text(raw.createdBy) || APPROVAL_USER, now), breach };
+/** A record as the entry conditions read it, and what an opportunity has over the discount policy. */
+async function readable(module: ApprovalModule, raw: Record<string, unknown>, now: Date): Promise<{ record: ReturnType<typeof conditionRecord>; breaches: DiscountBreaches }> {
+    // Whether it is over the discount policy, and over which check (CRM-696), are Yes / No condition fields like the line item figures.
+    const breaches = module === 'opportunities' ? await dealDiscountBreaches(raw) : {};
+    const values = approvalRecord(module, { ...raw, ...(module === 'opportunities' ? Object.fromEntries(DISCOUNT_BREACH_FIELDS.map((key) => [key, key in breaches])) : {}) });
+    return { record: conditionRecord(values, text(raw.createdBy) || APPROVAL_USER, now), breaches };
 }
 
-/** What an approval of these values by `process` covers. The policy's words, not just Yes, so a changed discount over the policy asks for approval again. */
-const coveredValues = (process: ApprovalProcessDef, { record, breach }: Awaited<ReturnType<typeof readable>>): string =>
-    fingerprintOf(process.conditions, record, (r, key) => (key === DISCOUNT_BREACH_FIELD ? breach : steadyValue(r, key)));
+/** What an approval of these values by `process` covers. The policy's figures, not just Yes, so a changed discount over the policy asks for approval again. */
+const coveredValues = (process: ApprovalProcessDef, { record, breaches }: Awaited<ReturnType<typeof readable>>): string =>
+    fingerprintOf(process.conditions, record, (r, key) => (isDiscountBreachField(key) ? (breaches[key]?.figures ?? '') : steadyValue(r, key)));
 
-/** The first process that applies to these values of a record (`entityId` null: not saved yet), or null when none does. */
-async function assess(module: ApprovalModule, entityId: string | null, raw: Record<string, unknown>, processes: readonly ApprovalProcessDef[]): Promise<Assessment | null> {
+/** The person whose save a record's values are: who sends it, else who saved it last. */
+const personBehind = (raw: Record<string, unknown>, sendBy?: string): string => sendBy ?? (text(raw.updatedBy) || text(raw.createdBy));
+
+/** A full admin who reports to nobody (CRM-699): there is no manager to ask, so a process may let them pass. */
+async function isAdminWithoutManager(username: string): Promise<boolean> {
+    if (!username) return false;
+    const user = await prisma.user.findUnique({ where: { username }, select: { role: true, reportsTo: { select: { isActive: true, isGroupUser: true } } } });
+    return Boolean(user && isFullAdmin(user) && !(user.reportsTo?.isActive && !user.reportsTo.isGroupUser));
+}
+
+/** The first process that applies to these values of a record (`entityId` null: not saved yet), saved by `person`, or null when none does. */
+async function assess(module: ApprovalModule, entityId: string | null, raw: Record<string, unknown>, processes: readonly ApprovalProcessDef[], person: string): Promise<Assessment | null> {
     const fields = await approvalConditionFields(module);
     const read = await readable(module, raw, new Date());
     const context = businessConditionContext(recordValue);
     for (const process of processes) {
         const evaluation = evaluateConditions(process.conditions, read.record, fields, context);
         if (!evaluation.matched) continue;
-        let reasons = matchedReasons(process.conditions, evaluation.rules, fields);
-        // The policy's own words say more than "Over the Discount Policy is Yes".
-        if (read.breach && conditionFieldKeys(process.conditions).includes(DISCOUNT_BREACH_FIELD)) {
-            reasons = [...reasons.filter((r) => !r.startsWith(DISCOUNT_BREACH_LABEL)), ...read.breach.split('; ')];
-        }
+        if (process.exemptAdmins && (await isAdminWithoutManager(person))) continue;
+        const reasons = withPolicyReasons(process.conditions, matchedReasons(process.conditions, evaluation.rules, fields), read.breaches);
         const fingerprint = coveredValues(process, read);
         const last = entityId ? await prisma.approvalRequest.findFirst({ where: { module, entityId, processId: process.id }, orderBy: { submittedAt: 'desc' } }) : null;
         const state = gateState(true, fingerprint, last ? { status: last.status as RequestStatus, fingerprint: last.fingerprint } : null);
@@ -153,7 +160,7 @@ async function standingOf(module: ApprovalModule, entityId: string, sendBy: stri
     if (!stored) return OPEN(true);
     // A deal waiting at Approval Pending is asked about as the won deal it becomes (CRM-682).
     const raw = module === 'opportunities' && stored.salesStage === APPROVAL_PENDING_STAGE ? asClosedWon(stored) : stored;
-    const found = await assess(module, entityId, raw, processes);
+    const found = await assess(module, entityId, raw, processes, personBehind(raw, sendBy));
     if (!found) return OPEN(true);
     const { process, state, reasons, fingerprint, last } = found;
     // Asked about only by the save that closes it as won (CRM-684): until then it needs nothing.
@@ -439,9 +446,9 @@ export interface ClosingHold {
     /**
      * Sends the saved deal for approval in the save's own transaction. `won`: the saved record as the won deal it
      * becomes; `returnStage`: where it goes back to unless it is approved (null: its stage doesn't follow the request).
-     * `finish` follows once the save is committed.
+     * `finish` follows once the save is committed. `note`: what the approver is told ahead of the reasons.
      */
-    send(tx: TransactionClient, won: Record<string, unknown> & { id: string }, submitter: string, returnStage: string | null): Promise<SentDeal>;
+    send(tx: TransactionClient, won: Record<string, unknown> & { id: string }, submitter: string, returnStage: string | null, note?: string): Promise<SentDeal>;
 }
 
 /**
@@ -452,21 +459,21 @@ export async function closingHold(entityId: string | null, deal: Record<string, 
     if (!(await loadApprovals()).enabled) return null;
     const processes = await activeProcesses(prisma, 'opportunities');
     if (processes.length === 0) return null;
-    const found = await assess('opportunities', entityId, deal, processes);
+    const found = await assess('opportunities', entityId, deal, processes, personBehind(deal));
     if (!found || found.state === 'open' || !found.process.holds.includes('closedWon')) return null;
     const { process, state, reasons, fingerprint } = found;
     if (before) {
-        const was = await assess('opportunities', entityId, before, processes);
+        const was = await assess('opportunities', entityId, before, processes, personBehind(before));
         if (was?.process.id === process.id && was.fingerprint === fingerprint) return null;
     }
     return {
         state,
         reasons,
-        async send(tx, won, submitter, returnStage) {
+        async send(tx, won, submitter, returnStage, note) {
             const notices: NotificationInput[] = [];
             const covered = coveredValues(process, await readable('opportunities', won, new Date()));
             const label = recordLabel(WORKFLOW_MODULE_INFO.opportunities, won.id, won);
-            const request = await openRequest(tx, { process, module: 'opportunities', entityId: won.id, label, fingerprint: covered, reasons, submitter, returnStage }, notices);
+            const request = await openRequest(tx, { process, module: 'opportunities', entityId: won.id, label, fingerprint: covered, reasons: note ? [note, ...reasons] : reasons, submitter, returnStage }, notices);
             return { waiting: request.status === 'pending', finish: () => settle(request, notices) };
         },
     };

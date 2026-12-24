@@ -239,7 +239,7 @@ export const PRODUCT_TALLY_SERIAL_RULES: FieldRule[] = [
 ];
 
 /**
- * Products (CRM-669): Maximum Discount (%) is the product's own line discount limit, so it shows (emptied while hidden)
+ * Products (CRM-669): Maximum Discount (%) is the product's own permissible discount, so it shows (emptied while hidden)
  * and is needed only while Maximum Discount is Own limit. Seeded by migration `20270418090000_product_max_discount`.
  */
 export const PRODUCT_MAX_DISCOUNT_RULES: FieldRule[] = [
