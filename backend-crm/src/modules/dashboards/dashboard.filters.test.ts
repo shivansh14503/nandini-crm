@@ -171,7 +171,10 @@ describe('the periods around today', () => {
     it('compare dates of the viewer’s own with as many before them, unless they are still to come', () => {
         const custom = (from: string, to: string) => resolvePeriod({ preset: 'custom', from, to }, TODAY, 4)!.previous;
         assert.equal(custom('2026-12-18', '2026-12-31'), null);
-        assert.deepEqual(custom(TODAY, '2026-12-18'), { from: '2026-12-15', to: '2026-12-16' });
+        // One that goes on after today: as many of the days before as have passed.
+        assert.deepEqual(custom(TODAY, '2026-12-18'), { from: '2026-12-15', to: '2026-12-15' });
+        assert.deepEqual(custom('2026-12-11', '2026-12-31'), { from: '2026-11-20', to: '2026-11-26' });
+        assert.deepEqual(custom('2026-12-11', TODAY), { from: '2026-12-04', to: '2026-12-10' });
         assert.deepEqual(custom('2026-12-16', '2026-12-16'), { from: '2026-12-15', to: '2026-12-15' });
     });
 

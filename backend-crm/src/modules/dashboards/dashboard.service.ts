@@ -114,7 +114,7 @@ export const dashboardUpdateSchema = z.object({
 /** One person's own arrangement of something built in, or of a role dashboard. */
 export const personalLayoutSchema = z.object({
     widgets: widgetsSchema,
-    /** The `layoutAt` the client read, null when they had none: one saved since then, in another window, answers 409 STALE_WRITE. Left out, the last save holds. */
+    /** The `layoutAt` the client read, null when they had none: one saved since then, in another window, answers 409 STALE_WRITE. Left out (a page from before this was asked for), a later save holds. */
     layoutAt: z.iso.datetime({ offset: true, error: 'layoutAt must be when your own version was last saved.' }).nullish(),
 });
 
@@ -724,7 +724,9 @@ export const dashboardService = {
     /** Chooses the screen or dashboard the page opens on (null = the default). */
     async setHome(body: unknown, user: AuthUser): Promise<{ homeId: string }> {
         const { dashboardId } = dashboardHomeSchema.parse(body);
-        if (dashboardId && dashboardId !== STARTER_DASHBOARD_ID) {
+        // A stored one means Today (`resolveHomeId`): it would look chosen, and never be opened.
+        if (dashboardId === STARTER_DASHBOARD_ID) throw HttpError.badRequest('The Dashboard page can’t open on the standard reports.');
+        if (dashboardId) {
             const { screens, rows } = await visibleRows(user);
             if (!screens.some((s) => s.key === dashboardId) && !rows.some((r) => r.id === dashboardId)) throw notFound();
         }

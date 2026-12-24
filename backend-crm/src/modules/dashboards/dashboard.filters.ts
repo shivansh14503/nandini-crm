@@ -108,7 +108,8 @@ const earlier = (a: string, b: string) => (a < b ? a : b);
  * The days a period covers and the days it is compared with; null for "all time". A calendar period (week, month,
  * quarter, year) is whole, so dates still ahead count; while it runs, the one before is cut as many days in ("1 to 17
  * December" against "1 to 17 November"), a finished one is compared with the whole one before. A run of days
- * (the last 30, the viewer's own dates) is compared with as many days just before it. "The next 7 days" start today, as in
+ * (the last 30, the viewer's own dates) is compared with as many days just before it, and one that ends after today with as
+ * many of those as have passed. "The next 7 days" start today, as in
  * the Filter dialog.
  */
 export function resolvePeriod(period: Period, today: string, fyStartMonth: number): ResolvedPeriod | null {
@@ -120,8 +121,8 @@ export function resolvePeriod(period: Period, today: string, fyStartMonth: numbe
     const months = (start: string, span: number): PeriodRange => ({ from: start, to: addDays(monthStart(start, span), -1) });
     const monthBlock = (start: string, span: number) => block(months(start, span), months(monthStart(start, -span), span));
     const run = (from: string, to: string): ResolvedPeriod => {
-        const days = daysBetween(from, to) + 1;
-        return { range: { from, to }, previous: from > today ? null : { from: addDays(from, -days), to: addDays(from, -1) } };
+        const before = addDays(from, -(daysBetween(from, to) + 1));
+        return { range: { from, to }, previous: from > today ? null : { from: before, to: earlier(addDays(before, daysBetween(from, today)), addDays(from, -1)) } };
     };
     // Monday to Sunday, as the Filter dialog's "this week".
     const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));

@@ -11,8 +11,8 @@ import { loadToday } from './today.screen.js';
 
 /**
  * The fixed screens of the Dashboard page (Today, Sales, Support, Team, Renewals): what each can be narrowed by, who
- * sees its tab, and what answers it. A new screen is added here, in `SCREEN_KEYS`, and in the frontend's registry
- * (`components/dashboards/screens`).
+ * sees its tab, and what answers it. A new screen is added here, in `SCREEN_KEYS` and with the widgets of its tab
+ * (`TAB_WIDGETS`, dashboard.tabs.ts).
  */
 
 type Viewer = Pick<AuthUser, 'role'>;

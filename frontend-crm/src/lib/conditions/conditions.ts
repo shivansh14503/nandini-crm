@@ -315,6 +315,10 @@ export interface ConditionProblem {
 }
 
 const isDay = (v: string | undefined): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+/** A day the calendar has, in a year somebody means: a date field makes the year 26 of a typed "26", and no clock counts from there. */
+const isPickedDay = (v: string | undefined) => isDay(v) && /^(19|2\d)/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+/** Counted back from today, more days than this lead out of the calendar. */
+const MOST_DAYS_OLD = 100_000;
 const isNumber = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v));
 const isWholeDays = (v: string | undefined): v is string => isNumber(v) && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 3650;
 
@@ -333,12 +337,14 @@ export function ruleProblem(rule: ConditionRule, field: ConditionField | undefin
         case 'days':
             if (!isNumber(rule.value)) return `Enter a number for ${field.label}.`;
             if (rule.op === 'between' && !isNumber(rule.value2)) return `Enter both numbers for ${field.label}.`;
-            return undefined;
+            return field.kind === 'days' && [rule.value, rule.op === 'between' ? rule.value2 : 0].some((days) => Math.abs(Number(days)) > MOST_DAYS_OLD) ? `Enter at most ${MOST_DAYS_OLD} days for ${field.label}.` : undefined;
         case 'boolean':
             return rule.value === 'yes' || rule.value === 'no' ? undefined : `Pick Yes or No for ${field.label}.`;
-        case 'date':
-            if (rule.op === 'between') return isDay(rule.value) && isDay(rule.value2) ? undefined : `Pick both dates for ${field.label}.`;
-            return isDay(rule.value) ? undefined : `Pick a date for ${field.label}.`;
+        case 'date': {
+            const days = rule.op === 'between' ? [rule.value, rule.value2] : [rule.value];
+            if (!days.every(isDay)) return `Pick ${days.length === 2 ? 'both dates' : 'a date'} for ${field.label}.`;
+            return days.every(isPickedDay) ? undefined : `Pick a date between the years 1900 and 2999 for ${field.label}.`;
+        }
     }
 }
 

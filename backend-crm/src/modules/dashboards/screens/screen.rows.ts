@@ -54,8 +54,8 @@ export const rupeesOf = (amount: Prisma.Decimal, currency: string, rate: Prisma.
  */
 export const mayCall = (user: AuthUser, activity: { assignedTo: string; createdBy: string }): boolean => canAccessRecord(user, activity, 'activities', 'list');
 
-/** What a row needs of an activity: also read by the Today screen, which finds its activities itself. */
-export const ACTIVITY_ROW_SELECT = {
+/** What a row needs of an activity. */
+const ACTIVITY_ROW_SELECT = {
     id: true,
     subject: true,
     followupType: true,

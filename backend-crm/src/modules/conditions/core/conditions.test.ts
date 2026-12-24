@@ -10,6 +10,7 @@ import {
     dateRange,
     describeRule,
     evaluateConditions,
+    ruleProblem,
     toDay,
     validateConditions,
     type ConditionContext,
@@ -192,6 +193,22 @@ describe('condition engine: validation and wording', () => {
             ],
         );
         assert.deepEqual(validateConditions(all({ field: 'status', op: 'changed' }, { field: 'closeDate', op: 'today' }), FIELDS), []);
+    });
+
+    it('takes only days of the calendar, in a year somebody means', () => {
+        const age: ConditionField = { key: 'ageDays', label: 'Age (Days)', kind: 'days' };
+        const said = (rule: ConditionRule) => ruleProblem(rule, [...FIELDS, age].find(({ key }) => key === rule.field));
+        assert.equal(said({ field: 'closeDate', op: 'before', value: '2026-12-31' }), undefined);
+        assert.equal(said({ field: 'closeDate', op: 'between', value: '1900-01-01', value2: '2999-12-31' }), undefined);
+        // A date field makes the year 26 of a typed "26".
+        for (const value of ['0026-12-23', '1899-12-31', '3000-01-01', '9999-12-31', '2026-02-31']) {
+            assert.equal(said({ field: 'closeDate', op: 'before', value }), 'Pick a date between the years 1900 and 2999 for Close Date.', value);
+        }
+        assert.equal(said({ field: 'closeDate', op: 'between', value: '2026-12-01', value2: '0026-12-23' }), 'Pick a date between the years 1900 and 2999 for Close Date.');
+        assert.equal(said({ field: 'closeDate', op: 'before', value: '2026-13-01' }), 'Pick a date for Close Date.');
+        assert.equal(said({ field: 'ageDays', op: 'gte', value: '100000' }), undefined);
+        assert.equal(said({ field: 'ageDays', op: 'gte', value: '740000' }), 'Enter at most 100000 days for Age (Days).');
+        assert.equal(said({ field: 'ageDays', op: 'between', value: '1', value2: '740000' }), 'Enter at most 100000 days for Age (Days).');
     });
 
     it('limits nesting depth and the number of rules', () => {
