@@ -1885,6 +1885,19 @@ with Shivansh on 2026-12-14 (Jira CRM-389, Claude Doc "Sub-opportunities plan");
 - [x] That dialog is the only way to send an opportunity: no banner, button or Needs Approval status before it, and its
       PDF and customer emails are never held (CRM-684).
 
+### Phase 33 — Pulse: who is using what (epic CRM-685, 2026-12-24)
+
+Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an admin switches it on (system design §8.65).
+
+- [x] What people have open is recorded, with active and idle time: tables of its own, one row a stretch, kept 90 days and
+      as daily totals a year (CRM-686).
+- [x] Pulse › Settings: recording, what counts as needing attention, who sees whom, the notice staff accept before
+      anything is recorded, how long it is kept (CRM-687).
+- [ ] Right now: everyone at a glance, who needs attention first, with a reminder button (CRM-688).
+- [ ] One person's day: what they opened, their calls, meetings, emails and changes on one timeline (CRM-689).
+- [ ] Team: work done on time, person by person and day by day, with an export (CRM-690).
+- [ ] Everybody's own day in My Profile, and a daily summary email to each manager (CRM-691).
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):

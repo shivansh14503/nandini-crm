@@ -79,6 +79,9 @@ export const ROUTES = {
     REFERRAL_EDIT: (id: string | number) => `/referrals/${id}/edit`,
     /** The signed-in user's approval requests (AUT-03); `?request=<id>` opens one. */
     APPROVALS: '/approvals',
+    /** Pulse (CRM-685): who is using what, one person's day, the team's work, and its settings (`?tab=now|team|settings`). */
+    PULSE: '/pulse',
+    PULSE_SETTINGS: '/pulse?tab=settings',
     /** My Profile (any signed-in user); `?tab=notifications` / `?tab=connected-accounts` / `?tab=security` open those tabs. */
     PROFILE: '/profile',
     PROFILE_SECURITY: '/profile?tab=security',

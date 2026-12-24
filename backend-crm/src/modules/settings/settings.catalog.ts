@@ -21,3 +21,4 @@ import '../pdf/printButtons.setting.js';
 import '../record-pickers/recordPickers.setting.js';
 import '../search/search.settings.js';
 import '../document-series/documentFileNames.setting.js';
+import '../pulse/pulse.setting.js';

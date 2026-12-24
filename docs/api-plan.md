@@ -1,6 +1,6 @@
 # Nandini CRM — API Plan
 
-> **Status:** living document. Lists every endpoint of `backend-crm` as of 2026-12-23 (dashlets, §2.21: `boards` in `GET /dashboards`, the built-in tabs in `/dashboards/:id/layout`, `POST /dashboards/widget-export`, periods ahead of today; as of 2026-12-22: the redesigned Dashboard page, §2.21: `/dashboards/screens/:key` and `/dashboards/records` replace `/home` (GET), `/my-day`, `/team-board`, `/pipeline`, `/billing`, `/renewals` and `/goals/progress`; as of 2026-12-16: CRM-583/584: catalog fields carry `from`, at most 10 custom fields on per module; CRM-574: `GET /search/settings`, `GET /admin/global-search/catalog`, setting `customization.globalSearch`, `/search` `modules` and per-module suggestions; CRM-572: company setting `documents.fileNames`, record PDF file names; as of 2026-12-08: CRM-311: `/development-projects/:id/close`, `/reopen` and `/timeline`; CRM-310: development project bell kinds, `developmentProjects.reminders` setting, `dev_project_update` / `dev_project_reminder` email templates; CRM-309: `/development-projects` version loop; CRM-307: `/development-projects`, `/files` module `development-projects`; earlier, as of 2026-12-05: DAT-05 PR A: `/admin/exports`, role `exportRowLimit`; DAT-04 PR E: `/import/mappings`; DAT-04 PR C: `POST /import/:entity/preview`; DAT-04 PR D: "Undo this import",
+> **Status:** living document. Lists every endpoint of `backend-crm` as of 2026-12-24 (Pulse, §2.32: `/api/pulse`; as of 2026-12-23: dashlets, §2.21: `boards` in `GET /dashboards`, the built-in tabs in `/dashboards/:id/layout`, `POST /dashboards/widget-export`, periods ahead of today; as of 2026-12-22: the redesigned Dashboard page, §2.21: `/dashboards/screens/:key` and `/dashboards/records` replace `/home` (GET), `/my-day`, `/team-board`, `/pipeline`, `/billing`, `/renewals` and `/goals/progress`; as of 2026-12-16: CRM-583/584: catalog fields carry `from`, at most 10 custom fields on per module; CRM-574: `GET /search/settings`, `GET /admin/global-search/catalog`, setting `customization.globalSearch`, `/search` `modules` and per-module suggestions; CRM-572: company setting `documents.fileNames`, record PDF file names; as of 2026-12-08: CRM-311: `/development-projects/:id/close`, `/reopen` and `/timeline`; CRM-310: development project bell kinds, `developmentProjects.reminders` setting, `dev_project_update` / `dev_project_reminder` email templates; CRM-309: `/development-projects` version loop; CRM-307: `/development-projects`, `/files` module `development-projects`; earlier, as of 2026-12-05: DAT-05 PR A: `/admin/exports`, role `exportRowLimit`; DAT-04 PR E: `/import/mappings`; DAT-04 PR C: `POST /import/:entity/preview`; DAT-04 PR D: "Undo this import",
 > `GET|POST /api/admin/imports/:id/undo`, `POST /:id/undo/cancel` (§2.11), `actions.undoImport` on IMPORT audit entries;
 > DAT-04 PR A: Import history
 > `/api/admin/imports` (§2.11), `POST /import/:entity` takes `headers` / `mapping` / `mappingId`, import job status
@@ -2229,6 +2229,19 @@ clock; none last).
 `GET /api/files/:id` serves a ticket email's file (module `tickets`) to whoever can see its ticket. A customer email
 sent from a ticket whose team has Email to ticket on (`POST /api/record-emails/tickets/:recordId/send`, COM-01) gets the ticket number in
 brackets in its subject and the team's address as Reply-To, so the answer threads back into the ticket.
+
+### 2.32 Pulse (epic CRM-685)
+
+Who is using what in the CRM (system design §8.65). Its settings are the company setting `monitoring.pulse`
+(`GET / PUT / DELETE /api/admin/settings/monitoring.pulse`, Monitoring area). Every answer is `Cache-Control: no-store`.
+An admin signed in as somebody else records nothing.
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/pulse/me` | any signed-in user | `{ enabled, recording, notice, sees: everyone \| people \| nobody, ownDay }`: whether my activity is recorded, the notice I still have to accept (else null), whose activity I may see |
+| POST | `/api/pulse/beat` | any signed-in user | `{ page, record?: { module, id }, idleSeconds }` → `{ recording }`. What I have open now; the web app sends one a minute and on every change. `recording: false` tells it to stop. Outside business hours (when the setting says so) nothing is written |
+| POST | `/api/pulse/notice/accept` | any signed-in user | → the same as `/me`. `403 IMPERSONATION_FORBIDDEN` while signed in as somebody else |
+| GET | `/api/pulse/notice/people` | Monitoring area | `[{ username, name, photoUrl, acceptedAt }]`: who accepted the notice as it stands now, those who haven't first |
 
 ## 3. Rate limits
 
