@@ -10,7 +10,7 @@ import { RankList } from '../../kit/RankList';
 import { useShowAll } from '../../kit/useShowAll';
 import { useStoredPick } from '../../kit/useStoredPick';
 import { useDesk } from '../../records/desk';
-import { useNothing } from '../asked';
+import { useAsked, useNothing } from '../asked';
 import { ENOUGH, TICKET_TOPIC_KEYS, TICKET_TOPICS, type TicketTopic } from './ticketQueue';
 
 export interface TicketTopicsPanelProps {
@@ -32,6 +32,7 @@ export function TicketTopicsPanel({ data, stale, title, topic: own, limit }: Tic
     const topic = own ?? picked;
     const [all, showAll] = useShowAll(limit, topic);
     const nothing = useNothing();
+    const days = useAsked()?.period;
     const { period, day, opened } = data;
     const { label: by, field, unset } = TICKET_TOPICS[topic];
     const rows = data[topic];
@@ -47,7 +48,7 @@ export function TicketTopicsPanel({ data, stale, title, topic: own, limit }: Tic
                 total={opened.value < ENOUGH ? null : opened.value}
                 limit={shown.length}
                 unset={unset}
-                empty={nothing(['tickets']) ?? 'No tickets opened in this period'}
+                empty={nothing(['tickets'], { days }) ?? 'No tickets opened in this period'}
                 onPick={({ key, label }) => desk.show({ title: 'Opened tickets', set: 'opened-tickets', span: daysText(untilToday(period, day), day), where: [{ field, value: key, label: key ? label : unset }] })}
             />
             {rows.length > shown.length && (

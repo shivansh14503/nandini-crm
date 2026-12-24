@@ -6,7 +6,7 @@ import { daysText, untilToday } from '../../kit/numbers';
 import { RankList } from '../../kit/RankList';
 import { useStoredPick } from '../../kit/useStoredPick';
 import { useDesk } from '../../records/desk';
-import { useNothing } from '../asked';
+import { useAsked, useNothing } from '../asked';
 import { BREAKDOWNS, SALES_METRICS, type BreakdownKey } from './salesMetrics';
 import { useFigureBeside } from './trendFigure';
 
@@ -30,6 +30,7 @@ export function BreakdownPanel({ data: { metrics, period, day }, stale, title, b
     );
     const beside = useFigureBeside(picked);
     const nothing = useNothing();
+    const days = useAsked()?.period;
     const metric = metrics.find(({ key }) => key === (measure ?? beside));
     if (!metric) return null;
     const { field, unset } = BREAKDOWNS[by];
@@ -45,7 +46,7 @@ export function BreakdownPanel({ data: { metrics, period, day }, stale, title, b
                 money={metric.money}
                 hue={metric.money ? 'money' : 'accent'}
                 unset={unset}
-                empty={nothing([face.module]) ?? `No ${face.noun} in this period`}
+                empty={nothing([face.module], { days }) ?? `No ${face.noun} in this period`}
                 limit={limit}
                 onPick={({ key, label }) => desk.show({ title: face.label, set: face.set, span: daysText(untilToday(period, day), day), where: [{ field, value: key, label: key ? label : unset }] })}
             />

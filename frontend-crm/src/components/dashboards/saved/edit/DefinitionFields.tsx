@@ -121,7 +121,7 @@ export function DefinitionFields({ widget, module, definition, fresh, onOwn, onT
                 {view !== 'number' && (
                     <Box sx={piecesSx}>
                         {setup.kind === 'table' ? <TableSetup catalog={offered} definition={setup} hints={false} onChange={own} /> : <SummarySetup catalog={offered} definition={setup} hints={false} onChange={own} />}
-                        {view === 'chart' && <ChartSetup catalog={offered} definition={setup} forms={chartFormsOf(setup)} onChange={own} />}
+                        {view === 'chart' && <ChartSetup catalog={offered} definition={setup} forms={chartFormsOf(setup, offered)} onChange={own} />}
                     </Box>
                 )}
                 {view === 'list' && <RowsField value={widget.rows} onTyping={onTyping} onChange={(next) => onChange({ rows: next })} />}

@@ -3,7 +3,8 @@ import { DASHLET_SPECS } from './specs';
 
 /** What somebody set on a built-in dashlet, as its panel takes it; with nothing set, what the dashlet comes with. Pure. */
 
-const specOf = ({ source }: Pick<Widget, 'source'>) => (source.kind === 'builtin' ? DASHLET_SPECS[source.widgetKey] : null);
+/** What can be set on a built-in dashlet; null = it runs a definition. */
+export const specOf = ({ source }: Pick<Widget, 'source'>) => (source.kind === 'builtin' ? DASHLET_SPECS[source.widgetKey] : null);
 
 /** The pieces it shows, in order, of `all` its panel can draw. One there no longer is, is left out. */
 export function partsOf<K extends string>(widget: Pick<Widget, 'source' | 'options'>, all: readonly K[]): K[] {

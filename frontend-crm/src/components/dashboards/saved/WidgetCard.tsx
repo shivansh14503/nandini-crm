@@ -39,7 +39,7 @@ export function WidgetCard(props: WidgetCardProps) {
 function WidgetBody({ widget, page: picked, tab }: WidgetCardProps) {
     const name = widgetName(widget);
     const { source, report, builtin } = widget;
-    const viewer = useAuth().user?.username;
+    const viewer = useAuth().user;
     const { data: people, isError } = useDashboardPeople();
     /** The one person it is about, whoever looks at it. */
     const person = widget.people?.kind === 'user' && takesPeople(widget) ? widget.people.username : null;

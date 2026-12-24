@@ -48,7 +48,8 @@ const besideSx: Sx = { display: 'flex', alignItems: 'center', flexShrink: 0, max
 export function CardHeading({ title, href, tip, figure, notes, aside, stale = false, sx }: CardHeadingProps) {
     const head = useContext(HeadContext);
     const name = head?.name ?? title;
-    const says = [head?.about, tip].filter(Boolean).join('\n') || undefined;
+    // Never the name over itself: a list nobody named is called what it shows.
+    const says = [head?.about, tip].flatMap((text) => text?.split('\n') ?? []).filter((line) => line !== name).join('\n') || undefined;
     return (
         <Box sx={{ minHeight: 32, display: 'flex', alignItems: 'flex-start', gap: '8px', ...sx }}>
             {/* What stands aside is at the right end, or, on a line of its own, at the left. */}

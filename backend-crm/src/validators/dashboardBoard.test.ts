@@ -261,7 +261,7 @@ interface Asked {
     records?: Record<string, { conditions?: { match: string; conditions: unknown[] } | null; within?: { field: string; period: { preset: string } } | null; columns?: string[] }>;
 }
 interface Nothing {
-    nothingOf(asked: Asked | null, modules: readonly string[], nameOf: (period: { preset: string }) => string): string | null;
+    nothingOf(asked: Asked | null, modules: readonly string[], nameOf: (period: { preset: string }) => string, looked?: { days?: { preset: string }; part?: boolean }): string | null;
     inSentence(period: { preset: string }, name: string): string;
 }
 
@@ -290,6 +290,23 @@ describe('a list without rows', { skip }, () => {
         assert.equal(await says(asked, 'opportunities'), null);
         assert.equal(await says(asked, 'quotations'), 'Nothing for next month');
         assert.equal(await says({ records: { leads: { conditions } } }, 'activities', 'leads'), 'Nothing meets its conditions');
+    });
+
+    it('names the days its rows are of, once conditions narrow it: others may meet them on another day', async () => {
+        const { nothingOf } = await load<Nothing>('screens/nothing.ts');
+        const planned = (asked: Asked, preset: string) => nothingOf(asked, ['leads'], () => NAMES[preset], { days: { preset } });
+        assert.equal(planned({ records: { leads: { conditions } } }, 'tomorrow'), 'Nothing for tomorrow meets its conditions');
+        assert.equal(planned({ records: { leads: { conditions } } }, 'all'), 'Nothing meets its conditions');
+        // Without any, the panel says it in words of its own.
+        assert.equal(planned({}, 'tomorrow'), null);
+    });
+
+    it('speaks for the part that was pressed only', async () => {
+        const { nothingOf } = await load<Nothing>('screens/nothing.ts');
+        const part = (asked: Asked) => nothingOf(asked, ['tickets'], ({ preset }) => NAMES[preset], { part: true });
+        assert.equal(part({ records: { tickets: { conditions } } }), 'Nothing here meets its conditions');
+        assert.equal(part({ records: { tickets: within('next_month') } }), 'Nothing here for next month');
+        assert.equal(part({}), null);
     });
 
     it('writes a number of days as in a sentence', async () => {

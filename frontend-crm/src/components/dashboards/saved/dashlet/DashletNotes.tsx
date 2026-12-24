@@ -6,16 +6,19 @@ import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import { Box } from '@mui/material';
 import { countConditions } from '@/components/settings/conditions/ConditionBuilder';
-import { useDashboardPeople, usePeriodFields, useWidgetRun } from '@/hooks/queries/useDashboards';
-import type { DashboardFilters, Period, WidgetDto } from '@/types/dashboard.types';
+import { useAuth } from '@/context/AuthContext';
+import { useDashboardPeople, useWidgetRun } from '@/hooks/queries/useDashboards';
+import { runsDefinition, type DashboardFilters, type Period, type WidgetDto } from '@/types/dashboard.types';
 import { useBusinessToday } from '@/utils/userAvailability';
 import { periodText } from '../../filters/dashboardFilters';
 import { peopleLabel } from '../../filters/PeoplePill';
+import { NoteChip } from '../../kit/Card';
 import { dash, ellipsis, HOVER, plainButton, stillSx, tint, type } from '../../kit/dash';
 import { plural } from '../../kit/numbers';
 import { runOf } from './asks';
 import { DashletTimeMenu } from './DashletTimeMenu';
 import { aboutTime, nowDateOf, ownTime } from './time';
+import { useDashletDates } from './useDashletDates';
 
 export interface DashletNotesProps {
     widget: WidgetDto;
@@ -30,6 +33,9 @@ export interface DashletNotesProps {
 /** What a dashlet is narrowed to besides the page, after its name: a time, people and conditions of its own. A press changes them. */
 export function DashletNotes({ widget, page, timed, onSet, onEdit }: DashletNotesProps) {
     const people = useDashboardPeople().data;
+    const viewer = useAuth().user?.username.toLowerCase();
+    // One about a single person is that person's own on their screen.
+    const whose = widget.people?.kind === 'user' && widget.people.username.toLowerCase() === viewer ? ({ kind: 'me' } as const) : widget.people;
     const [timeAt, setTimeAt] = useState<HTMLElement | null>(null);
     const time = ownTime(widget);
     const conditions = Object.values(widget.options?.conditions ?? {}).reduce((sum, group) => sum + countConditions(group), 0);
@@ -48,7 +54,7 @@ export function DashletNotes({ widget, page, timed, onSet, onEdit }: DashletNote
     return (
         <>
             {time && <TimeChip widget={widget} page={page} timed={timed} time={time} onPress={onSet && setTimeAt} />}
-            {widget.people && people && <Chip Icon={PeopleAltOutlinedIcon} label={peopleLabel(people, widget.people)} tip={'Its own people\nWhoever the page is narrowed to'} onPress={onEdit} />}
+            {whose && people && <Chip Icon={PeopleAltOutlinedIcon} label={peopleLabel(people, whose)} tip={'Its own people\nWhoever the page is narrowed to'} onPress={onEdit} />}
             {conditions > 0 && <Chip Icon={FilterAltOutlinedIcon} label={String(conditions)} says={plural(conditions, 'condition')} tip={`${plural(conditions, 'condition')}\nOnly records that meet ${conditions === 1 ? 'it' : 'them'} count`} onPress={onEdit} />}
             {onSet && <DashletTimeMenu widget={widget} page={page} timed={timed} anchor={timeAt} align="left" onSet={set} onClose={() => setTimeAt(null)} />}
         </>
@@ -60,9 +66,13 @@ function TimeChip({ widget, page, timed, time, onPress }: Pick<DashletNotesProps
     const today = useBusinessToday();
     // What runs a definition says itself which date it went by: a report can keep one of its own.
     const ran = useWidgetRun(runOf(widget, page)).data?.filters.period?.label;
-    const dated = nowDateOf(widget);
-    const date = usePeriodFields(dated?.module ?? null).data?.find(({ key }) => key === dated?.field)?.label;
-    return <Chip Icon={ScheduleIcon} label={periodText(time, today)} tip={aboutTime(widget, time, { date: ran ?? date, timed })} onPress={onPress} menu />;
+    // Every date is not what a definition shows that keeps some of its own: what it runs says so, and until then nothing is said.
+    const every = time.preset === 'all';
+    const { dates, keeps, loading } = useDashletDates(widget, every || !runsDefinition(widget.source));
+    if (loading) return null;
+    if (every && keeps) return <NoteChip label="Own dates" tip="It keeps dates of its own, not the page’s" />;
+    const date = ran ?? dates?.find(({ key }) => key === nowDateOf(widget)?.field)?.label;
+    return <Chip Icon={ScheduleIcon} label={periodText(time, today)} tip={aboutTime(widget, time, { date, timed })} onPress={onPress} menu />;
 }
 
 interface ChipProps {

@@ -45,7 +45,7 @@ export interface TimeMenuProps {
     /** The most days two dates of one's own can have. */
     most?: number;
     today: string;
-    /** The dates of its records the period can go by, and the one it goes by; left out where there is only one. */
+    /** The dates of its records the period can go by, and the one it goes by (null: some it keeps by itself); left out where there is only one. */
     dates?: { options: readonly { key: string; label: string }[]; value: string | null; onChange: (key: string) => void };
     onPick: (period: Period) => void;
     onChoose: (key: string) => void;
@@ -144,7 +144,7 @@ function TimeBody({ name, value, choices, chosen, ahead, short = false, most, to
         <Box sx={{ width: { xs: '100%', sm: ahead ? 470 : 330 }, maxWidth: '100%', display: 'grid', gap: '8px' }}>
             {heading}
             <Rows label="Without a time of its own" starts={!holds} rows={without} />
-            {/* On a phone what is now and ahead stands beside what is past: all of it is in sight at once. */}
+            {/* On a phone what is now and ahead stands beside what is past: Tomorrow is in sight at once. */}
             <Box sx={{ ...lineSx, display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: `repeat(${ahead ? 3 : 2}, minmax(0, 1fr))` }, gridTemplateRows: { xs: 'auto 1fr', sm: 'auto' }, gap: '8px' }}>
                 <Rows label="Past" headed rows={past} sx={{ gridRow: { xs: '1 / span 2', sm: 'auto' } }} />
                 <Rows label="Now" headed rows={now} />
@@ -161,7 +161,7 @@ function TimeBody({ name, value, choices, chosen, ahead, short = false, most, to
                         value={dates.options.some((option) => option.key === dates.value) ? dates.value : ''}
                         onChange={(event) => dates.onChange(event.target.value)}
                         sx={{ ...inputSx, flex: '1 1 190px', minWidth: 0 }}
-                        slotProps={{ htmlInput: { 'aria-label': 'The date it goes by', id: `${id}-date` }, select: { displayEmpty: true, renderValue: (key) => `By ${dates.options.find((option) => option.key === key)?.label ?? 'its usual date'}` } }}
+                        slotProps={{ htmlInput: { 'aria-label': 'The date it goes by', id: `${id}-date` }, select: { displayEmpty: true, renderValue: (key) => `By ${dates.options.find((option) => option.key === key)?.label ?? (dates.value ? 'a date it doesn’t have' : 'dates of its own')}` } }}
                     >
                         {dates.options.map((option) => (
                             <MenuItem key={option.key} value={option.key} sx={{ fontSize: '0.8125rem' }}>

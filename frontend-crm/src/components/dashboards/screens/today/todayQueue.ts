@@ -1,4 +1,5 @@
-import type { DaysDto, QueueKind, QueueRowDto, TodayScreenDto } from '@/types/dashboardScreens.types';
+import type { Period } from '@/types/dashboard.types';
+import { QUEUE_KINDS, type DaysDto, type QueueKind, type QueueRowDto, type TodayScreenDto } from '@/types/dashboardScreens.types';
 import type { ReportModule } from '@/types/report.types';
 import { businessWallClock, fmtShortDay } from '@/utils/formats';
 import { daysApart, daysText } from '../../kit/numbers';
@@ -27,7 +28,7 @@ interface PartFace {
 }
 
 /** What is planned: activities, and the follow-ups of leads and deals. */
-const WORK: readonly ReportModule[] = ['activities', 'leads', 'opportunities'];
+export const WORK: readonly ReportModule[] = ['activities', 'leads', 'opportunities'];
 
 export const QUEUE_PARTS: Readonly<Record<QueuePart, PartFace>> = {
     late: { label: 'Late', of: [...WORK, 'tickets'], count: (data) => data.late, holds: (row) => row.group === 'late', none: 'Nothing is late' },
@@ -39,8 +40,19 @@ export const QUEUE_PARTS: Readonly<Record<QueuePart, PartFace>> = {
     renewals: { label: 'Renewals', of: ['contracts'], count: (data) => data.renewals ?? 0, holds: (row) => row.renewal, none: 'None of your contracts ends in the next 30 days' },
 };
 
-/** The modules of the rows of a part; null = the whole queue. */
-export const modulesIn = (part: QueuePart | null): readonly ReportModule[] => (part ? QUEUE_PARTS[part].of : [...WORK, 'tickets', 'contracts']);
+const KINDS: Readonly<Record<QueueKind, { many: string; of: readonly ReportModule[] }>> = {
+    activities: { many: 'activities', of: ['activities'] },
+    followups: { many: 'follow-ups', of: ['leads', 'opportunities'] },
+    tickets: { many: 'tickets', of: ['tickets'] },
+    approvals: { many: 'approvals', of: [] },
+    renewals: { many: 'renewals', of: ['contracts'] },
+};
+
+/** The modules of the rows of a part; null = the whole queue, or the `kinds` it was asked for. */
+export const modulesIn = (part: QueuePart | null, kinds: readonly QueueKind[] = QUEUE_KINDS): readonly ReportModule[] => (part ? QUEUE_PARTS[part].of : kinds.flatMap((kind) => KINDS[kind].of));
+
+/** The days a part (null = the whole queue) is about until others are asked for; undefined = no days: all that is late, open or waiting. */
+export const usualDays = (part: QueuePart | null): Period | undefined => (part === null || part === 'today' ? { preset: 'today' } : undefined);
 
 /** The next thing with a time of its own today, at the moment `now` (ms); null when the day holds nothing more. */
 export const nextUp = ({ queue }: Pick<TodayScreenDto, 'queue'>, now: number): QueueRowDto | null => queue.find((row) => row.group === 'today' && row.state === 'due' && row.at !== null && Date.parse(row.at) > now) ?? null;
@@ -75,9 +87,8 @@ const NOTHING: Readonly<Partial<Record<QueuePart, readonly [string, string]>>> =
     renewals: ['None of your contracts ends', 'None of your contracts ended'],
 };
 
-const KINDS: Readonly<Record<QueueKind, string>> = { activities: 'activities', followups: 'follow-ups', tickets: 'tickets', approvals: 'approvals', renewals: 'renewals' };
 /** `No tickets`, `No activities, follow-ups or tickets`. */
-const noneOf = (kinds: readonly QueueKind[]): string => `No ${kinds.map((kind) => KINDS[kind]).join(', ').replace(/, ([^,]*)$/, ' or $1')}`;
+const noneOf = (kinds: readonly QueueKind[]): string => `No ${kinds.map((kind) => KINDS[kind].many).join(', ').replace(/, ([^,]*)$/, ' or $1')}`;
 
 /** What a list says while there is nothing in it. `kinds`: it holds only these; the others may have something left. */
 export function nothingIn(part: QueuePart | null, { days, day }: Pick<TodayScreenDto, 'days' | 'day'>, kinds?: readonly QueueKind[]): string {

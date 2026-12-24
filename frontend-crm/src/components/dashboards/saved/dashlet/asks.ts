@@ -9,7 +9,8 @@ import type { ReportModule } from '@/types/report.types';
 import { ALL_TIME, EVERYONE } from '../../filters/dashboardFilters';
 import { rowsToAsk } from './settings';
 import { DASHLET_SPECS } from './specs';
-import { nowDateOf, ownTime, RECORD_DATES } from './time';
+import { nowDateOf, ownTime } from './time';
+import { ticketColumn } from './when';
 
 /**
  * What a dashlet asks the server for: its own people, time and conditions, else the page's. Dashlets of one board that ask
@@ -29,9 +30,6 @@ export function runOf(widget: Asking, page: DashboardFilters | null): WidgetRunI
     return { source, view, ...filtersOf(widget, page), ownPeriod: ownTime(widget) !== null, followsPeriod: true, periodField, ...(rows ? { rows } : {}) };
 }
 
-/** What a date field is called as a column of a list: a record's own dates and an admin's fields have longer names there. The one of them there isn't is left out by the server. */
-const dateColumns = (field: string): string[] => (RECORD_DATES.has(field) ? [`record.${field}`] : [field, `customFields.${field}`]);
-
 /** What a built-in dashlet narrows the records of each module to, and the fields it adds to them. */
 function recordsOf(key: BuiltInWidgetKey, widget: Asking): ScreenInput['records'] {
     const { modules, lists } = DASHLET_SPECS[key];
@@ -41,8 +39,8 @@ function recordsOf(key: BuiltInWidgetKey, widget: Asking): ScreenInput['records'
     const asked = [...new Set([...modules, ...lists])].flatMap((module): [ReportModule, RecordsAsk][] => {
         const conditions = modules.includes(module) ? options?.conditions[module] : undefined;
         const field = dated?.module === module ? dated.field : undefined;
-        // A ticket says how long its SLA leaves it, so a list picked by another date shows that one too. Contracts and quotations show theirs anyway.
-        const shown = lists.includes(module) ? [...(options?.columns[module] ?? []), ...(field && module === 'tickets' ? dateColumns(field) : [])] : [];
+        // A ticket says how long its SLA leaves it, so its list shows the date it was picked by, too. Contracts and quotations show the one they usually go by.
+        const shown = lists.includes(module) ? [...(options?.columns[module] ?? []), ...(field && module === 'tickets' ? [ticketColumn(field)] : [])] : [];
         const columns = [...new Set(shown)].slice(0, MAX_ROW_COLUMNS);
         const ask: RecordsAsk = { ...(conditions ? { conditions } : {}), ...(period && field ? { within: { field, period } } : {}), ...(columns.length ? { columns } : {}) };
         return Object.keys(ask).length ? [[module, ask]] : [];

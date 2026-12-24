@@ -5805,8 +5805,11 @@ a touch screen, and in one menu on a narrow card.
     `screen.context.ts`): contracts that end next quarter are all of them, not only those of the next 90 days, and quotations
     that expire next month are not cut off after a week. A report that keeps days of its own ("ends in the next 90 days") gives them
     up the same way, in the card, its records, its file and the email (`withoutDaysOf`, `dashboard.filters.ts`).
+  - **What runs a definition that keeps days of its own** never says "All time": without a period it shows "Own dates", and it
+    follows the page only by a date that was picked (`dashlet/useDashletDates.ts`, `timeOf`).
   - **An empty list says what it looked for** when a time or conditions of its own narrow it ("Nothing for next week",
-    "Nothing meets its conditions"; `screens/nothing.ts`, `NoRows`), never that all is well.
+    "Nothing for tomorrow meets its conditions", in one pressed part "Nothing here …"; `screens/nothing.ts`, `NoRows`), never
+    that all is well.
   "Coming up" draws 31 days at most, so two dates of one's own can't be further apart there.
 - **Chart Type** offers only the forms a card draws (`edit/chartForms.ts`): bars, parts of a whole, steps, columns or a line over
   time, stacked, a number. A type a report brought along shows as the form it is drawn in.
@@ -5839,7 +5842,8 @@ a touch screen, and in one menu on a narrow card.
   dashboard, stays and says so in a few words.
 - A dashlet that breaks says so in its own card and leaves the rest alone (`DashletBoundary`). One the viewer can't open, or
   that an admin narrowed to somebody whose numbers they may not look at, says that and asks for nothing; what it was set to
-  isn't sent to them (`dashboard.sealed.ts`).
+  isn't sent to them (`dashboard.sealed.ts`). Somebody of the team who left stays open to their manager, and anybody to an
+  admin who manages users (`mayLookAt`, as the server's `ownersOf`).
 
 **How it looks** (`components/dashboards/kit`). Every panel is built from the same small set: `Card`, `StatTile`,
 `MetricTile`, `GoalBar`, `BarChart`, `TotalChart`, `RankList`, `Bullet`, `Sparkline`, `Delta`, `Figure`, `TipLayer`, and

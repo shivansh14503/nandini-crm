@@ -1,8 +1,9 @@
 import type { BuiltInWidgetKey } from '@/types/dashboard.types';
-import type { SalesMetricKey, ScreenKey } from '@/types/dashboardScreens.types';
+import type { ScreenKey } from '@/types/dashboardScreens.types';
 import type { ReportModule } from '@/types/report.types';
 import { SALES_METRICS, SALES_METRIC_KEYS } from '../../screens/sales/salesMetrics';
 import { COLUMN_FACES, TEAM_COLUMNS, type TeamColumn } from '../../screens/team/teamFigures';
+import { WORK } from '../../screens/today/todayQueue';
 
 /**
  * What can be set on each built-in dashlet: the editor offers it, `asks.ts` asks the server for it, and the panels
@@ -63,8 +64,7 @@ const QUEUE_CHOICES: readonly Choice[] = [
 ];
 
 const SALES: readonly ReportModule[] = ['opportunities', 'leads', 'quotations'];
-const METRIC_MODULES: Readonly<Record<SalesMetricKey, ReportModule>> = { won: 'opportunities', leads: 'leads', opportunities: 'opportunities', quotations: 'quotations', deals: 'opportunities' };
-const salesChoices = SALES_METRIC_KEYS.map((key): Choice => ({ key, label: SALES_METRICS[key].label, of: [METRIC_MODULES[key]] }));
+const salesChoices = SALES_METRIC_KEYS.map((key): Choice => ({ key, label: SALES_METRICS[key].label, of: [SALES_METRICS[key].module] }));
 /** What makes up a sales figure: the one picked in "Sales over time" beside it, unless it has one of its own. */
 const breakdown = (standard: string | null) => spec({ screen: 'sales', time: 'period', people: true, modules: SALES, measures: { label: 'Figure', choices: salesChoices, standard }, rows: 7 });
 
@@ -73,9 +73,6 @@ const TICKETS: readonly ReportModule[] = ['tickets'];
 const teamChoices = TEAM_COLUMNS.map((key): Choice => ({ key, label: COLUMN_FACES[key].label }));
 const TEAM_TIMED: readonly TeamColumn[] = ['won', 'deals', 'leads', 'activities'];
 const teamTable = (...standard: TeamColumn[]) => spec({ screen: 'team', time: 'period', people: true, parts: { label: 'Columns', choices: teamChoices, standard }, timedParts: TEAM_TIMED, rows: 10 });
-
-/** What is planned: activities, and the follow-ups of leads and deals. */
-const WORK: readonly ReportModule[] = ['activities', 'leads', 'opportunities'];
 
 /** One kind of what needs the viewer. */
 const mine = (part: Partial<DashletSpec>) => spec({ screen: 'today', rows: 6, ...part });

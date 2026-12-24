@@ -1,12 +1,12 @@
 import { chartDrawn, chartProblem, chartShape, chartSummary } from '@/components/reports/reportChart';
 import { pathsShown } from '@/components/reports/reportPaths';
-import { defaultDefinition } from '@/components/reports/reportUi';
+import { DATE_TYPES, defaultDefinition } from '@/components/reports/reportUi';
 import { isConditionGroup, type ConditionGroup, type ConditionRule } from '@/lib/conditions/conditions';
 import type { ReportWidgetSource, WidgetDto, WidgetReport, WidgetView } from '@/types/dashboard.types';
 import { CRM_MODULE_LABELS } from '@/types/formConfig.types';
 import type { ReportCatalog, ReportChart, ReportDefinition, ReportKind, ReportModule, SummaryDefinition, TableDefinition } from '@/types/report.types';
 import { daysApart } from '../../kit/numbers';
-import { formOf, formsBy, type ChartForm } from './chartForms';
+import { formOf, formsBy, steppedBy, type ChartForm } from './chartForms';
 
 /** A dashlet that runs a report definition while it is set up: its own copy of a report, and the setup behind each way to show it. Pure. */
 
@@ -56,10 +56,11 @@ export function drawnBy(view: WidgetView, definition: ReportDefinition): ReportD
 }
 
 /** The forms the chart of a definition can take on a card, and the one it is drawn in now: a type a report brought along can stand for one of them, or not fit its totals. */
-export function chartFormsOf(definition: ReportDefinition): { value: ReportChart; options: ChartForm[] } {
+export function chartFormsOf(definition: ReportDefinition, { groupBy }: Pick<ReportCatalog, 'groupBy'>): { value: ReportChart; options: ChartForm[] } {
     const plotted = chartSummary(definition);
     const shape = chartShape(plotted);
-    const by = plotted?.groups[0];
+    const first = plotted?.groups[0];
+    const by = steppedBy(first, DATE_TYPES.has(groupBy.find(({ key }) => key === first?.fieldKey)?.type ?? ''));
     return { value: formOf(chartDrawn(definition.chart, shape), by), options: formsBy(by).filter(({ value }) => chartProblem(value, shape) === null) };
 }
 

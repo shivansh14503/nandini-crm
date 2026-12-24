@@ -10,7 +10,7 @@ import { FilterChip } from '../../kit/FilterChip';
 import { useShowAll } from '../../kit/useShowAll';
 import { RecordRows } from '../../records/RecordRows';
 import { NoRows, useAsked } from '../asked';
-import { groupOf, isToday, modulesIn, nothingIn, QUEUE_PARTS, rowsIn, type QueuePart } from './todayQueue';
+import { groupOf, isToday, modulesIn, nothingIn, QUEUE_PARTS, rowsIn, usualDays, type QueuePart } from './todayQueue';
 
 export interface QueuePanelProps {
     data: TodayScreenDto;
@@ -30,7 +30,8 @@ export interface QueuePanelProps {
  */
 export function QueuePanel({ data, stale, title, part, onClear, limit }: QueuePanelProps) {
     const [all, showAll] = useShowAll(limit, part ?? '');
-    const kinds = useAsked()?.kinds;
+    const asked = useAsked();
+    const kinds = asked?.kinds;
     const { days, day, asOf } = data;
     const { rows, count } = rowsIn(part, data);
     // One hidden row is worth its place more than a button that says so.
@@ -40,7 +41,7 @@ export function QueuePanel({ data, stale, title, part, onClear, limit }: QueuePa
     return (
         <Card title={title} figure={count > 0 && fmtCount(count)} aside={part && onClear && <FilterChip label={QUEUE_PARTS[part].label} onClear={onClear} />} stale={stale} flush>
             {rows.length === 0 ? (
-                <NoRows of={modulesIn(part)} Icon={TaskAltIcon} title={nothingIn(part, data, kinds)} />
+                <NoRows of={modulesIn(part, kinds)} days={asked?.period ?? usualDays(part)} Icon={TaskAltIcon} title={nothingIn(part, data, kinds)} />
             ) : (
                 <>
                     <RecordRows key={part ?? 'all'} label={title} rows={shown} lead="kind" asOf={asOf} today={day} underDay={!isToday(days, day)} groupOf={grouped ? (row) => groupOf(row, day) : undefined} />

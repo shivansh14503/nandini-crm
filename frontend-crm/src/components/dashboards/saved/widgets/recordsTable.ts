@@ -56,7 +56,7 @@ const NAMES = ['name', 'subject', 'ticketSubject', 'productName', 'organizationN
 const STANDING = /(status|stage)$/i;
 
 /** The column of the date a period goes by: the record's own dates carry a prefix there. */
-export const dateColumn = (field: string, columns: readonly { key: string }[]): string | undefined => columns.find(({ key }) => key === field || key === `record.${field}`)?.key;
+export const dateColumn = (field: string, columns: readonly { key: string }[]): string | undefined => columns.find(({ key }) => key === field || key === `record.${field}` || key === `customFields.${field}`)?.key;
 
 /** The few columns by which a record of a summary is recognised; those the viewer can't see are left out. */
 function listColumns({ columns }: ReportCatalog, { measures }: SummaryDefinition, dated: string | null): string[] {

@@ -28,6 +28,9 @@ const EITHER: readonly ChartForm[] = [
 /** "Due" sorts dates into a few boxes (overdue, today, later): that is no line of time. */
 const isTime = (by: SummaryGroup | undefined): boolean => Boolean(by?.bucket) && by?.bucket !== 'due';
 
+/** What a chart counts by, as it is run: a date (`dated`) that says no step goes by the month. */
+export const steppedBy = (by: SummaryGroup | undefined, dated: boolean): SummaryGroup | undefined => (by && dated && !by.bucket ? { ...by, bucket: 'month' } : by);
+
 /** The forms there are for what a chart counts `by` first. */
 export const formsBy = (by: SummaryGroup | undefined): readonly ChartForm[] => [...(isTime(by) ? OVER_TIME : BY_VALUE), ...EITHER];
 

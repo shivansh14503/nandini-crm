@@ -3,16 +3,14 @@ import type { ReportDefinition, ReportModule } from '@/types/report.types';
 import { periodText, takesPeriod } from '../../filters/dashboardFilters';
 import type { TimeChoice, TimeMenuProps } from '../../filters/TimeMenu';
 import { keepsDates } from '../widgets/recordsTable';
-import { partsOf } from './settings';
-import { DASHLET_SPECS, NOW_DATES, type TimeKind } from './specs';
-import { countedTime, datedModule, kindFor, liesAhead, tellApart } from './when';
+import { partsOf, specOf } from './settings';
+import { NOW_DATES, type TimeKind } from './specs';
+import { countedTime, datedModule, kindFor, liesAhead, pickedDate, PLANNED_DATES, RECORD_DATES, tellApart } from './when';
 
 /** The time of a dashlet: the one of its own that counts, what its menu offers, and what a pick changes about it. Pure. */
 
 type Settings = Pick<Widget, 'source' | 'options'>;
 type Timed = Settings & Pick<Widget, 'period' | 'followsPeriod'>;
-
-const specOf = ({ source }: Pick<Widget, 'source'>) => (runsDefinition(source) ? null : DASHLET_SPECS[source.widgetKey]);
 
 /** The pieces of a built-in dashlet that show. */
 function shownOf(widget: Settings): string[] {
@@ -31,7 +29,10 @@ export const ownTime = (widget: Timed): Period | null => countedTime(timeKindOf(
 
 const AS_PAGE = 'page';
 const ALL = 'all';
+const KEPT = 'kept';
 const EVERY_DATE: TimeChoice = { key: ALL, label: 'All time' };
+/** What a definition that keeps days of its own ("ends in the next 90 days") shows without a period: never every date. */
+const KEPT_DATES: TimeChoice = { key: KEPT, label: 'Dates of its own' };
 /** What it shows while no time is picked for it, where that is neither today nor how things stand now. */
 const AS_IT_COMES: Readonly<Partial<Record<BuiltInWidgetKey, string>>> = {
     'week-ahead': 'The 7 days after today',
@@ -45,10 +46,7 @@ const AS_THINGS_STAND: TimeChoice = { key: AS_PAGE, label: 'Any time', note: 'as
 /** The days "Coming up" draws at most (backend `weekAhead`). */
 const MOST_DAYS = 31;
 
-export type DashletTime = Pick<TimeMenuProps, 'value' | 'choices' | 'chosen' | 'ahead' | 'short' | 'most'> & {
-    /** The module whose dates it can go by, and the one it goes by until another is picked; null = no date to pick. */
-    dated: { module: ReportModule; standard: string | null } | null;
-};
+export type DashletTime = Pick<TimeMenuProps, 'value' | 'choices' | 'chosen' | 'ahead' | 'short' | 'most'>;
 
 /** What the page of a dashlet has: the period "Same as the page" stands for, and whether there is a picker for it. */
 export interface TimePage {
@@ -56,32 +54,31 @@ export interface TimePage {
     timed: boolean;
 }
 
-/** What can be picked for a dashlet. Null: nothing it shows goes by a time. `keeps`: the definition it runs keeps dates of its own (`keepsOwnDates`). */
-export function timeOf(widget: Timed & Pick<WidgetDto, 'report'>, { page, timed }: TimePage, today: string, keeps = false): DashletTime | null {
-    const { source, report } = widget;
+/** What can be picked for a dashlet. Null: nothing it shows goes by a time. `keeps`: the definition it runs keeps dates of its own (`keepsDates`). */
+export function timeOf(widget: Timed & Pick<Widget, 'periodField'>, { page, timed }: TimePage, today: string, keeps = false): DashletTime | null {
+    const { source, periodField } = widget;
     const own = ownTime(widget);
     const value = own?.preset === ALL ? null : own;
     const kind = timeKindOf(widget);
     if (kind === 'period') {
         const asPage: TimeChoice = { key: AS_PAGE, label: 'Same as the page', ...(page ? { note: periodText(page.period, today) } : {}) };
-        // A page without a picker shows every date, and so does whatever follows it.
-        const choices = keeps ? [{ key: AS_PAGE, label: 'Dates of its own' }] : timed ? [asPage, EVERY_DATE] : [EVERY_DATE];
-        const dated = runsDefinition(source) && report ? { module: report.module, standard: null } : null;
-        return { value, choices, chosen: !keeps && (own || !timed) ? ALL : AS_PAGE, ahead: runsDefinition(source), dated };
+        // A page without a picker shows every date, and so does whatever follows it. What keeps its own dates follows by one that was picked.
+        const follows = timed && (!keeps || periodField !== null);
+        const otherwise = keeps ? KEPT_DATES : EVERY_DATE;
+        return { value, choices: follows ? [asPage, otherwise] : [otherwise], chosen: own || !follows ? otherwise.key : AS_PAGE, ahead: runsDefinition(source) };
     }
     if (!kind || runsDefinition(source)) return null;
     const { widgetKey } = source;
     if (kind === 'days') {
         // Of contracts few end on any day: theirs can be a quarter too.
         const span = widgetKey === 'week-ahead' ? { short: true, most: MOST_DAYS } : { short: widgetKey !== 'my-renewals' };
-        return { value, choices: [asItComes(widgetKey, widgetKey === 'my-tickets' ? AS_THINGS_STAND : TODAY)], chosen: AS_PAGE, ahead: true, ...span, dated: null };
+        return { value, choices: [asItComes(widgetKey, widgetKey === 'my-tickets' ? AS_THINGS_STAND : TODAY)], chosen: AS_PAGE, ahead: true, ...span };
     }
-    const dated = datedModule(DASHLET_SPECS[widgetKey]);
-    return { value, choices: [asItComes(widgetKey, AS_THINGS_STAND)], chosen: AS_PAGE, ahead: true, dated: dated && { module: dated, standard: NOW_DATES[dated] ?? null } };
+    return { value, choices: [asItComes(widgetKey, AS_THINGS_STAND)], chosen: AS_PAGE, ahead: true };
 }
 
 /** Whether a dashlet can have this period: one it had while it showed something else may be none of its own. */
-export function fits(period: Period, widget: Timed & Pick<WidgetDto, 'report'>, today: string): boolean {
+export function fits(period: Period, widget: Timed & Pick<Widget, 'periodField'>, today: string): boolean {
     const time = timeOf(widget, { page: null, timed: true }, today);
     return time !== null && (time.ahead || !liesAhead(period, today)) && takesPeriod(time, period);
 }
@@ -92,12 +89,8 @@ export function fits(period: Period, widget: Timed & Pick<WidgetDto, 'report'>, 
 export function nowDateOf({ source, periodField }: Pick<Widget, 'source' | 'periodField'>): { module: ReportModule; field: string | undefined } | null {
     const spec = specOf({ source });
     const dated = spec && datedModule(spec);
-    return dated && { module: dated, field: periodField ?? NOW_DATES[dated] };
+    return dated && { module: dated, field: pickedDate(spec, periodField) ?? NOW_DATES[dated] };
 }
-
-/** Whether a dashlet goes by the dates its definition keeps (a "next 90 days"): the page's period doesn't reach it until a date is picked. `dates`: those of its module. */
-export const keepsOwnDates = ({ periodField }: Pick<Widget, 'periodField'>, definition: ReportDefinition | null, dates: readonly { key: string }[] | undefined): boolean =>
-    Boolean(!periodField && definition && dates && keepsDates(definition, dates));
 
 /** The date a period goes by while nobody picked one (backend `autoPeriodField`): the first date it is grouped by, else the day a record was made; null = the definition keeps dates of its own. */
 export function usualDate(definition: ReportDefinition, dates: readonly { key: string }[]): string | null {
@@ -122,13 +115,11 @@ export function aboutTime(widget: Settings, time: Period, { date, timed }: { dat
 
 // ── A pick ───────────────────────────────────────────────────────────────────
 
-/** The date that says when something is planned for a record. */
-const PLANNED_DATES: Readonly<Partial<Record<ReportModule, string>>> = { activities: 'startAt', leads: 'nextFollowupDate', opportunities: 'nextFollowupDate', tickets: 'dueDate', contracts: 'endDate', quotations: 'validUntil', 'development-projects': 'expectedCloseDate' };
-/** The dates a record keeps by itself, of what has happened: none of them lies ahead. */
-export const RECORD_DATES: ReadonlySet<string> = new Set(['createdAt', 'updatedAt', 'closedWonAt']);
+/** What a choice of the menu changes about the dashlet. The dates a definition keeps hold while no other was picked to follow the page by. */
+export const chosenTime = (key: string): Partial<Widget> => ({ period: key === ALL ? { preset: 'all' } : null, followsPeriod: true, ...(key === KEPT ? { periodField: null } : {}) });
 
-/** What a choice of the menu changes about the dashlet. */
-export const chosenTime = (key: string): Pick<Widget, 'period' | 'followsPeriod'> => ({ period: key === ALL ? { preset: 'all' } : null, followsPeriod: true });
+/** What another date to go by changes; null = those its definition keeps. One that showed these follows the page by the date from now on. */
+export const datedBy = (periodField: string | null, { value, chosen }: DashletTime): Partial<Widget> => ({ periodField, ...(!value && chosen === KEPT ? { period: null, followsPeriod: true } : {}) });
 
 /** Days that are worked through in order: today, this week and those ahead. */
 const isPlan = (period: Period, today: string): boolean => period.preset === 'today' || period.preset === 'this_week' || liesAhead(period, today);
@@ -139,10 +130,12 @@ const isPlan = (period: Period, today: string): boolean => period.preset === 'to
  */
 export function pickedTime({ source, periodField, report }: Pick<WidgetDto, 'source' | 'periodField' | 'report'>, period: Period, today: string): Pick<Widget, 'period'> & Partial<Pick<Widget, 'periodField' | 'source'>> {
     const spec = specOf({ source });
-    const dated = spec ? datedModule(spec) : report?.module;
+    const now = nowDateOf({ source, periodField });
+    const dated = now?.module ?? report?.module;
     const planned = dated && PLANNED_DATES[dated];
-    const goesBy = periodField ?? (spec && dated ? NOW_DATES[dated] : null) ?? null;
-    const field = planned && liesAhead(period, today) && (!goesBy || RECORD_DATES.has(goesBy)) ? planned : periodField;
+    const goesBy = now ? now.field : periodField;
+    const picked = spec ? pickedDate(spec, periodField) : periodField;
+    const field = planned && liesAhead(period, today) && (!goesBy || RECORD_DATES.has(goesBy)) ? planned : picked;
     const own = source.kind === 'own' && source.definition.kind === 'table' ? { ...source, definition: source.definition } : null;
     const sorts = own && field && !own.definition.sortBy && isPlan(period, today) && !RECORD_DATES.has(field) && own.definition.columns.includes(field);
     return {

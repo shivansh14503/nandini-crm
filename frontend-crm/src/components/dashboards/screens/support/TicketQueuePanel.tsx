@@ -34,7 +34,7 @@ export function TicketQueuePanel({ data, stale, title, part, onClear, limit }: T
     return (
         <Card title={title} figure={count > 0 && fmtCount(count)} aside={part && <FilterChip label={TICKET_PARTS[part].label} onClear={onClear} />} stale={stale} flush>
             {count === 0 ? (
-                <NoRows of={['tickets']} Icon={TaskAltIcon} title={none} />
+                <NoRows of={['tickets']} part={part !== null} Icon={TaskAltIcon} title={none} />
             ) : (
                 <>
                     <RecordRows key={part ?? 'all'} label={all} rows={rows} lead="owner" asOf={data.asOf} today={data.day} groupOf={part ? undefined : urgencyOf} />

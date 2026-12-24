@@ -9,6 +9,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { PERIOD_PRESETS, periodFieldsOf, resolvePeriod, type Period } from '../modules/dashboards/dashboard.filters.js';
+import type { FormConfigsPayload } from '../modules/form-configs/formConfig.service.js';
 import { reportCatalog } from '../modules/reports/report.catalog.js';
 import { REPORT_CHARTS, REPORT_MODULES, reportDefinitionSchema, type ReportChart, type ReportDefinition, type ReportModule } from '../modules/reports/report.definition.js';
 import { unknownDefinitionKeys } from '../modules/reports/report.service.js';
@@ -53,6 +54,7 @@ describe('what a new dashlet starts with', { skip }, () => {
 interface ChartForms {
     formsBy(by: { fieldKey: string; bucket?: string } | undefined): { value: ReportChart; label: string }[];
     formOf(chart: ReportChart, by: { fieldKey: string; bucket?: string } | undefined): ReportChart;
+    steppedBy(by: { fieldKey: string; bucket?: string } | undefined, dated: boolean): { fieldKey: string; bucket?: string } | undefined;
 }
 
 describe('the forms the chart of a dashlet can take', { skip }, () => {
@@ -74,6 +76,13 @@ describe('the forms the chart of a dashlet can take', { skip }, () => {
         assert.equal(names(COUNTED_BY.stage), 'Bars, Parts of a whole, Steps, Stacked, Number');
         assert.equal(names(COUNTED_BY.due), names(COUNTED_BY.stage));
     });
+
+    it('take a date that says no step for months, as the server runs it', async () => {
+        const { steppedBy } = await load<ChartForms>('edit/chartForms.ts');
+        assert.deepEqual(steppedBy({ fieldKey: 'createdAt' }, true), COUNTED_BY.month);
+        for (const by of [COUNTED_BY.month, COUNTED_BY.due]) assert.equal(steppedBy(by, true), by);
+        for (const by of [COUNTED_BY.stage, COUNTED_BY.nothing]) assert.equal(steppedBy(by, false), by);
+    });
 });
 
 type Kind = 'period' | 'days' | 'date';
@@ -87,6 +96,8 @@ interface When {
     kindFor(spec: Spec, shown: string[]): Kind | null;
     tellApart(spec: Spec, shown: string[]): { timed: string[]; now: string[] };
     datedModule(spec: Spec): ReportModule | null;
+    pickedDate(spec: Spec, periodField: string | null): string | null;
+    ticketColumn(date: string): string;
     countedTime(kind: Kind | null, widget: { period: Period | null; followsPeriod: boolean }): Period | null;
     liesAhead(period: Period, today: string): boolean;
 }
@@ -112,6 +123,26 @@ describe('the time of a dashlet', { skip }, () => {
     it('goes by a date of the records it is about', async () => {
         const { datedModule } = await load<When>('dashlet/when.ts');
         assert.deepEqual([PUSH, QUEUE, TILES].map(datedModule), ['quotations', 'tickets', null]);
+    });
+
+    it('takes no date of other records for the one that was picked', async () => {
+        const { pickedDate } = await load<When>('dashlet/when.ts');
+        const dates = (module: ReportModule) => periodFieldsOf(BUILT_IN_FORM_CONFIGS, module).map(({ key }) => key);
+        assert.ok(dates('opportunities').includes('nextFollowupDate') && !dates('quotations').includes('nextFollowupDate'));
+        assert.equal(pickedDate(PUSH, 'nextFollowupDate'), null);
+        assert.deepEqual([...dates('quotations'), null].map((date) => pickedDate(PUSH, date)), [...dates('quotations'), null]);
+        assert.equal(pickedDate({ ...QUEUE, modules: ['opportunities'] }, 'nextFollowupDate'), 'nextFollowupDate');
+    });
+
+    it('names the column of any date of a ticket, one an admin added included', async () => {
+        const { ticketColumn } = await load<When>('dashlet/when.ts');
+        const tickets = BUILT_IN_FORM_CONFIGS.fieldsByModule.tickets;
+        const added = { ...tickets.find(({ fieldKey }) => fieldKey === 'dueDate')!, id: 'visit', fieldKey: 'visit_date', label: 'Visit Date', isSystem: false };
+        const configs: FormConfigsPayload = { ...BUILT_IN_FORM_CONFIGS, fieldsByModule: { ...BUILT_IN_FORM_CONFIGS.fieldsByModule, tickets: [...tickets, added] } };
+        const columns = reportCatalog(configs, 'tickets').columns.map(({ key }) => key);
+        const dates = periodFieldsOf(configs, 'tickets').map(({ key }) => key);
+        assert.ok(dates.includes('visit_date'));
+        for (const date of dates) assert.ok(columns.includes(ticketColumn(date)), date);
     });
 
     it('is every date where neither a period nor the page’s was kept, for what covers a period', async () => {

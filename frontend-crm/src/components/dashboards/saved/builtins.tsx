@@ -1,6 +1,6 @@
 'use client';
 
-import type { ComponentType, ReactNode } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import type { SvgIconComponent } from '@mui/icons-material';
 import AssignmentLateOutlinedIcon from '@mui/icons-material/AssignmentLateOutlined';
 import AutorenewOutlinedIcon from '@mui/icons-material/AutorenewOutlined';
@@ -47,7 +47,7 @@ import { dashboardHref } from '../shell/links';
 import { goalsInput } from './dashlet/asks';
 import { usePick } from './dashlet/picks';
 import { limitOf, measureOf, partsOf } from './dashlet/settings';
-import { FEW } from './tabShape';
+import { FEW, shapeBefore } from './tabShape';
 import { NeedsAttention } from './widgets/NeedsAttention';
 import { PinnedDesk } from './widgets/PinnedDesk';
 import { RecentlyOpened } from './widgets/RecentlyOpened';
@@ -274,13 +274,23 @@ function TicketsNow(props: BuiltInProps) {
     );
 }
 
+/** Few people had open tickets when Support was last read on this device. What stands there until it is read again goes by that. */
+function useFewBefore(): boolean {
+    const [few] = useState(() => {
+        const { hidden, short } = shapeBefore('support');
+        return [...hidden, ...short].includes('tab-ticket-load');
+    });
+    return few;
+}
+
 function TicketQueue(props: BuiltInProps) {
     const { widget, name, input, tab } = props;
+    const few = useFewBefore();
     // On the tab as long as what stands beside it.
     const limit = (people: number) => limitOf(widget, !tab ? undefined : people > FEW ? 8 : 10);
     const [picked, setPicked] = usePick<TicketPart>('tickets', input, true);
     return (
-        <Support {...props} shape={listOf(limit(FEW + 1), 56, { over: GROUP, under: MORE })} none="Open tickets, the most urgent first">
+        <Support {...props} shape={listOf(limit(few ? FEW : FEW + 1), 56, { over: GROUP, under: MORE })} none="Open tickets, the most urgent first">
             {(data, stale) => <TicketQueuePanel data={data} stale={stale} title={name} part={partIn(data, picked)} onClear={() => setPicked(null)} limit={limit(data.load.length)} />}
         </Support>
     );
@@ -289,11 +299,14 @@ function TicketQueue(props: BuiltInProps) {
 /** Nobody's tickets aren't counted once people are picked. */
 const partIn = ({ narrowed }: SupportScreenDto, part: TicketPart | null) => (narrowed && part === 'unassigned' ? null : part);
 
-const TicketLoad = (props: BuiltInProps) => (
-    <Support {...props} shape={listOf(6, 48)} none="Who has the open tickets, side by side" has={({ load }) => load.length > 0}>
-        {(data, stale) => <TicketLoadPanel data={data} stale={stale} title={props.name} limit={limitOf(props.widget)} />}
-    </Support>
-);
+function TicketLoad(props: BuiltInProps) {
+    const few = useFewBefore();
+    return (
+        <Support {...props} shape={listOf(props.tab && few ? FEW : 6, 48)} none="Who has the open tickets, side by side" has={({ load }) => load.length > 0}>
+            {(data, stale) => <TicketLoadPanel data={data} stale={stale} title={props.name} limit={limitOf(props.widget)} />}
+        </Support>
+    );
+}
 
 const TicketTrend = (props: BuiltInProps) => (
     <Support {...props} shape={{ height: { xs: 404, md: 462 } }} none="Tickets opened and closed over time">

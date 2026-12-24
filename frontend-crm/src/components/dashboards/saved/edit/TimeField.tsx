@@ -5,13 +5,12 @@ import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { Box, ButtonBase, MenuItem, TextField } from '@mui/material';
 import { inputSx } from '@/components/settings/form-customization/builderUi';
-import { runsDefinition, type DashboardFilters, type WidgetDto } from '@/types/dashboard.types';
+import type { DashboardFilters, WidgetDto } from '@/types/dashboard.types';
 import type { ReportDefinition } from '@/types/report.types';
 import { periodText } from '../../filters/dashboardFilters';
 import { dash, ellipsis, HOVER, stillSx, tint, type } from '../../kit/dash';
 import { DashletTimeMenu, useDashletTime } from '../dashlet/DashletTimeMenu';
-import { timeKindOf } from '../dashlet/time';
-import { keepsDates } from '../widgets/recordsTable';
+import { datedBy, timeKindOf } from '../dashlet/time';
 import { Field } from './fields';
 
 export interface TimeFieldProps {
@@ -32,11 +31,8 @@ export function TimeField({ widget, definition, page, picked, onChange }: TimeFi
     if (!time) return null;
 
     // The page's period reaches what covers days; what shows how things stand now has only a time of its own.
-    const follows = timeKindOf(widget) === 'period' && !time.value && time.chosen === 'page';
-    const asPage = follows && !keeps;
+    const asPage = timeKindOf(widget) === 'period' && !time.value && time.chosen === 'page';
     const holds = time.value ? periodText(time.value, today) : asPage && page ? periodText(page.period, today) : (time.choices.find(({ key }) => key === time.chosen)?.label ?? '');
-    // What a report goes by is only known once it has been read.
-    const dated = Boolean(dates && dates.length > 1 && (definition || !runsDefinition(widget.source)));
     return (
         <Field label="Time" id={id}>
             <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '8px' }}>
@@ -76,17 +72,17 @@ export function TimeField({ widget, definition, page, picked, onChange }: TimeFi
                     )}
                     <ExpandMoreIcon aria-hidden sx={{ ml: 'auto', fontSize: 20, color: dash.muted }} />
                 </ButtonBase>
-                {dates && dated && (time.value || (follows && picked)) && (
+                {dates && dates.length > 1 && (time.value || ((asPage || keeps) && picked)) && (
                     <TextField
                         select
                         size="small"
                         value={date && dates.some(({ key }) => key === date) ? date : ''}
-                        onChange={(event) => onChange({ periodField: event.target.value || null })}
+                        onChange={(event) => onChange(datedBy(event.target.value || null, time))}
                         sx={inputSx}
-                        slotProps={{ htmlInput: { 'aria-label': 'The date it goes by' }, select: { displayEmpty: true, renderValue: (key) => (key ? `By ${dates.find((option) => option.key === key)?.label}` : time.value ? 'By dates of its own' : 'Follow the page by…') } }}
+                        slotProps={{ htmlInput: { 'aria-label': 'The date it goes by' }, select: { displayEmpty: true, renderValue: (key) => (key ? `By ${dates.find((option) => option.key === key)?.label}` : date ? 'By a date it doesn’t have' : time.value ? 'By dates of its own' : 'Follow the page by…') } }}
                     >
                         {/* A report with a "next 90 days" of its own keeps it until a date is picked here. */}
-                        {definition && keepsDates(definition, dates) && <MenuItem value="">Dates of its own</MenuItem>}
+                        {keeps && <MenuItem value="">Dates of its own</MenuItem>}
                         {dates.map(({ key, label }) => (
                             <MenuItem key={key} value={key}>
                                 {label}

@@ -91,7 +91,7 @@ export function SplitListCard<K extends string>({ title, noun, module, total, ti
                         </Box>
                     )}
                     {count === 0 ? (
-                        <NoRows of={[module]} Icon={Icon} title={picked?.none ?? empty} />
+                        <NoRows of={[module]} part Icon={Icon} title={picked?.none ?? empty} />
                     ) : (
                         // Rows as tall as a narrow card's, so that two of these cards side by side line up.
                         <RecordRows key={value ?? 'all'} label={picked ? `${title}, ${picked.label}` : title} rows={shown} lead="owner" asOf={asOf} today={today} amounts sx={{ '& > ul > li:not([aria-hidden])': { minHeight: 61 } }} />
