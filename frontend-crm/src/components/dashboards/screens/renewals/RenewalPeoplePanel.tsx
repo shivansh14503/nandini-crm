@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { Box } from '@mui/material';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import type { RenewalsScreenDto } from '@/types/dashboardScreens.types';
@@ -9,6 +8,7 @@ import { Card, MoreButton, Segmented } from '../../kit/Card';
 import { dash, ellipsis, HOVER, hueMark, MORPH, plainButton, stillSx, tint, tnum, type } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
 import { exactMoney } from '../../kit/numbers';
+import { useShowAll } from '../../kit/useShowAll';
 import { useStoredPick } from '../../kit/useStoredPick';
 import { useDesk } from '../../records/desk';
 import { OwnerMark } from '../../records/RecordRows';
@@ -36,7 +36,7 @@ export function RenewalPeoplePanel({ data, lists, stale, title, limit }: Renewal
         'renewals-people',
         lists.map((list) => list.key),
     );
-    const [all, setAll] = useState(false);
+    const [all, showAll] = useShowAll(limit);
     const rows = lists.find((list) => list.key === key)?.rows ?? [];
     const alone = lists.length === 1;
     // One hidden row is worth its place more than a button that says so.
@@ -62,7 +62,7 @@ export function RenewalPeoplePanel({ data, lists, stale, title, limit }: Renewal
                 ))}
             </Box>
             {rows.length > shown.length && (
-                <MoreButton onClick={() => setAll(true)} sx={{ ml: '-10px' }}>
+                <MoreButton onClick={showAll} sx={{ ml: '-10px' }}>
                     Show all {fmtCount(rows.length)}
                 </MoreButton>
             )}

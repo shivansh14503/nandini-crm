@@ -198,6 +198,8 @@ export interface DashboardDto extends DashboardSummaryDto {
     canPersonalize: boolean;
     /** The widgets are the viewer's own arrangement of it, not the default. */
     personalized: boolean;
+    /** When that arrangement was saved; null while they have none. */
+    layoutAt: string | null;
     /** Null for what is built in. */
     updatedAt: string | null;
 }
@@ -289,6 +291,8 @@ export interface DashboardPeople {
     seesOthers: boolean;
     /** How many people are below the viewer in Reports to (0 = no "My team"). */
     team: number;
+    /** Their usernames, also of those who left: "My team" counts their records too. */
+    members: string[];
     /** Who they can pick one by one. */
     users: { username: string; name: string }[];
 }
@@ -303,8 +307,8 @@ export interface PeriodRange {
 export interface WidgetFilters {
     /** It shows only the picked people's records. */
     people: boolean;
-    /** The days it shows and the date field it goes by; null when it shows every date. */
-    period: (PeriodRange & { field: string; label: string }) | null;
+    /** The days it shows and the date field it goes by; null when it shows every date. `replaces`: they take the place of days the report keeps for that date. */
+    period: (PeriodRange & { field: string; label: string; replaces: boolean }) | null;
 }
 
 /** What a widget that runs a definition is asked for. */
@@ -339,6 +343,8 @@ export interface ScreenInput extends Partial<DashboardFilters> {
     records?: Partial<Record<ReportModule, RecordsAsk>>;
     /** Today's queue holds only these. */
     kinds?: QueueKind[];
+    /** As many rows as a dashlet lists, where the answer holds fewer by itself. */
+    rows?: number;
 }
 
 export interface WidgetRunDto {

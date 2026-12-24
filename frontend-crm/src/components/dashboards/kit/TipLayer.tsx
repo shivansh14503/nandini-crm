@@ -7,12 +7,16 @@ import { dash, tnum } from './dash';
 
 const TAP_STAYS_MS = 4_000;
 
+/** What an element's tooltip says; '' = nothing. */
+const textOf = (el: Element): string => [el.hasAttribute('data-tip-cut') && el.scrollWidth > el.clientWidth && el.textContent, el.getAttribute('data-tip')].filter(Boolean).join('\n');
+
 /**
  * The one tooltip of the dashboards. Any element inside with `data-tip` shows it on hover, on a tap and on keyboard focus:
  * the first line large (usually the exact figure), the lines after a line break small and muted. What a tap shows stays a
  * while, unless the element does something of its own: that is what the tap was for. Give the element an
  * `aria-label` of its own; the tooltip is for eyes only. `data-tip-at` on something inside it (the bar of a full-height
- * column) moves the tooltip there; `data-tip-below` puts it under the element instead of over it.
+ * column) moves the tooltip there; `data-tip-below` puts it under the element instead of over it. `data-tip-cut` is for a
+ * line that ends in "…" where it has no room: there its tooltip begins with all of it.
  */
 export function TipLayer({ children }: { children: ReactNode }) {
     const box = useRef<HTMLDivElement>(null);
@@ -38,9 +42,9 @@ export function TipLayer({ children }: { children: ReactNode }) {
 
     const show = (target: EventTarget | null) => {
         clearTimeout(timer.current);
-        const el = target instanceof Element ? target.closest('[data-tip]') : null;
+        const el = target instanceof Element ? target.closest('[data-tip], [data-tip-cut]') : null;
         const tip = box.current;
-        const text = el?.getAttribute('data-tip');
+        const text = el && textOf(el);
         if (!el || !tip || !text) return hide();
         const [head, ...rest] = text.split('\n');
         const strong = document.createElement('strong');

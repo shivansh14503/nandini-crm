@@ -14,11 +14,16 @@ const LIVE_KEYS: readonly (readonly string[])[] = [SCREEN_KEY, RECORDS_KEY, WIDG
 
 export const isDashboardLive = ({ queryKey }: { queryKey: readonly unknown[] }) => LIVE_KEYS.some((key) => key.every((part, i) => queryKey[i] === part));
 
-/** The reads somebody asked for by pressing Refresh, until each has started: the server answers those past its cache. */
+/** The reads somebody asked for by pressing Refresh, until each has been answered: the server answers those past its cache. */
 const pressed = new Set<string>();
 export const askFresh = (key: QueryKey): void => void pressed.add(hashKey(key));
-/** Whether this read was asked for; it counts once. */
-export const isFresh = (key: QueryKey): boolean => pressed.delete(hashKey(key));
+/** Reads, past the server's cache when somebody asked for it; a second try after a failed one still is. */
+export async function readFresh<T>(key: QueryKey, read: (fresh: boolean) => Promise<T>): Promise<T> {
+    const hash = hashKey(key);
+    const answer = await read(pressed.has(hash));
+    pressed.delete(hash);
+    return answer;
+}
 
 /**
  * The page refreshes itself: what is on screen is read again this often while the tab is in front (a tab in the

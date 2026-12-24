@@ -8,8 +8,9 @@ import { staleSx, type, type Sx } from './dash';
 /** Between the cards of a dashboard, both ways. */
 export const GAP = { xs: '12px', md: '16px' } as const;
 
-/** The room a tile needs to read well, with the gap beside it (px). */
+/** The room a tile needs to read well, with the gap beside it (px), and from how wide a dashlet on two of them can do with less, as on a phone. */
 const TILE = 187;
+const PAIR = 300;
 const roomFor = (tiles: number) => `@container (min-width: ${tiles * TILE}px)`;
 const rowOf = (tiles: number) => ({ gridTemplateColumns: `repeat(${tiles}, minmax(0, 1fr))` });
 /** Every tile as wide as the others, whatever the rule before said. */
@@ -17,15 +18,18 @@ const EVEN: Sx = { '& > :nth-of-type(n)': { gridColumn: 'auto' } };
 
 /**
  * Where `count` tiles stand by the width of their dashlet: all in one row, else three and three, else two by two as on a
- * phone. What doesn't fill a row stands first, and wider, so that no row has a hole.
+ * phone, else one under the other. What doesn't fill a row stands first, and wider, so that no row has a hole.
  */
 const tilesSx = (count: number): Sx => ({
-    ...rowOf(2),
-    ...(count % 2 ? { '& > :first-of-type': { gridColumn: '1 / -1' } } : {}),
+    ...rowOf(1),
+    [`@container (min-width: ${PAIR}px)`]: { ...rowOf(2), ...(count % 2 ? { '& > :first-of-type': { gridColumn: '1 / -1' } } : {}) },
     ...(count === 5 ? { [roomFor(3)]: { ...rowOf(6), '& > :nth-of-type(n)': { gridColumn: 'span 2' }, '& > :nth-of-type(-n + 2)': { gridColumn: 'span 3' } } } : {}),
     ...(count === 6 ? { [roomFor(3)]: rowOf(3) } : {}),
     [roomFor(count)]: { ...rowOf(count), ...EVEN },
 });
+
+/** Rows of a card as wide as the page stand in two or three columns: a name and its figure stay close enough to be read together. */
+export const columnsSx: Sx = { columnGap: '36px', '& > li': { breakInside: 'avoid' }, '@container (min-width: 760px)': { columnCount: 2 }, '@container (min-width: 1180px)': { columnCount: 3 } };
 
 export interface GrowProps {
     children: ReactNode;

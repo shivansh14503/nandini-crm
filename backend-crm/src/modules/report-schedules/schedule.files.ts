@@ -1,3 +1,5 @@
+import { StatusCodes } from 'http-status-codes';
+import { logger } from '../../config/logger.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { companySettingsService } from '../company-settings/companySettings.service.js';
@@ -90,13 +92,13 @@ async function widgetSection(widget: ScheduledWidget, kit: ReportPdfKit): Promis
     const noteOnly = (note: string) => ({ section: { heading: widget.title, note, columns: [], rows: [] }, empty: true });
     const report = widget.report;
     if (!report) return noteOnly('What this dashlet shows was deleted, or isn’t open to the dashboard’s owner any more.');
-    const { module, definition } = report;
+    const { module } = report;
     if (!canDo(kit.user, REPORT_QUERIES[module].permissionModule, 'list')) return noteOnly(`Not included: you can’t view ${moduleTitle(module)}.`);
 
     // As on the dashboard: a chart widget of a report with nothing to plot (a table report without "Chart by") shows its list.
-    const view: WidgetView = widget.view === 'chart' && !chartSummary(definition) ? 'list' : widget.view;
+    const view: WidgetView = widget.view === 'chart' && !chartSummary(report.definition) ? 'list' : widget.view;
     try {
-        const { narrow, filters } = await widgetNarrowing(report, widget.filters, kit.user);
+        const { definition, narrow, filters } = await widgetNarrowing(report, widget.filters, kit.user);
         const heading = [widget.title, ...narrowedTo(widget.filters.people, filters, kit)].join(' · ');
         if (view === 'number') {
             const part = await reportPdfSection(module, definition, kit, { table: false, chart: false, narrow });
@@ -119,7 +121,12 @@ async function widgetSection(widget: ScheduledWidget, kit: ReportPdfKit): Promis
         const part = await reportPdfSection(module, definition, kit, { chart: false, maxRows: widget.rows ?? DASHBOARD_LIST_ROWS, narrow });
         return { section: { ...part.section, heading }, empty: part.summary ? part.summary.total.count === 0 : part.total === 0 };
     } catch (err) {
-        return noteOnly(`Could not run this dashlet’s report: ${(err as Error).message}`);
+        // Narrowed to somebody whose numbers this reader may not look at.
+        if (err instanceof HttpError && err.statusCode === StatusCodes.FORBIDDEN) return noteOnly('Not included: it is about somebody whose numbers aren’t open to you.');
+        // What the CRM says itself is meant for readers; anything else is for whoever looks after the server.
+        if (err instanceof HttpError) return noteOnly(`Could not run this dashlet’s report: ${err.message}`);
+        logger.error({ dashlet: widget.title, module, err: (err as Error).message }, 'A dashlet of a scheduled dashboard could not be run');
+        return noteOnly('Could not run this dashlet’s report.');
     }
 }
 

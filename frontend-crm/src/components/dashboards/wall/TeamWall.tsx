@@ -7,7 +7,8 @@ import { LegendItem, Swatch } from '../kit/Card';
 import { dash, hatch, type Hue } from '../kit/dash';
 import { Figure } from '../kit/Figure';
 import { plural } from '../kit/numbers';
-import { gapOf, goalOf } from '../screens/team/teamFigures';
+import { gapOf, goalOf, isOver } from '../screens/team/teamFigures';
+import { flagFace } from '../screens/team/TeamMarks';
 import { heightFor, WallBody, type WallPanel } from './WallBody';
 import { goalFoot, QUIET_BAR, shareFoot, WallChange, type WallTile } from './WallNumbers';
 import { ROW, WallRows, type WallRow } from './WallRows';
@@ -61,13 +62,15 @@ export function TeamWall({ data, stale }: { data: TeamScreenDto; stale: boolean 
     if (withGoal > 0 && people.length > 1) {
         const worst = behind > 0 && !overdue;
         const note = `of ${fmtCount(withGoal)} with a goal`;
-        tiles.push({ key: 'behind', label: 'Behind goal', value: behind, tone: worst ? 'warn' : undefined, note, said: note, foot: shareFoot(behind, withGoal, worst ? hatch(dash.warn) : QUIET_BAR) });
+        tiles.push({ key: 'behind', label: `${flagFace('behind', isOver(data)).label} goal`, value: behind, tone: worst ? 'warn' : undefined, note, said: note, foot: shareFoot(behind, withGoal, worst ? hatch(dash.warn) : QUIET_BAR) });
     }
     return <WallBody tiles={tiles} panels={leaderboard(data, form === 'wide')} stale={stale} />;
 }
 
 /** Up to ten people by what they brought in, each against their own goal and all on one scale. */
-function leaderboard({ people }: TeamScreenDto, wide: boolean): WallPanel[] {
+function leaderboard(data: TeamScreenDto, wide: boolean): WallPanel[] {
+    const { people } = data;
+    const over = isOver(data);
     // While nobody has won anything yet, by the next thing somebody did.
     const by = LEADS.find((key) => people.some((row) => (row[key]?.value ?? 0) > 0));
     if (!by) return [];
@@ -88,9 +91,9 @@ function leaderboard({ people }: TeamScreenDto, wide: boolean): WallPanel[] {
             legend: listed.some(({ cell }) => cell.target !== null) && (
                 <>
                     <LegendItem mark={<Swatch sx={{ width: 2, height: 12, borderRadius: 0, backgroundColor: dash.ink }} />}>Goal</LegendItem>
-                    {/* The track is that grey twice up to where an even pace would be. */}
-                    <LegendItem mark={<Swatch sx={{ background: `linear-gradient(${dash.track}, ${dash.track}), ${dash.track}` }} />}>Pace</LegendItem>
-                    {late.includes(true) && <LegendItem mark={<Swatch sx={{ background: hatch(dash.warn) }} />}>Behind</LegendItem>}
+                    {/* The track is that grey twice up to where an even pace would be: once the period is over, that is the goal. */}
+                    {!over && <LegendItem mark={<Swatch sx={{ background: `linear-gradient(${dash.track}, ${dash.track}), ${dash.track}` }} />}>Pace</LegendItem>}
+                    {late.includes(true) && <LegendItem mark={<Swatch sx={{ background: hatch(dash.warn) }} />}>{flagFace('behind', over).label}</LegendItem>}
                 </>
             ),
             share: 1,

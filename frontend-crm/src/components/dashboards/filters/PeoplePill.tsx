@@ -3,7 +3,9 @@
 import type { Key } from 'react';
 import { Autocomplete, Box, InputAdornment, TextField } from '@mui/material';
 import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined';
+import type { User } from '@/types/auth.types';
 import type { DashboardPeople, PeopleChoice } from '@/types/dashboard.types';
+import { hasAdminArea } from '@/utils/adminRoles';
 import { dash } from '../kit/dash';
 import { pillFieldSx } from './pill';
 
@@ -27,8 +29,16 @@ export const peopleOptions = (people: DashboardPeople): PeopleOption[] => [
 /** Picking people changes nothing for someone who only sees their own records. */
 export const canPickPeople = (people: DashboardPeople | undefined): people is DashboardPeople => Boolean(people && (people.seesOthers || people.users.length > 0));
 
-/** What a pick is called: `Everyone`, `Me`, `My team (6)`, a name. */
-export const peopleLabel = (people: DashboardPeople, choice: PeopleChoice) => peopleOptions(people).find((option) => option.key === peopleKey(choice))?.label ?? 'Everyone';
+/** Somebody of the viewer's team, also one who left: those can't be picked any more, and only their username is known. */
+const memberOf = ({ members }: DashboardPeople, username: string) => members.find((member) => member.toLowerCase() === username.toLowerCase());
+
+/** What a pick is called: `Everyone`, `Me`, `My team (6)`, a name. An admin can set a dashlet of a role to people its viewer couldn't pick. */
+export const peopleLabel = (people: DashboardPeople, choice: PeopleChoice) =>
+    peopleOptions(people).find((option) => option.key === peopleKey(choice))?.label ?? (choice.kind === 'user' ? (memberOf(people, choice.username) ?? 'One person') : 'My team');
+
+/** Whether the server gives the viewer somebody's numbers (`ownersOf`): their own, those of their team, people who left included, and everybody's for an admin who manages users. */
+export const mayLookAt = (username: string, viewer: User | null, people: DashboardPeople): boolean =>
+    hasAdminArea(viewer, 'users') || viewer?.username.toLowerCase() === username.toLowerCase() || memberOf(people, username) !== undefined;
 
 /** Whose records a dashboard counts. */
 export function PeoplePill({ people, value, onChange }: { people: DashboardPeople; value: PeopleChoice; onChange: (choice: PeopleChoice) => void }) {

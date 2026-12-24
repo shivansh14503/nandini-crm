@@ -1,9 +1,11 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { ApiClientError } from '@/services/apiClient';
 import { dashboardService } from '@/services/dashboard.service';
 import { reportService } from '@/services/report.service';
 import { sourceKey, toWidget, type DashboardDto, type DashboardListDto, type DashboardUpdateInput, type GoalTargetInput, type PeopleChoice, type WidgetDto, type WidgetRunInput } from '@/types/dashboard.types';
 import type { ReportCatalog, ReportModule } from '@/types/report.types';
-import { ATTENTION_KEY, DASHBOARD_LIVE, DASHBOARD_REFRESH_MS, isFresh, RECENT_KEY, SCREEN_KEY, WIDGET_RUN_KEY } from './dashboardKeys';
+import { ATTENTION_KEY, DASHBOARD_LIVE, DASHBOARD_REFRESH_MS, readFresh, RECENT_KEY, SCREEN_KEY, WIDGET_RUN_KEY } from './dashboardKeys';
 
 /** The boards of the Dashboard page and what their widgets show (RPT-01, Jira CRM-322). What the built-in tabs count is read in useDashboardScreens.ts. */
 
@@ -75,7 +77,7 @@ export const widgetRunKey = (input: WidgetRunInput | null) => [...WIDGET_RUN_KEY
 export function useWidgetRun(input: WidgetRunInput | null) {
     return useQuery({
         queryKey: widgetRunKey(input),
-        queryFn: ({ signal, queryKey }) => dashboardService.runWidget(input!, { signal, fresh: isFresh(queryKey) }),
+        queryFn: ({ signal, queryKey }) => readFresh(queryKey, (fresh) => dashboardService.runWidget(input!, { signal, fresh })),
         enabled: input !== null,
         retry: false,
         // Only the same widget's own earlier result: a widget pointed at another report starts empty.
@@ -87,18 +89,20 @@ export function useWidgetRun(input: WidgetRunInput | null) {
     });
 }
 
-/** The records the user opened last, across modules: the "Recently opened" widget. */
-export function useRecentlyOpened() {
-    return useQuery({ queryKey: RECENT_KEY, queryFn: ({ signal }) => dashboardService.recent(signal), ...DASHBOARD_LIVE });
+export const recentKey = (rows?: number) => [...RECENT_KEY, rows] as const;
+
+/** The records the user opened last, across modules: the "Recently opened" widget. `rows`: more of them than the usual few. */
+export function useRecentlyOpened(rows?: number) {
+    return useQuery({ queryKey: recentKey(rows), queryFn: ({ signal }) => dashboardService.recent(rows, signal), placeholderData: (previous) => previous, ...DASHBOARD_LIVE });
 }
 
-export const attentionKey = (people: PeopleChoice | null) => [...ATTENTION_KEY, people] as const;
+export const attentionKey = (people: PeopleChoice | null, rows?: number) => [...ATTENTION_KEY, people, rows] as const;
 
-/** The Needs attention widget for some people. Null: nothing to read yet. */
-export function useAttention(people: PeopleChoice | null) {
+/** The Needs attention widget for some people; `rows`: more of each kind than the usual few. Null: nothing to read yet. */
+export function useAttention(people: PeopleChoice | null, rows?: number) {
     return useQuery({
-        queryKey: attentionKey(people),
-        queryFn: ({ signal, queryKey }) => dashboardService.attention(people!, { signal, fresh: isFresh(queryKey) }),
+        queryKey: attentionKey(people, rows),
+        queryFn: ({ signal, queryKey }) => readFresh(queryKey, (fresh) => dashboardService.attention(people!, rows, { signal, fresh })),
         enabled: people !== null,
         retry: false,
         placeholderData: (previous) => previous,
@@ -131,39 +135,88 @@ function putBoard(queryClient: QueryClient, board: DashboardDto): void {
     else queryClient.setQueryData(dashboardKey(board.id), board);
 }
 
+/** A change to the widgets of a board, put so that it can be made on a newer version of it as well. Made twice, it does no harm. */
+export type BoardChange = (widgets: readonly WidgetDto[]) => readonly WidgetDto[];
+
+/** What is sent: one change; or a draft of the version `of`, which a newer one refuses. */
+type BoardSave = { change: BoardChange } | { widgets: readonly WidgetDto[]; of: DashboardDto };
+
+/** Which version of a board it is: the dashboard's for whoever may change it, the one of the viewer's own arrangement for anybody else. */
+const versionOf = ({ canEdit, updatedAt, layoutAt }: DashboardDto) => (canEdit ? updatedAt : layoutAt);
+const isStale = (error: unknown) => error instanceof ApiClientError && error.status === 409;
+
 /**
- * Keeps the widgets of a board: the dashboard itself for whoever may change it, the viewer's own version for anybody else.
- * The board shows them at once, and goes back to what it was when they are refused. Changes to one board are sent one after
- * the other, each on top of the version the one before it made.
+ * Keeps what somebody changes on a board: on the dashboard itself for whoever may change it, on a version of their own for
+ * anybody else. A change shows at once, on top of the board as the server has it, and is gone again when it is refused. They
+ * are sent one after the other; when the board was changed somewhere else in the meantime, a change is made once more on that
+ * version, so that neither is lost. `view` is the board as its page shows it.
  */
-export function useSaveWidgets(board: DashboardDto) {
+export function useBoardChanges(board: DashboardDto, view: (board: DashboardDto) => DashboardDto) {
     const queryClient = useQueryClient();
-    const scope = { id: `board:${board.id}` };
-    return useMutation({
-        scope,
-        mutationFn: (widgets: readonly WidgetDto[]) => {
-            const stored = widgets.map(toWidget);
-            return board.canEdit
-                ? dashboardService.update(board.id, { widgets: stored, updatedAt: (cachedBoard(queryClient, board) ?? board).updatedAt! })
-                : dashboardService.saveLayout(board.id, stored);
+    const { id, scope } = board;
+    const mutationKey = ['board-change', id];
+    /** The versions made from here, each by the one it took the place of: a draft of an older one of them is a draft of the newest. */
+    const [made] = useState(() => new Map<string | null, string | null>());
+    // Reset to the default: what was made from it before is no version of it any more.
+    useEffect(() => {
+        if (versionOf(board) === null) made.delete(null);
+    }, [board, made]);
+
+    const put = async (saved: DashboardDto) => {
+        // An answer on its way would put an older version back.
+        await queryClient.cancelQueries({ queryKey: scope === 'screen' ? LIST_KEY : dashboardKey(id), exact: true });
+        putBoard(queryClient, saved);
+    };
+    const read = async () => {
+        const newest = await dashboardService.get(id);
+        await put(newest);
+        return newest;
+    };
+    const send = (widgets: readonly WidgetDto[], version: string | null) => {
+        const stored = widgets.map(toWidget);
+        return board.canEdit ? dashboardService.update(id, { widgets: stored, updatedAt: version! }) : dashboardService.saveLayout(id, stored, version);
+    };
+    const { mutateAsync } = useMutation({
+        mutationKey,
+        scope: { id: `board:${id}` },
+        // Without a network it fails, instead of waiting for one without a word.
+        networkMode: 'always',
+        mutationFn: async (save: BoardSave) => {
+            if ('of' in save) {
+                let version = versionOf(save.of);
+                while (made.has(version)) version = made.get(version)!;
+                return send(save.widgets, version);
+            }
+            const make = (on: DashboardDto) => send(save.change(view(on).widgets), versionOf(on));
+            const known = cachedBoard(queryClient, board) ?? board;
+            try {
+                const saved = await make(known);
+                if (versionOf(saved) !== versionOf(known)) made.set(versionOf(known), versionOf(saved));
+                return saved;
+            } catch (error) {
+                if (!isStale(error)) throw error;
+                return make(await read());
+            }
         },
-        onMutate: async (widgets) => {
-            // An answer on its way would put the old widgets back.
-            await queryClient.cancelQueries({ queryKey: board.scope === 'screen' ? LIST_KEY : dashboardKey(board.id), exact: true });
-            const before = cachedBoard(queryClient, board);
-            if (before) putBoard(queryClient, { ...before, widgets: [...widgets], personalized: before.personalized || !before.canEdit });
-            return before;
-        },
-        onSuccess: (saved) => {
-            // Another change is on its way already: it goes on showing, on top of this version.
-            const others = queryClient.isMutating({ predicate: ({ options }) => options.scope?.id === scope.id }) > 1;
-            const shown = others && cachedBoard(queryClient, board);
-            putBoard(queryClient, shown ? { ...saved, widgets: shown.widgets } : saved);
-        },
-        onError: (_error, _widgets, before) => {
-            if (before) putBoard(queryClient, before);
-        },
+        onSuccess: put,
     });
+    const sent = useMutationState({ filters: { mutationKey, exact: true, status: 'pending' }, select: ({ state }) => state.variables as BoardSave | undefined });
+    const waiting = useMemo(() => sent.flatMap((save) => (save && 'change' in save ? [save.change] : [])), [sent]);
+    return {
+        /** The board with every change that is on its way. */
+        shown: useMemo(() => {
+            const kept = view(board);
+            return waiting.length ? { ...kept, widgets: [...waiting.reduce<readonly WidgetDto[]>((widgets, change) => change(widgets), kept.widgets)] } : kept;
+        }, [view, board, waiting]),
+        /** Changes are on their way. */
+        saving: waiting.length > 0,
+        /** Makes a change; resolves once it is kept. */
+        keep: (change: BoardChange) => mutateAsync({ change }),
+        /** Saves a draft of the version `of` as it is; 409 when somebody else saved a newer one. */
+        saveDraft: (widgets: readonly WidgetDto[], of: DashboardDto) => mutateAsync({ widgets, of }),
+        /** Reads the newest version. */
+        read,
+    };
 }
 
 export function useDashboardMutations() {

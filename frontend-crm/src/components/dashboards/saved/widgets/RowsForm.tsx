@@ -2,13 +2,13 @@
 
 import QueryStatsIcon from '@mui/icons-material/QueryStats';
 import { Box } from '@mui/material';
-import { useDisplayFormats } from '@/utils/formats';
 import { Card, Swatch } from '../../kit/Card';
 import { dash, ellipsis, hatch, HOVER, hueMark, MORPH, stillSx, tnum } from '../../kit/dash';
+import { columnsSx } from '../../kit/Layout';
 import { plural, shareText } from '../../kit/numbers';
 import { EmptyNote } from '../../kit/States';
 import { MoreRows, useRowLimit } from './MoreRows';
-import { askFor, columnsSx, Headline, ReportFigure, rowSx, totalOf, Wide, type ReportFormProps } from './reportForm';
+import { askFor, Headline, ReportFigure, rowSx, totalOf, Wide, type ReportFormProps } from './reportForm';
 import { byValue, exactText, isDue, marksOf, OVERDUE, pointsOf, undrawable, type ReportPoint } from './reportPoints';
 import { MOST_SERIES, OTHER_COLOR, useSeriesColors } from './seriesColors';
 
@@ -23,7 +23,6 @@ export interface RowsFormProps extends ReportFormProps {
 
 /** The groups of a report as rows: the name, the figure and its share, and a slim bar to compare them by. */
 export function RowsForm({ frame, result, as, limit, href, onOpen }: RowsFormProps) {
-    useDisplayFormats();
     const [group] = result.groups;
     const total = totalOf(result);
     const { plotted } = total;
@@ -78,7 +77,7 @@ export function RowsForm({ frame, result, as, limit, href, onOpen }: RowsFormPro
                                     {as === 'parts' ? (
                                         <Swatch sx={{ backgroundColor: colorOf(key) }} />
                                     ) : (
-                                        <Box aria-hidden sx={{ position: 'absolute', left: 10, right: 10, bottom: 5, height: problemRow ? 5 : 3, borderRadius: '2px', backgroundColor: dash.track, overflow: 'hidden' }}>
+                                        <Box aria-hidden data-ink sx={{ position: 'absolute', left: 10, right: 10, bottom: 5, height: problemRow ? 5 : 3, borderRadius: '2px', backgroundColor: dash.track, overflow: 'hidden' }}>
                                             <Box
                                                 className="bar"
                                                 sx={{ height: '100%', borderRadius: '2px', background: problemRow ? hatch(dash.bad) : fill, opacity: 0.8, transition: `width ${MORPH}, opacity ${HOVER}`, ...stillSx }}
@@ -111,7 +110,7 @@ function ShareBar({ rows, named, colorOf }: { rows: readonly ReportPoint[]; name
     const parts = rows.slice(0, named);
     const rest = rows.slice(named).reduce((sum, { value }) => sum + (value ?? 0), 0);
     return (
-        <Box aria-hidden sx={{ display: 'flex', gap: '3px', height: 10, mt: '2px', mb: '10px' }}>
+        <Box aria-hidden data-ink sx={{ display: 'flex', gap: '3px', height: 10, mt: '2px', mb: '10px' }}>
             {parts.map(({ key, value }) => (
                 <Box key={key} sx={{ minWidth: 4, borderRadius: '4px', backgroundColor: colorOf(key), transition: `flex-grow ${MORPH}`, ...stillSx }} style={{ flexGrow: value ?? 0, flexBasis: 0 }} />
             ))}

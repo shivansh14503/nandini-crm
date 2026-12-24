@@ -1,6 +1,6 @@
 'use client';
 
-import type { ComponentType, ReactNode } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import type { SvgIconComponent } from '@mui/icons-material';
 import AssignmentLateOutlinedIcon from '@mui/icons-material/AssignmentLateOutlined';
 import AutorenewOutlinedIcon from '@mui/icons-material/AutorenewOutlined';
@@ -47,6 +47,7 @@ import { dashboardHref } from '../shell/links';
 import { goalsInput } from './dashlet/asks';
 import { usePick } from './dashlet/picks';
 import { limitOf, measureOf, partsOf } from './dashlet/settings';
+import { FEW, shapeBefore } from './tabShape';
 import { NeedsAttention } from './widgets/NeedsAttention';
 import { PinnedDesk } from './widgets/PinnedDesk';
 import { RecentlyOpened } from './widgets/RecentlyOpened';
@@ -61,14 +62,23 @@ export interface BuiltInProps {
     widget: WidgetDto;
     /** What it is called on this board. */
     name: string;
+    /** It stands on a built-in tab, whose lists are as long as what stands beside them. */
+    tab: boolean;
     /** Whose records and which days: its own, else the page's; null while it isn't known yet whom the viewer may pick. */
     filters: DashboardFilters | null;
     /** What it asks of the tab it is a part of; null = not yet, or it isn't part of one. */
     input: ScreenInput | null;
 }
 
-/** Rows of a list while it is read for the first time. */
-const listOf = (rows: number, height = 56): Shape => ({ rows, height });
+/** Rows of a list while it is read for the first time, and what will stand over the first and under the last of them (px). */
+const listOf = (rows: number, height = 56, { over = 0, under = 0 } = {}): Shape => ({ rows, height, over, under });
+/** "Show all" under the rows, less the space a list that runs to the edges of its card doesn't leave there. */
+const MORE = 26;
+/** The heading of a group; the names of the columns of a table; a choice between two lists; an amount split into its parts. */
+const GROUP = 22;
+const COLUMNS = 32;
+const CHOICE = 40;
+const SPLIT = 81;
 
 /** What a panel says while there is nothing to count, and the icon over it. */
 interface Nothing {
@@ -183,11 +193,11 @@ function Breakdown({ by, none, ...props }: BuiltInProps & { by: BreakdownKey; no
 }
 
 function NeedsPush(props: BuiltInProps) {
-    const { widget, name } = props;
+    const { widget, name, tab } = props;
     const lists = partsOf(widget, PUSH_LISTS);
     return (
         <Sales {...props} shape={listOf(limitOf(widget))} none="Deals gone quiet, and quotations about to expire" has={(data) => openPushLists(data, lists).length > 0}>
-            {(data, stale) => <PushPanel data={data} stale={stale} title={name} lists={lists} limit={limitOf(widget, rowsBesideStages(data))} />}
+            {(data, stale) => <PushPanel data={data} stale={stale} title={name} lists={lists} limit={limitOf(widget, tab ? rowsBesideStages(data) : undefined)} />}
         </Sales>
     );
 }
@@ -201,6 +211,9 @@ const Renewals = ({ name, input, shape, Icon, none, has, children }: RenewalsPro
     </ScreenWidget>
 );
 
+/** An amount over its parts, and the first of its records: at most seven beside each other on the tab. Contracts of a time of the dashlet's own have no parts. */
+const splitOf = ({ widget, tab, input }: BuiltInProps): Shape => listOf(limitOf(widget, tab ? 7 : undefined), 61, { over: input?.records?.contracts?.within?.field === 'endDate' ? 0 : SPLIT, under: MORE });
+
 function AboutToSlip(props: BuiltInProps) {
     const { widget, name, input } = props;
     const tiles = partsOf(widget, SLIP_TILES);
@@ -213,18 +226,18 @@ function AboutToSlip(props: BuiltInProps) {
 }
 
 function Contracts(props: BuiltInProps) {
-    const { widget, name, input } = props;
+    const { widget, name, input, tab } = props;
     const [window, setWindow] = usePick<RenewalWindowKey>('contracts', input, true);
     return (
-        <Renewals {...props} shape={listOf(limitOf(widget, 8), 66)} Icon={AutorenewOutlinedIcon} none="Contracts that end within 90 days" has={({ contracts }) => contracts !== null}>
-            {(data, stale) => <ContractsPanel data={data} stale={stale} title={name} window={window} onWindow={setWindow} limit={limitOf(widget, rowsOfBoth(data))} />}
+        <Renewals {...props} shape={splitOf(props)} Icon={AutorenewOutlinedIcon} none="Contracts that end within 90 days" has={({ contracts }) => contracts !== null}>
+            {(data, stale) => <ContractsPanel data={data} stale={stale} title={name} window={window} onWindow={setWindow} limit={limitOf(widget, tab ? rowsOfBoth(data) : undefined)} />}
         </Renewals>
     );
 }
 
 const NotBilled = (props: BuiltInProps) => (
-    <Renewals {...props} shape={listOf(limitOf(props.widget, 8), 66)} Icon={ReceiptLongOutlinedIcon} none="Won deals that still have to be billed" has={({ unbilled }) => unbilled !== null}>
-        {(data, stale) => <UnbilledPanel data={data} stale={stale} title={props.name} limit={limitOf(props.widget, rowsOfBoth(data) ?? 8)} />}
+    <Renewals {...props} shape={splitOf(props)} Icon={ReceiptLongOutlinedIcon} none="Won deals that still have to be billed" has={({ unbilled }) => unbilled !== null}>
+        {(data, stale) => <UnbilledPanel data={data} stale={stale} title={props.name} limit={limitOf(props.widget, props.tab ? (rowsOfBoth(data) ?? 8) : undefined)} />}
     </Renewals>
 );
 
@@ -235,9 +248,9 @@ const RenewalMonths = (props: BuiltInProps) => (
 );
 
 const RenewalPeople = (props: BuiltInProps) => (
-    <Renewals {...props} shape={listOf(7, 44)} Icon={GroupsOutlinedIcon} none="Who has the contracts that end and the deals to bill, side by side" has={(data) => peopleLists(data).length > 0}>
-        {/* Six are as tall as the chart beside them; without contracts there is no chart. */}
-        {(data, stale) => <RenewalPeoplePanel data={data} lists={peopleLists(data)} stale={stale} title={props.name} limit={limitOf(props.widget, data.contracts ? 6 : 12)} />}
+    <Renewals {...props} shape={listOf(limitOf(props.widget) + 1, 44, { over: CHOICE })} Icon={GroupsOutlinedIcon} none="Who has the contracts that end and the deals to bill, side by side" has={(data) => peopleLists(data).length > 0}>
+        {/* On the tab six are as tall as the chart beside them; without contracts there is no chart. */}
+        {(data, stale) => <RenewalPeoplePanel data={data} lists={peopleLists(data)} stale={stale} title={props.name} limit={limitOf(props.widget, props.tab && !data.contracts ? 12 : undefined)} />}
     </Renewals>
 );
 
@@ -261,12 +274,24 @@ function TicketsNow(props: BuiltInProps) {
     );
 }
 
+/** Few people had open tickets when Support was last read on this device. What stands there until it is read again goes by that. */
+function useFewBefore(): boolean {
+    const [few] = useState(() => {
+        const { hidden, short } = shapeBefore('support');
+        return [...hidden, ...short].includes('tab-ticket-load');
+    });
+    return few;
+}
+
 function TicketQueue(props: BuiltInProps) {
-    const { widget, name, input } = props;
+    const { widget, name, input, tab } = props;
+    const few = useFewBefore();
+    // On the tab as long as what stands beside it.
+    const limit = (people: number) => limitOf(widget, !tab ? undefined : people > FEW ? 8 : 10);
     const [picked, setPicked] = usePick<TicketPart>('tickets', input, true);
     return (
-        <Support {...props} shape={listOf(limitOf(widget))} none="Open tickets, the most urgent first">
-            {(data, stale) => <TicketQueuePanel data={data} stale={stale} title={name} part={partIn(data, picked)} onClear={() => setPicked(null)} limit={limitOf(widget)} />}
+        <Support {...props} shape={listOf(limit(few ? FEW : FEW + 1), 56, { over: GROUP, under: MORE })} none="Open tickets, the most urgent first">
+            {(data, stale) => <TicketQueuePanel data={data} stale={stale} title={name} part={partIn(data, picked)} onClear={() => setPicked(null)} limit={limit(data.load.length)} />}
         </Support>
     );
 }
@@ -274,11 +299,14 @@ function TicketQueue(props: BuiltInProps) {
 /** Nobody's tickets aren't counted once people are picked. */
 const partIn = ({ narrowed }: SupportScreenDto, part: TicketPart | null) => (narrowed && part === 'unassigned' ? null : part);
 
-const TicketLoad = (props: BuiltInProps) => (
-    <Support {...props} shape={listOf(6, 48)} none="Who has the open tickets, side by side" has={({ load }) => load.length > 0}>
-        {(data, stale) => <TicketLoadPanel data={data} stale={stale} title={props.name} limit={limitOf(props.widget)} />}
-    </Support>
-);
+function TicketLoad(props: BuiltInProps) {
+    const few = useFewBefore();
+    return (
+        <Support {...props} shape={listOf(props.tab && few ? FEW : 6, 48)} none="Who has the open tickets, side by side" has={({ load }) => load.length > 0}>
+            {(data, stale) => <TicketLoadPanel data={data} stale={stale} title={props.name} limit={limitOf(props.widget)} />}
+        </Support>
+    );
+}
 
 const TicketTrend = (props: BuiltInProps) => (
     <Support {...props} shape={{ height: { xs: 404, md: 462 } }} none="Tickets opened and closed over time">
@@ -287,9 +315,9 @@ const TicketTrend = (props: BuiltInProps) => (
 );
 
 const TicketTopics = (props: BuiltInProps) => (
-    <Support {...props} shape={listOf(limitOf(props.widget, 9), 48)} none="What tickets are about">
-        {/* Longer under the load of several people, whose rows it makes up the column with. */}
-        {(data, stale) => <TicketTopicsPanel data={data} stale={stale} title={props.name} topic={measureOf(props.widget, TICKET_TOPIC_KEYS)} limit={limitOf(props.widget, data.load.length > 1 ? 10 : 7)} />}
+    <Support {...props} shape={listOf(limitOf(props.widget, props.tab ? 9 : undefined), 44, { over: CHOICE })} none="What tickets are about">
+        {/* On the tab longer under the load of several people, whose rows it makes up the column with. */}
+        {(data, stale) => <TicketTopicsPanel data={data} stale={stale} title={props.name} topic={measureOf(props.widget, TICKET_TOPIC_KEYS)} limit={limitOf(props.widget, props.tab && data.load.length > 1 ? 10 : undefined)} />}
     </Support>
 );
 
@@ -318,7 +346,7 @@ function TeamTable({ filtered = false, ...props }: BuiltInProps & { filtered?: b
     const { widget, name, input } = props;
     const [flag, setFlag] = usePick<TeamFlag>('team', input, filtered);
     return (
-        <Team {...props} shape={listOf(limitOf(widget), 52)} none="How everyone is doing, side by side" has={({ people }) => people.length > 0}>
+        <Team {...props} shape={listOf(limitOf(widget), 52, { over: COLUMNS, under: MORE })} none="How everyone is doing, side by side" has={({ people }) => people.length > 0}>
             {(data, stale) => <TeamTablePanel data={data} stale={stale} title={name} columns={partsOf(widget, TEAM_COLUMNS)} flag={filtered ? flag : null} onFlag={filtered ? setFlag : undefined} limit={limitOf(widget)} />}
         </Team>
     );

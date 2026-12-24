@@ -8,7 +8,7 @@ import { Box, Button, useMediaQuery, useTheme } from '@mui/material';
 import { UnsavedChangesModal } from '@/components/common/UnsavedChangesModal';
 import { primaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useScreen } from '@/hooks/queries/useDashboardScreens';
-import { useSavedDashboard, useSaveWidgets } from '@/hooks/queries/useDashboards';
+import { useBoardChanges, type BoardChange } from '@/hooks/queries/useDashboards';
 import { useFormDraftGuard } from '@/hooks/useFormDraftGuard';
 import { ApiClientError } from '@/services/apiClient';
 import { MAX_WIDGETS, type DashboardDto, type DashboardFilters, type WidgetDto } from '@/types/dashboard.types';
@@ -18,22 +18,25 @@ import { failureText } from '../kit/failureText';
 import { GAP } from '../kit/Layout';
 import { EmptyNote, FailNote } from '../kit/States';
 import { useDesk } from '../records/desk';
-import { cellsOf, put, putBack, resize, takenFrom, without, type Taken } from './board/arrange';
+import { atEnd, besideOf, putBack, resize, takenFrom, without, withOne, type Taken } from './board/arrange';
 import { ArrangeBar } from './board/ArrangeBar';
-import { Board } from './board/Board';
+import { Board, toolOf } from './board/Board';
 import { NewerQuestion } from './board/BoardQuestions';
+import { ROOMY } from './board/panelWidth';
 import { newWidgetId } from './board/reportOptions';
 import { UndoNote } from './board/UndoNote';
 import { stored, useDraft } from './board/useDraft';
 import { screenOf, tabInput } from './dashlet/asks';
 import type { DashletActions } from './dashlet/DashletTools';
-import { hides } from './dashlet/hides';
 import { PicksProvider } from './dashlet/picks';
 import { startOf } from './dashlet/time';
 import { ResetDialog } from './dialogs/ConfirmDialogs';
+import { NAME_MAX } from './dialogs/DetailsFields';
 import { useNewDashlet } from './edit/newDashlet';
+import { keepShape, shapeBefore, shapeOf, type TabShape } from './tabShape';
 import { TabEmpty } from './TabStates';
-import { shownBoard, widgetName } from './widgetFace';
+import { useNothingRead } from './useNothingRead';
+import { cameWithTab, evenedBoard, shownBoard, widgetName } from './widgetFace';
 
 // Both are only needed once somebody changes something.
 const WidgetLibrary = dynamic(() => import('./board/WidgetLibrary').then((m) => m.WidgetLibrary), { ssr: false });
@@ -67,6 +70,8 @@ const LANDED_MS = 1_400;
 const NONE: readonly string[] = [];
 const NOBODY: ReadonlySet<string> = new Set();
 const FULL = `A dashboard holds ${MAX_WIDGETS} dashlets at most.`;
+/** What the name of a duplicate ends in. */
+const COPY = ' copy';
 
 /**
  * A board of dashlets: a built-in tab or a dashboard somebody put together. Each dashlet is refreshed, set up, copied and
@@ -74,17 +79,35 @@ const FULL = `A dashboard holds ${MAX_WIDGETS} dashlets at most.`;
  * their own for anybody else. Moving many of them about is arranging, which is saved or cancelled as a whole.
  */
 export function BoardView({ board, page, picks, arranging, onArranging, adding, onAdding }: BoardViewProps) {
-    const { id, canEdit } = board;
-    const tab = board.scope === 'screen';
+    const { canEdit } = board;
+    const key = board.scope === 'screen' ? (board.id as ScreenKey) : null;
     const desk = useDesk();
-    const wide = useMediaQuery(useTheme().breakpoints.up('lg'));
-    const { refetch } = useSavedDashboard(tab ? null : id);
-    const save = useSaveWidgets(board);
-    const newDashlet = useNewDashlet();
+    const docks = useMediaQuery(useTheme().breakpoints.up('md'));
+    const roomy = useMediaQuery(ROOMY);
 
-    const draft = useDraft(useMemo(() => shownBoard(board), [board]));
+    // ── What a built-in tab has nothing to say on ────────────────────────────
+    const [before] = useState(() => (key ? shapeBefore(key) : null));
+    const input = key && page ? tabInput(key, page) : null;
+    /** They ask for just what the tab does: its answer tells which of them have nothing to say. */
+    const plain = (widgets: readonly WidgetDto[]) => (input ? widgets.filter((widget) => cameWithTab(widget) && JSON.stringify(screenOf(widget, page)) === JSON.stringify({ screen: key, input })) : []);
+    const kept = useMemo(() => shownBoard(board), [board]);
+    const asked = plain(kept.widgets);
+    const answer = useScreen(key ?? 'today', asked.length ? input : null);
+    // As text, so that an answer that says the same draws nothing anew.
+    const known = JSON.stringify(answer.data ? shapeOf(asked, answer.data) : before);
+    const shape = useMemo(() => JSON.parse(known) as TabShape | null, [known]);
+    const answered = Boolean(answer.data);
+    useEffect(() => {
+        if (key && answered && shape) keepShape(key, shape);
+    }, [key, answered, shape]);
+
+    const view = useCallback((on: DashboardDto) => (shape ? evenedBoard(shownBoard(on), shape) : shownBoard(on)), [shape]);
+    const changes = useBoardChanges(board, view);
+    const newDashlet = useNewDashlet();
+    const draft = useDraft(changes.shown);
     const { widgets } = draft;
     const [editing, setEditing] = useState<Editing | null>(null);
+    const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     /** Null: nobody opened or closed it yet. Over an empty board that is arranged it opens by itself. */
     const [library, setLibrary] = useState<boolean | null>(null);
@@ -92,14 +115,22 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
     const [landed, setLanded] = useState(NONE);
     /** Taken off one by one while the board is looked at. */
     const [removed, setRemoved] = useState<readonly Taken<WidgetDto>[]>([]);
+    const [wasArranging, setWasArranging] = useState(arranging);
+    if (wasArranging !== arranging) {
+        setWasArranging(arranging);
+        setRemoved([]);
+    }
     const [byKey, setByKey] = useState(false);
     const addButton = useRef<HTMLButtonElement>(null);
     const place = useRef<HTMLDivElement>(null);
 
-    const saving = save.isPending && (arranging || editing !== null);
+    const hidden = arranging || !shape ? NOBODY : new Set((answered ? plain(widgets) : widgets).filter(({ id }) => shape.hidden.includes(id) && id !== editing?.id).map(({ id }) => id));
+    const nothingRead = useNothingRead(widgets, page);
+    const personalized = board.personalized || changes.saving;
+
     const edited = editing && widgets.find((widget) => widget.id === editing.id);
     const libraryOpen = !edited && (arranging ? (library ?? widgets.length === 0) : adding);
-    const beside = (libraryOpen || Boolean(edited)) && wide;
+    const beside = (libraryOpen || Boolean(edited)) && docks;
     // Behind a library that lies over the board nobody would see a card land: it waits until that is closed.
     const landing = libraryOpen && !beside ? NONE : landed;
     useEffect(() => {
@@ -108,29 +139,39 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
         return () => clearTimeout(timer);
     }, [landing]);
 
-    // ── A built-in tab ───────────────────────────────────────────────────────
-    const key = tab ? (id as ScreenKey) : null;
-    const input = key && page ? tabInput(key, page) : null;
-    /** The dashlets that ask for just what the tab does: its answer tells which of them have nothing to say. What somebody set up themselves always shows. */
-    const plain = input ? widgets.filter((widget) => JSON.stringify(screenOf(widget, page)) === JSON.stringify({ screen: key, input })) : [];
-    const answer = useScreen(key ?? 'today', plain.length ? input : null);
-    const hidden = arranging || !answer.data ? NOBODY : new Set(plain.filter((widget) => widget.id !== editing?.id && hides(widget, answer.data)).map((widget) => widget.id));
-
     // ── Kept at once ─────────────────────────────────────────────────────────
-    const refused = (failure: unknown) => {
-        if (failure instanceof ApiClientError && failure.status === 409) setQuestion('newer');
-        else desk.say(failureText(failure, 'Couldn’t save it. Try again.'), true);
+    /** Makes a change where the board stands; false when it couldn't be kept, which is said here. What changes nothing isn't sent. */
+    const keep = async (change: BoardChange): Promise<boolean> => {
+        if (stored(change(widgets)) === stored(widgets)) return true;
+        const first = board.canPersonalize && !personalized;
+        try {
+            await changes.keep(change);
+            // From now on what others do to it doesn't reach them, which nothing else on the page says.
+            if (first) desk.say(`This is your own version of ${board.name} now`);
+            return true;
+        } catch (failure) {
+            desk.say(failureText(failure, 'Couldn’t save it. Try again.'), true);
+            return false;
+        }
     };
-    const keep = (next: readonly WidgetDto[]) => save.mutate(next, { onError: refused });
+    // Closing the window now would lose it.
+    useEffect(() => {
+        if (!changes.saving) return;
+        const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener('beforeunload', ask);
+        return () => window.removeEventListener('beforeunload', ask);
+    }, [changes.saving]);
     const add = (made: WidgetDto) => {
         if (widgets.length >= MAX_WIDGETS) return desk.say(FULL, true);
         const widget = { ...made, ...startOf(made, picks.period) };
         setLanded([...landed, widget.id]);
         if (arranging) draft.add(widget);
-        else keep([...widgets, widget]);
+        else void keep((now) => withOne(now, widget, atEnd));
     };
     const edit = (widget: WidgetDto, isNew = false) => {
         setError(null);
+        // The note about a removal is over: Undo would be about another board than the one that is changed now.
+        setRemoved([]);
         setEditing({ id: widget.id, isNew, before: widget });
     };
     /** The dashlet whose Move was picked: arranging starts with the focus on its grip, so that Alt and an arrow key move it. */
@@ -143,34 +184,40 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
     const actionsOf = (widget: WidgetDto): DashletActions | null => {
         // Set by the admin for everyone in the role; and one thing at a time.
         if (editing || (widget.locked && !canEdit)) return null;
+        const { id } = widget;
         return {
             onEdit: () => {
                 onAdding(false);
                 edit(widget);
             },
-            onSet: (part) => keep(widgets.map((other) => (other.id === widget.id ? { ...other, ...part } : other))),
-            onResize: (size) => keep(resize(widgets, widget.id, size)),
+            onSet: (part) => void keep((now) => now.map((other) => (other.id === id ? { ...other, ...part } : other))),
+            onResize: (size) => void keep((now) => resize(now, id, size)),
             onDuplicate: () => {
                 if (widgets.length >= MAX_WIDGETS) return desk.say(FULL, true);
-                const copy: WidgetDto = { ...widget, id: newWidgetId(), title: `${widgetName(widget)} copy`, locked: false };
-                const cells = cellsOf(widgets);
-                const at = cells.findIndex((cell) => cell.widgets.some((other) => other.id === widget.id));
-                keep(put(widgets, copy, { at: cells.slice(0, at + 1).reduce((sum, cell) => sum + cell.widgets.length, 0), under: false }));
+                const copy: WidgetDto = { ...widget, id: newWidgetId(), title: `${widgetName(widget).slice(0, NAME_MAX - COPY.length).trimEnd()}${COPY}`, locked: false };
                 setLanded([copy.id]);
+                void keep((now) => withOne(now, copy, (others) => besideOf(others, id)));
             },
             onMove: () => {
-                grab.current = widget.id;
+                grab.current = id;
                 onArranging(true);
-                setLanded([widget.id]);
+                setLanded([id]);
             },
             onRemove: (key) => {
-                const taken = takenFrom(widgets, widget.id);
+                const taken = takenFrom(widgets, id);
                 if (!taken) return;
                 setRemoved([...removed, taken]);
                 setByKey(key);
-                keep(without(widgets, widget.id));
+                // Refused, it is back on the board: there is nothing to undo.
+                void keep((now) => without(now, id)).then((kept) => kept || setRemoved((now) => now.filter((other) => other !== taken)));
             },
         };
+    };
+    const undo = () => {
+        const back = removed;
+        setLanded(back.map(({ widget }) => widget.id));
+        setRemoved([]);
+        void keep((now) => back.reduceRight<readonly WidgetDto[]>(putBack, now)).then((kept) => kept || setRemoved(back));
     };
 
     // ── Arranged, or set up ──────────────────────────────────────────────────
@@ -188,38 +235,47 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
     const back = useRef<{ card: string | null } | null>(null);
     useEffect(() => {
         if (busy) back.current = { card: editing?.id ?? null };
-        else if (back.current && !saving) {
+        else if (back.current) {
             const { card } = back.current;
             back.current = null;
-            const tools = card ? Array.from(place.current?.querySelectorAll<HTMLElement>(`[data-cell="${CSS.escape(card)}"] [data-press] button`) ?? []).filter((tool) => tool.offsetParent) : [];
-            (tools.find((tool) => tool.ariaLabel?.startsWith('Edit')) ?? tools.at(-1) ?? place.current)?.focus({ preventScroll: true });
+            const cell = card ? place.current?.querySelector(`[data-cell="${CSS.escape(card)}"]`) : null;
+            ((cell && toolOf(cell)) ?? place.current)?.focus({ preventScroll: true });
         }
-    }, [busy, editing?.id, saving]);
-    const guard = useFormDraftGuard({ isDirty: draft.dirty, enabled: busy, onDiscard: stop });
+    }, [busy, editing?.id]);
+    const guard = useFormDraftGuard({ isDirty: draft.dirty, enabled: busy, onDiscard: stop, stays: true });
+    // Asked about while it was being saved, and saved by now: nothing is lost any more.
+    const { discardModalOpen, handleDiscardAndLeave } = guard;
+    useEffect(() => {
+        if (discardModalOpen && !busy) handleDiscardAndLeave();
+    }, [discardModalOpen, busy, handleDiscardAndLeave]);
 
-    const saveAll = async () => {
+    /** Saves the draft; false when it couldn't be, with why in `fail` unless there is a newer version to ask about. */
+    const saveDraft = async (fail: (why: string) => void): Promise<boolean> => {
+        setSaving(true);
         try {
-            await save.mutateAsync(widgets);
-            stop();
-            desk.say(canEdit ? 'Dashboard saved' : 'Your version is saved');
+            await changes.saveDraft(widgets, draft.of);
+            return true;
         } catch (failure) {
-            refused(failure);
+            if (failure instanceof ApiClientError && failure.status === 409) setQuestion('newer');
+            else fail(failureText(failure, 'Couldn’t save it. Try again.'));
+            return false;
+        } finally {
+            setSaving(false);
         }
+    };
+    const saveAll = async () => {
+        if (!(await saveDraft((why) => desk.say(why, true)))) return;
+        stop();
+        desk.say(canEdit ? 'Dashboard saved' : 'Your version is saved');
     };
     const saveOne = async () => {
         // While the board is arranged, the dashlet is a part of what its bar saves.
         if (arranging) return setEditing(null);
         setError(null);
-        try {
-            await save.mutateAsync(widgets);
-            const [name, isNew] = [edited && widgetName(edited), editing?.isNew];
-            draft.drop();
-            setEditing(null);
-            desk.say(isNew ? `Added ${name}` : `Saved ${name}`);
-        } catch (failure) {
-            if (failure instanceof ApiClientError && failure.status === 409) setQuestion('newer');
-            else setError(failureText(failure, 'Couldn’t save it. Try again.'));
-        }
+        if (!(await saveDraft(setError))) return;
+        draft.drop();
+        setEditing(null);
+        desk.say(`${editing?.isNew ? 'Added' : 'Saved'} ${edited ? widgetName(edited) : ''}`);
     };
     const cancelOne = () => {
         if (!editing) return;
@@ -240,11 +296,13 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
         onAdding(false);
         edit(widget, true);
     };
-    const closeLibrary = useCallback(() => {
+    const closeLibrary = () => {
         setLibrary(false);
         onAdding(false);
-        addButton.current?.focus({ preventScroll: true });
-    }, [onAdding]);
+        // The button that opened it: the bar's, or one of the page's own.
+        const opener = addButton.current ?? Array.from(document.querySelectorAll<HTMLElement>('[data-page-tools] button')).find((button) => button.offsetParent);
+        opener?.focus({ preventScroll: true });
+    };
 
     const gone = arranging ? draft.removed : removed.map(({ widget }) => widget);
     return (
@@ -267,17 +325,21 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
                     addButton={addButton}
                 />
             )}
-            <Box ref={place} role="region" aria-label={board.name} tabIndex={-1} inert={saving && arranging} sx={{ outline: 'none', minWidth: 0 }}>
-                {answer.data?.empty && !board.personalized && !busy ? (
+            {/* One thing at a time: while a dashlet is set up, its card is the picture of what it will be. */}
+            <Box ref={place} role="region" aria-label={board.name} tabIndex={-1} inert={editing !== null || (saving && arranging)} sx={{ outline: 'none', minWidth: 0 }}>
+                {answer.data?.empty && !personalized && !busy ? (
                     <TabEmpty tab={key!} />
-                ) : answer.error && !answer.data && !board.personalized && !busy ? (
-                    <FailNote onRetry={() => void answer.refetch()}>{failureText(answer.error, 'Couldn’t read these numbers.')}</FailNote>
+                ) : nothingRead.failure !== null && !busy ? (
+                    <FailNote onRetry={nothingRead.retry}>{failureText(nothingRead.failure, 'Couldn’t read these numbers.')}</FailNote>
                 ) : widgets.length > 0 ? (
                     <PicksProvider>
                         <Board
                             widgets={widgets}
                             page={page}
-                            tab={tab}
+                            timed={picks.period}
+                            tab={key !== null}
+                            squeezed={beside && !roomy}
+                            obeys={!canEdit}
                             hidden={hidden}
                             landed={landing}
                             editing={editing?.id ?? null}
@@ -322,6 +384,7 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
                     key={editing.id}
                     widget={edited}
                     isNew={editing.isNew}
+                    forRole={board.scope === 'role' && canEdit}
                     page={page}
                     picks={picks}
                     docked={beside}
@@ -338,18 +401,18 @@ export function BoardView({ board, page, picks, arranging, onArranging, adding, 
                 removed={gone}
                 byKey={byKey}
                 onUndo={() => {
+                    if (!arranging) return undo();
                     setLanded(gone.map((widget) => widget.id));
-                    if (arranging) return draft.undo();
-                    keep(removed.reduceRight(putBack, [...widgets]));
-                    setRemoved([]);
+                    draft.undo();
                 }}
                 onGone={() => (arranging ? draft.forget() : setRemoved([]))}
             />
             {question === 'reset' && <ResetDialog dashboard={board} onReset={stop} onClose={() => setQuestion(null)} />}
             {question === 'newer' && (
                 <NewerQuestion
+                    own={board.scope !== 'role' || !canEdit}
                     onLoad={async () => {
-                        await refetch({ throwOnError: true });
+                        await changes.read();
                         draft.drop();
                         setEditing(null);
                         setQuestion(null);

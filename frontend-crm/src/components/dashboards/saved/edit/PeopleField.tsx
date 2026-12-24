@@ -24,11 +24,13 @@ export interface PeopleFieldProps {
     page: PeopleChoice | null;
     /** The page has a picker for its people. */
     picked: boolean;
+    /** The dashlet is set up for everybody in a role: they don't all see the records of any one person. */
+    forRole: boolean;
     onChange: (people: PeopleChoice | null) => void;
 }
 
 /** Whose records a dashlet shows: the page's people, or people of its own. */
-export function PeopleField({ people, value, page, picked, onChange }: PeopleFieldProps) {
+export function PeopleField({ people, value, page, picked, forRole, onChange }: PeopleFieldProps) {
     const id = useId();
     const everybody: readonly Option[] = peopleOptions(people);
     const asPage: Option = { key: 'page', label: 'Same as the page', group: '', choice: null };
@@ -66,6 +68,11 @@ export function PeopleField({ people, value, page, picked, onChange }: PeopleFie
                 }
                 renderInput={(params) => <TextField {...params} sx={inputSx} />}
             />
+            {forRole && value?.kind === 'user' && (
+                <Box role="status" sx={{ ...type.small, mt: '6px' }}>
+                    Only they and their managers see it
+                </Box>
+            )}
         </Field>
     );
 }

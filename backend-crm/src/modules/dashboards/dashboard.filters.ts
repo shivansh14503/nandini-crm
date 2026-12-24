@@ -108,7 +108,8 @@ const earlier = (a: string, b: string) => (a < b ? a : b);
  * The days a period covers and the days it is compared with; null for "all time". A calendar period (week, month,
  * quarter, year) is whole, so dates still ahead count; while it runs, the one before is cut as many days in ("1 to 17
  * December" against "1 to 17 November"), a finished one is compared with the whole one before. A run of days
- * (the last 30, the viewer's own dates) is compared with as many days just before it. "The next 7 days" start today, as in
+ * (the last 30, the viewer's own dates) is compared with as many days just before it, and one that ends after today with as
+ * many of those as have passed. "The next 7 days" start today, as in
  * the Filter dialog.
  */
 export function resolvePeriod(period: Period, today: string, fyStartMonth: number): ResolvedPeriod | null {
@@ -120,8 +121,8 @@ export function resolvePeriod(period: Period, today: string, fyStartMonth: numbe
     const months = (start: string, span: number): PeriodRange => ({ from: start, to: addDays(monthStart(start, span), -1) });
     const monthBlock = (start: string, span: number) => block(months(start, span), months(monthStart(start, -span), span));
     const run = (from: string, to: string): ResolvedPeriod => {
-        const days = daysBetween(from, to) + 1;
-        return { range: { from, to }, previous: from > today ? null : { from: addDays(from, -days), to: addDays(from, -1) } };
+        const before = addDays(from, -(daysBetween(from, to) + 1));
+        return { range: { from, to }, previous: from > today ? null : { from: before, to: earlier(addDays(before, daysBetween(from, today)), addDays(from, -1)) } };
     };
     // Monday to Sunday, as the Filter dialog's "this week".
     const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
@@ -293,6 +294,27 @@ export function periodFieldOf(definition: ReportDefinition, fields: readonly Per
     const dateKeys = new Set(fields.map((f) => f.key));
     const key = named && dateKeys.has(named) ? named : (autoPeriodField(definition, dateKeys) ?? (own ? keptDate(definition, dateKeys) : null));
     return fields.find((f) => f.key === key) ?? null;
+}
+
+/** The days counted from a record's own dates (`AGE_FIELDS`) by the date they are counted from. */
+const AGE_OF: Readonly<Record<string, string>> = { ageDays: 'createdAt', unmodifiedDays: 'updatedAt' };
+
+/** A group without its tests of one date. Only what every record has to meet goes: one of several alternatives stays as it is. */
+function withoutTestsOf(date: string, group: ConditionGroup): ConditionGroup {
+    if (group.match === 'any' && group.conditions.length > 1) return group;
+    const stays = (node: ConditionGroup['conditions'][number]) => isConditionGroup(node) || (AGE_OF[node.field] ?? node.field) !== date || node.op === 'empty' || node.op === 'not_empty';
+    return { ...group, conditions: group.conditions.filter(stays).map((node) => (isConditionGroup(node) ? withoutTestsOf(date, node) : node)) };
+}
+
+/**
+ * What a widget runs under a period of its own that goes by `date`: that takes the place of the days the report keeps for the
+ * same date ("ends in the next 90 days"). Both at once would leave the few records of both, or none. The very definition
+ * when it tests no such days.
+ */
+export function withoutDaysOf<D extends ReportDefinition>(definition: D, date: string): D {
+    if (!definition.conditions) return definition;
+    const conditions = withoutTestsOf(date, definition.conditions);
+    return JSON.stringify(conditions) === JSON.stringify(definition.conditions) ? definition : { ...definition, conditions };
 }
 
 export const ownerRule = (owners: readonly string[]): ConditionRule => ({ field: OWNER_FIELD, op: 'in', values: [...owners] });

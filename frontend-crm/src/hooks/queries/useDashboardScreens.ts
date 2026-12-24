@@ -3,7 +3,7 @@ import { keepPreviousData, notifyManager, useInfiniteQuery, useQuery, useQueryCl
 import { dashboardService, type RecordsInput } from '@/services/dashboard.service';
 import type { ScreenInput } from '@/types/dashboard.types';
 import type { ScreenKey, ScreenDtos } from '@/types/dashboardScreens.types';
-import { askFresh, DASHBOARD_LIVE, isDashboardLive, isFresh, RECORDS_KEY, SCREEN_KEY } from './dashboardKeys';
+import { askFresh, DASHBOARD_LIVE, isDashboardLive, readFresh, RECORDS_KEY, SCREEN_KEY } from './dashboardKeys';
 
 /** What the built-in tabs of the Dashboard page count, and the records behind their numbers. */
 
@@ -17,7 +17,7 @@ export const screenKey = (key: ScreenKey, input: ScreenInput | null) => [...SCRE
 export function useScreen<K extends ScreenKey>(key: K, input: ScreenInput | null) {
     return useQuery<ScreenDtos[K]>({
         queryKey: screenKey(key, input),
-        queryFn: ({ signal, queryKey }) => dashboardService.screen(key, input!, { signal, fresh: isFresh(queryKey) }),
+        queryFn: ({ signal, queryKey }) => readFresh(queryKey, (fresh) => dashboardService.screen(key, input!, { signal, fresh })),
         enabled: input !== null,
         retry: 1,
         placeholderData: keepPreviousData,

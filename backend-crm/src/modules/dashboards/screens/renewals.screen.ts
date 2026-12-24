@@ -8,7 +8,7 @@ import { canDo } from '../../shared/accessControl.js';
 import { col } from '../../shared/listQuery/criteriaSql.js';
 import { BILLABLE_SALES_STAGES, CLOSED_WON } from '../../sub-opportunities/subOpportunity.billing.js';
 import { splitOwners } from '../dashboard.filters.js';
-import { askedBy, assertLists, cachedScreen, dayOfSql, lookedUp, nowScreenSchema, seenSql, seesWorkOf, unnarrowed, type Asked } from './screen.context.js';
+import { askedBy, assertLists, cachedScreen, dayOfSql, daysOfOwn, lookedUp, mostRows, nowScreenSchema, seenSql, seesWorkOf, unnarrowed, type Asked } from './screen.context.js';
 import { loadPeople, type People } from './screen.people.js';
 import { addMoney, cutDays } from './screen.period.js';
 import { presentRows, withState } from './screen.rows.js';
@@ -22,6 +22,9 @@ import type { CountAmountDto, DaysDto, RecordListDto, RecordRowDto, RenewalsScre
  *
  * Contracts and deals to bill are one set each (`endingRows`, `unbilledRows`; screen.tally.ts says what a set is). The
  * tiles, the bars, the people and the lists are all read from them, and the records panel lists them (`RENEWALS_SETS`).
+ *
+ * A dashlet that asks for the contracts whose End Date falls in a time of its own gets all of those, also the ones further off
+ * than 90 days: its time takes the place of the windows, and is the only one (`own`).
  */
 
 /** The modules the screen counts. */
@@ -34,17 +37,22 @@ const ENDED_DAYS = 90;
 /** The last day of each window ahead, counted from today. */
 const WINDOW_ENDS = [30, 60, 90] as const;
 
+type Window = DaysDto & { key: RenewalWindowKey };
+
 /** The windows in time order (pure): the days just behind, the next 30 days, the 30 after and the 30 after those. */
-export function renewalDays(today: string): (DaysDto & { key: RenewalWindowKey })[] {
+export function renewalDays(today: string): Window[] {
     const ahead = WINDOW_ENDS.map((last, i) => ({ key: `d${last}` as const, from: addDays(today, i === 0 ? 0 : WINDOW_ENDS[i - 1] + 1), to: addDays(today, last) }));
     return [{ key: 'ended', from: addDays(today, -ENDED_DAYS), to: addDays(today, -1) }, ...ahead];
 }
 
-/** The days all the windows cover together. */
-function windowsReach(today: string): DaysDto {
-    const windows = renewalDays(today);
-    return { from: windows[0].from, to: windows.at(-1)!.to };
+/** The windows of an answer (pure): the days a dashlet asks for, else the usual ones. */
+export function windowsFor(asked: Pick<Asked, 'records' | 'clock'>): Window[] {
+    const own = daysOfOwn(asked, 'contracts', 'endDate');
+    return own ? [{ key: 'own', ...own }] : renewalDays(asked.clock.day);
 }
+
+/** The days all of `windows` cover together. */
+const reachOf = (windows: readonly Window[]): DaysDto => ({ from: windows[0].from, to: windows.at(-1)!.to });
 
 /** Twelve months (pure): what is left of this one, then whole ones. */
 export const monthsAhead = (today: string): DaysDto[] => cutDays({ from: today, to: addDays(`${Number(today.slice(0, 4)) + 1}-${today.slice(5, 7)}-01`, -1) }, 'month');
@@ -115,9 +123,9 @@ const totalOf = (groups: readonly CountAmountDto[]): CountAmountDto => ({
 
 const endingOn = (groups: readonly EndingGroup[], { from, to }: DaysDto): EndingGroup[] => groups.filter(({ day }) => day >= from && day <= to);
 
-/** What ended and what ends in each window (pure). */
-export const windowsOf = (groups: readonly EndingGroup[], today: string): RenewalWindowDto[] =>
-    renewalDays(today).map((window) => {
+/** What ended and what ends in each of `windows` (pure). */
+export const windowsOf = (groups: readonly EndingGroup[], windows: readonly Window[]): RenewalWindowDto[] =>
+    windows.map((window) => {
         const held = endingOn(groups, window);
         return { ...window, ...totalOf(held), unvalued: held.reduce((sum, group) => sum + group.unvalued, 0) };
     });
@@ -175,18 +183,18 @@ async function present(module: (typeof MODULES)[number], found: readonly FoundRo
     return (await presentRows(module, [...byId.keys()], asked)).map((row) => withState(row, byId.get(row.id)!));
 }
 
-/** Rows a list holds of each window and of each age, so it can be filtered to any of them; the records panel has the rest. */
+/** Rows a list holds of each window and of each age, so it can be filtered to any of them, until a dashlet asks for more; the records panel has the rest. */
 const ROWS_OF_EACH = 8;
 /** As `findRows` orders the panel: `oldest` and `largest`. */
 const BY_END_DATE = Prisma.sql`[r].[at], [r].[id]`;
 const LARGEST_FIRST = Prisma.sql`[r].[amount] DESC, [r].[id]`;
 
-/** The first rows of each part of a set, all of them in the set's order. */
-async function firstOfEach(rows: Prisma.Sql, part: Prisma.Sql, order: Prisma.Sql): Promise<FoundRow[]> {
+/** The first `most` rows of each part of a set, all of them in the set's order. */
+async function firstOfEach(rows: Prisma.Sql, part: Prisma.Sql, order: Prisma.Sql, most: number): Promise<FoundRow[]> {
     const found = await prisma.$queryRaw<(Omit<FoundRow, 'amount'> & { amount: Prisma.Decimal | null })[]>(Prisma.sql`
         SELECT [r].[id], [r].[at], [r].[day], [r].[amount]
         FROM (SELECT [r].*, ROW_NUMBER() OVER (PARTITION BY ${part} ORDER BY ${order}) AS [place] FROM (${rows}) AS [r]) AS [r]
-        WHERE [r].[place] <= ${ROWS_OF_EACH}
+        WHERE [r].[place] <= ${most}
         ORDER BY ${order}`);
     return found.map((row) => ({ ...row, amount: row.amount === null ? null : Number(row.amount) }));
 }
@@ -194,19 +202,19 @@ async function firstOfEach(rows: Prisma.Sql, part: Prisma.Sql, order: Prisma.Sql
 // ── The screen ───────────────────────────────────────────────────────────────
 
 /** The contracts of the windows and of the year ahead by End Date and owner, and the first of each window. */
-async function readContracts(asked: Asked): Promise<{ groups: EndingGroup[]; rows: RecordRowDto[] }> {
-    const today = asked.clock.day;
-    const reach = windowsReach(today);
+async function readContracts(asked: Asked, windows: readonly Window[], most: number): Promise<{ groups: EndingGroup[]; rows: RecordRowDto[] }> {
+    const reach = reachOf(windows);
+    const year = reachOf(monthsAhead(asked.clock.day).map((month) => ({ key: 'own', ...month })));
     const window = Prisma.sql`CASE ${Prisma.join(
-        renewalDays(today).map(({ key, to }) => Prisma.sql`WHEN [r].[day] <= ${to} THEN ${key}`),
+        windows.map(({ key, to }) => Prisma.sql`WHEN [r].[day] <= ${to} THEN ${key}`),
         ' ',
     )} END`;
     const [counted, first] = await Promise.all([
         prisma.$queryRaw<{ day: string; owner: string; count: number; valued: number; amount: Prisma.Decimal | null }[]>(Prisma.sql`
             SELECT [r].[day], [r].[owner], COUNT(*) AS [count], COUNT([r].[amount]) AS [valued], SUM([r].[amount]) AS [amount]
-            FROM (${endingRows(asked, { from: reach.from, to: monthsAhead(today).at(-1)!.to })}) AS [r]
+            FROM (${endingRows(asked, { from: reach.from < year.from ? reach.from : year.from, to: reach.to > year.to ? reach.to : year.to })}) AS [r]
             GROUP BY [r].[day], [r].[owner]`),
-        firstOfEach(endingRows(asked, reach), window, BY_END_DATE),
+        firstOfEach(endingRows(asked, reach), window, BY_END_DATE, most),
     ]);
     return {
         groups: counted.map(({ day, owner, count, valued, amount }) => ({ day, owner, count, unvalued: count - valued, amount: Number(amount ?? 0) })),
@@ -215,13 +223,13 @@ async function readContracts(asked: Asked): Promise<{ groups: EndingGroup[]; row
 }
 
 /** The deals to bill by age and owner, and the largest of each age. */
-async function readUnbilled(asked: Asked): Promise<{ groups: UnbilledGroup[]; rows: RecordRowDto[] }> {
+async function readUnbilled(asked: Asked, most: number): Promise<{ groups: UnbilledGroup[]; rows: RecordRowDto[] }> {
     const [counted, first] = await Promise.all([
         prisma.$queryRaw<{ age: UnbilledAge; owner: string; count: number; amount: Prisma.Decimal }[]>(Prisma.sql`
             SELECT [r].[age], [r].[owner], COUNT(*) AS [count], SUM([r].[amount]) AS [amount]
             FROM (${unbilledRows(asked)}) AS [r]
             GROUP BY [r].[age], [r].[owner]`),
-        firstOfEach(unbilledRows(asked), col('r', 'age'), LARGEST_FIRST),
+        firstOfEach(unbilledRows(asked), col('r', 'age'), LARGEST_FIRST, most),
     ]);
     return { groups: counted.map((group) => ({ ...group, amount: Number(group.amount) })), rows: await present('opportunities', first, asked) };
 }
@@ -235,10 +243,11 @@ async function listsAny(asked: Asked): Promise<boolean> {
     return found === 1;
 }
 
-async function readRenewals(asked: Asked): Promise<RenewalsScreenDto> {
+async function readRenewals(asked: Asked, most: number): Promise<RenewalsScreenDto> {
     const { user, clock, owners } = asked;
-    const [contracts, deals] = await Promise.all([canDo(user, 'contracts', 'list') ? readContracts(asked) : null, canDo(user, 'opportunities', 'list') ? readUnbilled(asked) : null]);
-    const ending = endingOn(contracts?.groups ?? [], windowsReach(clock.day));
+    const windows = windowsFor(asked);
+    const [contracts, deals] = await Promise.all([canDo(user, 'contracts', 'list') ? readContracts(asked, windows, most) : null, canDo(user, 'opportunities', 'list') ? readUnbilled(asked, most) : null]);
+    const ending = endingOn(contracts?.groups ?? [], reachOf(windows));
     const unbilled = deals?.groups ?? [];
     const { get } = await loadPeople(
         [...ending, ...unbilled].map(({ owner }) => owner),
@@ -249,7 +258,7 @@ async function readRenewals(asked: Asked): Promise<RenewalsScreenDto> {
         day: clock.day,
         empty: !contracts?.groups.length && !unbilled.length && !(await listsAny(asked)),
         narrowed: owners !== null,
-        contracts: contracts && { windows: windowsOf(contracts.groups, clock.day), rows: contracts.rows, months: monthsOf(contracts.groups, clock.day) },
+        contracts: contracts && { windows: windowsOf(contracts.groups, windows), rows: contracts.rows, months: monthsOf(contracts.groups, clock.day) },
         unbilled: deals && { ...totalOf(unbilled), ages: agesOf(unbilled), rows: deals.rows },
         people: peopleOf(ending, unbilled, get, { contracts: seesWorkOf(user, 'contracts'), opportunities: seesWorkOf(user, 'opportunities') }),
     };
@@ -257,10 +266,11 @@ async function readRenewals(asked: Asked): Promise<RenewalsScreenDto> {
 
 /** What is about to slip among the page's people, as the user may see it. 403 for a role that lists neither contracts nor opportunities, or a person the user may not pick. */
 export async function loadRenewals(body: unknown, user: AuthUser, now = new Date()): Promise<RenewalsScreenDto> {
-    const { people, ...rest } = nowScreenSchema.parse(body ?? {});
+    const { people, rows, ...rest } = nowScreenSchema.parse(body ?? {});
     assertLists(user, ...MODULES);
     const asked = await askedBy(user, people, now, { ...rest, modules: MODULES });
-    return cachedScreen('renewals', asked, null, async () => readRenewals(await lookedUp(asked)));
+    const most = mostRows(ROWS_OF_EACH, rows);
+    return cachedScreen('renewals', asked, most, async () => readRenewals(await lookedUp(asked), most));
 }
 
 // ── The records behind the numbers ───────────────────────────────────────────
@@ -270,10 +280,10 @@ async function listContracts(asked: SetAsked, days: DaysDto): Promise<RecordList
     return { count, amount, rows: await present('contracts', found, asked) };
 }
 
-/** `ending-contracts` lists any days pressed, not only those of the windows: a month of the year chart, or all four windows of one person. */
+/** `ending-contracts` lists any days pressed, not only those of the windows: a month of the year chart, or all four windows of one person. Without any it lists those still to end, or a dashlet's own days. */
 export const RENEWALS_SETS: Record<'ended-contracts' | 'ending-contracts' | 'unbilled-deals', RecordSet> = {
     'ended-contracts': { modules: ['contracts'], money: true, fields: ['owner'], list: (asked) => listContracts(asked, renewalDays(asked.clock.day)[0]) },
-    'ending-contracts': { modules: ['contracts'], money: true, fields: ['owner'], list: (asked) => listContracts(asked, asked.days ?? { from: asked.clock.day, to: windowsReach(asked.clock.day).to }) },
+    'ending-contracts': { modules: ['contracts'], money: true, fields: ['owner'], list: (asked) => listContracts(asked, asked.days ?? daysOfOwn(asked, 'contracts', 'endDate') ?? { from: asked.clock.day, to: reachOf(renewalDays(asked.clock.day)).to }) },
     'unbilled-deals': {
         modules: ['opportunities'],
         money: true,

@@ -252,7 +252,7 @@ describe('problems', () => {
         const team = teamFigures(facts({ figures: figures({ won }), goals: [goal('asha', 'won', 310_000)] }));
         assert.equal(team.people[0].won?.value, 910_000);
         assert.deepEqual(team.people[0].flags, ['behind']);
-        assert.deepEqual(team.goals, { won: { target: 310_000, actual: 10_000, expected: 220_000, people: 1 } });
+        assert.deepEqual(team.goals, { won: { target: 310_000, actual: 10_000, expected: 220_000, over: false, people: 1 } });
         assert.equal(team.people[0].won?.actual, 10_000);
     });
 
@@ -266,7 +266,7 @@ describe('problems', () => {
         );
         assert.deepEqual([team.withGoal, team.behind], [2, 1]);
         // Uma has no goal, so what she won doesn’t count towards the team’s.
-        assert.deepEqual(team.goals, { won: { target: 620, actual: 400, expected: 440, people: 2 }, leads: { target: 31, actual: 1, expected: 22, people: 1 } });
+        assert.deepEqual(team.goals, { won: { target: 620, actual: 400, expected: 440, over: false, people: 2 }, leads: { target: 31, actual: 1, expected: 22, over: false, people: 1 } });
     });
 
     it('flags five overdue items, not four', () => {

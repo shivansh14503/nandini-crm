@@ -29,8 +29,14 @@ export interface BoardProps {
     widgets: readonly WidgetDto[];
     /** The people and period of the page. */
     page: DashboardFilters | null;
+    /** The page has a picker for its period. */
+    timed: boolean;
     /** A built-in tab, which gives its lists more room on a tablet. */
     tab: boolean;
+    /** The library or the editor stands beside it in a window that isn't wide enough for both. */
+    squeezed: boolean;
+    /** Somebody else decides about the locked cards. */
+    obeys: boolean;
     /** The cards that have nothing to say right now: the others of their row take their place. */
     hidden: ReadonlySet<string>;
     /** Null while the board is only looked at. */
@@ -65,19 +71,19 @@ const NO_WORDS: Announcements = { onDragStart: () => undefined, onDragOver: () =
  * While a card is carried, the others already stand where they will stay (CSS `order`; the list itself changes on the
  * drop) around the outline of the place it will take: beside other cards, or under one.
  */
-export function Board({ widgets, page, tab, hidden, arranging, actionsOf, editing, landed }: BoardProps) {
+export function Board({ widgets, page, timed, tab, squeezed, obeys, hidden, arranging, actionsOf, editing, landed }: BoardProps) {
     const still = useReducedMotion();
     const theme = useTheme();
     const grid = useRef<HTMLDivElement>(null);
     const track = useRef<Track | null>(null);
     const [carried, setCarried] = useState<Carried | null>(null);
-    /** The card moved last: its grip has the focus. One moved by key is followed by the page, too. */
-    const [held, setHeld] = useState<{ id: string; follow: boolean } | null>(null);
+    /** The card moved last: its grip has the focus. One moved by key is followed by the page, too, and keeps in mind how wide it was: under another card it only borrows that one's width. */
+    const [held, setHeld] = useState<{ id: string; follow: boolean; size: WidgetSize } | null>(null);
     const [said, setSaid] = useState('');
     // The grip is also a button: a press that doesn't move is not a drag.
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
-    const options: GridOptions = { tab, shows: (id) => !hidden.has(id) };
+    const options: GridOptions = { tab, squeezed, shows: (id) => !hidden.has(id) };
     const cells = cellsOf(widgets);
     const lifted = carried ? widgets.find(({ id }) => id === carried.id) : undefined;
     const others = lifted ? without(widgets, lifted.id) : [];
@@ -92,12 +98,12 @@ export function Board({ widgets, page, tab, hidden, arranging, actionsOf, editin
     };
     const landing = lifted && seatOf(lifted.id);
 
-    /** Puts a card at another place among the others. */
-    const move = (id: string, slot: Slot) => {
+    /** Puts a card at another place among the others, as wide as it is or as it was before it stood under one of them. */
+    const move = (id: string, slot: Slot, size?: WidgetSize) => {
         const widget = widgets.find((other) => other.id === id);
         if (!widget) return;
         const rest = without(widgets, id);
-        const now = put(rest, widget, slot);
+        const now = put(rest, size ? { ...widget, size } : widget, slot);
         if (!sameSlot(slot, slotOf(widgets, id))) arranging?.onOrder(now);
         setSaid(`${widgetName(widget)}, place ${now.findIndex((other) => other.id === id) + 1} of ${now.length}${slot.under ? `, under ${widgetName(rest[slot.at - 1])}` : ''}`);
     };
@@ -106,9 +112,10 @@ export function Board({ widgets, page, tab, hidden, arranging, actionsOf, editin
         const slots = slotsOf(without(widgets, id));
         const now = slotOf(widgets, id);
         const to = slots[slots.findIndex((slot) => sameSlot(slot, now)) + by];
-        if (!to) return;
-        move(id, to);
-        setHeld({ id, follow: true });
+        const size = held?.id === id && now.under ? held.size : widgets.find((widget) => widget.id === id)?.size;
+        if (!to || !size) return;
+        move(id, to, size);
+        setHeld({ id, follow: true, size });
     };
 
     const lift = ({ active }: DragStartEvent) => {
@@ -127,7 +134,7 @@ export function Board({ widgets, page, tab, hidden, arranging, actionsOf, editin
         if (!sameSlot(slot, carried.slot)) setCarried({ ...carried, slot });
     };
     const letGo = () => {
-        if (carried) setHeld({ id: carried.id, follow: false });
+        if (carried && lifted) setHeld({ id: carried.id, follow: false, size: lifted.size });
         setCarried(null);
     };
     const drop = () => {
@@ -149,8 +156,17 @@ export function Board({ widgets, page, tab, hidden, arranging, actionsOf, editin
         if (!grid.current || !card) return;
         reveal(grid.current, card, still);
         // Undo went with its note: the card that is back takes the focus over.
-        if (document.activeElement === document.body) card.querySelector<HTMLElement>(GRIP)?.focus({ preventScroll: true });
+        if (document.activeElement === document.body) (card.querySelector<HTMLElement>(GRIP) ?? toolOf(card))?.focus({ preventScroll: true });
     }, [landed, still]);
+
+    // The editor beside the board makes it narrower, and the cards over the one that is set up taller.
+    useEffect(() => {
+        const card = grid.current && editing ? cardOf(grid.current, editing) : null;
+        if (!grid.current || !card) return;
+        const board = grid.current;
+        const frame = requestAnimationFrame(() => reveal(board, card, still));
+        return () => cancelAnimationFrame(frame);
+    }, [editing, squeezed, still]);
 
     // While it is arranged, the cards stand in the order they are listed in.
     const compact = tab && !arranging ? compactOrder(cells) : null;
@@ -179,6 +195,10 @@ export function Board({ widgets, page, tab, hidden, arranging, actionsOf, editin
                                         key={widget.id}
                                         widget={widget}
                                         page={page}
+                                        timed={timed}
+                                        tab={tab}
+                                        squeezed={squeezed}
+                                        kept={widget.locked && obeys}
                                         style={away && carried ? { position: 'absolute', ...carried.box, visibility: 'hidden', pointerEvents: 'none' } : next ? { order: seatOf(widget.id)?.at } : undefined}
                                         sx={{ ...(place ? cardSx(place, widget.id) : {}), ...(compact && place?.flat ? { order: { xs: compact.get(widget.id), lg: 0 } } : {}) }}
                                         landed={landed.includes(widget.id)}
@@ -232,6 +252,12 @@ export function Board({ widgets, page, tab, hidden, arranging, actionsOf, editin
 }
 
 const cardOf = (grid: HTMLElement, id: string) => grid.querySelector<HTMLElement>(`[data-cell="${CSS.escape(id)}"]`);
+
+/** The tool of a card the keyboard goes on from: its Edit, or its menu where that is all there is room for. */
+export const toolOf = (card: Element): HTMLElement | undefined => {
+    const tools = Array.from(card.querySelectorAll<HTMLElement>('[data-tools] button')).filter((tool) => tool.offsetParent);
+    return tools.find((tool) => tool.ariaLabel?.startsWith('Edit')) ?? tools.at(-1);
+};
 
 /**
  * The order of a tab's cards where they stand under each other: as they are listed, but what comes next is said before the

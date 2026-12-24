@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Autocomplete, Box, Button, IconButton, MenuItem, TextField, Tooltip, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -44,7 +44,7 @@ const rowSx = {
     backgroundColor: 'var(--mui-palette-background-paper)',
 } as const;
 
-/** A field picker: the options grouped by form tab, filtered as the user types. */
+/** A field picker: the options grouped by form tab, filtered as the user types. One that holds no value adds a field with every pick, and is empty again for the next. */
 export function FieldPicker({
     options,
     value,
@@ -61,6 +61,7 @@ export function FieldPicker({
     disabled?: boolean;
 }) {
     const picked = options.find((o) => o.key === value) ?? null;
+    const [text, setText] = useState(picked?.label ?? '');
     return (
         <Autocomplete
             size="small"
@@ -71,7 +72,12 @@ export function FieldPicker({
             value={picked}
             getOptionLabel={(o) => o.label}
             isOptionEqualToValue={(a, b) => a.key === b.key}
-            onChange={(_e, option) => onChange(option?.key ?? null)}
+            inputValue={text}
+            onInputChange={(_e, next) => setText(next)}
+            onChange={(_e, option) => {
+                if (!picked) setText('');
+                onChange(option?.key ?? null);
+            }}
             renderInput={(params) => <TextField {...params} placeholder={placeholder} sx={inputSx} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': label } }} />}
             sx={{ minWidth: 0 }}
         />
@@ -79,7 +85,7 @@ export function FieldPicker({
 }
 
 /** The table's columns, in order: dragged by their grip, added from the picker, removed with ×. */
-function ColumnsField({ catalog, columns, onChange }: { catalog: ReportCatalog; columns: string[]; onChange: (columns: string[]) => void }) {
+function ColumnsField({ catalog, columns, hints, onChange }: { catalog: ReportCatalog; columns: string[]; hints: boolean; onChange: (columns: string[]) => void }) {
     const byKey = useMemo(() => new Map(catalog.columns.map((c) => [c.key, c])), [catalog.columns]);
     const items = useMemo(() => columns.map((key) => ({ id: key })), [columns]);
     const { orderedItems, getRowDragProps } = useDragReorder({ items, canDrag: items.length > 1, onReorder: (ids) => onChange(ids) });
@@ -93,7 +99,7 @@ function ColumnsField({ catalog, columns, onChange }: { catalog: ReportCatalog; 
                 const drag = getRowDragProps(item);
                 return (
                     <Box key={item.id} ref={drag.ref} sx={rowSx}>
-                        <Box onPointerDown={items.length > 1 ? drag.onPointerDown : undefined} sx={{ display: 'flex', minWidth: 28, justifyContent: 'center' }}>
+                        <Box onPointerDown={items.length > 1 ? drag.onPointerDown : undefined} sx={{ display: 'flex', minWidth: 28, justifyContent: 'center', alignItems: 'center', '@media (pointer: coarse)': { minWidth: 40, minHeight: 40 } }}>
                             <DragHandle disabled={items.length < 2} title={items.length > 1 ? 'Drag to reorder' : undefined} />
                         </Box>
                         <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -129,12 +135,20 @@ function ColumnsField({ catalog, columns, onChange }: { catalog: ReportCatalog; 
                     }}
                 />
             )}
-            <Typography sx={hintSx}>{full ? `A report can show at most ${MAX_REPORT_COLUMNS} columns.` : 'Drag the columns into the order the report shows them.'}</Typography>
+            {(full || hints) && <Typography sx={hintSx}>{full ? `A report can show at most ${MAX_REPORT_COLUMNS} columns.` : 'Drag the columns into the order the report shows them.'}</Typography>}
         </Box>
     );
 }
 
-export function TableSetup({ catalog, definition, onChange }: { catalog: ReportCatalog; definition: TableDefinition; onChange: (definition: TableDefinition) => void }) {
+interface SetupProps<D extends ReportDefinition> {
+    catalog: ReportCatalog;
+    definition: D;
+    /** False: without the lines that explain a report. The editor of a dashlet shows what a change does on the card beside it. */
+    hints?: boolean;
+    onChange: (definition: D) => void;
+}
+
+export function TableSetup({ catalog, definition, hints = true, onChange }: SetupProps<TableDefinition>) {
     const sortOptions = catalog.columns.filter((c) => definition.columns.includes(c.key));
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -143,12 +157,13 @@ export function TableSetup({ catalog, definition, onChange }: { catalog: ReportC
                 <ColumnsField
                     catalog={catalog}
                     columns={definition.columns}
+                    hints={hints}
                     onChange={(columns) => onChange({ ...definition, columns, sortBy: definition.sortBy && columns.includes(definition.sortBy) ? definition.sortBy : null })}
                 />
             </Box>
             <Box>
                 <Typography sx={fieldLabelSx}>Sort By</Typography>
-                <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 120px)', gap: 1 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 132px', gap: 1 }}>
                     <TextField
                         select
                         size="small"
@@ -182,7 +197,7 @@ export function TableSetup({ catalog, definition, onChange }: { catalog: ReportC
     );
 }
 
-export function SummarySetup({ catalog, definition, onChange }: { catalog: ReportCatalog; definition: SummaryDefinition; onChange: (definition: SummaryDefinition) => void }) {
+export function SummarySetup({ catalog, definition, hints = true, onChange }: SetupProps<SummaryDefinition>) {
     const groupType = (key: string) => catalog.groupBy.find((g) => g.key === key)?.type ?? '';
     const setGroup = (index: number, fieldKey: string | null) => {
         const groups = [...definition.groups];
@@ -243,9 +258,11 @@ export function SummarySetup({ catalog, definition, onChange }: { catalog: Repor
                             onChange={(key) => key && setGroup(definition.groups.length, key)}
                         />
                     )}
-                    <Typography sx={hintSx}>
-                        {definition.groups.length ? 'Dates group by month unless you pick another period.' : 'Without a grouping the report shows one line: the totals of every matching record.'}
-                    </Typography>
+                    {hints && (
+                        <Typography sx={hintSx}>
+                            {definition.groups.length ? 'Dates group by month unless you pick another period.' : 'Without a grouping the report shows one line: the totals of every matching record.'}
+                        </Typography>
+                    )}
                 </Box>
             </Box>
 
@@ -328,11 +345,16 @@ function BucketSelect({ value, onChange, label }: { value: DateBucket; onChange:
     );
 }
 
+export interface ChartSetupProps extends Omit<SetupProps<ReportDefinition>, 'hints'> {
+    /** The only types there are where the chart is drawn, by their names there, and the one that holds. Left out: all of them. */
+    forms?: { value: ReportChart; options: readonly { value: ReportChart; label: string }[] };
+}
+
 /**
  * A report's chart (RPT-07): its type, with the types the data doesn't fit greyed out and the reason under each; and
  * for a table report what the chart counts its records by ("Chart By") and what it totals.
  */
-export function ChartSetup({ catalog, definition, onChange }: { catalog: ReportCatalog; definition: ReportDefinition; onChange: (definition: ReportDefinition) => void }) {
+export function ChartSetup({ catalog, definition, forms, onChange }: ChartSetupProps) {
     const table = definition.kind === 'table' ? definition : null;
     const shape = chartShape(table ? { groups: table.chartBy ? [table.chartBy] : [], measures: table.chartMeasure ? [table.chartMeasure] : [] } : chartSummary(definition));
     const problemOf = (chart: ReportChart): string | null => {
@@ -342,7 +364,8 @@ export function ChartSetup({ catalog, definition, onChange }: { catalog: ReportC
         if (chart === 'stacked') return `${label} needs a summary report with two groupings.`;
         return shape.groups < 1 ? `${label} needs a Chart By field.` : problem;
     };
-    const problem = problemOf(definition.chart);
+    const { value: chart, options } = forms ?? { value: definition.chart, options: REPORT_CHARTS };
+    const problem = problemOf(chart);
     const byType = table?.chartBy ? (catalog.groupBy.find((g) => g.key === table.chartBy?.fieldKey)?.type ?? '') : '';
     const firstMeasure = catalog.measures[0];
 
@@ -354,18 +377,18 @@ export function ChartSetup({ catalog, definition, onChange }: { catalog: ReportC
                     select
                     fullWidth
                     size="small"
-                    value={definition.chart}
+                    value={chart}
                     onChange={(e) => onChange({ ...definition, chart: e.target.value as ReportChart })}
                     sx={inputSx}
-                    slotProps={{ htmlInput: { 'aria-label': 'Chart type' }, select: { renderValue: (v) => REPORT_CHARTS.find((c) => c.value === v)?.label ?? String(v) } }}
+                    slotProps={{ htmlInput: { 'aria-label': 'Chart type' }, select: { renderValue: (v) => options.find((c) => c.value === v)?.label ?? String(v) } }}
                 >
-                    {REPORT_CHARTS.map((c) => {
+                    {options.map((c) => {
                         const why = problemOf(c.value);
                         return (
                             <MenuItem
                                 key={c.value}
                                 value={c.value}
-                                disabled={Boolean(why) && c.value !== definition.chart}
+                                disabled={Boolean(why) && c.value !== chart}
                                 // A type that doesn't fit stays readable: its name greys out and the reason sits under it.
                                 sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', whiteSpace: 'normal', '&.Mui-disabled': { opacity: 1 } }}
                             >
@@ -447,7 +470,7 @@ export function ChartSetup({ catalog, definition, onChange }: { catalog: ReportC
                     </Box>
                 </>
             ) : (
-                <Typography sx={hintSx}>The chart plots the first grouping, by the first total (or the number of records when there is none). A stacked column splits each column by the second grouping.</Typography>
+                !forms && <Typography sx={hintSx}>The chart plots the first grouping, by the first total (or the number of records when there is none). A stacked column splits each column by the second grouping.</Typography>
             )}
         </Box>
     );

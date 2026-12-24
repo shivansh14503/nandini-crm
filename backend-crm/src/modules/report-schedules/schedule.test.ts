@@ -126,7 +126,7 @@ describe('schedule validation', () => {
 
 describe('what an emailed dashlet says about itself', () => {
     const reader = { user: { id: 1, username: 'Asha.Rao', role: 'Sales' }, ctx: { userNames: new Map([['asha.rao', 'Asha Rao'], ['ravi', 'Ravi Kumar']]) }, formats: DEFAULT_DISPLAY_FORMATS };
-    const days = (from: string, to: string) => ({ from, to, field: 'startAt', label: 'Start' });
+    const days = (from: string, to: string) => ({ from, to, field: 'startAt', label: 'Start', replaces: false });
 
     it('is whose records it shows and which days, when it was narrowed to some', () => {
         assert.deepEqual(narrowedTo({ kind: 'me' }, { people: true, period: days('2026-12-24', '2026-12-24') }, reader), ['Asha Rao', '24 Dec 2026 by Start']);

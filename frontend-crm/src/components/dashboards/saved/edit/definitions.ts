@@ -1,12 +1,12 @@
-import { chartSummary } from '@/components/reports/reportChart';
+import { chartDrawn, chartProblem, chartShape, chartSummary } from '@/components/reports/reportChart';
 import { pathsShown } from '@/components/reports/reportPaths';
-import { defaultDefinition } from '@/components/reports/reportUi';
+import { DATE_TYPES, defaultDefinition } from '@/components/reports/reportUi';
 import { isConditionGroup, type ConditionGroup, type ConditionRule } from '@/lib/conditions/conditions';
 import type { ReportWidgetSource, WidgetDto, WidgetReport, WidgetView } from '@/types/dashboard.types';
 import { CRM_MODULE_LABELS } from '@/types/formConfig.types';
-import type { ReportCatalog, ReportDefinition, ReportKind, ReportModule, SummaryDefinition, TableDefinition } from '@/types/report.types';
+import type { ReportCatalog, ReportChart, ReportDefinition, ReportKind, ReportModule, SummaryDefinition, TableDefinition } from '@/types/report.types';
 import { daysApart } from '../../kit/numbers';
-import { keepsDates } from '../widgets/recordsTable';
+import { formOf, formsBy, steppedBy, type ChartForm } from './chartForms';
 
 /** A dashlet that runs a report definition while it is set up: its own copy of a report, and the setup behind each way to show it. Pure. */
 
@@ -53,6 +53,15 @@ export function drawnBy(view: WidgetView, definition: ReportDefinition): ReportD
     }
     // It counts the rows of the list: one for each related record the columns show.
     return counted({ kind: 'summary', groups: [], measures: [], conditions: definition.conditions, childTotals: definition.childTotals, rowPaths: [...pathsShown(definition)], view: 'both', chart: 'number' });
+}
+
+/** The forms the chart of a definition can take on a card, and the one it is drawn in now: a type a report brought along can stand for one of them, or not fit its totals. */
+export function chartFormsOf(definition: ReportDefinition, { groupBy }: Pick<ReportCatalog, 'groupBy'>): { value: ReportChart; options: ChartForm[] } {
+    const plotted = chartSummary(definition);
+    const shape = chartShape(plotted);
+    const first = plotted?.groups[0];
+    const by = steppedBy(first, DATE_TYPES.has(groupBy.find(({ key }) => key === first?.fieldKey)?.type ?? ''));
+    return { value: formOf(chartDrawn(definition.chart, shape), by), options: formsBy(by).filter(({ value }) => chartProblem(value, shape) === null) };
 }
 
 /** The setups somebody made of one module's records while the editor is open: trying the other kind loses nothing. */
@@ -104,12 +113,4 @@ export interface Origin {
 export function backTo({ source, report, title }: Origin, widget: WidgetDto): Partial<WidgetDto> {
     const view = widget.view === 'chart' && !report.chart ? 'list' : widget.view;
     return { source, report, view, title: widget.title === report.name ? title : widget.title };
-}
-
-/** The date a period goes by while nobody picked one (backend `autoPeriodField`): the first date it is grouped by, else the day a record was made; null = the definition keeps dates of its own. */
-export function usualDate(definition: ReportDefinition, dates: readonly { key: string }[]): string | null {
-    if (keepsDates(definition)) return null;
-    const groups = definition.kind === 'summary' ? definition.groups : definition.chartBy ? [definition.chartBy] : [];
-    const has = (key: string) => dates.some((date) => date.key === key);
-    return groups.find(({ fieldKey }) => has(fieldKey))?.fieldKey ?? (has('createdAt') ? 'createdAt' : null);
 }

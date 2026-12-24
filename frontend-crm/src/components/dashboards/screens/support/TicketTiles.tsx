@@ -12,13 +12,13 @@ import type { MedianDto, SupportScreenDto } from '@/types/dashboardScreens.types
 import { fmtCount } from '@/utils/formats';
 import { Delta } from '../../kit/Delta';
 import { TileRow } from '../../kit/Layout';
-import { daysText, minutesText, shareText, untilToday } from '../../kit/numbers';
+import { daysText, exactWait, shareText, shortWait, untilToday } from '../../kit/numbers';
 import { StatTile, type StatTileProps } from '../../kit/Tiles';
 import { useDesk } from '../../records/desk';
 import { span } from '../../records/standing';
 import { useNow } from '../../records/useNow';
 import { GrowingChip } from './GrowingChip';
-import { ENOUGH, openTicketTiles, queueRows, TICKET_PARTS, type TicketPart, type TicketTile } from './ticketQueue';
+import { ENOUGH, isPoor, openTicketTiles, queueRows, TICKET_PARTS, type TicketPart, type TicketTile } from './ticketQueue';
 
 export interface TicketTilesProps {
     data: SupportScreenDto;
@@ -83,24 +83,19 @@ export function TicketTiles({ data, stale, title, tiles, part, onPart }: TicketT
     );
 }
 
-/** Business hours, to the minute: days would leave open how long a day is. */
-const exactWait = (minutes: number) => minutesText(minutes, Infinity);
-/** The same at a glance: from ten hours up the minutes are left out. */
-const shortWait = (minutes: number) => exactWait(minutes < 600 ? minutes : Math.floor(minutes / 60) * 60);
-
 interface WaitTileProps extends Pick<StatTileProps, 'label' | 'Icon' | 'tip' | 'onPress'> {
     wait: MedianDto;
     /** The days it is compared with, as text. */
     against?: string;
 }
 
-/** How long customers wait: the median, how it changed, and how many got theirs in time. That comes first, and warm, when it was under half of them. */
+/** How long customers wait: the median, how it changed, and how many of the tickets with a target for it made it. That comes first, and warm, when it was under half of them. */
 function WaitTile({ wait, against, tip, onPress, ...face }: WaitTileProps) {
-    const { value, previous, count, inTime } = wait;
+    const { value, previous, count, aimed, inTime } = wait;
     if (value === null) return <StatTile {...face} value="—" note="none yet" tip={tip} />;
-    const poor = count >= ENOUGH && inTime * 2 < count;
-    const met = `${fmtCount(inTime)} of ${fmtCount(count)}`;
-    const share = <span>{count < ENOUGH ? met : shareText(inTime, count)} in time</span>;
+    const poor = isPoor(wait);
+    const met = `${fmtCount(inTime)} of ${fmtCount(aimed)}`;
+    const share = aimed > 0 && <span>{aimed < ENOUGH ? met : shareText(inTime, aimed)} in time</span>;
     const change = previous !== null && <WaitChange value={value} previous={previous} count={count} against={against} />;
     return (
         <StatTile
@@ -109,7 +104,7 @@ function WaitTile({ wait, against, tip, onPress, ...face }: WaitTileProps) {
             tone={poor ? 'warn' : undefined}
             // The second of the two wraps out of sight where the tile has no room for both.
             note={<Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: '8px', height: 17, overflow: 'hidden', whiteSpace: 'nowrap' }}>{poor && share}{change}{!poor && share}</Box>}
-            tip={`${exactWait(value)}\n${tip}\n${met} in time`}
+            tip={`${exactWait(value)}\n${tip}${aimed ? `\n${met} in time` : ''}`}
             onPress={onPress}
         />
     );

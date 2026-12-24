@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { hashKey, notifyManager, useIsFetching, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import Link from 'next/link';
 import type { SvgIconComponent } from '@mui/icons-material';
@@ -14,7 +14,7 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import OpenWithIcon from '@mui/icons-material/OpenWith';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import ScheduleIcon from '@mui/icons-material/Schedule';
-import { Box, Menu, MenuItem } from '@mui/material';
+import { Box, Menu, MenuItem, useMediaQuery, useTheme } from '@mui/material';
 import { REPORT_EXPORT_FORMATS, reportExportMessage } from '@/components/reports/ReportExportMenu';
 import { ROUTES } from '@/config/constants';
 import { askFresh } from '@/hooks/queries/dashboardKeys';
@@ -24,7 +24,6 @@ import { dashboardService } from '@/services/dashboard.service';
 import type { ReportExportFormat } from '@/services/report.service';
 import { isReportSource, runsDefinition, WIDGET_SIZES, type DashboardFilters, type WidgetDto, type WidgetSize } from '@/types/dashboard.types';
 import { saveBlob } from '@/utils/csvExport';
-import { useBusinessToday } from '@/utils/userAvailability';
 import { dash, HOVER, plainButton, pressedSx, stillSx, tint, type, type Sx } from '../../kit/dash';
 import { failureText } from '../../kit/failureText';
 import { useDesk } from '../../records/desk';
@@ -33,7 +32,7 @@ import { WidthPicture } from '../board/WidthPicture';
 import { widgetName } from '../widgetFace';
 import { readsOf, runOf } from './asks';
 import { DashletTimeMenu } from './DashletTimeMenu';
-import { timeOf } from './time';
+import { timeKindOf } from './time';
 
 /** What can be done with a dashlet where it stands. */
 export interface DashletActions {
@@ -69,34 +68,39 @@ const toolSx: Sx = {
 export interface DashletToolsProps {
     widget: WidgetDto;
     page: DashboardFilters | null;
+    /** The page has a picker for its period. */
+    timed: boolean;
     /** Null: the viewer can only refresh it. */
     actions: DashletActions | null;
     /** It was set by an admin for everyone in the role. */
     kept?: boolean;
+    /** The board is a built-in tab, whose cards mostly take the whole row up to the width of a laptop. */
+    tab?: boolean;
 }
 
 /**
  * Refresh, Edit and More at the right end of a dashlet's heading: quiet until the card is looked at, always there on a touch
  * screen, all in one menu on a narrow card. A wall has none of them.
  */
-export function DashletTools({ widget, page, actions, kept = false }: DashletToolsProps) {
-    const today = useBusinessToday();
+export function DashletTools({ widget, page, timed, actions, kept = false, tab = true }: DashletToolsProps) {
     const name = widgetName(widget);
+    // In a narrower window another width would change nothing one can see.
+    const wide = useMediaQuery(useTheme().breakpoints.up(tab ? 'lg' : 'md'));
     const [menu, setMenu] = useState<HTMLElement | null>(null);
     const [timeAt, setTimeAt] = useState<HTMLElement | null>(null);
     const { refresh, reading, readAt } = useDashletRefresh(widget, page);
-    const time = actions && timeOf(widget, page, today);
     const updated = readAt ? `Updated ${clockText(readAt)}` : '';
     return (
         <Box
             data-press
+            data-tools
             sx={{
                 display: 'flex',
                 alignItems: 'center',
                 flexShrink: 0,
                 height: 32,
                 mr: '-8px',
-                opacity: 0.5,
+                opacity: 0.75,
                 transition: `opacity ${HOVER}`,
                 '[data-cell]:hover &, [data-cell]:focus-within &, &:has([aria-expanded="true"])': { opacity: 1 },
                 '@media (hover: none)': { opacity: 1 },
@@ -114,7 +118,7 @@ export function DashletTools({ widget, page, actions, kept = false }: DashletToo
                 )}
             </Box>
             {kept && (
-                <Box role="img" tabIndex={0} aria-label={`${name} is set by your role`} data-tip={'Set by your role\nYou can move and resize it'} sx={{ ...toolSx, cursor: 'default', '&:hover': {} }}>
+                <Box role="img" tabIndex={0} aria-label={`${name} is set by your role`} data-tip={'Set by your role\nMove or resize it under Customize'} sx={{ ...toolSx, cursor: 'default', '&:hover': {} }}>
                     <LockOutlinedIcon sx={{ fontSize: 16 }} />
                 </Box>
             )}
@@ -129,9 +133,9 @@ export function DashletTools({ widget, page, actions, kept = false }: DashletToo
                 transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                 slotProps={{ paper: { sx: { mt: '4px', minWidth: 214, borderRadius: '12px', boxShadow: dash.shadowPop } } }}
             >
-                {menu && moreRows({ widget, page, name, updated, actions, hasTime: Boolean(time), onRefresh: refresh, onTime: () => setTimeAt(menu), onClose: () => setMenu(null) })}
+                {menu && moreRows({ widget, page, name, updated, actions, hasTime: timeKindOf(widget) !== null, hasWidth: wide && !widget.under, onRefresh: refresh, onTime: () => setTimeAt(menu), onClose: () => setMenu(null) })}
             </Menu>
-            {actions && <DashletTimeMenu widget={widget} page={page} anchor={timeAt} onSet={actions.onSet} onClose={() => setTimeAt(null)} />}
+            {actions && <DashletTimeMenu widget={widget} page={page} timed={timed} anchor={timeAt} align="right" onSet={actions.onSet} onClose={() => setTimeAt(null)} />}
         </Box>
     );
 }
@@ -141,9 +145,10 @@ const Turning = ({ on }: { on: boolean }) => (
     <RefreshIcon sx={{ fontSize: 18, ...(on ? { animation: 'dashlet-turn 800ms linear infinite', '@keyframes dashlet-turn': { to: { transform: 'rotate(360deg)' } }, '@media (prefers-reduced-motion: reduce)': { animation: 'none', opacity: 0.4 } } : {}) }} />
 );
 
-/** Reads one dashlet again, past the server's cache. */
+/** Reads one dashlet again, past the server's cache, and says so when that fails: the card goes on showing its old numbers. */
 function useDashletRefresh(widget: WidgetDto, page: DashboardFilters | null) {
     const queryClient = useQueryClient();
+    const desk = useDesk();
     const team = Boolean(useDashboards().data?.screens.some(({ key }) => key === 'team'));
     const keys = readsOf(widget, page, team);
     const hashes = JSON.stringify(keys.map((key) => hashKey(key)));
@@ -151,14 +156,18 @@ function useDashletRefresh(widget: WidgetDto, page: DashboardFilters | null) {
     const [asked, setAsked] = useState(false);
     // The page reads itself again now and then: only what was asked for here turns the icon.
     const reading = useIsFetching({ predicate: ({ queryHash }) => mine.has(queryHash) }) > 0 && asked;
-    const refresh = () => {
+    const refresh = async () => {
         setAsked(true);
-        void Promise.all(
+        await Promise.all(
             keys.map((key: QueryKey) => {
                 askFresh(key);
                 return queryClient.refetchQueries({ queryKey: key, exact: true });
             }),
-        ).finally(() => setAsked(false));
+        );
+        setAsked(false);
+        const states = keys.map((key) => queryClient.getQueryState(key));
+        // Paused: it waits for the network.
+        if (states.some((state) => state?.status === 'error' || state?.fetchStatus === 'paused')) desk.say(`Couldn’t refresh ${widgetName(widget)}. Try again.`, true);
     };
     return { refresh, reading, readAt: useReadAt(mine) };
 }
@@ -183,13 +192,14 @@ interface MoreRowsProps {
     updated: string;
     actions: DashletActions | null;
     hasTime: boolean;
+    hasWidth: boolean;
     onRefresh: () => void;
     onTime: () => void;
     onClose: () => void;
 }
 
 /** What the menu holds. A list, not a component: a menu hands its rows their focus itself. */
-function moreRows({ widget, page, name, updated, actions, hasTime, onRefresh, onTime, onClose }: MoreRowsProps): ReactNode[] {
+function moreRows({ widget, page, name, updated, actions, hasTime, hasWidth, onRefresh, onTime, onClose }: MoreRowsProps): ReactNode[] {
     const { source, report } = widget;
     const then = (run: (event: MouseEvent) => void) => (event: MouseEvent) => {
         onClose();
@@ -199,7 +209,7 @@ function moreRows({ widget, page, name, updated, actions, hasTime, onRefresh, on
         <Row key="refresh" Icon={RefreshIcon} label="Refresh" note={updated.replace('Updated ', '')} onClick={then(onRefresh)} />,
         ...(actions ? [<Row key="edit" Icon={EditOutlinedIcon} label="Edit" onClick={then(actions.onEdit)} />] : []),
         ...(actions && hasTime ? [<Row key="time" Icon={ScheduleIcon} label="Time…" onClick={then(onTime)} />] : []),
-        ...(actions && !widget.under ? [<Widths key="widths" value={widget.size} onPick={(size) => (onClose(), actions.onResize(size))} />] : []),
+        ...(actions && hasWidth ? [<Widths key="widths" value={widget.size} onPick={(size) => (onClose(), actions.onResize(size))} />] : []),
         ...(isReportSource(source) && report ? [<Row key="report" Icon={OpenInNewIcon} label="Open the report" href={source.kind === 'standard' ? ROUTES.REPORT_STANDARD(source.reportId) : ROUTES.REPORT_DETAIL(source.reportId)} apart />] : []),
         ...(runsDefinition(source) && report ? [<ExportRows key="export" widget={widget} page={page} name={name} apart={!isReportSource(source)} onClose={onClose} />] : []),
         ...(actions
@@ -214,7 +224,7 @@ function moreRows({ widget, page, name, updated, actions, hasTime, onRefresh, on
 }
 
 /** What it shows as a file: every record of it, for the same people and days. */
-function ExportRows({ widget, page, name, apart, onClose, ...rest }: { widget: WidgetDto; page: DashboardFilters | null; name: string; apart: boolean; onClose: () => void }) {
+function ExportRows({ widget, page, name, apart, onClose }: { widget: WidgetDto; page: DashboardFilters | null; name: string; apart: boolean; onClose: () => void }) {
     const desk = useDesk();
     const { can } = usePermissions();
     const { report } = widget;
@@ -235,16 +245,16 @@ function ExportRows({ widget, page, name, apart, onClose, ...rest }: { widget: W
         }
     };
     return (
-        <Box component="li" role="none" {...rest} sx={{ display: 'flex', alignItems: 'center', gap: '4px', minHeight: 38, px: '16px', ...(apart ? apartSx : {}) }}>
-            <Box component="span" sx={{ width: 24, mr: '8px', display: 'inline-grid', placeItems: 'center', color: dash.muted }}>
+        <SideBySide label="Export" sx={{ minHeight: 38, ...(apart ? apartSx : {}) }}>
+            <Box component="span" sx={{ width: 24, display: 'inline-grid', placeItems: 'center', color: dash.muted }}>
                 <FileDownloadOutlinedIcon sx={{ fontSize: 18 }} />
             </Box>
             {REPORT_EXPORT_FORMATS.map(({ format }) => (
-                <Box key={format} component="button" type="button" role="menuitem" tabIndex={0} aria-label={`Export ${name} as ${FORMATS[format]}`} onClick={() => void exportAs(format)} sx={{ ...plainButton, px: '8px', height: 30, borderRadius: '8px', ...type.label, fontWeight: 500, color: dash.ink, '&:hover': { backgroundColor: tint(dash.accent, 9), color: 'var(--crm-text-blue-700)' }, '@media (pointer: coarse)': { height: 38 } }}>
+                <Box key={format} component="button" type="button" role="menuitem" tabIndex={-1} aria-label={`Export ${name} as ${FORMATS[format]}`} onClick={() => void exportAs(format)} sx={{ ...plainButton, px: '8px', height: 30, borderRadius: '8px', ...type.label, fontWeight: 500, color: dash.ink, '&:hover': { backgroundColor: tint(dash.accent, 9), color: 'var(--crm-text-blue-700)' }, '@media (pointer: coarse)': { height: 38 } }}>
                     {FORMATS[format]}
                 </Box>
             ))}
-        </Box>
+        </SideBySide>
     );
 }
 const FORMATS: Readonly<Record<ReportExportFormat, string>> = { xlsx: 'Excel', csv: 'CSV', pdf: 'PDF' };
@@ -277,10 +287,37 @@ function Row({ Icon, label, note, href, danger = false, apart = false, ...rest }
     );
 }
 
-/** The four widths side by side, as pictures. */
-function Widths({ value, onPick, ...rest }: { value: WidgetSize; onPick: (size: WidgetSize) => void }) {
+const STEPS: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 };
+
+/**
+ * A row of the menu that holds a few buttons. The menu itself goes from row to row: this one hands the focus on to the button
+ * that holds, else to its first, and left and right go along them.
+ */
+function SideBySide({ label, sx, children }: { label: string; sx: Sx; children: ReactNode }) {
+    const buttonsOf = (row: HTMLElement) => Array.from(row.querySelectorAll('button'));
+    const enter = ({ target, currentTarget: row }: FocusEvent<HTMLElement>) => {
+        if (target !== row) return;
+        const buttons = buttonsOf(row);
+        (buttons.find((button) => button.getAttribute('aria-checked') === 'true') ?? buttons[0])?.focus();
+    };
+    const step = (event: KeyboardEvent<HTMLElement>) => {
+        const by = STEPS[event.key];
+        if (!by) return;
+        const buttons = buttonsOf(event.currentTarget);
+        const at = buttons.findIndex((button) => button === document.activeElement);
+        buttons[(at + by + buttons.length) % buttons.length]?.focus();
+    };
     return (
-        <Box component="li" role="none" {...rest} sx={{ display: 'flex', alignItems: 'center', gap: '4px', minHeight: 40, px: '16px' }}>
+        <MenuItem role="group" aria-label={label} disableRipple onFocus={enter} onKeyDown={step} sx={{ gap: '4px', py: 0, cursor: 'default', '&:hover, &.Mui-focusVisible': { backgroundColor: 'transparent' }, ...sx }}>
+            {children}
+        </MenuItem>
+    );
+}
+
+/** The four widths side by side, as pictures. */
+function Widths({ value, onPick }: { value: WidgetSize; onPick: (size: WidgetSize) => void }) {
+    return (
+        <SideBySide label="Width" sx={{ minHeight: 40 }}>
             <Box component="span" sx={{ ...type.label, flex: 1, pl: '36px', color: dash.ink }}>
                 Width
             </Box>
@@ -293,7 +330,7 @@ function Widths({ value, onPick, ...rest }: { value: WidgetSize; onPick: (size: 
                         type="button"
                         role="menuitemradio"
                         aria-checked={on}
-                        tabIndex={0}
+                        tabIndex={-1}
                         aria-label={size.label}
                         data-tip={size.label}
                         onClick={() => onPick(size.value)}
@@ -303,6 +340,6 @@ function Widths({ value, onPick, ...rest }: { value: WidgetSize; onPick: (size: 
                     </Box>
                 );
             })}
-        </Box>
+        </SideBySide>
     );
 }

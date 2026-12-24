@@ -13,11 +13,14 @@ import { TickBar } from './TickBar';
 const BEHIND_BY = 0.1;
 export const isBehind = ({ target, actual, expected }: Pick<GoalDto, 'target' | 'actual' | 'expected'>) => actual < target && expected - actual > target * BEHIND_BY;
 
+/** Under this width of a tile its icon would take the room of its name. */
+const TINY = '@container (max-width: 123px)';
+
 /** A tile's icon: grey while all is well, in the colour of the problem when there is one. */
 export function TileIcon({ Icon, tone }: { Icon: SvgIconComponent; tone?: 'bad' | 'warn' }) {
     const color = tone ? hueText(tone) : dash.muted;
     return (
-        <Box component="span" aria-hidden sx={{ width: 28, height: 28, borderRadius: '9px', display: 'grid', placeItems: 'center', flexShrink: 0, color, backgroundColor: tone ? tint(dash[tone], 13) : dash.soft }}>
+        <Box component="span" aria-hidden sx={{ width: 28, height: 28, borderRadius: '9px', display: 'grid', placeItems: 'center', flexShrink: 0, color, backgroundColor: tone ? tint(dash[tone], 13) : dash.soft, [TINY]: { display: 'none' } }}>
             <Icon sx={{ fontSize: 16 }} />
         </Box>
     );
@@ -106,7 +109,7 @@ export function StatTile({ label, short, Icon, value, money = false, tone, note,
                 </Box>
                 <TileIcon Icon={Icon} tone={tone} />
             </Box>
-            <Box component="span" sx={{ ...type.value, ...(tone ? { color: hueText(tone) } : {}) }}>
+            <Box component="span" sx={{ ...type.value, whiteSpace: 'nowrap', ...(tone ? { color: hueText(tone) } : {}) }}>
                 {typeof value === 'number' ? <TileFigure value={value} money={money} /> : value}
             </Box>
             {note !== undefined && (
@@ -128,14 +131,20 @@ export interface GoalBarProps {
     sx?: Sx;
 }
 
-/** A goal's tick bar with what is left on the left and the share reached on the right. Warm once it is behind pace. */
+/** A goal's tick bar with what is left on the left and the share reached on the right. Warm once it is behind pace, or was missed by as much when its time is over. */
 export function GoalBar({ goal, money = false, hue = 'accent', height, sx }: GoalBarProps) {
     const behind = isBehind(goal);
     const left = goal.target - goal.actual;
     const tone: Hue = behind ? 'warn' : hue;
     return (
         <Box
-            data-tip={`${exactFigure(goal.actual, money)} of ${exactFigure(goal.target, money)}\nEven pace by today: ${exactFigure(Math.round(goal.expected), money)}${goal.people > 1 ? `\n${goal.people} people with a goal` : ''}`}
+            data-tip={[
+                `${exactFigure(goal.actual, money)} of ${exactFigure(goal.target, money)}`,
+                goal.over ? '' : `Even pace by today: ${exactFigure(Math.round(goal.expected), money)}`,
+                goal.people > 1 ? `${goal.people} people with a goal` : '',
+            ]
+                .filter(Boolean)
+                .join('\n')}
             sx={{ display: 'grid', gap: '3px', containerType: 'inline-size', ...sx }}
         >
             <TickBar share={goal.actual / goal.target} pace={goal.expected / goal.target} hue={tone} height={height} />
@@ -143,7 +152,7 @@ export function GoalBar({ goal, money = false, hue = 'accent', height, sx }: Goa
                 <span>
                     {left > 0 ? (
                         <>
-                            <Figure value={left} money={money} /> to go
+                            <Figure value={left} money={money} /> {goal.over ? 'short' : 'to go'}
                         </>
                     ) : (
                         'Reached'
@@ -152,7 +161,7 @@ export function GoalBar({ goal, money = false, hue = 'accent', height, sx }: Goa
                 <Box component="span" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: behind ? dash.warnText : dash.ink2 }}>
                     {behind && (
                         <Box component="span" sx={{ [NARROW]: srOnly }}>
-                            Behind ·{' '}
+                            {goal.over ? 'Missed' : 'Behind'} ·{' '}
                         </Box>
                     )}
                     {shareText(goal.actual, goal.target)}

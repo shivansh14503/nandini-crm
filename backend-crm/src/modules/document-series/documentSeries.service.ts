@@ -612,8 +612,8 @@ export const documentSeriesService = {
             }
             return buildConfigDto(tx);
         });
-        // Which modules show their numbers may have changed; cached search results carry numbers.
-        await cacheService.invalidateAreas('search');
+        // Which modules show their numbers may have changed; cached search results and dashboards carry numbers.
+        await cacheService.invalidateAreas('search', 'dashboard');
         return saved;
     },
 };

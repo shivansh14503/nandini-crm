@@ -15,6 +15,7 @@ import { TotalChart } from '../../kit/TotalChart';
 import { useStoredPick } from '../../kit/useStoredPick';
 import { useDesk } from '../../records/desk';
 import { SALES_METRICS } from './salesMetrics';
+import { useShownFigure } from './trendFigure';
 
 export interface SalesTrendPanelProps {
     data: Pick<SalesScreenDto, 'metrics' | 'period' | 'goal' | 'day'>;
@@ -44,6 +45,7 @@ export function SalesTrendPanel({ data, stale, title, figures }: SalesTrendPanel
     const [drawn, setDrawn] = useStoredPick('sales-drawn', DRAWN);
     const [point, setPoint] = useState<number | null>(null);
     const shown = metrics.find(({ key }) => key === picked);
+    useShownFigure(shown?.key);
     if (!shown) return null;
     const { period, day } = data;
     const { buckets, unit } = period;

@@ -5,7 +5,7 @@ import { Box } from '@mui/material';
 import { RecordLink } from '@/components/common/RecordLink';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import type { ReportModule, TableReportResult } from '@/types/report.types';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
 import { Card, MoreButton } from '../../kit/Card';
 import { dash, ellipsis } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
@@ -27,7 +27,6 @@ const classOf = (type: string, at: number) => [at === 0 && 'lead', isNumeric(typ
 
 /** The first records, with the columns of the definition. A press on a row opens the record. */
 export function RecordTable({ frame, result, module, href, today, onOpen }: RecordTableProps) {
-    useDisplayFormats();
     const open = useOpenRecord();
     const { columns, rows, total } = result;
     const link = linkColumn(columns);

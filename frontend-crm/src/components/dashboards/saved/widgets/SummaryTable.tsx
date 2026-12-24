@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import type { SummaryReportResult } from '@/types/report.types';
-import { useDisplayFormats } from '@/utils/formats';
 import { Card } from '../../kit/Card';
 import { dash, ellipsis, HOVER, plainButton, tint } from '../../kit/dash';
 import { MoreRows, useRowLimit } from './MoreRows';
@@ -68,7 +67,6 @@ function tableOf(result: SummaryReportResult): { columns: Column[]; rows: { key:
 
 /** A grouped report as a small table. A row lists its group's records, a figure only the ones it counts. */
 export function SummaryTable({ frame, result, limit, href, onOpen }: ReportFormProps & { limit: number; href?: string }) {
-    useDisplayFormats();
     const { columns, rows } = tableOf(result);
     const [shown, more] = useRowLimit(rows, limit);
     const [group] = result.groups;

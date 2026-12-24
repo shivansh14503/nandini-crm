@@ -4,16 +4,15 @@ import { useState } from 'react';
 import QueryStatsIcon from '@mui/icons-material/QueryStats';
 import { Box } from '@mui/material';
 import type { WidgetFilters } from '@/types/dashboard.types';
-import { useDisplayFormats } from '@/utils/formats';
 import type { BarColumn } from '../../kit/BarChart';
 import { Card, Swatch } from '../../kit/Card';
 import { ChartFrame } from '../../kit/ChartFrame';
 import { dash, ellipsis, focusRing, HOVER, MORPH, plainButton, stillSx, tint, type } from '../../kit/dash';
-import { Grow } from '../../kit/Layout';
+import { columnsSx, Grow } from '../../kit/Layout';
 import { axisTicks } from '../../kit/numbers';
 import { EmptyNote } from '../../kit/States';
 import { MoreRows, useRowLimit } from './MoreRows';
-import { askFor, columnsSx, Headline, ReportFigure, totalOf, Wide, type ReportFormProps } from './reportForm';
+import { askFor, Headline, ReportFigure, totalOf, Wide, type ReportFormProps } from './reportForm';
 import { byValue, exactText, marksOf, splitOf, undrawable, type Plotted, type Series, type SplitPoint } from './reportPoints';
 import { MOST_SERIES, useSeriesColors } from './seriesColors';
 import { TimeNotes, timeOf } from './TimeForm';
@@ -100,7 +99,6 @@ function Legend({ result, series, colorOf, onLit, onOpen }: SplitProps) {
 
 /** One bar per group, as long as its total, in the colours of its parts. A press on the row lists the group, on a part only that. */
 function SplitRows(props: SplitProps) {
-    useDisplayFormats();
     const { frame, result, points, series, colorOf, lit, limit, href, onOpen } = props;
     const total = totalOf(result);
     const { plotted } = total;
@@ -188,7 +186,6 @@ function Part({ series: { label, other }, part, plotted, group, color, dim, onPi
 
 /** One column per day (week, month…), its parts one on the other. The parts are read in the tooltip; a press lists the column's records. */
 function SplitColumns(props: SplitProps) {
-    useDisplayFormats();
     const { frame, result, points, series, colorOf, lit, period, today, onOpen } = props;
     const [point, setPoint] = useState<number | null>(null);
     const total = totalOf(result);
@@ -221,6 +218,7 @@ function SplitColumns(props: SplitProps) {
                         !!value && (
                             <Box
                                 aria-hidden
+                                data-ink
                                 data-tip-at
                                 sx={{
                                     position: 'absolute',

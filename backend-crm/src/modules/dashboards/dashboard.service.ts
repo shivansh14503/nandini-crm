@@ -2,6 +2,7 @@ import type { Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
@@ -46,6 +47,7 @@ import { isBuiltInBoard, TAB_SCOPE, TAB_WIDGETS } from './dashboard.tabs.js';
 import { personalLayout, personalWidgets, withoutLocks } from './dashboard.personal.js';
 import { loadGoalTargets, saveGoalTargets, setsGoals, type GoalTargetsDto } from './dashboard.goals.js';
 import { loadRecentlyOpened, type RecentlyOpenedDto } from './dashboard.recent.js';
+import { sealed, unsealed } from './dashboard.sealed.js';
 import { pickedOwners, ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing, type PageFilters, type ResolvedSource, type WidgetFiltersDto } from './dashboard.run.js';
 import { loadRecords } from './screens/screen.records.js';
 import { FIRST_SCREEN, isScreenKey, loadScreen, screensFor } from './screens/screen.registry.js';
@@ -109,8 +111,12 @@ export const dashboardUpdateSchema = z.object({
     updatedAt: z.iso.datetime({ offset: true, error: 'updatedAt must be the dashboard’s last update time.' }),
 });
 
-/** One person's own arrangement of a role dashboard. */
-export const personalLayoutSchema = z.object({ widgets: widgetsSchema });
+/** One person's own arrangement of something built in, or of a role dashboard. */
+export const personalLayoutSchema = z.object({
+    widgets: widgetsSchema,
+    /** The `layoutAt` the client read, null when they had none: one saved since then, in another window, answers 409 STALE_WRITE. Left out (a page from before this was asked for), a later save holds. */
+    layoutAt: z.iso.datetime({ offset: true, error: 'layoutAt must be when your own version was last saved.' }).nullish(),
+});
 
 export const dashboardHomeSchema = z.object({
     /** A screen's key, a dashboard the user can open, or null for the default (their role's dashboard, else Today). */
@@ -198,6 +204,8 @@ export interface DashboardDto extends DashboardSummaryDto {
     canPersonalize: boolean;
     /** The widgets are the viewer's own arrangement of it, not the default. */
     personalized: boolean;
+    /** When that arrangement was saved; null while they have none. */
+    layoutAt: string | null;
     /** Null for what is built in. */
     updatedAt: string | null;
 }
@@ -230,6 +238,8 @@ export interface DashboardPeopleDto {
     seesOthers: boolean;
     /** How many people are below the viewer in Reports to, at every level (0 = no "My team"). */
     team: number;
+    /** Their usernames, also of those who left: "My team" counts their records too. */
+    members: string[];
     /** Who they can pick one by one: those people, or every active user for an admin who manages users. */
     users: { username: string; name: string }[];
 }
@@ -365,6 +375,21 @@ async function assertWidgets(widgets: readonly Widget[], user: AuthUser): Promis
     }
 }
 
+/** Tells which of `widgets` show something the user can't open. */
+async function closedTo(user: AuthUser, widgets: readonly Widget[]): Promise<(widget: Widget) => boolean> {
+    const [resolve, context] = await Promise.all([
+        sourceResolver(
+            widgets.map((w) => w.source),
+            user,
+        ),
+        libraryContext(),
+    ]);
+    return ({ source }) => !(resolve(source) ?? builtInOf(source, user, context));
+}
+
+/** The widgets as the page sent them, with what it wasn't told of the `stored` ones that aren't open to the user. */
+const asStored = async (next: readonly Widget[], stored: readonly Widget[], user: AuthUser): Promise<Widget[]> => unsealed(next, stored, await closedTo(user, stored));
+
 /** Modules whose records have an owner the viewer's role can limit them by (products have none). */
 const OWNED_MODULES = (Object.keys(REPORT_QUERIES) as ReportModule[]).filter((module) => module !== 'products');
 
@@ -435,9 +460,10 @@ async function withWidgets(summary: DashboardSummaryDto, rest: Omit<DashboardDto
         ...rest,
         widgets: widgets.map((widget) => {
             const report = resolve(widget.source);
+            const builtin = builtInOf(widget.source, user, context);
             return {
-                ...widget,
-                builtin: builtInOf(widget.source, user, context),
+                ...(report || builtin ? widget : sealed(widget)),
+                builtin,
                 report: report
                     ? {
                           name: report.name,
@@ -459,7 +485,7 @@ async function toDto(row: DashboardRow, viewer: Viewer): Promise<DashboardDto> {
     const canPersonalize = row.scope === 'role' && !summary.canEdit;
     const [owner, layout] = await Promise.all([
         prisma.user.findFirst({ where: { username: row.owner }, select: { fullName: true } }),
-        canPersonalize ? prisma.dashboardPersonalLayout.findUnique({ where: layoutKey(row.id, user), select: { widgetsJson: true } }) : null,
+        canPersonalize ? prisma.dashboardPersonalLayout.findUnique({ where: layoutKey(row.id, user), select: OWN_VERSION }) : null,
     ]);
     const base = parseWidgets(row.widgetsJson);
     return withWidgets(
@@ -472,6 +498,7 @@ async function toDto(row: DashboardRow, viewer: Viewer): Promise<DashboardDto> {
             defaultPeriod: defaultPeriodOf(row.defaultPeriod),
             canPersonalize,
             personalized: layout !== null,
+            layoutAt: layout?.updatedAt.toISOString() ?? null,
             updatedAt: row.updatedAt.toISOString(),
         },
         layout ? personalWidgets(base, parseWidgets(layout.widgetsJson)) : base,
@@ -479,19 +506,23 @@ async function toDto(row: DashboardRow, viewer: Viewer): Promise<DashboardDto> {
     );
 }
 
-/** Something built in as the user has it: `mine` are the widgets of their own version, null while they have none. */
-const builtInDto = (summary: DashboardSummaryDto, description: string | null, base: readonly Widget[], mine: string | null, user: AuthUser): Promise<DashboardDto> =>
+/** What is read of somebody's own version of a board. */
+const OWN_VERSION = { widgetsJson: true, updatedAt: true } as const satisfies Prisma.DashboardPersonalLayoutSelect;
+type OwnVersion = Prisma.DashboardPersonalLayoutGetPayload<{ select: typeof OWN_VERSION }>;
+
+/** Something built in as the user has it: `mine` is their own version, undefined while they have none. */
+const builtInDto = (summary: DashboardSummaryDto, description: string | null, base: readonly Widget[], mine: OwnVersion | undefined, user: AuthUser): Promise<DashboardDto> =>
     withWidgets(
         summary,
-        { description, roleIds: [], owner: null, ownerName: null, defaultPeriod: null, canPersonalize: true, personalized: mine !== null, updatedAt: null },
-        mine === null ? base : parseWidgets(mine),
+        { description, roleIds: [], owner: null, ownerName: null, defaultPeriod: null, canPersonalize: true, personalized: mine !== undefined, layoutAt: mine?.updatedAt.toISOString() ?? null, updatedAt: null },
+        mine ? parseWidgets(mine.widgetsJson) : base,
         user,
     );
 
 /** The user's own versions of what is built in, by its id. */
-async function ownVersions(ids: readonly string[], user: AuthUser): Promise<Map<string, string>> {
-    const layouts = await prisma.dashboardPersonalLayout.findMany({ where: { owner: user.username, dashboardId: { in: [...ids] } }, select: { dashboardId: true, widgetsJson: true } });
-    return new Map(layouts.map((layout) => [layout.dashboardId, layout.widgetsJson]));
+async function ownVersions(ids: readonly string[], user: AuthUser): Promise<Map<string, OwnVersion>> {
+    const layouts = await prisma.dashboardPersonalLayout.findMany({ where: { owner: user.username, dashboardId: { in: [...ids] } }, select: { dashboardId: true, ...OWN_VERSION } });
+    return new Map(layouts.map(({ dashboardId, ...version }) => [dashboardId, version]));
 }
 
 /** The built-in tabs as boards. */
@@ -501,7 +532,7 @@ async function tabBoards(screens: readonly ScreenDto[], { user, homeId }: Viewer
         user,
     );
     return Promise.all(
-        screens.map(({ key, name }) => builtInDto({ id: key, name, scope: TAB_SCOPE, canEdit: false, isHome: key === homeId, tab: true, createdAt: null }, null, TAB_WIDGETS[key], mine.get(key) ?? null, user)),
+        screens.map(({ key, name }) => builtInDto({ id: key, name, scope: TAB_SCOPE, canEdit: false, isHome: key === homeId, tab: true, createdAt: null }, null, TAB_WIDGETS[key], mine.get(key), user)),
     );
 }
 
@@ -513,7 +544,7 @@ function starterWidgets(user: AuthUser): Widget[] {
 
 async function starterDto({ user, homeId }: Viewer): Promise<DashboardDto> {
     const mine = await ownVersions([STARTER_DASHBOARD_ID], user);
-    return builtInDto(starterSummary(homeId), 'The standard reports, one dashlet each.', starterWidgets(user), mine.get(STARTER_DASHBOARD_ID) ?? null, user);
+    return builtInDto(starterSummary(homeId), 'The standard reports, one dashlet each.', starterWidgets(user), mine.get(STARTER_DASHBOARD_ID), user);
 }
 
 /** The user's dashboard they may change (404 for one they can't see, 403 for one they see but can't change). */
@@ -620,8 +651,10 @@ export const dashboardService = {
         const input = dashboardUpdateSchema.parse(body);
         const before = await editableRow(id, user);
         if (before.updatedAt.toISOString() !== new Date(input.updatedAt).toISOString()) throw stale();
+        const stored = parseWidgets(before.widgetsJson);
+        const widgets = input.widgets && (await asStored(input.widgets, stored, user));
         await Promise.all([
-            input.widgets ? assertWidgets(newWidgets(input.widgets, parseWidgets(before.widgetsJson)), user) : undefined,
+            widgets ? assertWidgets(newWidgets(widgets, stored), user) : undefined,
             input.roleIds && before.scope === 'role' ? assertRoles(input.roleIds) : undefined,
         ]);
         const result = await prisma.dashboard.updateMany({
@@ -630,7 +663,7 @@ export const dashboardService = {
                 ...(input.name !== undefined ? { name: input.name } : {}),
                 ...(input.description !== undefined ? { description: input.description } : {}),
                 ...(input.roleIds && before.scope === 'role' ? { roleIdsJson: input.roleIds.length ? JSON.stringify(input.roleIds) : null } : {}),
-                ...(input.widgets ? { widgetsJson: JSON.stringify(before.scope === 'role' ? input.widgets : withoutLocks(input.widgets)) } : {}),
+                ...(widgets ? { widgetsJson: JSON.stringify(before.scope === 'role' ? widgets : withoutLocks(widgets)) } : {}),
                 ...(input.defaultPeriod !== undefined ? { defaultPeriod: input.defaultPeriod } : {}),
                 updatedAt: new Date(),
             },
@@ -640,25 +673,33 @@ export const dashboardService = {
     },
 
     /**
-     * Saves the user's own arrangement of something built in, or of a role dashboard they can't change (CRM-596); the last
-     * save holds. The default's locked widgets stay the admin's: only the place and width the user gave them are kept. Widgets
-     * the user adds must be open to them.
+     * Saves the user's own arrangement of something built in, or of a role dashboard they can't change (CRM-596). The default's
+     * locked widgets stay the admin's: only the place and width the user gave them are kept. Widgets the user adds must be open
+     * to them. 409 when they saved another one since the page read it, in another window.
      */
     async savePersonal(id: string, body: unknown, user: AuthUser): Promise<DashboardDto> {
         const input = personalLayoutSchema.parse(body);
         const base = await defaultWidgets(id, user);
-        const before = await prisma.dashboardPersonalLayout.findUnique({ where: layoutKey(id, user), select: { widgetsJson: true } });
-        const widgets = personalLayout(base, input.widgets);
-        await assertWidgets(newWidgets(widgets, [...base, ...(before ? parseWidgets(before.widgetsJson) : [])]), user);
+        const before = await prisma.dashboardPersonalLayout.findUnique({ where: layoutKey(id, user), select: OWN_VERSION });
+        const { layoutAt } = input;
+        if (layoutAt !== undefined && (before?.updatedAt.toISOString() ?? null) !== (layoutAt && new Date(layoutAt).toISOString())) throw stale();
+        const stored = [...base, ...(before ? parseWidgets(before.widgetsJson) : [])];
+        const widgets = personalLayout(base, await asStored(input.widgets, stored, user));
+        await assertWidgets(newWidgets(widgets, stored), user);
         if (isBuiltInBoard(id)) await keepBuiltInRow(id, user);
-        const widgetsJson = JSON.stringify(widgets);
-        await upserted(() =>
-            prisma.dashboardPersonalLayout.upsert({
-                where: layoutKey(id, user),
-                create: { dashboardId: id, owner: user.username, widgetsJson },
-                update: { widgetsJson, updatedAt: new Date() },
-            }),
-        );
+        const version = { widgetsJson: JSON.stringify(widgets), updatedAt: new Date() };
+        const where = { dashboardId: id, owner: user.username };
+        if (before) {
+            const { count } = await prisma.dashboardPersonalLayout.updateMany({ where: { ...where, ...(layoutAt === undefined ? {} : { updatedAt: unchangedSince(before.updatedAt) }) }, data: version });
+            if (count === 0) throw stale();
+        } else {
+            try {
+                await prisma.dashboardPersonalLayout.create({ data: { ...where, ...version } });
+            } catch (err) {
+                // Another window made it a moment ago.
+                throw isUniqueViolation(err) ? stale() : err;
+            }
+        }
         return this.get(id, user);
     },
 
@@ -683,7 +724,9 @@ export const dashboardService = {
     /** Chooses the screen or dashboard the page opens on (null = the default). */
     async setHome(body: unknown, user: AuthUser): Promise<{ homeId: string }> {
         const { dashboardId } = dashboardHomeSchema.parse(body);
-        if (dashboardId && dashboardId !== STARTER_DASHBOARD_ID) {
+        // A stored one means Today (`resolveHomeId`): it would look chosen, and never be opened.
+        if (dashboardId === STARTER_DASHBOARD_ID) throw HttpError.badRequest('The Dashboard page can’t open on the standard reports.');
+        if (dashboardId) {
             const { screens, rows } = await visibleRows(user);
             if (!screens.some((s) => s.key === dashboardId) && !rows.some((r) => r.id === dashboardId)) throw notFound();
         }
@@ -733,8 +776,8 @@ export const dashboardService = {
     },
 
     /** The records the user opened last, across modules: the "Recently opened" widget. */
-    recentlyOpened(user: AuthUser): Promise<RecentlyOpenedDto> {
-        return loadRecentlyOpened(user);
+    recentlyOpened(query: unknown, user: AuthUser): Promise<RecentlyOpenedDto> {
+        return loadRecentlyOpened(query, user);
     },
 
     /** The Needs attention widget: tickets late or due soon, overdue work, approvals and quiet deals. 403 for a person the user may not pick. */
@@ -763,7 +806,7 @@ export const dashboardService = {
                       orderBy: [{ fullName: 'asc' }, { username: 'asc' }],
                   })
                 : [];
-        return { seesOthers: seesOthers(user), team: reports.length, users: users.map((u) => ({ username: u.username, name: u.fullName.trim() || u.username })) };
+        return { seesOthers: seesOthers(user), team: reports.length, members: reports, users: users.map((u) => ({ username: u.username, name: u.fullName.trim() || u.username })) };
     },
 
     /**
@@ -775,8 +818,8 @@ export const dashboardService = {
     async runWidget(body: unknown, user: AuthUser): Promise<WidgetRunDto> {
         const { source, view, rows, fresh, ...page } = widgetRunSchema.parse(body);
         const report = await openedSource(source, user);
-        const definition = plottedBy(report, view);
-        const { narrow, previous, filters } = await widgetNarrowing(report, page, user);
+        const { definition: narrowed, narrow, previous, filters } = await widgetNarrowing(report, page, user);
+        const definition = plottedBy(narrowed, view);
         const run = (rules: readonly ConditionRule[]) => runNarrowed(user, report.module, definition, view, rules, { rows, fresh });
         const [result, before] = await Promise.all([run(narrow), view === 'number' && previous ? run(previous.narrow) : null]);
         return { view, result, filters, previous: previous && before ? { from: previous.from, to: previous.to, result: before } : null };
@@ -789,8 +832,8 @@ export const dashboardService = {
     async exportWidget(res: Response, body: unknown, user: AuthUser): Promise<void> {
         const { source, view, format, name, ...page } = widgetExportSchema.parse(body);
         const report = await openedSource(source, user);
-        const { narrow } = await widgetNarrowing(report, page, user);
-        await reportService.export(res, { module: report.module, definition: plottedBy(report, view), format, name: name || report.name }, user, narrow);
+        const { definition, narrow } = await widgetNarrowing(report, page, user);
+        await reportService.export(res, { module: report.module, definition: plottedBy(definition, view), format, name: name || report.name }, user, narrow);
     },
 };
 
@@ -811,7 +854,7 @@ async function openedSource(source: WidgetSource, user: AuthUser): Promise<Resol
 }
 
 /** What a widget runs of its report: a chart of a table report plots what its "Chart by" counts. */
-const plottedBy = ({ definition }: ResolvedSource, view: Widget['view']): ReportDefinition => (view === 'chart' ? chartSummary(definition) : null) ?? definition;
+const plottedBy = (definition: ReportDefinition, view: Widget['view']): ReportDefinition => (view === 'chart' ? chartSummary(definition) : null) ?? definition;
 
 /**
  * The widgets a change adds, points at something else or sets another way (pure): only those are checked against the saver's

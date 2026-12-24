@@ -103,6 +103,8 @@ export interface GoalDto {
     actual: number;
     /** What an even pace would have reached by the end of today. */
     expected: number;
+    /** Its months are over: nothing can be added any more. */
+    over: boolean;
     /** People who hold it. */
     people: number;
 }
@@ -360,7 +362,8 @@ export interface TeamScreenDto extends ScreenBase {
 
 // ── Renewals ─────────────────────────────────────────────────────────────────
 
-export type RenewalWindowKey = 'ended' | 'd30' | 'd60' | 'd90';
+/** `own`: the days a dashlet asked for, which take the place of the others. */
+export type RenewalWindowKey = 'ended' | 'd30' | 'd60' | 'd90' | 'own';
 
 export interface RenewalWindowDto extends DaysDto, CountAmountDto {
     key: RenewalWindowKey;

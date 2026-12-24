@@ -10,8 +10,8 @@ import { dash } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
 import { daysText, exactMoney, monthName, monthTitle, plural } from '../../kit/numbers';
 import { Grow } from '../../kit/Layout';
-import { EmptyNote } from '../../kit/States';
 import { useDesk } from '../../records/desk';
+import { NoRows } from '../asked';
 import { contractsOn, totalOf, worthOf } from './renewalParts';
 
 export interface RenewalMonthsPanelProps {
@@ -56,7 +56,7 @@ export function RenewalMonthsPanel({ data, stale, title }: RenewalMonthsPanelPro
     return (
         <Card title={title} figure={total.count > 0 && <Headline name={looked && nameOf(looked, day)} {...(looked ?? total)} money={money} />} stale={stale}>
             {total.count === 0 ? (
-                <EmptyNote Icon={EventAvailableOutlinedIcon} title="Contracts that end within a year, month by month" />
+                <NoRows of={['contracts']} Icon={EventAvailableOutlinedIcon} title="Contracts that end within a year, month by month" />
             ) : (
                 <Grow min={{ xs: 190, md: 262 }}>
                     <BarChart

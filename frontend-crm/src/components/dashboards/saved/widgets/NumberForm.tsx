@@ -2,7 +2,7 @@
 
 import { Box } from '@mui/material';
 import type { PeriodRange } from '@/types/dashboard.types';
-import { fmtNumber, useDisplayFormats } from '@/utils/formats';
+import { fmtNumber } from '@/utils/formats';
 import { Card } from '../../kit/Card';
 import { dash, focusRing, HOVER, plainButton, tint, type } from '../../kit/dash';
 import { Delta } from '../../kit/Delta';
@@ -23,7 +23,6 @@ export interface NumberFormProps extends Omit<ReportFormProps, 'result'> {
 
 /** One figure, what it counts, and how it changed. Whether more of it is good nobody has said, so the change is grey. */
 export function NumberForm({ frame, total, label, before = null, history = null, today, onOpen }: NumberFormProps) {
-    useDisplayFormats();
     const { value, count, plotted } = total;
     const said = value === null ? 'none' : exactText(value, plotted);
     const counted = plural(count, 'record');

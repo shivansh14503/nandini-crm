@@ -36,6 +36,9 @@ export interface ChartBaseProps<C extends ChartColumn> {
 export type ChartHeight = number | { xs: number; md: number };
 const HEIGHT: ChartHeight = { xs: 190, md: 250 };
 const LABELS = 6;
+/** What a letter of a label takes, and what keeps two labels apart (px). */
+const LETTER = 7;
+const APART = 10;
 
 interface ChartFrameProps<C extends ChartColumn> extends ChartBaseProps<C> {
     /** Round values from 0 up; the last one is the top of the chart. */
@@ -57,8 +60,8 @@ export function ChartFrame<C extends ChartColumn>({ label, columns, ticks, money
     const now = columns.findIndex((column) => column.now);
     const anchor = Math.max(now, 0);
     const every = Math.max(1, Math.ceil(columns.length / LABELS));
-    /** `Apr 2025`: on a phone there is room for every other one only. */
-    const long = columns.some(({ axis }) => axis.length > 6);
+    /** Under this width of the plot there is room for every other label only. */
+    const tight = Math.ceil((columns.length / every) * (Math.max(0, ...columns.map(({ axis }) => axis.length)) * LETTER + APART));
     const tabStop = columns.some((column) => column.key === stop) ? stop : columns[now < 0 ? columns.length - 1 : now]?.key;
     const gutter = `${Math.max(...ticks.map((tick) => shortFigure(tick, money).length)) + 1}ch`;
 
@@ -149,7 +152,7 @@ export function ChartFrame<C extends ChartColumn>({ label, columns, ticks, money
                                     transform: 'translateX(-50%)',
                                     whiteSpace: 'nowrap',
                                     ...(column.now ? { color: dash.accentText, fontWeight: 600 } : {}),
-                                    ...(long && ((i - anchor) / every) % 2 ? { '@container (max-width: 420px)': { display: 'none' } } : {}),
+                                    ...(((i - anchor) / every) % 2 ? { [`@container (max-width: ${tight}px)`]: { display: 'none' } } : {}),
                                 }}
                             >
                                 {column.axis}

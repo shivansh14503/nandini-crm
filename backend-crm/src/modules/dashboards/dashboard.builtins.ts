@@ -135,7 +135,8 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         category: MY_WORK,
         module: 'activities',
         defaultSize: 'small',
-        available: seesAgenda,
+        // Whoever is invited to a meeting has it on their calendar, whatever their role lists.
+        available: () => true,
     },
     {
         key: 'week-ahead',
@@ -144,7 +145,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
         category: MY_WORK,
         module: 'activities',
         defaultSize: 'small',
-        available: seesAgenda,
+        available: () => true,
     },
     {
         key: 'my-goals',
@@ -157,8 +158,8 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     },
     {
         key: 'today-schedule',
-        name: 'Today’s schedule',
-        description: 'Your calls, meetings, tasks and follow-ups of today, in the order they are due.',
+        name: 'My schedule',
+        description: 'Your calls, meetings, tasks and follow-ups of the day, in the order they are due.',
         category: MY_WORK,
         module: 'activities',
         defaultSize: 'small',
@@ -194,7 +195,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     {
         key: 'my-renewals',
         name: 'My contract renewals',
-        description: 'Your contracts that end in the next 30 days, soonest first.',
+        description: 'Your contracts that end soon, soonest first.',
         category: MY_WORK,
         module: 'contracts',
         defaultSize: 'small',
@@ -312,7 +313,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     {
         key: 'contract-renewals',
         name: 'Contract renewals',
-        description: 'The contracts that ended or end in the next 90 days, with their value.',
+        description: 'The contracts that ended lately or end soon, with their value.',
         category: SALES,
         module: 'contracts',
         defaultSize: 'medium',
@@ -338,7 +339,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     },
     {
         key: 'renewal-people',
-        name: 'Renewals by person',
+        name: 'About to slip by person',
         description: 'Whose the contracts that end and the amounts to bill are.',
         category: SALES,
         module: 'contracts',
@@ -347,7 +348,7 @@ export const BUILT_IN_WIDGETS: readonly BuiltInWidget[] = [
     },
     {
         key: 'ticket-tiles',
-        name: 'Tickets now',
+        name: 'Tickets at a glance',
         description: 'How many tickets are late, due soon, unassigned and open, and how long an answer and a solution take. A figure narrows the list beside it.',
         category: SUPPORT,
         module: 'tickets',

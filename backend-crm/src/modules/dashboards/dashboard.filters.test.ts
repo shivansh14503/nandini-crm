@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HttpError } from '../../utils/httpError.js';
 import { addDays, daysBetween, zonedStartOfDay } from '../../utils/zonedTime.js';
+import type { ConditionGroup } from '../conditions/core/conditions.js';
 import type { ReportDefinition } from '../reports/report.definition.js';
 import { standardReports } from '../reports/report.standard.js';
 import {
@@ -17,6 +18,7 @@ import {
     resolvePeriod,
     splitOwners,
     usesFinancialYear,
+    withoutDaysOf,
     type Period,
 } from './dashboard.filters.js';
 
@@ -171,7 +173,10 @@ describe('the periods around today', () => {
     it('compare dates of the viewer’s own with as many before them, unless they are still to come', () => {
         const custom = (from: string, to: string) => resolvePeriod({ preset: 'custom', from, to }, TODAY, 4)!.previous;
         assert.equal(custom('2026-12-18', '2026-12-31'), null);
-        assert.deepEqual(custom(TODAY, '2026-12-18'), { from: '2026-12-15', to: '2026-12-16' });
+        // One that goes on after today: as many of the days before as have passed.
+        assert.deepEqual(custom(TODAY, '2026-12-18'), { from: '2026-12-15', to: '2026-12-15' });
+        assert.deepEqual(custom('2026-12-11', '2026-12-31'), { from: '2026-11-20', to: '2026-11-26' });
+        assert.deepEqual(custom('2026-12-11', TODAY), { from: '2026-12-04', to: '2026-12-10' });
         assert.deepEqual(custom('2026-12-16', '2026-12-16'), { from: '2026-12-15', to: '2026-12-15' });
     });
 
@@ -283,5 +288,24 @@ describe('the date a widget goes by', () => {
         // Where the page's period has a date, a period of its own goes by the same one: the figure doesn't move.
         for (const id of ['pipeline-by-stage', 'tickets-by-status', 'lost-reasons', 'quotation-win-rate']) assert.equal(own(standard(id)), periodFieldOf(standard(id), fields, null)?.key, id);
         assert.equal(periodFieldOf(standard('follow-ups-due'), [], null, true), null);
+    });
+
+    it('takes the place of the days the report keeps for the same date, and leaves every other test', () => {
+        const won = { field: 'stage', op: 'in' as const, values: ['Won'] };
+        const soon = { field: 'closeDate', op: 'within_next_days' as const, value: '90' };
+        const all = (...conditions: ConditionGroup['conditions']): ConditionGroup => ({ match: 'all', conditions });
+        const without = (conditions: ConditionGroup, date = 'closeDate') => withoutDaysOf(summary({ conditions }), date).conditions;
+        assert.deepEqual(without(all(won, soon)), all(won));
+        assert.deepEqual(without(all(won, all(soon, won))), all(won, all(won)));
+        assert.deepEqual(without(all({ match: 'any', conditions: [soon] })), all({ match: 'any', conditions: [] }));
+        // One of several ways to count says something else than a time does; so does a date that has to be there.
+        const either = all({ match: 'any', conditions: [soon, won] }, { field: 'closeDate', op: 'not_empty' });
+        assert.deepEqual(without(either), either);
+        assert.deepEqual(without(all({ field: 'ageDays', op: 'gte', value: '30' }), 'createdAt'), all());
+        assert.deepEqual(without(all({ field: 'ageDays', op: 'gte', value: '30' })), all({ field: 'ageDays', op: 'gte', value: '30' }));
+        // The very same definition when there is nothing to leave out.
+        const plain = summary({ conditions: all(won) });
+        assert.equal(withoutDaysOf(plain, 'closeDate'), plain);
+        assert.equal(withoutDaysOf(summary(), 'closeDate').conditions ?? null, null);
     });
 });

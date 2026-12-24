@@ -81,8 +81,10 @@ export function ColumnCell({ cell, row, today, onPress, sx }: ColumnCellProps) {
 
 /** As much of a value as the line holds. */
 const CUT = 40;
+/** The dot before a field: that of the first one in a line is out of sight. */
+const DOT = '11px';
 
-/** The same fields one after the other, each with its name; those without a value are left out: `Priority High · City Pune`. */
+/** The same fields one after the other, each with its name; those without a value are left out: `Priority High · City Pune`. Lines break between two of them, not inside one. */
 export function CellsInLine({ row, today, sx }: { row: RecordRowDto; today: string; sx: Sx }) {
     const filled = (row.cells ?? []).flatMap((cell) => {
         const { text, rupees } = readCell(cell.text, cell, row.module as ReportModule, today);
@@ -90,16 +92,17 @@ export function CellsInLine({ row, today, sx }: { row: RecordRowDto; today: stri
     });
     if (!filled.length) return null;
     return (
-        <Box component="span" sx={{ ...type.small, overflowWrap: 'anywhere', ...sx }}>
-            {filled.map(({ label, text, rupees }, i) => (
-                <span key={i}>
-                    {i > 0 && ' · '}
-                    {label}{' '}
-                    <Box component="span" sx={{ color: dash.ink2 }}>
-                        {rupees !== null ? <Figure value={rupees} money /> : text.length > CUT ? `${text.slice(0, CUT - 1).trimEnd()}…` : text}
+        <Box component="span" sx={{ ...type.small, overflow: 'hidden', overflowWrap: 'anywhere', ...sx }}>
+            <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', ml: `-${DOT}` }}>
+                {filled.map(({ label, text, rupees }, i) => (
+                    <Box key={i} component="span" sx={{ position: 'relative', maxWidth: '100%', pl: DOT, '&::before': { content: '"·"', position: 'absolute', left: '4px' } }}>
+                        {label}{' '}
+                        <Box component="span" sx={{ color: dash.ink2 }}>
+                            {rupees !== null ? <Figure value={rupees} money /> : text.length > CUT ? `${text.slice(0, CUT - 1).trimEnd()}…` : text}
+                        </Box>
                     </Box>
-                </span>
-            ))}
+                ))}
+            </Box>
         </Box>
     );
 }

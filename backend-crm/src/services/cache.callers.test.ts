@@ -222,11 +222,11 @@ describe('option renames', () => {
     it('drops the entity caches of the modules whose records it rewrote, after the commit', async () => {
         const events = await renameOption({ label: 'Computer Hardware' }, { Product: ['p-1', 'p-2'] });
         // Products' lookup, search and dashboards held 'Hardware'; no lead stored it, so lead caches are left alone.
-        assert.deepEqual(events, ['update Product', 'commit', 'drop lookups:form-configs', 'drop products caches']);
+        assert.deepEqual(events, ['update Product', 'commit', 'drop lookups:form-configs, dashboard', 'drop products caches']);
     });
 
-    it('drops only the form configs when no record stored the value, or the option was not renamed', async () => {
-        assert.deepEqual(await renameOption({ label: 'Computer Hardware' }, {}), ['commit', 'drop lookups:form-configs']);
-        assert.deepEqual(await renameOption({ isDefault: true }, { Product: ['p-1'] }), ['commit', 'drop lookups:form-configs']);
+    it('drops only the form configs, and the dashboards that show their labels, when no record stored the value or the option was not renamed', async () => {
+        assert.deepEqual(await renameOption({ label: 'Computer Hardware' }, {}), ['commit', 'drop lookups:form-configs, dashboard']);
+        assert.deepEqual(await renameOption({ isDefault: true }, { Product: ['p-1'] }), ['commit', 'drop lookups:form-configs, dashboard']);
     });
 });

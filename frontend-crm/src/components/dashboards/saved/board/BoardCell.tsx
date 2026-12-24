@@ -9,7 +9,7 @@ import { dash, HOVER, stillSx, tint, type Sx } from '../../kit/dash';
 import { DashletNotes } from '../dashlet/DashletNotes';
 import { DashletTools, type DashletActions } from '../dashlet/DashletTools';
 import { WidgetCard } from '../WidgetCard';
-import { widgetName } from '../widgetFace';
+import { widgetAbout, widgetName } from '../widgetFace';
 import { CardTools, Grip, type Locks } from './CardTools';
 import { nearestSize, pulledTo, UNDER_BARS } from './grid';
 
@@ -54,6 +54,14 @@ export interface CellArranging {
 export interface BoardCellProps {
     widget: WidgetDto;
     page: DashboardFilters | null;
+    /** The page has a picker for its period. */
+    timed: boolean;
+    /** The board is a built-in tab. */
+    tab: boolean;
+    /** The board has less room than the window: widths don't show. */
+    squeezed: boolean;
+    /** An admin set it for everyone in the role, and the viewer is not one who may change that. */
+    kept: boolean;
     /** Where the board puts it. */
     sx: Sx;
     style?: CSSProperties;
@@ -69,20 +77,21 @@ export interface BoardCellProps {
 }
 
 /** A widget in its place on the board: with its tools in its own heading, or over it while the board is arranged. */
-export function BoardCell({ widget, page, sx, style, landed, dimmed, lifted, actions, arranging }: BoardCellProps) {
+export function BoardCell({ widget, page, timed, tab, squeezed, kept, sx, style, landed, dimmed, lifted, actions, arranging }: BoardCellProps) {
     const movable = Boolean(arranging?.movable);
     const { setNodeRef, setActivatorNodeRef, listeners } = useDraggable({ id: widget.id, disabled: !movable });
     const name = widgetName(widget);
     const head = {
         name,
-        notes: <DashletNotes widget={widget} page={page} onSet={actions?.onSet ?? null} onEdit={actions?.onEdit ?? null} />,
-        tools: arranging ? null : <DashletTools widget={widget} page={page} actions={actions} kept={widget.locked && !actions} />,
+        about: widgetAbout(widget),
+        notes: <DashletNotes widget={widget} page={page} timed={timed} onSet={actions?.onSet ?? null} onEdit={actions?.onEdit ?? null} />,
+        tools: arranging ? null : <DashletTools widget={widget} page={page} timed={timed} tab={tab} actions={actions} kept={kept} />,
     };
     return (
         <Box ref={setNodeRef} data-cell={widget.id} data-widget-cell data-lifted={lifted || undefined} data-landed={landed || undefined} style={style} sx={{ ...sx, ...placeSx, ...(dimmed ? { opacity: 0.45 } : {}) }}>
             <Box inert={Boolean(arranging)} sx={{ position: 'relative', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0, ...(arranging ? veiledSx : {}) }}>
                 <DashletHeadProvider head={head}>
-                    <WidgetCard widget={widget} page={page} />
+                    <WidgetCard widget={widget} page={page} tab={tab} />
                 </DashletHeadProvider>
             </Box>
             {arranging && (
@@ -96,7 +105,7 @@ export function BoardCell({ widget, page, sx, style, landed, dimmed, lifted, act
                         onLock={arranging.onLock}
                         onRemove={arranging.onRemove}
                     />
-                    {!arranging.under && <Edge size={widget.size} onResize={arranging.onResize} />}
+                    {!arranging.under && !squeezed && <Edge size={widget.size} onResize={arranging.onResize} />}
                 </>
             )}
         </Box>

@@ -4,10 +4,11 @@ import { useState } from 'react';
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
 import { Box } from '@mui/material';
 import type { GoalKey, RecordSetKey, TeamCellDto, TeamRowDto, TeamScreenDto } from '@/types/dashboardScreens.types';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
 import { Card } from '../../kit/Card';
 import { dash, ellipsis, HOVER, plainButton, pressedSx, tint, tnum, type } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
+import { columnsSx } from '../../kit/Layout';
 import { exactFigure, monthTitle, plural, shareText } from '../../kit/numbers';
 import { EmptyNote } from '../../kit/States';
 import { GoalBar } from '../../kit/Tiles';
@@ -17,7 +18,7 @@ import { SetGoals } from '../../screens/team/SetGoals';
 import { factOf, gapOf, goalOf, spanOf } from '../../screens/team/teamFigures';
 import { FactMark, TEAM_FLAGS, tonedSx } from '../../screens/team/TeamMarks';
 import { MoreRows, useRowLimit } from './MoreRows';
-import { columnsSx, Wide } from './reportForm';
+import { Wide } from './reportForm';
 
 const GOALS: readonly { key: GoalKey; label: string; word: string; set: RecordSetKey; money: boolean }[] = [
     { key: 'won', label: 'Won', word: 'Won', set: 'won', money: true },
@@ -39,7 +40,6 @@ const reached = (cell: TeamCellDto | null) => {
  * behind on theirs, the furthest first; or, once a goal is pressed, everyone who shares it.
  */
 export function TeamGoals({ title, data, stale, href }: { title: string; data: TeamScreenDto; stale: boolean; href: string }) {
-    useDisplayFormats();
     const desk = useDesk();
     const [picked, setPicked] = useState<GoalKey | null>(null);
     const { goals, people, behind, withGoal, day } = data;

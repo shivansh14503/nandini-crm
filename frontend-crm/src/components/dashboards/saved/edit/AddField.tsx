@@ -29,7 +29,12 @@ export function AddField({ label, options, onAdd }: AddFieldProps) {
             value={null}
             inputValue={text}
             onInputChange={(_event, next, reason) => setText(reason === 'input' ? next : '')}
-            onChange={(_event, option) => option && onAdd(option.key)}
+            onChange={(_event, option) => {
+                if (!option) return;
+                // A name that was typed in full is no change of the text: nothing else would empty it.
+                setText('');
+                onAdd(option.key);
+            }}
             groupBy={({ group }) => group}
             getOptionLabel={(option) => option.label}
             renderOption={(props, option) => keyedOption({ ...props, style: { fontSize: '0.8125rem' } }, option.key, option.label)}

@@ -5,16 +5,12 @@ import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { Box, ButtonBase, MenuItem, TextField } from '@mui/material';
 import { inputSx } from '@/components/settings/form-customization/builderUi';
-import { usePeriodFields } from '@/hooks/queries/useDashboards';
-import { runsDefinition, type DashboardFilters, type WidgetDto } from '@/types/dashboard.types';
+import type { DashboardFilters, WidgetDto } from '@/types/dashboard.types';
 import type { ReportDefinition } from '@/types/report.types';
-import { useBusinessToday } from '@/utils/userAvailability';
 import { periodText } from '../../filters/dashboardFilters';
 import { dash, ellipsis, HOVER, stillSx, tint, type } from '../../kit/dash';
-import { DashletTimeMenu } from '../dashlet/DashletTimeMenu';
-import { DASHLET_SPECS } from '../dashlet/specs';
-import { timeOf } from '../dashlet/time';
-import { usualDate } from './definitions';
+import { DashletTimeMenu, useDashletTime } from '../dashlet/DashletTimeMenu';
+import { datedBy, timeKindOf } from '../dashlet/time';
 import { Field } from './fields';
 
 export interface TimeFieldProps {
@@ -30,21 +26,13 @@ export interface TimeFieldProps {
 /** The days a dashlet shows: the page's period or a time of its own, and the date of its records they are held against. */
 export function TimeField({ widget, definition, page, picked, onChange }: TimeFieldProps) {
     const id = useId();
-    const today = useBusinessToday();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const { source, period, periodField } = widget;
-    const time = timeOf(widget, page, today);
-    const dates = usePeriodFields(runsDefinition(source) ? (widget.report?.module ?? null) : (time?.dated?.module ?? null)).data;
+    const { today, time, dates, date, keeps } = useDashletTime({ widget, page, timed: picked, definition }, true);
     if (!time) return null;
 
     // The page's period reaches what covers days; what shows how things stand now has only a time of its own.
-    const follows = runsDefinition(source) || DASHLET_SPECS[source.widgetKey].time === 'period';
-    const asPage = follows && !time.value && time.chosen === 'page';
+    const asPage = timeKindOf(widget) === 'period' && !time.value && time.chosen === 'page';
     const holds = time.value ? periodText(time.value, today) : asPage && page ? periodText(page.period, today) : (time.choices.find(({ key }) => key === time.chosen)?.label ?? '');
-    const usual = time.dated?.standard ?? (definition && dates ? usualDate(definition, dates) : null);
-    const date = periodField ?? usual;
-    // What a report goes by is only known once it has been read.
-    const dated = Boolean(dates && dates.length > 1 && (definition || !runsDefinition(source)));
     return (
         <Field label="Time" id={id}>
             <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '8px' }}>
@@ -53,7 +41,7 @@ export function TimeField({ widget, definition, page, picked, onChange }: TimeFi
                     onClick={(event) => setAnchor(event.currentTarget)}
                     aria-haspopup="dialog"
                     aria-expanded={Boolean(anchor)}
-                    aria-label={`Time: ${holds}${asPage && picked ? ', as the page' : ''}`}
+                    aria-label={`Time: ${holds}${asPage ? ', as the page' : ''}`}
                     sx={{
                         justifyContent: 'flex-start',
                         gap: '8px',
@@ -77,24 +65,24 @@ export function TimeField({ widget, definition, page, picked, onChange }: TimeFi
                     <Box component="span" sx={ellipsis}>
                         {holds}
                     </Box>
-                    {asPage && picked && (
+                    {asPage && (
                         <Box component="span" sx={{ ...type.small, whiteSpace: 'nowrap' }}>
                             as the page
                         </Box>
                     )}
                     <ExpandMoreIcon aria-hidden sx={{ ml: 'auto', fontSize: 20, color: dash.muted }} />
                 </ButtonBase>
-                {dates && dated && (period ? period.preset !== 'all' : asPage && picked) && (
+                {dates && dates.length > 1 && (time.value || ((asPage || keeps) && picked)) && (
                     <TextField
                         select
                         size="small"
                         value={date && dates.some(({ key }) => key === date) ? date : ''}
-                        onChange={(event) => onChange({ periodField: event.target.value || null })}
+                        onChange={(event) => onChange(datedBy(event.target.value || null, time))}
                         sx={inputSx}
-                        slotProps={{ htmlInput: { 'aria-label': 'The date it goes by' }, select: { displayEmpty: true, renderValue: (key) => (key ? `By ${dates.find((option) => option.key === key)?.label}` : 'By dates of its own') } }}
+                        slotProps={{ htmlInput: { 'aria-label': 'The date it goes by' }, select: { displayEmpty: true, renderValue: (key) => (key ? `By ${dates.find((option) => option.key === key)?.label}` : date ? 'By a date it doesn’t have' : time.value ? 'By dates of its own' : 'Follow the page by…') } }}
                     >
                         {/* A report with a "next 90 days" of its own keeps it until a date is picked here. */}
-                        {usual === null && <MenuItem value="">Dates of its own</MenuItem>}
+                        {keeps && <MenuItem value="">Dates of its own</MenuItem>}
                         {dates.map(({ key, label }) => (
                             <MenuItem key={key} value={key}>
                                 {label}
@@ -103,7 +91,7 @@ export function TimeField({ widget, definition, page, picked, onChange }: TimeFi
                     </TextField>
                 )}
             </Box>
-            <DashletTimeMenu widget={widget} page={page} anchor={anchor} onSet={onChange} onClose={() => setAnchor(null)} />
+            <DashletTimeMenu widget={widget} page={page} timed={picked} definition={definition} anchor={anchor} align="left" onSet={onChange} onClose={() => setAnchor(null)} />
         </Field>
     );
 }

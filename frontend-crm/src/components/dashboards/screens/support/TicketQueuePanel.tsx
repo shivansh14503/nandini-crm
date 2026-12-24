@@ -5,10 +5,10 @@ import type { SupportScreenDto } from '@/types/dashboardScreens.types';
 import { fmtCount } from '@/utils/formats';
 import { Card, MoreButton } from '../../kit/Card';
 import { FilterChip } from '../../kit/FilterChip';
-import { EmptyNote } from '../../kit/States';
 import { useDesk } from '../../records/desk';
 import { RecordRows } from '../../records/RecordRows';
-import { MOST_ROWS, queueRows, TICKET_PARTS, urgencyOf, type TicketPart } from './ticketQueue';
+import { NoRows } from '../asked';
+import { queueRows, shownRows, TICKET_PARTS, urgencyOf, type TicketPart } from './ticketQueue';
 
 export interface TicketQueuePanelProps {
     data: SupportScreenDto;
@@ -30,11 +30,11 @@ export function TicketQueuePanel({ data, stale, title, part, onClear, limit }: T
     const { title: all, set, none } = part ? TICKET_PARTS[part] : ALL;
     const count = part ? data[part] : data.open;
     // One hidden row is worth its place more than a button that says so.
-    const rows = queueRows(data.queue, part).slice(0, Math.min(MOST_ROWS, count === limit + 1 ? count : limit));
+    const rows = queueRows(data.queue, part).slice(0, shownRows(count, limit));
     return (
         <Card title={title} figure={count > 0 && fmtCount(count)} aside={part && <FilterChip label={TICKET_PARTS[part].label} onClear={onClear} />} stale={stale} flush>
             {count === 0 ? (
-                <EmptyNote Icon={TaskAltIcon} title={none} />
+                <NoRows of={['tickets']} part={part !== null} Icon={TaskAltIcon} title={none} />
             ) : (
                 <>
                     <RecordRows key={part ?? 'all'} label={all} rows={rows} lead="owner" asOf={data.asOf} today={data.day} groupOf={part ? undefined : urgencyOf} />

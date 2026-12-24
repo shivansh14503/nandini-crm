@@ -6,7 +6,7 @@ import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined
 import { primaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import type { DefaultPeriodPreset, Period, PeriodPreset } from '@/types/dashboard.types';
 import { dash, type } from '../kit/dash';
-import { daysApart, daysText, plural } from '../kit/numbers';
+import { daysApart, daysText, plural, shiftDay } from '../kit/numbers';
 import { periodText, presetLabel } from './dashboardFilters';
 import { pillFieldSx } from './pill';
 import { RangeCalendar } from './RangeCalendar';
@@ -116,25 +116,42 @@ export function PeriodPill({ value, opensOn, today, max, onChange }: PeriodPillP
     );
 }
 
+export interface CustomRangeProps {
+    initial: { from: string; to: string } | null;
+    today: string;
+    /** The last day that can be picked; null = any. */
+    max: string | null;
+    /** The most days it can have; left out = any number. */
+    most?: number;
+    onApply: (from: string, to: string) => void;
+}
+
 /** Two days picked in a calendar, taken over with Apply. */
-export function CustomRange({ initial, today, max, onApply }: { initial: { from: string; to: string } | null; today: string; max: string | null; onApply: (from: string, to: string) => void }) {
+export function CustomRange({ initial, today, max, most = Infinity, onApply }: CustomRangeProps) {
     const [range, setRange] = useState(initial ?? { from: '', to: '' });
     const { from, to } = range;
+    const limit = most < Infinity ? `${most} days at most` : '';
+    const days = from && to ? daysApart(from, to) + 1 : 0;
+    // From the first day on, only days it can still end on.
+    const last = limit && from && !to ? [shiftDay(from, most - 1), max ?? ''].filter(Boolean).sort()[0] : max;
     return (
-        <Box role="dialog" aria-label="Custom range" sx={{ width: '100%', maxWidth: 296 }}>
-            <RangeCalendar from={from} to={to} today={today} max={max} onChange={(nextFrom, nextTo) => setRange({ from: nextFrom, to: nextTo })} />
+        <Box role="dialog" aria-label="Custom range" sx={{ width: '100%', maxWidth: 296, mx: 'auto' }}>
+            <RangeCalendar from={from} to={to} today={today} max={last} onChange={(nextFrom, nextTo) => setRange({ from: nextFrom, to: nextTo })} />
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mt: '12px', pt: '12px', borderTop: `1px solid ${dash.line}` }}>
                 <Box aria-live="polite" sx={{ ...type.label, minWidth: 0 }}>
                     {from ? (
                         <>
                             <Box sx={{ fontWeight: 600, color: dash.ink }}>{to ? daysText({ from, to }, today) : `${daysText({ from, to: from }, today)} – …`}</Box>
-                            <Box sx={type.small}>{to ? plural(daysApart(from, to) + 1, 'day') : 'Last day?'}</Box>
+                            <Box sx={type.small}>{!to ? ['Last day?', limit].filter(Boolean).join(' ') : days > most ? limit : plural(days, 'day')}</Box>
                         </>
                     ) : (
-                        <Box sx={{ color: dash.muted }}>First day?</Box>
+                        <>
+                            <Box sx={{ color: dash.muted }}>First day?</Box>
+                            {limit && <Box sx={type.small}>{limit}</Box>}
+                        </>
                     )}
                 </Box>
-                <Button variant="contained" disabled={!from || !to} onClick={() => onApply(from, to)} sx={{ ...primaryButtonSx, flexShrink: 0 }}>
+                <Button variant="contained" disabled={!days || days > most} onClick={() => onApply(from, to)} sx={{ ...primaryButtonSx, flexShrink: 0 }}>
                     Apply
                 </Button>
             </Box>

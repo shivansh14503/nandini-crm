@@ -5,14 +5,14 @@ import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import { ROUTES } from '@/config/constants';
 import { useAttention } from '@/hooks/queries/useDashboards';
 import { ATTENTION_KINDS, type AttentionKind } from '@/types/dashboardScreens.types';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
 import { Card, MoreButton, type Segment, Segmented } from '../../kit/Card';
 import { failureText } from '../../kit/failureText';
 import { EmptyNote, FailNote, GhostRows } from '../../kit/States';
 import { useDesk } from '../../records/desk';
 import { RecordRows } from '../../records/RecordRows';
 import type { BuiltInProps } from '../builtins';
-import { limitOf, partsOf } from '../dashlet/settings';
+import { limitOf, partsOf, rowsToAsk } from '../dashlet/settings';
 import { MoreLink } from './MoreRows';
 
 interface KindFace {
@@ -33,9 +33,8 @@ const KINDS: Readonly<Record<AttentionKind, KindFace>> = {
 
 /** What is slipping, kind by kind: tickets late or due soon, overdue work, approvals that wait for the viewer, and deals gone quiet. */
 export function NeedsAttention({ widget, name: title, filters }: BuiltInProps) {
-    useDisplayFormats();
     const desk = useDesk();
-    const { data, error, isPlaceholderData, refetch } = useAttention(filters && filters.people);
+    const { data, error, isPlaceholderData, refetch } = useAttention(filters && filters.people, rowsToAsk(widget));
     const [picked, setPicked] = useState<AttentionKind | null>(null);
     const limit = limitOf(widget);
     if (!data) return <Card title={title}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read what needs attention.')}</FailNote> : <GhostRows rows={limit} height={56} />}</Card>;
@@ -58,7 +57,7 @@ export function NeedsAttention({ widget, name: title, filters }: BuiltInProps) {
     const items = groups.map((group): Segment<AttentionKind> => ({ key: group.kind, label: KINDS[group.kind].label, count: group.count, tip: `${KINDS[group.kind].title}\n${KINDS[group.kind].rule}` }));
     const moreSx = { mx: { xs: '6px', md: '10px' } };
     return (
-        <Card title={title} figure={items.length === 1 && [face.title, count > 0 && fmtCount(count)].filter(Boolean).join(' · ')} aside={items.length > 1 && <Segmented label={title} items={items} value={kind} onChange={setPicked} />} stale={isPlaceholderData} flush>
+        <Card title={title} figure={items.length === 1 && [face.title, count > 0 && fmtCount(count)].filter(Boolean).join(' · ')} aside={items.length > 1 && <Segmented label={title} items={items} value={kind} onChange={setPicked} stale={isPlaceholderData} />} stale={isPlaceholderData} flush>
             {count === 0 ? (
                 <EmptyNote Icon={TaskAltIcon} title={face.none} />
             ) : (

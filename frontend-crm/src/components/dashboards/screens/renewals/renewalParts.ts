@@ -44,6 +44,7 @@ const WINDOWS: Readonly<Record<RenewalWindowKey, { label: string; fill: string; 
     d30: { label: '30 days', fill: dash.warn, none: 'Nothing ends in the next 30 days' },
     d60: { label: '60 days', fill: dash.accent, none: 'Nothing ends 31 to 60 days from now' },
     d90: { label: '90 days', fill: tint(dash.accent, 45), none: 'Nothing ends 61 to 90 days from now' },
+    own: { label: 'All', fill: dash.accent, none: 'Nothing ends on these days' },
 };
 
 /** `2 without a value`: they are counted, but not in the amount. */

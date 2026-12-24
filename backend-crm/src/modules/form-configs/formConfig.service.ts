@@ -439,9 +439,9 @@ async function optionAuditMeta(tx: TransactionClient, option: DropdownOption): P
     };
 }
 
-/** Drops the cached form-config payloads (`cache:lookups:form-configs:{all|active}`). Call after the write commits. */
+/** Drops the cached form-config payloads (`cache:lookups:form-configs:{all|active}`) and the dashboards, which hold labels of fields and options. Call after the write commits. */
 export async function invalidateFormConfigCaches(): Promise<void> {
-    await cacheService.invalidateAreas('lookups:form-configs');
+    await cacheService.invalidateAreas('lookups:form-configs', 'dashboard');
 }
 
 /** A live (not deleted) category by key. */

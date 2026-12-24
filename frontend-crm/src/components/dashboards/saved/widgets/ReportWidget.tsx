@@ -10,13 +10,13 @@ import { useWidgetRun } from '@/hooks/queries/useDashboards';
 import { ApiClientError } from '@/services/apiClient';
 import type { DashboardFilters, DefinitionSource, WidgetDto, WidgetFilters, WidgetReport, WidgetRunDto, WidgetRunInput } from '@/types/dashboard.types';
 import { reportModuleLabel, type ReportChart, type SummaryReportResult } from '@/types/report.types';
-import { useDisplayFormats } from '@/utils/formats';
 import { useBusinessToday } from '@/utils/userAvailability';
 import { Card, NoteChip, QuietCard, type CardProps } from '../../kit/Card';
 import { failureText } from '../../kit/failureText';
 import { daysText } from '../../kit/numbers';
 import { EmptyNote, FailNote, Ghost, GhostRows } from '../../kit/States';
 import { runOf } from '../dashlet/asks';
+import { LIST_ROWS } from '../dashlet/settings';
 import { widgetName } from '../widgetFace';
 import { NumberForm } from './NumberForm';
 import { RecordTable } from './RecordTable';
@@ -40,12 +40,8 @@ export interface ReportWidgetProps {
 /** The page of the report it shows; records by a definition of the dashlet's own have none. */
 const pageOf = (source: DefinitionSource): string | undefined => (source.kind === 'standard' ? ROUTES.REPORT_STANDARD(source.reportId) : source.kind === 'saved' ? ROUTES.REPORT_DETAIL(source.reportId) : undefined);
 
-/** Rows of a list until somebody says how many. */
-const LIST_ROWS = 10;
-
 /** Records by a report's definition, or by one of the dashlet's own, narrowed to its people and period or the page's: as a figure, a chart or a list. */
 export function ReportWidget({ widget, page }: ReportWidgetProps) {
-    useDisplayFormats();
     const today = useBusinessToday();
     const { source, report } = widget;
     const asked = runOf(widget, page);

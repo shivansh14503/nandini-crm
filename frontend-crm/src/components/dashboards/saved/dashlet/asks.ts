@@ -1,14 +1,16 @@
 import type { QueryKey } from '@tanstack/react-query';
-import { RECENT_KEY } from '@/hooks/queries/dashboardKeys';
 import { screenKey } from '@/hooks/queries/useDashboardScreens';
-import { attentionKey, widgetRunKey } from '@/hooks/queries/useDashboards';
+import { attentionKey, recentKey, widgetRunKey } from '@/hooks/queries/useDashboards';
 import { ADMIN_SESSIONS_QUERY_KEY } from '@/hooks/queries/useSessionsAdmin';
 import { systemHealthKeys } from '@/hooks/queries/useSystemHealth';
-import { runsDefinition, type BuiltInWidgetKey, type DashboardFilters, type RecordsAsk, type ScreenInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
+import { MAX_ROW_COLUMNS, runsDefinition, type BuiltInWidgetKey, type DashboardFilters, type RecordsAsk, type ScreenInput, type Widget, type WidgetRunInput } from '@/types/dashboard.types';
 import { QUEUE_KINDS, type QueueKind, type ScreenKey } from '@/types/dashboardScreens.types';
 import type { ReportModule } from '@/types/report.types';
 import { ALL_TIME, EVERYONE } from '../../filters/dashboardFilters';
-import { DASHLET_SPECS, NOW_DATES } from './specs';
+import { rowsToAsk } from './settings';
+import { DASHLET_SPECS } from './specs';
+import { nowDateOf, ownTime } from './time';
+import { ticketColumn } from './when';
 
 /**
  * What a dashlet asks the server for: its own people, time and conditions, else the page's. Dashlets of one board that ask
@@ -17,29 +19,30 @@ import { DASHLET_SPECS, NOW_DATES } from './specs';
 
 type Asking = Pick<Widget, 'source' | 'view' | 'period' | 'followsPeriod' | 'periodField' | 'people' | 'rows' | 'options'>;
 
-/** Whose records and which days a dashlet shows; a period that hasn't been picked anywhere is every date. */
-export const filtersOf = ({ people, period, followsPeriod }: Pick<Widget, 'people' | 'period' | 'followsPeriod'>, page: DashboardFilters): DashboardFilters => ({
-    people: people ?? page.people,
-    period: period ?? (followsPeriod ? page.period : ALL_TIME),
-});
+/** Whose records and which days a dashlet shows: its own people and time, else the page's. */
+export const filtersOf = (widget: Asking, page: DashboardFilters): DashboardFilters => ({ people: widget.people ?? page.people, period: ownTime(widget) ?? page.period });
 
 /** What a widget that runs a definition is run with. Null: it isn't known yet whom the viewer may pick, or it draws itself. */
 export function runOf(widget: Asking, page: DashboardFilters | null): WidgetRunInput | null {
-    const { source, view, periodField, rows, period, followsPeriod } = widget;
+    const { source, view, periodField, rows } = widget;
     if (!page || !runsDefinition(source)) return null;
-    // Its own time counts whether or not it follows the page.
-    return { source, view, ...filtersOf(widget, page), ownPeriod: period !== null, followsPeriod: period !== null || followsPeriod, periodField, ...(rows ? { rows } : {}) };
+    // It goes by a period either way: one of its own, or the page's.
+    return { source, view, ...filtersOf(widget, page), ownPeriod: ownTime(widget) !== null, followsPeriod: true, periodField, ...(rows ? { rows } : {}) };
 }
 
 /** What a built-in dashlet narrows the records of each module to, and the fields it adds to them. */
-function recordsOf(key: BuiltInWidgetKey, { period, periodField, options }: Asking): ScreenInput['records'] {
-    const { modules, lists, time } = DASHLET_SPECS[key];
-    const asked = [...new Set([...modules, ...lists])].flatMap((module, i): [ReportModule, RecordsAsk][] => {
+function recordsOf(key: BuiltInWidgetKey, widget: Asking): ScreenInput['records'] {
+    const { modules, lists } = DASHLET_SPECS[key];
+    const { options } = widget;
+    const period = ownTime(widget);
+    const dated = period && nowDateOf(widget);
+    const asked = [...new Set([...modules, ...lists])].flatMap((module): [ReportModule, RecordsAsk][] => {
         const conditions = modules.includes(module) ? options?.conditions[module] : undefined;
-        const columns = lists.includes(module) ? options?.columns[module] : undefined;
-        // The date somebody picked is one of the first module's.
-        const field = time === 'date' && period ? ((i === 0 ? periodField : null) ?? NOW_DATES[module]) : undefined;
-        const ask: RecordsAsk = { ...(conditions ? { conditions } : {}), ...(period && field ? { within: { field, period } } : {}), ...(columns?.length ? { columns } : {}) };
+        const field = dated?.module === module ? dated.field : undefined;
+        // A ticket says how long its SLA leaves it, so its list shows the date it was picked by, too. Contracts and quotations show the one they usually go by.
+        const shown = lists.includes(module) ? [...(options?.columns[module] ?? []), ...(field && module === 'tickets' ? [ticketColumn(field)] : [])] : [];
+        const columns = [...new Set(shown)].slice(0, MAX_ROW_COLUMNS);
+        const ask: RecordsAsk = { ...(conditions ? { conditions } : {}), ...(period && field ? { within: { field, period } } : {}), ...(columns.length ? { columns } : {}) };
         return Object.keys(ask).length ? [[module, ask]] : [];
     });
     return asked.length ? Object.fromEntries(asked) : undefined;
@@ -67,8 +70,9 @@ export function screenOf(widget: Asking, page: DashboardFilters | null): { scree
     if (!screen) return null;
     const records = recordsOf(key, widget);
     const { people, period } = filtersOf(widget, page);
-    const days = screen === 'today' && time === 'days' ? widget.period : null;
+    const days = time === 'days' ? ownTime(widget) : null;
     const kinds = kindsOf(key, widget, Boolean(days || records));
+    const rows = rowsToAsk(widget);
     return {
         screen,
         input: {
@@ -77,6 +81,7 @@ export function screenOf(widget: Asking, page: DashboardFilters | null): { scree
             ...(days ? { period: days } : {}),
             ...(kinds ? { kinds } : {}),
             ...(records ? { records } : {}),
+            ...(rows ? { rows } : {}),
         },
     };
 }
@@ -101,9 +106,9 @@ export function readsOf(widget: Asking, page: DashboardFilters | null, team: boo
     const people = widget.people ?? page.people ?? EVERYONE;
     switch (widget.source.widgetKey) {
         case 'needs-attention':
-            return [attentionKey(people)];
+            return [attentionKey(people, rowsToAsk(widget))];
         case 'recently-opened':
-            return [RECENT_KEY];
+            return [recentKey(rowsToAsk(widget))];
         case 'monthly-goals':
             return [team ? screenKey('team', goalsInput(people)) : screenKey('today', {})];
         case 'system-health':

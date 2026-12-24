@@ -350,9 +350,9 @@ describe('widget library', () => {
 
     it('offers a widget only to roles that list its module, and approvals only while they are on', () => {
         setSnapshotForTests(ROLES);
-        // Everybody has a day, whatever their role lists.
-        const day = ['today-tiles', 'today-queue'];
-        const agenda = [...day, 'next-up', 'week-ahead', 'my-goals', 'today-schedule', 'overdue-work'];
+        // Everybody has a day, whatever their role lists: they can be invited to a meeting.
+        const day = ['today-tiles', 'today-queue', 'next-up', 'week-ahead'];
+        const agenda = [...day, 'my-goals', 'today-schedule', 'overdue-work'];
         const sales = [
             ...['my-renewals', 'needs-attention', 'recently-opened', 'monthly-goals', 'sales-trend', 'sales-sources', 'sales-people', 'sales-categories', 'lead-sources'],
             ...['renewal-tiles', 'contract-renewals', 'renewal-calendar', 'renewal-people'],

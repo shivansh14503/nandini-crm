@@ -1,6 +1,6 @@
 # Nandini CRM — System Design
 
-> **Status:** living document. Describes the system as built (code as of 2026-12-24: the combined discount policy, one rule for everyone (§8.44); real numbers in Excel exports, CRM-695 (§8.19); Pulse, who is using what in the CRM (§8.65); as of 2026-12-23: dashlets that everybody sets up for themselves, and a tab for each saved dashboard (§8.33); as of 2026-12-22: the redesigned Dashboard page (§8.33); as of 2026-12-16: record PDF Preview in the browser's own viewer, titled by the file name, CRM-578 (§8.61); Admin › Global Search settings, CRM-574, fields users can search by, CRM-583 / CRM-584 (§8.60); document file names, CRM-572 (§8.58); picker fills taken back with the pick, CRM-568 (§8.57); as of 2026-12-08: Development Projects from a won opportunity, CRM-315; Close Project, Reopen and Timeline, CRM-311; emails, bell alerts and reminders, CRM-310; version loop, CRM-309, screens, CRM-308, and backend foundation, CRM-307 (§8.31); company profile, logo, financial year start and time zone, ORG-01 (§8.30); currencies and exchange rates on quotations, ORG-04 (§8.29); as of 2026-12-07: jobs monitor and worker heartbeat, SYS-02 (§3.6c); web-to-lead forms, SAL-05 (§8.28); IndiaMART enquiries into leads, INT-01 (§8.25); one Admin › Integrations page with All integrations, Calendar & email and People tabs, INT-07 + CRM-275 (§8.25, §8.5); as of 2026-12-05: auto-assignment engine and rule run log, AUT-02 + F-05: engine, admin page, "Why was this assigned?" and the blank Assigned To on the lead form (§8.22); business hours and the business time core, ORG-02 (§8.21); recycle bin and purge after N days, DAT-06 (§8.20); server-built CSV / Excel list exports and export field sets, DAT-05 PR B (§8.19); export limit per role and Export history, DAT-05 PR A (§8.19); saved column mappings, DAT-04 PR E (§8.18); import preview, DAT-04 PR C (§5 Import flow); update existing records by import, DAT-04 PR B / CRM-261 (§5 Import flow); "Undo this import", DAT-04 PR D / CRM-261 (§5.11, the `crm-import-undo` queue, resume in the §5.10 sweep); import runs and read-only Import history, DAT-04 PR A / CRM-261 (§5 Import flow, §5.10 interrupted import sweep, §8.18); as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
+> **Status:** living document. Describes the system as built (code as of 2026-12-24: the combined discount policy, one rule for everyone (§8.44); real numbers in Excel exports, CRM-695 (§8.19); Pulse, who is using what in the CRM (§8.65); how a change to a dashboard is kept when it is open twice, and what a dashlet's own time means (§8.33); as of 2026-12-23: dashlets that everybody sets up for themselves, and a tab for each saved dashboard (§8.33); as of 2026-12-22: the redesigned Dashboard page (§8.33); as of 2026-12-16: record PDF Preview in the browser's own viewer, titled by the file name, CRM-578 (§8.61); Admin › Global Search settings, CRM-574, fields users can search by, CRM-583 / CRM-584 (§8.60); document file names, CRM-572 (§8.58); picker fills taken back with the pick, CRM-568 (§8.57); as of 2026-12-08: Development Projects from a won opportunity, CRM-315; Close Project, Reopen and Timeline, CRM-311; emails, bell alerts and reminders, CRM-310; version loop, CRM-309, screens, CRM-308, and backend foundation, CRM-307 (§8.31); company profile, logo, financial year start and time zone, ORG-01 (§8.30); currencies and exchange rates on quotations, ORG-04 (§8.29); as of 2026-12-07: jobs monitor and worker heartbeat, SYS-02 (§3.6c); web-to-lead forms, SAL-05 (§8.28); IndiaMART enquiries into leads, INT-01 (§8.25); one Admin › Integrations page with All integrations, Calendar & email and People tabs, INT-07 + CRM-275 (§8.25, §8.5); as of 2026-12-05: auto-assignment engine and rule run log, AUT-02 + F-05: engine, admin page, "Why was this assigned?" and the blank Assigned To on the lead form (§8.22); business hours and the business time core, ORG-02 (§8.21); recycle bin and purge after N days, DAT-06 (§8.20); server-built CSV / Excel list exports and export field sets, DAT-05 PR B (§8.19); export limit per role and Export history, DAT-05 PR A (§8.19); saved column mappings, DAT-04 PR E (§8.18); import preview, DAT-04 PR C (§5 Import flow); update existing records by import, DAT-04 PR B / CRM-261 (§5 Import flow); "Undo this import", DAT-04 PR D / CRM-261 (§5.11, the `crm-import-undo` queue, resume in the §5.10 sweep); import runs and read-only Import history, DAT-04 PR A / CRM-261 (§5 Import flow, §5.10 interrupted import sweep, §8.18); as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
 > Update it in the same change that alters architecture, infrastructure, Redis usage, queues or security.
 > Related: [Database design](database-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
@@ -1241,7 +1241,8 @@ so a rule gives the same answer in the app as on the server.
 - **Validate.** `validateConditions` lists the problems with their tree paths. On the server,
   `assertValidConditions` turns them into a 400 `VALIDATION_ERROR` with a path per condition, and
   `conditionGroupSchema` is the stored shape. An unknown field or an incomplete rule never matches. An empty group
-  matches every record.
+  matches every record. A date must be a day the calendar has, in the years 1900 to 2999 (a date field makes the year 26 of
+  a typed "26"), and an age at most 100,000 days: nothing can be counted from further away.
 - **In SQL** (RPT-05, CRM-398). Report condition groups run in the database:
   `shared/listQuery/conditionSql.ts` compiles a tree over the list engine's filter fields (`SqlFilterField`, whose
   `match` tests every operator but the `changed` ones) into one predicate, AND / OR by group, each node bracketed. It
@@ -5685,11 +5686,12 @@ them up for themselves. The address says what is open: `?id=<tab key or dashboar
   viewer made or their role was given and for the one the page opens on, in the order they were made. Any other that is
   open has a tab until it is left. The last tab is always **Saved**, a menu of every saved dashboard with **New
   dashboard** at its end; its name never changes. A new dashboard opens in its new tab with the library beside it. Where
-  the window has no room for all, the open one, the home one and the newest keep theirs; the others are in the menu. On a
-  phone one button opens a sheet with all of them.
+  the window has no room for all, the open one, the home one and the newest keep theirs; the others are in the menu. The
+  controls beside them keep their places and widths while something is read, so that no tab moves. On a phone one button
+  opens a sheet with all of them.
 - **Home.** The page opens on what the user chose ("Open on this dashboard", `UserPreference.homeDashboardId`: a tab's key
-  or a dashboard) while they can still open it, else the first (by name) dashboard of their role, else Today. A stored
-  `starter` means "the built-in one" and opens Today too.
+  or a dashboard) while they can still open it, else the first (by name) dashboard of their role, else Today. A
+  `starter` stored in earlier days means "the built-in one" and opens Today; it can't be chosen.
 - **"Standard reports"** (id `starter`, in code) is a saved dashboard that comes with the CRM: six standard reports. Its id
   stays `starter`: schedules and emails already sent point at it.
 
@@ -5723,7 +5725,7 @@ with what to do about it on the row.
 
 | Problem | Rule | Action |
 | --- | --- | --- |
-| Behind the goal | more than a tenth of the goal under an even pace, and not reached | Set goals, for whoever may |
+| Behind the goal ("Missed" once its months are over) | more than a tenth of the goal under an even pace, and not reached | Set goals, for whoever may |
 | Quiet deal | open, no change, activity or email for 14 days, nothing planned, no follow-up date (`QUIET_DAYS`) | call, WhatsApp, Plan |
 | Quotation expiring | open by its stage's rule, Valid Until within 7 days ahead or 7 days ago | call, WhatsApp, Plan |
 | Ticket late / due soon | past its moment / within 24 hours of it, or at the SLA's warning point | open it, Plan |
@@ -5753,8 +5755,8 @@ between 1900 and 2999 (`daySchema`), so the period before the asked one always e
 - The contract is one file, kept twice: `screens/screen.types.ts` and the frontend's `types/dashboardScreens.types.ts`
   (`contractSync.test.ts` compares them).
 
-**The page.** One row on top: the tabs, the pills Updated, People and Period, **+** (add a dashlet) and More. Below it the
-board: figures first, then the list or chart where problems show, then breakdowns.
+**The page.** One row on top: the tabs, the pills Updated, People and Period, **Add a dashlet** (on a phone in the menu) and
+More. Below it the board: figures first, then the list or chart where problems show, then breakdowns.
 
 - **Pressing a number, bar, stage or row of a breakdown** opens the **records panel** (`records/RecordsPanel`, a drawer;
   a bottom sheet on a phone) with those records, for the people, days and conditions of the dashlet it stands on. A row opens the record's own drawer over the page, so the viewer keeps
@@ -5762,14 +5764,17 @@ board: figures first, then the list or chart where problems show, then breakdown
 - **Actions sit on the row** (`records/RecordsDesk`): call, WhatsApp, Done, Move, Plan (a new activity on the record),
   Take, Assign, Review. They use the same dialogs as the record's own pages, and are offered only where the viewer may
   do them. The row then says so at once ("Done", "Yours"), a toast confirms, and the numbers are read again. A ticket that
-  somebody took in the meantime isn't taken away from them. A form opened from a row, a record's drawer or its page leads
+  somebody took in the meantime isn't taken away from them. The number to call (`whoToCall`, `screen.rows.ts`) is the one on
+  the record itself, else the linked contact's for whoever may open that contact; an activity takes it from the lead or deal
+  it is about, for whoever has the activity. A form opened from a row, a record's drawer or its page leads
   back to the dashboard (`?from=`, §3.4), to the place it was scrolled to.
 - **A pick is remembered** on the device (`localStorage` `crm:dashboard:filters`) and written into the address
   (`people`, `period`, `from`, `to`), so an address can be passed on as it is; what a link says wins.
 - **Fresh numbers**: everything is read again every two minutes while the tab is in front (`DASHBOARD_REFRESH_MS`), and
   when it comes back to the front. The Updated pill says when, and counts everything again when pressed; a dashlet's own
   Refresh does it for that one. While new numbers load, the old ones stay, dimmed; if a read fails or there is no network,
-  one line under the header says from when they are.
+  one line under the header says from when they are. Where nothing at all could be read, one line stands for the whole board
+  (`useNothingRead`).
 - **What changes by itself** (the time, the day, the state of the query cache) is read with `useSyncExternalStore`:
   `useNow`, `useBusinessToday`, `useDashboardPulse`. Read in a render instead, the React Compiler keeps the first value,
   and "2h left" would stay true all day.
@@ -5801,7 +5806,7 @@ a touch screen, and in one menu on a narrow card.
 | Conditions | in `source.definition`, or `options.conditions` by module | which records count, as in a report |
 | Columns | in `source.definition`, or `options.columns` by module | those of the list; for a built-in list, up to 8 fields besides the usual ones |
 | Figures, kinds of work, columns of a table | `options.parts` | which of them, in which order |
-| The figure it goes by | `options.measure` | else the one picked in "Sales over time" beside it |
+| The figure it goes by | `options.measure` | else the one "Sales over time" on the same page shows (`trendFigure.ts`) |
 | Rows | `rows` | of a list, 1 to 50 |
 | Place and width | the order, `under`, `size` | |
 
@@ -5809,22 +5814,54 @@ a touch screen, and in one menu on a narrow card.
   all follow it. **What a time of its own means** differs: the `period` its figures cover, the `days` it lists (To do for
   tomorrow is what is planned for tomorrow, with the tickets due and the contracts ending on it), or a `date` of its records
   for what shows how things stand now (open tickets due next week). A period that hasn't begun is compared with nothing.
-  "Next 7 days" starts today, as in the Filter dialog.
+  "Next 7 days" starts today, as in the Filter dialog. Three rules keep it from saying something else than it shows:
+  - **It is about the figures it can reach.** Some dashlets show figures a time doesn't change (Late and Open among the ticket
+    figures, Overdue in the team table, quiet deals). `specs.ts` says which ones it is about (`timedParts`), and
+    `ownTime` in `dashlet/time.ts` is the one place that says whether a time counts; a time is offered only while one of
+    those is shown, and the chip's tooltip names them and the date it goes by ("By Due Date").
+  - **It takes the place of a list's own days** when it is by the very date that list is about (`daysOfOwn`,
+    `screen.context.ts`): contracts that end next quarter are all of them, not only those of the next 90 days, and quotations
+    that expire next month are not cut off after a week. A report that keeps days of its own ("ends in the next 90 days") gives them
+    up the same way, in the card, its records, its file and the email (`withoutDaysOf`, `dashboard.filters.ts`).
+  - **What runs a definition that keeps days of its own** never says "All time": without a period it shows "Own dates", and it
+    follows the page only by a date that was picked (`dashlet/useDashletDates.ts`, `timeOf`).
+  - **An empty list says what it looked for** when a time or conditions of its own narrow it ("Nothing for next week",
+    "Nothing for tomorrow meets its conditions", in one pressed part "Nothing here …"; `screens/nothing.ts`, `NoRows`), never
+    that all is well.
+  "Coming up" draws 31 days at most, so two dates of one's own can't be further apart there.
+- **Chart Type** offers only the forms a card draws (`edit/chartForms.ts`): bars, parts of a whole, steps, columns or a line over
+  time, stacked, a number. A type a report brought along shows as the form it is drawn in.
+- **As many rows as somebody set** reach the server (`rows`) where its answer holds fewer by itself (`holds` in `specs.ts`).
 - **Whose board it is.** A change is kept on the dashboard itself for whoever may change it, and on a version of their own
   for anybody else (`DashboardPersonalLayout`, one row per person and board). The built-in tabs and "Standard reports" are
   nobody's to change for all: each person has their own version of them, and **Reset to the default** drops it. Such a
-  board gets a `Dashboard` row (scope `screen`) only once somebody changes it.
-- **One change is kept at once** (`useSaveWidgets`): the board shows it immediately, changes to one board are sent one after
-  the other, and a refused one goes back with a message. Removing offers Undo. **Edit** and **New dashlet** open a panel
-  beside the board, whose card is the live preview; Cancel leaves everything as it was. 409 `STALE_WRITE` when somebody
-  else saved the same dashboard first.
+  board gets a `Dashboard` row (scope `screen`) only once somebody changes it. What others change about it later doesn't
+  reach a version of one's own (but the locked dashlets of a role's dashboard), so the first change says that it is one now.
+- **One change is kept at once** (`useBoardChanges`, `hooks/queries/useDashboards.ts`). A change is a function of the board's
+  widgets, not a finished list. The board is drawn as the server has it with every change on its way on top, so a refused
+  one is simply gone again, with a message, and takes nothing else with it. Changes to one board are sent one after the
+  other. When the board was changed meanwhile, by somebody else or in another window (409 `STALE_WRITE`: `updatedAt` of the
+  dashboard, `layoutAt` of one's own version), the newest version is read and the change is made once more on that: neither
+  is lost. Without a network it fails at once. Removing offers Undo.
+- **Edit** and **New dashlet** open a panel beside the board, whose card is the live preview; the board itself is still
+  meanwhile (`inert`), and Cancel leaves everything as it was. This and Customize save a whole draft, with the version it
+  started from: is there a newer one, the page asks instead of writing over it.
+- **Where the panel stands** (`edit/SidePanel.tsx`, the library too): beside the board from 900 px of window on, so that
+  the card it changes is in sight; under the CRM's own bar below 1440 px, where the board then gives way to one or two
+  columns (`squeezed`, `board/grid.ts`); over the board on a smaller window, and a sheet from the bottom on a phone.
 - **Customize** (More › Customize, or a dashlet's Move) arranges many at once: dragged by the grip (touch too; **Alt + arrow
   keys** from the keyboard, §8.39) beside or under others, resized by the right edge or the width menu, edited, removed,
-  and saved or cancelled together with the shared `SaveActions` (§8.62).
-- **On a built-in tab** a dashlet with nothing to say (nothing comes next, nobody to compare: `dashlet/hides.ts`) stays out of
-  sight, and so does one the viewer's role doesn't open; the others of the row share its room. On a saved dashboard it stays
-  and says so in a few words.
-- A dashlet that breaks says so in its own card and leaves the rest alone (`DashletBoundary`).
+  and saved or cancelled together with the shared `SaveActions` (§8.62). Under another card a card only borrows that one's
+  width.
+- **On a built-in tab** a dashlet the tab comes with stays out of sight while it has nothing to say (nothing comes next, nobody
+  to compare: `dashlet/hides.ts`), and so does one the viewer's role doesn't open; the others of the row share its room, and
+  a longer column beside it doesn't end below a hole (`evened`, `board/arrange.ts`). Which ones had nothing to say is
+  remembered on the device, so that the page doesn't jump when it is read again. One that somebody added, and any on a saved
+  dashboard, stays and says so in a few words.
+- A dashlet that breaks says so in its own card and leaves the rest alone (`DashletBoundary`). One the viewer can't open, or
+  that an admin narrowed to somebody whose numbers they may not look at, says that and asks for nothing; what it was set to
+  isn't sent to them (`dashboard.sealed.ts`). Somebody of the team who left stays open to their manager, and anybody to an
+  admin who manages users (`mayLookAt`, as the server's `ownersOf`).
 
 **How it looks** (`components/dashboards/kit`). Every panel is built from the same small set: `Card`, `StatTile`,
 `MetricTile`, `GoalBar`, `BarChart`, `TotalChart`, `RankList`, `Bullet`, `Sparkline`, `Delta`, `Figure`, `TipLayer`, and
@@ -5837,7 +5874,8 @@ the states in `States.tsx`. Keep to it when adding a panel:
 - **Numbers** are short on the screen and cut off, never rounded up (`₹12.4L`, `₹1.2Cr`; `fmtMoneyCompact`), and exact
   in the tooltip. No data is `—`. A change from fewer than 5 is said in grey ("was 3"), not as a percentage.
 - **Words**: names, numbers, units and one- or two-word baselines. Explanations live in tooltips (`data-tip`, also shown
-  on keyboard focus and on a tap); sentences only in empty and failed states.
+  on keyboard focus and on a tap; `data-tip-cut` adds the text itself only where it is cut off); sentences only in empty
+  and failed states. The tooltip of a dashlet's name says what it shows.
 - **Motion** shows a change and nothing else: bars move to their new size, a press answers at once. Values never count
   up. It is off under the device's "reduce motion" setting and the menu's **Reduce motion** (`crm:dashboard:motion`,
   which also stills the Reports page charts).

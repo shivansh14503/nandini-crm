@@ -9,7 +9,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { MAX_ROW_COLUMNS, type BuiltInWidgetKey, type WidgetDto } from '@/types/dashboard.types';
 import type { ReportModule } from '@/types/report.types';
 import { dash, ellipsis, type } from '../../kit/dash';
-import { limitOf, measureOf, partsOf } from '../dashlet/settings';
+import { measureOf, partsOf } from '../dashlet/settings';
 import { DASHLET_SPECS, type DashletSpec } from '../dashlet/specs';
 import { AddField } from './AddField';
 import { withModule, withOptions } from './changes';
@@ -22,6 +22,8 @@ import { RowsField } from './RowsField';
 export interface BuiltInFieldsProps {
     widget: WidgetDto;
     widgetKey: BuiltInWidgetKey;
+    /** Something is typed that isn't handed on yet. */
+    onTyping: (on: boolean) => void;
     onChange: (part: Partial<WidgetDto>) => void;
     /** Its time and its people; null where it has neither. */
     children: ReactNode;
@@ -38,7 +40,7 @@ function isBehind({ parts, measures }: DashletSpec, widget: WidgetDto): (module:
 }
 
 /** What can be set on a built-in dashlet: its pieces, the figure it goes by, more fields on its rows, how many of them, and which records count. */
-export function BuiltInFields({ widget, widgetKey, onChange, children }: BuiltInFieldsProps) {
+export function BuiltInFields({ widget, widgetKey, onTyping, onChange, children }: BuiltInFieldsProps) {
     const { canList } = usePermissions();
     const spec = DASHLET_SPECS[widgetKey];
     const { parts, measures, modules, lists, rows } = spec;
@@ -69,7 +71,7 @@ export function BuiltInFields({ widget, widgetKey, onChange, children }: BuiltIn
                             </Box>
                         </Field>
                     )}
-                    {rows !== null && <RowsField value={widget.rows} made={limitOf({ ...widget, rows: null })} onChange={(next) => onChange({ rows: next })} />}
+                    {rows !== null && <RowsField value={widget.rows} onTyping={onTyping} onChange={(next) => onChange({ rows: next })} />}
                 </Section>
             )}
             {(counted.length > 0 || children) && (

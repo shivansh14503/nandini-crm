@@ -5,7 +5,6 @@ import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
 import QueryStatsIcon from '@mui/icons-material/QueryStats';
 import { Box } from '@mui/material';
 import type { WidgetFilters } from '@/types/dashboard.types';
-import { useDisplayFormats } from '@/utils/formats';
 import { BarChart, type BarColumn } from '../../kit/BarChart';
 import { Card, MoreButton } from '../../kit/Card';
 import { type as text } from '../../kit/dash';
@@ -51,7 +50,6 @@ export function timeOf({ result, period, today }: Pick<ReportFormProps, 'result'
 
 /** A report grouped by a date: bars over time, or a line where the report asks for one or there are too many bars. `label`: what is counted. */
 export function TimeForm({ frame, result, period, line, label, today, onOpen }: ReportFormProps & { period: WidgetFilters['period']; line: boolean; label: string }) {
-    useDisplayFormats();
     const [point, setPoint] = useState<number | null>(null);
     const { group, bucket, plotted, time, columns, undated } = timeOf({ result, period, today });
     const total = totalOf(result);

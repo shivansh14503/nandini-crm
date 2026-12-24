@@ -2,6 +2,7 @@
 
 import { Box } from '@mui/material';
 import { dash, tnum, type Sx } from './dash';
+import { Figure } from './Figure';
 import { exactFigure } from './numbers';
 
 export interface DeltaProps {
@@ -11,9 +12,9 @@ export interface DeltaProps {
     money?: boolean;
     /** Whether more is good (green), bad (red) or neither (grey). */
     more?: 'good' | 'bad' | 'neutral';
-    /** The days it is compared with, as text: `1–22 Nov`. Shown after the change, and in the tooltip. */
+    /** The days it is compared with, as text: `1–22 Nov`. Shown after the change where there is room for them, and in the tooltip. */
     against?: string;
-    /** Leave the days to the tooltip where there is no room. */
+    /** Leave the days to the tooltip. */
     brief?: boolean;
     /** How many records the earlier figure is made of: a change from a handful says nothing. Default: the figure itself. */
     base?: number;
@@ -47,10 +48,13 @@ export function Delta({ value, previous, money = false, more = 'good', against, 
             data-tip-below
             aria-label={small ? `was ${was}` : rounded === 0 ? `the same as ${was}` : `${up ? 'up' : 'down'} ${text}, was ${was}${against ? ` on ${against}` : ''}`}
             role="img"
-            sx={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', lineHeight: 1.35, color: dash.muted, whiteSpace: 'nowrap', ...tnum, ...sx }}
+            // Days that don't fit in the line wrap out of sight.
+            sx={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.75rem', lineHeight: 1.35, color: dash.muted, whiteSpace: 'nowrap', ...tnum, ...(days ? { flexWrap: 'wrap', height: 17, overflow: 'hidden' } : {}), ...sx }}
         >
             {small ? (
-                <span>was {was}</span>
+                <span>
+                    was <Figure value={previous} money={money} />
+                </span>
             ) : (
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: tone }}>
                     {rounded === 0 ? '±0%' : (

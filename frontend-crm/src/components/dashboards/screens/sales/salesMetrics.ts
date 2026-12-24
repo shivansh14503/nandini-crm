@@ -1,4 +1,5 @@
 import type { RecordField, RecordSetKey, SalesMetricKey, SalesScreenDto } from '@/types/dashboardScreens.types';
+import type { ReportModule } from '@/types/report.types';
 
 /** What the sales dashlets are made of: the figures, what those are broken down by, and the lists of what needs a push. */
 
@@ -6,19 +7,20 @@ interface MetricFace {
     label: string;
     /** What it counts, exactly. */
     tip: string;
-    /** The records it counts. */
+    /** The records it counts, and their module. */
     set: RecordSetKey;
+    module: ReportModule;
     /** What its records are, for a card with none of them. */
     noun: string;
 }
 
 /** The figures, in the order they stand over the chart. */
 export const SALES_METRICS: Readonly<Record<SalesMetricKey, MetricFace>> = {
-    won: { label: 'Won', tip: 'Grand Total of the deals won, by Closed Won On', set: 'won', noun: 'deals won' },
-    leads: { label: 'New leads', tip: 'Leads, by the day they were created', set: 'leads', noun: 'new leads' },
-    opportunities: { label: 'New opportunities', tip: 'Opportunities, by the day they were created', set: 'opportunities', noun: 'new opportunities' },
-    quotations: { label: 'Quotations', tip: 'Quotations, by the day they were created; revisions don’t count', set: 'quotations', noun: 'quotations' },
-    deals: { label: 'Deals won', tip: 'How many deals were won, by Closed Won On', set: 'won', noun: 'deals won' },
+    won: { label: 'Won', tip: 'Grand Total of the deals won, by Closed Won On', set: 'won', module: 'opportunities', noun: 'deals won' },
+    leads: { label: 'New leads', tip: 'Leads, by the day they were created', set: 'leads', module: 'leads', noun: 'new leads' },
+    opportunities: { label: 'New opportunities', tip: 'Opportunities, by the day they were created', set: 'opportunities', module: 'opportunities', noun: 'new opportunities' },
+    quotations: { label: 'Quotations', tip: 'Quotations, by the day they were created; revisions don’t count', set: 'quotations', module: 'quotations', noun: 'quotations' },
+    deals: { label: 'Deals won', tip: 'How many deals were won, by Closed Won On', set: 'won', module: 'opportunities', noun: 'deals won' },
 };
 export const SALES_METRIC_KEYS = Object.keys(SALES_METRICS) as SalesMetricKey[];
 

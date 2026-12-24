@@ -8,35 +8,37 @@ import { MAX_REPORT_CONDITION_DEPTH, type ReportCatalog, type ReportConditions, 
 /** How the records behind a mark of a report dashlet are asked for: the report as a table, narrowed to the page's people and period as the dashlet itself was. */
 
 const DATE_WORDS = /^(before|after|today|yesterday|tomorrow|this_|last_|next_|within_|older_)/;
-const A_DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Counted in days from a record's dates. */
 const AGES: ReadonlySet<string> = new Set(['ageDays', 'unmodifiedDays']);
 
-const testsDates = ({ conditions }: ConditionGroup): boolean =>
-    conditions.some((node) => (isConditionGroup(node) ? testsDates(node) : DATE_WORDS.test(node.op) || AGES.has(node.field) || A_DAY.test(node.value ?? '')));
+const testsDates = ({ conditions }: ConditionGroup, dates: ReadonlySet<string>): boolean =>
+    conditions.some((node) => (isConditionGroup(node) ? testsDates(node, dates) : DATE_WORDS.test(node.op) || dates.has(node.field) || AGES.has(node.field)));
 
-/** The report has a period of its own: `next 90 days`, or groups against today. */
-export function keepsDates(definition: ReportDefinition): boolean {
+/** The report has dates of its own (backend `autoPeriodField`): it tests one of the `dates` of its records, or groups against today. */
+export function keepsDates(definition: ReportDefinition, dates: readonly { key: string }[]): boolean {
     const groups = definition.kind === 'summary' ? definition.groups : definition.chartBy ? [definition.chartBy] : [];
-    return groups.some(({ bucket }) => bucket === 'due') || Boolean(definition.conditions && testsDates(definition.conditions));
+    return groups.some(({ bucket }) => bucket === 'due') || Boolean(definition.conditions && testsDates(definition.conditions, new Set(dates.map(({ key }) => key))));
 }
 
-/** The owners the page's people stand for; null when they can't be named: somebody who may pick anyone has a team that isn't listed anywhere. */
-function ownersOf(choice: PeopleChoice, viewer: string, people: DashboardPeople): string[] | null {
-    if (choice.kind === 'user') return [choice.username];
-    if (choice.kind === 'team') return people.users.length === people.team ? [viewer, ...people.users.map(({ username }) => username)] : null;
-    return [viewer];
-}
+/** The owners the page's people stand for. */
+const ownersOf = (choice: PeopleChoice, viewer: string, { members }: DashboardPeople): string[] => (choice.kind === 'user' ? [choice.username] : choice.kind === 'team' ? [viewer, ...members] : [viewer]);
 
 /** What the page narrowed a dashlet to, as tests on its records: the same ones the server put on the report. */
-export function pageTests(reached: WidgetFilters, choice: PeopleChoice, viewer: string, people: DashboardPeople): ConditionRule[] | null {
-    const owners = reached.people ? ownersOf(choice, viewer, people) : [];
-    if (!owners) return null;
-    return [
-        ...(owners.length ? [{ field: 'assignedTo', op: 'in' as const, values: owners }] : []),
-        ...(reached.period ? [{ field: reached.period.field, op: 'between' as const, value: reached.period.from, value2: reached.period.to }] : []),
-    ];
+export const pageTests = (reached: WidgetFilters, choice: PeopleChoice, viewer: string, people: DashboardPeople): ConditionRule[] => [
+    ...(reached.people ? [{ field: 'assignedTo', op: 'in' as const, values: ownersOf(choice, viewer, people) }] : []),
+    ...(reached.period ? [{ field: reached.period.field, op: 'between' as const, value: reached.period.from, value2: reached.period.to }] : []),
+];
+
+const AGE_OF: Readonly<Record<string, string>> = { ageDays: 'createdAt', unmodifiedDays: 'updatedAt' };
+/** A group without its tests of one date; one of several alternatives stays (backend `withoutDaysOf`). */
+function withoutTestsOf(date: string, group: ConditionGroup): ConditionGroup {
+    if (group.match === 'any' && group.conditions.length > 1) return group;
+    const stays = (node: ConditionGroup['conditions'][number]) => isConditionGroup(node) || (AGE_OF[node.field] ?? node.field) !== date || node.op === 'empty' || node.op === 'not_empty';
+    return { ...group, conditions: group.conditions.filter(stays).map((node) => (isConditionGroup(node) ? withoutTestsOf(date, node) : node)) };
 }
+/** What the dashlet ran: a time of its own takes the place of the days its report keeps for the same date. */
+export const ranDefinition = <D extends ReportDefinition>(definition: D, { period }: WidgetFilters): D =>
+    period?.replaces && definition.conditions ? { ...definition, conditions: withoutTestsOf(period.field, definition.conditions) } : definition;
 
 const depthOf = ({ conditions }: ConditionGroup): number => 1 + Math.max(0, ...conditions.map((node) => (isConditionGroup(node) ? depthOf(node) : 0)));
 
@@ -54,7 +56,7 @@ const NAMES = ['name', 'subject', 'ticketSubject', 'productName', 'organizationN
 const STANDING = /(status|stage)$/i;
 
 /** The column of the date a period goes by: the record's own dates carry a prefix there. */
-export const dateColumn = (field: string, columns: readonly { key: string }[]): string | undefined => columns.find(({ key }) => key === field || key === `record.${field}`)?.key;
+export const dateColumn = (field: string, columns: readonly { key: string }[]): string | undefined => columns.find(({ key }) => key === field || key === `record.${field}` || key === `customFields.${field}`)?.key;
 
 /** The few columns by which a record of a summary is recognised; those the viewer can't see are left out. */
 function listColumns({ columns }: ReportCatalog, { measures }: SummaryDefinition, dated: string | null): string[] {
@@ -66,7 +68,7 @@ function listColumns({ columns }: ReportCatalog, { measures }: SummaryDefinition
 
 /**
  * The table that lists the report's records: with a table report's own columns, or the few a record of a summary is known
- * by. `dated`: the date field the page's period goes by. Null when it can't be put together.
+ * by. `dated`: the date field the page's period goes by. Null when its conditions are too deep inside each other to add any.
  */
 export function recordsTable(definition: ReportDefinition, catalog: ReportCatalog, tests: readonly ConditionRule[], dated: string | null): TableDefinition | null {
     const conditions = narrowed(definition.conditions, tests);

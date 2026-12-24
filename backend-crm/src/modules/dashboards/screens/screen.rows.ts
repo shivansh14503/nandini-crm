@@ -28,15 +28,25 @@ export const joinParts = (...parts: (string | null | undefined)[]) => parts.map(
 /** The same without a name the title already ends on: "Meeting with Acme Traders" is with Acme Traders. */
 const besides = (title: string, ...names: (string | null | undefined)[]) => joinParts(...names.filter((name) => !name || !` ${title.trim()}`.toLowerCase().endsWith(` ${name.trim().toLowerCase()}`)));
 
-/** Who to call: nobody without a number, or when the contact asked not to be called. */
-const contactOf = (name: string | null | undefined, phone: string | null | undefined, doNotCall = false): RecordRowDto['contact'] =>
-    phone?.trim() && !doNotCall ? { name: name?.trim() || null, phone: phone.trim() } : null;
+/** What is read of the contact a record is linked to: the number, and what says who may open the contact. */
+const CONTACT_SELECT = { select: { mobile: true, doNotCall: true, assignedTo: true, createdBy: true, isDeleted: true } } as const;
+type LinkedContact = Prisma.ContactGetPayload<typeof CONTACT_SELECT>;
+
+/**
+ * Who to call: by the number on the record itself (`own`), else by the linked contact's, which only somebody who may open that
+ * contact is told. A record is linked by the names typed on it, and typing a customer's name doesn't open that customer.
+ * Nobody without a number, or when the contact asked not to be called.
+ */
+export function whoToCall(user: AuthUser, name: string | null | undefined, own: string | null | undefined, contact: LinkedContact | null = null): RecordRowDto['contact'] {
+    if (contact?.doNotCall) return null;
+    const theirs = contact && !contact.isDeleted && canAccessRecord(user, contact, 'contacts') ? contact.mobile : null;
+    const phone = own?.trim() || theirs?.trim();
+    return phone ? { name: name?.trim() || null, phone } : null;
+}
 
 /** A quotation's amount in rupees; one in another currency without a rate counts as nothing, as in every total. */
 export const rupeesOf = (amount: Prisma.Decimal, currency: string, rate: Prisma.Decimal | null): number =>
     currency === BASE_CURRENCY ? Number(amount) : rate ? Math.round(Number(amount.times(rate)) * 100) / 100 : 0;
-
-const CONTACT_SELECT = { select: { mobile: true, doNotCall: true } } as const;
 
 /**
  * Whether an activity's row may carry the number to call. Not for somebody who only sees it because they are invited: the
@@ -44,8 +54,8 @@ const CONTACT_SELECT = { select: { mobile: true, doNotCall: true } } as const;
  */
 export const mayCall = (user: AuthUser, activity: { assignedTo: string; createdBy: string }): boolean => canAccessRecord(user, activity, 'activities', 'list');
 
-/** What a row needs of an activity: also read by the Today screen, which finds its activities itself. */
-export const ACTIVITY_ROW_SELECT = {
+/** What a row needs of an activity. */
+const ACTIVITY_ROW_SELECT = {
     id: true,
     subject: true,
     followupType: true,
@@ -93,7 +103,7 @@ async function loadBuilt(module: CountedModule, ids: string[], user: AuthUser, c
                     title: organization || row.name,
                     detail: joinParts(shown.has('lead') ? row.leadCode : null, organization ? row.name : null, status(row.status)) || null,
                     amount: null,
-                    contact: contactOf(row.name, row.mobile),
+                    contact: whoToCall(user, row.name, row.mobile),
                     actions: plan,
                     ownerText: row.assignedTo,
                 };
@@ -112,7 +122,7 @@ async function loadBuilt(module: CountedModule, ids: string[], user: AuthUser, c
                 title: row.organizationName,
                 detail: joinParts(shown.has('opportunity') ? row.opportunityCode : null, stage(row.salesStage)) || null,
                 amount: Number(row.grandTotal),
-                contact: contactOf(row.contact, row.contactNumber?.trim() || row.contactRecord?.mobile, row.contactRecord?.doNotCall),
+                contact: whoToCall(user, row.contact, row.contactNumber, row.contactRecord),
                 actions: plan,
                 ownerText: row.assignedTo,
             }));
@@ -143,7 +153,7 @@ async function loadBuilt(module: CountedModule, ids: string[], user: AuthUser, c
                 title: row.organizationName?.trim() || row.preparedFor,
                 detail: joinParts(shown.has('quotation') ? row.quotationCode : null, stage(row.quoteStage)) || null,
                 amount: rupeesOf(row.grandTotal, row.currency, row.exchangeRate),
-                contact: contactOf(row.contact, row.contactNumber?.trim() || row.contactRecord?.mobile, row.contactRecord?.doNotCall),
+                contact: whoToCall(user, row.contact, row.contactNumber, row.contactRecord),
                 actions: plan,
                 ownerText: row.assignedTo,
             }));
@@ -175,7 +185,7 @@ async function loadBuilt(module: CountedModule, ids: string[], user: AuthUser, c
                     title: subject || row.organizationName,
                     detail: joinParts(shown.has('ticket') ? row.ticketNumber : null, subject && besides(subject, row.organizationName), priority(row.ticketPriority)) || null,
                     amount: null,
-                    contact: contactOf(row.contact, row.contactNumber?.trim() || row.contactRecord?.mobile, row.contactRecord?.doNotCall),
+                    contact: whoToCall(user, row.contact, row.contactNumber, row.contactRecord),
                     actions: !row.assignedTo.trim() && canAccessTicket(user, row, 'edit') ? ['take', 'assign'] : plan,
                     ownerText: row.assignedTo,
                 };
@@ -193,14 +203,21 @@ async function loadBuilt(module: CountedModule, ids: string[], user: AuthUser, c
                 title: row.organizationName,
                 detail: joinParts(shown.has('contract') ? row.contractNumber : null, row.contractTitle) || null,
                 amount: row.contractValue === null ? null : Number(row.contractValue),
-                contact: contactOf(row.contact, row.contactRecord?.mobile, row.contactRecord?.doNotCall),
+                contact: whoToCall(user, row.contact, null, row.contactRecord),
                 actions: plan,
                 ownerText: row.assignedTo,
             }));
         }
         case 'activities': {
             const rows = await prisma.activity.findMany({ where, select: ACTIVITY_ROW_SELECT });
-            const phoneOf = await relatedPhones(rows.filter((row) => mayCall(user, row)));
+            const relatedOf = await relatedPhones(rows.filter((row) => mayCall(user, row)), user);
+            // Its contact; without one, or one whose number they aren't told, who the lead or deal it is about says to call, unless that is somebody else.
+            const toCall = (row: (typeof rows)[number]) => {
+                if (!mayCall(user, row) || row.contactRecord?.doNotCall) return null;
+                const related = relatedOf.get(`${row.relatedModule}:${row.relatedId}`) ?? null;
+                const same = !row.contactRecord || related?.name?.toLowerCase() === row.contact?.trim().toLowerCase();
+                return whoToCall(user, row.contact, null, row.contactRecord) ?? (same ? related : null);
+            };
             return rows.map((row) => ({
                 module,
                 id: row.id,
@@ -210,7 +227,7 @@ async function loadBuilt(module: CountedModule, ids: string[], user: AuthUser, c
                 amount: null,
                 at: row.startAt && !row.allDay ? row.startAt.toISOString() : null,
                 day: row.startAt && row.allDay ? zonedDayOf(row.startAt, clock.timeZone) : null,
-                contact: !mayCall(user, row) ? null : row.contactRecord ? contactOf(row.contact, row.contactRecord.mobile, row.contactRecord.doNotCall) : (phoneOf.get(`${row.relatedModule}:${row.relatedId}`) ?? null),
+                contact: toCall(row),
                 actions: activityActions(user, row),
                 ownerText: row.assignedTo,
             }));
@@ -218,17 +235,17 @@ async function loadBuilt(module: CountedModule, ids: string[], user: AuthUser, c
     }
 }
 
-/** The numbers of the leads and opportunities that activities without a contact of their own are about. */
-async function relatedPhones(rows: readonly { relatedModule: string | null; relatedId: string | null; contactRecord: unknown }[]): Promise<Map<string, RecordRowDto['contact']>> {
-    const idsOf = (module: string) => [...new Set(rows.flatMap((row) => (!row.contactRecord && row.relatedModule === module && row.relatedId ? [row.relatedId] : [])))];
+/** Who the leads and opportunities that activities are about say to call. */
+async function relatedPhones(rows: readonly { relatedModule: string | null; relatedId: string | null }[], user: AuthUser): Promise<Map<string, RecordRowDto['contact']>> {
+    const idsOf = (module: string) => [...new Set(rows.flatMap((row) => (row.relatedModule === module && row.relatedId ? [row.relatedId] : [])))];
     const [leadIds, dealIds] = [idsOf('leads'), idsOf('opportunities')];
     const [leads, deals] = await Promise.all([
         leadIds.length ? prisma.lead.findMany({ where: { id: { in: leadIds } }, select: { id: true, name: true, mobile: true } }) : [],
         dealIds.length ? prisma.opportunity.findMany({ where: { id: { in: dealIds } }, select: { id: true, contact: true, contactNumber: true, contactRecord: CONTACT_SELECT } }) : [],
     ]);
     return new Map([
-        ...leads.map((lead) => [`leads:${lead.id}`, contactOf(lead.name, lead.mobile)] as const),
-        ...deals.map((deal) => [`opportunities:${deal.id}`, contactOf(deal.contact, deal.contactNumber?.trim() || deal.contactRecord?.mobile, deal.contactRecord?.doNotCall)] as const),
+        ...leads.map((lead) => [`leads:${lead.id}`, whoToCall(user, lead.name, lead.mobile)] as const),
+        ...deals.map((deal) => [`opportunities:${deal.id}`, whoToCall(user, deal.contact, deal.contactNumber, deal.contactRecord)] as const),
     ]);
 }
 

@@ -14,7 +14,7 @@ import { reportService, type ReportResult } from '../reports/report.service.js';
 import { reportsOf } from '../roles/roleRegistry.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { LIST_WIDGET_ROWS, type Widget } from './dashboard.definition.js';
-import { assignedToAny, ownerRule, ownersOf, periodFieldOf, periodFieldsOf, periodRule, resolvePeriod, usesFinancialYear, type peopleSchema, type periodSchema, type PeriodRange } from './dashboard.filters.js';
+import { assignedToAny, ownerRule, ownersOf, periodFieldOf, periodFieldsOf, periodRule, resolvePeriod, usesFinancialYear, withoutDaysOf, type peopleSchema, type periodSchema, type PeriodRange } from './dashboard.filters.js';
 
 /**
  * How the Dashboard page runs a report for a widget (RPT-01; people and period, CRM-595): as the viewer, narrowed to
@@ -37,9 +37,17 @@ export interface ResolvedSource {
 export const viewerCacheKey = (name: string, user: AuthUser, asked: unknown): string =>
     CACHE_KEYS.dashboard(`${name}:${user.username.trim().toLowerCase()}:${user.role}:${createHash('sha1').update(JSON.stringify(asked)).digest('hex')}`);
 
-/** The key of one user's cached report widget: their role, the report as it stands now, what the page narrows it to and how many rows it lists (pure). */
-export function widgetCacheKey(user: AuthUser, module: ReportModule, definition: ReportDefinition, view: Widget['view'], narrow: readonly ConditionRule[] = [], rows: number = LIST_WIDGET_ROWS): string {
-    return viewerCacheKey('widget', user, [module, definition, view, narrow, rows]);
+/** The key of one user's cached report widget: their role, the report as it stands now, what the page narrows it to, how many rows it lists, and the day, which conditions such as "today" go by. */
+export function widgetCacheKey(
+    user: AuthUser,
+    module: ReportModule,
+    definition: ReportDefinition,
+    view: Widget['view'],
+    narrow: readonly ConditionRule[] = [],
+    rows: number = LIST_WIDGET_ROWS,
+    day: string = businessToday(),
+): string {
+    return viewerCacheKey('widget', user, [module, definition, view, narrow, rows, day]);
 }
 
 /** The tables whose records are somebody's. */
@@ -75,8 +83,8 @@ export async function pickedPeriod(period: PageFilters['period']) {
 export interface WidgetFiltersDto {
     /** It shows only the picked people's records; false when it shows everyone's (nobody picked, or its module's records have no owner). */
     people: boolean;
-    /** The days it shows and the date field it goes by; null when it shows every date. */
-    period: (PeriodRange & { field: string; label: string }) | null;
+    /** The days it shows and the date field it goes by; null when it shows every date. `replaces`: they take the place of days the report keeps for that date. */
+    period: (PeriodRange & { field: string; label: string; replaces: boolean }) | null;
 }
 
 /** What a widget is narrowed to (the page's people and period, or its own), and its own period settings (`Widget.followsPeriod`, `Widget.periodField`). */
@@ -91,6 +99,8 @@ export interface PageFilters {
 
 /** What the page's filters add to one widget's run: the tests (`narrow`), the same with the period before, and what they are. */
 export interface WidgetNarrowing {
+    /** What is run: the report's definition, without days of its own that a period of the widget's takes the place of. */
+    definition: ReportDefinition;
     narrow: ConditionRule[];
     previous: (PeriodRange & { narrow: ConditionRule[] }) | null;
     filters: WidgetFiltersDto;
@@ -103,7 +113,7 @@ export interface WidgetNarrowing {
 export async function widgetNarrowing(report: Pick<ResolvedSource, 'module' | 'definition'>, input: PageFilters, user: AuthUser): Promise<WidgetNarrowing> {
     const owners = await pickedOwners(input.people, user);
     const period = input.followsPeriod ? await pickedPeriod(input.period) : null;
-    const none: WidgetNarrowing = { narrow: [], previous: null, filters: { people: false, period: null } };
+    const none: WidgetNarrowing = { definition: report.definition, narrow: [], previous: null, filters: { people: false, period: null } };
     if (!owners && !period) return none;
 
     const field = period ? periodFieldOf(report.definition, periodFieldsOf(await formConfigService.getAllConfigs(true), report.module), input.periodField, input.ownPeriod) : null;
@@ -114,10 +124,12 @@ export async function widgetNarrowing(report: Pick<ResolvedSource, 'module' | 'd
     const refused = new Set(problems.map((problem) => rules[problem.path[0]]));
     const [people, dates] = wanted.map((rule) => (rule && !refused.has(rule) ? rule : null));
     const narrow = [people, dates].filter((rule): rule is ConditionRule => rule !== null);
+    const definition = dates && field && input.ownPeriod ? withoutDaysOf(report.definition, field.key) : report.definition;
     return {
+        definition,
         narrow,
         previous: dates && period?.previous && field ? { ...period.previous, narrow: [...(people ? [people] : []), periodRule(field.key, period.previous)] } : null,
-        filters: { people: people !== null, period: dates && period && field ? { ...period.range, field: field.key, label: field.label } : null },
+        filters: { people: people !== null, period: dates && period && field ? { ...period.range, field: field.key, label: field.label, replaces: definition !== report.definition } : null },
     };
 }
 

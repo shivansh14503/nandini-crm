@@ -6,14 +6,13 @@ import { RecordLink } from '@/components/common/RecordLink';
 import { ModuleIconTile, SEARCH_CATEGORY_META } from '@/components/search/searchCategories';
 import { relativeTime } from '@/components/settings/audit-log/auditLogUi';
 import { useRecentlyOpened } from '@/hooks/queries/useDashboards';
-import { useDisplayFormats } from '@/utils/formats';
 import { Card } from '../../kit/Card';
 import { dash, ellipsis, type } from '../../kit/dash';
 import { failureText } from '../../kit/failureText';
 import { EmptyNote, FailNote, GhostRows } from '../../kit/States';
 import { useNow } from '../../records/useNow';
 import type { BuiltInProps } from '../builtins';
-import { limitOf } from '../dashlet/settings';
+import { limitOf, rowsToAsk } from '../dashlet/settings';
 import { lineListSx, lineRowSx, pressRowSx, wholeRowSx } from './lineList';
 import { MoreRows, useRowLimit } from './MoreRows';
 import { Wide } from './reportForm';
@@ -21,10 +20,9 @@ import { useOpenRecord } from './useOpenRecord';
 
 /** The records the viewer opened last, across modules: a press opens one again. */
 export function RecentlyOpened({ widget, name: title }: BuiltInProps) {
-    useDisplayFormats();
     const now = useNow().getTime();
     const open = useOpenRecord();
-    const { data, error, refetch } = useRecentlyOpened();
+    const { data, error, refetch } = useRecentlyOpened(rowsToAsk(widget));
     const [shown, more] = useRowLimit(data ?? [], limitOf(widget));
     if (!data) return <Card title={title}>{error ? <FailNote onRetry={() => void refetch()}>{failureText(error, 'Couldn’t read these records.')}</FailNote> : <GhostRows rows={6} height={56} />}</Card>;
     return (

@@ -10,7 +10,7 @@ import { RecordLink } from '@/components/common/RecordLink';
 import { primaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import type { ReportModule } from '@/types/report.types';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
 import { MoreButton } from '../../kit/Card';
 import { dash, ellipsis, HOVER, tint, type } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
@@ -42,7 +42,6 @@ const PAD = { xs: '16px', md: '20px' } as const;
  * the other panels.
  */
 export function ReportRecords({ title, href, ask, today, onClose, ...input }: ReportRecordsProps) {
-    useDisplayFormats();
     const phone = useMediaQuery(useTheme().breakpoints.down('sm'));
     const [marks, setMarks] = useState(ask.marks);
     const { table, failed, retry } = useRecordsTable(input);
@@ -62,8 +61,6 @@ export function ReportRecords({ title, href, ask, today, onClose, ...input }: Re
             open
             anchor={phone ? 'bottom' : 'right'}
             onClose={onClose}
-            // Under the record drawers and dialogs its rows open.
-            sx={{ zIndex: 1290 }}
             slotProps={{
                 paper: {
                     role: 'dialog',
