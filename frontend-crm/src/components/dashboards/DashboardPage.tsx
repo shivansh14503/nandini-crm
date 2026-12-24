@@ -20,15 +20,16 @@ import { setReducedMotion, useReducedMotion } from '@/components/common/motion/m
 import { Navbar } from '@/components/layout/Navbar';
 import { primaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
+import { useAuth } from '@/context/AuthContext';
 import { useDashboardPulse, useRefreshNow } from '@/hooks/queries/useDashboardScreens';
 import { useDashboardMutations, useDashboardPeople, useDashboards, useSavedDashboard } from '@/hooks/queries/useDashboards';
-import type { DashboardDto, DashboardFilterPick, DashboardFilters, DashboardListDto, DashboardPeople } from '@/types/dashboard.types';
+import type { DashboardDto, DashboardFilterPick, DashboardFilters, DashboardListDto, DashboardPeople, WidgetDto } from '@/types/dashboard.types';
 import type { ScreenDto } from '@/types/dashboardScreens.types';
 import { useDisplayFormats } from '@/utils/formats';
 import { guardNavigation } from '@/hooks/useFormDraftGuard';
 import { useBusinessToday } from '@/utils/userAvailability';
 import { ALL_TIME, carriedPick, EVERYONE, usableFilters } from './filters/dashboardFilters';
-import { canPickPeople, PeoplePill } from './filters/PeoplePill';
+import { canPickPeople, mayLookAt, PeoplePill } from './filters/PeoplePill';
 import { PeriodPill } from './filters/PeriodPill';
 import { dash, srOnly, surface, type Sx } from './kit/dash';
 import { failureText } from './kit/failureText';
@@ -78,6 +79,7 @@ function Page({ id, tv }: DashboardPageProps) {
     const today = useBusinessToday();
     const [pick, setPick] = usePicks();
     const list = useDashboards(tv);
+    const { user } = useAuth();
     const peopleQuery = useDashboardPeople();
     const people = peopleQuery.data ?? (peopleQuery.isError ? NOBODY : undefined);
     const still = useReducedMotion();
@@ -122,6 +124,8 @@ function Page({ id, tv }: DashboardPageProps) {
     const isArranging = Boolean(board && arranging === board.id);
     const isAdding = Boolean(board && adding === board.id);
     const changeable = Boolean(board && (board.canEdit || board.canPersonalize));
+    /** Whether a dashlet has numbers to read: one that isn't open to the viewer, or is about somebody they may not look at, has none. */
+    const reads = ({ report, builtin, people: whose }: WidgetDto) => Boolean(report || builtin) && !(whose?.kind === 'user' && people && !mayLookAt(whose.username, user, people));
     return (
         <Box sx={pageSx} data-still={still || undefined}>
             <Navbar />
@@ -137,7 +141,7 @@ function Page({ id, tv }: DashboardPageProps) {
                                 {list.data && open ? <OpenTabs list={list.data} open={open} name={name || 'Dashboards'} onNew={() => guardNavigation(() => setAsk('new'))} /> : <TabsGhost />}
                                 {/* On a phone the pickers take a row of their own, under the name and the buttons. */}
                                 <Box sx={{ order: { xs: 1, sm: 0 }, ml: 'auto' }}>
-                                    <UpdatedPill coming={here && (!board || board.widgets.some(({ report, builtin }) => report || builtin))} />
+                                    <UpdatedPill coming={here && (!board || board.widgets.some(reads))} />
                                 </Box>
                                 <Box sx={{ order: { xs: 2, sm: 0 }, display: 'flex', gap: '8px', flex: { xs: '1 1 100%', sm: '0 1 auto' }, minWidth: 0, '&:empty': { display: 'none' } }}>
                                     {here && picks.people && canPickPeople(people) && <PeoplePill people={people} value={usable?.people ?? EVERYONE} onChange={(next) => setPick({ people: next })} />}
