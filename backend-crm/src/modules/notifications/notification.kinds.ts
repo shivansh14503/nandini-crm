@@ -79,6 +79,11 @@
  * (entityModule `helpdesk-teams`, entityId the team: opens Admin › Service setup › Helpdesk Teams); dedupe key per team,
  * problem and business day. A system kind: no preference switch, always delivered.
  */
+/**
+ * `pulse_reminder` (Pulse, CRM-688, pulse/pulse.remind.ts): somebody who sees a person's Pulse asks them to look at their
+ * work, or at one late record. entityModule `dashboard` (opens the Dashboard's Today tab), or the record's module and id.
+ * Dedupe key per person and minute; no second one within two hours. A system kind: no preference switch.
+ */
 export const NOTIFICATION_KINDS = [
     'activity_reminder',
     'activity_assigned',
@@ -101,5 +106,6 @@ export const NOTIFICATION_KINDS = [
     'sla_alert',
     'ticket_email',
     'helpdesk_mailbox_issue',
+    'pulse_reminder',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];

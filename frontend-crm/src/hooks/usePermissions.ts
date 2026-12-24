@@ -25,6 +25,8 @@ export interface Permissions {
     can(module: PermissionModule, action: PermissionAction): boolean;
     /** Whether the role allows `action` on this record (Own: the user's own or created records; Group: their teammates' too). */
     canRecord(module: PermissionModule, action: PermissionAction, record: OwnedRecord | null | undefined): boolean;
+    /** Whether the opportunity is locked for the role: it has a sub-opportunity and the role lacks Edit after sub-opportunity (CRM-694). */
+    parentLocked(opportunity: { hasSubOpportunities?: boolean } | null | undefined): boolean;
     /** Opens the admin panel. */
     isAdmin: boolean;
 }
@@ -50,6 +52,7 @@ export function usePermissions(): Permissions {
             can: (module, action) => level(module, action) !== 'none',
             canList: (module) => !permissions || levelOf(permissions, module, 'view') !== 'none',
             canRecord: (module, action, record) => levelAllowsRecord(level(module, action), username, record, teammates),
+            parentLocked: (opportunity) => Boolean(opportunity?.hasSubOpportunities) && level('opportunities', 'editParent') === 'none',
             isAdmin,
         }),
         [level, permissions, username, teammates, isAdmin],

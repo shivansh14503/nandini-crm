@@ -15,7 +15,7 @@
  * and Import (Development Projects: no Import), and
  * Bulk action (CRM-490: the list's Bulk action menu, Yes / No; its actions still need Edit or Delete, checked on each
  * record). A module may add rights of its own (MODULE_RIGHTS, allowed or not): Development Projects' Send versions and
- * Test & close.
+ * Test & close, Opportunities' Edit after sub-opportunity.
  *
  * Mirrors backend-crm/src/modules/roles/permissions.ts; backend-crm/src/validators/contractSync.test.ts checks the two
  * agree, so change both together.
@@ -24,7 +24,7 @@
 export const ACCESS_LEVELS = ['all', 'group', 'own', 'none'] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
-export const PERMISSION_ACTIONS = ['view', 'create', 'edit', 'delete', 'export', 'import', 'bulk', 'develop', 'test'] as const;
+export const PERMISSION_ACTIONS = ['view', 'create', 'edit', 'delete', 'export', 'import', 'bulk', 'editParent', 'develop', 'test'] as const;
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
 
 export const PERMISSION_ACTION_LABELS: Record<PermissionAction, string> = {
@@ -35,15 +35,16 @@ export const PERMISSION_ACTION_LABELS: Record<PermissionAction, string> = {
     export: 'Export',
     import: 'Import',
     bulk: 'Bulk action',
+    editParent: 'Edit after sub-opportunity',
     develop: 'Send versions',
     test: 'Test & close',
 };
 
 /** Rights only some modules have (shown apart from the common columns in Admin › Roles). */
-export const MODULE_RIGHTS: ReadonlySet<PermissionAction> = new Set(['develop', 'test']);
+export const MODULE_RIGHTS: ReadonlySet<PermissionAction> = new Set(['editParent', 'develop', 'test']);
 
 /** Actions that are simply allowed or not (no "own records" / "group records" level). */
-export const YES_NO_ACTIONS: ReadonlySet<PermissionAction> = new Set(['create', 'export', 'import', 'bulk', 'develop', 'test']);
+export const YES_NO_ACTIONS: ReadonlySet<PermissionAction> = new Set(['create', 'export', 'import', 'bulk', 'editParent', 'develop', 'test']);
 
 export const PERMISSION_MODULE_KEYS = [
     'leads',
@@ -84,7 +85,8 @@ export const PERMISSION_MODULES: readonly PermissionModuleDef[] = [
     { key: 'leads', label: 'Leads', owned: true, actions: ALL_ACTIONS },
     { key: 'contacts', label: 'Contacts', owned: true, actions: ALL_ACTIONS },
     { key: 'organizations', label: 'Organizations', owned: true, actions: ALL_ACTIONS },
-    { key: 'opportunities', label: 'Opportunities', owned: true, actions: ALL_ACTIONS },
+    // Edit after sub-opportunity (CRM-694): once an opportunity has a sub-opportunity, Edit reaches it only with this right.
+    { key: 'opportunities', label: 'Opportunities', owned: true, actions: [...ALL_ACTIONS, 'editParent'] },
     // Parts of an opportunity billed on their own (CRM-639). Owned by their opportunity's owner and creator. No Delete,
     // Import or Bulk action: they are made one by one from their opportunity and never deleted. Edit also marks Closed Won.
     { key: 'sub-opportunities', label: 'Sub-opportunities', owned: true, actions: ['view', 'create', 'edit', 'export'] },
@@ -128,6 +130,7 @@ export function levelsFor(module: PermissionModuleDef, action: PermissionAction)
  * present; an unknown or missing value is `none`; `own` / `group` become `all` where the action has no such level.
  * View only decides the module's list (CRM-480): Create, Edit, Delete, Import and a module's own rights stand on their
  * own, whatever View says. Export is the one action tied to it: it exports the list, so it is No while View is None.
+ * Edit after sub-opportunity widens Edit, so it is No while Edit is None.
  */
 export function normalizePermissions(input: unknown): RolePermissions {
     const source = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
@@ -142,6 +145,7 @@ export function normalizePermissions(input: unknown): RolePermissions {
             out[action] = level;
         }
         if ((out.view ?? 'none') === 'none' && out.export) out.export = 'none';
+        if ((out.edit ?? 'none') === 'none' && out.editParent) out.editParent = 'none';
         result[def.key] = out;
     }
     return result;

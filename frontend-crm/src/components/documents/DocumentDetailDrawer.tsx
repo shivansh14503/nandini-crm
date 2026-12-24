@@ -15,6 +15,7 @@ import type { Document } from '@/types/document.types';
 import { useDocument } from '@/hooks/queries';
 import { EntityDetailDrawer, type DrawerBadgeItem, type FormTabDefinition } from '@/components/common/Drawer';
 import { formatDay } from '@/components/common/Drawer/layout/drawerFields';
+import { useOpenRecord } from '@/components/pulse/tracker/openRecords';
 import { DocumentInfoSection, DocumentOpportunitySection } from './DocumentDetails';
 import { FILE_KIND_LABELS, FileKindIcon, documentTitle, fileKind } from './documentDisplay';
 
@@ -35,6 +36,8 @@ export function DocumentDetailDrawer({ document, open, onClose, hideBackdrop }: 
     const router = useRouter();
     const { data: fresh } = useDocument(open && document?.id ? document.id : undefined);
     const d = fresh ?? document;
+    // A document has no Changes tab, which is where the drawer reads the open record from.
+    useOpenRecord(open ? 'documents' : undefined, d?.id);
     if (!d) return null;
 
     const badges: DrawerBadgeItem[] = [

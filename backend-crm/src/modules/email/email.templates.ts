@@ -1,5 +1,5 @@
 import { fillMergeTags, unknownMergePaths } from '../merge-fields/core/mergeFields.js';
-import { escapeHtml, type RenderedEmail } from '../notifications/morningSummary.render.js';
+import { escapeHtml, type RenderedEmail } from '../notifications/emailPage.js';
 
 /**
  * System email templates (Admin › Email › Templates; docs/system-design.md › Email). Each template has built-in

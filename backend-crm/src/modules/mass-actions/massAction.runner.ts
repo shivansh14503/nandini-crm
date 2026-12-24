@@ -19,6 +19,7 @@ import { sameMassValue } from './massAction.fields.js';
 import { countOf, MASS_MODULES, UNDO_ACTION, type MassActionKind, type MassModuleInfo, type MassModuleKey, type MassRunAction } from './massAction.modules.js';
 import { parseLeaverItem, SERIES_ITEM, type LeaverModuleKey, type LeaverScope } from './leaver.items.js';
 import { canEditRecord, type EditableRow } from '../shared/recordEditAccess.js';
+import { PARENT_LOCKED } from '../sub-opportunities/subOpportunity.core.js';
 
 /**
  * Runs a mass update (DAT-03) over its frozen ids. Every record goes through its module's own service as the admin
@@ -264,7 +265,7 @@ export type RecordOutcome =
     | { kind: 'succeeded'; label: string }
     | { kind: 'skipped' | 'failed'; label: string; reason: string; matches?: DuplicateMatchDto[] };
 
-const LOCK_CODES = new Set([FOLLOW_UP_ACTIVITY_LOCKED, EXTERNAL_EVENT_LOCKED]);
+const LOCK_CODES = new Set([FOLLOW_UP_ACTIVITY_LOCKED, EXTERNAL_EVENT_LOCKED, PARENT_LOCKED]);
 const isStatus = (err: unknown, status: number) => err instanceof HttpError && err.statusCode === status;
 const ALREADY_DELETED = 'Already deleted';
 
@@ -371,8 +372,8 @@ export async function applyRecord(
     } catch (err) {
         if (isStatus(err, 404)) return { kind: 'skipped', label, reason: ALREADY_DELETED };
         // Follow-up activities and meetings organized outside the CRM keep their owner / times: their lead,
-        // opportunity or organizer carries them.
-        if (isStatus(err, 409) && LOCK_CODES.has((err as HttpError).code ?? '')) return { kind: 'skipped', label, reason: (err as HttpError).message };
+        // opportunity or organizer carries them. An opportunity with a sub-opportunity is locked for most roles (CRM-694).
+        if (err instanceof HttpError && LOCK_CODES.has(err.code ?? '')) return { kind: 'skipped', label, reason: err.message };
         // A duplicate rule's refusal keeps the records it matched, so the result can show them with a View link.
         const matches = err instanceof HttpError ? err.duplicates?.matches : undefined;
         return { kind: 'failed', label, reason: describeError(err), ...(matches?.length ? { matches } : {}) };

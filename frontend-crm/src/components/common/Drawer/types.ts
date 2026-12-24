@@ -60,6 +60,8 @@ export interface DrawerActionButtonProps {
 export interface EntityDetailDrawerProps {
     /** CRM module of the record: tints the header with that module's identity color. */
     module?: ModuleKey;
+    /** A note above the first tab's content (e.g. why the record can't be edited). */
+    notice?: React.ReactNode;
     open: boolean;
     onClose: () => void;
     title: string;

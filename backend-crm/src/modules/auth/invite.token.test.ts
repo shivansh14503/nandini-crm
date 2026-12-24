@@ -10,7 +10,7 @@ import {
     setPasswordUrl,
     tokenMatchesHash,
 } from './invite.token.js';
-import { escapeHtml } from '../notifications/morningSummary.render.js';
+import { escapeHtml } from '../notifications/emailPage.js';
 import { formatExpiry } from './inviteEmail.render.js';
 import { EMAIL_TEMPLATES, renderEmailTemplate } from '../email/email.templates.js';
 import { templateFor } from './invite.service.js';

@@ -17,6 +17,7 @@ import {
     samePermissions,
     uniformPermissions,
     type AccessLevel,
+    type ModulePermissions,
     type PermissionAction,
     type PermissionModuleDef,
     type RolePermissions,
@@ -69,16 +70,18 @@ interface LevelSelectProps {
     module: PermissionModuleDef;
     action: PermissionAction;
     value: AccessLevel;
-    view: AccessLevel;
+    /** The module's levels: Export follows View, Edit after sub-opportunity follows Edit. */
+    perms: ModulePermissions;
     disabled?: boolean;
     onChange: (level: AccessLevel) => void;
     fullWidth?: boolean;
 }
 
-function LevelSelect({ module, action, value, view, disabled, onChange, fullWidth }: LevelSelectProps) {
+function LevelSelect({ module, action, value, perms, disabled, onChange, fullWidth }: LevelSelectProps) {
     const levels = levelsFor(module, action);
-    // View is the list only (CRM-480): every action stands on its own, except Export, which exports the list.
-    const locked = disabled || (action === 'export' && view === 'none');
+    // View is the list only (CRM-480): every action stands on its own, except Export, which exports the list, and Edit
+    // after sub-opportunity, which widens Edit (CRM-694).
+    const locked = disabled || (action === 'export' && (perms.view ?? 'none') === 'none') || (action === 'editParent' && (perms.edit ?? 'none') === 'none');
     return (
         <TextField
             select
@@ -200,7 +203,8 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
             Sub-opportunities belong to their opportunity’s owner, so Group and Own look at the opportunity; their <b>Edit</b> also marks
             them Closed Won, and <b>Create</b> bills the opportunities the role may Edit sub-opportunities of.
             Development Projects add two rights: <b>Send versions</b> (the user can be picked as a project’s Developer) and <b>Test &amp;
-            close</b> (tests versions and closes projects).
+            close</b> (tests versions and closes projects). Opportunities add <b>Edit after sub-opportunity</b>: once an opportunity has a
+            sub-opportunity, only roles with Yes here can still edit it (it needs Edit).
         </Typography>
     );
 
@@ -211,7 +215,6 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
                 {legend}
                 {PERMISSION_MODULES.map((module) => {
                     const perms = value[module.key];
-                    const view = perms.view ?? 'none';
                     return (
                         <Box
                             key={module.key}
@@ -228,7 +231,7 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
                                             module={module}
                                             action={action}
                                             value={perms[action] ?? 'none'}
-                                            view={view}
+                                            perms={perms}
                                             disabled={disabled}
                                             onChange={(level) => setLevel(module, action, level)}
                                             fullWidth
@@ -263,8 +266,7 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
                     <TableBody>
                         {PERMISSION_MODULES.map((module) => {
                             const perms = value[module.key];
-                            const view = perms.view ?? 'none';
-                            return (
+                                    return (
                                 <TableRow key={module.key} sx={{ '&:hover': { backgroundColor: 'var(--mui-palette-background-hover)' }, '&:last-child td': { borderBottom: 0 } }}>
                                     <TableCell sx={{ py: 0.75, borderColor: 'var(--mui-palette-border-light)', whiteSpace: 'nowrap' }}>
                                         <ModuleName module={module} noWrap />
@@ -276,7 +278,7 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
                                                     module={module}
                                                     action={action}
                                                     value={perms[action] ?? 'none'}
-                                                    view={view}
+                                                    perms={perms}
                                                     disabled={disabled}
                                                     onChange={(level) => setLevel(module, action, level)}
                                                 />
@@ -299,7 +301,7 @@ export function PermissionGrid({ value, onChange, disabled }: PermissionGridProp
                                                             module={module}
                                                             action={action}
                                                             value={perms[action] ?? 'none'}
-                                                            view={view}
+                                                            perms={perms}
                                                             disabled={disabled}
                                                             onChange={(level) => setLevel(module, action, level)}
                                                         />

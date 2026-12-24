@@ -94,6 +94,9 @@ model User {
   securityGroups SecurityGroupMember[]
   importRows    UserImportRow[]
   recentViews   RecentView[]
+  pulseSpans    PulseSpan[]
+  pulseDays     PulseDay[]
+  pulseNotices  PulseNoticeAcceptance[]
   reportsTo     User?           @relation("UserReportsTo", fields: [reportsToId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   directReports User[]          @relation("UserReportsTo")
 
@@ -4401,6 +4404,64 @@ model RecentView {
   @@unique([userId, module, recordId])
   @@index([userId, module, viewedAt])
   @@index([module, recordId])
+}
+
+/// Pulse (Jira CRM-686): one stretch of time a user spent on one page or record, active or idle. A beat from the open web
+/// app each minute makes the user's last stretch longer, or starts a new one when the page, the record or the state
+/// changed or the app was closed in between (modules/pulse/pulse.spans.ts). Only while Pulse is on (company setting
+/// `monitoring.pulse`), in business hours, and once the user accepted the notice. Deleted after `keep.detailDays`.
+model PulseSpan {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  /// The business day.
+  day       DateTime @db.Date
+  startedAt DateTime
+  /// The last beat that belongs to it.
+  endedAt   DateTime
+  /// `active`, or `idle`: the CRM was open but not used.
+  state     String   @db.NVarChar(10)
+  /// The screen's path, without its query string.
+  page      String   @db.NVarChar(200)
+  /// The part of the CRM: a module key (`leads`), or `dashboard`, `calendar`, `reports`, `admin`, `other`…
+  module    String   @db.NVarChar(40)
+  /// The record that was open, on its page or in a drawer.
+  recordId  String?  @db.NVarChar(64)
+
+  @@index([userId, day, startedAt])
+  @@index([day, userId])
+}
+
+/// Pulse: a user's totals of one finished business day, worked out from its stretches (PulseSpan) in the night, or by the
+/// first screen that needs them. What is left once the stretches are deleted; deleted itself after `keep.totalDays`.
+model PulseDay {
+  userId        Int
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  day           DateTime @db.Date
+  activeSeconds Int
+  idleSeconds   Int
+  /// Different records opened.
+  recordsOpened Int
+  firstAt       DateTime
+  lastAt        DateTime
+  /// JSON `{ [hour 0-23]: active seconds }`.
+  hoursJson     String   @db.NVarChar(Max)
+  /// JSON `{ [module]: active seconds }`.
+  modulesJson   String   @db.NVarChar(Max)
+
+  @@id([userId, day])
+  @@index([day])
+}
+
+/// Pulse: who accepted the notice to staff and when. `noticeHash` is the SHA-256 of the text they accepted, so a changed
+/// notice is asked again.
+model PulseNoticeAcceptance {
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  noticeHash String   @db.NVarChar(64)
+  acceptedAt DateTime @default(now())
+
+  @@id([userId, noticeHash])
 }
 
 /// Indexed copy of the custom field values in each record's customDataJson (code review P2, Jira CRM-524), so list

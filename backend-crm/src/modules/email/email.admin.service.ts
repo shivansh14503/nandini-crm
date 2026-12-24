@@ -276,6 +276,7 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
     password_reset_link: 'Password reset',
     morning_summary: 'Morning email',
     morning_summary_test: 'Morning email (test)',
+    pulse_summary: 'Pulse daily summary',
     outbound_test: 'Test email',
     account_locked: 'Account locked',
     security_alert: 'Security alert',

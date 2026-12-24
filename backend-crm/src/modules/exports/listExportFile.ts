@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
-import { writeXlsx } from '../../utils/xlsxWriter.js';
+import { writeXlsx, type TableCell } from '../../utils/xlsxWriter.js';
 import { zonedDayOf } from '../../utils/zonedTime.js';
 import { CSV_BOM, csvLine } from '../audit/auditExport.format.js';
 import type { FormModuleKey } from '../form-configs/virtualForms.js';
@@ -111,7 +111,7 @@ export async function* cellBatches(prepared: PreparedListExport, columns: Export
     }
 }
 
-async function writeCsvFile(file: string, headers: readonly string[], batches: AsyncIterable<string[][]>): Promise<number> {
+async function writeCsvFile(file: string, headers: readonly string[], batches: AsyncIterable<TableCell[][]>): Promise<number> {
     const out = createWriteStream(file, { encoding: 'utf8' });
     const finished = once(out, 'finish');
     let written = 0;
@@ -119,7 +119,7 @@ async function writeCsvFile(file: string, headers: readonly string[], batches: A
         out.write(CSV_BOM + csvLine(headers));
         for await (const batch of batches) {
             written += batch.length;
-            if (!out.write(batch.map(csvLine).join(''))) await once(out, 'drain');
+            if (!out.write(batch.map((cells) => csvLine(cells.map(String))).join(''))) await once(out, 'drain');
         }
         out.end();
         await finished;
@@ -143,7 +143,7 @@ export interface TabularFile {
     /** File name before the day; also the sheet name. */
     stem: string;
     columns: { header: string; width: number }[];
-    batches: AsyncIterable<string[][]>;
+    batches: AsyncIterable<TableCell[][]>;
     /** Answer headers (`X-Export-*`) set once the file is written: gets the rows written. */
     headers?: (rows: number) => Record<string, string>;
 }

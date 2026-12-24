@@ -1,4 +1,4 @@
-import { escapeHtml } from '../notifications/morningSummary.render.js';
+import { escapeHtml } from '../notifications/emailPage.js';
 import type { CorporateEmailDto } from '../shared/entityEmails.js';
 
 /**

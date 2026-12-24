@@ -3,6 +3,7 @@ import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { redis } from '../../config/redis.js';
 import { catchUpMorningSummary, missedMorningSummaryDay, runMorningSummary } from '../../modules/notifications/morningSummary.service.js';
+import { queueDailySummaries } from '../../modules/pulse/pulse.summary.js';
 import { runWithAuditOrigin } from '../../services/auditContext.js';
 import { deliverDueEmails } from '../../services/mail.service.js';
 import { scheduleQueue } from '../../modules/jobs/jobSchedules.apply.js';
@@ -13,7 +14,8 @@ import { throttledLogger } from './throttledLogger.js';
 /**
  * Outgoing email (docs/system-design.md §5.2): the `crm-mail` queue.
  *   deliver  scheduler 'mail-queue' every minute, and a one-off job whenever an email is queued: sends queued emails
- *            and retries failed ones whose backoff is over (mail.service.ts deliverDueEmails, daily limit held)
+ *            and retries failed ones whose backoff is over (mail.service.ts deliverDueEmails, daily limit held);
+ *            before that it queues Pulse's daily summaries once their time has come (pulse.summary.ts, CRM-691)
  *   morning  scheduler 'morning-summary', default 09:00 Mon–Sat, business timezone (Admin › Jobs Monitor › Schedules,
  *            SYS-01; MORNING_SUMMARY_ENABLED / _CRON are only the defaults);
  *            a missed run is added as a one-off `morning` job (id `morning-catchup-<day>`)
@@ -45,7 +47,10 @@ export const isStaleMorningJob = (data: MorningJobData | undefined, now: Date, t
 
 async function processJob(job: Job): Promise<unknown> {
     return runWithAuditOrigin(ORIGIN, async () => {
-        if (job.name === 'deliver') return deliverDueEmails();
+        if (job.name === 'deliver') {
+            await dailySummaries();
+            return deliverDueEmails();
+        }
         if (job.name !== 'morning') {
             logger.warn({ job: job.name }, 'Unknown mail job');
             return null;
@@ -84,6 +89,8 @@ const step = async (label: string, fn: () => Promise<unknown>) => {
     }
 };
 
+const dailySummaries = () => step('Pulse daily summaries could not be queued', () => queueDailySummaries());
+
 let recovering = false;
 
 /** On every Redis `ready`: the scheduler, then a missed morning summary (queued). */
@@ -102,11 +109,12 @@ async function recover(): Promise<void> {
 
 let ticking = false;
 
-/** Without Redis: send the email queue and make up a missed morning summary inline (no job can be queued); with Redis: nothing. */
+/** Without Redis: queue Pulse's daily summaries, send the email queue and make up a missed morning summary inline (no job can be queued); with Redis: nothing. */
 async function fallbackTick(): Promise<void> {
     if (ticking || isQueueAvailable()) return;
     ticking = true;
     try {
+        await runWithAuditOrigin(ORIGIN, dailySummaries);
         await runWithAuditOrigin(ORIGIN, () => step('Email queue run failed', () => deliverDueEmails()));
         await runWithAuditOrigin(ORIGIN, () => step('Morning summary catch-up failed', () => catchUpMorningSummary()));
     } finally {

@@ -1,7 +1,7 @@
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
 import { queueMail, sendMail, type MailResult } from '../../services/mail.service.js';
-import type { RenderedEmail } from '../notifications/morningSummary.render.js';
+import type { RenderedEmail } from '../notifications/emailPage.js';
 import { companySettingsService } from '../company-settings/companySettings.service.js';
 import { APP_NAME, EMAIL_TEMPLATES, renderEmailTemplate, type EmailTemplateKey, type TemplateContent } from './email.templates.js';
 

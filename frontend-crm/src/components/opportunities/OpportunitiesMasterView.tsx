@@ -34,6 +34,7 @@ import {
 } from '@/hooks/queries';
 import { opportunityService, type OpportunityListQuery } from '@/services/opportunity.service';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import type { OpportunityFilterTab, OpportunitySortField } from './master';
 import { OpportunityDetailDrawer } from './OpportunityDetailDrawer';
@@ -50,6 +51,7 @@ const NO_RECORDS: Opportunity[] = [];
 const exportUserNames = (value: string | null | undefined) => exportList((value ?? '').split(',').map((v) => exportUser(v.trim())), ', ');
 export function OpportunitiesMasterView() {
     const router = useRouter();
+    const { parentLocked } = usePermissions();
     const { user } = useAuth();
     const currentUsername = user?.username || '';
     const leadSourceLabel = useDropdownOptionLabel('shared_lead_source');
@@ -443,7 +445,7 @@ export function OpportunitiesMasterView() {
             sortOrder={sortOrder}
             onSort={(f) => handleSort(f as OpportunitySortField)}
             onView={(o) => setDrawerOppId(o.id)}
-            getEditHref={(o) => ROUTES.OPPORTUNITY_EDIT(o.id)}
+            getEditHref={(o) => (parentLocked(o) ? undefined : ROUTES.OPPORTUNITY_EDIT(o.id))}
             getRowHref={(opp) => ROUTES.OPPORTUNITY_DETAIL(opp.id)}
             onRowClick={(opp) => setDrawerOppId(opp.id)}
             activeRowId={selectedDrawerOpp?.id}

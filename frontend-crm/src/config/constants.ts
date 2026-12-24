@@ -79,6 +79,9 @@ export const ROUTES = {
     REFERRAL_EDIT: (id: string | number) => `/referrals/${id}/edit`,
     /** The signed-in user's approval requests (AUT-03); `?request=<id>` opens one. */
     APPROVALS: '/approvals',
+    /** Pulse (CRM-685): who is using what, one person's day, the team's work, and its settings (`?tab=now|team|settings`). */
+    PULSE: '/pulse',
+    PULSE_SETTINGS: '/pulse?tab=settings',
     /** My Profile (any signed-in user); `?tab=notifications` / `?tab=connected-accounts` / `?tab=security` open those tabs. */
     PROFILE: '/profile',
     PROFILE_SECURITY: '/profile?tab=security',
@@ -88,6 +91,7 @@ export const ROUTES = {
      * Same value as the backend CALENDAR_CONNECTIONS_PAGE (contract-tested).
      */
     PROFILE_CONNECTED_ACCOUNTS: '/profile?tab=connected-accounts',
+    PROFILE_MY_DAY: '/profile?tab=my-day',
     /** Booking links (Calendar Phase 4): the signed-in user's public scheduling pages (user menu › Booking links). */
     BOOKING_LINKS: '/booking-links',
     /** A public booking page (no sign-in, outside the app shell). Same path as the API's BookingLinkDto.path. */

@@ -52,7 +52,7 @@ import {
 } from '../activities/activity.followUp.js';
 import { syncQuotationsToSalesStage } from '../quotations/quotation.stageRules.js';
 import { moveQuotationsWithOpportunityOwner } from '../quotations/quotation.ownerFollow.js';
-import { assertNoSubOpportunities, assertParentSaveAllowed, refreshInProcessSubOpportunities } from '../sub-opportunities/subOpportunity.core.js';
+import { assertNoSubOpportunities, assertParentEditable, assertParentSaveAllowed, refreshInProcessSubOpportunities } from '../sub-opportunities/subOpportunity.core.js';
 import { recentViewsService } from '../../services/recentViews.service.js';
 import {
     OPPORTUNITY_SORT_FIELDS,
@@ -72,11 +72,14 @@ const takeSendForApproval = <T extends object>(body: T): { send: boolean; values
     return { send: sendForApproval === true, values: values as T };
 };
 
+/** Its live sub-opportunities, to say whether it has any (`hasSubOpportunities`). */
+const LIVE_SUB_OPPORTUNITIES = { where: { isDeleted: false }, select: { id: true } } as const;
+
 /** What a full opportunity row loads (line items, the Documentation document): the record, search hits and the CSV export. */
-export const opportunityInclude = { lineItems: lineItemsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE } as const;
+export const opportunityInclude = { lineItems: lineItemsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE, subOpportunities: LIVE_SUB_OPPORTUNITIES } as const;
 const include = opportunityInclude;
 /** Lean list rows (CRM-159): each line's product only, not the full line items. */
-export const opportunityListInclude = { lineItems: lineItemProductsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE } as const;
+export const opportunityListInclude = { lineItems: lineItemProductsInclude, document: OPPORTUNITY_DOCUMENT_INCLUDE, subOpportunities: LIVE_SUB_OPPORTUNITIES } as const;
 
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
@@ -422,6 +425,7 @@ export const opportunityService = {
      *
      * A deal that isn't approved is closed as won only once it is, when its approval process holds that (CRM-653). Tested
      * on the values this edit saves; with `sendForApproval` it is saved at Approval Pending and sent (CRM-682).
+     * An opportunity with a sub-opportunity is edited only by roles with Edit after sub-opportunity (403 PARENT_LOCKED, CRM-694).
      * `approved`: the approvals engine closes the deal its request was approved for, which keeps its last editor.
      */
     async update(id: string, sentBody: Record<string, unknown>, user: AuthUser, { approved = false } = {}): Promise<OpportunityDto> {
@@ -436,6 +440,7 @@ export const opportunityService = {
             const existing = await tx.opportunity.findFirst({ where: { id, isDeleted: false }, include });
             if (!existing) throw notFound();
             assertRecordAccess(user, existing, 'opportunities', 'edit');
+            await assertParentEditable(tx, user, id);
             await assertNotAwaitingApproval(tx, 'opportunities', [id]);
 
             const before = toOpportunityDto(existing);

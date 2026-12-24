@@ -1,0 +1,254 @@
+/**
+ * What the Pulse screens answer (epic CRM-685): Right now, one person's day, the team, and a person's own day.
+ *
+ * `backend-crm/src/modules/pulse/pulse.types.ts` and `frontend-crm/src/types/pulseScreens.types.ts` are the same text
+ * (validators/contractSync.test.ts compares them): change both together. Nothing is imported here.
+ *
+ * Days are `YYYY-MM-DD` in the business time zone, moments are ISO instants, durations are seconds.
+ */
+
+// ── Shared pieces ────────────────────────────────────────────────────────────
+
+export interface PulsePerson {
+    username: string;
+    name: string;
+    /** `/api/user-photos/<id>`; null without one. */
+    photoUrl: string | null;
+    role: string;
+}
+
+/** A record somebody worked on. `id` and `name` are null when the viewer may not open it, or it is gone. */
+export interface PulseRecord {
+    module: string;
+    id: string | null;
+    name: string | null;
+}
+
+/** Work with a date: follow-ups, tasks, calls, meetings and tickets. */
+export interface PulseDue {
+    /** Due today. */
+    total: number;
+    /** Of those, the ones that are done. */
+    done: number;
+    /** Open, and past their date. */
+    late: number;
+}
+
+/** Why somebody needs attention: not signed in, idle for long, a lot late, or often not done on time. */
+export type PulseFlag = 'missing' | 'idle' | 'late' | 'slipping';
+
+/** A stretch of a day. `busy` = in a call, a meeting or on a visit. */
+export interface PulseStretch {
+    from: string;
+    to: string;
+    kind: 'active' | 'idle' | 'busy';
+    /** What it was: the subject of the activity. */
+    label: string | null;
+}
+
+export type PulseBusyKind = 'call' | 'meeting' | 'visit';
+
+/** The hours a day strip shows. */
+export interface PulseHours {
+    from: string;
+    to: string;
+}
+
+/** Something a person did in the CRM. */
+export interface PulseEvent {
+    id: string;
+    at: string;
+    /** `Updated`, `Status changed`… */
+    action: string;
+    /** What changed, in a sentence; null when the viewer may not open the record. */
+    summary: string | null;
+    record: PulseRecord;
+}
+
+export interface PulseShare {
+    module: string;
+    value: number;
+}
+
+// ── Right now ────────────────────────────────────────────────────────────────
+
+export type PulseState = 'active' | 'idle' | 'offline' | 'leave';
+
+export interface PulseNowRow {
+    person: PulsePerson;
+    state: PulseState;
+    /** Why they need attention; empty = they don't. */
+    flags: PulseFlag[];
+    /** Their activity is recorded: they accepted the notice. */
+    recorded: boolean;
+    /** What they have open (active and idle). */
+    place: { module: string; record: PulseRecord | null } | null;
+    /** Active: on this page since. Idle: idle since. Offline: last seen. */
+    since: string | null;
+    /** The call, meeting or visit they are in now. */
+    busy: { kind: PulseBusyKind; title: string | null; until: string } | null;
+    /** On leave: the day they are back; null when no day is known. */
+    back: string | null;
+    day: PulseStretch[];
+    activeSeconds: number;
+    due: PulseDue;
+    /** The share done on time over the last working days, in %, when that is why they need attention. */
+    onTime: number | null;
+    /** Somebody reminded them a short while ago. */
+    remindedAt: string | null;
+}
+
+/** A manager whose people the screen can be narrowed to. */
+export interface PulseTeam {
+    username: string;
+    name: string;
+    people: number;
+}
+
+export interface PulseNow {
+    asOf: string;
+    day: string;
+    /** False on a weekend or a holiday: nobody is expected. */
+    workday: boolean;
+    hours: PulseHours;
+    /** Those who need attention first. */
+    people: PulseNowRow[];
+    /** The modules in use, by how many active people have them open. */
+    inUse: PulseShare[];
+    latest: (PulseEvent & { person: PulsePerson })[];
+    teams: PulseTeam[];
+}
+
+// ── One person's day ─────────────────────────────────────────────────────────
+
+export type PulseMomentKind = 'change' | 'open' | 'email' | 'signin' | PulseBusyKind;
+
+/** One thing a person did. */
+export interface PulseMoment {
+    id: string;
+    kind: PulseMomentKind;
+    at: string;
+    /** When it ended: a record they had open, a call, a meeting, a visit. */
+    to: string | null;
+    /** `Updated`, `Status changed`… for a change. */
+    action: string | null;
+    /** What changed, or an email's subject; null when the viewer may not read it. */
+    text: string | null;
+    record: PulseRecord | null;
+}
+
+/** A number of the day beside what is usual for the person; `usual` is null until there are enough days to tell. */
+export interface PulseFigure {
+    value: number;
+    usual: number | null;
+}
+
+/** Something still to do today. */
+export interface PulseTask {
+    record: PulseRecord;
+    /** Its Followup Type; null for a ticket. */
+    type: string | null;
+    /** The day it is due, and the moment when it has one. */
+    due: string;
+    at: string | null;
+    late: boolean;
+    remindedAt: string | null;
+}
+
+export interface PulsePersonDay {
+    asOf: string;
+    today: string;
+    day: string;
+    workday: boolean;
+    hours: PulseHours;
+    person: PulsePerson;
+    /** Their activity is recorded: they accepted the notice. */
+    recorded: boolean;
+    /** The details of days before this one are deleted: only how long they were active is left. */
+    detailsFrom: string;
+    /** The first day anything can be known of. */
+    firstDay: string;
+    /** What they are doing now; null for another day than today. */
+    now: PulseNowRow | null;
+    stretches: PulseStretch[];
+    /** The newest first. */
+    moments: PulseMoment[];
+    /** Usual = by this time of day, for today. Meetings count visits too; both null when Pulse leaves them out (a setting). */
+    calls: PulseFigure | null;
+    meetings: PulseFigure | null;
+    emails: PulseFigure;
+    changes: PulseFigure;
+    activeSeconds: PulseFigure;
+    recordsOpened: number;
+    /** Today: done and late as they stand now. Another day: done on time, and late when they weren't. */
+    due: PulseDue;
+    /** What is left of today, what is late first; empty for another day. */
+    tasks: PulseTask[];
+    /** Active seconds by module, and by record. */
+    modules: PulseShare[];
+    records: { record: PulseRecord; seconds: number }[];
+    /** Active seconds on the last working days up to this one. */
+    days: { day: string; activeSeconds: number }[];
+}
+
+// ── The team ─────────────────────────────────────────────────────────────────
+
+/** Days, both included. */
+export interface PulseDays {
+    from: string;
+    to: string;
+}
+
+/** One person's work in one column of the grid. */
+export interface PulseCell {
+    /** Due on its days, and how much of it was done by then. Today's counts only in a column of its own. */
+    total: number;
+    onTime: number;
+    /** Average active time on the days they were active. */
+    activeSeconds: number;
+    /** On leave all of it. */
+    away: boolean;
+}
+
+/** What was done over the period. */
+export interface PulseWork {
+    /** The share done by its date, in %, of what was due before today; null when nothing was. */
+    onTime: number | null;
+    followUps: number;
+    /** Null when Pulse leaves them out (a setting). Meetings count visits too. */
+    calls: number | null;
+    meetings: number | null;
+    emails: number;
+    /** Average active time a person had on the days they were active. */
+    activeSeconds: number;
+}
+
+export interface PulseTeamRow extends PulseWork {
+    person: PulsePerson;
+    cells: PulseCell[];
+    /** Open and past its date now. */
+    late: number;
+    /** Little done on time, or a lot late, by the limits of the settings. */
+    needsHelp: boolean;
+    remindedAt: string | null;
+}
+
+export interface PulseTeamWork {
+    asOf: string;
+    today: string;
+    /** Up to today. */
+    period: PulseDays;
+    /** The days before it that `before` is about; while the period runs, the last of them only up to this time of day. */
+    previous: PulseDays | null;
+    /** The grid's columns: a day each, a week each for a long period. Days off only when something happened on them. */
+    columns: PulseDays[];
+    people: PulseTeamRow[];
+    total: PulseWork & { cells: PulseCell[] };
+    before: PulseWork | null;
+    /** People active in each clock hour, on average, by day of the week (0 = Monday); null = still to come. */
+    byHour: { hours: number[]; days: { weekday: number; people: (number | null)[] }[] };
+    modules: PulseShare[];
+    /** From how much done on time (in %) somebody doesn't need attention; null = that rule is off. */
+    onTimeBelow: number | null;
+    teams: PulseTeam[];
+}

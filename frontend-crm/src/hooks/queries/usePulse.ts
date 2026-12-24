@@ -1,0 +1,79 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/context/AuthContext';
+import { pulseService, type PulseTeamQuery } from '@/services/pulse.service';
+import type { PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
+import { saveBlob } from '@/utils/csvExport';
+
+export const pulseKeys = {
+    all: ['pulse'] as const,
+    me: ['pulse', 'me'] as const,
+    noticePeople: ['pulse', 'notice-people'] as const,
+    now: ['pulse', 'now'] as const,
+    day: ['pulse', 'day'] as const,
+    team: ['pulse', 'team'] as const,
+};
+
+/** How soon an open tab notices that an admin turned Pulse on or off, or changed the notice. */
+const ME_REFRESH_MS = 5 * 60_000;
+
+/** Whether the signed-in user's activity is recorded, the notice they have to accept, and whose activity they may see. */
+export function usePulseMe() {
+    const { user } = useAuth();
+    return useQuery({ queryKey: pulseKeys.me, queryFn: () => pulseService.me(), enabled: Boolean(user), staleTime: ME_REFRESH_MS, refetchInterval: ME_REFRESH_MS });
+}
+
+export function useAcceptPulseNotice() {
+    const queryClient = useQueryClient();
+    return useMutation({ mutationFn: () => pulseService.acceptNotice(), onSuccess: (me) => queryClient.setQueryData(pulseKeys.me, me) });
+}
+
+/** Who accepted the notice and who hasn't (Monitoring area). */
+export const usePulseNoticePeople = (enabled: boolean) => useQuery({ queryKey: pulseKeys.noticePeople, queryFn: () => pulseService.noticePeople(), enabled });
+
+/** How often Right now reads itself again while its tab is in front. */
+export const NOW_REFRESH_MS = 30_000;
+
+/** What everybody is doing right now; `team` narrows it to a manager and the people below them. */
+export const usePulseNow = (team: string | null, enabled: boolean) =>
+    useQuery({ queryKey: [...pulseKeys.now, team], queryFn: () => pulseService.now(team), enabled, refetchInterval: NOW_REFRESH_MS, refetchIntervalInBackground: false, refetchOnWindowFocus: true, placeholderData: keepPreviousData });
+
+/** Today goes on: the open day reads itself again. */
+const DAY_REFRESH_MS = 60_000;
+
+/** One person's day; `date` null = today. The day before stays in view while another of the same person is read. */
+export const usePulseDay = (username: string, date: string | null, enabled = true) =>
+    useQuery({
+        queryKey: [...pulseKeys.day, username, date],
+        queryFn: () => pulseService.day(username, date),
+        enabled,
+        refetchInterval: date === null ? DAY_REFRESH_MS : false,
+        refetchIntervalInBackground: false,
+        placeholderData: (before, query) => (query?.queryKey[2] === username ? before : undefined),
+    });
+
+/** What people got done over some days. */
+export const usePulseTeam = (query: PulseTeamQuery, enabled: boolean) => useQuery({ queryKey: [...pulseKeys.team, query], queryFn: () => pulseService.team(query), enabled, placeholderData: keepPreviousData });
+
+export const useExportPulseTeam = () => useMutation({ mutationFn: ({ query, rows }: { query: PulseTeamQuery; rows: 'people' | 'days' }) => pulseService.teamFile(query, rows), onSuccess: ({ blob, fileName }) => saveBlob(blob, fileName) });
+
+export interface Reminder {
+    username: string;
+    /** One open record of theirs; null = their work in general. */
+    record: { module: string; id: string } | null;
+}
+
+/** Asks somebody to look at their work, with a notification. */
+export function useRemindPerson() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ username, record }: Reminder) => pulseService.remind(username, record),
+        onSuccess: ({ remindedAt }, { username, record }) => {
+            if (record) {
+                queryClient.setQueriesData<PulsePersonDay>({ queryKey: [...pulseKeys.day, username] }, (day) => day && { ...day, tasks: day.tasks.map((task) => (task.record.id === record.id && task.record.module === record.module ? { ...task, remindedAt } : task)) });
+            } else {
+                queryClient.setQueriesData<PulseNow>({ queryKey: pulseKeys.now }, (now) => now && { ...now, people: now.people.map((row) => (row.person.username === username ? { ...row, remindedAt } : row)) });
+                queryClient.setQueriesData<PulseTeamWork>({ queryKey: pulseKeys.team }, (team) => team && { ...team, people: team.people.map((row) => (row.person.username === username ? { ...row, remindedAt } : row)) });
+            }
+        },
+    });
+}
