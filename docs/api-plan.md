@@ -2238,7 +2238,7 @@ An admin signed in as somebody else records nothing.
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
-| GET | `/api/pulse/me` | any signed-in user | `{ enabled, recording, notice, sees: everyone \| people \| nobody, ownDay }`: whether my activity is recorded, the notice I still have to accept (else null), whose activity I may see |
+| GET | `/api/pulse/me` | any signed-in user | `{ enabled, recording, notice: { text, toAccept }, sees: everyone \| people \| nobody, ownDay }`: whether my activity is recorded, what is recorded about me and whether I still have to accept it (null while Pulse is off), whose activity I may see |
 | POST | `/api/pulse/beat` | any signed-in user | `{ page, record?: { module, id }, idleSeconds }` → `{ recording }`. What I have open now; the web app sends one a minute and on every change. `recording: false` tells it to stop. Outside business hours (when the setting says so) nothing is written |
 | POST | `/api/pulse/notice/accept` | any signed-in user | → the same as `/me`. `403 IMPERSONATION_FORBIDDEN` while signed in as somebody else |
 | GET | `/api/pulse/notice/people` | Monitoring area | `[{ username, name, photoUrl, acceptedAt }]`: who accepted the notice as it stands now, those who haven't first |

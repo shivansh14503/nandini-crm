@@ -9,8 +9,8 @@ import { ErrorAlert } from '@/components/common/ErrorAlert';
 import { ProfileView } from '@/components/profile/ProfileView';
 
 /**
- * /profile[?tab=notifications|connected-accounts|security]: the signed-in user's own profile, photo, notification
- * preferences, out of office, calendar connections, password and sessions. Any signed-in user.
+ * /profile[?tab=notifications|connected-accounts|security|my-day]: the signed-in user's own profile, photo, notification
+ * preferences, out of office, calendar connections, password, sessions and own day in Pulse. Any signed-in user.
  */
 export default function ProfilePage() {
     const { user, loading, error, clearError } = useAuth();

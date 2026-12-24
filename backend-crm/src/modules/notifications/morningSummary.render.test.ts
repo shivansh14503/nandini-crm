@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { crmUrl, DETAILS_REMARKS_MAX, googleCalendarDetails, googleCalendarLink, recordPath } from './morningSummary.links.js';
-import { escapeHtml, FOOTER_LINES, renderMorningSummary, summarySubject } from './morningSummary.render.js';
+import { escapeHtml } from './emailPage.js';
+import { FOOTER_LINES, renderMorningSummary, summarySubject } from './morningSummary.render.js';
 import { buildMorningSummary, type MorningSummary, type MorningSummaryInput } from './morningSummary.sections.js';
 
 const IST = 'Asia/Kolkata';

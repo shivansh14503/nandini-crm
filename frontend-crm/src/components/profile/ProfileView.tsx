@@ -7,14 +7,17 @@ import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import NotificationsNoneRoundedIcon from '@mui/icons-material/NotificationsNoneRounded';
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import { AppToast } from '@/components/common/AppToast';
 import { CalendarConnectionsCard } from '@/components/integrations/CalendarConnectionsCard';
 import { EmailLoggingStatusCard } from '@/components/integrations/EmailLoggingStatusCard';
 import { PillTabs, errorMessage, secondaryButtonSx, surfaceSx, type PillTabItem } from '@/components/settings/form-customization/builderUi';
+import { usePulseMe } from '@/hooks/queries/usePulse';
 import { useMyProfile } from '@/hooks/queries/useProfile';
 import { useAuth } from '@/context/AuthContext';
 import type { ProfileDto } from '@/types/profile.types';
 import { ChangePasswordCard } from './ChangePasswordCard';
+import { MyDayPanel } from './MyDayPanel';
 import { NotificationsPanel } from './NotificationsPanel';
 import { PersonalDetailsCard } from './PersonalDetailsCard';
 import { ProfileHeaderCard } from './ProfileHeaderCard';
@@ -29,7 +32,7 @@ export type ToastSeverity = 'success' | 'error' | 'info' | 'warning';
 /** Shows a top-right toast on the profile page. */
 export type Notify = (message: string, severity?: ToastSeverity) => void;
 
-type ProfileTab = 'profile' | 'notifications' | 'connected-accounts' | 'security';
+type ProfileTab = 'profile' | 'notifications' | 'connected-accounts' | 'security' | 'my-day';
 
 const TABS: PillTabItem<ProfileTab>[] = [
     { key: 'profile', label: 'Profile', icon: <PersonOutlineRoundedIcon sx={{ fontSize: 17 }} /> },
@@ -38,10 +41,8 @@ const TABS: PillTabItem<ProfileTab>[] = [
     { key: 'security', label: 'Security', icon: <ShieldOutlinedIcon sx={{ fontSize: 17 }} /> },
 ];
 
-const TAB_KEYS: readonly string[] = TABS.map((t) => t.key);
-
-/** The `?tab=` value as a tab; anything unknown opens Profile. */
-const parseTab = (value: string | null): ProfileTab => (value && TAB_KEYS.includes(value) ? (value as ProfileTab) : 'profile');
+/** Only while Pulse shows everybody their own day (Pulse settings). */
+const MY_DAY_TAB: PillTabItem<ProfileTab> = { key: 'my-day', label: 'My day', icon: <ScheduleRoundedIcon sx={{ fontSize: 17 }} /> };
 
 function ProfileSkeleton() {
     return (
@@ -61,8 +62,8 @@ function ProfileSkeleton() {
 }
 
 /**
- * My Profile: header card, then the Profile, Notifications, Connected accounts and Security tabs
- * (`?tab=notifications|connected-accounts|security`).
+ * My Profile: header card, then the Profile, Notifications, Connected accounts, Security and (while Pulse is on) My day
+ * tabs (`?tab=notifications|connected-accounts|security|my-day`).
  *
  * Connected accounts hosts Gmail sending (the user's own Gmail for record emails, CRM-615) and the self-contained
  * CalendarConnectionsCard. The OAuth callback lands on
@@ -73,7 +74,12 @@ export function ProfileView() {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
-    const tab: ProfileTab = parseTab(searchParams.get('tab'));
+    const { data: pulse } = usePulseMe();
+    const asked = searchParams.get('tab');
+    // Until it is known, a link to My day waits there instead of showing Profile first.
+    const tabs = (pulse ? pulse.ownDay : asked === MY_DAY_TAB.key) ? [...TABS, MY_DAY_TAB] : TABS;
+    // Anything unknown opens Profile.
+    const tab: ProfileTab = tabs.find(({ key }) => key === asked)?.key ?? 'profile';
     const { data: profile, isLoading, isError, error, refetch, isFetching } = useMyProfile();
     // "Sign in as" (SEC-11c): an admin signed in as this user sees My Profile read-only (the server refuses the writes).
     const impersonating = Boolean(useAuth().user?.impersonator);
@@ -108,6 +114,8 @@ export function ProfileView() {
                         <SessionsCard notify={notify} readOnly={impersonating} />
                     </Box>
                 );
+            case 'my-day':
+                return <MyDayPanel username={data.username} readOnly={impersonating} />;
             default:
                 return (
                     <Box role="tabpanel" aria-label="Profile" sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -153,9 +161,10 @@ export function ProfileView() {
                         <ProfileHeaderCard profile={profile} notify={notify} />
                     </Box>
 
-                    <PillTabs<ProfileTab> items={TABS} value={tab} onChange={changeTab} sx={{ '& [role="tab"]': { minHeight: 40 } }} />
+                    <PillTabs<ProfileTab> items={tabs} value={tab} onChange={changeTab} sx={{ '& [role="tab"]': { minHeight: 40 } }} />
 
-                    <Box inert={impersonating} sx={{ minWidth: 0 }}>
+                    {/* My day only shows; its day can be picked. */}
+                    <Box inert={impersonating && tab !== 'my-day'} sx={{ minWidth: 0 }}>
                         {renderPanel(tab, profile)}
                     </Box>
                 </>

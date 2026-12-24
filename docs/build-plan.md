@@ -1898,7 +1898,7 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 - [x] Right now: everyone at a glance, who needs attention first, with a reminder button (CRM-688).
 - [x] One person's day: what they opened, their calls, meetings, emails and changes on one timeline (CRM-689).
 - [x] Team: work done on time, person by person and day by day, with an export (CRM-690).
-- [ ] Everybody's own day in My Profile, and a daily summary email to each manager (CRM-691).
+- [x] Everybody's own day in My Profile, and a daily summary email to each manager (CRM-691).
 
 ## Part 3 — Keeping these documents current
 

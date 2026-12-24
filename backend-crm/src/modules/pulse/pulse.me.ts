@@ -10,8 +10,8 @@ export interface PulseMeDto {
     enabled: boolean;
     /** Their activity is recorded: the web app sends beats. */
     recording: boolean;
-    /** The notice they have to accept before anything is recorded; null when there is nothing to accept. */
-    notice: string | null;
+    /** What the CRM records about them; `toAccept` = nothing is recorded before they accept it. Null while Pulse is off. */
+    notice: { text: string; toAccept: boolean } | null;
     /** Whose activity they may see on the Pulse page. */
     sees: Sight['kind'];
     /** They see their own day in My Profile. */
@@ -24,7 +24,7 @@ export async function pulseMe(user: AuthUser, { impersonated = false } = {}): Pr
     return {
         enabled,
         recording: enabled && !impersonated && !toAccept,
-        notice: toAccept ? notice.text : null,
+        notice: enabled ? { text: notice.text, toAccept } : null,
         sees: sightOf(user, access).kind,
         ownDay: enabled && access.ownDay,
     };
