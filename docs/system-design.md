@@ -6569,7 +6569,8 @@ refused because a form has no previous value) and one or more **actions**:
   2026-12-17), a ticket's owner (Assigned to or a Helpdesk Team), status changes with a reason dialog, line item Tally
   Serial checks, address copy, value formats (GST, PIN, PAN, IFSC), GST Number duplicate checks only for GST
   registration types, Closed Won / Lost taking no Customer Response (Response Rules tab; a
-  lost deal keeps its last one, or the one picked in the edit form as what it was lost on).
+  lost deal keeps its last one, or the one picked in the edit form as what it was lost on, among the responses ticked in the tab's
+  Closed Lost column, CRM-708).
 - Starting rules (migration `20270225090000_field_rules_advance_amount`, CRM-387 / CRM-388): Opportunities "Advance
   Amount" shown at Advance Received and Closed Won, required at Advance Received, can't be more than Actual (Before Tax).
 - Products (migration `20270321090000_show_tally_serial`, CRM-537, `PRODUCT_TALLY_SERIAL_RULES`): Show Tally Serial No

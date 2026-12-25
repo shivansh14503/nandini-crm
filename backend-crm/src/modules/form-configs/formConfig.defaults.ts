@@ -216,12 +216,12 @@ const yesNo = (first: 'No' | 'Yes'): DefaultOption[] => withSystem(first === 'No
 
 // Customer Response defaults: the lead Rating rule and the opportunity Sales Stages of each option. Leads and
 // Opportunities start from the same values, each in its own list (CUSTOMER_RESPONSE_CATEGORY_KEYS).
-const [QUAL, DEMO, QUOTE, NEGO, HOLD, PO, ADVANCE] = ['Qualification', 'Demo', 'Proposal/Price Quote', 'Negotiation', 'On Hold', 'PO', 'Advance Received'];
+const [QUAL, DEMO, QUOTE, NEGO, HOLD, PO, ADVANCE, LOST] = ['Qualification', 'Demo', 'Proposal/Price Quote', 'Negotiation', 'On Hold', 'PO', 'Advance Received', 'Closed Lost'];
 const COLD = { rule: 'always', rating: 'Cold' } as const;
 interface ResponseDefault {
     value: string;
     ratingRule: Record<string, unknown>;
-    /** null = every open stage (no `opportunityStages` key, so stages added later offer it too). */
+    /** null = every open stage and Closed Lost (no `opportunityStages` key, so stages added later offer it too). */
     stages: string[] | null;
     noFollowUp?: boolean;
 }
@@ -232,20 +232,20 @@ const response = (value: string, ratingRule: Record<string, unknown>, stages: st
     ...extra,
 });
 const CUSTOMER_RESPONSE_DEFAULTS: ResponseDefault[] = [
-    response('Interested', { rule: 'followUpGap', hot: 7, warm: 30 }, [QUAL, DEMO, QUOTE, HOLD]),
-    response('Need More Information', { rule: 'followUpGap', hot: 3, warm: 15 }, [QUAL, DEMO, QUOTE, NEGO, HOLD, PO, ADVANCE]),
-    response('Requested Quotation', { rule: 'daysSinceResponse', hot: 10, warm: 30 }, [QUAL, DEMO, QUOTE, NEGO]),
-    response('Requested Demo', { rule: 'followUpGap', hot: 7, warm: 21 }, [QUAL, DEMO, QUOTE]),
-    response('Under Discussion', { rule: 'daysSinceResponse', hot: 7, warm: 21 }, [QUAL, DEMO, QUOTE, NEGO, HOLD, PO, ADVANCE]),
+    response('Interested', { rule: 'followUpGap', hot: 7, warm: 30 }, [QUAL, DEMO, QUOTE, HOLD, LOST]),
+    response('Need More Information', { rule: 'followUpGap', hot: 3, warm: 15 }, [QUAL, DEMO, QUOTE, NEGO, HOLD, PO, ADVANCE, LOST]),
+    response('Requested Quotation', { rule: 'daysSinceResponse', hot: 10, warm: 30 }, [QUAL, DEMO, QUOTE, NEGO, LOST]),
+    response('Requested Demo', { rule: 'followUpGap', hot: 7, warm: 21 }, [QUAL, DEMO, QUOTE, LOST]),
+    response('Under Discussion', { rule: 'daysSinceResponse', hot: 7, warm: 21 }, [QUAL, DEMO, QUOTE, NEGO, HOLD, PO, ADVANCE, LOST]),
     response('Call Back Later', { rule: 'followUpGap', hot: 3, warm: 30 }, null),
-    response('Not Interested', COLD, [QUAL, DEMO, QUOTE, NEGO, HOLD]),
-    response('Price Issue', { rule: 'followUpGap', hot: null, warm: 15 }, [QUOTE, NEGO, HOLD]),
-    response('Using Other Software', COLD, [QUAL, DEMO, QUOTE, NEGO, HOLD]),
-    response('No Requirement', COLD, [QUAL, DEMO, HOLD]),
-    response('Requirement in Future', { rule: 'followUpGap', hot: null, warm: 60 }, [QUAL, DEMO, QUOTE, HOLD]),
+    response('Not Interested', COLD, [QUAL, DEMO, QUOTE, NEGO, HOLD, LOST]),
+    response('Price Issue', { rule: 'followUpGap', hot: null, warm: 15 }, [QUOTE, NEGO, HOLD, LOST]),
+    response('Using Other Software', COLD, [QUAL, DEMO, QUOTE, NEGO, HOLD, LOST]),
+    response('No Requirement', COLD, [QUAL, DEMO, HOLD, LOST]),
+    response('Requirement in Future', { rule: 'followUpGap', hot: null, warm: 60 }, [QUAL, DEMO, QUOTE, HOLD, LOST]),
     // Unanswered attempts share one counter on leads (lead.unansweredCalls): Hot for 2, Warm up to 4, Cold from the 5th.
     response('No Response', { rule: 'unansweredCalls', hot: 2, warm: 4 }, null),
-    response('Wrong Number', COLD, [QUAL, HOLD]),
+    response('Wrong Number', COLD, [QUAL, HOLD, LOST]),
     response('Not Reachable', { rule: 'unansweredCalls', hot: 2, warm: 4 }, null),
     response('Do Not Contact', COLD, null, { noFollowUp: true }),
 ];
@@ -584,7 +584,7 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
         label: 'Customer Response',
         module: 'opportunities',
         description: 'What the customer said on the last follow-up of an opportunity. Each option lists the Sales Stages it fits (Response Rules). Separate from the Leads list.',
-        // Option meta: `opportunityStages` (none = every open stage) and `noFollowUp` (the next follow-up is cleared).
+        // Option meta: `opportunityStages` (none = every open stage and Closed Lost) and `noFollowUp` (the next follow-up is cleared).
         // See opportunity.followUp.ts.
         options: CUSTOMER_RESPONSE_DEFAULTS.map((r) => ({
             value: r.value,

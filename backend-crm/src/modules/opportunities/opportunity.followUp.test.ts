@@ -6,6 +6,7 @@ import { opportunityEditFollowUp, planOpportunityFollowUp, planUndoneFollowUp, t
 const rules: ResponseRules = {
     responses: new Map([
         ['requested demo', { value: 'Requested Demo', stages: ['Qualification', 'Demo'], noFollowUp: false }],
+        ['price issue', { value: 'Price Issue', stages: ['Negotiation', 'Closed Lost'], noFollowUp: false }],
         ['need more information', { value: 'Need More Information', stages: null, noFollowUp: false }],
         ['do not contact', { value: 'Do Not Contact', stages: null, noFollowUp: true }],
     ]),
@@ -59,12 +60,15 @@ describe('planOpportunityFollowUp', () => {
     it('keeps what the deal was lost on at Closed Lost, without a follow-up', () => {
         const lost = (customerResponse: string, recorded: boolean) => plan({ salesStage: 'Closed Lost', customerResponse, ...future }, recorded);
         const cleared = { nextFollowupDate: null, nextFollowupTime: '', followUpCleared: true };
-        // The stored one, also when it is no option any more; or the one the save sends, whatever stages it may be picked at.
+        // The stored one, also when it is no option any more or not ticked for Closed Lost; or the one the save sends.
         assert.deepEqual(lost('Requested Demo', false), { customerResponse: 'Requested Demo', ...cleared });
         assert.deepEqual(lost('Old answer', false), { customerResponse: 'Old answer', ...cleared });
-        assert.deepEqual(lost('requested demo', true), { customerResponse: 'Requested Demo', ...cleared });
+        assert.deepEqual(lost('price issue', true), { customerResponse: 'Price Issue', ...cleared });
+        assert.deepEqual(lost('need more information', true), { customerResponse: 'Need More Information', ...cleared });
         assert.deepEqual(lost('', false), { customerResponse: '', ...cleared });
         assert.equal(refusedAt(() => lost('Made up', true)), 'customerResponse');
+        // Sent with the save, it must be ticked for Closed Lost (CRM-708).
+        assert.equal(refusedAt(() => lost('Requested Demo', true)), 'customerResponse');
     });
 
     it('keeps Do Not Contact but clears the follow-up', () => {
@@ -100,7 +104,7 @@ describe('opportunityEditFollowUp (CRM-608: the lead follow-up flow on opportuni
 
     it('a closed stage clears the follow-up without a response and records no follow-up', () => {
         assert.equal(edit({ salesStage: 'Closed Won', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00 AM' }, false), null);
-        assert.equal(edit({ salesStage: 'Closed Lost', customerResponse: 'Requested Demo', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00 AM' }, true), null);
+        assert.equal(edit({ salesStage: 'Closed Lost', customerResponse: 'Price Issue', nextFollowupDate: '2026-11-28', nextFollowupTime: '11:00 AM' }, true), null);
     });
 
     it('an undo moves the follow-up back without a response, and records none', () => {

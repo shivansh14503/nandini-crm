@@ -6,10 +6,12 @@ import { CLOSED_LOST_STAGE, CLOSED_SALES_STAGES } from './opportunity.validator.
 
 /**
  * An opportunity's Customer Response follows its Sales Stage (docs/api-plan.md, Opportunities):
- *  - each response option lists the stages it may be picked at (`opportunityStages` in its meta; none = every open stage);
+ *  - each response option lists the stages it may be picked at (`opportunityStages` in its meta; none = every open stage
+ *    and Closed Lost);
  *  - a response with `noFollowUp` (Do Not Contact) is kept but clears the next follow-up;
  *  - Closed Won / Closed Lost take no follow-up and need no response: Closed Won clears it, Closed Lost keeps the one the
- *    deal was lost on (the "Lost reasons" report counts by it), or the one sent with the save;
+ *    deal was lost on (the "Lost reasons" report counts by it), or the one sent with the save, which must fit Closed Lost
+ *    like any other stage (CRM-708);
  *  - any other recorded response needs a next follow-up (date and time) later than now;
  *  - an edit without a response changes details only (CRM-608, as leads): the next follow-up can't change, no history.
  * Admins set both keys in Form Builder › Opportunities › Response Rules. Pure functions; `loadResponseRules` reads them.
@@ -32,7 +34,7 @@ export const isClosedStage = (stage: string | null | undefined): boolean => {
 /** Meta validation (Form Builder saves): a list of Sales Stage values, and an on / off switch. */
 export const opportunityStagesSchema = z.array(z.string().trim().min(1).max(200)).max(100);
 
-/** Stages a response may be picked at; null = every open stage (the key is absent or malformed). */
+/** Stages a response may be picked at; null = every open stage and Closed Lost (the key is absent or malformed). */
 export function allowedStagesFromMeta(meta: unknown): string[] | null {
     if (!meta || typeof meta !== 'object') return null;
     const parsed = opportunityStagesSchema.safeParse((meta as Record<string, unknown>)[OPPORTUNITY_STAGES_META_KEY]);
@@ -43,7 +45,7 @@ export const noFollowUpFromMeta = (meta: unknown): boolean =>
     Boolean(meta && typeof meta === 'object' && (meta as Record<string, unknown>)[NO_FOLLOW_UP_META_KEY] === true);
 
 export interface ResponseRule {
-    /** null = every open stage. */
+    /** null = every open stage and Closed Lost. */
     stages: string[] | null;
     noFollowUp: boolean;
 }
@@ -55,8 +57,9 @@ export interface ResponseRules {
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+/** Whether the response may be picked at the stage. Closed Won takes none; Closed Lost takes the ones ticked for it. */
 export function isResponseAllowed(rule: ResponseRule, stage: string): boolean {
-    if (CLOSED_STAGES.has(stage)) return false;
+    if (CLOSED_STAGES.has(stage) && stage !== CLOSED_LOST_STAGE) return false;
     return rule.stages === null || rule.stages.some((s) => same(s, stage));
 }
 
@@ -125,9 +128,8 @@ export function planOpportunityFollowUp(values: FollowUpState, responseRecorded:
 
     const rule = rules.responses.get(response.toLowerCase());
     if (!rule) throw fieldError('customerResponse', `"${response}" is not a Customer Response option.`);
-    if (closed) return { customerResponse: rule.value, ...cleared };
     if (!isResponseAllowed(rule, stage)) throw fieldError('customerResponse', `"${rule.value}" can't be picked at Sales Stage ${stage}. Pick another Customer Response.`);
-    if (rule.noFollowUp) return { customerResponse: rule.value, ...cleared };
+    if (closed || rule.noFollowUp) return { customerResponse: rule.value, ...cleared };
 
     if (!date) throw fieldError('nextFollowupDate', 'Select the next follow-up date.');
     const minutes = parseTimeOfDay(time);
