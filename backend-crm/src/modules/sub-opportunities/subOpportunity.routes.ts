@@ -15,8 +15,8 @@ import { subOpportunityService } from './subOpportunity.service.js';
  *   PUT    /:id          { lineItems?: [{ parentLineItemId, quantity? | amount?, tallySerialNo?, description?, note? }],
  *                         invoiceNo?, invoiceDate? } In Process only (PATCH alias). 400 line problems · 409 OVER_BILLED ·
  *                         409 NOT_IN_PROCESS
- *   POST   /:id/close-won  { invoiceNo?, invoiceDate?, sendForApproval? } In Process → Closed Won (both needed by then;
- *                         details frozen). 409 APPROVAL_REQUIRED (approval.reasons) while the opportunity needs approval to
+ *   POST   /:id/close-won  { sendForApproval? } In Process → Closed Won (details frozen; its Invoice No and Date may still
+ *                         be empty, CRM-707). 409 APPROVAL_REQUIRED (approval.reasons) while the opportunity needs approval to
  *                         be Closed Won; sendForApproval sends it, and this one stays In Process (CRM-700)
  *   DELETE /:id          to the recycle bin, In Process or Closed Won (CRM-693); what it billed can be billed again
  *   POST   /bulk-delete  { ids } → { deleted, ids, notFound } (Delete and Bulk action)

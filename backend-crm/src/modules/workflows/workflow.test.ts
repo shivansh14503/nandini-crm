@@ -556,7 +556,7 @@ describe('workflow tools (CRM-637)', () => {
         const raised = subs.find((t) => t.key === 'invoice-raised-alert');
         assert.deepEqual(raised?.rule.trigger, { type: 'fieldChanged', fields: ['status'] });
         assert.equal(ruleCreateSchema.safeParse({ module: 'sub-opportunities', ...raised?.rule }).success, true);
-        assert.match(raised?.rule.actions[0].type === 'notify' ? raised.rule.actions[0].message : '', /^\{\{subOpportunity\.subOpportunityCode\}\}: invoice \{\{subOpportunity\.invoiceNo\}\}/);
+        assert.match(raised?.rule.actions[0].type === 'notify' ? raised.rule.actions[0].message : '', /^\{\{subOpportunity\.subOpportunityCode\}\} is billed/);
         // Each one parses as a rule body (the web address is left for the admin to fill in).
         for (const t of contracts.filter((x) => x.key !== 'send-to-system')) {
             const parsed = ruleCreateSchema.safeParse({ module: 'contracts', ...t.rule });
