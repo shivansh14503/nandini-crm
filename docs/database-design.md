@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270428090000_closed_lost_responses` (Jira CRM-708: data only, `Closed Lost` added to every Customer Response's
+> `opportunityStages`, Option `metaJson` keys), as of 2026-12-25. Before it
 > `20270427090000_lost_customer_response` (data only: lost deals get the Customer Response they were lost on back from the audit log), before it
 > `20270426090000_combined_discount_policy` (Jira CRM-696: `ApprovalProcess.exemptAdmins`, §4.55; the `sales.discountPolicy`
 > setting in its new shape; `Product.maxDiscount` `No limit` renamed `Exempted`; approval processes of quotations that
@@ -875,7 +877,7 @@ Per the project's rules, deletes in the form builder are permanent (no reset/res
 
 Option `metaJson` keys the app reads: `ratingRule` on the options of the list the leads Customer Response field
 uses (`{ rule: followUpGap | daysSinceResponse | unansweredCalls, hot, warm }` or `{ rule: always, rating }`),
-`opportunityStages` (Sales Stage values; absent = every open stage) and `noFollowUp: true` on the options of the list
+`opportunityStages` (Sales Stage values, Closed Lost included, never Closed Won; absent = every open stage and Closed Lost) and `noFollowUp: true` on the options of the list
 the opportunities Customer Response field uses (`opportunity_customer_response`; the leads use their own `lead_customer_response`;
 the opportunity edit form offers only the options that fit the picked Sales Stage: `RhfSelect keepOptions`, CRM-192),
 `closesLead: true` on lead Status options (all validated by the API), and `durationMinutes` / `icon` on

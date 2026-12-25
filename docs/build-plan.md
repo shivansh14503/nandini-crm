@@ -1918,6 +1918,10 @@ One strict rule for everyone in place of limits per role (system design §8.44).
 - [x] A deal billed in parts is approved as a whole before its first sub-opportunity is Closed Won (CRM-700).
 - [x] The opportunity form shows the permissible limit and the actual benefit while it is filled in (CRM-701).
 
+### Phase 35 — Response Rules at Closed Lost (CRM-708, 2026-12-25)
+
+- [x] A Closed Lost column in Customer Response by Sales Stage: which responses a deal can be lost on.
+
 ## Part 3 — Keeping these documents current
 
 These four documents are part of the codebase. Rules (also in the root `CLAUDE.md`):
