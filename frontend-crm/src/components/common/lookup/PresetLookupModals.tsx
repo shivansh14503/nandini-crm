@@ -4,6 +4,7 @@ import React from 'react';
 import dynamic from 'next/dynamic';
 import { getNatureOfCalls, isListedUser } from '@/services/masterData.store';
 import { useMasterData } from '@/hooks/queries/useMasterData';
+import { usePermissions } from '@/hooks/usePermissions';
 import { useModuleListSummary, useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
 import { isActiveReferral, type Referral } from '@/types/referral.types';
 import { isActiveProduct, type Product } from '@/types/product.types';
@@ -229,13 +230,15 @@ export function ProductLookupModal({ open, onClose, onSelect, selectedValue, pro
 }
 
 /**
- * Referred By picker: the Active referrals only. "Create Referral Contact" opens the referral form in a dialog on top;
- * a new Active referral is picked straight away (an Inactive one can't be Referred By, so the picker stays open).
+ * Referred By picker: the Active referrals only. "Create Referral Contact" (for a role that may create one) opens
+ * the referral form in a dialog on top; a new Active referral is picked straight away (an Inactive one can't be
+ * Referred By, so the picker stays open).
  */
 export function ReferralLookupModal({ open, onClose, onSelect, selectedValue, initialFilterValues }: EntityLookupModalProps<Referral>) {
     // Pages of Active referrals (POST /api/referrals/lookup, pill `active`), only while open. Under the referrals list
     // key, so a referral added or deactivated elsewhere is reflected without reopening.
     const server = useServerLookupModal('referrals', { open, spec: REFERRAL_LOOKUP_PRESET.serverSpec, filterFields: REFERRAL_LOOKUP_PRESET.filterFields });
+    const { can } = usePermissions();
     const [creating, setCreating] = React.useState(false);
     // The Active referral the field names, else an exact name among the loaded rows.
     const selected = selectedValue?.trim().toLowerCase();
@@ -260,7 +263,7 @@ export function ReferralLookupModal({ open, onClose, onSelect, selectedValue, in
                 selectedId={selectedId}
                 {...REFERRAL_LOOKUP_PRESET}
                 initialFilterValues={initialFilterValues}
-                createAction={{ label: 'Create Referral Contact', onClick: () => setCreating(true) }}
+                createAction={can('referrals', 'create') ? { label: 'Create Referral Contact', onClick: () => setCreating(true) } : undefined}
             />
             {creating && <ReferralQuickCreateDialog open={open && creating} onClose={() => setCreating(false)} onSaved={handleCreated} />}
         </>

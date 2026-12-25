@@ -685,7 +685,11 @@ users hold with no row are added; deleted roles are not brought back.
 The frontend reads the same rules from `user.access` (`/api/auth/me`): `usePermissions()` hides New, Import, Edit,
 Export, Convert and Quick Create items, `navGroupsFor(user)` drops modules without View, and `isAdminUser(user)` shows
 the Admin Panel link. `frontend-crm/src/utils/permissions.ts` and `utils/roleAccess.ts` mirror the backend and are
-contract-tested.
+contract-tested. An open tab re-reads the role's rights every minute and when it comes back into view (`AppFreshness` →
+`refreshAccess`), so a change saved in Admin › Roles, Users or Security Groups reaches people already signed in without
+a reload (CRM-706). Every option that creates a record asks the module's Create right: Quick Create, New buttons and
+empty states, Create Contact / Create Referral Contact in the pickers, New Activity in the calendar (with selecting or
+tapping empty time) and Create Quote.
 
 **Other protections**
 

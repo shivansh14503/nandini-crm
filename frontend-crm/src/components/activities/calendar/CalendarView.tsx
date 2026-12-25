@@ -29,6 +29,7 @@ import './calendar.css';
 
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
+import { usePermissions } from '@/hooks/usePermissions';
 import { AppToast } from '@/components/common/AppToast';
 import { useBusyTimes, useCalendarFeed, useUpdateActivity } from '@/hooks/queries/useActivities';
 import { useCalendarHolidays } from '@/hooks/queries/useHolidays';
@@ -320,6 +321,8 @@ export default function CalendarView() {
         if (activityParam) setActivityId(activityParam);
     }
     const [related, setRelated] = useState<{ module: ActivityRelatedModule; id: string } | null>(null);
+    // Without the Create right nothing here offers a new activity: no button, no selecting or tapping empty time.
+    const canCreate = usePermissions().can('activities', 'create');
     const [quickCreate, setQuickCreate] = useState<{ open: boolean; prefill?: Partial<ActivityFormValues> }>({ open: false });
     const [filtersOpen, setFiltersOpen] = useState(false);
     // "Show busy times" (P2-6; `?busy=1`): colleagues' busy blocks as shaded background in the time grids.
@@ -621,7 +624,7 @@ export default function CalendarView() {
                     onPrev={() => api()?.prev()}
                     onNext={() => api()?.next()}
                     onToday={() => api()?.today()}
-                    onNew={() => openQuickCreate()}
+                    onNew={canCreate ? () => openQuickCreate() : undefined}
                     onRefresh={() => feed.refetch()}
                     refreshing={feed.isFetching}
                     onOpenFilters={isDesktop ? undefined : () => setFiltersOpen(true)}
@@ -631,8 +634,8 @@ export default function CalendarView() {
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
                     <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
                         {`Times in ${timeZoneAbbr(timeZone)} (${timeZone})`}
-                        {!coarsePointer && ' · Drag an activity to reschedule it, or select empty time to add one.'}
-                        {coarsePointer && ' · Long-press an activity to move it; tap empty time to add one.'}
+                        {!coarsePointer && ` · Drag an activity to reschedule it${canCreate ? ', or select empty time to add one' : ''}.`}
+                        {coarsePointer && ` · Long-press an activity to move it${canCreate ? '; tap empty time to add one' : ''}.`}
                         {holidayEntries.length > 0 && ' · Company holidays are shaded amber.'}
                     </Typography>
                 </Box>
@@ -703,10 +706,10 @@ export default function CalendarView() {
                         eventContent={renderEvent}
                         eventClick={onEventClick}
                         datesSet={onDatesSet}
-                        selectable
+                        selectable={canCreate}
                         selectMirror
                         select={onSelect}
-                        dateClick={onDateClick}
+                        dateClick={canCreate ? onDateClick : undefined}
                         eventDrop={reschedule}
                         eventResize={reschedule}
                         eventLongPressDelay={350}
@@ -753,7 +756,7 @@ export default function CalendarView() {
                 </Drawer>
             )}
 
-            {isPhone && (
+            {isPhone && canCreate && (
                 <Fab
                     aria-label="New activity"
                     onClick={() => openQuickCreate()}
