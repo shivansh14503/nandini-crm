@@ -4,7 +4,7 @@ import { useState } from 'react';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
-import { chartDrawn } from '@/components/reports/reportChart';
+import { chartDrawn } from '@/components/reports/reportChartRules';
 import { ROUTES } from '@/config/constants';
 import { useWidgetRun } from '@/hooks/queries/useDashboards';
 import { ApiClientError } from '@/services/apiClient';

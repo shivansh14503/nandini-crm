@@ -4873,6 +4873,9 @@ flowchart TB
   `PDF renderer failed to launch Chromium` with the real error, the path, every path tried and a `fix`, and the 503
   `PDF_RENDERER_UNAVAILABLE` message names the cause.
 - Health probe: `GET /api/health` (excluded from request logs).
+- The server runs Windows, where file names ignore capitals: no two files or folders of a folder may differ only in
+  capitals, extension left out (`ReportChart.tsx` / `reportChart.ts`), or `npm run build` fails there while it passes on
+  Linux (CRM-705). `backend-crm/src/validators/fileNames.test.ts` checks both apps.
 - **Caching and updates (CRM-554)**: page HTML goes out `Cache-Control: no-cache` (next.config.ts `headers()`; Next's
   own `s-maxage=31536000` on prerendered pages would let a caching proxy serve an old deploy's page), the hashed files
   under `/_next/static` keep Next's `public, max-age=31536000, immutable`, and every API answer defaults to
@@ -5598,7 +5601,7 @@ and the role's export limit apply exactly as on the list screen.
   - *Builder.* A "Related Totals" card lists the report's totals; its dialog (`ReportTotals.tsx`) picks the linked
     records (the catalog's `children`), what to work out, a label, and "Only count records where" (the condition
     builder over the child module's fields). The page adds the totals to the pickers itself
-    (`reportTotals.ts` `catalogWithTotals`, the server's rules again), as columns, totals and, in Conditions, number
+    (`reportTotalRules.ts` `catalogWithTotals`, the server's rules again), as columns, totals and, in Conditions, number
     fields under "Related totals". A new total becomes the table's last column; removing one also removes its column,
     sort, totals and the conditions on it. A shared report opened by a role without View on the child module loses
     that total's column, and its conditions on it keep no record (the builder says so).
@@ -5606,7 +5609,7 @@ and the role's export limit apply exactly as on the list screen.
 - **Views and chart types** (RPT-07, CRM-400). Every definition carries `view` (Table / Chart / Both) and `chart`
   (Bar, Column, Stacked column, Line, Area, Pie, Donut, Funnel, Number); a table report also `chartBy` and
   `chartMeasure`. What is drawn is worked out by a few pure rules, the same on the server (`reports/report.chart.ts`)
-  and the page (`components/reports/reportChart.ts`):
+  and the page (`components/reports/reportChartRules.ts`):
   - `chartSummary(definition)` is the summary a chart plots: a summary report itself, or for a table report its
     records counted (or `chartMeasure` totalled) per value of `chartBy` under the same conditions, so a table
     report's chart is an ordinary `aggregate` run and the table stays one line per record. No `chartBy` = no chart

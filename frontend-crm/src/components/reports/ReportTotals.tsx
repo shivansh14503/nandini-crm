@@ -20,7 +20,7 @@ import {
 } from '@/types/report.types';
 import { tidyConditions, useChildConditionFields } from './ReportConditions';
 import { FieldPicker } from './ReportSetupPanel';
-import { childModuleOf, defaultTotalLabel, newTotalId, resolveTotals } from './reportTotals';
+import { childModuleOf, defaultTotalLabel, newTotalId, resolveTotals } from './reportTotalRules';
 import { fieldLabelSx, hintSx } from './reportUi';
 
 /**

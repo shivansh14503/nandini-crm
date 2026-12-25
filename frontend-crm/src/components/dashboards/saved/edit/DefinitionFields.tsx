@@ -5,7 +5,7 @@ import { Box, MenuItem, TextField } from '@mui/material';
 import { ReportModuleTree } from '@/components/reports/ReportModuleTree';
 import { conditionPaths, pathsShown } from '@/components/reports/reportPaths';
 import { ChartSetup, FieldPicker, SummarySetup, TableSetup } from '@/components/reports/ReportSetupPanel';
-import { catalogWithTotals, CHILD_TOTALS_GROUP, resolveTotals } from '@/components/reports/reportTotals';
+import { catalogWithTotals, CHILD_TOTALS_GROUP, resolveTotals } from '@/components/reports/reportTotalRules';
 import type { ConditionBuilderField } from '@/components/settings/conditions/ConditionBuilder';
 import { inputSx } from '@/components/settings/form-customization/builderUi';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
