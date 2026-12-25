@@ -1134,8 +1134,8 @@ model OpportunityLineItem {
 /// finished half of a product. It shows the parent's details read-only and keeps its own copy of the parent's lines,
 /// which can only be removed or billed in part: a lower quantity, or for a Service line a part of its amount (CRM-614),
 /// never above what is left to bill on the parent line. The parent stays the whole deal: sub-opportunities never count
-/// in opportunity totals, scorecards or the pipeline. Status In Process → Closed Won (Invoice No + Date, everything
-/// frozen); never cancelled (CRM-624). Deleting one (CRM-693, soft: it goes to the Recycle Bin) frees what it billed. See
+/// in opportunity totals, scorecards or the pipeline. Status In Process → Closed Won (everything frozen; Invoice
+/// No + Date may still be empty, CRM-707); never cancelled (CRM-624). Deleting one (CRM-693, soft: it goes to the Recycle Bin) frees what it billed. See
 /// sub-opportunities/subOpportunity.billing.ts and docs/system-design.md "Sub-opportunities".
 model SubOpportunity {
   id                 String    @id @default(uuid()) @db.NVarChar(50)
@@ -1148,7 +1148,7 @@ model SubOpportunity {
   status             String    @default("In Process") @db.NVarChar(20)
   invoiceNo          String?   @db.NVarChar(30)
   invoiceDate        DateTime? @db.Date
-  /// When and by whom it was marked as Closed Won (its invoice raised).
+  /// When and by whom it was marked as Closed Won.
   closedWonAt        DateTime?
   closedWonBy        String?   @db.NVarChar(50)
   /// string[] as JSON: the parent's Product Category values its lines still hold (CRM-177 rule).
