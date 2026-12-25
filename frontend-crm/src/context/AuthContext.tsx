@@ -63,6 +63,11 @@ interface AuthContextType {
     stopImpersonation: () => Promise<void>;
     /** Re-reads the user from GET /api/auth/me; only a 401 signs the user out (other errors keep the current user). */
     refreshUser: () => Promise<void>;
+    /**
+     * Re-reads only what the signed-in user's role allows, so an admin's change to their role reaches a tab that is
+     * already open (CRM-706). Nothing re-renders while it is the same; a failed read keeps what is there.
+     */
+    refreshAccess: () => Promise<void>;
     /** Merges fields the app already has (a saved name or photo) into the signed-in user, without a request. */
     updateUser: (patch: Partial<User>) => void;
     clearError: () => void;
@@ -211,6 +216,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setLoading(false);
         }
     }, [handleSessionEnded, queryClient]);
+
+    const refreshAccess = useCallback(async () => {
+        if (!userRef.current || sessionExpiredRef.current) return;
+        try {
+            const { user: fresh } = await authService.getMe();
+            setUser((current) => {
+                // Another identity answering (a switch in another tab) is handled by subscribeIdentitySwitch.
+                if (!current || current.id !== fresh.id) return current;
+                if (current.role === fresh.role && JSON.stringify(current.access) === JSON.stringify(fresh.access)) return current;
+                return { ...current, role: fresh.role, access: fresh.access };
+            });
+        } catch {
+            // A 401 is handled app-wide (subscribeApiErrors); anything else says nothing about the role.
+        }
+    }, []);
 
     const updateUser = useCallback((patch: Partial<User>) => {
         setUser((current) => (current ? { ...current, ...patch } : current));
@@ -449,6 +469,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 startImpersonation,
                 stopImpersonation,
                 refreshUser,
+                refreshAccess,
                 updateUser,
                 clearError,
             }}

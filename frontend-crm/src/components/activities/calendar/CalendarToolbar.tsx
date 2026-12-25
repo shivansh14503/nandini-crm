@@ -67,7 +67,8 @@ export interface CalendarToolbarProps {
     onPrev: () => void;
     onNext: () => void;
     onToday: () => void;
-    onNew: () => void;
+    /** New Activity; left out when the role may not create activities. */
+    onNew?: () => void;
     onRefresh: () => void;
     refreshing?: boolean;
     /** Shown when the filter rail is collapsed (tablet, phone). */
@@ -238,7 +239,7 @@ export function CalendarToolbar({
                     </IconButton>
                 </Tooltip>
                 {filtersButton}
-                {!compact && (
+                {!compact && onNew && (
                     <Button onClick={onNew} variant="contained" startIcon={<AddIcon />} sx={brandGradientButtonSx}>
                         New Activity
                     </Button>
