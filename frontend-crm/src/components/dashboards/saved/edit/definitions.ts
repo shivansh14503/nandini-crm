@@ -1,4 +1,4 @@
-import { chartDrawn, chartProblem, chartShape, chartSummary } from '@/components/reports/reportChart';
+import { chartDrawn, chartProblem, chartShape, chartSummary } from '@/components/reports/reportChartRules';
 import { pathsShown } from '@/components/reports/reportPaths';
 import { DATE_TYPES, defaultDefinition } from '@/components/reports/reportUi';
 import { isConditionGroup, type ConditionGroup, type ConditionRule } from '@/lib/conditions/conditions';

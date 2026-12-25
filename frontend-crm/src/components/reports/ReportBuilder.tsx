@@ -46,9 +46,9 @@ import { ChartSetup, SummarySetup, TableSetup } from './ReportSetupPanel';
 import { newTotal, ReportTotalDialog, TotalsSetup } from './ReportTotals';
 import { SaveReportDialog, type SaveReportValues } from './SaveReportDialog';
 import { ScheduleButton } from './schedules/ScheduleButton';
-import { chartSummary, dataDefinition, reportParts } from './reportChart';
+import { chartSummary, dataDefinition, reportParts } from './reportChartRules';
 import { conditionPaths, pathsShown } from './reportPaths';
-import { catalogWithTotals, CHILD_TOTALS_GROUP, conditionsWithout, resolveTotals, setupWithout } from './reportTotals';
+import { catalogWithTotals, CHILD_TOTALS_GROUP, conditionsWithout, resolveTotals, setupWithout } from './reportTotalRules';
 import { defaultDefinition, definitionKey, fieldLabelSx, hintSx, withRecords } from './reportUi';
 
 /**

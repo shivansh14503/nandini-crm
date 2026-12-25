@@ -19,7 +19,7 @@ import {
     type TableReportResult,
 } from '@/types/report.types';
 import { ReportChart, type ChartPoint, type ChartSelect } from './ReportChart';
-import { chartDrawn, stackedSeries } from './reportChart';
+import { chartDrawn, stackedSeries } from './reportChartRules';
 import { formatMeasure, hintSx } from './reportUi';
 
 /** The Reports page's results (RPT-02): a table report's page of records, or a summary's groups with totals. */

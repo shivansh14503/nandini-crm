@@ -22,7 +22,7 @@ import {
     type SummaryDefinition,
     type TableDefinition,
 } from '@/types/report.types';
-import { chartProblem, chartShape, chartSummary } from './reportChart';
+import { chartProblem, chartShape, chartSummary } from './reportChartRules';
 import { DATE_TYPES, fieldLabelSx, hintSx } from './reportUi';
 
 /** The setup of a table or summary report (RPT-02): columns and sort, or groups and totals; and its chart (RPT-07). */

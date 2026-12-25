@@ -1,5 +1,5 @@
 import { isConditionGroup, type ConditionGroup, type ConditionRule } from '@/lib/conditions/conditions';
-import { dataDefinition } from '@/components/reports/reportChart';
+import { dataDefinition } from '@/components/reports/reportChartRules';
 import { pathsShown } from '@/components/reports/reportPaths';
 import { defaultDefinition } from '@/components/reports/reportUi';
 import type { DashboardPeople, PeopleChoice, WidgetFilters } from '@/types/dashboard.types';
