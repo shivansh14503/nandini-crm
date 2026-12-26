@@ -7,6 +7,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { PULSE_AREA } from './pulse.access.js';
 import { personDay } from './pulse.day.js';
+import { dailyGoals, saveDailyGoals } from './pulse.goals.js';
 import { acceptPulseNotice, noticeStatus, pulseMe } from './pulse.me.js';
 import { pulseNow } from './pulse.now.js';
 import { beatSchema, recordBeat } from './pulse.record.js';
@@ -32,6 +33,9 @@ import { pulseViews } from './pulse.views.js';
  *                          right to export)
  *   GET  /people/:username/day?date=  → PulsePersonDay: one person's day (today by default); also my own, while the setting
  *                          `access.ownDay` allows it
+ *   GET  /goals          → PulseDailyGoals: the people whose daily goals I set, with the goals they have (403 for who sets
+ *                          nobody's)
+ *   PUT  /goals          { goals: [{ username, metric, target }] } → the same: goals from today on; null ends one
  *   POST /people/:username/remind  { record? } → { remindedAt }: a notification asking them to look at their work, or at one
  *                          open record of theirs; at most one in two hours, then `remindedAt` is that of the last
  *
@@ -43,6 +47,7 @@ export const LIMITS = {
     beat: { max: 120, windowSeconds: 60, message: 'Too many requests. Please wait a minute.' },
     read: { max: 120, windowSeconds: 60, message: 'You are opening Pulse screens too fast. Please wait a minute.' },
     export: { max: 10, windowSeconds: 600, message: 'Too many exports. Please wait a few minutes.' },
+    goals: { max: 60, windowSeconds: 600, message: 'Too many changes of goals. Please wait a few minutes.' },
     remind: { max: 60, windowSeconds: 600, message: 'Too many reminders. Please wait a few minutes.' },
 } as const;
 
@@ -105,6 +110,14 @@ pulseRouter.get('/team', reading, async (req: Request, res: Response) => {
 
 pulseRouter.get('/team/export', limit('export'), async (req: Request, res: Response) => {
     await exportTeamWork(res, req.query, requireUser(req));
+});
+
+pulseRouter.get('/goals', reading, async (req: Request, res: Response) => {
+    sendSuccess(res, await dailyGoals(requireUser(req)));
+});
+
+pulseRouter.put('/goals', limit('goals'), async (req: Request, res: Response) => {
+    sendSuccess(res, await saveDailyGoals(req.body, requireUser(req)));
 });
 
 pulseRouter.get('/people/:username/day', reading, async (req: Request, res: Response) => {

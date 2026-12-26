@@ -88,6 +88,7 @@ model User {
   preference    UserPreference?
   mailbox       UserMailbox?
   goals         UserGoal[]
+  dailyGoals    DailyGoal[]
   pushSubscriptions PushSubscription[]
   invites       UserInvite[]
   passwordHistory PasswordHistory[]
@@ -4177,6 +4178,25 @@ model UserGoal {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([userId, metric, month])
+}
+
+/// A person's goal for a working day, for one figure of Pulse (Jira CRM-713). A goal stands from its `day` on, until a
+/// later row of the same person and figure: a day's goal is the newest row at or before it. Goes with the user.
+model DailyGoal {
+  userId    Int
+  /// calls | meetings (visits too) | followUps
+  metric    String   @db.NVarChar(20)
+  /// The first day it applies to, in the business time zone.
+  day       DateTime @db.Date
+  /// How many on a working day; null = no goal from that day on.
+  target    Int?
+  /// Who set it (`Users.username`).
+  setBy     String   @db.NVarChar(50)
+  updatedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([userId, metric, day])
 }
 
 /// A customer email template (COM-01): subject and plain-text body with {{merge fields}}, for one module's records or

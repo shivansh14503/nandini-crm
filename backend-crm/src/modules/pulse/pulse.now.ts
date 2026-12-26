@@ -3,13 +3,14 @@ import { ENV } from '../../config/env.js';
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { sharedRead } from '../../utils/sharedRead.js';
-import { addDays, instantToZonedWallClock, zonedStartOfDay, zonedWallClockToInstant } from '../../utils/zonedTime.js';
+import { addDays, instantToZonedWallClock, zonedDayOf, zonedStartOfDay, zonedWallClockToInstant } from '../../utils/zonedTime.js';
 import { businessCalendar } from '../business-hours/businessHours.service.js';
 import { isBusinessDay, openIntervalsOn, type BusinessCalendar } from '../business-hours/businessTime.js';
 import { clockAt, type Clock } from '../dashboards/screens/screen.context.js';
 import { assertSeesPeople, sightOf } from './pulse.access.js';
 import { busyBetween, runningAt, tookPlace, type Busy } from './pulse.busy.js';
 import { latestChanges } from './pulse.events.js';
+import { loadGoalBook, reachedOn, type DayGoals } from './pulse.goals.js';
 import { acceptances } from './pulse.notice.js';
 import { inTeam, peopleOf, teamsOf, type PulseUser } from './pulse.people.js';
 import { spansOf } from './pulse.record.js';
@@ -19,7 +20,7 @@ import { noteView } from './pulse.views.js';
 import { loadPulse, type PulseSettings } from './pulse.setting.js';
 import { GAP_MS, secondsOf, type Span } from './pulse.spans.js';
 import type { PulseFlag, PulseHours, PulseNow, PulseNowRow, PulseShare, PulseState, PulseStretch } from './pulse.types.js';
-import { onTimeShare, workOf, type PersonWork } from './pulse.work.js';
+import { followUpCounts, onTimeShare, workOf, type PersonWork } from './pulse.work.js';
 
 /**
  * Pulse › Right now (CRM-688): one row per person with what they have open, their day so far, what is due and whether they
@@ -52,6 +53,10 @@ export interface NowFacts {
     /** Today's calls, meetings and visits, in order. */
     busy: readonly Busy[];
     work: PersonWork | undefined;
+    /** Follow-ups made today. */
+    followUps: number;
+    /** Today's goals. */
+    goals: DayGoals;
     remindedAt: Date | null;
 }
 
@@ -118,7 +123,9 @@ export function nowRow(facts: NowFacts, { clock, workday, workdays, settings: { 
         if (onTime !== null) flags.push('slipping');
     }
 
-    const took = tookPlace(busy, now).map(({ from, to, title, activityId }): PulseStretch => ({
+    const happened = tookPlace(busy, now);
+    const begun = happened.filter(({ from }) => zonedDayOf(from, timeZone) === today);
+    const took = happened.map(({ from, to, title, activityId }): PulseStretch => ({
         from: from.toISOString(),
         to: (to < now ? to : now).toISOString(),
         kind: 'busy',
@@ -136,6 +143,7 @@ export function nowRow(facts: NowFacts, { clock, workday, workdays, settings: { 
         day: [...stretchesOf(spans), ...took],
         activeSeconds: spans.reduce((sum, span) => sum + (span.state === 'active' ? secondsOf(span) : 0), 0),
         due: { total: due?.total ?? 0, done: due?.done ?? 0, late },
+        goals: reachedOn(facts.goals, (key) => (key === 'followUps' ? facts.followUps : begun.filter(({ kind }) => (kind === 'call') === (key === 'calls')).length)),
         onTime,
         remindedAt: facts.remindedAt?.toISOString() ?? null,
     };
@@ -203,6 +211,8 @@ interface NowReading {
     spans: Map<number, Span[]>;
     busy: Map<string, Busy[]>;
     work: Map<string, PersonWork>;
+    /** Follow-ups made today, by username in lower case. */
+    followUps: Map<string, number>;
     accepted: Map<number, Date>;
     seenBefore: Map<number, Date>;
 }
@@ -212,26 +222,29 @@ async function readNow(users: readonly PulseUser[], settings: PulseSettings, clo
     const ids = users.map((user) => user.id);
     const usernames = users.map(({ person }) => person.username);
     const workdays = workdaysBefore(calendar, day, SLIPPING_DAYS);
-    const [spans, busy, work, accepted] = await Promise.all([
+    const [start, end] = [zonedStartOfDay(day, timeZone), zonedStartOfDay(addDays(day, 1), timeZone)];
+    const [spans, busy, work, followUps, accepted] = await Promise.all([
         spansOf(ids, day),
-        settings.record.meetings ? busyBetween(usernames, zonedStartOfDay(day, timeZone), zonedStartOfDay(addDays(day, 1), timeZone)) : [],
+        settings.record.meetings ? busyBetween(usernames, start, end) : [],
         workOf(usernames, workdays[0] ?? day, day, clock),
+        followUpCounts(start, end, timeZone),
         acceptances(settings.notice.text),
     ]);
     const spansBy = Map.groupBy(spans, (span) => span.userId);
     const absent = ids.filter((id) => !spansBy.has(id));
-    return { clock, workdays, spans: spansBy, busy: Map.groupBy(busy, (one) => one.username), work, accepted, seenBefore: await seenBefore(absent, day) };
+    return { clock, workdays, spans: spansBy, busy: Map.groupBy(busy, (one) => one.username), work, followUps: new Map(followUps.map(({ username, count }) => [username.trim().toLowerCase(), count])), accepted, seenBefore: await seenBefore(absent, day) };
 }
 
 /** The rows of `users` as `viewer` may see them: the names of records are theirs, the rest is the same for everybody. */
 export async function nowRows(users: readonly PulseUser[], viewer: AuthUser, settings: PulseSettings, clock: Clock, calendar: BusinessCalendar, reading = readNow(users, settings, clock, calendar)): Promise<PulseNowRow[]> {
-    const { spans, busy, work, accepted, seenBefore: before, workdays, clock: readAt } = await reading;
+    const { spans, busy, work, followUps, accepted, seenBefore: before, workdays, clock: readAt } = await reading;
     const open = [...spans.values()].flatMap((theirs) => {
         const last = theirs.at(-1);
         return last?.recordId ? [{ module: last.module, id: last.recordId }] : [];
     });
-    const [names, reminders] = await Promise.all([
+    const [names, goals, reminders] = await Promise.all([
         recordNames([...open, ...[...busy.values()].flat().map((one) => ({ module: 'activities', id: one.activityId }))], viewer),
+        loadGoalBook(settings, calendar, readAt.day),
         lastReminders(
             users.map(({ person }) => person.username),
             clock.now,
@@ -247,6 +260,8 @@ export async function nowRows(users: readonly PulseUser[], viewer: AuthUser, set
                 seenBefore: before.get(user.id) ?? null,
                 busy: busy.get(user.person.username) ?? [],
                 work: work.get(user.person.username.trim().toLowerCase()),
+                followUps: followUps.get(user.person.username.trim().toLowerCase()) ?? 0,
+                goals: goals(user, readAt.day, spans.has(user.id)),
                 remindedAt: reminders.get(user.person.username.trim().toLowerCase()) ?? null,
             },
             context,

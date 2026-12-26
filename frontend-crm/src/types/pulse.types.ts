@@ -31,6 +31,8 @@ export interface PulseMe {
     sees: 'everyone' | 'people' | 'nobody';
     /** They may export it. */
     canExport: boolean;
+    /** They set the daily goals of somebody. */
+    setsGoals: boolean;
     /** They change the Pulse settings and read the view log (admin area Pulse). */
     manages: boolean;
     /** The user sees their own day in My Profile. */
