@@ -20,11 +20,12 @@ const row = (username: string, over: Partial<PulseNowRow> = {}): PulseNowRow => 
     day: [],
     activeSeconds: 3600,
     due: { total: 0, done: 0, late: 0 },
+    goals: null,
     onTime: null,
     remindedAt: null,
     ...over,
 });
-const work = (over: Partial<PulseWork> = {}): PulseWork => ({ onTime: null, followUps: 0, calls: 0, meetings: 0, emails: 0, activeSeconds: 0, ...over });
+const work = (over: Partial<PulseWork> = {}): PulseWork => ({ onTime: null, goals: null, followUps: 0, calls: 0, meetings: 0, emails: 0, activeSeconds: 0, ...over });
 const summaryOf = (people: { row: PulseNowRow; work: PulseWork }[], together = work()) => dailySummary({ day: DAY, people, together, appUrl: APP, formats: DEFAULT_DISPLAY_FORMATS });
 
 describe('summaryDue', () => {
@@ -72,6 +73,12 @@ describe('dailySummary', () => {
         );
         assert.deepEqual([together?.detail, together?.done, together?.active], ['1 follow-up · 3 calls · 12 emails', '3 of 4', '2h 56m each']);
         assert.equal(subject, 'Your team’s day, Thu 24 Dec: 3 of 4 done');
+    });
+    it('says how much of a goal was reached, also when nothing was', () => {
+        const goals = (calls: number) => ({ share: 0, goals: [{ key: 'calls' as const, target: 10, done: calls }, { key: 'meetings' as const, target: 1, done: 0 }] });
+        const { people, together } = summaryOf([{ row: row('asha', { goals: goals(6) }), work: work({ calls: 6, followUps: 2 }) }, { row: row('ravi', { goals: goals(4) }), work: work({ calls: 4 }) }], work({ calls: 10, followUps: 2 }));
+        assert.deepEqual(people.map(({ detail }) => detail), ['2 follow-ups · 6 of 10 calls · 0 of 1 meeting', '4 of 10 calls · 0 of 1 meeting']);
+        assert.equal(together?.detail, '2 follow-ups · 10 of 20 calls · 0 of 2 meetings');
     });
     it('has no total for one person and says when nothing was due', () => {
         const { together, headline } = summaryOf([{ row: row('asha'), work: work() }]);

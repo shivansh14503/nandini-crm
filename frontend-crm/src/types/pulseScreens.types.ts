@@ -34,6 +34,24 @@ export interface PulseDue {
     late: number;
 }
 
+/** What a daily goal is set for. Meetings count visits too; follow-ups are those made on leads and opportunities. */
+export type PulseGoalKey = 'calls' | 'meetings' | 'followUps';
+
+/** What was asked for on a day, or on the days of a period, and what was done on them. */
+export interface PulseGoal {
+    key: PulseGoalKey;
+    target: number;
+    done: number;
+}
+
+/** Somebody's daily goals. */
+export interface PulseGoals {
+    /** How much of them is reached, in %: the average, none counting for more than all of it. */
+    share: number;
+    /** At least one. */
+    goals: PulseGoal[];
+}
+
 /** Why somebody needs attention: not signed in, idle for long, a lot late, or often not done on time. */
 export type PulseFlag = 'missing' | 'idle' | 'late' | 'slipping';
 
@@ -92,6 +110,8 @@ export interface PulseNowRow {
     day: PulseStretch[];
     activeSeconds: number;
     due: PulseDue;
+    /** Today's goals so far; null without any, or away. */
+    goals: PulseGoals | null;
     /** The share done on time over the last working days, in %, when that is why they need attention. */
     onTime: number | null;
     /** Somebody reminded them a short while ago. */
@@ -143,6 +163,12 @@ export interface PulseFigure {
     usual: number | null;
 }
 
+/** One a daily goal can be set for. */
+export interface PulseGoalFigure extends PulseFigure {
+    /** The day's goal; null without one. */
+    goal: number | null;
+}
+
 /** Something still to do today. */
 export interface PulseTask {
     record: PulseRecord;
@@ -174,8 +200,10 @@ export interface PulsePersonDay {
     /** The newest first. */
     moments: PulseMoment[];
     /** Usual = by this time of day, for today. Meetings count visits too; both null when Pulse leaves them out (a setting). */
-    calls: PulseFigure | null;
-    meetings: PulseFigure | null;
+    calls: PulseGoalFigure | null;
+    meetings: PulseGoalFigure | null;
+    /** Made on leads and opportunities. */
+    followUps: PulseGoalFigure;
     emails: PulseFigure;
     changes: PulseFigure;
     activeSeconds: PulseFigure;
@@ -215,6 +243,8 @@ export interface PulseWork {
     /** The share done by its date, in %, of what was due before today; null when nothing was. */
     onTime: number | null;
     followUps: number;
+    /** The daily goals of the days before today, added up; null without any. */
+    goals: PulseGoals | null;
     /** Null when Pulse leaves them out (a setting). Meetings count visits too. */
     calls: number | null;
     meetings: number | null;
@@ -251,4 +281,12 @@ export interface PulseTeamWork {
     /** From how much done on time (in %) somebody doesn't need attention; null = that rule is off. */
     onTimeBelow: number | null;
     teams: PulseTeam[];
+}
+
+// ── Daily goals ──────────────────────────────────────────────────────────────
+
+/** The people whose daily goals the viewer sets, by name, with the goals they have today (null = none), one per metric. */
+export interface PulseDailyGoals {
+    metrics: { key: PulseGoalKey; label: string; money: boolean; max: number }[];
+    people: { username: string; name: string; photoUrl: string | null; targets: (number | null)[] }[];
 }

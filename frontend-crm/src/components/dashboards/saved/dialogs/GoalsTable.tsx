@@ -4,7 +4,7 @@ import { memo, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, ty
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import { Box } from '@mui/material';
 import { UserAvatar } from '@/components/common/UserAvatar';
-import type { GoalMetricKey, GoalTargetsDto } from '@/types/dashboard.types';
+import type { GoalTargets } from '@/types/dashboard.types';
 import { dash, ellipsis, focusRing, HOVER, stillSx, tint, tnum, type, type Sx } from '../../kit/dash';
 import { Figure } from '../../kit/Figure';
 import { exactFigure, plural } from '../../kit/numbers';
@@ -13,7 +13,11 @@ import { boxText, goalProblem, groupedGoal, pastedCells, readGoal, type Fill, ty
 
 export interface GoalsTableProps {
     ref: Ref<HTMLDivElement>;
-    goals: GoalTargetsDto;
+    /** What the goals are, for who can't see the dialog's title. */
+    label: string;
+    goals: GoalTargets;
+    /** What each figure counts. */
+    counted: Readonly<Record<string, string>>;
     /** The people listed: all of them, or those searched for. */
     people: readonly GoalPerson[];
     /** Said when nobody is listed. */
@@ -27,18 +31,12 @@ export interface GoalsTableProps {
     totals: readonly number[];
     empty: readonly number[];
     /** Null for everyone. Undefined text puts a box back to what it was. */
-    onType: (username: string | null, metric: GoalMetricKey, text: string | undefined) => void;
+    onType: (username: string | null, metric: string, text: string | undefined) => void;
 }
 
 /** A box by its row (0 = "Same for everyone", then the people listed) and its column, if it can be typed in. */
 export const boxAt = (table: HTMLElement | null, row: number, column: number) => table?.querySelector<HTMLInputElement>(`[data-box="${row}:${column}"]:not(:disabled)`) ?? null;
 const placeOf = (target: EventTarget) => (target instanceof HTMLElement && target.dataset.box ? target.dataset.box.split(':').map(Number) : null);
-
-const COUNTED: Readonly<Record<GoalMetricKey, string>> = {
-    won: 'Grand Total of the opportunities won in the month',
-    leads: 'Leads created in the month',
-    activities: 'Activities of the month that were completed',
-};
 
 const widthOf = ({ money }: GoalMetric) => `minmax(0, ${money ? 1.45 : 1}fr)`;
 /** On a phone a person's name takes a line of its own, with the boxes under it. */
@@ -52,7 +50,7 @@ const listHeight = (people: number) => ({ xs: `min(${people * 101}px, 100dvh - 3
  * The goals of a team as a spreadsheet: Tab goes across, Enter and the arrow keys go down and up a column, Escape puts a
  * box back, and a block copied from a spreadsheet fills the boxes from the one it is pasted into.
  */
-export function GoalsTable({ ref, goals, people, nobody, typed, everyone, fill, totals, empty, onType }: GoalsTableProps) {
+export function GoalsTable({ ref, label, goals, counted, people, nobody, typed, everyone, fill, totals, empty, onType }: GoalsTableProps) {
     const { metrics } = goals;
     const columns = columnsOf(metrics);
     const count = goals.people.length;
@@ -85,14 +83,14 @@ export function GoalsTable({ ref, goals, people, nobody, typed, everyone, fill, 
     };
 
     return (
-        <Box ref={ref} role="table" aria-label="Monthly goals" onKeyDown={onKeyDown} onPaste={onPaste} sx={{ minWidth: 0 }}>
+        <Box ref={ref} role="table" aria-label={label} onKeyDown={onKeyDown} onPaste={onPaste} sx={{ minWidth: 0 }}>
             <Box role="row" sx={{ ...rowSx, gridTemplateColumns: columns, display: { xs: 'none', sm: 'grid' }, position: 'sticky', top: 0, zIndex: 2, height: 36, backgroundColor: dash.card }}>
                 <Box role="columnheader" sx={type.small}>
                     Person
                 </Box>
                 {metrics.map((metric) => (
                     <Box key={metric.key} role="columnheader" sx={{ minWidth: 0, display: 'flex', justifyContent: 'flex-end' }}>
-                        <Box component="span" tabIndex={0} data-tip={`${metric.label}\n${COUNTED[metric.key]}, by Assigned To`} sx={{ ...type.small, ...ellipsis, px: '11px', py: '4px', borderRadius: '8px', cursor: 'help', ...focusRing }}>
+                        <Box component="span" tabIndex={0} data-tip={`${metric.label}\n${counted[metric.key]}`} sx={{ ...type.small, ...ellipsis, px: '11px', py: '4px', borderRadius: '8px', cursor: 'help', ...focusRing }}>
                             {metric.label}
                         </Box>
                     </Box>
@@ -223,8 +221,8 @@ function GoalBox({ place, metric, label, text, typed, saved, placeholder, disabl
     const input = useRef<HTMLInputElement>(null);
     const pressed = useRef(false);
     const [editing, setEditing] = useState(false);
-    const goal = readGoal(text, money);
-    const problem = !editing && goal === undefined ? goalProblem(text, money) : null;
+    const goal = readGoal(text, metric);
+    const problem = !editing && goal === undefined ? goalProblem(text, metric) : null;
     const changed = saved !== undefined && goal !== undefined && goal !== saved;
 
     // Typing replaces what is there, as in a spreadsheet: selected once the box shows its plain digits.

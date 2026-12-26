@@ -6,10 +6,12 @@ import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import { Box } from '@mui/material';
 import { UserAvatar } from '@/components/common/UserAvatar';
-import { dash, ellipsis, HOVER, srOnly, stillSx, tint, tnum, type, type Sx } from '@/components/dashboards/kit/dash';
+import { dash, ellipsis, focusRing, HOVER, srOnly, stillSx, tint, tnum, type, type Sx } from '@/components/dashboards/kit/dash';
 import type { PulseBusyKind, PulseNow, PulseNowRow } from '@/types/pulseScreens.types';
 import { DayStrip, HourAxis } from '../kit/DayStrip';
 import { StateMark, WarnChip } from '../kit/marks';
+import { GoalMeter } from '../kit/GoalMeter';
+import { goalLines } from '../kit/goals';
 import { PersonName } from '../kit/PersonName';
 import { RecordName } from '../kit/RecordName';
 import { lengthText } from '../kit/time';
@@ -79,6 +81,15 @@ const DueCount = ({ row: { due } }: { row: PulseNowRow }) =>
         </Box>
     ) : null;
 
+/** How much of today's goals is reached. */
+const GoalShare = ({ row: { goals } }: { row: PulseNowRow }) =>
+    goals && (
+        <Box component="span" data-tip={goalLines(goals)} tabIndex={0} sx={{ display: 'inline-flex', alignItems: 'center', gap: '7px', borderRadius: '5px', whiteSpace: 'nowrap', color: dash.ink2, ...tnum, ...focusRing }}>
+            <GoalMeter share={goals.share / 100} sx={{ width: 34 }} />
+            {goals.share}%
+        </Box>
+    );
+
 /** For who needs attention, and who was just reminded. */
 function Remind({ row, self, sending, onRemind }: { row: PulseNowRow } & Pick<NowListProps, 'self' | 'sending' | 'onRemind'>) {
     const { username, name } = row.person;
@@ -86,8 +97,9 @@ function Remind({ row, self, sending, onRemind }: { row: PulseNowRow } & Pick<No
     return <RemindButton name={name} remindedAt={row.remindedAt} sending={sending === username} onRemind={() => onRemind(username)} />;
 }
 
-const COLUMNS = 'minmax(150px, .85fr) minmax(250px, 1.6fr) minmax(220px, 2.1fr) 58px 128px 84px';
-const rowSx: Sx = { display: 'grid', gridTemplateColumns: COLUMNS, alignItems: 'center', columnGap: '14px', pl: '16px', pr: '12px' };
+/** The goals have a column once somebody has one. */
+const columnsOf = (goals: boolean) => (goals ? 'minmax(150px, .85fr) minmax(220px, 1.6fr) minmax(190px, 2.1fr) 58px 78px 128px 84px' : 'minmax(150px, .85fr) minmax(250px, 1.6fr) minmax(220px, 2.1fr) 58px 128px 84px');
+const rowSx: Sx = { display: 'grid', alignItems: 'center', columnGap: '14px', pl: '16px', pr: '12px' };
 const Cell = ({ children, sx }: { children?: ReactNode; sx?: Sx }) => (
     <Box role="cell" sx={{ minWidth: 0, ...sx }}>
         {children}
@@ -101,10 +113,12 @@ const Head = ({ children, sx }: { children: ReactNode; sx?: Sx }) => (
 
 /** Everybody in one table: a line each. */
 export function NowTable({ data, rows, back, ...remind }: NowListProps) {
+    const withGoals = rows.some((row) => row.goals !== null);
+    const gridTemplateColumns = columnsOf(withGoals);
     return (
         <Box sx={{ position: 'relative', overflowX: 'auto' }}>
-            <Box role="table" aria-label="Everyone today" sx={{ minWidth: 980, fontSize: '0.8125rem' }}>
-                <Box role="row" sx={{ ...rowSx, minHeight: 30, ...type.small, color: dash.ink2 }}>
+            <Box role="table" aria-label="Everyone today" sx={{ minWidth: withGoals ? 1020 : 980, fontSize: '0.8125rem' }}>
+                <Box role="row" sx={{ ...rowSx, gridTemplateColumns, minHeight: 30, ...type.small, color: dash.ink2 }}>
                     <Head>Person</Head>
                     <Head>Now</Head>
                     <Head>
@@ -114,6 +128,7 @@ export function NowTable({ data, rows, back, ...remind }: NowListProps) {
                         <HourAxis hours={data.hours} />
                     </Head>
                     <Head sx={{ textAlign: 'right' }}>Active</Head>
+                    {withGoals && <Head sx={{ textAlign: 'right' }}>Goals</Head>}
                     <Head sx={{ textAlign: 'right' }}>Due today</Head>
                     <Head>
                         <Box component="span" sx={srOnly}>
@@ -125,7 +140,7 @@ export function NowTable({ data, rows, back, ...remind }: NowListProps) {
                     <Box
                         key={row.person.username}
                         role="row"
-                        sx={{ ...rowSx, minHeight: 38, overflow: 'hidden', borderTop: `1px solid ${dash.line}`, ...flaggedSx(row), transition: `background-color ${HOVER}`, '&:hover': { backgroundColor: row.flags.length ? tint(dash.warn, 11) : tint(dash.accent, 5) }, ...stillSx }}
+                        sx={{ ...rowSx, gridTemplateColumns, minHeight: 38, overflow: 'hidden', borderTop: `1px solid ${dash.line}`, ...flaggedSx(row), transition: `background-color ${HOVER}`, '&:hover': { backgroundColor: row.flags.length ? tint(dash.warn, 11) : tint(dash.accent, 5) }, ...stillSx }}
                     >
                         <Cell>
                             <Box data-tip={`${row.person.name}\n${row.person.role}`} sx={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
@@ -140,6 +155,11 @@ export function NowTable({ data, rows, back, ...remind }: NowListProps) {
                             <DayStrip {...stripOf(row, data)} bleed={12} />
                         </Cell>
                         <Cell sx={{ textAlign: 'right', whiteSpace: 'nowrap', color: row.activeSeconds ? dash.ink2 : dash.muted, ...tnum }}>{row.activeSeconds ? lengthText(row.activeSeconds) : '–'}</Cell>
+                        {withGoals && (
+                            <Cell sx={{ textAlign: 'right' }}>
+                                <GoalShare row={row} />
+                            </Cell>
+                        )}
                         <Cell>
                             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px' }}>
                                 <DueNote row={row} />
@@ -172,6 +192,7 @@ export function NowBlocks({ data, rows, back, ...remind }: NowListProps) {
                                 <Box sx={{ flex: '1 1 auto', minWidth: 0, maxWidth: '100%' }}>
                                     <Now row={row} data={data} />
                                 </Box>
+                                <GoalShare row={row} />
                                 <DueNote row={row} />
                             </Box>
                         </Box>

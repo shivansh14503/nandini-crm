@@ -4,6 +4,7 @@ import { zonedWallClockToInstant } from '../../utils/zonedTime.js';
 import { defaultBusinessHours } from '../business-hours/businessHours.setting.js';
 import type { BusinessCalendar } from '../business-hours/businessTime.js';
 import { busyOf } from './pulse.busy.js';
+import { goalBook, noGoals } from './pulse.goals.js';
 import type { PulseUser } from './pulse.people.js';
 import { defaultPulse } from './pulse.setting.js';
 import type { DayTotals } from './pulse.spans.js';
@@ -22,7 +23,7 @@ const asha = user(1, 'Asha');
 const ravi = user(2, 'ravi');
 const totals = (activeSeconds: number, hours: Record<string, number> = {}): DayTotals => ({ activeSeconds, idleSeconds: 0, recordsOpened: 0, firstAt: at('10:00'), lastAt: at('11:00'), hours, modules: {} });
 const work = (total: number, onTime: number, done = onTime): WorkDay => ({ total, onTime, done });
-const facts = (over: Partial<TeamFacts> = {}): TeamFacts => ({ totals: new Map(), work: new Map(), followUps: new Map(), emails: new Map(), calls: new Map(), meetings: new Map(), ...over });
+const facts = (over: Partial<TeamFacts> = {}): TeamFacts => ({ totals: new Map(), work: new Map(), followUps: new Map(), emails: new Map(), calls: new Map(), meetings: new Map(), goals: noGoals, ...over });
 
 describe('teamPeriod', () => {
     const of = (query: Parameters<typeof teamPeriod>[0]) => teamPeriod(query, TODAY, FIRST);
@@ -58,6 +59,16 @@ describe('workFigures', () => {
         const figures = workFigures([asha, ravi], days, some, TODAY);
         assert.equal(figures.activeSeconds, 2700);
         assert.equal(figures.followUps, 3);
+    });
+    it('holds what was done against the goals of the days that are over', () => {
+        const goals = goalBook([{ userId: 1, metric: 'calls', from: '2026-12-01', target: 10 }, { userId: 2, metric: 'calls', from: '2026-12-23', target: 5 }], ['calls'], () => true);
+        const calls = new Map([['asha', new Map([['2026-12-22', 4], ['2026-12-23', 12], [TODAY, 1]])], ['ravi', new Map([['2026-12-22', 9]])]]);
+        // Ravi had no goal on the 22nd: what he did then counts for nobody's.
+        assert.deepEqual(workFigures([asha, ravi], ['2026-12-22', ...days], facts({ goals, calls }), TODAY).goals, { share: 64, goals: [{ key: 'calls', target: 25, done: 16 }] });
+        assert.equal(workFigures([asha], [TODAY], facts({ goals, calls }), TODAY).goals, null);
+        const away = user(1, 'Asha', { awayOn: () => true });
+        assert.equal(workFigures([away], ['2026-12-22'], facts({ goals, calls }), TODAY).goals, null);
+        assert.equal(workFigures([away], ['2026-12-22'], facts({ goals, calls, totals: new Map([[1, new Map([['2026-12-22', totals(600)]])]]) }), TODAY).goals?.share, 40);
     });
     it('has no calls and meetings when Pulse leaves them out', () => {
         const { calls, meetings } = workFigures([asha], days, facts({ calls: null, meetings: null }), TODAY);
@@ -126,7 +137,7 @@ describe('teamTable', () => {
     const period = { from: '2026-12-22', to: '2026-12-23' };
     it('has a row a person, with numbers a spreadsheet adds up', () => {
         const { columns, cells } = teamTable('people', [asha, ravi], period, some, TODAY);
-        assert.deepEqual(Object.fromEntries(columns.map(({ header }, i) => [header, cells[0][i]])), { From: '2026-12-22', To: '2026-12-23', Person: 'Asha', Role: 'Sales', Due: 4, Done: 3, 'Done on time': 2, 'On time %': 50, 'Late now': 2, 'Follow-ups': 0, Calls: 0, Meetings: 0, Emails: 5, 'Active hours': 1.5, 'Days active': 1, 'Active hours a day': 1.5 });
+        assert.deepEqual(Object.fromEntries(columns.map(({ header }, i) => [header, cells[0][i]])), { From: '2026-12-22', To: '2026-12-23', Person: 'Asha', Role: 'Sales', Due: 4, Done: 3, 'Done on time': 2, 'On time %': 50, 'Goals %': '', 'Late now': 2, 'Follow-ups': 0, Calls: 0, Meetings: 0, Emails: 5, 'Active hours': 1.5, 'Days active': 1, 'Active hours a day': 1.5 });
         assert.equal(cells.length, 2);
         assert.ok(cells.every((row) => row.length === columns.length));
     });

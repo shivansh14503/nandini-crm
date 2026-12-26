@@ -18,6 +18,7 @@ import { PulseOff } from '../PulseOff';
 import { pulseHref, pulseQuery, type PulseTab, type TeamPeriodPick } from '../tabs';
 import { ActiveByHour } from './ActiveByHour';
 import { ExportPill } from './ExportPill';
+import { GoalsPill } from './GoalsPill';
 import { PeriodPill } from './PeriodPill';
 import { TeamGrid } from './TeamGrid';
 import { TeamTiles } from './TeamTiles';
@@ -55,6 +56,7 @@ export function TeamTab({ tabs, me, team, period }: TeamTabProps) {
                     <>
                         <TeamPill teams={data.teams} value={team} onChange={(next) => router.replace(pulseHref('team', next, period), { scroll: false })} />
                         <PeriodPill value={period} today={data.today} onChange={(next) => router.replace(pulseHref('team', team, next), { scroll: false })} />
+                        {me.setsGoals && <GoalsPill />}
                         {me.canExport && <ExportPill busy={file.isPending} onExport={(rows) => file.mutate({ query, rows })} />}
                     </>
                 )

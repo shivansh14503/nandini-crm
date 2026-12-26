@@ -1914,7 +1914,7 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
       notice that stays on (CRM-711).
 - [x] Alerts for unusual use: far more records opened than usual, sign-in from a new device (which the person is told about
       too) (CRM-712).
-- [ ] Daily goals for calls, meetings and follow-ups (CRM-713).
+- [x] Daily goals for calls, meetings and follow-ups, on Right now, Team, a person's day and My day (CRM-713).
 - [ ] CRM usage: who hardly signs in, which modules nobody uses (CRM-714).
 - [ ] Neglected records: open leads and opportunities nobody has touched (CRM-715).
 

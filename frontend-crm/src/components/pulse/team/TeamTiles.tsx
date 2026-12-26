@@ -3,6 +3,7 @@ import { dash, staleSx, surface } from '@/components/dashboards/kit/dash';
 import { daysText, plural } from '@/components/dashboards/kit/numbers';
 import type { PulseTeamWork } from '@/types/pulseScreens.types';
 import { FigureTile, figureTilesSx } from '../kit/FigureTile';
+import { goalLines } from '../kit/goals';
 import { lengthText } from '../kit/time';
 
 /** Under this many the period before, a change in percent says nothing. */
@@ -37,6 +38,7 @@ const count = (now: number, was: number | null | undefined) => (was === null || 
 export function TeamTiles({ data: { total, before, period, previous, today }, stale }: { data: PulseTeamWork; stale: boolean }) {
     const running = period.to === today ? ', up to this time of day' : '';
     const against = previous ? `\nCompared with ${daysText(previous, today)}${running}` : '';
+    const { goals } = total;
     const minutes = before ? Math.round((total.activeSeconds - before.activeSeconds) / 60) : 0;
     return (
         <Box sx={{ ...surface, overflow: 'hidden', ...staleSx(stale) }}>
@@ -46,9 +48,15 @@ export function TeamTiles({ data: { total, before, period, previous, today }, st
                     value={total.onTime === null ? '–' : `${total.onTime}%`}
                     note={total.onTime !== null && before && before.onTime !== null && <Change text={plural(Math.abs(total.onTime - before.onTime), 'pt')} by={total.onTime - before.onTime} was={`${before.onTime}%`} />}
                     tip={`Follow-ups, tasks, calls, meetings and tickets done by their date\nOf those due before today${against}`}
-                    // Five tiles: the first is as wide as two on a phone.
-                    sx={{ gridColumn: { xs: total.calls === null ? 'auto' : 'span 2', sm: 'auto' } }}
                 />
+                {goals && (
+                    <FigureTile
+                        label="Daily goals"
+                        value={`${goals.share}%`}
+                        note={before?.goals && <Change text={plural(Math.abs(goals.share - before.goals.share), 'pt')} by={goals.share - before.goals.share} was={`${before.goals.share}%`} />}
+                        tip={`${goalLines(goals)}\nOn the working days before today${previous ? `\nCompared with ${daysText(previous, today)}` : ''}`}
+                    />
+                )}
                 <FigureTile label="Follow-ups" value={total.followUps} note={count(total.followUps, before?.followUps)} tip={`Done on leads and opportunities${against}`} />
                 {total.calls !== null && total.meetings !== null && (
                     <FigureTile label="Calls and meetings" value={total.calls + total.meetings} note={count(total.calls + total.meetings, before && (before.calls ?? 0) + (before.meetings ?? 0))} tip={`${total.calls} calls, ${total.meetings} meetings and visits${against}`} />

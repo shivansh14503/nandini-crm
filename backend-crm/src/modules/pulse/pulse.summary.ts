@@ -13,12 +13,13 @@ import { crmUrl } from '../notifications/morningSummary.links.js';
 import { isOutOfOfficeToday } from '../preferences/preferences.dto.js';
 import { ensureFresh, reportsOf } from '../roles/roleRegistry.js';
 import { sightOf } from './pulse.access.js';
+import { goalsTogether, noGoals } from './pulse.goals.js';
 import { byNeed, calendarBack, nowRows, SLIPPING_DAYS } from './pulse.now.js';
 import { peopleOf } from './pulse.people.js';
 import { loadPulse, type PulseSettings } from './pulse.setting.js';
 import { renderDailySummary } from './pulse.summary.render.js';
 import { factsOf, workFigures } from './pulse.team.js';
-import type { PulseNowRow, PulseWork } from './pulse.types.js';
+import type { PulseGoals, PulseNowRow, PulseWork } from './pulse.types.js';
 
 /**
  * The daily summary (Pulse, CRM-691): one email to each manager at the end of a working day about the people who report to
@@ -45,10 +46,13 @@ const lengthText = (seconds: number): string => {
 
 const doneText = ({ total, done }: Pick<PulseNowRow['due'], 'total' | 'done'>): string => (total ? `${done} of ${total}` : '–');
 
-const countsText = ({ followUps, calls, meetings, emails }: PulseWork): string =>
-    ([[followUps, 'follow-up'], [calls ?? 0, 'call'], [meetings ?? 0, 'meeting'], [emails, 'email']] as const)
-        .filter(([count]) => count > 0)
-        .map(([count, one]) => plural(count, one))
+/** What was logged, and what of a goal: `6 of 10 calls · 3 emails`. */
+const countsText = ({ followUps, calls, meetings, emails }: PulseWork, goals: PulseGoals | null): string =>
+    ([['followUps', followUps, 'follow-up'], ['calls', calls ?? 0, 'call'], ['meetings', meetings ?? 0, 'meeting'], [null, emails, 'email']] as const)
+        .flatMap(([key, count, one]) => {
+            const goal = goals?.goals.find((own) => own.key === key);
+            return goal ? [`${goal.done} of ${plural(goal.target, one)}`] : count > 0 ? [plural(count, one)] : [];
+        })
         .join(' · ');
 
 /** Why somebody needs attention at the end of the day. Being idle just now is no reason any more. */
@@ -114,8 +118,8 @@ export function dailySummary({ day, people, together, appUrl, formats }: DailySu
         headline: sentence(headline),
         pulseUrl: crmUrl(appUrl, '/pulse'),
         attention,
-        people: people.map(({ row, work }) => ({ name: row.person.name, href: hrefOf(row), detail: countsText(work) || nothing(row), done: doneText(row.due), active: lengthText(work.activeSeconds) })),
-        together: people.length > 1 ? { name: 'Together', href: null, detail: countsText(together) || 'Nothing logged', done: doneText(due), active: together.activeSeconds ? `${lengthText(together.activeSeconds)} each` : '–' } : null,
+        people: people.map(({ row, work }) => ({ name: row.person.name, href: hrefOf(row), detail: countsText(work, row.goals) || nothing(row), done: doneText(row.due), active: lengthText(work.activeSeconds) })),
+        together: people.length > 1 ? { name: 'Together', href: null, detail: countsText(together, goalsTogether(people.map(({ row }) => row.goals))) || 'Nothing logged', done: doneText(due), active: together.activeSeconds ? `${lengthText(together.activeSeconds)} each` : '–' } : null,
     };
 }
 
@@ -151,11 +155,13 @@ export async function dailySummaryFor(manager: { id: number; username: string; r
     const users = await peopleOf({ kind: 'people', usernames: reportsOf(manager.username) });
     if (!users.length) return null;
     const { day } = clock;
-    const [rows, facts, formats] = await Promise.all([
+    const [rows, counts, formats] = await Promise.all([
         nowRows(users, manager, settings, clock, calendar),
         factsOf(users, { from: day, to: day }, clock, settings.record.meetings),
         companyFormatsService.load(),
     ]);
+    // The goals of the day are in its rows: these figures hold only what is over against them.
+    const facts = { ...counts, goals: noGoals };
     return dailySummary({
         day,
         people: users.map((user, index) => ({ row: rows[index], work: workFigures([user], [day], facts, day) })),

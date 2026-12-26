@@ -1,7 +1,8 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { pulseService, type PulseTeamQuery, type PulseViewsFilter } from '@/services/pulse.service';
-import type { PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
+import type { GoalTargetInput } from '@/types/dashboard.types';
+import type { PulseGoalKey, PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
 import { saveBlob } from '@/utils/csvExport';
 
 export const pulseKeys = {
@@ -12,6 +13,7 @@ export const pulseKeys = {
     day: ['pulse', 'day'] as const,
     team: ['pulse', 'team'] as const,
     views: ['pulse', 'views'] as const,
+    goals: ['pulse', 'goals'] as const,
 };
 
 /** How soon an open tab notices that an admin turned Pulse on or off, or changed the notice. */
@@ -60,6 +62,18 @@ export const usePulseDay = (username: string, date: string | null, enabled = tru
 export const usePulseTeam = (query: PulseTeamQuery, enabled: boolean) => useQuery({ queryKey: [...pulseKeys.team, query], queryFn: () => pulseService.team(query), enabled, placeholderData: keepPreviousData });
 
 export const useExportPulseTeam = () => useMutation({ mutationFn: ({ query, rows }: { query: PulseTeamQuery; rows: 'people' | 'days' }) => pulseService.teamFile(query, rows), onSuccess: ({ blob, fileName }) => saveBlob(blob, fileName) });
+
+/** The people whose daily goals the user sets: read while the dialog is open. */
+export const usePulseGoals = () => useQuery({ queryKey: pulseKeys.goals, queryFn: () => pulseService.goals(), staleTime: 0, gcTime: 0 });
+
+/** Sets daily goals from today on; the screens that show them are read again. */
+export function useSavePulseGoals() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (goals: GoalTargetInput<PulseGoalKey>[]) => pulseService.saveGoals(goals),
+        onSuccess: () => Promise.all([pulseKeys.now, pulseKeys.day, pulseKeys.team].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+    });
+}
 
 export interface Reminder {
     username: string;

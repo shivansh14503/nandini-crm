@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270501090000_unusual_use_alerts` (Jira CRM-712: the new `RecordOpen` and `UserDevice`, §4.62), as of 2026-12-26. Before it
+> `20270502090000_daily_goals` (Jira CRM-713: the new `DailyGoal`, §4.61), as of 2026-12-26. Before it
+> `20270501090000_unusual_use_alerts` (Jira CRM-712: the new `RecordOpen` and `UserDevice`, §4.62). Before it
 > `20270430090000_pulse_rights` (Jira CRM-711: `Roles.pulseView`, `Roles.pulseExport` and the admin area `pulse`, §4.1c).
 > Before it `20270429090000_activity_status_start_index` (Jira CRM-710: hand-written index
 > `IX_Activity_status_startAt`, §5). Before it `20270428090000_closed_lost_responses` (Jira CRM-708: data only, `Closed Lost` added to every Customer Response's
@@ -232,6 +233,7 @@ erDiagram
     Users ||--o{ Users : "reports to (reportsToId)"
     Dashboard ||--o{ DashboardPersonalLayout : "arranged by a user as"
     Users ||--o{ UserGoal : "monthly goals"
+    Users ||--o{ DailyGoal : "daily goals"
     Users ||--o{ PulseSpan : "active and idle time"
     Users ||--o{ PulseDay : "daily totals"
     Users ||--o{ PulseNoticeAcceptance : "accepted notice"
@@ -2563,7 +2565,7 @@ existing record (about 11 trigrams per lead name; 1.09 million rows for 100,000 
 migration's last block (the `DELETE` and the `INSERT … CROSS APPLY dbo.searchGrams` statements).
 
 
-### 4.61 `PulseSpan`, `PulseDay`, `PulseNoticeAcceptance` (Pulse, epic CRM-685, CRM-686)
+### 4.61 `PulseSpan`, `PulseDay`, `PulseNoticeAcceptance`, `DailyGoal` (Pulse, epic CRM-685, CRM-686)
 
 What people have open in the CRM and for how long (system design §8.65). Tables of their own, never the audit log, which
 is kept for ever: nothing is written before an admin switches Pulse on. Migration `20270423090000_pulse`. FK `userId` →
@@ -2588,6 +2590,11 @@ Written at night, or by the first read that finds a day without them. Kept 366 d
 
 **`PulseNoticeAcceptance`** (PK `(userId, noticeHash)`): who accepted the notice to staff, `noticeHash` = sha256 of its
 text, and when (`acceptedAt`). A changed text has another hash, so everybody is asked again.
+
+**`DailyGoal`** (PK `(userId, metric, day)`, migration `20270502090000_daily_goals`, CRM-713; `pulse.goals.ts`): a person's
+goal for a working day. `metric` NVARCHAR(20) `calls` \| `meetings` \| `followUps`, `day` DATE the first day it applies to,
+`target` INT NULL (null = no goal from then on), `setBy` the username, `updatedAt`. As in `UserGoal`, a day's goal is the
+newest row at or before it. FK `userId` → `Users`, cascade.
 
 ### 4.62 `RecordOpen`, `UserDevice` (security alerts for unusual use, CRM-712)
 
@@ -2713,6 +2720,7 @@ of the browser's cookie, `label` NVARCHAR(60) ("Chrome on Windows") and `ipAddre
 | Set-password link used | App lock on the user → `UserInvites.usedAt` (conditional) + the user's other links revoked + the replaced hash into `PasswordHistory` (not for an invite) + `passwordHash`, `passwordChangedAt`, `invitePending = 0` → `AuditLog` PASSWORD_SET; after commit every Redis session of the user is deleted and a new one opened (`LOGIN`) |
 | Nightly retention (00:20) | Hard delete of old `Notification` and `EmailLog` rows (see §4.26); `PulseDay` rows of finished days written, old `PulseSpan` (2,000 a time) and `PulseDay` rows deleted (§4.61); old `RecordOpen` (5,000 a time) and `UserDevice` rows deleted (§4.62) |
 | Pulse beat (CRM-686) | One transaction: app lock `pulse:<userId>` → the day's last `PulseSpan` read → its `endedAt` / `state` UPDATEd and / or the next one INSERTed. Not audited |
+| Daily goals saved (CRM-713) | One transaction: the changed `DailyGoal` rows of today UPSERTed. Not audited, as `UserGoal`: the row says who set it |
 | Record opened (CRM-712) | No transaction: `RecentView` upserted and `RecordOpen` INSERTed unless it is there. Not audited |
 | Sign-in from a browser (CRM-712) | No transaction, after the session exists: `UserDevice` UPDATEd by its hash; none → the person's devices and `LOGIN` entries of 90 days read, `UserDevice` INSERTed, then `Notification` + `EmailLog`, and `SecurityAlert` when the address is new too |
 | Security alert raised (SEC-12) | No transaction: INSERT `SecurityAlert` (unique `dedupeKey`; a P2002 = already raised, nothing more) → `AuditLog` SECURITY_ALERT (queued) → `Notification` rows for the Monitoring admins → `EmailLog` rows (queued emails) when the rules say so |

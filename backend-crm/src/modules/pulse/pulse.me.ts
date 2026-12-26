@@ -3,6 +3,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
 import { hasAdminArea } from '../shared/accessControl.js';
 import { mayExport, PULSE_AREA, sightOf, type Sight } from './pulse.access.js';
+import { setsDailyGoals } from './pulse.goals.js';
 import { acceptances, acceptNotice, hasAccepted } from './pulse.notice.js';
 import { loadPulse } from './pulse.setting.js';
 
@@ -17,6 +18,8 @@ export interface PulseMeDto {
     sees: Sight['kind'];
     /** They may export it. */
     canExport: boolean;
+    /** They set the daily goals of somebody. */
+    setsGoals: boolean;
     /** They change the Pulse settings and read the view log (admin area Pulse). */
     manages: boolean;
     /** They see their own day in My Profile. */
@@ -32,6 +35,7 @@ export async function pulseMe(user: AuthUser, { impersonated = false } = {}): Pr
         notice: enabled ? { text: notice.text, toAccept } : null,
         sees: sightOf(user).kind,
         canExport: mayExport(user),
+        setsGoals: setsDailyGoals(user),
         manages: hasAdminArea(user, PULSE_AREA),
         ownDay: enabled && access.ownDay,
     };

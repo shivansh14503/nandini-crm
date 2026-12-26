@@ -209,6 +209,15 @@ export function followUpCounts(from: Date, to: Date, timeZone: string): Promise<
         GROUP BY [d].[username], [d].[day]`);
 }
 
+/** When one person made follow-ups between two moments: what `followUpCounts` counts. */
+export async function followUpMoments(username: string, from: Date, to: Date): Promise<Date[]> {
+    const rows = await prisma.activity.findMany({
+        where: { isDeleted: false, relatedModule: { in: ['leads', 'opportunities'] }, followupType: { not: NOTE_TYPE }, status: COMPLETED_STATUS, completedBy: username, completedAt: { gte: from, lt: to } },
+        select: { completedAt: true },
+    });
+    return rows.map((row) => row.completedAt!);
+}
+
 /** What one person still has to do today: what is late, the oldest first, then what is due today by its time. */
 export async function openWorkOf(username: string, clock: Clock): Promise<WorkItem[]> {
     const { day: today } = clock;

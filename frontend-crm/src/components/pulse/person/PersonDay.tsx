@@ -5,10 +5,11 @@ import { AppToast } from '@/components/common/AppToast';
 import { dash, staleSx, surface, type } from '@/components/dashboards/kit/dash';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { useRemindPerson } from '@/hooks/queries/usePulse';
-import type { PulseFigure, PulsePersonDay } from '@/types/pulseScreens.types';
+import type { PulseFigure, PulseGoalFigure, PulseGoalKey, PulsePersonDay } from '@/types/pulseScreens.types';
 import { fmtShortDay } from '@/utils/formats';
 import { DueTile } from '../kit/DueTile';
 import { FigureTile, figureTilesSx } from '../kit/FigureTile';
+import { GOAL_LABELS } from '../kit/goals';
 import { DayFeed } from './DayFeed';
 import { DayTasks } from './DayTasks';
 import { WhereTimeWent, LastDays } from './DayTime';
@@ -24,17 +25,24 @@ export interface PersonDayProps {
 
 /** One person's day (CRM-689): what they got done beside their usual, the day along its hours, and what is left of it. */
 export function PersonDay({ data, stale, own = false }: PersonDayProps) {
-    const { person, day, today, detailsFrom, calls, meetings, emails, changes, recordsOpened, due, tasks, moments, modules, records, days, activeSeconds } = data;
+    const { person, day, today, detailsFrom, calls, meetings, followUps, emails, changes, recordsOpened, due, tasks, moments, modules, records, days, activeSeconds } = data;
     const remind = useRemindPerson();
     const isToday = day === today;
     const usual = isToday ? 'Usual by this time of day' : 'Usual on a working day';
     const figure = ({ value, usual: typical }: PulseFigure) => ({ value, note: typical === null ? '' : `usual ${typical}`, tip: usual });
+    // With a goal the tile is about that; what is usual goes into its tooltip.
+    const goalTile = (key: PulseGoalKey, one: PulseGoalFigure, counts = '') => {
+        const { goal, usual: typical, value } = one;
+        const lines = goal === null ? [usual] : [`Goal of the day: ${goal}`, ...(typical === null ? [] : [`${usual}: ${typical}`])];
+        return <FigureTile label={GOAL_LABELS[key]} {...figure(one)} {...(goal !== null && { note: `of ${goal}`, reached: value / goal })} tip={[...(counts ? [counts] : []), ...lines].join('\n')} />;
+    };
     return (
         <>
             <Box sx={{ ...surface, display: 'flex', flexWrap: 'wrap', overflow: 'hidden', ...staleSx(stale) }}>
                 <Box sx={{ flex: '5 1 480px', minWidth: 0, ...figureTilesSx }}>
-                    {calls && <FigureTile label="Calls" {...figure(calls)} />}
-                    {meetings && <FigureTile label="Meetings" {...figure(meetings)} tip={`Visits too\n${usual}`} />}
+                    {calls && goalTile('calls', calls)}
+                    {meetings && goalTile('meetings', meetings, 'Visits too')}
+                    {goalTile('followUps', followUps, 'Made on leads and opportunities')}
                     <FigureTile label="Emails" {...figure(emails)} />
                     <FigureTile label="Changes" value={changes.value} note={`${recordsOpened} opened`} tip={`Records changed and opened${changes.usual === null ? '' : `\nUsually ${changes.usual} changes ${isToday ? 'by this time' : 'a day'}`}`} />
                 </Box>
