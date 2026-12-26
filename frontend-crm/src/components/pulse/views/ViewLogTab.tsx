@@ -67,7 +67,7 @@ function wordsOf({ screen, person, team, people, rows, from, to }: PulseViewEntr
     const days = from && to ? daysText({ from, to }, today) : null;
     const details = [days, people === null ? null : peopleText(people), rows === null ? null : `${fmtCount(rows)} ${rows === 1 ? 'row' : 'rows'}`];
     const of = team ? ` of ${team.name}’s team` : '';
-    const what = { day: `${person?.name ?? 'Somebody'}’s day`, now: `Right now${of}`, team: `Team numbers${of}`, export: 'Exported the team numbers' }[screen];
+    const what = { day: `${person?.name ?? 'Somebody'}’s day`, now: `Right now${of}`, team: `Team numbers${of}`, usage: `CRM usage${of}`, export: 'Exported the team numbers' }[screen];
     return { what, details: details.filter(Boolean).join(' · ') };
 }
 

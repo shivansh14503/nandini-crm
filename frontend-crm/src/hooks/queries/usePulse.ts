@@ -12,6 +12,7 @@ export const pulseKeys = {
     now: ['pulse', 'now'] as const,
     day: ['pulse', 'day'] as const,
     team: ['pulse', 'team'] as const,
+    usage: ['pulse', 'usage'] as const,
     views: ['pulse', 'views'] as const,
     goals: ['pulse', 'goals'] as const,
 };
@@ -60,6 +61,9 @@ export const usePulseDay = (username: string, date: string | null, enabled = tru
 
 /** What people got done over some days. */
 export const usePulseTeam = (query: PulseTeamQuery, enabled: boolean) => useQuery({ queryKey: [...pulseKeys.team, query], queryFn: () => pulseService.team(query), enabled, placeholderData: keepPreviousData });
+
+/** How often people use the CRM over some days. */
+export const usePulseUsage = (query: PulseTeamQuery, enabled: boolean) => useQuery({ queryKey: [...pulseKeys.usage, query], queryFn: () => pulseService.usage(query), enabled, placeholderData: keepPreviousData });
 
 export const useExportPulseTeam = () => useMutation({ mutationFn: ({ query, rows }: { query: PulseTeamQuery; rows: 'people' | 'days' }) => pulseService.teamFile(query, rows), onSuccess: ({ blob, fileName }) => saveBlob(blob, fileName) });
 

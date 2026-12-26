@@ -38,18 +38,24 @@ const DAY_COLUMNS = 14;
 const HOUR_COUNTS_FROM = 5 * 60;
 const PRESETS = ['this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
 
-export const teamQuerySchema = z
-    .object({ team: z.string().trim().min(1).max(100).optional(), period: z.enum(PRESETS).default('last_7_days'), from: daySchema.optional(), to: daySchema.optional() })
-    .refine((query) => query.period !== 'custom' || Boolean(query.from && query.to), { message: 'Pick both dates of the period.', path: ['from'] });
+/** Whose days, and which: a screen's query. `usual` are the days without any asked for. */
+export const daysQuerySchema = (usual: (typeof PRESETS)[number]) =>
+    z
+        .object({ team: z.string().trim().min(1).max(100).optional(), period: z.enum(PRESETS).default(usual), from: daySchema.optional(), to: daySchema.optional() })
+        .refine((query) => query.period !== 'custom' || Boolean(query.from && query.to), { message: 'Pick both dates of the period.', path: ['from'] });
+export const teamQuerySchema = daysQuerySchema('last_7_days');
 type TeamQuery = z.infer<typeof teamQuerySchema>;
 
 export const teamExportSchema = teamQuerySchema.and(z.object({ rows: z.enum(['people', 'days']).default('people') }));
 
 const lower = (name: string) => name.trim().toLowerCase();
 const weekdayOf = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
-const daysOf = ({ from, to }: PulseDays): string[] => Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i));
+export const daysOf = ({ from, to }: PulseDays): string[] => Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i));
 
 // ── The period ───────────────────────────────────────────────────────────────
+
+/** The first day something is still kept of. */
+export const firstDayKept = ({ keep }: Pick<PulseSettings, 'keep'>, today: string): string => addDays(today, -Math.max(TOTALS_KEPT_DAYS, keep.detailDays));
 
 /** The days asked for, as far as they are over, and those they are compared with as far as something is kept of them. Pure. */
 export function teamPeriod({ period, from, to }: Pick<TeamQuery, 'period' | 'from' | 'to'>, today: string, firstDay: string): { period: PeriodRange; previous: PeriodRange | null } {
@@ -225,7 +231,7 @@ async function read(query: TeamQuery, viewer: AuthUser, now: Date) {
     assertSeesPeople(sight);
     if (!settings.enabled) throw HttpError.badRequest('Pulse is off.');
     const clock = clockAt(now);
-    const { period, previous } = teamPeriod(query, clock.day, addDays(clock.day, -Math.max(TOTALS_KEPT_DAYS, settings.keep.detailDays)));
+    const { period, previous } = teamPeriod(query, clock.day, firstDayKept(settings, clock.day));
     const [everyone, calendar] = await Promise.all([peopleOf(sight), calendarBack(now, daysBetween(previous?.from ?? period.from, clock.day) + 1)]);
     const users = inTeam(everyone, query.team ?? null);
     // Goals aren't shared: who changes one sees it at once.
