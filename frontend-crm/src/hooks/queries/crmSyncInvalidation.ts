@@ -17,6 +17,7 @@ import { COMPANY_SETTINGS_QUERY_KEY } from './useCompanySettings';
 import { ROLES_QUERY_KEY } from './useRoles';
 import { SECURITY_GROUPS_QUERY_KEY } from './useSecurityGroups';
 import { GLOBAL_SEARCH_QUERY_KEY } from './useGlobalSearch';
+import { CUSTOMER_360_KEY } from './useCustomer360';
 import { findCachedListRow, isSavedRecord, writeRecordToCache } from './recordCache';
 
 /**
@@ -72,6 +73,7 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
         LEAD_CONVERSION_WRITES.forEach((key) => invalidate(queryKeys[key].all));
         invalidate(auditLogKeys.all);
         invalidate(GLOBAL_SEARCH_QUERY_KEY);
+        invalidate(CUSTOMER_360_KEY);
         invalidate(queryKeys.related.all, NONE);
         return;
     }
@@ -98,6 +100,8 @@ export function applyCrmUpdate(queryClient: QueryClient, detail: CrmSyncEventDet
         // (useRelatedRecords), the others are marked stale so they refetch when next opened.
         invalidate(GLOBAL_SEARCH_QUERY_KEY);
         invalidate(queryKeys.related.all, NONE);
+        // The 360 tab of an organization counts and lists the records of nearly every module (CRM-717).
+        invalidate(CUSTOMER_360_KEY);
     }
 
     // Opportunities write their document (Documentation section): the Documents list follows them.

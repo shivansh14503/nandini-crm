@@ -107,16 +107,20 @@ export async function remind(username: string, body: unknown, viewer: AuthUser, 
     if (before) return { remindedAt: before.toISOString() };
 
     const about = record ? await aboutRecord(record, user, now) : await aboutWork(user.person.username, now);
+    return sendReminder({ username: user.person.username, ...about }, viewer, now);
+}
+
+/** Tells somebody that `viewer` reminds them of something. The caller has checked that nobody just did. */
+export async function sendReminder(reminder: Pick<NotificationInput, 'username' | 'body' | 'entityModule' | 'entityId'>, viewer: AuthUser, now: Date): Promise<RemindDto> {
     const sender = await prisma.user.findUnique({ where: { id: viewer.id }, select: { fullName: true } });
     await notify([
         {
-            username: user.person.username,
             kind: KIND,
             title: `Reminder from ${sender?.fullName.trim() || viewer.username}`,
-            ...about,
+            ...reminder,
             actor: viewer.username,
-            // Two managers pressing in the same minute send one.
-            dedupeKey: [KIND, lower(username), about.entityModule, about.entityId ?? '', now.toISOString().slice(0, 16)].join(':'),
+            // Two people pressing in the same minute send one.
+            dedupeKey: [KIND, lower(reminder.username), reminder.entityModule, reminder.entityId ?? '', now.toISOString().slice(0, 16)].join(':'),
         },
     ]);
     return { remindedAt: now.toISOString() };
