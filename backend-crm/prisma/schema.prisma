@@ -1671,6 +1671,10 @@ model DevelopmentProjectComment {
 /// Hand-written filtered unique index in migration 20261128100000_activity_calendar_sync (Prisma can't model
 /// filtered indexes; keep it out of this file and re-check `prisma migrate diff` output after future migrations):
 ///   UX_Activity_syncKey (syncKey) WHERE syncKey IS NOT NULL   (soft-deleted rows included)
+/// Also hand-written, in migration 20270429090000_activity_status_start_index (Prisma can't model INCLUDE columns; keep
+/// it out of this file and expect it in `prisma migrate diff` output): Pulse counts everybody's activities from it alone:
+///   IX_Activity_status_startAt (isDeleted, status, startAt) INCLUDE (assignedTo, endAt, completedAt, completedBy,
+///   followupType, allDay, origin, relatedModule)
 model Activity {
   id String @id @default(uuid()) @db.NVarChar(50)
 
