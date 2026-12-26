@@ -5,8 +5,9 @@ import { daysApart, exactMoney, plural } from '@/components/dashboards/kit/numbe
 import { FigureTile, figureTilesSx, type FigureTileProps } from '@/components/pulse/kit/FigureTile';
 import { WarnChip } from '@/components/pulse/kit/marks';
 import { momentText } from '@/components/pulse/kit/time';
-import type { Numbers360 } from '@/types/customer360.types';
+import type { Health360, Numbers360 } from '@/types/customer360.types';
 import { fmtCount } from '@/utils/formats';
+import { HealthBand, type HealthBandProps } from './HealthBand';
 import { sinceText } from './words';
 
 const lines = (...parts: (string | null | false)[]) => parts.filter(Boolean).join('\n');
@@ -58,9 +59,10 @@ function tilesOf({ business, contracts, deals, tickets, talk }: Numbers360, toda
     return tiles;
 }
 
-/** Five numbers, or as many as the viewer's role opens. */
-export const NumberTiles = ({ numbers, today }: { numbers: Numbers360; today: string }) => (
-    <Box component="section" aria-label="Numbers" sx={{ ...surface, overflow: 'hidden' }}>
+/** Five numbers, or as many as the viewer's role opens, under how the customer is doing. */
+export const NumberTiles = ({ numbers, today, health, onReason }: { numbers: Numbers360; today: string; health: Health360 | null; onReason: HealthBandProps['onReason'] }) => (
+    <Box component="section" aria-label={health ? 'Health and numbers' : 'Numbers'} sx={{ ...surface, overflow: 'hidden' }}>
+        {health && <HealthBand health={health} onReason={onReason} />}
         <Box sx={{ ...figureTilesSx, borderRight: 0, backgroundColor: dash.line }}>
             {tilesOf(numbers, today).map(({ key, ...tile }) => (
                 <FigureTile key={key} {...tile} />

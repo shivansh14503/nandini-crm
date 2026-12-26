@@ -154,6 +154,15 @@ export interface TabularFile {
     headers?: (rows: number) => Record<string, string>;
 }
 
+/** The answer headers of an export of `total` records, cut short by `limitedBy`. */
+export const exportHeaders =
+    ({ total, limitedBy }: { total: number | null; limitedBy: 'role' | 'system' | null }): NonNullable<TabularFile['headers']> =>
+    (written) => ({
+        [EXPORT_HEADERS.rows]: String(written),
+        [EXPORT_HEADERS.total]: String(total ?? written),
+        ...(limitedBy ? { [EXPORT_HEADERS.limitedBy]: limitedBy } : {}),
+    });
+
 /** Writes `file.batches` to `target` as CSV or Excel. Returns the rows written. */
 async function writeTabular(target: string, file: Pick<TabularFile, 'format' | 'stem' | 'columns' | 'batches'>): Promise<number> {
     if (file.format === 'csv') return writeCsvFile(target, file.columns.map((c) => c.header), file.batches);
@@ -228,11 +237,7 @@ export async function sendListExportFile(res: Response, prepared: PreparedListEx
     const { file, fieldSet } = await listExportTabular(prepared);
     const rows = await sendTabularFile(res, {
         ...file,
-        headers: (written) => ({
-            [EXPORT_HEADERS.rows]: String(written),
-            [EXPORT_HEADERS.total]: String(prepared.total),
-            ...(prepared.limitedBy ? { [EXPORT_HEADERS.limitedBy]: prepared.limitedBy } : {}),
-        }),
+        headers: exportHeaders(prepared),
     });
     return { rows, fieldSet, format: file.format };
 }

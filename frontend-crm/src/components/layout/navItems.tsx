@@ -61,7 +61,7 @@ export const NAV_ITEMS: readonly NavGroup[] = [
                 children: [{ label: 'Sub-opportunities', href: ROUTES.SUB_OPPORTUNITIES, module: 'sub-opportunities' }],
             },
             { label: 'Quotations', href: '/quotations', module: 'quotations' },
-            { label: 'Organizations', href: '/organizations', module: 'organizations' },
+            { label: 'Organizations', href: '/organizations', module: 'organizations', children: [{ label: 'Customer Health', href: ROUTES.CUSTOMER_HEALTH, module: 'organizations' }] },
             { label: 'Contacts', href: '/contacts', module: 'contacts' },
         ],
     },

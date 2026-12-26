@@ -599,6 +599,7 @@ model Organization {
   tallySerials        OrganizationTallySerial[]
   activities         Activity[]
   convertedLeads     Lead[]         @relation("LeadConvertedOrganization")
+  healthMonths       CustomerHealthMonth[]
   billingCityRef     City?          @relation("OrganizationBillingCity", fields: [billingCityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   shippingCityRef    City?          @relation("OrganizationShippingCity", fields: [shippingCityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   referredByRecord   Referral?      @relation(fields: [referredById], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -4197,6 +4198,20 @@ model DailyGoal {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([userId, metric, day])
+}
+
+/// How a customer's health stood in a month (Customer 360, CRM-718): written every night, so a month that is over keeps the
+/// one of its last day. The 360 tab says with it what a customer was last month (customer-360/customer360.history.ts).
+model CustomerHealthMonth {
+  organizationId String       @db.NVarChar(50)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  /// `YYYY-MM` of the business calendar.
+  month          String       @db.Char(7)
+  /// risk | watch | good | new
+  level          String       @db.NVarChar(10)
+
+  @@id([organizationId, month])
+  @@index([month])
 }
 
 /// A customer email template (COM-01): subject and plain-text body with {{merge fields}}, for one module's records or

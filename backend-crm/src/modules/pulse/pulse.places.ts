@@ -44,7 +44,7 @@ export interface OpenRecord {
 const PAGE_MAX = 200;
 const RECORD_ID = /^[A-Za-z0-9-]{1,64}$/;
 /** What stands where a record's id does, on a page that shows none. */
-const NOT_RECORDS = new Set(['new']);
+const NOT_RECORDS = new Set(['new', 'health']);
 
 /**
  * The place of a screen: its path, and the record shown on top of it in a drawer (`record`), which is what the person

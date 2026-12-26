@@ -14,6 +14,7 @@ export const ROUTES = {
     DASHBOARD: '/dashboard',
     ORGANIZATIONS: '/organizations',
     ORGANIZATION_NEW: '/organizations/new',
+    CUSTOMER_HEALTH: '/organizations/health',
     ORGANIZATION_DETAIL: (id: string | number) => `/organizations/${id}`,
     ORGANIZATION_EDIT: (id: string | number) => `/organizations/${id}/edit`,
     CONTACTS: '/contacts',

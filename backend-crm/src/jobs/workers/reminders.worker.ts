@@ -7,6 +7,7 @@ import { runWithAuditOrigin } from '../../services/auditContext.js';
 import { activitySeriesService } from '../../modules/activities/activity.series.js';
 import { insideWindow, jobSchedules } from '../../modules/jobs/jobSchedules.setting.js';
 import { scheduleQueue } from '../../modules/jobs/jobSchedules.apply.js';
+import { rememberHealth } from '../../modules/customer-360/customer360.history.js';
 import { runPulseNightly } from '../../modules/pulse/pulse.history.js';
 import { deleteOldOpens } from '../../modules/security-alerts/recordOpens.js';
 import { forgetOldDevices } from '../../modules/security-alerts/signInDevice.js';
@@ -24,8 +25,8 @@ import { throttledLogger } from './throttledLogger.js';
  *            'calendar-nightly' at 00:25, calendarSync.worker.ts); then recurring activities (Calendar Phase 4,
  *            activity.series.ts `runNightly`): extend the series horizons and mark occurrences entering the calendar
  *            sync window; then Pulse's daily totals and retention (pulse.history.ts `runPulseNightly`), and the retention of
- *            opened records and devices (security-alerts/recordOpens.ts, signInDevice.ts). Rides the same 00:20
- *            database wake (one indexed read each when nothing is due)
+ *            opened records and devices (security-alerts/recordOpens.ts, signInDevice.ts); then every customer's health of
+ *            the month (customer-360/customer360.history.ts `rememberHealth`). Rides the same 00:20 database wake
  * All in the business timezone. Every Redis `ready` (start-up and each reconnect) upserts the schedulers, re-arms
  * pending reminders and runs one sweep. While Redis is down a one-minute in-process tick does the sweep instead; it
  * does nothing while Redis is up, so the database is only queried when something is due. The morning summary email
@@ -69,7 +70,9 @@ async function processJob(job: Job): Promise<unknown> {
                 // And what the unusual use alerts compare with (CRM-712).
                 const recordOpens = await deleteOldOpens().catch(failed('Deleting old opened records'));
                 const devices = await forgetOldDevices().catch(failed('Forgetting unused devices'));
-                return { ...maintenance, series, pulse, recordOpens, devices };
+                // And how every customer stands this month (Customer 360, CRM-718).
+                const customerHealth = await rememberHealth().catch(failed('Customer health nightly step'));
+                return { ...maintenance, series, pulse, recordOpens, devices, customerHealth };
             }
             default:
                 logger.warn({ job: job.name }, 'Unknown reminders job');

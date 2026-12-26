@@ -28,7 +28,7 @@ function put(name: string, value: unknown) {
     if (!real.has(name)) real.set(name, client[name]);
     Object.defineProperty(client, name, { value, configurable: true, writable: true });
 }
-const ORGANIZATION = { id: 'G1', organizationName: 'Suvarna Polymers', assignedTo: 'amit', createdBy: 'amit', createdAt: new Date('2022-08-01T06:30:00Z') };
+const ORGANIZATION = { id: 'G1', organizationName: 'Suvarna Polymers', assignedTo: 'amit', createdBy: 'amit', createdAt: new Date('2022-08-01T06:30:00Z'), accountStatus: 'Active' };
 const NOTHING: Readonly<Record<string, unknown>> = { findMany: [], groupBy: [], count: 0, aggregate: { _sum: {}, _min: {}, _max: {}, _count: { _all: 0 } } };
 const modelOnPaper = (model: string) =>
     new Proxy(
@@ -36,7 +36,7 @@ const modelOnPaper = (model: string) =>
         {
             get: (_, method: string) => async (args: unknown) => {
                 asked.push({ of: `${model}.${method}`, text: JSON.stringify(args), values: [] });
-                return model === 'organization' ? ORGANIZATION : (NOTHING[method] ?? null);
+                return model === 'organization' ? (method === 'findMany' ? [ORGANIZATION] : ORGANIZATION) : (NOTHING[method] ?? null);
             },
         },
     );

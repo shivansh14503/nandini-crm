@@ -54,6 +54,7 @@ describe('what a contract asks of us', () => {
         warn: true,
         quoted: false,
         visits: null,
+        renewed: false,
         quoteBy: null,
         renewalDeal: null,
         visitsLeft: 0,

@@ -1,6 +1,8 @@
 import { prisma } from '../../config/prisma.js';
+import { daysBetween } from '../../utils/zonedTime.js';
 import type { People } from '../dashboards/screens/screen.people.js';
 import { canEditRecord } from '../shared/recordEditAccess.js';
+import { QUIET_DAYS } from './customer360.health.js';
 import { opens, recordsOf, type Customer } from './customer360.scope.js';
 import { talkOf, type FoundTalk } from './customer360.talk.js';
 import type { Contact360 } from './customer360.types.js';
@@ -35,15 +37,18 @@ export function contactsOf(found: readonly FoundContact[], talks: ReadonlyMap<st
     return found
         .map((row): Contact360 => {
             const left = row.leftJob.trim().toLowerCase() === LEFT;
+            const main = row.isPrimaryContact && !left;
+            const talk = talkOf(talks.get(row.id), people, clock);
             return {
                 id: row.id,
                 name: row.name,
                 designation: row.designation?.trim() || null,
-                main: row.isPrimaryContact && !left,
+                main,
                 left,
                 phone: left || row.doNotCall ? null : row.mobile.trim() || null,
                 canEmail: !left && row.emailAddress.some(({ isOptedOut }) => !isOptedOut) && canEditRecord(user, 'contacts', row),
-                talk: talkOf(talks.get(row.id), people, clock),
+                talk,
+                quiet: main && talk !== null && daysBetween(talk.day, clock.day) >= QUIET_DAYS,
             };
         })
         .sort((a, b) => Number(a.left) - Number(b.left) || Number(b.main) - Number(a.main) || (b.talk?.at ?? '').localeCompare(a.talk?.at ?? ''));
