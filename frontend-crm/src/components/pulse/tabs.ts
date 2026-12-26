@@ -2,10 +2,10 @@ import { ROUTES } from '@/config/constants';
 import type { PulseMe } from '@/types/pulse.types';
 
 /** The tabs of the Pulse page, in order. */
-export const PULSE_TABS = ['now', 'team', 'usage', 'views', 'settings'] as const;
+export const PULSE_TABS = ['now', 'team', 'usage', 'neglected', 'views', 'settings'] as const;
 export type PulseTab = (typeof PULSE_TABS)[number];
 
-export const TAB_LABELS: Record<PulseTab, string> = { now: 'Right now', team: 'Team', usage: 'CRM usage', views: 'View log', settings: 'Settings' };
+export const TAB_LABELS: Record<PulseTab, string> = { now: 'Right now', team: 'Team', usage: 'CRM usage', neglected: 'Neglected', views: 'View log', settings: 'Settings' };
 
 /** The periods of the Team and CRM usage tabs (backend `daysQuerySchema`). */
 export const TEAM_PERIODS = ['this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
@@ -30,8 +30,15 @@ export function teamPeriodOf(params: Pick<URLSearchParams, 'get'>): TeamPeriodPi
     return isDay(from) && isDay(to) ? { period, from, to } : null;
 }
 
+/** Untouched for how many days, on the Neglected tab (backend `NEGLECTED_DAYS`). */
+export const NEGLECTED_DAYS = [7, 14, 30, 60, 90] as const;
+export type NeglectedDays = (typeof NEGLECTED_DAYS)[number];
+
+/** The days in an address, `days=30`; two weeks without any. */
+export const neglectedDaysOf = (value: string | null): NeglectedDays => NEGLECTED_DAYS.find((days) => String(days) === value) ?? 14;
+
 /** The query of a tab, narrowed to a manager's team; what a person's day is given to find the way back. */
-export const pulseQuery = (tab: PulseTab, team: string | null = null, pick: TeamPeriodPick | null = null): string => new URLSearchParams({ tab, ...(team ? { team } : {}), ...pick }).toString();
+export const pulseQuery = (tab: PulseTab, team: string | null = null, pick: TeamPeriodPick | { days: string } | null = null): string => new URLSearchParams({ tab, ...(team ? { team } : {}), ...pick }).toString();
 
 export const pulseHref = (...place: Parameters<typeof pulseQuery>) => `${ROUTES.PULSE}?${pulseQuery(...place)}`;
 

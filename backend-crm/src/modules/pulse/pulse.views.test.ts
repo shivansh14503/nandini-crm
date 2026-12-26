@@ -38,8 +38,9 @@ describe('the list of views', () => {
         assert.deepEqual([item.screen, item.person, item.team?.username, item.people, item.from, item.to], ['team', null, 'ravi', 4, '2026-12-01', '2026-12-07']);
     });
 
-    it('tells the CRM usage from the Team numbers', () => {
+    it('tells the CRM usage and the neglected records from the Team numbers', () => {
         assert.equal(viewDto(row({ changesJson: '{"screen":"usage","team":null,"people":9,"from":"2026-11-27","to":"2026-12-26"}' }), nameOf).screen, 'usage');
+        assert.equal(viewDto(row({ changesJson: '{"screen":"neglected","team":null,"people":9}' }), nameOf).screen, 'neglected');
     });
 
     it('lists an export with its rows, and who was signed in as the viewer', () => {

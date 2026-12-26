@@ -325,6 +325,52 @@ export interface PulseUsage {
     teams: PulseTeam[];
 }
 
+// ── Neglected records ────────────────────────────────────────────────────────
+
+/** What the list can be narrowed to: a module, those whose last follow-up went by, and those with none planned. */
+export type PulseNeglectedKind = 'leads' | 'opportunities' | 'missed' | 'unplanned';
+
+export interface PulseNeglectedOwner {
+    username: string;
+    name: string;
+    photoUrl: string | null;
+    /** False: they no longer sign in. */
+    active: boolean;
+}
+
+/** An open lead or opportunity nothing has happened on for days. */
+export interface PulseNeglectedRow {
+    record: PulseRecord;
+    /** Whose it is. */
+    owners: PulseNeglectedOwner[];
+    /** Its Status or Sales Stage, and what an opportunity is worth; null when the viewer may not open it. */
+    stage: string | null;
+    amount: number | null;
+    /** The day of the last that happened on it, or of its last follow-up when that is later. */
+    since: string;
+    /** The day that follow-up was due; null = none was planned. */
+    missed: string | null;
+    remindedAt: string | null;
+}
+
+export interface PulseNeglected {
+    asOf: string;
+    today: string;
+    /** Untouched for at least so many days. */
+    days: number;
+    /** How many of each kind, of the owner asked for. */
+    counts: Record<PulseNeglectedKind, number>;
+    /** Who has how many of the kind asked for, the most first. */
+    owners: (PulseNeglectedOwner & { count: number })[];
+    /** One page of those asked for, neglected longest first. */
+    records: PulseNeglectedRow[];
+    /** How many were asked for in all. */
+    total: number;
+    /** Where the next page begins; null on the last. */
+    next: number | null;
+    teams: PulseTeam[];
+}
+
 // ── Daily goals ──────────────────────────────────────────────────────────────
 
 /** The people whose daily goals the viewer sets, by name, with the goals they have today (null = none), one per metric. */

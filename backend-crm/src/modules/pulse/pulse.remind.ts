@@ -11,6 +11,7 @@ import { DASHBOARD_ENTITY_MODULE } from './pulse.links.js';
 import { peopleOf, type PulseUser } from './pulse.people.js';
 import { recordNames } from './pulse.records.js';
 import { loadPulse } from './pulse.setting.js';
+import { neglectedRecord } from './pulse.untouched.js';
 import { openWorkOf, workOf, type PersonWork } from './pulse.work.js';
 
 /**
@@ -52,6 +53,17 @@ export async function recordReminders(username: string, now: Date): Promise<Map<
     return new Map(rows.map((row) => [`${row.entityModule}:${row.entityId}`, row.createdAt]));
 }
 
+/** The same for some records, whoever was reminded, by `module:id`. */
+export async function remindersOf(records: readonly { module: string; id: string }[], now: Date): Promise<Map<string, Date>> {
+    if (records.length === 0) return new Map();
+    const rows = await prisma.notification.groupBy({
+        by: ['entityModule', 'entityId'],
+        where: { kind: KIND, entityModule: { in: [...new Set(records.map(({ module }) => module))] }, entityId: { in: records.map(({ id }) => id) }, createdAt: { gt: new Date(now.getTime() - REMIND_AGAIN_MS) } },
+        _max: { createdAt: true },
+    });
+    return new Map(rows.flatMap((row) => (row._max.createdAt ? [[`${row.entityModule}:${row.entityId}`, row._max.createdAt] as const] : [])));
+}
+
 /** What a reminder of somebody's work in general says. Pure. */
 export function reminderText(work: PersonWork | undefined, today: string): string {
     const due = work?.days.get(today);
@@ -66,15 +78,19 @@ async function aboutWork(username: string, now: Date): Promise<Pick<Notification
     return { body: reminderText(work.get(lower(username)), clock.day), entityModule: DASHBOARD_ENTITY_MODULE, entityId: null };
 }
 
-/** The record must be open work of the person: nobody is sent a link to something that isn't theirs to do. */
+/** The record must be open work of the person, or a neglected one: nobody is sent a link to something that isn't theirs to do. */
 async function aboutRecord({ module, id }: { module: string; id: string }, { person, id: userId }: PulseUser, now: Date): Promise<Pick<NotificationInput, 'body' | 'entityModule' | 'entityId'>> {
-    const item = (await openWorkOf(person.username, clockAt(now))).find((one) => one.module === module && one.id === id);
-    if (!item) throw HttpError.badRequest('This is done or moved by now. Refresh the page.');
+    const clock = clockAt(now);
+    const item = (await openWorkOf(person.username, clock)).find((one) => one.module === module && one.id === id);
+    const neglected = !item && (module === 'leads' || module === 'opportunities') ? await neglectedRecord(module, id, person.username, clock) : null;
+    if (!item && !neglected) throw HttpError.badRequest('This is done or moved by now. Refresh the page.');
     // Named as the person sees it: they are who reads it.
-    const [names, formats] = await Promise.all([recordNames([item], { id: userId, username: person.username, role: person.role }), companyFormatsService.load()]);
-    const due = `due ${formatDay(item.due, formats)}`;
+    const [names, formats] = await Promise.all([recordNames([{ module, id }], { id: userId, username: person.username, role: person.role }), companyFormatsService.load()]);
     const { name } = names(module, id);
-    return { body: name ? `${name}, ${due}.` : `Something of yours was ${due}.`, entityModule: module, entityId: id };
+    const about = { entityModule: module, entityId: id };
+    if (neglected) return { ...about, body: `Nothing has happened on ${name ?? 'something of yours'} since ${formatDay(neglected.since, formats)}.` };
+    const due = `due ${formatDay(item!.due, formats)}`;
+    return { ...about, body: name ? `${name}, ${due}.` : `Something of yours was ${due}.` };
 }
 
 /** POST /api/pulse/people/:username/remind. */

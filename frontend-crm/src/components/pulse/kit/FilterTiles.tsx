@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import { dash, focusRing, HOVER, plainButton, pressedSx, stillSx, tint, type, type Sx } from '@/components/dashboards/kit/dash';
+import { fmtCount } from '@/utils/formats';
 
 export interface FilterTile<Key extends string> {
     key: Key;
@@ -22,7 +23,7 @@ export interface FilterTilesProps<Key extends string> {
     sx?: Sx;
 }
 
-/** How many people are what: each tile narrows the list under it to them, and a second press takes that back. */
+/** How many there are of each kind: a tile narrows the list under it to them, and a second press takes that back. */
 export const FilterTiles = <Key extends string>({ tiles, value, onChange, sx }: FilterTilesProps<Key>) => (
     <Box sx={{ minWidth: 0, display: 'flex', ...sx }}>
         {tiles.map(({ key, label, short, tip, mark, count, wide = false }) => {
@@ -57,7 +58,7 @@ export const FilterTiles = <Key extends string>({ tiles, value, onChange, sx }: 
                             </Box>
                         </Box>
                         <Box component="span" sx={{ display: 'block', mt: '2px', ...type.value, fontSize: { xs: '1.375rem', sm: '1.75rem' } }}>
-                            {count}
+                            {fmtCount(count)}
                         </Box>
                     </Box>
                 </Box>
