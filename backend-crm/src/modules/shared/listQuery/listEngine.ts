@@ -691,7 +691,7 @@ export function createListQueries<Dto, X = unknown, ExportDto = Dto>(def: ListMo
             if (!isRecentViewModule(module)) return { recorded: false };
             const [visible] = await visibleIds(user, [id], 'view');
             if (!visible) return { recorded: false };
-            await recentViewsService.record(user.id, module, visible);
+            await recentViewsService.record(user.id, module, visible, 'picked');
             return { recorded: true };
         },
 

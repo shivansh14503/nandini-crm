@@ -59,7 +59,7 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
     def('activity_reminder', 'Activities', 'Activity reminders', 'At the reminder time of an activity.', 'The owner and the invited users', { userChoiceDefault: true }),
     def('activity_assigned', 'Activities', 'Activity assignments', 'Someone else makes a user the owner of an activity.', 'The new owner', { userChoiceDefault: true }),
     def('activity_invited', 'Activities', 'Activity invitations', 'Someone invites a user to an activity.', 'The invited users', { userChoiceDefault: true }),
-    def('pulse_reminder', 'Activities', 'Reminders from a manager', 'Someone who sees a user in Pulse presses Remind (Admin › Monitoring › Pulse).', 'The reminded user'),
+    def('pulse_reminder', 'Activities', 'Reminders from a manager', 'Someone who sees a user in Pulse presses Remind (Pulse › Right now or Team).', 'The reminded user'),
     def('contract_renewal', 'Contracts', 'Contract renewals', 'On the Renewal Reminder Date of a contract.', 'The Contract Manager', { userChoiceDefault: true }),
     def('booking_created', 'Calendar', 'New bookings', 'A visitor books a time on a public booking page.', "The booking link's owner"),
     def('calendar_sync_error', 'Calendar', 'Calendar sync errors', "The user's calendar refused a change of an activity.", "The activity's owner"),
@@ -75,6 +75,11 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
     def('calendar_sync_issue', 'Admin and monitoring', 'Calendar connection problems', "A calendar provider can't be used, and the nightly list of people whose calendar isn't syncing.", 'Admins of Channels and integrations'),
     def('helpdesk_mailbox_issue', 'Admin and monitoring', 'Support mailbox problems', "A helpdesk team's support mailbox can't be read, so its email stops opening tickets (Admin › Service setup › Helpdesk Teams).", "Service setup admins and the team's lead"),
     def('integration_secret_expiring', 'Admin and monitoring', 'Provider secret expiring', "A calendar provider's client secret expires within 30 days.", 'Admins of Channels and integrations'),
+    def('new_sign_in', 'Admin and monitoring', 'New sign-ins', "Someone signs in to a user's account from a browser it wasn't used with before.", 'The owner of the account', {
+        email: 'own',
+        emailNote: 'Always emailed too. Its wording is in Admin › Email › Templates.',
+        emailHref: '/admin/email?tab=templates',
+    }),
     def('security_alert', 'Admin and monitoring', 'Security alerts', 'A security alert rule fired.', 'Monitoring admins', {
         email: 'own',
         emailNote: 'Emailed per alert rule (Admin › System Audit & Security › Security alerts).',

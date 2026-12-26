@@ -11,6 +11,7 @@ import { alertPath, AUDIT_LOG_ENTITY_MODULE, AUDIT_LOG_PAGE } from '../security-
 import { SYSTEM_HEALTH_ENTITY_MODULE, systemHealthPath } from '../system-health/systemHealthLinks.js';
 import { APPROVALS_ENTITY_MODULE, APPROVALS_PAGE } from '../approvals/approval.constants.js';
 import { JOBS_ENTITY_MODULE, JOBS_PAGE } from '../jobs/jobsLinks.js';
+import { PROFILE_ENTITY_MODULE, PROFILE_SECURITY_PAGE } from '../profile/profile.links.js';
 import { DASHBOARD_ENTITY_MODULE, DASHBOARD_PAGE } from '../pulse/pulse.links.js';
 import { HELPDESK_TEAMS_ENTITY_MODULE, HELPDESK_TEAMS_PAGE } from '../email-to-ticket/emailToTicket.constants.js';
 
@@ -36,7 +37,7 @@ export interface NotificationDto {
      * activity_reminder | activity_assigned | activity_invited | contract_renewal | calendar_sync_issue |
      * calendar_sync_error | calendar_invites_held | integration_secret_expiring | booking_created | records_transferred |
      * security_alert | system_health | workers_down | dev_project_update | dev_project_reminder | workflow_alert | approval_request | approval_decision |
-     * sla_alert | ticket_email | helpdesk_mailbox_issue | pulse_reminder (notification.kinds.ts)
+     * sla_alert | ticket_email | helpdesk_mailbox_issue | pulse_reminder | new_sign_in (notification.kinds.ts)
      */
     kind: string;
     title: string;
@@ -69,7 +70,7 @@ export interface NotificationPage {
  * `system-health` → Admin › System Health on the warning's tab (system_health; entityId `storage` | `backups`);
  * `jobs` → Admin › Jobs Monitor (workers_down); `approvals` → the Approvals page with the request open
  * (approval_request); `helpdesk-teams` → Admin › Service setup › Helpdesk Teams (helpdesk_mailbox_issue); `dashboard` → the
- * Dashboard's Today tab (pulse_reminder). A CRM record
+ * Dashboard's Today tab (pulse_reminder); `profile` → My Profile › Security (new_sign_in). A CRM record
  * opens its page (workflow_alert: any module), except that how an approval request ended (approval_decision, CRM-681)
  * opens the record's drawer on its list: `/<module>?record=<id>`.
  */
@@ -97,6 +98,7 @@ export function notificationHref(entityModule: string | null, entityId: string |
     if (entityModule === APPROVALS_ENTITY_MODULE) return entityId ? `${APPROVALS_PAGE}?request=${encodeURIComponent(entityId)}` : APPROVALS_PAGE;
     if (entityModule === HELPDESK_TEAMS_ENTITY_MODULE) return HELPDESK_TEAMS_PAGE;
     if (entityModule === DASHBOARD_ENTITY_MODULE) return DASHBOARD_PAGE;
+    if (entityModule === PROFILE_ENTITY_MODULE) return PROFILE_SECURITY_PAGE;
     if (!entityId) return '';
     const id = encodeURIComponent(entityId);
     if (entityModule === 'activities') return `/calendar?activity=${id}`;

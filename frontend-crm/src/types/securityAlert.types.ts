@@ -4,13 +4,15 @@
  */
 
 /** Rules that raise an alert. */
-export const SECURITY_ALERT_RULES = ['failed_sign_ins', 'mass_deletes', 'large_export', 'admin_granted', 'virus_found'] as const;
+export const SECURITY_ALERT_RULES = ['failed_sign_ins', 'mass_deletes', 'large_export', 'many_records', 'new_device', 'admin_granted', 'virus_found'] as const;
 export type SecurityAlertRule = (typeof SECURITY_ALERT_RULES)[number];
 
 export const SECURITY_ALERT_RULE_LABELS: Record<SecurityAlertRule, string> = {
     failed_sign_ins: 'Failed sign-ins',
     mass_deletes: 'Many deletes',
     large_export: 'Large export',
+    many_records: 'Many records opened',
+    new_device: 'Sign-in from a new device',
     admin_granted: 'Admin access granted',
     virus_found: 'Virus found',
 };
@@ -59,6 +61,9 @@ export interface SecurityAlertGrantedUser {
  * - mass_deletes: `username`, `windowMinutes`, `threshold`, `modules` (records deleted per module), `sampleAuditIds`.
  * - large_export: `username`, `module`, `moduleLabel`, `rows`, `total`, `truncated`, `threshold`, `source`, `exportId`
  *   (Audit Log exports).
+ * - many_records (CRM-712): `username`, `day`, `threshold`, `timesUsual`, `usual` (records on their usual day, null when
+ *   nothing is known of it), `modules`.
+ * - new_device (CRM-712): `username`, `device`, `ip`.
  * - admin_granted: `actor`, `role`, `users` (at most 20), `userCount`, `via`.
  * - virus_found (CRM-344): `kind`, `whereLabel`, `fileName`, `signature`, `sizeBytes`, `username`, `stored`, `fileRef`.
  */
@@ -74,6 +79,12 @@ export interface SecurityAlertDetails {
     rows?: number;
     total?: number;
     truncated?: boolean;
+    /** many_records: the business day counted (`YYYY-MM-DD`). */
+    day?: string;
+    usual?: number | null;
+    timesUsual?: number;
+    /** new_device: `Chrome on Windows`. */
+    device?: string;
     /** large_export: `list` (a list screen's Export) or `audit-log` (the Audit Log's export). */
     source?: 'list' | 'audit-log' | (string & {});
     /** large_export from the Audit Log: the export's id. */
@@ -149,6 +160,10 @@ export interface AlertRules {
     failedSignIns: { enabled: boolean; threshold: number; windowMinutes: number };
     deletes: { enabled: boolean; threshold: number; windowMinutes: number };
     largeExport: { enabled: boolean; rows: number };
+    /** One user opened so many records in a day, and so many times their usual (CRM-712). */
+    recordsOpened: { enabled: boolean; records: number; timesUsual: number };
+    /** Sign-in from a device and an address the user hasn't used before (CRM-712). */
+    newDevice: { enabled: boolean };
     adminGranted: { enabled: boolean };
     /** Virus found in an upload or a stored file (CRM-344). */
     virusFound: { enabled: boolean };
@@ -167,5 +182,7 @@ export const ALERT_RULE_LIMITS = {
     deletesThreshold: { min: 5, max: 10_000 },
     windowMinutes: { min: 1, max: 1440 },
     exportRows: { min: 100, max: 1_000_000 },
+    recordsOpened: { min: 20, max: 100_000 },
+    timesUsual: { min: 2, max: 50 },
     cooldownMinutes: { min: 5, max: 1440 },
 } as const satisfies Record<string, { min: number; max: number | null }>;

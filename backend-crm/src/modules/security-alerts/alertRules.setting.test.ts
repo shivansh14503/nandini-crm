@@ -12,6 +12,8 @@ describe('security.alertRules setting', () => {
             failedSignIns: { enabled: true, threshold: 5, windowMinutes: 10 },
             deletes: { enabled: true, threshold: 50, windowMinutes: 10 },
             largeExport: { enabled: true, rows: 1000 },
+            recordsOpened: { enabled: true, records: 100, timesUsual: 3 },
+            newDevice: { enabled: true },
             adminGranted: { enabled: true },
             virusFound: { enabled: true },
             cooldownMinutes: 60,
@@ -22,6 +24,12 @@ describe('security.alertRules setting', () => {
     it('rules saved before virus scanning (CRM-344) read with the virus found alert on', () => {
         const { virusFound: _dropped, ...saved } = defaultAlertRules();
         assert.deepEqual(alertRulesSchema.parse(saved).virusFound, { enabled: true });
+    });
+
+    it('rules saved before the unusual use alerts (CRM-712) read with both as built in', () => {
+        const { recordsOpened, newDevice, ...saved } = defaultAlertRules();
+        const read = alertRulesSchema.parse(saved);
+        assert.deepEqual([read.recordsOpened, read.newDevice], [recordsOpened, newDevice]);
     });
 
     it('refuses thresholds outside the ranges, failed sign-ins above the sign-in limiter included', () => {

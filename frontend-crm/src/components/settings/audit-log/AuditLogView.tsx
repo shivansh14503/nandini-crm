@@ -410,7 +410,7 @@ export function AuditLogView() {
                         <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, lineHeight: 1.55 }}>
                             Every change made in the CRM, with the values before and after, who made it, when, from which screen and IP address. Sign-ins, failed sign-ins
                             and refused access are recorded too. Entries can&apos;t be edited or deleted; they are kept forever. Open an entry to undo a change or restore a
-                            deleted record. Suspicious activity (many failed sign-ins, mass deletes, large exports, new admins) raises an alert on the Alerts tab.
+                            deleted record. Suspicious activity (many failed sign-ins, mass deletes, large exports, far more records opened than usual, new devices, new admins) raises an alert on the Alerts tab.
                         </Typography>
                     </Box>
                 </Box>

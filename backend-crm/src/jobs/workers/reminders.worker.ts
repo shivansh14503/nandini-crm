@@ -8,6 +8,8 @@ import { activitySeriesService } from '../../modules/activities/activity.series.
 import { insideWindow, jobSchedules } from '../../modules/jobs/jobSchedules.setting.js';
 import { scheduleQueue } from '../../modules/jobs/jobSchedules.apply.js';
 import { runPulseNightly } from '../../modules/pulse/pulse.history.js';
+import { deleteOldOpens } from '../../modules/security-alerts/recordOpens.js';
+import { forgetOldDevices } from '../../modules/security-alerts/signInDevice.js';
 import { instantToZonedWallClock } from '../../utils/zonedTime.js';
 import { createQueueConnection, isQueueAvailable, QUEUE_NAMES } from '../queues.js';
 import { throttledLogger } from './throttledLogger.js';
@@ -21,8 +23,9 @@ import { throttledLogger } from './throttledLogger.js';
  *            calendar steps and the follow-up activity backfill it ran until P2-3b moved to the calendar sync worker's
  *            'calendar-nightly' at 00:25, calendarSync.worker.ts); then recurring activities (Calendar Phase 4,
  *            activity.series.ts `runNightly`): extend the series horizons and mark occurrences entering the calendar
- *            sync window; then Pulse's daily totals and retention (pulse.history.ts `runPulseNightly`). Rides the same
- *            00:20 database wake (one indexed read each when nothing is due)
+ *            sync window; then Pulse's daily totals and retention (pulse.history.ts `runPulseNightly`), and the retention of
+ *            opened records and devices (security-alerts/recordOpens.ts, signInDevice.ts). Rides the same 00:20
+ *            database wake (one indexed read each when nothing is due)
  * All in the business timezone. Every Redis `ready` (start-up and each reconnect) upserts the schedulers, re-arms
  * pending reminders and runs one sweep. While Redis is down a one-minute in-process tick does the sweep instead; it
  * does nothing while Redis is up, so the database is only queried when something is due. The morning summary email
@@ -41,6 +44,12 @@ function insideReminderHours(now: Date): boolean {
     return insideWindow(hh * 60 + mm, start, end);
 }
 
+/** A nightly step that fails never undoes the ones before it or stops the ones after it. */
+const failed = (step: string) => (err: Error) => {
+    logger.warn({ err: err.message }, `${step} failed; the next night tries again`);
+    return null;
+};
+
 async function processJob(job: Job): Promise<unknown> {
     return runWithAuditOrigin(ORIGIN, async () => {
         switch (job.name) {
@@ -54,16 +63,13 @@ async function processJob(job: Job): Promise<unknown> {
             case 'nightly': {
                 const maintenance = await runNightlyMaintenance();
                 // Recurring activities ride the same wake; a failure here never undoes the maintenance above.
-                const series = await activitySeriesService.runNightly().catch((err: Error) => {
-                    logger.warn({ err: err.message }, 'Recurring activities nightly step failed; the next night tries again');
-                    return null;
-                });
+                const series = await activitySeriesService.runNightly().catch(failed('Recurring activities nightly step'));
                 // So do Pulse's daily totals and retention (CRM-686): a missed night is made up by the next one.
-                const pulse = await runPulseNightly().catch((err: Error) => {
-                    logger.warn({ err: err.message }, 'Pulse nightly step failed; the next night tries again');
-                    return null;
-                });
-                return { ...maintenance, series, pulse };
+                const pulse = await runPulseNightly().catch(failed('Pulse nightly step'));
+                // And what the unusual use alerts compare with (CRM-712).
+                const recordOpens = await deleteOldOpens().catch(failed('Deleting old opened records'));
+                const devices = await forgetOldDevices().catch(failed('Forgetting unused devices'));
+                return { ...maintenance, series, pulse, recordOpens, devices };
             }
             default:
                 logger.warn({ job: job.name }, 'Unknown reminders job');

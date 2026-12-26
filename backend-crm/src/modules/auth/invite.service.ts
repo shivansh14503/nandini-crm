@@ -34,6 +34,7 @@ import { loadPasswordPolicy, passwordPolicyIssue, reusedPasswordMessage } from '
 import { rememberReplacedPassword } from './passwordHistory.js';
 import { normalizeUserEmail } from '../users/userEmail.service.js';
 import { loadSessionRules } from './sessionPolicy.js';
+import { noteSignInDevice } from '../security-alerts/signInDevice.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
 import { openSession } from './sessionStart.js';
 import { tokenService } from './token.service.js';
@@ -117,7 +118,7 @@ async function findUsable(token: unknown, now: Date) {
             revokedAt: true,
             createdAt: true,
             user: {
-                select: { id: true, username: true, firstName: true, fullName: true, role: true, isActive: true, passwordHash: true, invitePending: true, passwordChangedAt: true },
+                select: { id: true, username: true, email: true, firstName: true, fullName: true, role: true, isActive: true, passwordHash: true, invitePending: true, passwordChangedAt: true },
             },
         },
     });
@@ -349,7 +350,7 @@ export const inviteService = {
      * other link of the user), clears "Invited", signs out every session of the user and opens a new one, as a sign-in
      * does. Audited as PASSWORD_SET and LOGIN. 400 INVALID_INVITE · 400 WEAK_PASSWORD (field `newPassword`).
      */
-    async accept(token: unknown, newPassword: string, context: SessionMetadata = {}): Promise<LoginResult> {
+    async accept(token: unknown, newPassword: string, context: SessionMetadata = {}, device?: string): Promise<LoginResult> {
         const now = new Date();
         const row = await findUsable(token, now);
         const purpose = purposeOf(row.purpose);
@@ -412,6 +413,7 @@ export const inviteService = {
             actor: { id: user.id, role: me.role, sessionId: jti },
             changes: { ip: context.ip, via: 'set_password_link' },
         });
+        if (device) void noteSignInDevice({ user, device, ip: context.ip, userAgent: context.userAgent, at: now });
         return {
             user: toAuthMeDto(me),
             token: tokenService.generateToken({ id: me.id, username: me.username, role: me.role }, { jti, tracked }, ttlSeconds),

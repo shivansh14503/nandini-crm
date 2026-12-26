@@ -50,8 +50,10 @@ export interface RaiseAlertInput {
     rule: SecurityAlertRule;
     /** What the rule counted by: an IP, a username, `<username>:<module>`. Per-event rules dedupe by `eventId` instead. */
     subjectKey: string;
-    /** admin_granted / virus_found: the event's own id (each event alerts once). */
+    /** admin_granted / virus_found / new_device: the event's own id (each event alerts once). */
     eventId?: string;
+    /** A rule that counts a whole day: no second alert about the subject since then, in place of the cooldown. */
+    onceSince?: Date;
     title: string;
     /** Counts, window, ip / user / module, sample audit ids (frontend SecurityAlertDetails). */
     details: Record<string, unknown>;
@@ -162,6 +164,10 @@ export function ruleEnabled(rules: AlertRules, rule: SecurityAlertRule): boolean
             return rules.deletes.enabled;
         case 'large_export':
             return rules.largeExport.enabled;
+        case 'many_records':
+            return rules.recordsOpened.enabled;
+        case 'new_device':
+            return rules.newDevice.enabled;
         case 'admin_granted':
             return rules.adminGranted.enabled;
         case 'virus_found':
@@ -260,7 +266,7 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
                     // A sliding cooldown: the bucketed dedupe key below only absorbs concurrent raises.
                     const quietMs = alertQuietMinutes(rules.cooldownMinutes, ruleWindowMinutes(rules, input.rule)) * 60_000;
                     const recent = await deps.db.securityAlert.findFirst({
-                        where: { rule: input.rule, subjectKey, createdAt: { gt: new Date(now.getTime() - quietMs) } },
+                        where: { rule: input.rule, subjectKey, createdAt: input.onceSince ? { gte: input.onceSince } : { gt: new Date(now.getTime() - quietMs) } },
                         select: { id: true },
                     });
                     if (recent) return null;

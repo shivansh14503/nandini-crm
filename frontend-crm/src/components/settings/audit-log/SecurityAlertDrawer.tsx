@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { Alert, Box, Button, Drawer, IconButton, Skeleton, Typography } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded';
@@ -8,6 +9,8 @@ import { ClampedText } from '@/components/common/ClampedText';
 import type { FilterCondition } from '@/components/common/TableFilter';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { errorMessage, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { personHref } from '@/components/pulse/tabs';
+import { usePulseMe } from '@/hooks/queries/usePulse';
 import { useAcknowledgeAlert, useResolveAlert, useSecurityAlert } from '@/hooks/queries/useSecurityAlerts';
 import { ADMIN_GRANT_VIA_LABELS, securityAlertRuleLabel, type AdminGrantVia, type SecurityAlertDetail } from '@/types/securityAlert.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
@@ -45,6 +48,9 @@ export function matchingConditions(alert: SecurityAlertDetail): Record<string, F
             return { action: { op: 'in', values: ['DELETE'] }, ...byUser, time };
         case 'large_export':
             return { action: { op: 'in', values: ['EXPORT'] }, ...byUser, time };
+        case 'new_device':
+            return { action: { op: 'in', values: ['LOGIN'] }, ...byUser, time };
+        case 'many_records':
         case 'admin_granted':
             return Object.keys(byUser).length ? { ...byUser, time } : null;
         case 'virus_found':
@@ -137,6 +143,22 @@ function AlertFacts({ alert, userNames }: { alert: SecurityAlertDetail; userName
                     />
                 </>
             )}
+            {alert.rule === 'many_records' && (
+                <>
+                    <InfoRow label="Opened by" value={user ? displayUser(user, userNames) : null} />
+                    <InfoRow label="Records opened" value={fmtCount(alert.eventCount)} />
+                    <InfoRow label="Usual day" value={d.usual == null ? 'Not known yet' : fmtCount(d.usual)} />
+                    {d.modules && d.modules.length > 0 && <InfoRow label="By module" value={d.modules.map((m) => `${m.label}: ${fmtCount(m.count)}`).join(' · ')} />}
+                </>
+            )}
+            {alert.rule === 'new_device' && (
+                <>
+                    <InfoRow label="Signed in" value={user ? displayUser(user, userNames) : null} />
+                    <InfoRow label="Device" value={d.device ?? null} />
+                    <InfoRow label="IP address" value={d.ip ?? 'Unknown'} />
+                    <InfoRow label="What to do" value="Ask them whether it was them. The CRM told them too." />
+                </>
+            )}
             {alert.rule === 'admin_granted' && (
                 <>
                     <InfoRow label="Changed by" value={d.actor ? displayUser(d.actor, userNames) : null} />
@@ -157,7 +179,7 @@ function AlertFacts({ alert, userNames }: { alert: SecurityAlertDetail; userName
             {d.threshold !== undefined && (
                 <InfoRow
                     label="Rule threshold"
-                    value={`${fmtCount(d.threshold)}${alert.rule === 'large_export' ? ' rows' : ''}${d.windowMinutes ? ` in ${minutes(d.windowMinutes)}` : ''}`}
+                    value={`${fmtCount(d.threshold)}${alert.rule === 'large_export' ? ' rows' : ''}${d.windowMinutes ? ` in ${minutes(d.windowMinutes)}` : ''}${d.timesUsual ? ` in a day, and ${fmtCount(d.timesUsual)} times the usual` : ''}`}
                 />
             )}
             <InfoRow label="Time window" value={windowText} />
@@ -223,6 +245,8 @@ export function SecurityAlertDrawer({ id, userNames, onClose, onOpenEntry, onSho
     const pending = acknowledge.isPending || resolve.isPending;
     const matching = alert ? matchingConditions(alert) : null;
     const samples = alert?.details.sampleAuditIds ?? [];
+    const user = alert ? alertUser(alert) : null;
+    const pulse = usePulseMe();
 
     // 409 ALERT_STATE_CHANGED (resolved by someone else) says so; the alert is reloaded either way.
     const failed = (err: unknown, fallback: string) => notify(errorMessage(err, fallback), 'error');
@@ -322,6 +346,11 @@ export function SecurityAlertDrawer({ id, userNames, onClose, onOpenEntry, onSho
                     <>
                         <Section title="What happened">
                             <AlertFacts alert={alert} userNames={userNames} />
+                            {alert.rule === 'many_records' && user && pulse.data?.enabled && pulse.data.sees === 'everyone' && (
+                                <Button component={Link} href={personHref(user, { date: alert.details.day })} target="_blank" variant="outlined" size="small" sx={{ ...secondaryButtonSx, minHeight: 36, mt: 1.25 }}>
+                                    Open their day in Pulse
+                                </Button>
+                            )}
                         </Section>
 
                         <Section title="Audit entries">
