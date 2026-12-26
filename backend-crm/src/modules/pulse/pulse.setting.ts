@@ -2,12 +2,13 @@ import { z } from 'zod';
 import { logger } from '../../config/logger.js';
 import { defineSetting } from '../settings/settings.registry.js';
 import { settingsService } from '../settings/settings.service.js';
+import { PULSE_AREA } from './pulse.access.js';
 
 /**
  * Pulse (Jira CRM-685; the Pulse page's Settings tab): whether the CRM records what people have open and for how long,
- * what it records, who sees it, what counts as "needs attention", the notice staff accept first, and how long it is kept.
- * Off until an admin turns it on. A company setting of the settings registry (Monitoring area; versioned saves, audited
- * as Configuration). Frontend `types/pulse.types.ts` mirrors the key, the shape and the choices.
+ * what it records, whether people see their own day, what counts as "needs attention", the notice staff accept first, and how long it is kept.
+ * Who sees the activity of others is a right of their role (roles/pulseRights.ts). Off until an admin turns it on. A company
+ * setting of the settings registry (admin area Pulse; versioned saves, audited as Configuration). Frontend `types/pulse.types.ts` mirrors the key, the shape and the choices.
  */
 
 export interface PulseSettings {
@@ -36,16 +37,11 @@ export interface PulseSettings {
     /** The evening email to each manager about the people who report to them. */
     summary: { enabled: boolean; time: string };
     access: {
-        /** Managers see everyone below them in Reports to. Admins with the Monitoring area always see everyone. */
-        managers: boolean;
         /** Everybody sees their own day in My Profile. */
         ownDay: boolean;
     };
-    notice: {
-        text: string;
-        /** Nothing is recorded about a person before they accept the notice. */
-        ask: boolean;
-    };
+    /** Nothing is recorded about a person before they accept this text; that can't be switched off. */
+    notice: { text: string };
     /** Days the stretches of time are kept. Daily totals stay TOTALS_KEPT_DAYS. */
     keep: { detailDays: number };
 }
@@ -77,8 +73,8 @@ export const pulseSettingsSchema = z.object({
         onTimeBelow: oneOf(ATTENTION_ON_TIME_CHOICES, 'Pick the share of work done on time.').nullable(),
     }),
     summary: z.object({ enabled: z.boolean(), time: clock('Pick a time such as 19:00.') }),
-    access: z.object({ managers: z.boolean(), ownDay: z.boolean() }),
-    notice: z.object({ text: z.string().trim().min(1, 'Write the notice staff see.'), ask: z.boolean() }),
+    access: z.object({ ownDay: z.boolean() }),
+    notice: z.object({ text: z.string().trim().min(1, 'Write the notice staff see.') }),
     keep: z.object({ detailDays: oneOf(DETAIL_DAYS_CHOICES, 'Pick how long the details are kept.') }),
 }) satisfies z.ZodType<PulseSettings>;
 
@@ -90,14 +86,14 @@ export const defaultPulse = (): PulseSettings => ({
     record: { pages: true, meetings: true, businessHoursOnly: true, idleAfterMinutes: 5 },
     attention: { notSignedInBy: '11:00', idleMinutes: 20, lateItems: 3, onTimeBelow: 60 },
     summary: { enabled: true, time: '19:00' },
-    access: { managers: true, ownDay: true },
-    notice: { text: DEFAULT_NOTICE, ask: true },
+    access: { ownDay: true },
+    notice: { text: DEFAULT_NOTICE },
     keep: { detailDays: 90 },
 });
 
 export const PULSE_SETTING = defineSetting<PulseSettings>({
     key: 'monitoring.pulse',
-    area: 'monitoring',
+    area: PULSE_AREA,
     label: 'Pulse',
     schema: pulseSettingsSchema,
     defaultValue: defaultPulse,

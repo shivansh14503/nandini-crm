@@ -7,7 +7,7 @@ import type { AuditRowLike } from '../audit/auditAdmin.present.js';
 import { isBusinessDay } from '../business-hours/businessTime.js';
 import { daySchema } from '../dashboards/dashboard.filters.js';
 import { clockAt } from '../dashboards/screens/screen.context.js';
-import { assertSeesDayOf } from './pulse.access.js';
+import { assertSeesDayOf, sameName } from './pulse.access.js';
 import { busyBetween, tookPlace, type Busy } from './pulse.busy.js';
 import { emailsBetween } from './pulse.emails.js';
 import { onePerRequest, ownChanges, presentEvents } from './pulse.events.js';
@@ -19,6 +19,7 @@ import { recordNames, type RecordNames } from './pulse.records.js';
 import { recordReminders } from './pulse.remind.js';
 import { loadPulse, TOTALS_KEPT_DAYS } from './pulse.setting.js';
 import { GAP_MS, secondsOf, type Span } from './pulse.spans.js';
+import { noteView } from './pulse.views.js';
 import type { PulseFigure, PulseMoment, PulsePersonDay, PulseTask } from './pulse.types.js';
 import { openWorkOf, workOf } from './pulse.work.js';
 
@@ -135,6 +136,7 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
     const [user] = await peopleOf(oneself({ username }), username);
     if (!user) throw HttpError.notFound('This person is no longer active in the CRM.');
     const name = user.person.username;
+    if (!sameName(name, viewer.username)) await noteView(viewer, { screen: 'day', person: user.person, day });
 
     const back = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000) + USUAL_DAYS * 3;
     const calendar = await calendarBack(now, back);

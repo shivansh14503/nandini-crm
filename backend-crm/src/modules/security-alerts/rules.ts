@@ -1,4 +1,4 @@
-import { ADMIN_AREA_LABELS, areasNotHeld, type AdminAreaGrant, type AdminAreaKey } from '../roles/adminAreas.js';
+import { areasNotHeld, GUARDED_RIGHT_LABELS, type AdminAreaGrant, type GuardedRight } from '../roles/adminAreas.js';
 
 /**
  * Security alert rules (admin plan SEC-12, Jira CRM-223): rule keys, dedupe keys, severities and the wording of an alert.
@@ -97,14 +97,14 @@ export const virusFoundTitle = (signature: string, username: string | null): str
  * What `after` holds that `before` didn't: `'full'` when it became a full admin, else the areas gained (empty = nothing
  * gained: unchanged, or areas taken away). A full admin before gains nothing.
  */
-export function gainedAdminAreas(before: AdminAreaGrant, after: AdminAreaGrant): AdminAreaKey[] | 'full' {
+export function gainedAdminAreas(before: AdminAreaGrant, after: AdminAreaGrant): GuardedRight[] | 'full' {
     return areasNotHeld(before, after);
 }
 
-export const gainsAny = (gained: AdminAreaKey[] | 'full'): boolean => gained === 'full' || gained.length > 0;
+export const gainsAny = (gained: GuardedRight[] | 'full'): boolean => gained === 'full' || gained.length > 0;
 
 /** `['Full admin']` or `['Users and security', 'Data']`. */
-export const gainedAreaLabels = (gained: AdminAreaKey[] | 'full'): string[] => (gained === 'full' ? ['Full admin'] : gained.map((area) => ADMIN_AREA_LABELS[area]));
+export const gainedAreaLabels = (gained: GuardedRight[] | 'full'): string[] => (gained === 'full' ? ['Full admin'] : gained.map((right) => GUARDED_RIGHT_LABELS[right]));
 
 /** One person who gained admin areas (details of an admin_granted alert; frontend SecurityAlertGrantedUser). */
 export interface GrantedUser {

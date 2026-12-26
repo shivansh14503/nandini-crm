@@ -80,8 +80,8 @@ async function aboutRecord({ module, id }: { module: string; id: string }, { per
 /** POST /api/pulse/people/:username/remind. */
 export async function remind(username: string, body: unknown, viewer: AuthUser, now = new Date()): Promise<RemindDto> {
     const { record } = remindSchema.parse(body ?? {});
-    const { enabled, access } = await loadPulse();
-    const sight = sightOf(viewer, access);
+    const { enabled } = await loadPulse();
+    const sight = sightOf(viewer);
     if (!enabled || !sees(sight, username)) throw HttpError.forbidden('You can remind the people who report to you.');
     if (lower(username) === lower(viewer.username)) throw HttpError.badRequest('You can’t remind yourself.');
     const [user] = await peopleOf(sight, username);

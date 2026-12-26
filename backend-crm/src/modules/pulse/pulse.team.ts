@@ -10,7 +10,7 @@ import { daySchema, resolvePeriod, type PeriodRange } from '../dashboards/dashbo
 import { clockAt, type Clock } from '../dashboards/screens/screen.context.js';
 import { sendTabularFile } from '../exports/listExportFile.js';
 import { noteListExport } from '../security-alerts/securityAlert.signals.js';
-import { assertSeesPeople, sightOf } from './pulse.access.js';
+import { assertMayExport, assertSeesPeople, sightOf } from './pulse.access.js';
 import { busyCounts } from './pulse.busy.js';
 import { activeUntil } from './pulse.day.js';
 import { emailsBetween } from './pulse.emails.js';
@@ -20,6 +20,7 @@ import { inTeam, peopleOf, teamsOf, type PulseUser } from './pulse.people.js';
 import { lastReminders } from './pulse.remind.js';
 import { loadPulse, TOTALS_KEPT_DAYS, type PulseSettings } from './pulse.setting.js';
 import type { DayTotals } from './pulse.spans.js';
+import { noteView } from './pulse.views.js';
 import type { PulseCell, PulseDays, PulseTeamRow, PulseTeamWork, PulseWork } from './pulse.types.js';
 import { followUpCounts, onTimeShare, workOf, type DayCount, type PersonWork } from './pulse.work.js';
 
@@ -212,7 +213,7 @@ const sharedFacts = (users: readonly PulseUser[], days: PulseDays, clock: Clock,
 /** The people and the days asked for, with what was counted. 403 for somebody who sees nobody's activity. */
 async function read(query: TeamQuery, viewer: AuthUser, now: Date) {
     const settings = await loadPulse();
-    const sight = sightOf(viewer, settings.access);
+    const sight = sightOf(viewer);
     assertSeesPeople(sight);
     if (!settings.enabled) throw HttpError.badRequest('Pulse is off.');
     const clock = clockAt(now);
@@ -224,7 +225,9 @@ async function read(query: TeamQuery, viewer: AuthUser, now: Date) {
 
 /** GET /api/pulse/team. */
 export async function teamWork(query: unknown, viewer: AuthUser, now = new Date()): Promise<PulseTeamWork> {
-    const { settings, clock, period, previous, everyone, calendar, users, facts, at } = await read(teamQuerySchema.parse(query ?? {}), viewer, now);
+    const parsed = teamQuerySchema.parse(query ?? {});
+    const { settings, clock, period, previous, everyone, calendar, users, facts, at } = await read(parsed, viewer, now);
+    await noteView(viewer, { screen: 'team', team: parsed.team ?? null, people: users.length, ...period });
     const today = clock.day;
     // Today isn't over: the day it is held against counts only up to this time of day.
     const until = period.to === today ? instantToZonedWallClock(now, clock.timeZone).slice(11, 16) : null;
@@ -311,8 +314,9 @@ export function teamTable(rows: 'people' | 'days', users: readonly PulseUser[], 
     };
 }
 
-/** GET /api/pulse/team/export: the same numbers as an Excel file, audited like a list's export. */
+/** GET /api/pulse/team/export: the same numbers as an Excel file, audited like a list's export. 403 without the right to export. */
 export async function exportTeamWork(res: Response, query: unknown, viewer: AuthUser, now = new Date()): Promise<void> {
+    assertMayExport(viewer);
     const parsed = teamExportSchema.parse(query ?? {});
     const { clock, period, users, facts } = await read(parsed, viewer, now);
     const { columns, cells } = teamTable(parsed.rows, users, period, facts, clock.day);

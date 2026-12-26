@@ -2,10 +2,10 @@ import { ROUTES } from '@/config/constants';
 import type { PulseMe } from '@/types/pulse.types';
 
 /** The tabs of the Pulse page, in order. */
-export const PULSE_TABS = ['now', 'team', 'settings'] as const;
+export const PULSE_TABS = ['now', 'team', 'views', 'settings'] as const;
 export type PulseTab = (typeof PULSE_TABS)[number];
 
-export const TAB_LABELS: Record<PulseTab, string> = { now: 'Right now', team: 'Team', settings: 'Settings' };
+export const TAB_LABELS: Record<PulseTab, string> = { now: 'Right now', team: 'Team', views: 'View log', settings: 'Settings' };
 
 /** The periods of the Team tab (backend `teamQuerySchema`). */
 export const TEAM_PERIODS = ['this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
@@ -34,8 +34,12 @@ export const pulseQuery = (tab: PulseTab, team: string | null = null, pick: Team
 
 export const pulseHref = (...place: Parameters<typeof pulseQuery>) => `${ROUTES.PULSE}?${pulseQuery(...place)}`;
 
-/** The tabs a person may open: none without anybody to see; the settings need the Monitoring area, which is what sees everyone. */
-export const tabsFor = ({ sees }: PulseMe): readonly PulseTab[] => (sees === 'nobody' ? [] : PULSE_TABS.filter((tab) => tab !== 'settings' || sees === 'everyone'));
+/** The tabs about how Pulse itself is used: for the admin area Pulse, and never narrowed to a team. */
+const ADMIN_TABS: readonly PulseTab[] = ['views', 'settings'];
+export const isAdminTab = (tab: PulseTab): boolean => ADMIN_TABS.includes(tab);
+
+/** The tabs a person may open: those about people for who sees anybody, the others for who holds the admin area Pulse. */
+export const tabsFor = ({ sees, manages }: PulseMe): readonly PulseTab[] => PULSE_TABS.filter((tab) => (isAdminTab(tab) ? manages : sees !== 'nobody'));
 
 /** The address of one person's day; `back` is the query (`pulseQuery`) of the screen it was opened from. */
 export function personHref(username: string, { date = null, back = null }: { date?: string | null; back?: string | null } = {}): string {

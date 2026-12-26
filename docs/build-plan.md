@@ -1910,7 +1910,8 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 **Round 2** (epic CRM-709, 2026-12-26; the owner's order: speed and security, then features):
 
 - [x] Speed: Right now five times faster, one reading shared by everybody who looks at the same people (CRM-710).
-- [ ] Security: a log of who viewed whose activity, separate rights, request limits, a notice that stays on (CRM-711).
+- [x] Security: a log of who viewed whose activity, separate rights to see, export and change settings, request limits, a
+      notice that stays on (CRM-711).
 - [ ] Alerts for unusual use: far more records opened than usual, sign-in from a new device (CRM-712).
 - [ ] Daily goals for calls, meetings and follow-ups (CRM-713).
 - [ ] CRM usage: who hardly signs in, which modules nobody uses (CRM-714).

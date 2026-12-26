@@ -4,6 +4,7 @@ import { reportsByManager } from '../assignment/assignmentRules.js';
 import { teammatesByUser } from '../security-groups/securityGroup.tree.js';
 import { FULL_ADMIN_AREAS, holdsAdminArea, holdsAnyAdminArea, NO_ADMIN_AREAS, parseAdminAreas, type AdminAreaKey } from './adminAreas.js';
 import { FULL_PERMISSIONS, normalizePermissions } from './permissions.js';
+import { FULL_PULSE, NO_PULSE, pulseRightsOf, TEAM_PULSE, type PulseRights } from './pulseRights.js';
 import { adminGrantOf, isSuperAdminRole, LEGACY_ADMIN_ROLES, legacyRole, normalizeRole, type ResolvedRole } from './roleDefaults.js';
 
 /**
@@ -67,7 +68,7 @@ export function helpdeskTeamsByUser(
 let snapshot: Snapshot | null = null;
 let loading: Promise<void> | null = null;
 
-function toResolved(row: { name: string; adminPanel: boolean; adminAreasJson: string | null; permissionsJson: string; exportRowLimit?: number | null }): ResolvedRole {
+function toResolved(row: { name: string; adminPanel: boolean; adminAreasJson: string | null; permissionsJson: string; exportRowLimit?: number | null; pulseView: string; pulseExport: boolean }): ResolvedRole {
     const superAdmin = isSuperAdminRole(row.name);
     const areas = superAdmin ? FULL_ADMIN_AREAS : parseAdminAreas(row.adminPanel, row.adminAreasJson);
     let parsed: unknown = {};
@@ -84,12 +85,13 @@ function toResolved(row: { name: string; adminPanel: boolean; adminAreasJson: st
         superAdmin,
         permissions: superAdmin ? FULL_PERMISSIONS : normalizePermissions(parsed),
         exportRowLimit: superAdmin ? null : (row.exportRowLimit ?? null),
+        pulse: superAdmin ? FULL_PULSE : pulseRightsOf(row),
     };
 }
 
 async function load(): Promise<void> {
     const [roles, users, groups, members] = await Promise.all([
-        prisma.role.findMany({ select: { name: true, adminPanel: true, adminAreasJson: true, permissionsJson: true, exportRowLimit: true } }),
+        prisma.role.findMany({ select: { name: true, adminPanel: true, adminAreasJson: true, permissionsJson: true, exportRowLimit: true, pulseView: true, pulseExport: true } }),
         prisma.user.findMany({ select: { id: true, role: true, username: true, reportsToId: true } }),
         prisma.securityGroup.findMany({ select: { id: true, parentId: true, isActive: true, isHelpdeskTeam: true, teamLeadId: true } }),
         prisma.securityGroupMember.findMany({ select: { groupId: true, user: { select: { username: true } } } }),
@@ -158,7 +160,7 @@ export function resolveRole(name: string | null | undefined): ResolvedRole {
     const found = snapshot?.roles.get(normalizeRole(text));
     if (found) return found;
     if (!snapshot || isSuperAdminRole(text)) return legacyRole(text);
-    return { ...legacyRole(text), adminPanel: false, adminAreas: NO_ADMIN_AREAS.areas, fullAdmin: false, permissions: legacyRole('').permissions };
+    return { ...legacyRole(text), adminPanel: false, adminAreas: NO_ADMIN_AREAS.areas, fullAdmin: false, permissions: legacyRole('').permissions, pulse: NO_PULSE };
 }
 
 /** The user's current role (the snapshot's), else `fallback` (the role in their session token). */
@@ -198,10 +200,10 @@ export function adminRoleNames(area?: AdminAreaKey): string[] {
 
 /**
  * Test hook: replaces the snapshot (null clears it). A role's `adminAreas` left out or null with `adminPanel` on is a
- * full admin; a list holds only those areas.
+ * full admin; a list holds only those areas. `pulse` left out: what a new role starts with.
  */
 export function setSnapshotForTests(
-    roles: { name: string; adminPanel: boolean; permissions: unknown; adminAreas?: string[] | null; exportRowLimit?: number | null }[] | null,
+    roles: { name: string; adminPanel: boolean; permissions: unknown; adminAreas?: string[] | null; exportRowLimit?: number | null; pulse?: PulseRights }[] | null,
     userRoles: [number, string][] = [],
     teammates: [string, string[]][] = [],
     reports: [string, string[]][] = [],
@@ -219,6 +221,8 @@ export function setSnapshotForTests(
                           adminAreasJson: r.adminAreas ? JSON.stringify(r.adminAreas) : null,
                           permissionsJson: JSON.stringify(r.permissions),
                           exportRowLimit: r.exportRowLimit ?? null,
+                          pulseView: (r.pulse ?? TEAM_PULSE).view,
+                          pulseExport: (r.pulse ?? TEAM_PULSE).export,
                       }),
                   ]),
               ),

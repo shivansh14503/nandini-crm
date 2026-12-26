@@ -19,7 +19,6 @@ import {
     adminAreasAuditValue,
     adminRosterIssue,
     areasNotHeld,
-    grantOfStored,
     holdsAnyAdminArea,
     lacksAny,
     losesAdminAreas,
@@ -30,6 +29,7 @@ import {
 import { isSuperAdminRole, normalizeRole } from './roleDefaults.js';
 import { noteAdminGrants, type AdminGrantChange } from '../security-alerts/securityAlert.signals.js';
 import { gainedAdminAreas, gainsAny } from '../security-alerts/rules.js';
+import { describePulseRights, FULL_PULSE, pulseRightsOf, TEAM_PULSE, type PulseRights } from './pulseRights.js';
 import { grantIn, grantOfRow, roleGrantsIn } from './roleGrants.js';
 
 export { grantIn, grantOfRow, roleGrantsIn };
@@ -61,6 +61,8 @@ export interface RoleDto {
     permissions: RolePermissions;
     /** Most rows one export may hold (DAT-05); null = only the system limit. */
     exportRowLimit: number | null;
+    /** Whose activity the role sees in Pulse, and whether it may export it. */
+    pulse: PulseRights;
     /** One-word summary for the list: admin panel, every record, own records, or a mix. */
     access: RoleAccessSummary;
     userCount: number;
@@ -80,6 +82,8 @@ type RoleRow = {
     isSystem: boolean;
     permissionsJson: string;
     exportRowLimit: number | null;
+    pulseView: string;
+    pulseExport: boolean;
     createdAt: Date;
     createdBy: string | null;
     updatedAt: Date;
@@ -98,6 +102,11 @@ function permissionsOf(row: Pick<RoleRow, 'name' | 'permissionsJson'>): RolePerm
     return isSuperAdminRole(row.name) ? FULL_PERMISSIONS : normalizePermissions(parse(row.permissionsJson));
 }
 
+const pulseOf = (row: Pick<RoleRow, 'name' | 'pulseView' | 'pulseExport'>): PulseRights => (isSuperAdminRole(row.name) ? FULL_PULSE : pulseRightsOf(row));
+
+/** The columns to store. */
+const storedPulse = ({ view, export: mayExport }: PulseRights) => ({ pulseView: view, pulseExport: view !== 'none' && mayExport });
+
 function toDto(row: RoleRow, counts: { active: number; inactive: number }): RoleDto {
     const permissions = permissionsOf(row);
     const grant = grantOfRow(row);
@@ -112,6 +121,7 @@ function toDto(row: RoleRow, counts: { active: number; inactive: number }): Role
         isSystem: row.isSystem || isSuperAdminRole(row.name),
         permissions,
         exportRowLimit: isSuperAdminRole(row.name) ? null : row.exportRowLimit,
+        pulse: pulseOf(row),
         access: accessSummary(adminPanel, permissions),
         userCount: counts.active,
         inactiveUserCount: counts.inactive,
@@ -172,7 +182,10 @@ export const ADMIN_ROSTER_MESSAGES = {
 function assertAreasHeld(actorGrant: AdminAreaGrant, grants: readonly AdminAreaGrant[], path?: string): void {
     for (const grant of grants) {
         const missing = areasNotHeld(actorGrant, grant);
-        if (lacksAny(missing)) throw fieldError(adminAreaNotHeldMessage(missing), StatusCodes.FORBIDDEN, 'ADMIN_AREA_NOT_HELD', path);
+        if (!lacksAny(missing)) continue;
+        // Only the Pulse right is missing: the message belongs under Pulse.
+        const field = path === 'adminAreas' && missing !== 'full' && missing.every((right) => right === 'seesEveryone') ? 'pulse' : path;
+        throw fieldError(adminAreaNotHeldMessage(missing), StatusCodes.FORBIDDEN, 'ADMIN_AREA_NOT_HELD', field);
     }
 }
 
@@ -195,9 +208,9 @@ async function assertAdminsKept(
     if (issue) throw fieldError(ADMIN_ROSTER_MESSAGES[issue], StatusCodes.BAD_REQUEST, issue, 'adminAreas');
 }
 
-/** Audit snapshot: name, description, admin areas ('all' for a full admin) and one readable line per module. */
-function snapshot(row: { name: string; description: string | null; grant: AdminAreaGrant; permissions: RolePermissions; exportRowLimit?: number | null }): Record<string, unknown> {
-    const out: Record<string, unknown> = { name: row.name, description: row.description, adminAreas: adminAreasAuditValue(row.grant), exportRowLimit: row.exportRowLimit ?? null };
+/** Audit snapshot: name, description, admin areas ('all' for a full admin), Pulse and one readable line per module. */
+function snapshot(row: { name: string; description: string | null; grant: AdminAreaGrant; permissions: RolePermissions; exportRowLimit?: number | null; pulse: PulseRights }): Record<string, unknown> {
+    const out: Record<string, unknown> = { name: row.name, description: row.description, adminAreas: adminAreasAuditValue(row.grant), exportRowLimit: row.exportRowLimit ?? null, pulse: describePulseRights(row.pulse) };
     for (const m of PERMISSION_MODULES) out[`permissions.${m.key}`] = describeModulePermissions(m, row.permissions[m.key]);
     return out;
 }
@@ -252,13 +265,13 @@ export const roleService = {
         const permissions = normalizePermissions(input.permissions);
         // null = full admin; nothing asked = no admin access.
         const requested = requestedAdminAreas(input);
-        const stored = storedAdminAreas(requested === undefined ? [] : requested);
+        const stored = { ...storedAdminAreas(requested === undefined ? [] : requested), ...storedPulse(input.pulse ?? TEAM_PULSE) };
         const row = await runInTransaction(async (tx) => {
             await acquireLocks(tx, [ADMIN_ROSTER_LOCK]);
             await assertNameFree(tx, input.name, null);
             if (isSuperAdminRole(input.name)) throw fieldError('Super Admin is a built-in role.', StatusCodes.CONFLICT, 'DUPLICATE_RECORD', 'name');
             const grants = await roleGrantsIn(tx);
-            assertAreasHeld(grantIn(grants, actor.role), [grantOfStored(stored)], 'adminAreas');
+            assertAreasHeld(grantIn(grants, actor.role), [grantOfRow({ name: input.name, ...stored })], 'adminAreas');
             const created = await tx.role.create({
                 data: {
                     name: input.name,
@@ -270,7 +283,7 @@ export const roleService = {
                     updatedBy: actor.username,
                 },
             });
-            await audit(tx, actor, created.id, 'CREATE', snapshot({ ...created, grant: grantOfRow(created), permissions }));
+            await audit(tx, actor, created.id, 'CREATE', snapshot({ ...created, grant: grantOfRow(created), permissions, pulse: pulseOf(created) }));
             return created;
         });
         await afterWrite();
@@ -298,13 +311,17 @@ export const roleService = {
             const beforePermissions = permissionsOf(before);
             const permissions = input.permissions ? normalizePermissions(input.permissions) : beforePermissions;
             const requested = requestedAdminAreas(input, before);
-            const stored = requested === undefined ? { adminPanel: before.adminPanel, adminAreasJson: before.adminAreasJson } : storedAdminAreas(requested);
+            const pulse = input.pulse ?? pulseOf(before);
+            const stored = {
+                ...(requested === undefined ? { adminPanel: before.adminPanel, adminAreasJson: before.adminAreasJson } : storedAdminAreas(requested)),
+                ...storedPulse(pulse),
+            };
             const description = input.description !== undefined ? input.description : before.description;
             const exportRowLimit = input.exportRowLimit !== undefined ? input.exportRowLimit : before.exportRowLimit;
 
             const grants = await roleGrantsIn(tx);
             const beforeGrant = grantOfRow(before);
-            const afterGrant = grantOfStored(stored);
+            const afterGrant = grantOfRow({ name, ...stored });
             assertAreasHeld(grantIn(grants, actor.role), [beforeGrant, afterGrant], 'adminAreas');
             if (losesAdminAreas(beforeGrant, afterGrant)) {
                 const key = normalizeRole(before.name);
@@ -317,8 +334,8 @@ export const roleService = {
             }
 
             const changes = diff(
-                snapshot({ ...before, grant: beforeGrant, permissions: beforePermissions }),
-                snapshot({ name, description, grant: afterGrant, permissions, exportRowLimit }),
+                snapshot({ ...before, grant: beforeGrant, permissions: beforePermissions, pulse: pulseOf(before) }),
+                snapshot({ name, description, grant: afterGrant, permissions, exportRowLimit, pulse: pulseRightsOf(stored) }),
             );
             if (Object.keys(changes).length === 0) return { row: before, granted: [] as AdminGrantChange[] };
 
@@ -394,7 +411,7 @@ export const roleService = {
             }
             await tx.role.delete({ where: { id } });
             await audit(tx, actor, id, 'DELETE', {
-                ...snapshot({ ...role, grant: fromGrant, permissions: permissionsOf(role) }),
+                ...snapshot({ ...role, grant: fromGrant, permissions: permissionsOf(role), pulse: pulseOf(role) }),
                 ...(target ? { reassignedTo: target.name, movedUsers: holders.length } : {}),
             });
             return { moved: holders.length, granted };

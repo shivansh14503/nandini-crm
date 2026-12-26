@@ -9,8 +9,8 @@ export interface PulseSettings {
     /** null = that rule is off. */
     attention: { notSignedInBy: string | null; idleMinutes: number | null; lateItems: number | null; onTimeBelow: number | null };
     summary: { enabled: boolean; time: string };
-    access: { managers: boolean; ownDay: boolean };
-    notice: { text: string; ask: boolean };
+    access: { ownDay: boolean };
+    notice: { text: string };
     keep: { detailDays: number };
 }
 
@@ -29,6 +29,10 @@ export interface PulseMe {
     notice: { text: string; toAccept: boolean } | null;
     /** Whose activity the user may see on the Pulse page. */
     sees: 'everyone' | 'people' | 'nobody';
+    /** They may export it. */
+    canExport: boolean;
+    /** They change the Pulse settings and read the view log (admin area Pulse). */
+    manages: boolean;
     /** The user sees their own day in My Profile. */
     ownDay: boolean;
 }
@@ -44,6 +48,31 @@ export interface PulseBeat {
     page: string;
     record: OpenRecord | null;
     idleSeconds: number;
+}
+
+export interface PulseViewPerson {
+    username: string;
+    name: string;
+    photoUrl: string | null;
+}
+
+/** GET /api/pulse/views: somebody looked at the activity of others. */
+export interface PulseViewEntry {
+    id: string;
+    at: string;
+    viewer: PulseViewPerson;
+    /** The admin who was signed in as the viewer. */
+    impersonatedBy: PulseViewPerson | null;
+    /** `day` = one person's day; `export` = the Team numbers as an Excel file. */
+    screen: 'now' | 'team' | 'day' | 'export';
+    person: PulseViewPerson | null;
+    /** The manager it was narrowed to. */
+    team: PulseViewPerson | null;
+    people: number | null;
+    rows: number | null;
+    from: string | null;
+    to: string | null;
+    ipAddress: string | null;
 }
 
 /** GET /api/pulse/notice/people. */

@@ -6,7 +6,7 @@ import { Box } from '@mui/material';
 import { dash, ellipsis, focusRing, HOVER, pressedSx, stillSx, surface, tint, type, type Sx } from '@/components/dashboards/kit/dash';
 import { PulseIcon } from './PulseIcon';
 import { PulseShell } from './PulseShell';
-import { pulseHref, TAB_LABELS, type PulseTab } from './tabs';
+import { isAdminTab, pulseHref, TAB_LABELS, type PulseTab } from './tabs';
 
 export interface PulseFrameProps {
     /** The tabs the person may open. */
@@ -34,7 +34,7 @@ export function PulseFrame({ tabs, open, team = null, actions, children }: Pulse
                 </Box>
                 <Box component="nav" aria-label="Pulse" sx={{ display: 'flex', gap: '2px', minWidth: 0, maxWidth: '100%', overflowX: 'auto', scrollbarWidth: 'none' }}>
                     {tabs.map((tab) => (
-                        <Box key={tab} component={Link} href={pulseHref(tab, tab === 'settings' ? null : team)} aria-current={tab === open ? 'page' : undefined} sx={tabSx(tab === open)}>
+                        <Box key={tab} component={Link} href={pulseHref(tab, isAdminTab(tab) ? null : team)} aria-current={tab === open ? 'page' : undefined} sx={tabSx(tab === open)}>
                             {TAB_LABELS[tab]}
                         </Box>
                     ))}

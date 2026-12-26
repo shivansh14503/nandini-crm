@@ -14,7 +14,7 @@ import { loadCalendarSettings } from '../integrations/integration.settings.js';
 import { joinFullName } from '../profile/profile.dto.js';
 import { adminAreaNotHeldMessage, NO_ADMIN_AREAS, type AdminAreaGrant } from '../roles/adminAreas.js';
 import { normalizeRole } from '../roles/roleDefaults.js';
-import { grantIn, grantOfRow } from '../roles/roleGrants.js';
+import { GRANT_COLUMNS, grantIn, grantOfRow } from '../roles/roleGrants.js';
 import { noteAdminGrants } from '../security-alerts/securityAlert.signals.js';
 import { assertCompanyEmailAllowed, holdsAddress, invalidateUserCaches, normalizeUserEmail } from '../users/userEmail.service.js';
 import { canonicalDepartment } from './userAdmin.dto.js';
@@ -470,7 +470,7 @@ export interface UserImportDeps {
 export async function loadUserImportContext(actor: AuthUser): Promise<UserImportContext> {
     const [users, roles, settings] = await Promise.all([
         prisma.user.findMany({ select: { id: true, username: true, email: true, fullName: true, department: true, isActive: true, isGroupUser: true } }),
-        prisma.role.findMany({ select: { name: true, adminPanel: true, adminAreasJson: true } }),
+        prisma.role.findMany({ select: GRANT_COLUMNS }),
         loadCalendarSettings(),
     ]);
     const holders = users.filter((u) => holdsAddress(u));

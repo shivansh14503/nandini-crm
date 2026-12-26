@@ -1,6 +1,6 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { pulseService, type PulseTeamQuery } from '@/services/pulse.service';
+import { pulseService, type PulseTeamQuery, type PulseViewsFilter } from '@/services/pulse.service';
 import type { PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
 import { saveBlob } from '@/utils/csvExport';
 
@@ -11,6 +11,7 @@ export const pulseKeys = {
     now: ['pulse', 'now'] as const,
     day: ['pulse', 'day'] as const,
     team: ['pulse', 'team'] as const,
+    views: ['pulse', 'views'] as const,
 };
 
 /** How soon an open tab notices that an admin turned Pulse on or off, or changed the notice. */
@@ -27,8 +28,12 @@ export function useAcceptPulseNotice() {
     return useMutation({ mutationFn: () => pulseService.acceptNotice(), onSuccess: (me) => queryClient.setQueryData(pulseKeys.me, me) });
 }
 
-/** Who accepted the notice and who hasn't (Monitoring area). */
+/** Who accepted the notice and who hasn't (admin area Pulse). */
 export const usePulseNoticePeople = (enabled: boolean) => useQuery({ queryKey: pulseKeys.noticePeople, queryFn: () => pulseService.noticePeople(), enabled });
+
+/** Who looked at whose activity (admin area Pulse), read again each time the tab opens. */
+export const usePulseViews = (filter: PulseViewsFilter) =>
+    useInfiniteQuery({ queryKey: [...pulseKeys.views, filter], queryFn: ({ pageParam }) => pulseService.views(filter, pageParam), initialPageParam: null as string | null, getNextPageParam: (last) => last.nextCursor, refetchOnMount: 'always' });
 
 /** How often Right now reads itself again while its tab is in front. */
 export const NOW_REFRESH_MS = 30_000;

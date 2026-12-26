@@ -197,7 +197,7 @@ describe('classifyUserImportRows', () => {
     it('SEC-10: a Super Admin role (and a role with admin areas the actor lacks) is refused for a non-Super Admin', () => {
         const rows = classify([person('Asha', 'Rao', { role: 'super admin' }), person('Ravi', 'Rao', { role: 'Company Admin' }), person('Raj', 'Rao', { role: 'HR Admin' })]);
         assert.deepEqual(errorsOf(rows[0], 'role'), [SUPER_ADMIN_ONLY_MESSAGE]);
-        assert.match(errorsOf(rows[1], 'role')[0], /You can only give or manage admin areas you hold yourself/);
+        assert.match(errorsOf(rows[1], 'role')[0], /You can only give or manage admin access you hold yourself/);
         assert.equal(rows[2].outcome, 'ready');
         const asSuper = classify([person('Asha', 'Rao', { role: 'Super Admin' }, 2)], context({ actorRole: 'Super Admin' }));
         assert.equal(asSuper[0].outcome, 'ready');
