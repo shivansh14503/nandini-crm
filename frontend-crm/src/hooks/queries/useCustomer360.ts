@@ -1,6 +1,7 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { customer360Service } from '@/services/customer360.service';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { customer360Service, type HealthFilter } from '@/services/customer360.service';
 import type { Customer360Dto, Record360, TimelineKind } from '@/types/customer360.types';
+import { saveBlob } from '@/utils/csvExport';
 
 /** Every customer's 360. A write to any record it is made of refreshes it (crmSyncInvalidation). */
 export const CUSTOMER_360_KEY = ['customer-360'] as const;
@@ -29,6 +30,26 @@ export const useCustomerTimeline = (organizationId: string, kind: TimelineKind |
         placeholderData: (before, query) => (query?.queryKey[2] === organizationId ? before : undefined),
         ...FRESH,
     });
+
+/** As many customers as the health list begins with, and as each press of its button adds (the server's most). */
+const FIRST_CUSTOMERS = 10;
+export const MORE_CUSTOMERS = 100;
+
+/** How the customers are doing, page after page. The list stays on screen until what it is narrowed to is read. */
+export const useCustomerHealth = (filter: HealthFilter) =>
+    useInfiniteQuery({
+        queryKey: [...CUSTOMER_360_KEY, 'health', filter],
+        queryFn: ({ pageParam: offset }) => customer360Service.health(filter, { offset, limit: offset ? MORE_CUSTOMERS : FIRST_CUSTOMERS }),
+        initialPageParam: 0,
+        getNextPageParam: (last, pages) => {
+            const read = pages.reduce((sum, { rows }) => sum + rows.length, 0);
+            return last.rows.length > 0 && read < last.found ? read : undefined;
+        },
+        placeholderData: keepPreviousData,
+        ...FRESH,
+    });
+
+export const useExportCustomerHealth = () => useMutation({ mutationFn: (filter: HealthFilter) => customer360Service.healthFile(filter), onSuccess: ({ blob, fileName }) => saveBlob(blob, fileName) });
 
 /** Reminds whoever has to do one of the things we owe the customer. */
 export function useRemindForCustomer(organizationId: string) {

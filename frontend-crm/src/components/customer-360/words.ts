@@ -1,9 +1,22 @@
 import { exactMoney, daysApart, plural } from '@/components/dashboards/kit/numbers';
 import { clockOf } from '@/components/pulse/kit/time';
-import type { Module360, Ours360, Theirs360, TimelineItem360 } from '@/types/customer360.types';
+import type { HealthLevel, HealthReasonKind, HealthView, Module360, Ours360, Theirs360, TimelineItem360 } from '@/types/customer360.types';
 import { fmtShortDay } from '@/utils/formats';
 
-/** What the 360 tab says about the things the server found. */
+/** What the 360 tab and the Customer health page say about the things the server found. */
+
+export const LEVEL_WORD: Readonly<Record<HealthLevel, string>> = { risk: 'At risk', watch: 'Watch', good: 'Good', new: 'New' };
+export const VIEW_WORD: Readonly<Record<HealthView, string>> = { attention: 'Needs attention', ...LEVEL_WORD };
+
+/** Why customers need attention, as a kind of reason; each customer's own reason comes in words from the server. */
+export const REASON_WORD: Readonly<Record<HealthReasonKind, string>> = {
+    ended: 'Contract ended',
+    ending: 'Contract ending, not quoted',
+    tickets: 'Tickets late',
+    quiet: 'No talk for 30 days',
+    main: 'Main contact not talked with',
+    quote: 'Quote unanswered',
+};
 
 export const MODULE_WORD: Readonly<Record<Module360, string>> = {
     organizations: 'Organization',

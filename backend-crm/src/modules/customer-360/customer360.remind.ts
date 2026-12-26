@@ -44,11 +44,11 @@ export async function remindOwner(organizationId: string, body: unknown, viewer:
     const { module, id } = remindSchema.parse(body ?? {});
     const customer = await openCustomer(organizationId, viewer, now);
     const configs = await loadConfigs();
-    const [judged, tickets] = await Promise.all([loadContracts(customer, configs), openTickets(customer)]);
+    const [contracts, tickets] = await Promise.all([loadContracts(customer.clock, configs, customer.id), openTickets(customer)]);
     const { ours } = await findPending(
         customer,
         configs,
-        judged.filter((contract) => canAccessRecord(viewer, contract, 'contracts')),
+        (contracts.get(customer.id) ?? []).filter((contract) => canAccessRecord(viewer, contract, 'contracts')),
         tickets,
     );
     // A contract can have two: its renewal to quote, and visits left.

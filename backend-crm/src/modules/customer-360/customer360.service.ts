@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { toDateOnly } from '../../utils/mappers.js';
-import { zonedDayOf, zonedStartOfDay } from '../../utils/zonedTime.js';
+import { HttpError } from '../../utils/httpError.js';
+import { zonedStartOfDay } from '../../utils/zonedTime.js';
 import { loadConfigs, periodDays } from '../dashboards/screens/screen.context.js';
 import { loadPeople } from '../dashboards/screens/screen.people.js';
 import { CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
@@ -10,13 +10,16 @@ import { organizationTallySerials, splitSerials } from '../opportunities/opportu
 import { CLOSED_SALES_STAGES } from '../opportunities/opportunity.validator.js';
 import { remindersOf } from '../pulse/pulse.remind.js';
 import { canAccessRecord, canDo } from '../shared/accessControl.js';
-import { contractDto, contractNumbers, loadContracts } from './customer360.contracts.js';
+import { contractDto, contractNumbers } from './customer360.contracts.js';
+import { loadFacts, type CustomerFacts } from './customer360.facts.js';
+import { healthOf, reasonDto } from './customer360.health.js';
+import { lastMonth } from './customer360.history.js';
 import { findPending, openTickets, oursDto, theirsDto } from './customer360.pending.js';
 import { contactsOf, findContacts } from './customer360.people.js';
-import { isPartial, ofCustomer, openCustomer, opens, recordsOf, type Customer } from './customer360.scope.js';
+import { isPartial, openCustomer, opens, recordsOf, type Customer } from './customer360.scope.js';
 import { lastTalks, talkOf } from './customer360.talk.js';
 import { FIRST_ITEMS, loadTimeline, MOST_ITEMS } from './customer360.timeline.js';
-import { TIMELINE_KINDS, type Contract360, type Customer360Dto, type Numbers360, type Serial360, type Timeline360Dto } from './customer360.types.js';
+import { TIMELINE_KINDS, type Contract360, type Customer360Dto, type Health360, type Numbers360, type Serial360, type Timeline360Dto } from './customer360.types.js';
 
 /**
  * Customer 360 (epic CRM-716): everything about one customer on the 360 tab of the organization. The organization opens it as it
@@ -40,17 +43,6 @@ async function money(customer: Customer): Promise<Pick<Numbers360, 'business' | 
     return { business: { total: amount(all), thisYear: amount(lately), orders: all._count._all }, deals: { count: open._count._all, amount: amount(open) } };
 }
 
-/** The day they became a customer, by all of their deals and contracts: what was imported may be older than its organization. */
-async function customerSince(customer: Customer): Promise<string | null> {
-    const [won, contract] = await Promise.all([
-        prisma.opportunity.aggregate({ where: { ...ofCustomer(customer), salesStage: CLOSED_WON_STAGE }, _min: { closedWonAt: true } }),
-        prisma.contract.aggregate({ where: ofCustomer(customer), _min: { startDate: true } }),
-    ]);
-    const { closedWonAt } = won._min;
-    const days = [closedWonAt && zonedDayOf(closedWonAt, customer.clock.timeZone), toDateOnly(contract._min.startDate)].filter((day): day is string => Boolean(day && day <= customer.clock.day));
-    return days.sort()[0] ?? null;
-}
-
 /** The customer's Tally serials, each with the contracts on it and how many projects were made for it. */
 async function serials(customer: Customer, contracts: readonly Contract360[]): Promise<Serial360[] | null> {
     if (!opens(customer, 'opportunities') && !opens(customer, 'contracts')) return null;
@@ -68,15 +60,23 @@ async function serials(customer: Customer, contracts: readonly Contract360[]): P
     }));
 }
 
+/** The verdict, with what it was last month. */
+async function healthDto(facts: CustomerFacts, { user, clock }: Customer): Promise<Health360 | null> {
+    const health = healthOf(facts, clock.day);
+    return health && { level: health.level, reasons: health.reasons.map((reason) => reasonDto(reason, user)), was: await lastMonth(facts.id, health.level, clock.day) };
+}
+
 /** GET /api/customer-360/:organizationId. */
 export async function customer360(organizationId: string, user: AuthUser, now = new Date()): Promise<Customer360Dto> {
     const customer = await openCustomer(organizationId, user, now);
     const configs = await loadConfigs();
-    const [judged, tickets, talks, contacts, amounts] = await Promise.all([loadContracts(customer, configs), openTickets(customer), lastTalks(customer, configs), findContacts(customer), money(customer)]);
-    const mine = judged.filter((contract) => canAccessRecord(user, contract, 'contracts'));
+    const [[facts], tickets, talks, contacts, amounts] = await Promise.all([loadFacts(customer.clock, configs, organizationId), openTickets(customer), lastTalks(customer, configs), findContacts(customer), money(customer)]);
+    // Deleted since it was opened.
+    if (!facts) throw HttpError.notFound('Organization not found');
+    const mine = facts.contracts.filter((contract) => canAccessRecord(user, contract, 'contracts'));
     const pricesShown = opens(customer, 'opportunities');
     const contracts = mine.map((contract) => contractDto(contract, pricesShown));
-    const [pending, held, since] = await Promise.all([findPending(customer, configs, mine, tickets), serials(customer, contracts), customerSince(customer)]);
+    const [pending, held, health] = await Promise.all([findPending(customer, configs, mine, tickets), serials(customer, contracts), healthDto(facts, customer)]);
     const [people, reminded] = await Promise.all([
         loadPeople([customer.assignedTo, ...pending.ours.map(({ ownerText }) => ownerText), talks.last?.owner, ...[...talks.byContact.values()].map(({ owner }) => owner)], customer.clock.day),
         remindersOf(pending.ours, now),
@@ -85,7 +85,8 @@ export async function customer360(organizationId: string, user: AuthUser, now = 
     return {
         asOf: now.toISOString(),
         day: customer.clock.day,
-        since,
+        health,
+        since: facts.since,
         owner: people.ownerOf(customer.assignedTo),
         partial: isPartial(customer),
         numbers: {

@@ -8,7 +8,6 @@ import { Box } from '@mui/material';
 import { userInitials } from '@/components/common/UserAvatar';
 import { MoreButton } from '@/components/dashboards/kit/Card';
 import { dash, tnum, type } from '@/components/dashboards/kit/dash';
-import { daysApart } from '@/components/dashboards/kit/numbers';
 import { useShowAll } from '@/components/dashboards/kit/useShowAll';
 import { WarnChip } from '@/components/pulse/kit/marks';
 import { PulseCard } from '@/components/pulse/kit/PulseCard';
@@ -23,14 +22,11 @@ import { Aside, listEndSx, listSx, Nothing, PAD, RecordTitle } from './kit';
 import { sinceText } from './words';
 
 const FIRST = 5;
-/** The main contact not talked with for this long asks for attention. */
-const QUIET_DAYS = 30;
 const iconButtonSx = { width: 32, minHeight: 32, px: 0, '@media (pointer: coarse)': { width: 40, minHeight: 40, px: 0 } } as const;
 
 /** When we last talked with somebody, and who did. */
-function LastTalk({ talk, main, today }: Pick<Contact360, 'talk' | 'main'> & { today: string }) {
+function LastTalk({ talk, quiet, today }: Pick<Contact360, 'talk' | 'quiet'> & { today: string }) {
     if (!talk) return <Box sx={{ ...type.small, color: dash.ink2 }}>No talk yet</Box>;
-    const quiet = main && daysApart(talk.day, today) >= QUIET_DAYS;
     const text = sinceText(talk.day, today);
     return (
         <Box data-tip={momentText(talk.at, today)} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', minWidth: 0, ...tnum }}>
@@ -41,7 +37,7 @@ function LastTalk({ talk, main, today }: Pick<Contact360, 'talk' | 'main'> & { t
 }
 
 function Person({ person, today, onEmail }: { person: Contact360; today: string; onEmail: WriteEmail }) {
-    const { id, name, designation, main, left, phone, canEmail, talk } = person;
+    const { id, name, designation, main, left, phone, canEmail, talk, quiet } = person;
     const call = telHref(phone);
     return (
         <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: '12px', minHeight: 55, px: PAD, py: '8px' }}>
@@ -61,7 +57,7 @@ function Person({ person, today, onEmail }: { person: Contact360; today: string;
                 <Box sx={{ ...type.small, color: dash.ink2, whiteSpace: 'nowrap' }}>Left the job</Box>
             ) : (
                 <>
-                    <LastTalk talk={talk} main={main} today={today} />
+                    <LastTalk talk={talk} quiet={quiet} today={today} />
                     {(call || canEmail) && (
                         <Box sx={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
                             {call && (

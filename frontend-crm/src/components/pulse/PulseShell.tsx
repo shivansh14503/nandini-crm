@@ -6,7 +6,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { dash, type Sx } from '@/components/dashboards/kit/dash';
 import { TipLayer } from '@/components/dashboards/kit/TipLayer';
 
-/** Around every Pulse screen: the menu bar, the page's width and its tooltips. */
+/** Around every Pulse screen, and the Customer health page: the menu bar, the page's width and its tooltips. */
 export const PulseShell = ({ children }: { children: ReactNode }) => (
     <Box sx={pageSx}>
         <Navbar />

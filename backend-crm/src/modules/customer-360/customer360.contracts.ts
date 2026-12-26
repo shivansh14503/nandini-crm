@@ -1,13 +1,13 @@
 import { prisma } from '../../config/prisma.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { toDateOnly } from '../../utils/mappers.js';
 import { addDays, daysBetween, zonedDayOf, zonedStartOfDay } from '../../utils/zonedTime.js';
 import { CONTRACT_EXPIRED_STATUS } from '../activities/activity.calendar.js';
 import { COMPLETED_STATUS, PLANNED_STATUS } from '../activities/activity.schedule.js';
 import { loadRenewalDaysBefore } from '../contracts/contract.renewal.js';
-import type { Configs } from '../dashboards/screens/screen.context.js';
+import type { Clock, Configs } from '../dashboards/screens/screen.context.js';
 import { CLOSED_SALES_STAGES } from '../opportunities/opportunity.validator.js';
-import { followupTypes, ofCustomer, type Customer } from './customer360.scope.js';
+import { followupTypes } from './customer360.scope.js';
 import type { Contract360, Numbers360, Visits360 } from './customer360.types.js';
 
 /**
@@ -92,6 +92,8 @@ export function visitsPerContract(contracts: readonly ContractFacts[], visits: r
 
 /** A contract with whose it is, and what the pending list needs besides. */
 export interface JudgedContract extends Contract360, Pick<ContractFacts, 'assignedTo' | 'createdBy'> {
+    /** Whether another one carries it on. */
+    renewed: boolean;
     /** The business day the next one is to be quoted by; null when nobody has to. */
     quoteBy: string | null;
     /** An open deal the quotation can be made from. */
@@ -139,6 +141,7 @@ export function judgeContracts({ contracts, quotes, deals, made, planned, daysBe
                     warn: !settled && daysLeft !== null && daysLeft <= ENDS_SOON_DAYS,
                     quoted,
                     visits,
+                    renewed,
                     quoteBy: to && !settled && state !== 'upcoming' ? addDays(to, -daysBefore) : null,
                     renewalDeal: offersFor(contract, deals)[0] ?? null,
                     visitsLeft: visits && state === 'running' ? Math.max(0, visits.agreed - visits.used - (coming.get(id) ?? 0)) : 0,
@@ -148,65 +151,89 @@ export function judgeContracts({ contracts, quotes, deals, made, planned, daysBe
         .sort((a, b) => Number(a.state === 'ended') - Number(b.state === 'ended') || (a.to ?? '9999').localeCompare(b.to ?? '9999') || a.title.localeCompare(b.title));
 }
 
-const LINE_ABOUT = { productName: true, product: { select: { contractTitle: true } } } as const satisfies Prisma.QuotationLineItemSelect;
-const aboutOf = (lines: readonly { productName: string; product: { contractTitle: string | null } | null }[]): Set<string> =>
-    new Set(lines.flatMap(({ productName, product }) => [key(productName), key(product?.contractTitle)]).filter(Boolean));
+/** A quotation or a deal as found: a row for each of its lines. */
+interface OfferLine {
+    id: string;
+    organizationId: string;
+    assignedTo: string;
+    createdBy: string;
+    at: Date;
+    productName: string | null;
+    contractTitle: string | null;
+}
+const offerLines = (table: 'Quotation' | 'Opportunity', at: 'quotationDate' | 'createdAt', where: Prisma.Sql): Promise<OfferLine[]> => {
+    const name = (part: string) => Prisma.raw(`[${part}]`);
+    return prisma.$queryRaw<OfferLine[]>(Prisma.sql`
+        SELECT [r].[id], [r].[organizationId], [r].[assignedTo], [r].[createdBy], CAST([r].${name(at)} AS DATETIME2) AS [at], [l].[productName], [p].[contractTitle]
+        FROM [dbo].${name(table)} AS [r]
+        LEFT JOIN [dbo].${name(`${table}LineItem`)} AS [l] ON [l].${name(`${table.toLowerCase()}Id`)} = [r].[id]
+        LEFT JOIN [dbo].[Product] AS [p] ON [p].[id] = [l].[productId]
+        WHERE [r].[isDeleted] = 0 AND ${where}
+        ORDER BY [r].${name(at)} DESC, [r].[id]`);
+};
+
+/** The offers for each customer, the latest first. */
+function offersOf(lines: readonly OfferLine[], dayOf: (at: Date) => string): Map<string, DealOffer[]> {
+    const offers = [...Map.groupBy(lines, ({ id }) => id).values()].map((its) => {
+        const [{ id, organizationId, assignedTo, createdBy, at }] = its;
+        return { organizationId, id, assignedTo, createdBy, day: dayOf(at), about: new Set(its.flatMap(({ productName, contractTitle }) => [key(productName), key(contractTitle)]).filter(Boolean)) };
+    });
+    return Map.groupBy(offers, ({ organizationId }) => organizationId);
+}
 
 /** The oldest day a quotation can still be about a contract of the list. */
 const offersFrom = (today: string) => addDays(today, -ENDED_DAYS - QUOTED_AHEAD_DAYS);
 
-/** All contracts of a customer, judged against all that was quoted, planned and done for them. The caller leaves out what the viewer may not open. */
-export async function loadContracts(customer: Pick<Customer, 'id' | 'clock'>, configs: Configs): Promise<JudgedContract[]> {
-    const { clock } = customer;
+/**
+ * The contracts of a customer, or of every customer, by organization: judged against all that was quoted, planned and done for
+ * them, whoever may open it. The caller leaves out the contracts the viewer may not open.
+ */
+export async function loadContracts(clock: Clock, configs: Configs, only?: string): Promise<Map<string, JudgedContract[]>> {
     const { visits } = followupTypes(configs);
     const dayOf = (moment: Date) => zonedDayOf(moment, clock.timeZone);
-    const all = ofCustomer(customer);
-    const [rows, quotes, deals, visited, daysBefore] = await Promise.all([
+    const from = offersFrom(clock.day);
+    const all = { organizationId: only ?? { not: null }, isDeleted: false };
+    const whose = only === undefined ? Prisma.sql`[r].[organizationId] IS NOT NULL` : Prisma.sql`[r].[organizationId] = ${only}`;
+    const [rows, quoted, opened, visited, daysBefore] = await Promise.all([
         prisma.contract.findMany({
             where: { ...all, status: { not: CONTRACT_EXPIRED_STATUS } },
-            select: { id: true, assignedTo: true, createdBy: true, contractTitle: true, tallySerialNo: true, contractValue: true, startDate: true, endDate: true, allocatedVisits: true },
+            select: { id: true, organizationId: true, assignedTo: true, createdBy: true, contractTitle: true, tallySerialNo: true, contractValue: true, startDate: true, endDate: true, allocatedVisits: true },
         }),
-        prisma.quotation.findMany({
-            where: { ...all, quotationDate: { gte: new Date(`${offersFrom(clock.day)}T00:00:00Z`) } },
-            select: { id: true, quotationDate: true, lineItems: { select: LINE_ABOUT } },
-        }),
-        prisma.opportunity.findMany({
-            where: { ...all, salesStage: { notIn: [...CLOSED_SALES_STAGES] }, createdAt: { gte: zonedStartOfDay(offersFrom(clock.day), clock.timeZone) } },
-            select: { id: true, assignedTo: true, createdBy: true, createdAt: true, lineItems: { select: LINE_ABOUT } },
-            orderBy: { createdAt: 'desc' },
-        }),
+        offerLines('Quotation', 'quotationDate', Prisma.sql`${whose} AND [r].[quotationDate] >= CAST(${from} AS DATE)`),
+        offerLines('Opportunity', 'createdAt', Prisma.sql`${whose} AND [r].[salesStage] NOT IN (${Prisma.join([...CLOSED_SALES_STAGES])}) AND [r].[createdAt] >= ${zonedStartOfDay(from, clock.timeZone)}`),
         visits.length
             ? prisma.activity.findMany({
                   where: { ...all, followupType: { in: visits }, status: { in: [COMPLETED_STATUS, PLANNED_STATUS] } },
-                  select: { status: true, startAt: true, createdAt: true, relatedModule: true, relatedId: true },
+                  select: { organizationId: true, status: true, startAt: true, createdAt: true, relatedModule: true, relatedId: true },
               })
             : [],
         loadRenewalDaysBefore(prisma),
     ]);
-    const visitsOf = (status: string): Visit[] =>
-        visited.filter((row) => row.status === status).map((row) => ({ contractId: row.relatedModule === 'contracts' ? row.relatedId : null, day: dayOf(row.startAt ?? row.createdAt) }));
-    return judgeContracts(
-        {
-            contracts: rows.map((row) => ({
-                id: row.id,
-                assignedTo: row.assignedTo,
-                createdBy: row.createdBy,
-                title: row.contractTitle,
-                serial: row.tallySerialNo?.trim() ?? '',
-                value: row.contractValue === null ? null : Number(row.contractValue),
-                from: toDateOnly(row.startDate),
-                to: toDateOnly(row.endDate),
-                allocatedVisits: row.allocatedVisits,
-            })),
-            quotes: quotes.map((row) => ({ id: row.id, day: toDateOnly(row.quotationDate), about: aboutOf(row.lineItems) })),
-            deals: deals.map(({ id, assignedTo, createdBy, createdAt, lineItems }) => ({ id, assignedTo, createdBy, day: dayOf(createdAt), about: aboutOf(lineItems) })),
-            made: visitsOf(COMPLETED_STATUS),
-            planned: visitsOf(PLANNED_STATUS),
-            daysBefore,
-        },
-        clock.day,
-    );
+    // A Quotation Date has no time: it is stored as midnight UTC.
+    const [quotes, deals] = [offersOf(quoted, (at) => toDateOnly(at)), offersOf(opened, dayOf)];
+    const visitsBy = Map.groupBy(visited, ({ organizationId }) => organizationId!);
+    const judged = [...Map.groupBy(rows, ({ organizationId }) => organizationId!)].map(([organizationId, theirs]) => {
+        const visitsOf = (status: string): Visit[] =>
+            (visitsBy.get(organizationId) ?? []).filter((row) => row.status === status).map((row) => ({ contractId: row.relatedModule === 'contracts' ? row.relatedId : null, day: dayOf(row.startAt ?? row.createdAt) }));
+        const contracts = theirs.map((row) => ({
+            id: row.id,
+            assignedTo: row.assignedTo,
+            createdBy: row.createdBy,
+            title: row.contractTitle,
+            serial: row.tallySerialNo?.trim() ?? '',
+            value: row.contractValue === null ? null : Number(row.contractValue),
+            from: toDateOnly(row.startDate),
+            to: toDateOnly(row.endDate),
+            allocatedVisits: row.allocatedVisits,
+        }));
+        const read = { contracts, quotes: quotes.get(organizationId) ?? [], deals: deals.get(organizationId) ?? [], made: visitsOf(COMPLETED_STATUS), planned: visitsOf(PLANNED_STATUS), daysBefore };
+        return [organizationId, judgeContracts(read, clock.day)] as const;
+    });
+    return new Map(judged);
 }
+
+/** What `contracts` are worth in a year, together. */
+export const yearlyOf = (contracts: readonly Pick<Contract360, 'yearly'>[]): number => contracts.reduce((sum, { yearly }) => sum + (yearly ?? 0), 0);
 
 /** The running contracts added up (pure). */
 export function contractNumbers(contracts: readonly Contract360[], money: boolean): NonNullable<Numbers360['contracts']> {
@@ -214,7 +241,7 @@ export function contractNumbers(contracts: readonly Contract360[], money: boolea
     const visits = running.flatMap((contract) => contract.visits ?? []);
     return {
         running: running.length,
-        yearly: money ? running.reduce((sum, { yearly }) => sum + (yearly ?? 0), 0) : null,
+        yearly: money ? yearlyOf(running) : null,
         visits: visits.length ? { used: visits.reduce((sum, { used }) => sum + used, 0), agreed: visits.reduce((sum, { agreed }) => sum + agreed, 0) } : null,
     };
 }

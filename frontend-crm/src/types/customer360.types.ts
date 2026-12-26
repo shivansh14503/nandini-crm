@@ -147,11 +147,40 @@ export interface Contact360 {
     /** Whether the viewer may write to them from the CRM. */
     canEmail: boolean;
     talk: Talk360 | null;
+    /** The main contact, and nobody has talked with them for a month. */
+    quiet: boolean;
+}
+
+/** `new`: a customer for less than a month, of whom nothing can be said yet. */
+export const HEALTH_LEVELS = ['risk', 'watch', 'good', 'new'] as const;
+export type HealthLevel = (typeof HEALTH_LEVELS)[number];
+
+/** Why: a contract that ended, one that ends, late tickets, nobody talked with them, nor with their main contact, a quotation without an answer. */
+export const HEALTH_REASONS = ['ended', 'ending', 'tickets', 'quiet', 'main', 'quote'] as const;
+export type HealthReasonKind = (typeof HEALTH_REASONS)[number];
+
+export interface HealthReason360 {
+    kind: HealthReasonKind;
+    /** One of these alone makes the customer At risk. */
+    serious: boolean;
+    /** In words, as an exported file has it too. */
+    text: string;
+}
+
+/** How the customer is doing. It goes by all of their records, so it is the same for everybody who looks. */
+export interface Health360 {
+    level: HealthLevel;
+    /** The serious ones first. */
+    reasons: HealthReason360[];
+    /** What it was at the end of last month (`YYYY-MM`), when it was something else. */
+    was: { level: HealthLevel; month: string } | null;
 }
 
 export interface Customer360Dto {
     asOf: string;
     day: string;
+    /** Null for an organization that isn't a customer now. */
+    health: Health360 | null;
     /** A customer since: the first deal won, or the first day of the first contract. Null while they have neither. */
     since: string | null;
     /** Whose customer it is; null when nobody's. */
@@ -223,4 +252,50 @@ export interface Timeline360Dto {
     /** How many there are of what was asked for, and of each kind. */
     total: number;
     counts: Record<TimelineKind | 'all', number>;
+}
+
+/** What the Customer health list is narrowed by: `attention` = At risk and Watch. */
+export const HEALTH_VIEWS = ['attention', ...HEALTH_LEVELS] as const;
+export type HealthView = (typeof HEALTH_VIEWS)[number];
+
+export interface CustomerHealthRow {
+    id: string;
+    name: string;
+    level: HealthLevel;
+    reasons: HealthReason360[];
+    /** What their contracts are worth in a year; null when the role doesn't open the money, or the contracts. */
+    yearly: number | null;
+    /** The contract that ends first and isn't renewed, or has ended. */
+    nextEnd: { day: string; daysLeft: number } | null;
+    /** Null when the role doesn't open tickets. */
+    tickets: { open: number; late: number } | null;
+    /** The business day of the last talk. */
+    talk: string | null;
+    owner: Person360 | null;
+}
+
+export interface CustomerHealthDto {
+    asOf: string;
+    day: string;
+    /** All of the customers, or the chosen owner's. */
+    total: number;
+    counts: Record<HealthView, number>;
+    /** What the contracts of those At risk are worth in a year; null when the role doesn't open the money. */
+    atRisk: number | null;
+    /** Contracts that end within 30 days and aren't renewed; null when the role doesn't open contracts. */
+    ending: { count: number; notQuoted: number } | null;
+    /** Customers nobody has talked with for a month. */
+    quiet: number;
+    /** Contracts that end in this month (`YYYY-MM`) and the next five and aren't renewed: with the next one quoted, and without. */
+    months: { month: string; quoted: number; open: number }[] | null;
+    /** How many of those that need attention have which reason, the most common first. */
+    why: { kind: HealthReasonKind; count: number }[];
+    /** How many each owner has that need attention, who has the most first; whichever owner is chosen. */
+    owners: { person: Person360 | null; count: number }[];
+    /** Everybody who owns a customer, by name. */
+    people: Person360[];
+    rows: CustomerHealthRow[];
+    /** How many there are of what was asked for. */
+    found: number;
+    can: { export: boolean };
 }

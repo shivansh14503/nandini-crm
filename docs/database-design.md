@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270502090000_daily_goals` (Jira CRM-713: the new `DailyGoal`, §4.61), as of 2026-12-26. Before it
+> `20270503090000_customer_health_months` (Jira CRM-718: the new `CustomerHealthMonth`, §4.63), as of 2026-12-26. Before it
+> `20270502090000_daily_goals` (Jira CRM-713: the new `DailyGoal`, §4.61). Before it
 > `20270501090000_unusual_use_alerts` (Jira CRM-712: the new `RecordOpen` and `UserDevice`, §4.62). Before it
 > `20270430090000_pulse_rights` (Jira CRM-711: `Roles.pulseView`, `Roles.pulseExport` and the admin area `pulse`, §4.1c).
 > Before it `20270429090000_activity_status_start_index` (Jira CRM-710: hand-written index
@@ -182,6 +183,7 @@ erDiagram
     Organization ||--o{ Ticket : has
     Organization ||--o{ Contract : has
     Organization ||--o{ Activity : "concerned by"
+    Organization ||--o{ CustomerHealthMonth : "health of a month"
     Contact ||--o{ EntityEmail : emailAddress
     Contact ||--o{ Opportunity : "contact for"
     Contact ||--o{ Quotation : "contact for"
@@ -2608,6 +2610,14 @@ that day. The day comes first in the key: the sweep reads today's rows as one ra
 **`UserDevice`** (`id` INT IDENTITY, unique `(userId, tokenHash)`): a browser a person signed in with. `tokenHash` = sha256
 of the browser's cookie, `label` NVARCHAR(60) ("Chrome on Windows") and `ipAddress` as of the last sign-in, `firstSeenAt`,
 `lastSeenAt`. Deleted 180 days after the last sign-in.
+
+### 4.63 `CustomerHealthMonth` (Customer 360, CRM-718)
+
+Migration `20270503090000_customer_health_months`. PK `(organizationId, month)`, index `(month)`. How a customer's health
+stood in a month: `month` CHAR(7) `YYYY-MM` of the business calendar, `level` NVARCHAR(10) `risk` \| `watch` \| `good` \|
+`new`. The nightly job writes the rows of the current month, so a month that is over keeps the level of its last day (system
+design §8.67). An organization that is no customer has no row. FK `organizationId` → `Organization`, cascade: it goes when the
+organization is purged. Rows are kept: one small row a customer and month.
 
 ## 5. Index strategy
 

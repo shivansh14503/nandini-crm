@@ -1,19 +1,20 @@
 import { prisma } from '../../config/prisma.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { toDateOnly } from '../../utils/mappers.js';
 import { addDays, zonedDayOf, zonedStartOfDay } from '../../utils/zonedTime.js';
 import { FOLLOW_UP_ORIGIN } from '../activities/activity.access.js';
 import { followUpSlotInstant } from '../activities/activity.calendar.js';
 import { NOTE_TYPE, PLANNED_STATUS } from '../activities/activity.schedule.js';
 import { splitOwners } from '../dashboards/dashboard.filters.js';
-import type { Configs } from '../dashboards/screens/screen.context.js';
+import type { Clock, Configs } from '../dashboards/screens/screen.context.js';
 import type { People } from '../dashboards/screens/screen.people.js';
 import { rupeesOf } from '../dashboards/screens/screen.rows.js';
 import { standingOf, type TicketTimes } from '../dashboards/screens/screen.tickets.js';
 import { DEV_PROJECT_PAUSED_STATUSES, DEV_PROJECT_TESTING_STATUSES } from '../development-projects/devProject.constants.js';
 import { CLOSED_SALES_STAGES } from '../opportunities/opportunity.validator.js';
-import { closedQuoteStages, loadQuoteStageConfig, startingQuoteStage } from '../quotations/quotation.stageRules.js';
+import { closedQuoteStages, loadQuoteStageConfig, startingQuoteStage, type QuoteStageConfig } from '../quotations/quotation.stageRules.js';
 import { canDo } from '../shared/accessControl.js';
+import { inJsonList } from '../shared/listQuery/criteriaSql.js';
 import { canEditRecord, type EditableRow } from '../shared/recordEditAccess.js';
 import { activeSlaPolicies } from '../sla/sla.policies.js';
 import { TICKET_CLOSED_STATUSES, TICKET_WAITING_STATUS } from '../tickets/ticket.validator.js';
@@ -73,12 +74,14 @@ export interface BothSides {
     theirs: FoundTheirs[];
 }
 
+/** The statuses that say a ticket waits for the customer, in lower case: the built-in one, and those the SLA policies stop their clock in. */
+export const pausingStatuses = async (): Promise<Set<string>> => new Set([TICKET_WAITING_STATUS, ...(await activeSlaPolicies(prisma)).flatMap(({ pauseStatuses }) => pauseStatuses)].map(lower));
+
 /** The open tickets, each on the side it waits on. */
 export async function openTickets(customer: Customer): Promise<BothSides | null> {
     if (!opens(customer, 'tickets')) return null;
     const { now, timeZone } = customer.clock;
-    const [rows, policies] = await Promise.all([prisma.ticket.findMany({ where: { ...ticketsOf(customer), ticketStatus: { notIn: [...TICKET_CLOSED_STATUSES] } }, select: TICKET }), activeSlaPolicies(prisma)]);
-    const pausing = new Set([TICKET_WAITING_STATUS, ...policies.flatMap(({ pauseStatuses }) => pauseStatuses)].map(lower));
+    const [rows, pausing] = await Promise.all([prisma.ticket.findMany({ where: { ...ticketsOf(customer), ticketStatus: { notIn: [...TICKET_CLOSED_STATUSES] } }, select: TICKET }), pausingStatuses()]);
     const title = ({ ticketSubject, problemReported }: OpenTicket) => ticketSubject?.trim() || problemReported.trim() || null;
     const waiting = rows.filter((row) => waitsForCustomer(row, pausing));
     return {
@@ -197,23 +200,40 @@ async function projects(customer: Customer): Promise<BothSides> {
     };
 }
 
-/** The quotations that weren't sent, and those the customer has to answer. One counts as sent once it left its first stage, or was emailed from the CRM. */
+/** Quotations that can still be answered: neither decided nor on hold, valid until lately, and their deal still open. */
+export const openQuotations = (config: QuoteStageConfig, today: string): Prisma.QuotationWhereInput => {
+    const onHold = config.byRule.get('on_hold');
+    return {
+        quoteStage: { notIn: [...closedQuoteStages(config), ...(onHold ? [onHold] : [])] },
+        validUntil: { gte: new Date(`${addDays(today, -CHASED_DAYS)}T00:00:00Z`) },
+        OR: [{ opportunityId: null }, { opportunityRecord: { salesStage: { notIn: [...CLOSED_SALES_STAGES] } } }],
+    };
+};
+
+type QuotationSent = Pick<Prisma.QuotationGetPayload<object>, 'id' | 'quoteStage' | 'quotationDate'>;
+
+/**
+ * Since which business day the customer has a quotation; null for one that wasn't sent. It counts as sent once it was emailed from
+ * the CRM, or left its first stage: then it goes by its Quotation Date.
+ */
+export async function sentDays(rows: readonly QuotationSent[], config: QuoteStageConfig, { timeZone }: Pick<Clock, 'timeZone'>): Promise<(row: QuotationSent) => string | null> {
+    const emails = rows.length
+        ? await prisma.$queryRaw<{ id: string; at: Date }[]>(Prisma.sql`
+            SELECT [e].[recordId] AS [id], MAX([e].[createdAt]) AS [at] FROM [dbo].[RecordEmail] AS [e]
+            WHERE [e].[module] = 'quotations' AND ${inJsonList(Prisma.sql`[e].[recordId]`, rows.map(({ id }) => id))} GROUP BY [e].[recordId]`)
+        : [];
+    const emailed = new Map(emails.map(({ id, at }) => [id, zonedDayOf(at, timeZone)]));
+    const first = lower(startingQuoteStage(config));
+    return ({ id, quoteStage, quotationDate }) => emailed.get(id) ?? (lower(quoteStage) === first ? null : toDateOnly(quotationDate));
+}
+
+/** The quotations that weren't sent, and those the customer has to answer. */
 async function quotations(customer: Customer): Promise<BothSides> {
     if (!opens(customer, 'quotations')) return { ours: [], theirs: [] };
-    const { day: today, timeZone } = customer.clock;
+    const { day: today } = customer.clock;
     const config = await loadQuoteStageConfig(prisma);
-    const onHold = config.byRule.get('on_hold');
     const rows = await prisma.quotation.findMany({
-        where: {
-            AND: [
-                recordsOf(customer, 'quotations'),
-                {
-                    quoteStage: { notIn: [...closedQuoteStages(config), ...(onHold ? [onHold] : [])] },
-                    validUntil: { gte: new Date(`${addDays(today, -CHASED_DAYS)}T00:00:00Z`) },
-                    OR: [{ opportunityId: null }, { opportunityRecord: { salesStage: { notIn: [...CLOSED_SALES_STAGES] } } }],
-                },
-            ],
-        },
+        where: { AND: [recordsOf(customer, 'quotations'), openQuotations(config, today)] },
         select: {
             id: true,
             quoteStage: true,
@@ -229,19 +249,13 @@ async function quotations(customer: Customer): Promise<BothSides> {
             lineItems: NAMING_LINES,
         },
     });
-    const emailed = rows.length
-        ? new Map(
-              (await prisma.recordEmail.groupBy({ by: ['recordId'], where: { module: 'quotations', recordId: { in: rows.map(({ id }) => id) } }, _max: { createdAt: true } })).map((row) => [row.recordId, row._max.createdAt!]),
-          )
-        : new Map<string, Date>();
-    const first = startingQuoteStage(config);
-    const isSent = (row: (typeof rows)[number]) => emailed.has(row.id) || lower(row.quoteStage) !== lower(first);
+    const sentDay = await sentDays(rows, config, customer.clock);
     const about = (row: (typeof rows)[number]) => ({ module: 'quotations' as const, id: row.id, kind: 'quote' as const, title: dealTitle(row), amount: rupeesOf(row.grandTotal, row.currency, row.exchangeRate) });
     return {
-        ours: rows.filter((row) => !isSent(row) && toDateOnly(row.quotationDate) >= addDays(today, -UNSENT_DAYS)).map((row) => ({ ...NOTHING, ...about(row), ownerText: row.assignedTo })),
-        theirs: rows.filter(isSent).map((row) => {
-            const sentAt = emailed.get(row.id);
-            return { ...about(row), count: null, contact: { id: row.contactId, name: row.contact }, since: sentAt ? zonedDayOf(sentAt, timeZone) : toDateOnly(row.quotationDate), record: row };
+        ours: rows.filter((row) => sentDay(row) === null && toDateOnly(row.quotationDate) >= addDays(today, -UNSENT_DAYS)).map((row) => ({ ...NOTHING, ...about(row), ownerText: row.assignedTo })),
+        theirs: rows.flatMap((row) => {
+            const since = sentDay(row);
+            return since === null ? [] : [{ ...about(row), count: null, contact: { id: row.contactId, name: row.contact }, since, record: row }];
         }),
     };
 }

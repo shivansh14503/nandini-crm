@@ -1,12 +1,13 @@
 'use client';
 
 import { Box } from '@mui/material';
-import { dash, focusRing, HOVER, plainButton, tint } from '@/components/dashboards/kit/dash';
+import { dash, focusRing, HOVER, plainButton, tint, tnum } from '@/components/dashboards/kit/dash';
+import { fmtCount } from '@/utils/formats';
 
 export interface ChoicePillsProps<K extends string> {
     /** What is being picked, for screen readers. */
     label: string;
-    choices: readonly { key: K; label: string }[];
+    choices: readonly { key: K; label: string; /** How many there are of it. */ count?: number }[];
     value: K;
     onChange: (key: K) => void;
 }
@@ -42,6 +43,7 @@ export function ChoicePills<K extends string>({ label, choices, value, onChange 
                         }}
                     >
                         {choice.label}
+                        {choice.count !== undefined && <Box component="span" sx={{ ml: '7px', fontWeight: 700, color: on ? 'inherit' : dash.ink, ...tnum }}>{fmtCount(choice.count)}</Box>}
                     </Box>
                 );
             })}

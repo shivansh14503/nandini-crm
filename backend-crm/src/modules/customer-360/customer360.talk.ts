@@ -72,5 +72,22 @@ export async function lastTalks({ id, clock }: Pick<Customer, 'id' | 'clock'>, c
     return { last: rows[0] ?? null, byContact: new Map(rows.flatMap((row) => (row.contactId ? [[row.contactId, row] as const] : []))) };
 }
 
+/** The business day of the last talk with each organization that had one, or with one of them, and with each person there. */
+export async function talkDays(clock: Clock, configs: Configs, only?: string): Promise<Map<string, { last: string; byContact: Map<string, string> }>> {
+    const organizations = only === undefined ? Prisma.sql`SELECT [g].[id] FROM [dbo].[Organization] AS [g] WHERE [g].[isDeleted] = 0` : Prisma.sql`${only}`;
+    const rows = await prisma.$queryRaw<{ organizationId: string; contactId: string | null; at: Date }[]>(Prisma.sql`
+        SELECT [r].[organizationId], [r].[contactId], MAX([r].[at]) AS [at]
+        FROM (${talkRows(organizations, configs)}) AS [r]
+        WHERE [r].[at] <= ${clock.now}
+        GROUP BY [r].[organizationId], [r].[contactId]
+        ORDER BY [at] DESC`);
+    return new Map(
+        [...Map.groupBy(rows, ({ organizationId }) => organizationId)].map(([id, theirs]) => {
+            const byContact = theirs.flatMap(({ contactId, at }) => (contactId ? [[contactId, zonedDayOf(at, clock.timeZone)] as const] : []));
+            return [id, { last: zonedDayOf(theirs[0].at, clock.timeZone), byContact: new Map(byContact) }];
+        }),
+    );
+}
+
 export const talkOf = (found: FoundTalk | null | undefined, people: Pick<People, 'ownerOf'>, { timeZone }: Pick<Clock, 'timeZone'>): Talk360 | null =>
     found ? { module: found.module, id: found.id, at: found.at.toISOString(), day: zonedDayOf(found.at, timeZone), person: people.ownerOf(found.owner) } : null;
