@@ -1,5 +1,8 @@
+import { Prisma } from '../../../generated/prisma/client.js';
 import { fakeUtcToInstant } from '../../../utils/zonedTime.js';
+import { col, safeJson } from '../../shared/listQuery/criteriaSql.js';
 import { clockOf, type SlaStamps, type SlaTimer } from '../../sla/sla.core.js';
+import { TICKET_CLOSED_STATUSES } from '../../tickets/ticket.validator.js';
 import type { RecordRowDto } from './screen.types.js';
 
 /** How an open ticket stands, judged here once: a ticket is late at the same moment on every screen and in every list. */
@@ -46,3 +49,26 @@ export function standingOf({ dueDate, sla }: TicketTimes, now: Date, timeZone: s
     const warned = Boolean(clock?.warnAt && clock.warnAt <= now);
     return { state: 'due', tone: warned || moment.getTime() - now.getTime() <= SOON_MS ? 'warn' : 'plain', at };
 }
+
+// ── When a closed ticket was closed ──────────────────────────────────────────
+
+/** One side of an audited change of the Ticket Status. */
+const statusSql = (side: 'from' | 'to'): Prisma.Sql => Prisma.sql`ISNULL(LTRIM(RTRIM(JSON_VALUE(${safeJson(col('a', 'changesJson'))}, ${Prisma.raw(`'$.ticketStatus.${side}'`)}))), '')`;
+const CLOSED = Prisma.join([...TICKET_CLOSED_STATUSES]);
+
+/**
+ * SQL: `[closed].[at]`, the moment a ticket `[t]` that is closed now last became so; it goes after `FROM [dbo].[Ticket] AS [t]`.
+ * The SLA clock knows that moment when it ran until then. One that was started on a closed ticket (saved again once a policy
+ * covered it) only knows when that was, so the audit log is asked, as for a ticket without a clock. A ticket that was imported
+ * closed has neither: it goes by its creation.
+ */
+export const CLOSED_AT: Prisma.Sql = Prisma.sql`
+        LEFT JOIN [dbo].[TicketSla] AS [s] ON [s].[ticketId] = [t].[id] AND [s].[resolvedAt] > [s].[startedAt]
+        OUTER APPLY (
+            SELECT TOP 1 [a].[createdAt] AS [at]
+            FROM [dbo].[AuditLog] AS [a]
+            WHERE [s].[ticketId] IS NULL AND [a].[entityType] = 'Ticket' AND [a].[entityId] = [t].[id] AND [a].[changedFields] LIKE '%|ticketStatus|%'
+                AND ${statusSql('to')} IN (${CLOSED}) AND ${statusSql('from')} NOT IN (${CLOSED})
+            ORDER BY [a].[id] DESC
+        ) AS [moved]
+        CROSS APPLY (SELECT COALESCE([s].[resolvedAt], [moved].[at], [t].[createdAt]) AS [at]) AS [closed]`;

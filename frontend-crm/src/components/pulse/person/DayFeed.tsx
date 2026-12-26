@@ -11,8 +11,9 @@ import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { Box } from '@mui/material';
 import { MoreButton } from '@/components/dashboards/kit/Card';
-import { dash, ellipsis, focusRing, HOVER, plainButton, tint, tnum, type } from '@/components/dashboards/kit/dash';
+import { dash, ellipsis, tnum, type } from '@/components/dashboards/kit/dash';
 import type { PulseMoment } from '@/types/pulseScreens.types';
+import { ChoicePills } from '../kit/ChoicePills';
 import { PulseCard } from '../kit/PulseCard';
 import { RecordName } from '../kit/RecordName';
 import { clockOf, lengthText, secondsBetween } from '../kit/time';
@@ -80,40 +81,7 @@ export function DayFeed({ moments, own, stale }: { moments: readonly PulseMoment
         <PulseCard
             title={own ? 'What you did' : 'What they did'}
             stale={stale}
-            aside={
-                <Box role="group" aria-label="Show" sx={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {GROUPS.map(({ key, label }) => {
-                        const on = key === group;
-                        return (
-                            <Box
-                                key={key}
-                                component="button"
-                                type="button"
-                                aria-pressed={on}
-                                onClick={() => setGroup(key)}
-                                sx={{
-                                    ...plainButton,
-                                    minHeight: 28,
-                                    px: '11px',
-                                    borderRadius: '99px',
-                                    border: `1px solid ${on ? 'var(--mui-palette-primary-softBorder)' : dash.lineStrong}`,
-                                    backgroundColor: on ? 'var(--mui-palette-primary-soft)' : dash.card,
-                                    color: on ? 'var(--crm-text-blue-900)' : dash.ink2,
-                                    fontSize: '0.75rem',
-                                    fontWeight: 600,
-                                    whiteSpace: 'nowrap',
-                                    transition: `background-color ${HOVER}, color ${HOVER}`,
-                                    '&:hover': { backgroundColor: tint(dash.accent, 9), color: 'var(--crm-text-blue-700)' },
-                                    '@media (pointer: coarse)': { minHeight: 36 },
-                                    ...focusRing,
-                                }}
-                            >
-                                {label}
-                            </Box>
-                        );
-                    })}
-                </Box>
-            }
+            aside={<ChoicePills label="Show" choices={GROUPS} value={group} onChange={setGroup} />}
         >
             {rows.length === 0 ? (
                 <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nothing on this day.</Box>

@@ -1,7 +1,7 @@
 # Nandini CRM — Build Plan
 
 > **Status:** living document. Part 1 records what has been built (reconstructed from git history, 115 commits
-> from 2026-10-15 to 2026-11-18; the snapshot as of 2026-11-27, Calendar Phase 2 P2-1, P2-2, P2-2b (admin-managed calendar connections), P2-3a, P2-3b (calendar push engine), P2-3c (backfill, send invitations, sync status), P2-4, P2-5 (calendar → CRM pull), P2-6 (busy times), P2-7 (calendar webhooks) and P2-8 (customer meetings from the calendar, replies both ways), Calendar Phase 4 booking links, recurring activities and email logging, Profile Phase 1: My Profile, Profile Phase 2: Admin › Users, Profile Phase 3: notifications & preferences, Profile Phase 4: connected accounts and Profile Phase 5 PR5a + PR5b: company formats, which completes Phase 17; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links; as of 2026-11-27 booking links' default video meeting and the follow-ups below; as of 2026-12-01 Phase 19, the admin panel plan; as of 2026-12-04 DAT-01 duplicate rules done). Part 2
+> from 2026-10-15 to 2026-11-18; the snapshot as of 2026-11-27, Calendar Phase 2 P2-1, P2-2, P2-2b (admin-managed calendar connections), P2-3a, P2-3b (calendar push engine), P2-3c (backfill, send invitations, sync status), P2-4, P2-5 (calendar → CRM pull), P2-6 (busy times), P2-7 (calendar webhooks) and P2-8 (customer meetings from the calendar, replies both ways), Calendar Phase 4 booking links, recurring activities and email logging, Profile Phase 1: My Profile, Profile Phase 2: Admin › Users, Profile Phase 3: notifications & preferences, Profile Phase 4: connected accounts and Profile Phase 5 PR5a + PR5b: company formats, which completes Phase 17; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links; as of 2026-11-27 booking links' default video meeting and the follow-ups below; as of 2026-12-01 Phase 19, the admin panel plan; as of 2026-12-04 DAT-01 duplicate rules done; as of 2026-12-26 Phase 36, Customer 360, begun). Part 2
 > is the roadmap. Tick
 > items off and add new ones as work lands.
 > Related: [System design](system-design.md) · [Database design](database-design.md) · [API plan](api-plan.md)
@@ -1932,6 +1932,18 @@ One strict rule for everyone in place of limits per role (system design §8.44).
 ### Phase 35 — Response Rules at Closed Lost (CRM-708, 2026-12-25)
 
 - [x] A Closed Lost column in Customer Response by Sales Stage: which responses a deal can be lost on.
+
+### Phase 36 — Customer 360 (epic CRM-716, from 2026-12-26)
+
+The owner's manager asked for a 360 of customers and of employees; customers first, as designed and approved on 2026-12-26
+(system design §8.67).
+
+- [x] The 360 tab of an organization: numbers, what is pending on both sides, timeline, contracts with their visits, Tally
+      serials and people (CRM-717).
+- [ ] Customer health (Good, Watch, At risk) with its reasons, and the list of customers who need us (CRM-718).
+- [ ] Business and support by financial year, and products not bought yet (CRM-719).
+
+Later: Employee 360, on top of Pulse. Outstanding payments and satisfaction need Tally invoices (INT-05) and ratings (SVC-03).
 
 ## Part 3 — Keeping these documents current
 

@@ -81,7 +81,8 @@
  */
 /**
  * `pulse_reminder` (Pulse, CRM-688, pulse/pulse.remind.ts): somebody who sees a person's Pulse asks them to look at their
- * work, or at one late record. entityModule `dashboard` (opens the Dashboard's Today tab), or the record's module and id.
+ * work, or at one late record; or somebody on an organization's 360 tab (CRM-717, customer-360/customer360.remind.ts) asks for
+ * one thing pending there. entityModule `dashboard` (opens the Dashboard's Today tab), or the record's module and id.
  * Dedupe key per person and minute; no second one within two hours. A system kind: no preference switch.
  * `new_sign_in` (CRM-712, security-alerts/signInDevice.ts): somebody signed in to the person's account from a browser it
  * wasn't used with before. entityModule `profile` (opens My Profile › Security); dedupe key per device. A system kind.

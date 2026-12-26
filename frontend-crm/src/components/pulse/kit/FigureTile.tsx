@@ -8,9 +8,11 @@ export const figureTilesSx: Sx = { display: 'flex', flexWrap: 'wrap', '& > *': {
 
 export interface FigureTileProps {
     label: string;
-    value: number | string;
+    value: ReactNode;
     /** What it is compared with. */
     note: ReactNode;
+    /** At the right end of the label: a chip. */
+    aside?: ReactNode;
     /** What it counts, exactly: the tooltip. */
     tip: string;
     /** How much of its goal is reached, 0 to 1: a bar under it. Left out without a goal. */
@@ -18,9 +20,12 @@ export interface FigureTileProps {
 }
 
 /** One figure, with what it is compared with. */
-export const FigureTile = ({ label, value, note, tip, reached }: FigureTileProps) => (
+export const FigureTile = ({ label, value, note, aside, tip, reached }: FigureTileProps) => (
     <Box data-tip={tip} sx={{ minWidth: 0, p: { xs: '10px 14px', md: '14px 18px' }, backgroundColor: dash.card }}>
-        <Box sx={{ minHeight: 22, ...type.label, whiteSpace: 'nowrap' }}>{label}</Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', minHeight: 22, ...type.label, whiteSpace: 'nowrap' }}>
+            {label}
+            {aside}
+        </Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '8px', mt: '2px' }}>
             <Box component="span" sx={{ ...type.value, fontSize: { xs: '1.375rem', md: '1.75rem' }, whiteSpace: 'nowrap' }}>
                 {value}

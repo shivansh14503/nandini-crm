@@ -106,6 +106,7 @@ import publicBookingRouter from './modules/booking-links/bookingLink.public.rout
 import webFormRouter from './modules/web-forms/webForm.routes.js';
 import jobsRouter from './modules/jobs/jobs.routes.js';
 import { pulseRouter } from './modules/pulse/pulse.routes.js';
+import { customer360Router } from './modules/customer-360/customer360.routes.js';
 import { startWorkersWatch, stopWorkersWatch } from './modules/jobs/jobs.watch.js';
 import publicWebFormRouter from './modules/web-forms/webForm.public.routes.js';
 import emailLogRouter from './modules/email-log/emailLog.routes.js';
@@ -294,6 +295,7 @@ app.use('/api/admin/web-forms', webFormRouter);
 app.use('/api/admin/jobs', jobsRouter);
 // Pulse (CRM-685): what people have open, for how long, and what they got done.
 app.use('/api/pulse', pulseRouter);
+app.use('/api/customer-360', customer360Router);
 app.use('/api/admin/users', userAdminRouter);
 app.use('/api/admin/sessions', sessionsAdminRouter);
 app.use('/api/admin/roles', roleRouter);

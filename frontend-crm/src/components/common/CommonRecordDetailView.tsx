@@ -20,6 +20,8 @@ export interface RecordDetailTab {
     label: string;
     icon?: React.ReactNode;
     badge?: React.ReactNode;
+    /** Cards of its own, which stand on the page below the tab bar, instead of the record's read-only fields. */
+    cards?: React.ReactNode;
 }
 
 export type RecordAuditInfo = RecordAuditStamp;
@@ -100,6 +102,7 @@ export function CommonRecordDetailView({
     // Created At / Last Modified stamps belong to the overview tab only (the first tab when none is named 'overview').
     const overviewTabId = tabs?.find((t) => t.id === 'overview')?.id ?? tabs?.[0]?.id;
     const showAudit = Boolean(audit) && (!overviewTabId || (activeTab ?? tabs?.[0]?.id) === overviewTabId);
+    const cards = tabs?.find((t) => t.id === (activeTab ?? tabs[0].id))?.cards;
     const copyCode = useDoubleClickCopy();
     // Back goes to the list the user started browsing from (carried as `?from=`), else this record's own list.
     const backTo = useListOrigin(backHref);
@@ -281,7 +284,7 @@ export function CommonRecordDetailView({
                 </Box>
             </Paper>
 
-            {/* ── Tabs + read-only content ── */}
+            {/* ── Tabs + read-only content (of a tab with cards: the tab bar alone, then its cards) ── */}
             <Paper
                 elevation={0}
                 sx={{
@@ -298,7 +301,7 @@ export function CommonRecordDetailView({
                         variant="scrollable"
                         scrollButtons="auto"
                         sx={{
-                            borderBottom: '1px solid var(--mui-palette-border-main)',
+                            borderBottom: cards ? 'none' : '1px solid var(--mui-palette-border-main)',
                             minHeight: 46,
                             px: { xs: 1, md: 2 },
                             '& .MuiTabs-indicator': { height: 3, borderRadius: '3px 3px 0 0', backgroundColor: 'var(--mui-palette-primary-main)' },
@@ -328,27 +331,30 @@ export function CommonRecordDetailView({
                     </Tabs>
                 )}
 
-                <FormModeProvider mode="view">
-                    {/* `inert` would also block the copy buttons, so only form controls are made non-interactive. */}
-                    <Box
-                        sx={{
-                            p: padContent ? { xs: 2.5, md: 3.5 } : 0,
-                            '& input, & textarea, & select, & .MuiSelect-select, & .MuiSwitch-root, & .MuiCheckbox-root, & .MuiRadio-root, & .MuiAutocomplete-root': {
-                                pointerEvents: 'none',
-                            },
-                        }}
-                    >
-                        {/* Panels stay mounted (hidden) while loading so they're ready the moment data lands. */}
-                        {loading && <FormSectionsSkeleton sx={padContent ? { p: 0 } : undefined} />}
-                        <Box sx={loading ? { display: 'none' } : { display: 'contents' }}>{children}</Box>
-                        {!loading && showAudit && audit && (
-                            <Box sx={padContent ? undefined : { px: { xs: 2.5, md: 3.5 }, pb: 3 }}>
-                                <RecordAuditFooter audit={audit} />
-                            </Box>
-                        )}
-                    </Box>
-                </FormModeProvider>
+                {!cards && (
+                    <FormModeProvider mode="view">
+                        {/* `inert` would also block the copy buttons, so only form controls are made non-interactive. */}
+                        <Box
+                            sx={{
+                                p: padContent ? { xs: 2.5, md: 3.5 } : 0,
+                                '& input, & textarea, & select, & .MuiSelect-select, & .MuiSwitch-root, & .MuiCheckbox-root, & .MuiRadio-root, & .MuiAutocomplete-root': {
+                                    pointerEvents: 'none',
+                                },
+                            }}
+                        >
+                            {/* Panels stay mounted (hidden) while loading so they're ready the moment data lands. */}
+                            {loading && <FormSectionsSkeleton sx={padContent ? { p: 0 } : undefined} />}
+                            <Box sx={loading ? { display: 'none' } : { display: 'contents' }}>{children}</Box>
+                            {!loading && showAudit && audit && (
+                                <Box sx={padContent ? undefined : { px: { xs: 2.5, md: 3.5 }, pb: 3 }}>
+                                    <RecordAuditFooter audit={audit} />
+                                </Box>
+                            )}
+                        </Box>
+                    </FormModeProvider>
+                )}
             </Paper>
+            {cards && <Box sx={{ mt: 2 }}>{cards}</Box>}
 
             {toast}
             {copyCode.toast}

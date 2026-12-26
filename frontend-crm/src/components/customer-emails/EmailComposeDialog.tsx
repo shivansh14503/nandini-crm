@@ -43,12 +43,18 @@ const withPending = (list: string[], pending: string) => {
     return typed && looksLikeEmail(typed) && !list.includes(typed) ? [...list, typed] : list;
 };
 
+/** What an email begins with, instead of an empty one. The sender's signature is added; a template picked later replaces it. */
+export interface EmailStart {
+    subject: string;
+    body: string;
+}
+
 /**
  * Writes and sends an email to the customer of a record (COM-01): To / Cc from the record's addresses or typed, a
  * template (subject and message filled in from the record), the sender's signature, the quotation PDF on quotations
  * and files from the computer. Full screen on phones.
  */
-export function EmailComposeDialog({ module, recordId, onClose, onSent }: { module: CustomerEmailModule; recordId: string; onClose: () => void; onSent: (message: string) => void }) {
+export function EmailComposeDialog({ module, recordId, start, onClose, onSent }: { module: CustomerEmailModule; recordId: string; start?: EmailStart; onClose: () => void; onSent: (message: string) => void }) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
     const templates = useEmailTemplates(module);
@@ -78,8 +84,9 @@ export function EmailComposeDialog({ module, recordId, onClose, onSent }: { modu
                 onSuccess: (next) => {
                     setDraft(next);
                     if (first) setTo(next.to);
-                    setSubject(next.subject);
-                    setBody(joinSignature(next.body, next.signature));
+                    const { subject: begins, body: says } = (first && start) || next;
+                    setSubject(begins);
+                    setBody(joinSignature(says, next.signature));
                 },
                 onError: (err) => setError(errorMessage(err, 'Could not prepare the email. Try again.')),
             }
