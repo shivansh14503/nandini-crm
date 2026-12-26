@@ -9,9 +9,9 @@ import type { AuthUser } from '../../types/user.types.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
 
 /**
- * Who looked at whose activity (Pulse, CRM-711): every view of Right now, of the Team tab and of somebody else's day is an
- * entry of the audit log (VIEW on `PulseView`), one per visit. The Pulse exports, which the audit log has anyway, are
- * listed with them. Read by the holders of the admin area Pulse. Someone's own day isn't logged.
+ * Who looked at whose activity (Pulse, CRM-711): every view of Right now, of the Team and CRM usage tabs and of somebody
+ * else's day is an entry of the audit log (VIEW on `PulseView`), one per visit. The Pulse exports, which the audit log has
+ * anyway, are listed with them. Read by the holders of the admin area Pulse. Someone's own day isn't logged.
  */
 
 export const PULSE_VIEW_ENTITY = 'PulseView';
@@ -21,7 +21,7 @@ const SEVERAL = '*';
 /** What was opened. `day` = one person's day. */
 export type PulseScreenView =
     | { screen: 'now'; team: string | null; people: number }
-    | { screen: 'team'; team: string | null; people: number; from: string; to: string }
+    | { screen: 'team' | 'usage'; team: string | null; people: number; from: string; to: string }
     | { screen: 'day'; person: { username: string; name: string }; day: string };
 
 /** Asking for the same again within this long is still the same visit: an open Right now asks each 30 seconds. */
@@ -55,7 +55,7 @@ async function beginsVisit(key: string): Promise<boolean> {
 export async function noteView(viewer: AuthUser, view: PulseScreenView): Promise<void> {
     if (view.screen !== 'day' && view.people === 0) return;
     // Not how many people there are: that changes during a visit.
-    const what = view.screen === 'day' ? [view.person.username, view.day] : [view.team, ...(view.screen === 'team' ? [view.from, view.to] : [])];
+    const what = view.screen === 'day' ? [view.person.username, view.day] : [view.team, ...(view.screen === 'now' ? [] : [view.from, view.to])];
     if (!(await beginsVisit(`pulse:view:${JSON.stringify([viewer.id, currentAuditOrigin()?.impersonatedBy ?? null, view.screen, ...what])}`))) return;
     await auditService.enqueue({
         entityType: PULSE_VIEW_ENTITY,
@@ -131,7 +131,7 @@ const count = (value: unknown) => (typeof value === 'number' ? value : null);
 export function viewDto(row: ViewRow, nameOf: (username: string, name?: string | null) => PulseViewPerson): PulseViewDto {
     const c = parsed(row.changesJson);
     const isFile = row.entityType !== PULSE_VIEW_ENTITY;
-    const screen = isFile ? 'export' : c.screen === 'now' || c.screen === 'team' ? c.screen : 'day';
+    const screen = isFile ? 'export' : c.screen === 'now' || c.screen === 'team' || c.screen === 'usage' ? c.screen : 'day';
     const team = text(c.team);
     return {
         id: String(row.id),

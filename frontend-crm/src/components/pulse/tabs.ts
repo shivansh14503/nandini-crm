@@ -2,12 +2,12 @@ import { ROUTES } from '@/config/constants';
 import type { PulseMe } from '@/types/pulse.types';
 
 /** The tabs of the Pulse page, in order. */
-export const PULSE_TABS = ['now', 'team', 'views', 'settings'] as const;
+export const PULSE_TABS = ['now', 'team', 'usage', 'views', 'settings'] as const;
 export type PulseTab = (typeof PULSE_TABS)[number];
 
-export const TAB_LABELS: Record<PulseTab, string> = { now: 'Right now', team: 'Team', views: 'View log', settings: 'Settings' };
+export const TAB_LABELS: Record<PulseTab, string> = { now: 'Right now', team: 'Team', usage: 'CRM usage', views: 'View log', settings: 'Settings' };
 
-/** The periods of the Team tab (backend `teamQuerySchema`). */
+/** The periods of the Team and CRM usage tabs (backend `daysQuerySchema`). */
 export const TEAM_PERIODS = ['this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
 export type TeamPeriod = (typeof TEAM_PERIODS)[number];
 export interface TeamPeriodPick {
@@ -16,17 +16,18 @@ export interface TeamPeriodPick {
     from?: string;
     to?: string;
 }
-export const DEFAULT_TEAM_PERIOD: TeamPeriodPick = { period: 'last_7_days' };
+/** Without any days in the address. How often somebody uses the CRM shows over weeks only. */
+export const USUAL_PERIOD = { team: { period: 'last_7_days' }, usage: { period: 'last_30_days' } } as const satisfies Partial<Record<PulseTab, TeamPeriodPick>>;
 
 const isDay = (value: string | null): value is string => value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
-/** The period in an address; anything that doesn't read as one is the default. */
-export function teamPeriodOf(params: Pick<URLSearchParams, 'get'>): TeamPeriodPick {
+/** The period in an address; null when nothing in it reads as one. */
+export function teamPeriodOf(params: Pick<URLSearchParams, 'get'>): TeamPeriodPick | null {
     const period = TEAM_PERIODS.find((one) => one === params.get('period'));
-    if (!period) return DEFAULT_TEAM_PERIOD;
+    if (!period) return null;
     if (period !== 'custom') return { period };
     const [from, to] = [params.get('from'), params.get('to')];
-    return isDay(from) && isDay(to) ? { period, from, to } : DEFAULT_TEAM_PERIOD;
+    return isDay(from) && isDay(to) ? { period, from, to } : null;
 }
 
 /** The query of a tab, narrowed to a manager's team; what a person's day is given to find the way back. */

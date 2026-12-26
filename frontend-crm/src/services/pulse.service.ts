@@ -1,7 +1,7 @@
 import type { ApiResponse } from '@/types/api.types';
 import type { NoticePerson, PulseBeat, PulseMe, PulseViewEntry } from '@/types/pulse.types';
 import type { GoalTargetInput } from '@/types/dashboard.types';
-import type { PulseDailyGoals, PulseGoalKey, PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
+import type { PulseDailyGoals, PulseGoalKey, PulseNow, PulsePersonDay, PulseTeamWork, PulseUsage } from '@/types/pulseScreens.types';
 import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
 import { apiClient } from './apiClient';
 
@@ -56,6 +56,10 @@ export const pulseService = {
     async teamFile(query: PulseTeamQuery, rows: 'people' | 'days'): Promise<{ blob: Blob; fileName: string }> {
         const res = await fetchBinary(`${BASE}/team/export?${teamParams(query)}&rows=${rows}`, { accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, { timeoutMs: EXPORT_TIMEOUT_MS, timeoutMessage: 'The export took too long. Pick fewer days and try again.' });
         return { blob: await res.blob(), fileName: parseContentDispositionFileName(res.headers.get('Content-Disposition'), 'Pulse team.xlsx') };
+    },
+    /** How often people use the CRM, and which modules nobody opens. */
+    async usage(query: PulseTeamQuery): Promise<PulseUsage> {
+        return (await apiClient.get<ApiResponse<PulseUsage>>(`${BASE}/usage?${teamParams(query)}`)).data;
     },
     /** The people whose daily goals the user sets, with the goals they have. */
     async goals(): Promise<PulseDailyGoals> {

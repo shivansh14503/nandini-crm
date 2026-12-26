@@ -20,7 +20,7 @@ function SignedInPulse() {
     return <PulsePage tab={params.get('tab')} team={params.get('team')} period={teamPeriodOf(params)} />;
 }
 
-/** /pulse (CRM-685): `?tab=` opens a tab, `&team=` narrows it to a manager's people, `&period=` (`&from=&to=`) picks the days of the Team tab. Every hook runs inside the Suspense boundary (useSearchParams needs one). */
+/** /pulse (CRM-685): `?tab=` opens a tab, `&team=` narrows it to a manager's people, `&period=` (`&from=&to=`) picks the days of the Team and CRM usage tabs. Every hook runs inside the Suspense boundary (useSearchParams needs one). */
 export default function Page() {
     return (
         <Suspense fallback={pending}>

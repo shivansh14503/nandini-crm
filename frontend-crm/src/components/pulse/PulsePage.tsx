@@ -13,19 +13,20 @@ import { PulseIcon } from './PulseIcon';
 import { RightNowTab } from './now/RightNowTab';
 import { PulseSettingsTab } from './settings/PulseSettingsTab';
 import { TeamTab } from './team/TeamTab';
-import { tabsFor, type TeamPeriodPick } from './tabs';
+import { tabsFor, USUAL_PERIOD, type TeamPeriodPick } from './tabs';
+import { UsageTab } from './usage/UsageTab';
 import { ViewLogTab } from './views/ViewLogTab';
 
 export interface PulsePageProps {
     tab: string | null;
     /** The manager whose people are shown. */
     team: string | null;
-    /** The days of the Team tab. */
-    period: TeamPeriodPick;
+    /** The days of the Team and CRM usage tabs; null = the usual ones of the tab. */
+    period: TeamPeriodPick | null;
 }
 
 /**
- * The Pulse page (CRM-685): who is using what right now, one person's day, the team's work over days, who looked at it, and the settings.
+ * The Pulse page (CRM-685): who is using what right now, one person's day, the team's work over days, how often everybody uses the CRM, who looked at it, and the settings.
  * Whose activity somebody sees is up to their role (Admin › Roles); the view log and the settings are the admin area Pulse.
  */
 export function PulsePage({ tab, team, period }: PulsePageProps) {
@@ -58,5 +59,6 @@ export function PulsePage({ tab, team, period }: PulsePageProps) {
     }
     if (open === 'settings') return <PulseSettingsTab tabs={tabs} />;
     if (open === 'views') return <ViewLogTab tabs={tabs} />;
-    return open === 'team' ? <TeamTab tabs={tabs} me={me} team={team} period={period} /> : <RightNowTab tabs={tabs} me={me} team={team} />;
+    if (open === 'usage') return <UsageTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD.usage} />;
+    return open === 'team' ? <TeamTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD.team} /> : <RightNowTab tabs={tabs} me={me} team={team} />;
 }

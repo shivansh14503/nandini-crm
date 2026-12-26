@@ -283,6 +283,48 @@ export interface PulseTeamWork {
     teams: PulseTeam[];
 }
 
+// ── CRM usage ────────────────────────────────────────────────────────────────
+
+/** How often somebody uses the CRM: on no day, on fewer than a quarter of the days, fewer than 60%, or more. */
+export type PulseUsageLevel = 'never' | 'hardly' | 'sometimes' | 'regularly';
+
+export interface PulseUsageRow {
+    person: PulsePerson;
+    /** Null when it can't be told: on leave, the notice isn't accepted, or no day is over yet. */
+    level: PulseUsageLevel | null;
+    /** The days they used the CRM (opened it, signed in or changed something), out of the working days they were there. */
+    days: number;
+    of: number;
+    /** Average active time on the days they were active. */
+    activeSeconds: number;
+    /** Things they created, changed or deleted. */
+    changes: number;
+    /** Whenever that was; null = never. */
+    lastSeen: string | null;
+    onLeave: boolean;
+    /** The pages they open are recorded: they accepted the notice. Else only sign-ins and changes are known. */
+    recorded: boolean;
+    /** They haven't set a password yet. */
+    invited: boolean;
+    /** Modules they used, and those their role opens that they didn't. */
+    modules: string[];
+    unused: string[];
+}
+
+export interface PulseUsage {
+    asOf: string;
+    today: string;
+    /** Up to today. */
+    period: PulseDays;
+    /** The first day Pulse recorded anything, when that is later than the period begins: nothing counts from before it. */
+    since: string | null;
+    /** Who uses it least first. */
+    people: PulseUsageRow[];
+    /** How many of the people who can open a module used it, the least used first; null while Pulse doesn't record pages (a setting). */
+    modules: { module: string; people: number; of: number }[] | null;
+    teams: PulseTeam[];
+}
+
 // ── Daily goals ──────────────────────────────────────────────────────────────
 
 /** The people whose daily goals the viewer sets, by name, with the goals they have today (null = none), one per metric. */

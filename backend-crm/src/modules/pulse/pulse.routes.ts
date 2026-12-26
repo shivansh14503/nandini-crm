@@ -13,6 +13,7 @@ import { pulseNow } from './pulse.now.js';
 import { beatSchema, recordBeat } from './pulse.record.js';
 import { remind } from './pulse.remind.js';
 import { exportTeamWork, teamWork } from './pulse.team.js';
+import { crmUsage } from './pulse.usage.js';
 import { pulseViews } from './pulse.views.js';
 
 /**
@@ -31,6 +32,8 @@ import { pulseViews } from './pulse.views.js';
  *                          92) beside the days before, person by person; `from` and `to` with `period=custom`
  *   GET  /team/export?…&rows=people|days  → the same as an Excel file: a row a person, or a person and day (403 without the
  *                          right to export)
+ *   GET  /usage?team=&period=&from=&to=  → PulseUsage: how often everybody I see uses the CRM (the last 30 days by default,
+ *                          at most 92), and which modules nobody opens
  *   GET  /people/:username/day?date=  → PulsePersonDay: one person's day (today by default); also my own, while the setting
  *                          `access.ownDay` allows it
  *   GET  /goals          → PulseDailyGoals: the people whose daily goals I set, with the goals they have (403 for who sets
@@ -110,6 +113,10 @@ pulseRouter.get('/team', reading, async (req: Request, res: Response) => {
 
 pulseRouter.get('/team/export', limit('export'), async (req: Request, res: Response) => {
     await exportTeamWork(res, req.query, requireUser(req));
+});
+
+pulseRouter.get('/usage', reading, async (req: Request, res: Response) => {
+    sendSuccess(res, await crmUsage(req.query, requireUser(req)));
 });
 
 pulseRouter.get('/goals', reading, async (req: Request, res: Response) => {

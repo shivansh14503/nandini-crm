@@ -38,6 +38,10 @@ describe('the list of views', () => {
         assert.deepEqual([item.screen, item.person, item.team?.username, item.people, item.from, item.to], ['team', null, 'ravi', 4, '2026-12-01', '2026-12-07']);
     });
 
+    it('tells the CRM usage from the Team numbers', () => {
+        assert.equal(viewDto(row({ changesJson: '{"screen":"usage","team":null,"people":9,"from":"2026-11-27","to":"2026-12-26"}' }), nameOf).screen, 'usage');
+    });
+
     it('lists an export with its rows, and who was signed in as the viewer', () => {
         const item = viewDto(row({ entityType: 'ListExport', entityId: 'pulse', impersonatedBy: 'admin', changesJson: '{"module":"pulse","rows":12}' }), nameOf);
         assert.deepEqual([item.screen, item.rows, item.people, item.impersonatedBy?.username], ['export', 12, null, 'admin']);
