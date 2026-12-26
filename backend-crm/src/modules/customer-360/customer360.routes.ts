@@ -14,9 +14,10 @@ import { customer360, customerTimeline } from './customer360.service.js';
  *                          100), with the numbers over all of them. A reading is up to 30 seconds old
  *   GET  /health/export?level=&why=&owner=  → the same customers as an Excel file, with `X-Export-*` headers as a list's export:
  *                          the right to export organizations, the role's export limit (10 / 10 min per person)
- * The 360 tab: everybody who may open the organization may open it (404 when
- * it is gone, 403 else); each part holds the records their role opens, and is null for a module it doesn't open.
- *   GET  /:organizationId           → Customer360Dto: the numbers, what is pending on both sides, contracts, serials, people
+ * The 360 tab: everybody who may open the organization may open it (404 when it is gone, 403 else); each part holds the
+ * records their role opens, and is null for a module it doesn't open.
+ *   GET  /:organizationId           → Customer360Dto: health, the numbers, what is pending on both sides, contracts, serials,
+ *                          people, business and tickets by financial year, and what similar customers bought and they didn't
  *   GET  /:organizationId/timeline?kind=talk|email|ticket|deal|project&offset=&limit=  → Timeline360Dto: what happened, the
  *                          latest first (12 at a time by default, at most 100), with how many there are of each kind
  *   POST /:organizationId/remind    { module, id } → { remindedAt }: a notification to whoever has to do one of the things we

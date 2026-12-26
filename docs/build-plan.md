@@ -1942,7 +1942,7 @@ The owner's manager asked for a 360 of customers and of employees; customers fir
       serials and people (CRM-717).
 - [x] Customer health (Good, Watch, At risk) with its reasons on the 360 tab, the Customer health page with its Excel export,
       and what it was last month (CRM-718).
-- [ ] Business and support by financial year, and products not bought yet (CRM-719).
+- [x] Business and support by financial year, and the products similar customers bought and this one didn't (CRM-719).
 
 Later: Employee 360, on top of Pulse. Outstanding payments and satisfaction need Tally invoices (INT-05) and ratings (SVC-03).
 
