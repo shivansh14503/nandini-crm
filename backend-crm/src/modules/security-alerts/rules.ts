@@ -6,13 +6,15 @@ import { areasNotHeld, GUARDED_RIGHT_LABELS, type AdminAreaGrant, type GuardedRi
  * frontend `types/securityAlert.types.ts` has the same rule keys, statuses and labels.
  */
 
-export const SECURITY_ALERT_RULES = ['failed_sign_ins', 'mass_deletes', 'large_export', 'admin_granted', 'virus_found'] as const;
+export const SECURITY_ALERT_RULES = ['failed_sign_ins', 'mass_deletes', 'large_export', 'many_records', 'new_device', 'admin_granted', 'virus_found'] as const;
 export type SecurityAlertRule = (typeof SECURITY_ALERT_RULES)[number];
 
 export const SECURITY_ALERT_RULE_LABELS: Record<SecurityAlertRule, string> = {
     failed_sign_ins: 'Failed sign-ins',
     mass_deletes: 'Many deletes',
     large_export: 'Large export',
+    many_records: 'Many records opened',
+    new_device: 'Sign-in from a new device',
     admin_granted: 'Admin access granted',
     virus_found: 'Virus found',
 };
@@ -26,8 +28,8 @@ export type SecurityAlertSeverity = 'WARNING' | 'CRITICAL';
 /** Admin access granted and a virus found are CRITICAL (they can't be undone by waiting); the counted rules are WARNING. */
 export const alertSeverity = (rule: SecurityAlertRule): SecurityAlertSeverity => (rule === 'admin_granted' || rule === 'virus_found' ? 'CRITICAL' : 'WARNING');
 
-/** Rules that alert once per event (its own id), with no cooldown: every grant, every virus found. */
-export const isPerEventRule = (rule: SecurityAlertRule): boolean => rule === 'admin_granted' || rule === 'virus_found';
+/** Rules that alert once per event (its own id), with no cooldown: every grant, every virus found, every new device. */
+export const isPerEventRule = (rule: SecurityAlertRule): boolean => rule === 'admin_granted' || rule === 'virus_found' || rule === 'new_device';
 
 /** Most sample audit entry ids (and granted users) an alert keeps in its details. */
 export const ALERT_SAMPLE_MAX = 20;
@@ -89,6 +91,13 @@ export const massDeletesTitle = (count: number, username: string, windowMinutes:
 export const largeExportTitle = (moduleLabel: string, rows: number, username: string): string =>
     clipTitle(`${moduleLabel} export of ${countText(rows)} row${rows === 1 ? '' : 's'} by ${username}`);
 
+/** "240 records opened by asha in a day, usually 48" (`usual` null: nothing is known of the days before). */
+export const manyRecordsTitle = (count: number, username: string, usual: number | null): string =>
+    clipTitle(`${countText(count)} records opened by ${username} in a day${usual === null ? '' : `, usually ${countText(usual)}`}`);
+
+/** "Sign-in by asha from a new device: Chrome on Windows, 203.0.113.5". */
+export const newDeviceTitle = (username: string, device: string, ip: string | null): string => clipTitle(`Sign-in by ${username} from a new device: ${device}${ip ? `, ${ip}` : ''}`);
+
 /** "Virus found in an upload by ravi: Win.Test.EICAR_HDB-1" / "Virus found in a stored file: …" (the rescan). */
 export const virusFoundTitle = (signature: string, username: string | null): string =>
     clipTitle(username ? `Virus found in an upload by ${username}: ${signature}` : `Virus found in a stored file: ${signature}`);
@@ -139,6 +148,10 @@ export function adminGrantedTitle(users: readonly GrantedUser[], opts: { roleEdi
 export function alertDetailLines(rule: string, details: Record<string, unknown>, eventCount: number): string[] {
     const str = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
     const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+    const moduleCounts = (value: unknown) =>
+        (Array.isArray(value) ? (value as { label?: unknown; count?: unknown }[]) : [])
+            .filter((m) => str(m.label) && num(m.count) !== undefined)
+            .map((m) => `${str(m.label)} ${countText(num(m.count)!)}`);
     const lines: string[] = [];
     const window = num(details.windowMinutes);
     switch (rule) {
@@ -152,8 +165,7 @@ export function alertDetailLines(rule: string, details: Record<string, unknown>,
         case 'mass_deletes': {
             if (str(details.username)) lines.push(`Deleted by: ${str(details.username)}`);
             lines.push(`Records deleted: ${countText(eventCount)}${window ? ` in ${windowText(window)}` : ''}`);
-            const modules = Array.isArray(details.modules) ? (details.modules as { label?: unknown; count?: unknown }[]) : [];
-            const parts = modules.filter((m) => str(m.label) && num(m.count) !== undefined).map((m) => `${str(m.label)} ${countText(num(m.count)!)}`);
+            const parts = moduleCounts(details.modules);
             if (parts.length) lines.push(`By module: ${parts.join(', ')}`);
             break;
         }
@@ -161,6 +173,21 @@ export function alertDetailLines(rule: string, details: Record<string, unknown>,
             if (str(details.username)) lines.push(`Exported by: ${str(details.username)}`);
             if (str(details.moduleLabel)) lines.push(`From: ${str(details.moduleLabel)}`);
             lines.push(`Rows: ${countText(num(details.rows) ?? eventCount)}${details.truncated === true ? ' (cut at the export limit)' : ''}`);
+            break;
+        }
+        case 'many_records': {
+            if (str(details.username)) lines.push(`Opened by: ${str(details.username)}`);
+            const usual = num(details.usual);
+            lines.push(`Records opened in a day: ${countText(eventCount)}${usual === undefined ? '' : ` (usually ${countText(usual)})`}`);
+            const parts = moduleCounts(details.modules);
+            if (parts.length) lines.push(`By module: ${parts.join(', ')}`);
+            break;
+        }
+        case 'new_device': {
+            if (str(details.username)) lines.push(`Signed in: ${str(details.username)}`);
+            if (str(details.device)) lines.push(`Device: ${str(details.device)}`);
+            lines.push(`IP address: ${str(details.ip) ?? 'unknown'}`);
+            lines.push('Neither the device nor the address was used by them before. They were told too: ask them whether it was them.');
             break;
         }
         case 'admin_granted': {

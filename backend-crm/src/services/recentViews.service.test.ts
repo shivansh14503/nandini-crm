@@ -4,8 +4,9 @@ import { prisma } from '../config/prisma.js';
 import { MAX_RECENT_VIEWS, recentViewsService } from './recentViews.service.js';
 
 const client = prisma as unknown as Record<string, unknown>;
-const realRecentView = client.recentView;
-afterEach(() => Object.defineProperty(client, 'recentView', { value: realRecentView, configurable: true, writable: true }));
+const real = { recentView: client.recentView, $executeRaw: client.$executeRaw };
+const put = (name: string, value: unknown) => Object.defineProperty(client, name, { value, configurable: true, writable: true });
+afterEach(() => Object.entries(real).forEach(([name, value]) => put(name, value)));
 
 interface Row {
     id: number;
@@ -15,9 +16,14 @@ interface Row {
     viewedAt: Date;
 }
 
+/** What was noted for the security alert "Many records opened" since the last fakeTable(). */
+let opened: unknown[] = [];
+
 /** An in-memory RecentView table. */
 function fakeTable() {
     const rows: Row[] = [];
+    opened = [];
+    put('$executeRaw', async (_sql: unknown, _day: Date, userId: number, module: string, recordId: string) => opened.push([userId, module, recordId]));
     let next = 1;
     let clock = 0;
     const match = (r: Row, where: Record<string, unknown>) =>
@@ -43,7 +49,7 @@ function fakeTable() {
             return { count };
         },
     };
-    Object.defineProperty(client, 'recentView', { value: table, configurable: true, writable: true });
+    put('recentView', table);
     return rows;
 }
 
@@ -58,6 +64,14 @@ describe('recent views (CRM-496)', () => {
         assert.deepEqual(await recentViewsService.list(1, 'contacts'), ['a', 'b']);
         assert.deepEqual(await recentViewsService.list(1, 'contacts', 1), ['a']);
         assert.deepEqual(await recentViewsService.list(2, 'contacts'), ['z']);
+    });
+
+    it('counts a record that was opened for the security alerts, not one picked in a form (CRM-712)', async () => {
+        fakeTable();
+        await recentViewsService.record(1, 'contacts', 'a');
+        await recentViewsService.record(1, 'contacts', 'b', 'picked');
+        assert.deepEqual(opened, [[1, 'contacts', 'a']]);
+        assert.deepEqual(await recentViewsService.list(1, 'contacts'), ['b', 'a']);
     });
 
     it(`keeps the newest ${MAX_RECENT_VIEWS} per user per module`, async () => {
@@ -82,11 +96,11 @@ describe('recent views (CRM-496)', () => {
     });
 
     it('never fails the request when the table can’t be reached', async () => {
-        Object.defineProperty(client, 'recentView', {
-            value: new Proxy({}, { get: () => async () => { throw new Error('down'); } }),
-            configurable: true,
-            writable: true,
-        });
+        const down = async () => {
+            throw new Error('down');
+        };
+        put('recentView', new Proxy({}, { get: () => down }));
+        put('$executeRaw', down);
         await recentViewsService.record(1, 'contacts', 'a');
         assert.deepEqual(await recentViewsService.list(1, 'contacts'), []);
         await recentViewsService.forget('contacts', ['a']);

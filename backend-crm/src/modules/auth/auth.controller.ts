@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { authService } from './auth.service.js';
 import { readToken, tryVerifyToken } from '../../middlewares/authMiddleware.js';
-import { setAuthCookie, clearAuthCookie } from './cookie.util.js';
+import { clearAuthCookie, deviceOf, setAuthCookie, setDeviceCookie } from './cookie.util.js';
 import { decoyResetHint, inviteService } from './invite.service.js';
 import type { AcceptInviteInput, ChangePasswordInput, ForgotPasswordInput, LoginInput, VerifyInviteInput } from './auth.validator.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -16,10 +16,8 @@ import { impersonationService } from './impersonation.service.js';
 
 /** POST /api/auth/login — body already validated by `validateRequest({ body: loginSchema })`. */
 export async function login(req: Request, res: Response): Promise<void> {
-    const result = await authService.loginUser(req.body as LoginInput, {
-        ip: req.ip,
-        userAgent: req.get('user-agent'),
-    });
+    const device = deviceOf(req);
+    const result = await authService.loginUser(req.body as LoginInput, { ip: req.ip, userAgent: req.get('user-agent') }, device);
     if ('passwordExpired' in result) {
         // No cookie: the user chooses a new password on /set-password with this short-lived token (SEC-01).
         res.setHeader('Cache-Control', 'no-store');
@@ -28,6 +26,7 @@ export async function login(req: Request, res: Response): Promise<void> {
     }
 
     setAuthCookie(res, result.token, result.maxAgeMs);
+    setDeviceCookie(res, device);
     res.status(StatusCodes.OK).json({ status: 'ok', message: 'Login successful', user: result.user });
 }
 
@@ -128,8 +127,10 @@ export async function verifyInvite(req: Request, res: Response): Promise<void> {
  */
 export async function acceptInvite(req: Request, res: Response): Promise<void> {
     const body = req.body as AcceptInviteInput;
-    const { user, token, maxAgeMs } = await inviteService.accept(body.token, body.newPassword, { ip: req.ip, userAgent: req.get('user-agent') });
+    const device = deviceOf(req);
+    const { user, token, maxAgeMs } = await inviteService.accept(body.token, body.newPassword, { ip: req.ip, userAgent: req.get('user-agent') }, device);
     setAuthCookie(res, token, maxAgeMs);
+    setDeviceCookie(res, device);
     res.status(StatusCodes.OK).json({ status: 'ok', message: 'Password set', user });
 }
 

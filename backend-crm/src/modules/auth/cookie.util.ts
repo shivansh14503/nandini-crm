@@ -1,4 +1,5 @@
-import type { Response, CookieOptions } from 'express';
+import { randomBytes } from 'node:crypto';
+import type { CookieOptions, Request, Response } from 'express';
 import { ENV } from '../../config/env.js';
 
 /**
@@ -24,6 +25,23 @@ export function getAuthCookieOptions(maxAgeMs: number = ENV.COOKIE.MAX_AGE_MS): 
 
 export function setAuthCookie(res: Response, token: string, maxAgeMs?: number): void {
     res.cookie(ENV.COOKIE.NAME, token, getAuthCookieOptions(maxAgeMs));
+}
+
+/**
+ * Tells one browser from another (CRM-712, security-alerts/signInDevice.ts): a random value it keeps when nobody is signed
+ * in any more, for the 400 days browsers keep a cookie at most. It signs nobody in and says nothing about anybody.
+ */
+const DEVICE_COOKIE = `${ENV.COOKIE.NAME}_device`;
+const DEVICE_MAX_AGE_MS = 400 * 86_400_000;
+
+/** The browser's own value, or a new one. */
+export function deviceOf(req: Request): string {
+    const kept: unknown = req.cookies?.[DEVICE_COOKIE];
+    return typeof kept === 'string' && /^[0-9a-f]{64}$/.test(kept) ? kept : randomBytes(32).toString('hex');
+}
+
+export function setDeviceCookie(res: Response, device: string): void {
+    res.cookie(DEVICE_COOKIE, device, getAuthCookieOptions(DEVICE_MAX_AGE_MS));
 }
 
 export function clearAuthCookie(res: Response): void {

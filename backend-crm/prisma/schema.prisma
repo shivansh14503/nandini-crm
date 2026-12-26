@@ -97,6 +97,8 @@ model User {
   pulseSpans    PulseSpan[]
   pulseDays     PulseDay[]
   pulseNotices  PulseNoticeAcceptance[]
+  recordOpens   RecordOpen[]
+  devices       UserDevice[]
   reportsTo     User?           @relation("UserReportsTo", fields: [reportsToId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   directReports User[]          @relation("UserReportsTo")
 
@@ -4462,6 +4464,39 @@ model PulseDay {
 
   @@id([userId, day])
   @@index([day])
+}
+
+/// Which records a user opened on which day of the business calendar, once each (CRM-712): the security alert "Many records
+/// opened" counts a day and compares it with the days before. Kept 30 days (security-alerts/recordOpens.ts).
+model RecordOpen {
+  day      DateTime @db.Date
+  userId   Int
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  /// Module key, as RecentView's.
+  module   String   @db.NVarChar(40)
+  recordId String   @db.NVarChar(64)
+  /// The first time that day.
+  openedAt DateTime
+
+  @@id([day, userId, module, recordId])
+  @@index([userId])
+}
+
+/// A browser a user signed in with (CRM-712): the security alert "Sign-in from a new device" and the note to the user
+/// (security-alerts/signInDevice.ts). `tokenHash` is the SHA-256 of the browser's own cookie. Deleted once unused for 180 days.
+model UserDevice {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tokenHash   String   @db.NVarChar(64)
+  /// "Chrome on Windows", as of the last sign-in.
+  label       String   @db.NVarChar(60)
+  /// Address of the last sign-in.
+  ipAddress   String?  @db.NVarChar(45)
+  firstSeenAt DateTime
+  lastSeenAt  DateTime
+
+  @@unique([userId, tokenHash])
 }
 
 /// Pulse: who accepted the notice to staff and when. `noticeHash` is the SHA-256 of the text they accepted, so a changed

@@ -1,8 +1,9 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270430090000_pulse_rights` (Jira CRM-711: `Roles.pulseView`, `Roles.pulseExport` and the admin area `pulse`, §4.1c), as
-> of 2026-12-26. Before it `20270429090000_activity_status_start_index` (Jira CRM-710: hand-written index
+> `20270501090000_unusual_use_alerts` (Jira CRM-712: the new `RecordOpen` and `UserDevice`, §4.62), as of 2026-12-26. Before it
+> `20270430090000_pulse_rights` (Jira CRM-711: `Roles.pulseView`, `Roles.pulseExport` and the admin area `pulse`, §4.1c).
+> Before it `20270429090000_activity_status_start_index` (Jira CRM-710: hand-written index
 > `IX_Activity_status_startAt`, §5). Before it `20270428090000_closed_lost_responses` (Jira CRM-708: data only, `Closed Lost` added to every Customer Response's
 > `opportunityStages`, Option `metaJson` keys), as of 2026-12-25. Before it
 > `20270427090000_lost_customer_response` (data only: lost deals get the Customer Response they were lost on back from the audit log), before it
@@ -234,6 +235,8 @@ erDiagram
     Users ||--o{ PulseSpan : "active and idle time"
     Users ||--o{ PulseDay : "daily totals"
     Users ||--o{ PulseNoticeAcceptance : "accepted notice"
+    Users ||--o{ RecordOpen : "opened on a day"
+    Users ||--o{ UserDevice : "signs in with"
 ```
 
 Not drawn (no foreign keys, linked by convention):
@@ -1244,7 +1247,8 @@ like `TableFilter`: **not audited**, hard-deleted by the nightly retention job (
 `records_transferred` (SEC-11 leaver record transfer: "<n> records from <leaver> were moved to you" to each new owner when
 the run ends, no record link, dedupe `records_transferred:<runId>:<username>`, always delivered) | `security_alert`
 (SEC-12: a security alert rule fired, to every active non-group Monitoring admin, entityModule `audit-log` + the alert
-id, dedupe `security_alert:<alertId>:<username>`, always delivered), NVARCHAR(40)), `title`
+id, dedupe `security_alert:<alertId>:<username>`, always delivered) | `new_sign_in` (CRM-712: a sign-in from a new browser, to
+the owner of the account, entityModule `profile`), NVARCHAR(40)), `title`
 (≤ 200), `body` (≤ 500, nullable), `entityModule` (`activities` | `contracts` | `admin-integrations` | `audit-log`) + `entityId` (the record it is about),
 `dueAt` (UTC instant it is about: the activity's start, the renewal reminder), `actor` (username who caused it, or
 `system`), `dedupeKey` (**UNIQUE**, ≤ 200: one row per event and recipient, e.g.
@@ -1291,7 +1295,7 @@ the environment.
 
 `EmailTemplate`: an admin's wording of a system email; no row = the built-in wording (`email.templates.ts`). `key`
 (PK, ≤ 40: `user_invite` | `password_reset` | `password_reset_self` | `account_locked` | `morning_summary` |
-`security_alert` (SEC-12)),
+`security_alert` (SEC-12) | `new_sign_in` (CRM-712)),
 `subject` (≤ 200), `heading` (≤ 200), `body`, `afterButton`, `footer` (NVARCHAR(MAX), long text: no limit),
 `buttonLabel` (≤ 80), `updatedBy`, `createdAt`, `updatedAt`. Plain text with `{{mergeField}}` tags, escaped when
 rendered.
@@ -1660,7 +1664,7 @@ One security alert a rule of the company setting `security.alertRules` raised (m
 §3.6). Columns:
 
 - `id` INT IDENTITY (clustered).
-- `rule` NVARCHAR(40): `failed_sign_ins` | `mass_deletes` | `large_export` | `admin_granted` | `virus_found` (CRM-344, CRITICAL, one per detection).
+- `rule` NVARCHAR(40): `failed_sign_ins` | `mass_deletes` | `large_export` | `many_records` | `new_device` (CRM-712) | `admin_granted` | `virus_found` (CRM-344, CRITICAL, one per detection).
 - `subjectKey` NVARCHAR(200): what the rule counted by: the IP, the username, `<username>:<module>` (exports; `audit-log`
   for the Audit Log's own export), the person (one admin grant) or `<via>:<event id>` (a grant to several people).
 - `dedupeKey` NVARCHAR(300) **UNIQUE**: `<rule>:<subject lower-cased>:<floor(now / cooldown)>`, or
@@ -2585,6 +2589,19 @@ Written at night, or by the first read that finds a day without them. Kept 366 d
 **`PulseNoticeAcceptance`** (PK `(userId, noticeHash)`): who accepted the notice to staff, `noticeHash` = sha256 of its
 text, and when (`acceptedAt`). A changed text has another hash, so everybody is asked again.
 
+### 4.62 `RecordOpen`, `UserDevice` (security alerts for unusual use, CRM-712)
+
+Migration `20270501090000_unusual_use_alerts`. FK `userId` → `Users`, cascade (both). System design §3.6.
+
+**`RecordOpen`** (clustered PK `(day, userId, module, recordId)`, index `(userId)`): a record a person opened on a day of the
+business calendar, once each. `module` NVARCHAR(40) and `recordId` NVARCHAR(64) as in `RecentView`, `openedAt` the first time
+that day. The day comes first in the key: the sweep reads today's rows as one range, the nightly job deletes days older than
+30.
+
+**`UserDevice`** (`id` INT IDENTITY, unique `(userId, tokenHash)`): a browser a person signed in with. `tokenHash` = sha256
+of the browser's cookie, `label` NVARCHAR(60) ("Chrome on Windows") and `ipAddress` as of the last sign-in, `firstSeenAt`,
+`lastSeenAt`. Deleted 180 days after the last sign-in.
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
@@ -2694,8 +2711,10 @@ text, and when (`acceptedAt`). A changed text has another hash, so everybody is 
 | User deactivated (Admin › Users) | App lock on the user → `isActive = 0, deactivatedAt = now`, outstanding `UserInvites` revoked → `AuditLog` STATUS_CHANGE; after commit every Redis session of the user is deleted |
 | Set-password link sent (Admin › Users) | INSERT `UserInvites` → email sent → older links of the user revoked + `AuditLog` INVITE_SENT (a failed send deletes the new row instead) |
 | Set-password link used | App lock on the user → `UserInvites.usedAt` (conditional) + the user's other links revoked + the replaced hash into `PasswordHistory` (not for an invite) + `passwordHash`, `passwordChangedAt`, `invitePending = 0` → `AuditLog` PASSWORD_SET; after commit every Redis session of the user is deleted and a new one opened (`LOGIN`) |
-| Nightly retention (00:20) | Hard delete of old `Notification` and `EmailLog` rows (see §4.26); `PulseDay` rows of finished days written, old `PulseSpan` (2,000 a time) and `PulseDay` rows deleted (§4.61) |
+| Nightly retention (00:20) | Hard delete of old `Notification` and `EmailLog` rows (see §4.26); `PulseDay` rows of finished days written, old `PulseSpan` (2,000 a time) and `PulseDay` rows deleted (§4.61); old `RecordOpen` (5,000 a time) and `UserDevice` rows deleted (§4.62) |
 | Pulse beat (CRM-686) | One transaction: app lock `pulse:<userId>` → the day's last `PulseSpan` read → its `endedAt` / `state` UPDATEd and / or the next one INSERTed. Not audited |
+| Record opened (CRM-712) | No transaction: `RecentView` upserted and `RecordOpen` INSERTed unless it is there. Not audited |
+| Sign-in from a browser (CRM-712) | No transaction, after the session exists: `UserDevice` UPDATEd by its hash; none → the person's devices and `LOGIN` entries of 90 days read, `UserDevice` INSERTed, then `Notification` + `EmailLog`, and `SecurityAlert` when the address is new too |
 | Security alert raised (SEC-12) | No transaction: INSERT `SecurityAlert` (unique `dedupeKey`; a P2002 = already raised, nothing more) → `AuditLog` SECURITY_ALERT (queued) → `Notification` rows for the Monitoring admins → `EmailLog` rows (queued emails) when the rules say so |
 | Security alert acknowledged / resolved (SEC-12) | One transaction: UPDATE `SecurityAlert` … `WHERE id = … AND status IN (…)` (0 rows = changed meanwhile: 409) → `AuditLog` SECURITY_ALERT_ACK / SECURITY_ALERT_RESOLVE |
 | List export (SEC-12) | No change to records: `AuditLog` EXPORT on `ListExport` (queued) after the rows are read |

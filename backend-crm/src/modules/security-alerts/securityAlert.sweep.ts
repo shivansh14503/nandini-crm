@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
 import { isRedisReady, redis } from '../../config/redis.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { moduleTitle } from '../../services/auditCatalog.js';
+import { zonedDayOf, zonedStartOfDay } from '../../utils/zonedTime.js';
 import { loadAlertRules, type AlertRules } from './alertRules.setting.js';
-import { ALERT_SAMPLE_MAX, failedSignInsTitle, massDeletesTitle } from './rules.js';
+import { farMoreThanUsual, opensByModuleSql, recordOpensSql, usualOpens, type OpensRow } from './recordOpens.js';
+import { ALERT_SAMPLE_MAX, failedSignInsTitle, manyRecordsTitle, massDeletesTitle } from './rules.js';
 import { securityAlertService, type RaiseAlertInput } from './securityAlert.service.js';
 
 /**
@@ -15,7 +18,9 @@ import { securityAlertService, type RaiseAlertInput } from './securityAlert.serv
  *     expired and session-limit refusals are not), grouped by IP;
  *   - deletes: DELETE entries of CRM records (category DATA), grouped by who deleted them, leaving out the occurrences
  *     a recurring series' delete or edit removed in the same request (one click on "Delete all" of a daily series writes
- *     ~92 entries); the series' own entry still counts one.
+ *     ~92 entries); the series' own entry still counts one;
+ *   - records opened (CRM-712): not from the audit log but from the day's `RecordOpen` rows, against the person's usual day
+ *     (recordOpens.ts). One alert a person and day.
  * A sliding `createdAt` window with no id watermark (import entries are back-dated, so a watermark would miss them).
  * Queued audit entries carry the time they were queued as their `createdAt` (audit.service.ts `enqueue`), so a backlog
  * flushed after an audit worker outage lands at the real times, not as one burst; an entry that arrives after its window
@@ -68,6 +73,7 @@ export interface SweepDeps {
 }
 
 const toCount = (value: number | bigint | string) => Number(value);
+const moduleCounts = (rows: readonly { module: string; count: number | bigint }[]) => rows.map((m) => ({ module: m.module, label: moduleTitle(m.module) ?? m.module, count: toCount(m.count) }));
 const windowStartOf = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 60_000);
 
 /** IPs with at least `threshold` attack sign-in failures in [start, end). */
@@ -153,13 +159,45 @@ async function massDeletes(deps: SweepDeps, rules: AlertRules, now: Date): Promi
                 username: row.subject,
                 windowMinutes,
                 threshold,
-                modules: modules.map((m) => ({ module: m.module, label: moduleTitle(m.module) ?? m.module, count: toCount(m.count) })),
+                modules: moduleCounts(modules),
                 sampleAuditIds: samples.map((s) => String(s.id)),
             },
             eventCount: count,
             windowStart: start,
             windowEnd: now,
             actor: row.subject,
+        });
+        raised++;
+    }
+    return raised;
+}
+
+async function manyRecords(deps: SweepDeps, rules: AlertRules, now: Date): Promise<number> {
+    const rule = rules.recordsOpened;
+    const day = zonedDayOf(now, ENV.BUSINESS_TIMEZONE);
+    let raised = 0;
+    for (const row of await deps.queryRaw<OpensRow>(recordOpensSql(day, rule.records))) {
+        const count = toCount(row.count);
+        const usual = usualOpens(toCount(row.pastCount), toCount(row.pastDays));
+        if (!farMoreThanUsual(count, usual, rule)) continue;
+        const modules = await deps.queryRaw<{ module: string; count: number | bigint }>(opensByModuleSql(day, row.userId));
+        await deps.raise({
+            rule: 'many_records',
+            subjectKey: row.username,
+            onceSince: zonedStartOfDay(day, ENV.BUSINESS_TIMEZONE),
+            title: manyRecordsTitle(count, row.username, usual),
+            details: {
+                username: row.username,
+                threshold: rule.records,
+                timesUsual: rule.timesUsual,
+                usual: usual === null ? null : Math.round(usual),
+                day,
+                modules: moduleCounts(modules),
+            },
+            eventCount: count,
+            windowStart: row.first,
+            windowEnd: row.last,
+            actor: row.username,
         });
         raised++;
     }
@@ -175,6 +213,7 @@ export async function sweepOnce(deps: SweepDeps): Promise<number> {
         let found = 0;
         if (rules.failedSignIns.enabled) found += await failedSignIns(deps, rules, now);
         if (rules.deletes.enabled) found += await massDeletes(deps, rules, now);
+        if (rules.recordsOpened.enabled) found += await manyRecords(deps, rules, now);
         return found;
     } catch (err) {
         logger.error({ err: (err as Error).message }, 'Security alert sweep failed');

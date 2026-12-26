@@ -280,6 +280,7 @@ export const KIND_LABELS: Readonly<Record<string, string>> = {
     outbound_test: 'Test email',
     account_locked: 'Account locked',
     security_alert: 'Security alert',
+    new_sign_in: 'New sign-in',
     system_health: 'Storage or backup warning',
     web_form_thank_you: 'Web form thank-you',
     notification: 'Notification',

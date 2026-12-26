@@ -1,5 +1,6 @@
 import { logger } from '../config/logger.js';
 import { prisma } from '../config/prisma.js';
+import { noteRecordOpened } from '../modules/security-alerts/recordOpens.js';
 
 /** Modules whose record views are kept: those a form's record pickers offer (CRM-496). */
 export const RECENT_VIEW_MODULES = ['organizations', 'contacts', 'opportunities', 'products', 'referrals'] as const;
@@ -28,10 +29,13 @@ const isUniqueClash = (err: unknown) => (err as { code?: string } | null)?.code 
  * "Recently opened" widget (`latest`, CRM-598). Recorded when a record is opened (`GET /<module>/:id`) or picked in a
  * picker. Readers keep only live records the user may still open (list engine
  * `lookupRecent`), so a deleted or no longer visible record never shows. Never throws: a view that can't be written is
- * logged and the request goes on.
+ * logged and the request goes on. A record opened also counts for the security alert "Many records opened"
+ * (security-alerts/recordOpens.ts).
  */
 export const recentViewsService = {
-    async record(userId: number, module: OpenedRecordModule, recordId: string): Promise<void> {
+    async record(userId: number, module: OpenedRecordModule, recordId: string, how: 'opened' | 'picked' = 'opened'): Promise<void> {
+        // A record picked in a form was only named, not opened.
+        if (how === 'opened') void noteRecordOpened(userId, module, recordId);
         const key = { userId_module_recordId: { userId, module, recordId } };
         try {
             const updated = await prisma.recentView.updateMany({ where: { userId, module, recordId }, data: { viewedAt: new Date() } });
