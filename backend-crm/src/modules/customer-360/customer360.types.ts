@@ -176,6 +176,37 @@ export interface Health360 {
     was: { level: HealthLevel; month: string } | null;
 }
 
+/** One of the company's years: what was won in it, and the tickets opened. Null for what the role doesn't open. */
+export interface Year360 {
+    /** Its first day. */
+    from: string;
+    business: number | null;
+    tickets: number | null;
+}
+
+export interface Years360 {
+    /** At most the last five, from the first with something in it to this one. */
+    list: Year360[];
+    /** Tickets for every ₹1 lakh won, this year and the one before; null without business this year, or when the role opens only some of the records. */
+    perLakh: { now: number; before: number | null } | null;
+}
+
+export interface NotBought360 {
+    /** Whom the customer is compared with: those with the same Nature of Business; all customers (null) when these are too few. */
+    nature: string | null;
+    /** How many of them bought anything. */
+    customers: number;
+    /** What several of them bought and this customer didn't, by Product Category, the most bought first. */
+    products: {
+        category: string;
+        label: string;
+        /** How many of them bought it. */
+        customers: number;
+        /** It is offered already: on an open quotation or deal. `record` is null when the viewer doesn't open it. */
+        offered: { as: 'quotation' | 'deal'; record: Record360 | null } | null;
+    }[];
+}
+
 export interface Customer360Dto {
     asOf: string;
     day: string;
@@ -192,6 +223,10 @@ export interface Customer360Dto {
     contracts: Contract360[] | null;
     serials: Serial360[] | null;
     people: Contact360[] | null;
+    /** Null when there is nothing to count, and for a new customer. */
+    years: Years360 | null;
+    /** Null when nothing can be said. */
+    notBought: NotBought360 | null;
     /** What the viewer may add from the page. */
     can: { addContact: boolean; addDeal: boolean; plan: boolean };
 }

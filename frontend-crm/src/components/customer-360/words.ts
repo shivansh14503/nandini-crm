@@ -50,6 +50,13 @@ export const sinceText = (day: string, today: string) => {
     return days > 0 ? plural(days, 'day') : 'Today';
 };
 
+/** The company's year that begins on a day: `26-27` (`2026-27` in full), or `2026` when it is a calendar year. */
+export function yearText(from: string, full = false): string {
+    const year = Number(from.slice(0, 4));
+    if (from.slice(5, 7) === '01') return String(year);
+    return `${full ? year : from.slice(2, 4)}-${String(year + 1).slice(2)}`;
+}
+
 const HOUR_MS = 3_600_000;
 
 /** `11 days late`, `3 hours late`; a time that passed within the hour is just `Late`. */

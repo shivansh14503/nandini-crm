@@ -87,6 +87,15 @@ describe('what a role opens', () => {
         assert.deepEqual([numbers.business, numbers.deals, numbers.contracts], [null, null, { running: 0, yearly: null, visits: null }]);
     });
 
+    it('doesn’t look for what to sell, or for deals won, for a role that opens no deals', async () => {
+        const about = (words: string) => asked.some(({ of, text }) => of === 'sql' && text.includes(words));
+        assert.equal((await customer360('G1', as('Support'), NOW)).notBought, null);
+        assert.equal(about('productCategory'), false);
+        assert.equal(asked.some(({ of, text }) => of === 'opportunity.findMany' && text.includes('closedWonAt')), false);
+        await customer360('G1', as('All'), NOW);
+        assert.equal(about('productCategory'), true);
+    });
+
     it('says when it is only a part of the records', async () => {
         assert.equal((await customer360('G1', as('Own'), NOW)).partial, true);
         assert.equal((await customer360('G1', as('All'), NOW)).partial, false);

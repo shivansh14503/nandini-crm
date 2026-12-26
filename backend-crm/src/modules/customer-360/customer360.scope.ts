@@ -17,6 +17,7 @@ import { accessLevel, assertRecordAccess, buildAccessScopeWhere, canDo } from '.
 export interface Customer {
     id: string;
     name: string;
+    natureOfBusiness: string | null;
     assignedTo: string | null;
     createdBy: string;
     createdAt: Date;
@@ -28,12 +29,12 @@ export interface Customer {
 export async function openCustomer(organizationId: string, user: AuthUser, now: Date): Promise<Customer> {
     const row = await prisma.organization.findFirst({
         where: { id: organizationId, isDeleted: false },
-        select: { id: true, organizationName: true, assignedTo: true, createdBy: true, createdAt: true },
+        select: { id: true, organizationName: true, natureOfBusiness: true, assignedTo: true, createdBy: true, createdAt: true },
     });
     if (!row) throw HttpError.notFound('Organization not found');
     assertRecordAccess(user, row, 'organizations');
     const clock = clockAt(now);
-    return { id: row.id, name: row.organizationName, assignedTo: row.assignedTo, createdBy: row.createdBy, createdAt: row.createdAt, user, clock };
+    return { id: row.id, name: row.organizationName, natureOfBusiness: row.natureOfBusiness, assignedTo: row.assignedTo, createdBy: row.createdBy, createdAt: row.createdAt, user, clock };
 }
 
 export const opens = ({ user }: Pick<Customer, 'user'>, module: PermissionModule): boolean => canDo(user, module, 'view');
