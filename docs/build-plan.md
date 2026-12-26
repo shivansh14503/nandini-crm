@@ -1907,6 +1907,15 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 - [x] Team: work done on time, person by person and day by day, with an export (CRM-690).
 - [x] Everybody's own day in My Profile, and a daily summary email to each manager (CRM-691).
 
+**Round 2** (epic CRM-709, 2026-12-26; the owner's order: speed and security, then features):
+
+- [x] Speed: Right now five times faster, one reading shared by everybody who looks at the same people (CRM-710).
+- [ ] Security: a log of who viewed whose activity, separate rights, request limits, a notice that stays on (CRM-711).
+- [ ] Alerts for unusual use: far more records opened than usual, sign-in from a new device (CRM-712).
+- [ ] Daily goals for calls, meetings and follow-ups (CRM-713).
+- [ ] CRM usage: who hardly signs in, which modules nobody uses (CRM-714).
+- [ ] Neglected records: open leads and opportunities nobody has touched (CRM-715).
+
 ### Phase 34 — Combined discount policy (epic CRM-696, 2026-12-24)
 
 One strict rule for everyone in place of limits per role (system design §8.44).

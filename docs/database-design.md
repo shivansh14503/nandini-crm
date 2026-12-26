@@ -1,7 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
-> `20270428090000_closed_lost_responses` (Jira CRM-708: data only, `Closed Lost` added to every Customer Response's
+> `20270429090000_activity_status_start_index` (Jira CRM-710: hand-written index `IX_Activity_status_startAt`, §5), as of
+> 2026-12-26. Before it `20270428090000_closed_lost_responses` (Jira CRM-708: data only, `Closed Lost` added to every Customer Response's
 > `opportunityStages`, Option `metaJson` keys), as of 2026-12-25. Before it
 > `20270427090000_lost_customer_response` (data only: lost deals get the Customer Response they were lost on back from the audit log), before it
 > `20270426090000_combined_discount_policy` (Jira CRM-696: `ApprovalProcess.exemptAdmins`, §4.55; the `sales.discountPolicy`
@@ -2599,6 +2600,10 @@ text, and when (`acceptedAt`). A changed text has another hash, so everybody is 
 - **Activity ranges** are always bounded on both sides: a calendar or list window `[from, to)` reads
   `startAt >= from − 31 days AND startAt < to` (31 days = the longest an activity may last) and then keeps the ones
   that end after `from`, so `(isDeleted, startAt)` / `(isDeleted, assignedTo, startAt)` seek instead of scanning.
+- **Pulse** (CRM-710) counts everybody's planned and completed activities over some days from an index alone:
+  `IX_Activity_status_startAt (isDeleted, status, startAt) INCLUDE (assignedTo, endAt, completedAt, completedBy,
+  followupType, allDay, origin, relatedModule)`, hand-written (Prisma can't model INCLUDE columns). About 12 MB for 55,000
+  activities.
 - **Reminder sweep** `(reminderSentAt, remindAt)`: the equality column (`reminderSentAt IS NULL`) comes first, then the
   range on `remindAt`.
 - **Security alerts** (SEC-12): the sweep's two queries a minute read `AuditLog` by `(action, createdAt)` (an equality

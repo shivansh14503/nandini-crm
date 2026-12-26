@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ENV } from '../../config/env.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
 import { fromDateOnly } from '../../utils/mappers.js';
+import { sharedRead } from '../../utils/sharedRead.js';
 import { zonedDayOf } from '../../utils/zonedTime.js';
 import { businessCalendar } from '../business-hours/businessHours.service.js';
 import { isOpenAt, type BusinessCalendar } from '../business-hours/businessTime.js';
@@ -35,20 +36,9 @@ export interface BeatDto {
 
 /** The business calendar changes rarely and every open tab asks for it each minute. */
 const CALENDAR_MS = 5 * 60_000;
-let calendar: { value: Promise<BusinessCalendar>; until: number; day: string } | null = null;
+const calendars = sharedRead<BusinessCalendar>(CALENDAR_MS);
 
-export function calendarNow(now: Date): Promise<BusinessCalendar> {
-    const day = zonedDayOf(now, ENV.BUSINESS_TIMEZONE);
-    if (!calendar || calendar.day !== day || calendar.until <= now.getTime()) {
-        const value = businessCalendar(now);
-        const entry = { value, until: now.getTime() + CALENDAR_MS, day };
-        calendar = entry;
-        value.catch(() => {
-            if (calendar === entry) calendar = null;
-        });
-    }
-    return calendar.value;
-}
+export const calendarNow = (now: Date): Promise<BusinessCalendar> => calendars(zonedDayOf(now, ENV.BUSINESS_TIMEZONE), () => businessCalendar(now));
 
 /** Whether the person's activity is recorded at all now: Pulse is on, and they accepted the notice. */
 export const isRecorded = async (userId: number, settings: PulseSettings): Promise<boolean> => settings.enabled && mayRecord(userId, settings.notice);

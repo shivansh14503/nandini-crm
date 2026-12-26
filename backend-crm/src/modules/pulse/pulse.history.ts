@@ -42,7 +42,7 @@ export async function writeTotals(from: string, today: string): Promise<number> 
     const missing = await daysWithoutTotals(from, today);
     const byDay = new Map<string, number[]>();
     for (const { userId, day } of missing) byDay.set(day, [...(byDay.get(day) ?? []), userId]);
-    let written = 0;
+    let count = 0;
     for (const [day, userIds] of byDay) {
         const spans = Map.groupBy(await spansOf(userIds, day), (span) => span.userId);
         for (const [userId, theirs] of spans) {
@@ -50,14 +50,24 @@ export async function writeTotals(from: string, today: string): Promise<number> 
             if (!totals) continue;
             try {
                 await prisma.pulseDay.create({ data: toRow(userId, day, totals) });
-                written += 1;
+                count += 1;
             } catch (err) {
                 // Another process wrote the same day first.
                 if (!isUniqueViolation(err)) throw err;
             }
         }
     }
-    return written;
+    return count;
+}
+
+/** The oldest day whose totals are known to be written, and the day that was found out on: nothing is recorded for a day that is over. */
+let written = { from: '', today: '' };
+
+/** `writeTotals`, once a day in this process for the same days: looking for days without totals reads every stretch. */
+async function ensureTotals(from: string, today: string): Promise<void> {
+    if (written.today === today && written.from <= from) return;
+    await writeTotals(from, today);
+    written = { from, today };
 }
 
 const recordOf = (json: string): Record<string, number> => {
@@ -72,7 +82,7 @@ const recordOf = (json: string): Record<string, number> => {
 export async function totalsBetween(userIds: readonly number[], from: string, to: string, now = new Date()): Promise<(DayTotals & { userId: number; day: string })[]> {
     if (userIds.length === 0) return [];
     const today = zonedDayOf(now, ENV.BUSINESS_TIMEZONE);
-    if (from < today) await writeTotals(from, today);
+    if (from < today) await ensureTotals(from, today);
     const [rows, spans] = await Promise.all([
         prisma.pulseDay.findMany({ where: { userId: { in: [...userIds] }, day: { gte: fromDateOnly(from), lte: fromDateOnly(to) } } }),
         from <= today && today <= to ? spansOf(userIds, today) : [],

@@ -3,15 +3,16 @@ import { z } from 'zod';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import type { TableCell } from '../../utils/xlsxWriter.js';
-import { addDays, daysBetween, instantToZonedWallClock, zonedStartOfDay, zonedWallClockToInstant } from '../../utils/zonedTime.js';
+import { sharedRead } from '../../utils/sharedRead.js';
+import { addDays, daysBetween, instantToZonedWallClock, zonedDayOf, zonedStartOfDay, zonedWallClockToInstant } from '../../utils/zonedTime.js';
 import { isBusinessDay, openIntervalsOn, type BusinessCalendar } from '../business-hours/businessTime.js';
 import { daySchema, resolvePeriod, type PeriodRange } from '../dashboards/dashboard.filters.js';
 import { clockAt, type Clock } from '../dashboards/screens/screen.context.js';
 import { sendTabularFile } from '../exports/listExportFile.js';
 import { noteListExport } from '../security-alerts/securityAlert.signals.js';
 import { assertSeesPeople, sightOf } from './pulse.access.js';
-import { busyBetween, tookPlace } from './pulse.busy.js';
-import { activeUntil, countByDay } from './pulse.day.js';
+import { busyCounts } from './pulse.busy.js';
+import { activeUntil } from './pulse.day.js';
 import { emailsBetween } from './pulse.emails.js';
 import { totalsBetween } from './pulse.history.js';
 import { calendarBack } from './pulse.now.js';
@@ -20,7 +21,7 @@ import { lastReminders } from './pulse.remind.js';
 import { loadPulse, TOTALS_KEPT_DAYS, type PulseSettings } from './pulse.setting.js';
 import type { DayTotals } from './pulse.spans.js';
 import type { PulseCell, PulseDays, PulseTeamRow, PulseTeamWork, PulseWork } from './pulse.types.js';
-import { followUpsBetween, onTimeShare, workOf, type PersonWork } from './pulse.work.js';
+import { followUpCounts, onTimeShare, workOf, type DayCount, type PersonWork } from './pulse.work.js';
 
 /**
  * Pulse › Team (CRM-690): what everybody got done over some days beside the days before, person by person and day by day,
@@ -165,8 +166,16 @@ export function teamRows(users: readonly PulseUser[], columns: readonly PulseDay
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-const counted = (rows: readonly { username: string; at: Date }[], timeZone: string): Counted =>
-    new Map([...Map.groupBy(rows, (row) => lower(row.username))].map(([name, theirs]) => [name, countByDay(theirs.map((row) => row.at), timeZone, null)]));
+/** The counts by person, those of one person and day added up. */
+function counted(rows: readonly DayCount[]): Counted {
+    const people: Counted = new Map();
+    for (const { username, day, count } of rows) {
+        const theirs = people.get(lower(username)) ?? new Map<string, number>();
+        theirs.set(day, (theirs.get(day) ?? 0) + count);
+        people.set(lower(username), theirs);
+    }
+    return people;
+}
 
 /** A day's totals as they stood at a time of day (`HH:mm`). Pure. */
 export const totalsUntil = (day: DayTotals, until: string): DayTotals => ({ ...day, activeSeconds: activeUntil(day.hours, until) });
@@ -175,24 +184,30 @@ export const totalsUntil = (day: DayTotals, until: string): DayTotals => ({ ...d
 export async function factsOf(users: readonly PulseUser[], { from, to }: PulseDays, clock: Clock, withBusy: boolean, until: string | null = null): Promise<TeamFacts> {
     const names = users.map(({ person }) => person.username);
     const [start, end] = [zonedStartOfDay(from, clock.timeZone), until ? zonedWallClockToInstant(`${to}T${until}`, clock.timeZone) : zonedStartOfDay(addDays(to, 1), clock.timeZone)];
-    const [totals, work, busyAll, emails, followUps] = await Promise.all([
+    const [totals, work, busy, emails, followUps] = await Promise.all([
         totalsBetween(users.map(({ id }) => id), from, to, clock.now),
         workOf(names, from, to, clock),
-        withBusy ? busyBetween(names, start, end) : [],
+        withBusy ? busyCounts(start, end, clock.now, clock.timeZone) : null,
         emailsBetween(names, start, end),
-        followUpsBetween(names, start, end),
+        followUpCounts(start, end, clock.timeZone),
     ]);
-    // One that began before counts where it began.
-    const busy = tookPlace(busyAll, clock.now).filter((one) => one.from >= start).map(({ username, kind, from: at }) => ({ username, kind, at }));
     return {
         totals: new Map([...Map.groupBy(totals, (row) => row.userId)].map(([id, rows]) => [id, new Map(rows.map((row) => [row.day, until && row.day === to ? totalsUntil(row, until) : row]))])),
         work,
-        followUps: counted(followUps, clock.timeZone),
-        emails: counted(emails, clock.timeZone),
-        calls: withBusy ? counted(busy.filter((one) => one.kind === 'call'), clock.timeZone) : null,
-        meetings: withBusy ? counted(busy.filter((one) => one.kind !== 'call'), clock.timeZone) : null,
+        followUps: counted(followUps),
+        emails: counted(emails.map(({ username, at }) => ({ username, day: zonedDayOf(at, clock.timeZone), count: 1 }))),
+        calls: busy && counted(busy.filter((one) => one.kind === 'call')),
+        meetings: busy && counted(busy.filter((one) => one.kind !== 'call')),
     };
 }
+
+/** Several people often look at the same team: they share one reading of what was counted for this long. */
+const SHARED_MS = 30_000;
+const shared = sharedRead<{ facts: TeamFacts; at: Date }>(SHARED_MS);
+
+/** `factsOf` and when they were read. Never what one viewer may see and another may not: names of records aren't among them. */
+const sharedFacts = (users: readonly PulseUser[], days: PulseDays, clock: Clock, withBusy: boolean, until: string | null = null) =>
+    shared(JSON.stringify([users.map(({ id }) => id), days, clock.day, withBusy, until]), async () => ({ facts: await factsOf(users, days, clock, withBusy, until), at: clock.now }));
 
 /** The people and the days asked for, with what was counted. 403 for somebody who sees nobody's activity. */
 async function read(query: TeamQuery, viewer: AuthUser, now: Date) {
@@ -204,17 +219,17 @@ async function read(query: TeamQuery, viewer: AuthUser, now: Date) {
     const { period, previous } = teamPeriod(query, clock.day, addDays(clock.day, -Math.max(TOTALS_KEPT_DAYS, settings.keep.detailDays)));
     const [everyone, calendar] = await Promise.all([peopleOf(sight), calendarBack(now, daysBetween(period.from, clock.day) + 1)]);
     const users = inTeam(everyone, query.team ?? null);
-    return { settings, clock, period, previous, everyone, calendar, users, facts: await factsOf(users, period, clock, settings.record.meetings) };
+    return { settings, clock, period, previous, everyone, calendar, users, ...(await sharedFacts(users, period, clock, settings.record.meetings)) };
 }
 
 /** GET /api/pulse/team. */
 export async function teamWork(query: unknown, viewer: AuthUser, now = new Date()): Promise<PulseTeamWork> {
-    const { settings, clock, period, previous, everyone, calendar, users, facts } = await read(teamQuerySchema.parse(query ?? {}), viewer, now);
+    const { settings, clock, period, previous, everyone, calendar, users, facts, at } = await read(teamQuerySchema.parse(query ?? {}), viewer, now);
     const today = clock.day;
     // Today isn't over: the day it is held against counts only up to this time of day.
     const until = period.to === today ? instantToZonedWallClock(now, clock.timeZone).slice(11, 16) : null;
     const [before, reminders] = await Promise.all([
-        previous && factsOf(users, previous, clock, settings.record.meetings, until),
+        previous && sharedFacts(users, previous, clock, settings.record.meetings, until),
         lastReminders(users.map(({ person }) => person.username), now),
     ]);
     const columns = columnsOf(period, users, facts, calendar);
@@ -223,14 +238,14 @@ export async function teamWork(query: unknown, viewer: AuthUser, now = new Date(
         for (const day of days.values()) for (const [module, seconds] of Object.entries(day.modules)) modules.set(module, (modules.get(module) ?? 0) + seconds);
     }
     return {
-        asOf: now.toISOString(),
+        asOf: at.toISOString(),
         today,
         period,
         previous,
         columns,
         people: teamRows(users, columns, period, facts, reminders, settings, today),
         total: { ...workFigures(users, daysOf(period), facts, today), cells: columns.map((column) => cellOf(users, column, facts, today)) },
-        before: previous && before && workFigures(users, daysOf(previous), before, today),
+        before: previous && before && workFigures(users, daysOf(previous), before.facts, today),
         byHour: byHourOf(period, users, facts, calendar, clock),
         modules: [...modules].map(([module, value]) => ({ module, value })).sort((a, b) => b.value - a.value || a.module.localeCompare(b.module)),
         onTimeBelow: settings.attention.onTimeBelow,
