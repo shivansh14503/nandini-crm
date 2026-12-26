@@ -7,7 +7,7 @@ import { zonedDayOf } from '../../utils/zonedTime.js';
 import { businessCalendar } from '../business-hours/businessHours.service.js';
 import { isOpenAt, type BusinessCalendar } from '../business-hours/businessTime.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { mayRecord } from './pulse.notice.js';
+import { hasAccepted } from './pulse.notice.js';
 import { placeOf } from './pulse.places.js';
 import { loadPulse, type PulseSettings } from './pulse.setting.js';
 import { applyBeat, type Beat, type Span, type SpanState } from './pulse.spans.js';
@@ -41,7 +41,7 @@ const calendars = sharedRead<BusinessCalendar>(CALENDAR_MS);
 export const calendarNow = (now: Date): Promise<BusinessCalendar> => calendars(zonedDayOf(now, ENV.BUSINESS_TIMEZONE), () => businessCalendar(now));
 
 /** Whether the person's activity is recorded at all now: Pulse is on, and they accepted the notice. */
-export const isRecorded = async (userId: number, settings: PulseSettings): Promise<boolean> => settings.enabled && mayRecord(userId, settings.notice);
+export const isRecorded = async (userId: number, settings: PulseSettings): Promise<boolean> => settings.enabled && hasAccepted(userId, settings.notice.text);
 
 async function write(tx: TransactionClient, userId: number, beat: Beat, idleAfterMinutes: number): Promise<void> {
     const day = fromDateOnly(zonedDayOf(beat.at, ENV.BUSINESS_TIMEZONE));

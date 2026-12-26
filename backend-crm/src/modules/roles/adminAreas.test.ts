@@ -8,7 +8,6 @@ import {
     adminRosterIssue,
     areasNotHeld,
     FULL_ADMIN_AREAS,
-    grantOfStored,
     holdsAdminArea,
     losesAdminAreas,
     NO_ADMIN_AREAS,
@@ -65,7 +64,7 @@ describe('storedAdminAreas', () => {
     it('stores some areas as a tidy list that reads back the same', () => {
         const stored = storedAdminAreas(['data', 'users', 'data']);
         assert.deepEqual(stored, { adminPanel: true, adminAreasJson: '["users","data"]' });
-        assert.deepEqual(grantOfStored(stored), HR_DATA);
+        assert.deepEqual(parseAdminAreas(stored.adminPanel, stored.adminAreasJson), HR_DATA);
     });
 });
 
@@ -84,6 +83,16 @@ describe('holding areas', () => {
         assert.deepEqual(areasNotHeld(HR, NO_ADMIN_AREAS), []);
         // A partial admin never holds full admin, even one whose list names every area.
         assert.equal(areasNotHeld({ fullAdmin: false, areas: ADMIN_AREA_KEYS }, FULL_ADMIN_AREAS), 'full');
+    });
+
+    it('treats seeing everyone in Pulse like an area: given and managed only by who holds it, or by a full admin', () => {
+        const watching: AdminAreaGrant = { ...NO_ADMIN_AREAS, seesEveryone: true };
+        assert.deepEqual(areasNotHeld(HR, watching), ['seesEveryone']);
+        assert.deepEqual(areasNotHeld({ ...HR, seesEveryone: true }, watching), []);
+        assert.deepEqual(areasNotHeld(FULL_ADMIN_AREAS, watching), []);
+        assert.match(adminAreaNotHeldMessage(['data', 'seesEveryone']), /Data, Everyone’s activity in Pulse\.$/);
+        // Giving it up takes no admin access from anybody.
+        assert.equal(losesAdminAreas({ ...HR, seesEveryone: true }, HR), false);
     });
 
     it('losesAdminAreas: any area (or full admin) taken away', () => {

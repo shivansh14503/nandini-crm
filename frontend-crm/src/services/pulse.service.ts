@@ -1,5 +1,5 @@
 import type { ApiResponse } from '@/types/api.types';
-import type { NoticePerson, PulseBeat, PulseMe } from '@/types/pulse.types';
+import type { NoticePerson, PulseBeat, PulseMe, PulseViewEntry } from '@/types/pulse.types';
 import type { PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
 import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
 import { apiClient } from './apiClient';
@@ -12,6 +12,15 @@ export interface PulseTeamQuery {
     period: string;
     from?: string;
     to?: string;
+}
+/** Whose looking, and at whose day; null = anybody's. */
+export interface PulseViewsFilter {
+    viewer: string | null;
+    person: string | null;
+}
+export interface PulseViewsPage {
+    items: PulseViewEntry[];
+    nextCursor: string | null;
 }
 const teamParams = ({ team, ...days }: PulseTeamQuery) => new URLSearchParams({ ...days, ...(team ? { team } : {}) }).toString();
 
@@ -28,6 +37,11 @@ export const pulseService = {
     },
     async noticePeople(): Promise<NoticePerson[]> {
         return (await apiClient.get<ApiResponse<NoticePerson[]>>(`${BASE}/notice/people`)).data;
+    },
+    /** Who looked at whose activity, the newest first. */
+    async views({ viewer, person }: PulseViewsFilter, cursor: string | null): Promise<PulseViewsPage> {
+        const params = new URLSearchParams({ ...(viewer ? { viewer } : {}), ...(person ? { person } : {}), ...(cursor ? { cursor } : {}) });
+        return (await apiClient.get<ApiResponse<PulseViewsPage>>(`${BASE}/views?${params}`)).data;
     },
     /** `team` = a manager, for them and the people below them. */
     async now(team: string | null): Promise<PulseNow> {

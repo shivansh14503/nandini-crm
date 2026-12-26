@@ -12,7 +12,6 @@ const messageOf = (change: (settings: PulseSettings) => void): string | undefine
 describe('the Pulse setting', () => {
     it('records nothing until an admin switches it on', () => {
         assert.equal(defaultPulse().enabled, false);
-        assert.equal(defaultPulse().notice.ask, true);
     });
 
     it('lets each attention rule be switched off', () => {

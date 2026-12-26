@@ -1,4 +1,5 @@
 import type { User } from '@/types/auth.types';
+import type { PulseRights } from '@/types/role.types';
 import { ADMIN_AREAS, type AdminAreaKey } from '@/config/adminPages';
 
 /** Roles that opened the admin panel before Admin › Roles; only a fallback for a user object without `access`. */
@@ -21,6 +22,7 @@ const ADMIN_AREA_SHORT_TITLES: Record<AdminAreaKey, string> = {
     channels: 'Channels',
     data: 'Data',
     monitoring: 'Monitoring',
+    pulse: 'Pulse',
 };
 
 /** The admin side of a user's or a role's access, as the API sends it (older servers send `adminPanel` alone). */
@@ -29,6 +31,15 @@ export interface AdminAccessLike {
     adminAreas?: readonly string[] | null;
     fullAdmin?: boolean;
     superAdmin?: boolean;
+    /** Whose activity it sees in Pulse; seeing everyone is guarded like an admin area. */
+    pulse?: Pick<PulseRights, 'view'>;
+}
+
+/** What an admin holds, and so may give and manage: admin areas, and seeing everyone in Pulse. */
+export interface AdminGrant {
+    fullAdmin: boolean;
+    areas: AdminAreaKey[];
+    seesEveryone: boolean;
 }
 
 type UserLike = Pick<User, 'role' | 'access'> | null | undefined;
@@ -126,18 +137,24 @@ export function adminAreasNotHeld(actor: { fullAdmin: boolean; areas: readonly A
     return wanted.filter((key) => !actor.areas.includes(key));
 }
 
+/** Whether the acting admin may give or manage a role that sees everyone in Pulse: they do themselves, or are a full admin. Pure. */
+export const mayGiveEveryone = (actor: AdminGrant): boolean => actor.fullAdmin || actor.seesEveryone;
+
 /**
- * Whether the acting admin holds every admin area of a role (or of a user's role), so may give it, edit it or manage
- * its people (the API's ADMIN_AREA_NOT_HELD). A full admin may always; a role nobody knows is left to the API. Pure.
+ * Whether the acting admin holds everything of a role (or of a user's role) that only its holders may give, so may give
+ * it, edit it or manage its people (the API's ADMIN_AREA_NOT_HELD). A full admin may always; a role nobody knows is left
+ * to the API. Pure.
  */
-export function mayManageRoleAreas(actor: { fullAdmin: boolean; areas: readonly AdminAreaKey[] }, role: AdminAccessLike | null | undefined): boolean {
+export function mayManageRole(actor: AdminGrant, role: AdminAccessLike | null | undefined): boolean {
     if (!role) return true;
+    if (role.pulse?.view === 'all' && !mayGiveEveryone(actor)) return false;
     const grant = adminAreasOfAccess(role);
     const missing = adminAreasNotHeld(actor, grant.fullAdmin ? null : grant.areas);
     return missing !== 'full' && missing.length === 0;
 }
 
-/** The acting admin's own grant, for `mayManageRoleAreas` / `adminAreasNotHeld`. */
-export function adminGrantOf(user: UserLike): { fullAdmin: boolean; areas: AdminAreaKey[] } {
-    return adminAreasOfAccess(accessOf(user));
+/** The acting admin's own grant, for `mayManageRole` / `adminAreasNotHeld`. */
+export function adminGrantOf(user: UserLike): AdminGrant {
+    const access = accessOf(user);
+    return { ...adminAreasOfAccess(access), seesEveryone: access?.pulse?.view === 'all' };
 }

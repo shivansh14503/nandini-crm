@@ -55,7 +55,7 @@ export function TeamTab({ tabs, me, team, period }: TeamTabProps) {
                     <>
                         <TeamPill teams={data.teams} value={team} onChange={(next) => router.replace(pulseHref('team', next, period), { scroll: false })} />
                         <PeriodPill value={period} today={data.today} onChange={(next) => router.replace(pulseHref('team', team, next), { scroll: false })} />
-                        <ExportPill busy={file.isPending} onExport={(rows) => file.mutate({ query, rows })} />
+                        {me.canExport && <ExportPill busy={file.isPending} onExport={(rows) => file.mutate({ query, rows })} />}
                     </>
                 )
             }

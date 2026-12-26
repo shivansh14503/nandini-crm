@@ -15,6 +15,7 @@ import { inTeam, peopleOf, teamsOf, type PulseUser } from './pulse.people.js';
 import { spansOf } from './pulse.record.js';
 import { recordNames, type RecordNames } from './pulse.records.js';
 import { lastReminders } from './pulse.remind.js';
+import { noteView } from './pulse.views.js';
 import { loadPulse, type PulseSettings } from './pulse.setting.js';
 import { GAP_MS, secondsOf, type Span } from './pulse.spans.js';
 import type { PulseFlag, PulseHours, PulseNow, PulseNowRow, PulseShare, PulseState, PulseStretch } from './pulse.types.js';
@@ -42,7 +43,7 @@ const HOUR_MS = 3_600_000;
 /** What a row is made of. */
 export interface NowFacts {
     user: PulseUser;
-    /** They accepted the notice, or don't have to. */
+    /** They accepted the notice. */
     recorded: boolean;
     /** Today's stretches, in order. */
     spans: readonly Span[];
@@ -202,8 +203,7 @@ interface NowReading {
     spans: Map<number, Span[]>;
     busy: Map<string, Busy[]>;
     work: Map<string, PersonWork>;
-    /** Null when nobody has to accept the notice. */
-    accepted: Map<number, Date> | null;
+    accepted: Map<number, Date>;
     seenBefore: Map<number, Date>;
 }
 
@@ -216,7 +216,7 @@ async function readNow(users: readonly PulseUser[], settings: PulseSettings, clo
         spansOf(ids, day),
         settings.record.meetings ? busyBetween(usernames, zonedStartOfDay(day, timeZone), zonedStartOfDay(addDays(day, 1), timeZone)) : [],
         workOf(usernames, workdays[0] ?? day, day, clock),
-        settings.notice.ask ? acceptances(settings.notice.text) : null,
+        acceptances(settings.notice.text),
     ]);
     const spansBy = Map.groupBy(spans, (span) => span.userId);
     const absent = ids.filter((id) => !spansBy.has(id));
@@ -242,7 +242,7 @@ export async function nowRows(users: readonly PulseUser[], viewer: AuthUser, set
         nowRow(
             {
                 user,
-                recorded: accepted === null || accepted.has(user.id),
+                recorded: accepted.has(user.id),
                 spans: spans.get(user.id) ?? [],
                 seenBefore: before.get(user.id) ?? null,
                 busy: busy.get(user.person.username) ?? [],
@@ -262,12 +262,13 @@ const shared = sharedRead<NowReading>(SHARED_MS);
 export async function pulseNow(query: unknown, viewer: AuthUser, now = new Date()): Promise<PulseNow> {
     const { team } = nowQuerySchema.parse(query ?? {});
     const settings = await loadPulse();
-    const sight = sightOf(viewer, settings.access);
+    const sight = sightOf(viewer);
     assertSeesPeople(sight);
     const clock = clockAt(now);
     const [everyone, calendar] = await Promise.all([peopleOf(sight), calendarBack(now, LOOK_BACK)]);
     const users = settings.enabled ? inTeam(everyone, team ?? null) : [];
-    const reading = shared(JSON.stringify([users.map(({ id }) => id), clock.day, settings.record.meetings, settings.notice]), () => readNow(users, settings, clock, calendar));
+    await noteView(viewer, { screen: 'now', team: team ?? null, people: users.length });
+    const reading = shared(JSON.stringify([users.map(({ id }) => id), clock.day, settings.record.meetings, settings.notice.text]), () => readNow(users, settings, clock, calendar));
     const [{ clock: readAt }, rows, latest] = await Promise.all([
         reading,
         nowRows(users, viewer, settings, clock, calendar, reading),

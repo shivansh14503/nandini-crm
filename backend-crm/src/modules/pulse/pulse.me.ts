@@ -1,7 +1,8 @@
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
-import { sightOf, type Sight } from './pulse.access.js';
+import { hasAdminArea } from '../shared/accessControl.js';
+import { mayExport, PULSE_AREA, sightOf, type Sight } from './pulse.access.js';
 import { acceptances, acceptNotice, hasAccepted } from './pulse.notice.js';
 import { loadPulse } from './pulse.setting.js';
 
@@ -14,25 +15,31 @@ export interface PulseMeDto {
     notice: { text: string; toAccept: boolean } | null;
     /** Whose activity they may see on the Pulse page. */
     sees: Sight['kind'];
+    /** They may export it. */
+    canExport: boolean;
+    /** They change the Pulse settings and read the view log (admin area Pulse). */
+    manages: boolean;
     /** They see their own day in My Profile. */
     ownDay: boolean;
 }
 
 export async function pulseMe(user: AuthUser, { impersonated = false } = {}): Promise<PulseMeDto> {
     const { enabled, notice, access } = await loadPulse();
-    const toAccept = enabled && notice.ask && !impersonated && !(await hasAccepted(user.id, notice.text));
+    const toAccept = enabled && !impersonated && !(await hasAccepted(user.id, notice.text));
     return {
         enabled,
         recording: enabled && !impersonated && !toAccept,
         notice: enabled ? { text: notice.text, toAccept } : null,
-        sees: sightOf(user, access).kind,
+        sees: sightOf(user).kind,
+        canExport: mayExport(user),
+        manages: hasAdminArea(user, PULSE_AREA),
         ownDay: enabled && access.ownDay,
     };
 }
 
 export async function acceptPulseNotice(user: AuthUser): Promise<PulseMeDto> {
     const { enabled, notice } = await loadPulse();
-    if (enabled && notice.ask) await acceptNotice(user.id, notice.text);
+    if (enabled) await acceptNotice(user.id, notice.text);
     return pulseMe(user);
 }
 

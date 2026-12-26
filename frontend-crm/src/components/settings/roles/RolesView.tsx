@@ -20,7 +20,7 @@ import { ROLE_NAME_MAX_LENGTH } from '@/utils/roleAccess';
 import { DeleteRoleDialog } from './DeleteRoleDialog';
 import { roleAdminAreas } from './adminAccess';
 import { useAuth } from '@/context/AuthContext';
-import { ALL_ADMIN_AREA_KEYS, adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
+import { ALL_ADMIN_AREA_KEYS, adminGrantOf, mayGiveEveryone, mayManageRole } from '@/utils/adminRoles';
 import { RoleEditorDialog } from './RoleEditorDialog';
 
 const iconButtonSx = {
@@ -72,7 +72,7 @@ export function RolesView() {
         // an admin who isn't a full admin copies only the areas they hold (SEC-10).
         const areas = roleAdminAreas(role);
         const adminAreas = actor.fullAdmin ? areas : (areas ?? [...ALL_ADMIN_AREA_KEYS]).filter((key) => actor.areas.includes(key));
-        setEditing({ role: null, template: { name: copyName(role.name, roles), description: role.description, adminAreas, permissions: role.permissions } });
+        setEditing({ role: null, template: { name: copyName(role.name, roles), description: role.description, adminAreas, permissions: role.permissions, pulse: role.pulse.view === 'all' && !mayGiveEveryone(actor) ? { ...role.pulse, view: 'team' } : role.pulse } });
     };
 
     return (
@@ -134,7 +134,7 @@ export function RolesView() {
                                 onOpen={() => setEditing({ role, template: null })}
                                 onDuplicate={() => duplicate(role)}
                                 onDelete={() => setDeleting(role)}
-                                mayManage={mayManageRoleAreas(actor, { ...role, superAdmin: role.isSystem })}
+                                mayManage={mayManageRole(actor, { ...role, superAdmin: role.isSystem })}
                             />
                         ))}
                     </Box>
@@ -260,7 +260,7 @@ function RoleCard({
                     </IconButton>
                 </Tooltip>
                 {!role.isSystem && (
-                    <Tooltip title={mayManage ? 'Delete' : 'This role holds admin areas you don’t hold'} arrow>
+                    <Tooltip title={mayManage ? 'Delete' : 'This role holds admin access you don’t hold'} arrow>
                         <span>
                             <IconButton aria-label={`Delete ${role.name}`} sx={dangerIconButtonSx} onClick={onDelete} disabled={!mayManage}>
                                 <DeleteOutlineRoundedIcon sx={{ fontSize: 18 }} />

@@ -123,6 +123,11 @@ model Role {
   permissionsJson String   @db.NVarChar(Max)
   /// Most rows one export may hold for this role (DAT-05); NULL = only the system limit. Ignored for Super Admin.
   exportRowLimit  Int?
+  /// Whose activity the role sees in Pulse (CRM-711, roles/pulseRights.ts): 'all' = everyone, 'team' = the people who
+  /// report to them, 'none' = nobody. Super Admin always sees everyone and exports.
+  pulseView       String   @default("team", map: "Roles_pulseView_df") @db.NVarChar(10)
+  /// The role may export what it sees in Pulse.
+  pulseExport     Boolean  @default(false, map: "Roles_pulseExport_df")
   /// Super Admin: full access, can't be edited, renamed or deleted.
   isSystem        Boolean  @default(false)
   createdAt       DateTime @default(now())

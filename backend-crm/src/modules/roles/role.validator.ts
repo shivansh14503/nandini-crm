@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ADMIN_AREA_KEYS, type AdminAreaKey } from './adminAreas.js';
+import { PULSE_VIEWS } from './pulseRights.js';
 
 /** Request schemas of /api/admin/roles (Admin › Roles). Bodies are strict: an unknown key is refused (400). */
 
@@ -36,6 +37,9 @@ const exportRowLimit = z
     .max(MAX_EXPORT_ROW_LIMIT, { message: 'Export limit cannot exceed 1,000,000 rows.' })
     .nullable();
 
+/** Whose activity the role sees in Pulse and whether it may export it (roles/pulseRights.ts). */
+const pulse = z.strictObject({ view: z.enum(PULSE_VIEWS, { error: 'Pick whose activity the role sees.' }), export: z.boolean() });
+
 /** Any object; `normalizePermissions` makes it complete and consistent. */
 const permissions = z.record(z.string(), z.record(z.string(), z.string()));
 
@@ -47,6 +51,7 @@ export const createRoleSchema = z.strictObject({
     adminPanel: z.boolean().optional(),
     permissions,
     exportRowLimit: exportRowLimit.optional(),
+    pulse: pulse.optional(),
 });
 
 export const updateRoleSchema = z.strictObject({
@@ -57,6 +62,7 @@ export const updateRoleSchema = z.strictObject({
     adminPanel: z.boolean().optional(),
     permissions: permissions.optional(),
     exportRowLimit: exportRowLimit.optional(),
+    pulse: pulse.optional(),
 });
 
 export const deleteRoleSchema = z.object({

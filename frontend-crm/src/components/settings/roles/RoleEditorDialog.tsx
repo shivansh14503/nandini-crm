@@ -12,10 +12,11 @@ import { OWN_RECORDS_PERMISSIONS, PERMISSION_MODULES, normalizePermissions } fro
 import { ROLE_NAME_MAX_LENGTH } from '@/utils/roleAccess';
 import { PermissionGrid } from './PermissionGrid';
 import { AdminAccessSection } from './AdminAccessSection';
+import { PulseRightsSection } from './PulseRightsSection';
 import { adminAccessModeOf, adminAreasPayload, roleAdminAreas, type AdminAccessMode } from './adminAccess';
 import { useAuth } from '@/context/AuthContext';
 import type { AdminAreaKey } from '@/config/adminPages';
-import { ALL_ADMIN_AREA_KEYS, adminAreasNotHeld, adminAreasOf, adminAreasShortLabel, isFullAdmin } from '@/utils/adminRoles';
+import { ALL_ADMIN_AREA_KEYS, adminAreasNotHeld, adminAreasShortLabel, adminGrantOf, mayGiveEveryone } from '@/utils/adminRoles';
 
 export interface RoleEditorDialogProps {
     open: boolean;
@@ -37,16 +38,16 @@ export function RoleEditorDialog(props: RoleEditorDialogProps) {
 }
 
 function initialValues(role: RoleDto | null, template?: RolePayload | null): RolePayload {
-    if (role) return { name: role.name, description: role.description, adminAreas: roleAdminAreas(role), permissions: normalizePermissions(role.permissions), exportRowLimit: role.exportRowLimit ?? null };
+    if (role) return { name: role.name, description: role.description, adminAreas: roleAdminAreas(role), permissions: normalizePermissions(role.permissions), exportRowLimit: role.exportRowLimit ?? null, pulse: role.pulse };
     if (template) return { ...template, permissions: normalizePermissions(template.permissions) };
-    return { name: '', description: null, adminAreas: [], permissions: OWN_RECORDS_PERMISSIONS };
+    return { name: '', description: null, adminAreas: [], permissions: OWN_RECORDS_PERMISSIONS, pulse: { view: 'team', export: false } };
 }
 
 function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialogProps) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
     const { user } = useAuth();
-    const actor = { fullAdmin: isFullAdmin(user), areas: adminAreasOf(user) };
+    const actor = adminGrantOf(user);
     const [values, setValues] = useState<RolePayload>(() => initialValues(role, template));
     // Admin access is edited as a choice plus ticked areas; `values.adminAreas` is the saved value it started from.
     const [accessMode, setAccessMode] = useState<AdminAccessMode>(() => adminAccessModeOf(values.adminAreas));
@@ -55,7 +56,9 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
     /** Admin areas the role holds now that the signed-in admin doesn't: only an admin holding them may change it (API rule). */
     const notHeld = role && !role.isSystem ? adminAreasNotHeld(actor, roleAdminAreas(role)) : [];
     const lockedByAreas = notHeld === 'full' || notHeld.length > 0;
-    const readOnly = Boolean(role?.isSystem) || lockedByAreas;
+    /** The same for a role that sees everyone in Pulse. */
+    const lockedByPulse = !lockedByAreas && role !== null && !role.isSystem && role.pulse.view === 'all' && !mayGiveEveryone(actor);
+    const readOnly = Boolean(role?.isSystem) || lockedByAreas || lockedByPulse;
     // The export limit as typed (blank = no limit beyond the system's).
     const [exportLimitText, setExportLimitText] = useState(() => (values.exportRowLimit ? String(values.exportRowLimit) : ''));
     /** Some module may export: the Export limit is shown only then (CRM-483). */
@@ -103,7 +106,7 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
         } catch (err) {
             const fields = apiFieldErrors(err);
             setFieldErrors(fields);
-            setError(fields.name || fields.description || fields.adminAreas || fields.exportRowLimit ? null : errorMessage(err, 'Could not save the role.'));
+            setError(fields.name || fields.description || fields.adminAreas || fields.exportRowLimit || fields.pulse ? null : errorMessage(err, 'Could not save the role.'));
         }
     };
 
@@ -134,6 +137,11 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
                         {notHeld === 'full'
                             ? 'This role is a full admin and you aren’t one, so you can look at it but not change it. Ask a full admin.'
                             : `This role has admin areas you don’t have (${adminAreasShortLabel(notHeld)}), so you can look at it but not change it. Ask an admin who has them.`}
+                    </Alert>
+                )}
+                {lockedByPulse && (
+                    <Alert severity="info" sx={{ fontSize: '0.8rem' }}>
+                        This role sees everyone’s activity in Pulse and yours doesn’t, so you can look at it but not change it. Ask an admin whose role does.
                     </Alert>
                 )}
                 <Box
@@ -224,6 +232,8 @@ function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialog
                     />
                 </Box>
                 )}
+
+                <PulseRightsSection value={values.pulse} onChange={(pulse) => set('pulse', pulse)} disabled={readOnly || saving} mayGiveEveryone={mayGiveEveryone(actor)} error={fieldErrors.pulse || undefined} />
 
                 {error && (
                     <Alert severity="error" sx={{ fontSize: '0.8rem' }}>

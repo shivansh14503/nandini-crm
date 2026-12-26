@@ -125,7 +125,7 @@ export function dailySummary({ day, people, together, appUrl, formats }: DailySu
 export const summaryDue = ({ enabled, summary }: Pick<PulseSettings, 'enabled' | 'summary'>, time: string): boolean => enabled && summary.enabled && time >= summary.time;
 
 /** The managers who get a summary on `day` and haven't got it yet: those who may see their people, aren't away and have an email address. */
-async function managersWaiting(day: string, access: PulseSettings['access']) {
+async function managersWaiting(day: string) {
     await ensureFresh();
     const [users, sent] = await Promise.all([
         prisma.user.findMany({
@@ -140,7 +140,7 @@ async function managersWaiting(day: string, access: PulseSettings['access']) {
         (user) =>
             Boolean(user.email?.trim()) &&
             reportsOf(user.username).length > 0 &&
-            sightOf(user, access).kind !== 'nobody' &&
+            sightOf(user).kind !== 'nobody' &&
             !isOutOfOfficeToday(user.preference, day) &&
             !have.has(dailySummaryKey(day, user.username)),
     );
@@ -181,7 +181,7 @@ export async function queueDailySummaries(now = new Date()): Promise<void> {
     const worked = isBusinessDay(calendar, day) && (await prisma.pulseSpan.findFirst({ where: { day: fromDateOnly(day) }, select: { id: true } })) !== null;
     let queued = 0;
     let failed = 0;
-    for (const manager of worked ? await managersWaiting(day, settings.access) : []) {
+    for (const manager of worked ? await managersWaiting(day) : []) {
         try {
             const summary = await dailySummaryFor(manager, settings, clock, calendar);
             if (!summary) continue;

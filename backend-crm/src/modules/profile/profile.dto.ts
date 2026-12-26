@@ -1,5 +1,6 @@
 import type { AdminAreaKey } from '../roles/adminAreas.js';
 import type { RolePermissions } from '../roles/permissions.js';
+import type { PulseRights } from '../roles/pulseRights.js';
 import { resolveRole, teammatesOf } from '../roles/roleRegistry.js';
 import type { SessionRecord } from '../auth/sessionRecord.js';
 import { describeUserAgent } from './userAgent.js';
@@ -203,6 +204,8 @@ export interface UserAccessDto {
     /** Super Admin (manages Super Admin users). */
     superAdmin: boolean;
     permissions: RolePermissions;
+    /** Whose activity they see in Pulse, and whether they may export it. */
+    pulse: PulseRights;
     /**
      * Usernames a "Group" level covers (Admin › Security Groups): everyone who shares a group with the user, themselves
      * included. The app hides Edit / Delete on records outside it; the API enforces the same rule.
@@ -218,6 +221,7 @@ export function accessDtoOf(role: string, username: string): UserAccessDto {
         fullAdmin: resolved.fullAdmin,
         superAdmin: resolved.superAdmin,
         permissions: resolved.permissions,
+        pulse: resolved.pulse,
         teammates: teammatesOf(username),
     };
 }
