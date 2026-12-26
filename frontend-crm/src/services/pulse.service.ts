@@ -1,7 +1,7 @@
 import type { ApiResponse } from '@/types/api.types';
 import type { NoticePerson, PulseBeat, PulseMe, PulseViewEntry } from '@/types/pulse.types';
 import type { GoalTargetInput } from '@/types/dashboard.types';
-import type { PulseDailyGoals, PulseGoalKey, PulseNow, PulsePersonDay, PulseTeamWork, PulseUsage } from '@/types/pulseScreens.types';
+import type { PulseDailyGoals, PulseGoalKey, PulseNeglected, PulseNeglectedKind, PulseNow, PulsePersonDay, PulseTeamWork, PulseUsage } from '@/types/pulseScreens.types';
 import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
 import { apiClient } from './apiClient';
 
@@ -13,6 +13,14 @@ export interface PulseTeamQuery {
     period: string;
     from?: string;
     to?: string;
+}
+/** What the Neglected tab asks for. */
+export interface PulseNeglectedQuery {
+    team: string | null;
+    days: number;
+    kind: PulseNeglectedKind | null;
+    /** Whose; null = anybody's. */
+    owner: string | null;
 }
 /** Whose looking, and at whose day; null = anybody's. */
 export interface PulseViewsFilter {
@@ -60,6 +68,11 @@ export const pulseService = {
     /** How often people use the CRM, and which modules nobody opens. */
     async usage(query: PulseTeamQuery): Promise<PulseUsage> {
         return (await apiClient.get<ApiResponse<PulseUsage>>(`${BASE}/usage?${teamParams(query)}`)).data;
+    },
+    /** Open leads and opportunities nothing has happened on for days, a page at a time. */
+    async neglected({ team, days, kind, owner }: PulseNeglectedQuery, offset: number): Promise<PulseNeglected> {
+        const params = new URLSearchParams({ days: String(days), offset: String(offset), ...(team ? { team } : {}), ...(kind ? { kind } : {}), ...(owner ? { owner } : {}) });
+        return (await apiClient.get<ApiResponse<PulseNeglected>>(`${BASE}/neglected?${params}`)).data;
     },
     /** The people whose daily goals the user sets, with the goals they have. */
     async goals(): Promise<PulseDailyGoals> {

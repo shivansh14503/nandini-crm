@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import { MoreButton } from '@/components/dashboards/kit/Card';
@@ -16,6 +16,7 @@ import { FilterTiles } from '../kit/FilterTiles';
 import { LevelMark } from '../kit/marks';
 import { TeamPill } from '../kit/pills';
 import { PulseCard } from '../kit/PulseCard';
+import { useBackInView } from '../kit/useBackInView';
 import { PulseFrame } from '../PulseFrame';
 import { PulseOff } from '../PulseOff';
 import { pulseHref, pulseQuery, type PulseTab, type TeamPeriodPick } from '../tabs';
@@ -80,13 +81,12 @@ function Usage({ data: { people, modules, since, today }, stale, back }: { data:
     const phone = useMediaQuery(useTheme().breakpoints.down('md'));
     const [filter, setFilter] = useState<UsageFilter | null>(null);
     const [all, setAll] = useState(false);
-    const lists = useRef<HTMLDivElement>(null);
+    const { list, bringBack } = useBackInView<HTMLDivElement>();
     const found = people.filter(isInUsage(filter));
     const rows = all ? found : found.slice(0, FIRST_ROWS);
-    // On a small screen the modules stand under the list they narrow: it is brought back into view.
     const onModule = (module: string | null) => {
         setFilter(module === null ? null : { module });
-        if (module !== null && (lists.current?.getBoundingClientRect().top ?? 0) < 0) lists.current?.scrollIntoView();
+        if (module !== null) bringBack();
     };
     const List = phone ? UsageBlocks : UsageTable;
     const tiles = LEVELS.map((level) => ({ ...level, mark: <LevelMark level={level.key} />, count: people.filter(isInUsage({ level: level.key })).length }));
@@ -95,7 +95,7 @@ function Usage({ data: { people, modules, since, today }, stale, back }: { data:
             <Box sx={{ ...surface, overflow: 'hidden', ...staleSx(stale) }}>
                 <FilterTiles tiles={tiles} value={filter && 'level' in filter ? filter.level : null} onChange={(level) => setFilter(level && { level })} />
             </Box>
-            <Box ref={lists} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: { xs: '12px', md: '14px' }, scrollMarginTop: '90px' }}>
+            <Box ref={list} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: { xs: '12px', md: '14px' }, scrollMarginTop: '90px' }}>
                 <PulseCard
                     title="People"
                     stale={stale}

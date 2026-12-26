@@ -9,6 +9,7 @@ import { PULSE_AREA } from './pulse.access.js';
 import { personDay } from './pulse.day.js';
 import { dailyGoals, saveDailyGoals } from './pulse.goals.js';
 import { acceptPulseNotice, noticeStatus, pulseMe } from './pulse.me.js';
+import { neglectedRecords } from './pulse.neglected.js';
 import { pulseNow } from './pulse.now.js';
 import { beatSchema, recordBeat } from './pulse.record.js';
 import { remind } from './pulse.remind.js';
@@ -34,6 +35,8 @@ import { pulseViews } from './pulse.views.js';
  *                          right to export)
  *   GET  /usage?team=&period=&from=&to=  → PulseUsage: how often everybody I see uses the CRM (the last 30 days by default,
  *                          at most 92), and which modules nobody opens
+ *   GET  /neglected?team=&days=&kind=&owner=&offset=  → PulseNeglected: their open leads and opportunities nothing has
+ *                          happened on for `days` (14 by default), the longest first, 50 at a time
  *   GET  /people/:username/day?date=  → PulsePersonDay: one person's day (today by default); also my own, while the setting
  *                          `access.ownDay` allows it
  *   GET  /goals          → PulseDailyGoals: the people whose daily goals I set, with the goals they have (403 for who sets
@@ -117,6 +120,10 @@ pulseRouter.get('/team/export', limit('export'), async (req: Request, res: Respo
 
 pulseRouter.get('/usage', reading, async (req: Request, res: Response) => {
     sendSuccess(res, await crmUsage(req.query, requireUser(req)));
+});
+
+pulseRouter.get('/neglected', reading, async (req: Request, res: Response) => {
+    sendSuccess(res, await neglectedRecords(req.query, requireUser(req)));
 });
 
 pulseRouter.get('/goals', reading, async (req: Request, res: Response) => {

@@ -1,8 +1,8 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { pulseService, type PulseTeamQuery, type PulseViewsFilter } from '@/services/pulse.service';
+import { pulseService, type PulseNeglectedQuery, type PulseTeamQuery, type PulseViewsFilter } from '@/services/pulse.service';
 import type { GoalTargetInput } from '@/types/dashboard.types';
-import type { PulseGoalKey, PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
+import type { PulseGoalKey, PulseNeglected, PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
 import { saveBlob } from '@/utils/csvExport';
 
 export const pulseKeys = {
@@ -13,6 +13,7 @@ export const pulseKeys = {
     day: ['pulse', 'day'] as const,
     team: ['pulse', 'team'] as const,
     usage: ['pulse', 'usage'] as const,
+    neglected: ['pulse', 'neglected'] as const,
     views: ['pulse', 'views'] as const,
     goals: ['pulse', 'goals'] as const,
 };
@@ -65,6 +66,10 @@ export const usePulseTeam = (query: PulseTeamQuery, enabled: boolean) => useQuer
 /** How often people use the CRM over some days. */
 export const usePulseUsage = (query: PulseTeamQuery, enabled: boolean) => useQuery({ queryKey: [...pulseKeys.usage, query], queryFn: () => pulseService.usage(query), enabled, placeholderData: keepPreviousData });
 
+/** Open leads and opportunities nothing has happened on for days. */
+export const usePulseNeglected = (query: PulseNeglectedQuery, enabled: boolean) =>
+    useInfiniteQuery({ queryKey: [...pulseKeys.neglected, query], queryFn: ({ pageParam }) => pulseService.neglected(query, pageParam), initialPageParam: 0, getNextPageParam: (last) => last.next, enabled, placeholderData: keepPreviousData });
+
 export const useExportPulseTeam = () => useMutation({ mutationFn: ({ query, rows }: { query: PulseTeamQuery; rows: 'people' | 'days' }) => pulseService.teamFile(query, rows), onSuccess: ({ blob, fileName }) => saveBlob(blob, fileName) });
 
 /** The people whose daily goals the user sets: read while the dialog is open. */
@@ -92,7 +97,12 @@ export function useRemindPerson() {
         mutationFn: ({ username, record }: Reminder) => pulseService.remind(username, record),
         onSuccess: ({ remindedAt }, { username, record }) => {
             if (record) {
-                queryClient.setQueriesData<PulsePersonDay>({ queryKey: [...pulseKeys.day, username] }, (day) => day && { ...day, tasks: day.tasks.map((task) => (task.record.id === record.id && task.record.module === record.module ? { ...task, remindedAt } : task)) });
+                const isIt = (one: { module: string; id: string | null }) => one.id === record.id && one.module === record.module;
+                queryClient.setQueriesData<InfiniteData<PulseNeglected>>(
+                    { queryKey: pulseKeys.neglected },
+                    (data) => data && { ...data, pages: data.pages.map((page) => ({ ...page, records: page.records.map((row) => (isIt(row.record) ? { ...row, remindedAt } : row)) })) },
+                );
+                queryClient.setQueriesData<PulsePersonDay>({ queryKey: [...pulseKeys.day, username] }, (day) => day && { ...day, tasks: day.tasks.map((task) => (isIt(task.record) ? { ...task, remindedAt } : task)) });
             } else {
                 queryClient.setQueriesData<PulseNow>({ queryKey: pulseKeys.now }, (now) => now && { ...now, people: now.people.map((row) => (row.person.username === username ? { ...row, remindedAt } : row)) });
                 queryClient.setQueriesData<PulseTeamWork>({ queryKey: pulseKeys.team }, (team) => team && { ...team, people: team.people.map((row) => (row.person.username === username ? { ...row, remindedAt } : row)) });

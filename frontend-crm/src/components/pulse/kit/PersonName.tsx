@@ -5,7 +5,7 @@ import type { PulsePerson } from '@/types/pulseScreens.types';
 import { personHref } from '../tabs';
 
 /** A person in a list of the Pulse screens; opens their day. `back` is the query of the list. */
-export const PersonName = ({ person: { username, name }, back, sx }: { person: PulsePerson; back: string; sx?: Sx }) => (
+export const PersonName = ({ person: { username, name }, back, sx }: { person: Pick<PulsePerson, 'username' | 'name'>; back: string; sx?: Sx }) => (
     <Box
         component={Link}
         href={personHref(username, { back })}
