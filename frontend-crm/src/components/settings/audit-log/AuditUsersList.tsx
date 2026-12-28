@@ -8,7 +8,7 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import { TableSkeleton } from '@/components/common/skeletons';
 import { EmptyState, errorMessage, inputSx } from '@/components/settings/form-customization/builderUi';
 import type { AuditUserActivity, AuditUsers } from '@/services/auditAdmin.service';
-import { CategoryBar, UserAvatar, UserBadges, relativeTime } from './auditLogUi';
+import { CategoryBar, TimeAgo, UserAvatar, UserBadges } from './auditLogUi';
 import { fmtCount } from '@/utils/formats';
 
 type StatusFilter = 'all' | 'active' | 'inactive' | 'withActivity';
@@ -73,7 +73,7 @@ function TimeFact({ iso, exact, detail, empty }: { iso: string | null; exact: st
         <Box sx={{ minWidth: 0 }}>
             <Tooltip title={exact ?? ''}>
                 <Typography component="span" sx={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--crm-slate-900)', whiteSpace: 'nowrap' }}>
-                    {relativeTime(iso)}
+                    <TimeAgo iso={iso} />
                 </Typography>
             </Tooltip>
             {detail && (

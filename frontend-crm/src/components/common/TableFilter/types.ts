@@ -79,8 +79,8 @@ export interface FilterFieldDef extends AsyncFilterOptions {
     options?: FilterOption[];
     /** The label of a chosen value that isn't in `options` (a user the pickers no longer list still shows by name). */
     labelOf?: (value: string) => string | undefined;
-    /** Raw value(s) of the field on a record. */
-    getValue: (row: unknown) => unknown;
+    /** Raw value(s) of the field on a record; `today` is the business day, for a value counted up to it. */
+    getValue: (row: unknown, today: string) => unknown;
     /** Compares stored values through this (e.g. a user's name or username → username). */
     normalizeValue?: (value: string) => string;
     /** Phone numbers: matched on digits only. */

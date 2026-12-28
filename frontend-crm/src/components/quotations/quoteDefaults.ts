@@ -12,6 +12,8 @@ import { TERMS_TEMPLATE_DESCRIPTIONS, PAYMENT_TERMS_DESCRIPTIONS } from '@/types
 import { DEFAULT_COUNTRY_CODE } from '@/data/countryMaster';
 import { normalizeLegacyStateName } from '@/data/addressMaster';
 import { normalizeCountryValue } from '@/utils/address';
+import { businessToday } from '@/utils/businessClock';
+import { addDays, isDay } from '@/utils/zonedTime';
 
 /** Billing / shipping address for a quote, taken from the opportunity's organization (loaded by the caller). */
 export function resolveQuoteAddress(org?: ExtendedOrganization): {
@@ -58,6 +60,12 @@ export function resolveQuoteAddress(org?: ExtendedOrganization): {
     };
 }
 
+/** Valid Until: the Quotation Date plus the validation period (30 days without one), in whole calendar days. '' without a date. */
+export function validUntilFor(quotationDate: string | undefined, validationPeriod: string | undefined): string {
+    const from = (quotationDate ?? '').slice(0, 10);
+    return isDay(from) ? addDays(from, parseInt(validationPeriod || '30', 10) || 30) : '';
+}
+
 /**
  * Pre-populates Quotation form defaults from a source Opportunity and its linked Account/Contact.
  */
@@ -67,8 +75,7 @@ export function buildQuotationDefaultsFromOpportunity(
     contact?: Contact
 ): QuotationFormData {
     const addr = resolveQuoteAddress(organization);
-    const today = new Date().toISOString().split('T')[0];
-    const validityDate = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+    const today = businessToday();
 
     // The opportunity's lines, as they are (same fields on both); none starts the quote on one empty line.
     const mappedLineItems: QuotationLineItem[] = (opportunity.lineItems ?? []).map((item) => toLineItem({ ...item }));
@@ -78,7 +85,7 @@ export function buildQuotationDefaultsFromOpportunity(
         // Tab 1: Overview
         quoteStage: 'Draft',
         quotationDate: today,
-        validUntil: validityDate,
+        validUntil: addDays(today, 30),
         termsAndCondition: 'Standard Terms & Conditions',
         termsAndConditionDescription: TERMS_TEMPLATE_DESCRIPTIONS['Standard Terms & Conditions'],
         assignedTo: opportunity.assignedTo || '',

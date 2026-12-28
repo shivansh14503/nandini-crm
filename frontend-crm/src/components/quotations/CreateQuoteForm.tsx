@@ -1,6 +1,9 @@
 'use client';
 
+import { businessToday } from '@/utils/businessClock';
 import { NO_PAST_DATES } from '@/utils/pastDates';
+import { useBusinessToday, useNewBusinessDay } from '@/utils/userAvailability';
+import { addDays } from '@/utils/zonedTime';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { useRouter } from 'next/navigation';
@@ -54,7 +57,7 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { removedCategoriesMessage } from '@/components/forms/rhf/lineItemCategories';
 import { DEFAULT_CURRENCY } from '@/lib/line-items';
 import { useQuotationRevisionRules } from './quotationRevisions';
-import { buildQuotationDefaultsFromOpportunity, currentCustomerValues } from './quoteDefaults';
+import { buildQuotationDefaultsFromOpportunity, currentCustomerValues, validUntilFor } from './quoteDefaults';
 import { useQuotationPdfTemplates } from '@/hooks/queries/useCompanySettings';
 import { ReviseQuotationButton, RevisionBanner } from './ReviseQuotationButton';
 
@@ -173,11 +176,12 @@ const QUOTATION_ADDRESS_PAIRS = [
     ['shippingCountry', 'shippingState'],
 ] as const;
 
+/** A blank quotation. A new one also gets today's dates (`startingDates`). */
 const EMPTY_DEFAULTS: QuotationFormData = {
     // Tab 1: Overview
     quoteStage: 'Draft',
-    quotationDate: new Date().toISOString().split('T')[0],
-    validUntil: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+    quotationDate: '',
+    validUntil: '',
     termsAndCondition: 'Standard Terms & Conditions',
     termsAndConditionDescription: '',
     assignedTo: '',
@@ -231,8 +235,13 @@ const EMPTY_DEFAULTS: QuotationFormData = {
     // Context & Aliases
     opportunityId: '',
     opportunityCode: '',
-    quoteDate: new Date().toISOString().split('T')[0],
+    quoteDate: '',
 };
+
+/** The dates a new quotation starts with: today, valid for 30 days. */
+function startingDates(today: string): Pick<QuotationFormData, 'quotationDate' | 'validUntil' | 'quoteDate'> {
+    return { quotationDate: today, validUntil: addDays(today, 30), quoteDate: today };
+}
 
 /**
  * A quotation built from an opportunity, with the admin's dropdown defaults (stage, company, terms, …) in place
@@ -255,7 +264,7 @@ function withAdminQuoteDefaults(values: QuotationFormData, keep?: Partial<Quotat
 
 /** What a new version starts with (CRM-235): today's date (Valid Until follows it) and Draft, nothing of the old stage. */
 function revisionStart(): Partial<QuotationFormData> {
-    const today = new Date().toISOString().split('T')[0];
+    const today = businessToday();
     return { quotationDate: today, quoteDate: today, quoteStage: 'Draft' };
 }
 
@@ -319,12 +328,13 @@ export function CreateQuoteForm({
     const lockProductCategory = fromOpportunity && (opportunity?.productCategory?.length ?? 0) > 0;
     const lockLineItems = fromOpportunity && (opportunity?.lineItems?.length ?? 0) > 0;
 
+    const today = useBusinessToday();
     const { methods, toast, showToast, closeToast, stepwise } =
         useRhfForm<QuotationFormData>({
             schema: quotationFormSchema,
             noPastDates: NO_PAST_DATES.quotation,
             module: 'quotations',
-            defaultValues: { ...EMPTY_DEFAULTS, ...initialData },
+            defaultValues: { ...EMPTY_DEFAULTS, ...(mode === 'create' ? startingDates(today) : {}), ...initialData },
             dropdownDefaults: { enabled: mode === 'create', keep: quoteDefaultsKeep(initialData) },
             assigneeField: 'assignedTo',
             relaxedFields: quotationServerSetFields,
@@ -332,6 +342,15 @@ export function CreateQuoteForm({
 
     const { reset, handleSubmit, formState } = methods;
     const { isDirty, isSubmitting } = formState;
+    // Left open past midnight: a new version is dated the new day, and a new quotation's Valid Until goes along with its
+    // date, which useRhfForm moved.
+    useNewBusinessDay((day, before) => {
+        const { quotationDate, validUntil, validationPeriod } = methods.getValues();
+        if (isRevise && quotationDate === before) methods.setValue('quotationDate', day);
+        if (mode === 'create' && quotationDate === day && validUntil === validUntilFor(before, validationPeriod)) {
+            methods.resetField('validUntil', { defaultValue: validUntilFor(day, validationPeriod) });
+        }
+    });
 
     // The saved quotation (edit / view), through the query its page and drawer share (CRM-157): from a list, its row
     // draws the form at once and the record refreshes it; a refresh keeps what the user has changed. List rows carry

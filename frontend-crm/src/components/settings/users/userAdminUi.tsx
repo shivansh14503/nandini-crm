@@ -3,7 +3,8 @@
 import React from 'react';
 import { Box, Tooltip } from '@mui/material';
 import { StatusChip, type ChipTone } from '@/components/settings/integrations/integrationUi';
-import { relativeTime } from '@/components/settings/audit-log/auditLogUi';
+import { TimeAgo } from '@/components/settings/audit-log/auditLogUi';
+import { useNow } from '@/hooks/useNow';
 import { formatDateTime } from '@/utils/date';
 export { phoneDialogPaperSx } from '@/components/profile/profileUi';
 import { primaryButtonSx } from '@/components/settings/form-customization/builderUi';
@@ -111,18 +112,26 @@ export function roleAccessHint(access: RoleAccess | null | undefined, adminAreas
     return 'Its own module permissions, as set in Admin › Roles. No admin panel.';
 }
 
+/** Whether an emailed link still works at `now` (`useNow`): it can run out while the page is open. */
+export const linkWorks = (link: NonNullable<AdminUserDto['invite']>, now: number): boolean => !link.expired && !(Date.parse(link.expiresAt) <= now);
+
+/** Whether too many wrong passwords keep the user out at `now`: the lock ends by itself. */
+export const isLockedAt = (user: Pick<AdminUserDto, 'lockedUntil'>, now: number): user is { lockedUntil: string } =>
+    Boolean(user.lockedUntil) && !(Date.parse(user.lockedUntil!) <= now);
+
 /**
  * Status chips of a user row: Invited (or Invite expired), Locked (too many wrong passwords), Inactive, On leave, Out of office (today), Group, Reset link
  * sent, an email issue. "Active" when none apply.
  */
 export function UserStatusChips({ user }: { user: AdminUserDto }) {
     const today = useBusinessToday();
+    const now = useNow().getTime();
     const outOfOffice = user.outOfOffice && isOutOfOfficeOn(user.outOfOffice, today) ? user.outOfOffice : null;
     const issue = user.emailIssue && user.isActive && !user.isGroupUser ? EMAIL_ISSUE_CHIP[user.emailIssue] : null;
     const chips: React.ReactNode[] = [];
     const link = user.invite;
     if (user.invitePending && user.isActive) {
-        if (link && !link.expired) {
+        if (link && linkWorks(link, now)) {
             chips.push(
                 <StatusChip key="invited" tone="info" title={`Invite emailed ${formatDateTime(link.sentAt)}; the link works until ${formatDateTime(link.expiresAt)}. They can’t sign in until they set a password.`}>
                     Invited
@@ -140,7 +149,7 @@ export function UserStatusChips({ user }: { user: AdminUserDto }) {
             );
         }
     }
-    if (user.lockedUntil && user.isActive) {
+    if (isLockedAt(user, now) && user.isActive) {
         chips.push(
             <StatusChip key="locked" tone="error" title={`Too many wrong passwords: sign-in is refused until ${formatDateTime(user.lockedUntil)}. Use “Unlock account” in the row menu to let them in now.`}>
                 Locked
@@ -175,7 +184,7 @@ export function UserStatusChips({ user }: { user: AdminUserDto }) {
             </StatusChip>,
         );
     }
-    if (!user.invitePending && user.isActive && link && !link.expired && link.purpose === 'reset') {
+    if (!user.invitePending && user.isActive && link && linkWorks(link, now) && link.purpose === 'reset') {
         chips.push(
             <StatusChip key="reset" tone="neutral" title={`Password reset link emailed ${formatDateTime(link.sentAt)}; it works until ${formatDateTime(link.expiresAt)}.`}>
                 Reset link sent
@@ -196,8 +205,8 @@ export function UserStatusChips({ user }: { user: AdminUserDto }) {
 }
 
 /** "5 min ago" / "Never". */
-export function lastSignInText(iso: string | null): string {
-    return iso ? relativeTime(iso) : 'Never';
+export function LastSignIn({ iso }: { iso: string | null }) {
+    return iso ? <TimeAgo iso={iso} /> : <>Never</>;
 }
 
 /** Field errors of a failed save keyed by their first path segment (`email`, `username`, `reportsToId`). */

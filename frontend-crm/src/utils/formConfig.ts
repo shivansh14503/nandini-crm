@@ -8,6 +8,7 @@ import type {
 } from '@/types/formConfig.types';
 import { isVirtualFormModule } from '@/types/formConfig.types';
 import { isActivityOnlyFollowupType } from '@/utils/followupTypes';
+import { businessToday } from '@/utils/businessClock';
 import { fmtDay, fmtMoney } from '@/utils/formats';
 import { fieldRuleContext, fieldRuleFormIssues, formRuleEffects } from './fieldRules';
 import { activeFieldChecks, applyCaseChecks, fieldCheckIssue } from '@/lib/field-checks/fieldChecks';
@@ -341,7 +342,7 @@ export function parseDefaultValue(field: FormFieldDefinitionDto, category?: Drop
     }
     if (field.fieldType === 'checkbox') return raw === 'true' || raw === 'Yes' || raw === '1';
     if (field.fieldType === 'multiselect') return raw.split(',').map((v) => v.trim()).filter(Boolean);
-    if (field.fieldType === 'date' && raw.toLowerCase() === 'today') return new Date().toISOString().slice(0, 10);
+    if (field.fieldType === 'date' && raw.toLowerCase() === 'today') return businessToday();
     return raw;
 }
 

@@ -15,7 +15,7 @@ import type { ProfileDto } from '@/types/profile.types';
 import { formatDateTime } from '@/utils/date';
 import { PASSWORD_MAX_LENGTH, passwordPolicyIssue, type PasswordPolicyContext } from '@/utils/passwordPolicy';
 import type { Notify } from './ProfileView';
-import { ProfileCard, cardButtonLayoutSx, relativeInSentence, solidButtonSx } from './profileUi';
+import { ProfileCard, cardButtonLayoutSx, AgoInSentence, solidButtonSx } from './profileUi';
 
 /** Password input with a show / hide button (also used by the set-password page and the sign-in dialog). */
 export function PasswordInput({
@@ -165,7 +165,7 @@ export function ChangePasswordCard({ profile, notify }: { profile: ProfileDto; n
             title="Change password"
             description={
                 changedAt ? (
-                    <span title={formatDateTime(changedAt)}>Password last changed {relativeInSentence(changedAt)}.</span>
+                    <span title={formatDateTime(changedAt)}>Password last changed <AgoInSentence iso={changedAt} />.</span>
                 ) : (
                     'Never changed in the new CRM.'
                 )

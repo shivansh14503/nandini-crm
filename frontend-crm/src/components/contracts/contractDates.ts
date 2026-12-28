@@ -1,5 +1,5 @@
 import { contractPeriodMonths, type Contract, type ContractFormData } from '@/types/contract.types';
-import { localNow, localToday } from '@/utils/pastDates';
+import { businessNow, businessToday } from '@/utils/businessClock';
 import { fmtDay } from '@/utils/formats';
 import { isDay } from '@/utils/zonedTime';
 import { DEFAULT_RENEWAL_DAYS_BEFORE } from '@/utils/contractRenewal';
@@ -59,7 +59,7 @@ export function contractEndDate(startDate: string, period: string | null | undef
  * there is no End Date, or when that moment has already passed (a reminder can't be in the past). The API works out
  * the same value when the contract is saved (CRM-463); the form only shows it.
  */
-export function renewalReminderFor(endDate: string, now = localNow(), daysBefore = RENEWAL_REMINDER_DAYS_BEFORE): string {
+export function renewalReminderFor(endDate: string, now = businessNow(), daysBefore = RENEWAL_REMINDER_DAYS_BEFORE): string {
     const day = addDaysToDate(endDate, -daysBefore);
     if (!day) return '';
     const reminder = `${day}T${RENEWAL_REMINDER_TIME}`;
@@ -69,7 +69,7 @@ export function renewalReminderFor(endDate: string, now = localNow(), daysBefore
 export type ContractTerm = Pick<ContractFormData, 'startDate' | 'endDate' | 'contractPeriod' | 'renewalReminderDate'>;
 
 /** Start / End / Reminder of a new contract: today, a year on, and `daysBefore` days before that at 11:00. */
-export function newContractTerm(now = localNow(), daysBefore = RENEWAL_REMINDER_DAYS_BEFORE): Pick<ContractFormData, 'startDate' | 'endDate' | 'renewalReminderDate'> {
+export function newContractTerm(now = businessNow(), daysBefore = RENEWAL_REMINDER_DAYS_BEFORE): Pick<ContractFormData, 'startDate' | 'endDate' | 'renewalReminderDate'> {
     const startDate = now.slice(0, 10);
     const endDate = contractEndDate(startDate, '');
     return { startDate, endDate, renewalReminderDate: renewalReminderFor(endDate, now, daysBefore) };
@@ -88,7 +88,7 @@ export interface AutoFilledTerm {
  * Which of a term's dates still hold the form's own values: End Date = Start Date + the period (or one year,
  * the new-record default), Reminder = 15 days before End Date at 11:00. Used for new and loaded records alike.
  */
-export function autoFilledTerm(term: ContractTerm, now = localNow()): AutoFilledTerm {
+export function autoFilledTerm(term: ContractTerm, now = businessNow()): AutoFilledTerm {
     const { startDate, endDate, contractPeriod, renewalReminderDate } = term;
     const filledEnd = endDate === contractEndDate(startDate, contractPeriod) || endDate === contractEndDate(startDate, '');
     return {
@@ -98,7 +98,7 @@ export function autoFilledTerm(term: ContractTerm, now = localNow()): AutoFilled
 }
 
 /** Active contract whose End Date falls between today and 30 days from now (Expired ones are left out). */
-export function isContractExpiringSoon(contract: Pick<Contract, 'endDate' | 'status'>, today = localToday()): boolean {
+export function isContractExpiringSoon(contract: Pick<Contract, 'endDate' | 'status'>, today = businessToday()): boolean {
     if (!contract.endDate || contract.status === 'Expired') return false;
     return contract.endDate >= today && contract.endDate <= addDaysToDate(today, EXPIRING_SOON_DAYS);
 }

@@ -7,6 +7,7 @@ import { CRM_MODULE_LABELS, type CrmModuleKey } from '@/types/formConfig.types';
 import { fieldFormName, moduleFields } from '@/utils/formConfig';
 import { dateRange, isConditionComplete, type FilterCriteria, type FilterFieldDef, type FilterOption, type ModuleFilterFields } from '@/components/common/TableFilter';
 import type { AuditFacets, AuditListQuery, AuditRange } from '@/services/auditAdmin.service';
+import { addDays } from '@/utils/zonedTime';
 
 /** Where the audit log's recent / saved filters are kept (/api/table-filters). */
 export const AUDIT_FILTER_SCOPE = 'audit-log' as const;
@@ -97,13 +98,13 @@ export function useAuditFilterFields(facets: AuditFacets | undefined, { withoutU
 const OPTION_KEYS = ['user', 'module', 'action', 'field', 'source', 'severity'] as const;
 const TEXT_KEYS = ['entityLabel', 'entityCode', 'ip', 'entityId', 'requestId'] as const;
 
-/** The applied filter (+ tab and search box) as the list's query. */
-export function criteriaToQuery(criteria: FilterCriteria | null, byKey: Map<string, FilterFieldDef>, category: CategoryTab, q: string): AuditListQuery {
+/** The applied filter (+ tab and search box) as the list's query; Today and the like count from the business day `today`. */
+export function criteriaToQuery(criteria: FilterCriteria | null, byKey: Map<string, FilterFieldDef>, category: CategoryTab, q: string, today: string): AuditListQuery {
     const query: AuditListQuery = {};
     const conditions = criteria?.conditions ?? {};
     const time = conditions.time;
     if (isConditionComplete(byKey.get('time'), time)) {
-        const [from, to] = dateRange(time) ?? ['', ''];
+        const [from, to] = dateRange(time, today) ?? ['', ''];
         if (from) query.from = from;
         if (to) query.to = to;
     }
@@ -120,20 +121,16 @@ export function criteriaToQuery(criteria: FilterCriteria | null, byKey: Map<stri
     return query;
 }
 
-const DAY_MS = 86_400_000;
 const MAX_AGGREGATE_DAYS = 366;
-const pad = (n: number) => String(n).padStart(2, '0');
-const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /**
  * Range of the summary, chart and filter options: the list's dates, at most the last 366 days of them (the API's
  * limit); none means the last 30 days.
  */
-export function aggregateRange(query: AuditListQuery): AuditRange {
+export function aggregateRange(query: AuditListQuery, today: string): AuditRange {
     if (!query.from && !query.to) return {};
-    const to = query.to ?? ymd(new Date());
-    const end = new Date(`${to}T00:00:00`).getTime();
-    const earliest = ymd(new Date(end - (MAX_AGGREGATE_DAYS - 1) * DAY_MS));
+    const to = query.to ?? today;
+    const earliest = addDays(to, 1 - MAX_AGGREGATE_DAYS);
     const from = query.from && query.from > earliest ? query.from : query.from ? earliest : undefined;
     return { from, to };
 }

@@ -27,7 +27,8 @@ import {
 import { findCrmUser } from '@/services/masterData.store';
 import { DOCUMENT_FILE_NAMES_SETTING_KEY } from '@/types/documentFileNames.types';
 import type { DocumentSeriesConfig, SeriesModule } from '@/types/documentSeries.types';
-import { businessWallClock, fmtDay, fmtInstant, useDisplayFormats } from '@/utils/formats';
+import { fmtDay, fmtInstant, useDisplayFormats } from '@/utils/formats';
+import { useBusinessToday } from '@/utils/userAvailability';
 import { holdUnsavedWork } from '@/utils/unsavedWork';
 import { DocumentSeriesHeader } from './DocumentSeriesHeader';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
@@ -308,7 +309,7 @@ export function FileNamesPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
         [draft],
     );
     const hasErrors = FILE_NAME_DOCUMENTS.some((d) => issues[d].length > 0);
-    const today = (businessWallClock(new Date()) ?? new Date().toISOString()).slice(0, 10);
+    const today = useBusinessToday();
 
     useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
     // Warn before leaving with unsaved changes, and keep the page mounted if the session ends mid-edit.

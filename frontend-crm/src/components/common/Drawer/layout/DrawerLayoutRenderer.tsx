@@ -44,6 +44,7 @@ import type { DrawerBadgeItem } from '../types';
 import { avatarBackground, avatarContent } from './avatar';
 import { defaultLayoutFor } from './defaultLayouts';
 import { formRuleEffects } from '@/utils/fieldRules';
+import { useBusinessToday } from '@/utils/userAvailability';
 import { drawerAddressesFor, drawerFieldsFor, fieldDisplayEntries, fieldDisplayValues, isOn, rawFieldValue, type AddressDef, type DrawerFieldDef, type FieldDisplayEntry } from './drawerFields';
 
 /**
@@ -102,7 +103,8 @@ export function useLayoutCtx(
     const addresses = useMemo(() => drawerAddressesFor(configs, module), [configs, module]);
     const placed = useMemo(() => placedFieldsOf(layout), [layout]);
     // Form Builder › Field Rules (CRM-407): a field the rules hide for this record is hidden here too.
-    const ruleHidden = useMemo(() => formRuleEffects(configs, drawerFormModule(module), record).hidden, [configs, module, record]);
+    const today = useBusinessToday();
+    const ruleHidden = useMemo(() => formRuleEffects(configs, drawerFormModule(module), record, today).hidden, [configs, module, record, today]);
     const allHidden = useMemo(() => (ruleHidden.size ? new Set([...hidden, ...ruleHidden]) : hidden), [hidden, ruleHidden]);
     return { module, record: (record as AnyRecord | null) ?? null, configs, fields, addresses, placed, hidden: allHidden };
 }

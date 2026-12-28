@@ -9,6 +9,8 @@ import type { CrmUser } from '@/types/user.types';
 import { APPROVAL_STATUS_FIELD, APPROVAL_STATUS_LABEL, APPROVAL_STATUS_VALUES, isApprovalModule } from '@/types/approval.types';
 import { COUNTRY_OPTIONS } from '@/data/countryMaster';
 import { conditionUnitOf } from '@/lib/conditions/conditions';
+import { businessWallClock } from '@/utils/formats';
+import { daysBetween } from '@/utils/zonedTime';
 import type { DataTableColumn } from '../DataTable/types';
 import {
     activeOptionValues,
@@ -75,13 +77,10 @@ export const userLabelOf = (value: string): string | undefined => {
     return user ? userLabel(user) : undefined;
 };
 
-/** Days since an ISO timestamp (whole days, by local calendar date). */
-function daysSince(iso: unknown): number | undefined {
-    if (typeof iso !== 'string' || !iso) return undefined;
-    const then = new Date(iso);
-    if (Number.isNaN(then.getTime())) return undefined;
-    const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    return Math.round((startOf(new Date()) - startOf(then)) / 86_400_000);
+/** Days since an ISO timestamp (whole days, on the business calendar). */
+function daysSince(iso: unknown, today: string): number | undefined {
+    const day = typeof iso === 'string' ? businessWallClock(iso)?.slice(0, 10) : undefined;
+    return day ? daysBetween(day, today) : undefined;
 }
 
 /** A field's value on a record: built-in fields are record properties, custom ones live under customFields. */
@@ -112,8 +111,8 @@ function pseudoFields(module: FormModuleKey, users: FilterOption[]): FilterField
         { key: 'createdAt', label: 'Date Created', kind: 'date', getValue: (r) => record(r).createdAt },
         { key: 'updatedAt', label: 'Date Modified', kind: 'date', getValue: (r) => record(r).updatedAt },
         { key: 'createdBy', label: 'Created By', kind: 'options', options: users, labelOf: userLabelOf, getValue: (r) => record(r).createdBy, normalizeValue: normalizeUser },
-        { key: 'ageDays', label: 'Age (Days)', kind: 'days', getValue: (r) => daysSince(record(r).createdAt) },
-        { key: 'unmodifiedDays', label: 'Unmodified Since (Days)', kind: 'days', getValue: (r) => daysSince(record(r).updatedAt) },
+        { key: 'ageDays', label: 'Age (Days)', kind: 'days', getValue: (r, today) => daysSince(record(r).createdAt, today) },
+        { key: 'unmodifiedDays', label: 'Unmodified Since (Days)', kind: 'days', getValue: (r, today) => daysSince(record(r).updatedAt, today) },
     ];
     if (module === 'leads') {
         fields.push({ key: 'converted', label: 'Converted', kind: 'boolean', getValue: (r) => record(r).status === 'Converted' });

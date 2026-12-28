@@ -118,5 +118,5 @@ export const SUPPORT_MODES: SupportMode[] = [
 
 export const isTicketOpen = (t: Pick<Ticket, 'ticketStatus'>) => !TICKET_CLOSED_STATUSES.includes(t.ticketStatus);
 
-export const isTicketOverdue = (t: Pick<Ticket, 'ticketStatus' | 'dueDate'>, now = Date.now()) =>
-    isTicketOpen(t) && Boolean(t.dueDate) && new Date(t.dueDate).getTime() < now;
+/** Open and its Due Date reached: both are business wall clocks (`YYYY-MM-DDTHH:mm`), `now` from `useBusinessNow`. */
+export const isTicketOverdue = (t: Pick<Ticket, 'ticketStatus' | 'dueDate'>, now: string) => isTicketOpen(t) && Boolean(t.dueDate) && t.dueDate.slice(0, 16) <= now;

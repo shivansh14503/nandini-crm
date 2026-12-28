@@ -20,7 +20,7 @@ export const useBulkDeleteOpportunities = opportunityHooks.useBulkDelete;
  * every opportunity write refreshes it.
  */
 export function useOpportunityListPage(body: OpportunityListQuery, options: { enabled?: boolean } = {}) {
-    return useServerListPage(queryKeys.opportunities.lists(), opportunityService, body, options);
+    return useServerListPage(queryKeys.opportunities.lists(), opportunityService, body, { ...options, byDay: true });
 }
 
 /** Pill and card counts of the Opportunities list. */

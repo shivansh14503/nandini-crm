@@ -9,6 +9,7 @@ import { activeConditionCount, applyCriteria, cleanCriteria } from './applyFilte
 import { useTableFilterFields, type ModuleFilterFields } from './filterFields';
 import type { FilterCriteria, FilterSort, TableFilterLists, TableFilterScope } from './types';
 import { useSearchScope } from '../../search/SearchScope';
+import { useBusinessToday } from '@/utils/userAvailability';
 import type { DataTableColumn } from '../DataTable/types';
 
 const EMPTY_LISTS: TableFilterLists = { recent: [], saved: [] };
@@ -220,7 +221,8 @@ export function useFilterController<T>({ module, title, fields, rows, onSortChan
         staleTime: 30 * 1000,
     });
 
-    const filteredRows = useMemo(() => (rows ? applyCriteria(rows, criteria, fields.byKey) : (NO_ROWS as T[])), [rows, criteria, fields.byKey]);
+    const today = useBusinessToday();
+    const filteredRows = useMemo(() => (rows ? applyCriteria(rows, criteria, fields.byKey, today) : (NO_ROWS as T[])), [rows, criteria, fields.byKey, today]);
 
     return {
         module,
@@ -246,7 +248,7 @@ export function useFilterController<T>({ module, title, fields, rows, onSortChan
             await removeMutation.mutateAsync(id);
         },
         clean,
-        countMatches: (c) => (rows ? applyCriteria(rows, c, fields.byKey).length : null),
+        countMatches: (c) => (rows ? applyCriteria(rows, c, fields.byKey, today).length : null),
         serverCount: serverSide ? serverCount : undefined,
     };
 }

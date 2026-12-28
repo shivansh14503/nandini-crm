@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { activityService } from '@/services/activity.service';
 import type { PaginationParams } from '@/types/api.types';
 import type { ActivityMeta, ActivityRelatedModule, BusyTimes, BusyTimesParams, CalendarFeed, CalendarFeedParams, SeriesScope, VideoOptions } from '@/types/activity.types';
+import { setServerTime } from '@/utils/businessClock';
 import { createEntityHooks } from './createEntityHooks';
 import { queryKeys } from './queryKeys';
 
@@ -30,7 +31,12 @@ export function useDeleteActivityScoped() {
 export function useActivityMeta() {
     return useQuery<ActivityMeta>({
         queryKey: queryKeys.activities.meta(),
-        queryFn: () => activityService.meta(),
+        queryFn: async () => {
+            const meta = await activityService.meta();
+            // Code outside components goes by the server's clock too (utils/businessClock).
+            setServerTime(meta.now);
+            return meta;
+        },
         staleTime: Infinity,
     });
 }

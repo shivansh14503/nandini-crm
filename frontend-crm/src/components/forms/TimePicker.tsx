@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Box, ClickAwayListener, InputAdornment, Paper, Popper, TextField } from '@mui/material';
 import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined';
-import { localNow, parseTimeOfDay } from '@/utils/pastDates';
+import { useBusinessNow } from '@/hooks/useNow';
+import { parseTimeOfDay } from '@/utils/pastDates';
 import { fmtTime, useDisplayFormats } from '@/utils/formats';
 import { fieldSx } from './FormField';
 
@@ -143,9 +144,8 @@ export interface TimePickerProps {
     /** The date the time belongs to (`YYYY-MM-DD`): on today, times that have passed are greyed out. */
     date?: string | null;
     /**
-     * The wall clock (`YYYY-MM-DDTHH:mm`) "today" and "passed" are read from: for times kept in another zone than the
-     * device's (the activity form's business timezone). `null` lets past times be picked (logging what already
-     * happened). Defaults to the device clock.
+     * The wall clock (`YYYY-MM-DDTHH:mm`) "today" and "passed" are read from. `null` lets past times be picked (logging
+     * what already happened). Defaults to the business clock.
      */
     now?: string | null;
     error?: boolean;
@@ -203,8 +203,9 @@ export function TimePicker({
     const fieldHint = typedMinutes === null || !showHints ? null : hint12(typedMinutes);
 
     // Earliest allowed time today (null on other days). No date yet counts as today: that's where the time lands.
-    const now = nowProp === undefined ? localNow() : nowProp;
-    const day = (date ?? '').slice(0, 10) || (now ?? localNow()).slice(0, 10);
+    const clockNow = useBusinessNow();
+    const now = nowProp === undefined ? clockNow : nowProp;
+    const day = (date ?? '').slice(0, 10) || (now ?? clockNow).slice(0, 10);
     const minMinutes = now !== null && day === now.slice(0, 10) ? Number(now.slice(11, 13)) * 60 + Number(now.slice(14, 16)) : null;
 
     // While typing, the columns follow what's typed so far (nothing is saved until blur / Enter).

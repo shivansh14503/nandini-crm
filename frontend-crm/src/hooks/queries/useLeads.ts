@@ -20,7 +20,7 @@ export const useBulkDeleteLeads = leadHooks.useBulkDelete;
  * page on screen while the next one loads. Under `leads › list`, so every lead write refreshes it.
  */
 export function useLeadListPage(body: LeadListQuery, options: { enabled?: boolean } = {}) {
-    return useServerListPage(queryKeys.leads.lists(), leadService, body, options);
+    return useServerListPage(queryKeys.leads.lists(), leadService, body, { ...options, byDay: true });
 }
 
 /** Pill and card counts of the Leads list. */

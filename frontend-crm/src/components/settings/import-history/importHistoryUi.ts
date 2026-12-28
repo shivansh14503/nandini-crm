@@ -14,6 +14,8 @@ import {
 import type { PermissionAction, PermissionModule } from '@/utils/permissions';
 import { fmtCount, fmtInstant } from '@/utils/formats';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { useNow } from '@/hooks/useNow';
+import { usePermissions } from '@/hooks/usePermissions';
 
 /** The import wizard's modules, in navbar order: every CRM module but Development Projects (no import), sub-opportunities after opportunities, documents last. */
 export const IMPORT_HISTORY_MODULES: readonly ImportEntityType[] = [
@@ -197,10 +199,10 @@ export type ImportUndoOffer = { kind: 'undo' | 'resume' | 'progress'; label: str
  * still importing, not undone, within 30 days, something added or updated, and the module's Delete (added rows) and
  * Edit (updated rows) rights. A running undo offers its progress instead. The page itself needs the Data admin area.
  */
-export function importUndoOffer(
+function importUndoOffer(
     run: ImportRunDto,
     can: (module: PermissionModule, action: PermissionAction) => boolean,
-    now: number = Date.now()
+    now: number
 ): ImportUndoOffer {
     if (run.entity === 'users' || !canUndoImportOf(run.entity)) return null;
     if (isImportUndoActive(run)) return { kind: 'progress', label: 'Undo progress' };
@@ -214,6 +216,16 @@ export function importUndoOffer(
     if (run.undoStatus === 'partly_undone') return { kind: 'resume', label: 'Undo the rest…' };
     if (run.undoStatus === 'undo_failed') return { kind: 'resume', label: 'Retry undo…' };
     return { kind: 'undo', label: 'Undo…' };
+}
+
+/**
+ * What a run offers this admin now: it goes when the 30 days run out, also on a page left open. Called where the button is
+ * drawn, so the list around it isn't drawn again every minute.
+ */
+export function useImportUndoOffer(run: ImportRunDto | undefined): ImportUndoOffer {
+    const { can } = usePermissions();
+    const now = useNow(run !== undefined).getTime();
+    return run ? importUndoOffer(run, can, now) : null;
 }
 
 /** Other lists an undo changes: a quotation import moved opportunities' stages; deleted leads cancel their follow-ups. */

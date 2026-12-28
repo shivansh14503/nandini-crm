@@ -18,7 +18,7 @@ import { AppToast } from '@/components/common/AppToast';
 import { ROUTES } from '@/config/constants';
 import { useSecurityAlertSummary } from '@/hooks/queries/useSecurityAlerts';
 import { useMasterData } from '@/hooks/queries/useMasterData';
-import { ActiveFilterChips, TableFilterModal, useFilterController, type FilterCondition, type FilterCriteria } from '@/components/common/TableFilter';
+import { ActiveFilterChips, TableFilterModal, followsToday, useFilterController, type FilterCondition, type FilterCriteria } from '@/components/common/TableFilter';
 import { TableSkeleton } from '@/components/common/skeletons';
 import { EmptyState, errorMessage, inputSx, panelHeaderSx, PillTabs, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { auditAdminService } from '@/services/auditAdmin.service';
@@ -33,7 +33,10 @@ import { SecurityAlertDrawer } from './SecurityAlertDrawer';
 import { useSecurityAlertsPanel } from './SecurityAlertsPanel';
 import { AUDIT_FILTER_SCOPE, AUDIT_TABS, aggregateRange, criteriaToQuery, useAuditFilterFields, type AuditTab, type CategoryTab } from './auditLogFilter';
 import { AUDIT_LOG_KEY } from './auditLogUi';
-import { fmtCount, useDisplayFormats } from '@/utils/formats';
+import { businessToday } from '@/utils/businessClock';
+import { businessWallClock, fmtCount, useDisplayFormats } from '@/utils/formats';
+import { useBusinessToday, useNewBusinessDay } from '@/utils/userAvailability';
+import { addDays } from '@/utils/zonedTime';
 
 const PAGE_SIZE = 50;
 
@@ -48,14 +51,14 @@ const DATE_CHOICES: { value: string; label: string }[] = [
     { value: 'between', label: 'Custom range…' },
 ];
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const localYmd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** The business-calendar day of an instant, as the API's `from` / `to` days. */
+const dayOf = (iso: string) => (businessWallClock(iso) ?? iso).slice(0, 10);
 /** A count in the company number grouping (Indian until it is changed). */
 const count = (value: number) => fmtCount(value);
 
 /** The summary's period (instants from the API) as calendar days: `21 Nov`, or `1 Nov – 21 Nov`. */
 function periodLabel(fromIso: string, toIso: string): string {
-    const [from, to] = [localYmd(new Date(fromIso)), localYmd(new Date(toIso))];
+    const [from, to] = [dayOf(fromIso), dayOf(toIso)];
     const multiYear = from.slice(0, 4) !== to.slice(0, 4);
     return from === to ? shortDate(from, multiYear) : `${shortDate(from, multiYear)} – ${shortDate(to, multiYear)}`;
 }
@@ -218,9 +221,8 @@ export function AuditLogView() {
     const facets = useQuery({
         queryKey: [...AUDIT_LOG_KEY, 'facets'],
         queryFn: () => {
-            const today = new Date();
-            const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 365);
-            return auditAdminService.facets({ from: localYmd(from), to: localYmd(today) });
+            const to = businessToday();
+            return auditAdminService.facets({ from: addDays(to, -365), to });
         },
         staleTime: 5 * 60 * 1000,
     });
@@ -247,11 +249,12 @@ export function AuditLogView() {
     }, [linkRequestId, controller, router]);
 
     const category: CategoryTab = tab === 'users' ? userCategory : tab === 'alerts' ? 'all' : tab;
+    const today = useBusinessToday();
     const query = useMemo(() => {
-        const base = criteriaToQuery(criteria, fields.byKey, category, q);
+        const base = criteriaToQuery(criteria, fields.byKey, category, q, today);
         return userLog && activeUser ? { ...base, user: [activeUser] } : base;
-    }, [criteria, fields.byKey, category, q, userLog, activeUser]);
-    const range = useMemo(() => aggregateRange(query), [query]);
+    }, [criteria, fields.byKey, category, q, today, userLog, activeUser]);
+    const range = useMemo(() => aggregateRange(query, today), [query, today]);
 
     const stats = useQuery({ queryKey: [...AUDIT_LOG_KEY, 'stats', range], queryFn: () => auditAdminService.stats(range) });
     const list = useInfiniteQuery({
@@ -296,6 +299,13 @@ export function AuditLogView() {
     const summaryLabel = !query.from && !query.to ? 'Last 30 days' : stats.data ? periodLabel(stats.data.from, stats.data.to) : '';
 
     const refresh = () => queryClient.invalidateQueries({ queryKey: AUDIT_LOG_KEY });
+    // Counted by the day on the server: the tiles (Today…) and, without dates, the summary's and users' last 30 days. Asked
+    // again on a new day; a filter such as Today asks by itself, as its dates change.
+    useNewBusinessDay(() => {
+        if (followsToday(criteria)) return;
+        void queryClient.invalidateQueries({ queryKey: [...AUDIT_LOG_KEY, 'stats'] });
+        if (!query.from && !query.to) void queryClient.invalidateQueries({ queryKey: [...AUDIT_LOG_KEY, 'users'] });
+    });
 
     /** A tab click always lands on the tab's start: the Users tab on its list of users. */
     const changeTab = (next: AuditTab) => {
@@ -346,7 +356,7 @@ export function AuditLogView() {
                 onChange={(e) => {
                     const value = e.target.value;
                     if (value === 'all') setTime(null);
-                    else if (value === 'between') setTime({ op: 'between', value: localYmd(new Date(Date.now() - 6 * 86_400_000)), value2: localYmd(new Date()) });
+                    else if (value === 'between') setTime({ op: 'between', value: addDays(today, -6), value2: today });
                     else setTime({ op: value as FilterCondition['op'] });
                 }}
                 sx={{ ...inputSx, width: { xs: '100%', sm: 170 } }}
@@ -632,7 +642,7 @@ export function AuditLogView() {
                 onOpenEntry={setSelectedId}
                 onOpenRecord={(href) => router.push(href)}
                 onRecordHistory={(entry) => showOnly({ module: { op: 'in', values: [entry.module] }, entityId: { op: 'contains', value: entry.entityId } })}
-                onUserDay={(entry) => showOnly({ user: { op: 'in', values: [entry.changedBy] }, time: { op: 'equals', value: localYmd(new Date(entry.createdAt)) } })}
+                onUserDay={(entry) => showOnly({ user: { op: 'in', values: [entry.changedBy] }, time: { op: 'equals', value: dayOf(entry.createdAt) } })}
             />
             <SecurityAlertDrawer
                 id={alertId}

@@ -22,6 +22,7 @@ import { useSeriesScopePrompt } from './SeriesScopeDialog';
 import { calendarRemovalNote } from './ActivitySyncStatus';
 import { findCrmUser } from '@/services/masterData.store';
 import { useAuth } from '@/context/AuthContext';
+import { useNow } from '@/hooks/useNow';
 
 // ─── Single Source of Truth for Activity Form Tabs ────────────────────────────
 export const ACTIVITY_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
@@ -83,6 +84,7 @@ export default function ActivityForm({ mode = 'create', activityId, initialData,
     });
     const { formState, control } = methods;
     const { isDirty, isSubmitting } = formState;
+    const now = useNow();
     const subject = useWatch({ control, name: 'subject' });
     const followupType = useWatch({ control, name: 'followupType' });
     // Recurring activities (Calendar Phase 4): the Repeat control and, for an occurrence, the scope of a save.
@@ -142,7 +144,7 @@ export default function ActivityForm({ mode = 'create', activityId, initialData,
         }
     });
 
-    const when = activity ? formatActivityWhen(activity, activity.timeZone || clock.timeZone, clock.now()) : '';
+    const when = activity ? formatActivityWhen(activity, activity.timeZone || clock.timeZone, now) : '';
     // A lead / opportunity follow-up activity (P2-4): its type, times, status, owner and related record move with the record.
     const lockedFields = mode === 'create' ? undefined : activity?.lockedFields;
     const record = activity?.relatedModule === 'opportunities' ? 'opportunity' : 'lead';

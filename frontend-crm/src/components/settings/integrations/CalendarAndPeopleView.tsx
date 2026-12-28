@@ -10,6 +10,7 @@ import { useIntegrationsAdmin } from '@/hooks/queries/useIntegrationsAdmin';
 import type { IntegrationsAdmin } from '@/types/integration.types';
 import { BookingLinksSettingsCard } from './BookingLinksSettingsCard';
 import { EmailLoggingSettingsCard } from './EmailLoggingSettingsCard';
+import { AgoInSentence } from '@/components/profile/profileUi';
 import { CalendarSyncSettingsCard } from './CalendarSyncSettingsCard';
 import { PeopleTable, isPeopleFilter, type PeopleFilter } from './PeopleTable';
 import { ProviderCard } from './ProviderCard';
@@ -68,13 +69,6 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
     );
 }
 
-/** "40 s ago" / "2 min ago" for the worker heartbeat (written every minute, kept 2 minutes). */
-function secondsAgo(iso: string): string {
-    const seconds = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
-    if (Number.isNaN(seconds)) return '';
-    return seconds < 90 ? `${seconds} s ago` : `${Math.round(seconds / 60)} min ago`;
-}
-
 /**
  * The calendar sync worker (P2-3c): running (its heartbeat, written every minute), not running (Redis is up but no worker
  * wrote a heartbeat in 2 minutes: calendar changes wait), or unknown without Redis (a running worker's fallback tick pushes
@@ -88,7 +82,7 @@ function SyncWorkerFact({ data }: { data: IntegrationsAdmin }) {
                 <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center', flexWrap: 'wrap' }}>
                     <StatusChip tone="success">Running</StatusChip>
                     <Typography sx={hintSx} title={formatDateTime(data.worker.lastSeenAt)}>
-                        last seen {secondsAgo(data.worker.lastSeenAt)}
+                        last seen <AgoInSentence iso={data.worker.lastSeenAt} />
                     </Typography>
                 </Box>
             ) : status === 'no_redis' ? (

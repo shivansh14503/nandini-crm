@@ -31,7 +31,6 @@ import { useAuth } from '@/context/AuthContext';
 import { EmptyState, PillTabs, errorMessage, inputSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useImportHistory } from '@/hooks/queries/useImportHistory';
 import { useMasterData } from '@/hooks/queries/useMasterData';
-import { usePermissions } from '@/hooks/usePermissions';
 import { isImportUndoActive, type ImportRunDetailsDto, type ImportRunDto, type ImportRunEntity, type ImportRunStatus } from '@/types/importHistory.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
@@ -49,11 +48,10 @@ import {
     formatWhen,
     headCellSx,
     hintSx,
-    importUndoOffer,
+    useImportUndoOffer,
     modeLabel,
     runByName,
     undoCountsSummary,
-    type ImportUndoOffer,
 } from './importHistoryUi';
 
 type ModuleTab = 'all' | ImportRunEntity;
@@ -97,7 +95,6 @@ export function ImportHistoryView() {
     // Undos followed on this page (started here, or seen running in the list) until they end.
     const [watched, setWatched] = useState<string[]>([]);
     const [settledNotice, setSettledNotice] = useState<ImportRunDetailsDto | null>(null);
-    const { can } = usePermissions();
 
     // `?import=<id>`: open that import's details once, then take the link off the address.
     const params = useSearchParams();
@@ -145,7 +142,6 @@ export function ImportHistoryView() {
         setWatched((prev) => prev.filter((id) => id !== run.id));
         setSettledNotice(run);
     }, []);
-    const offerFor = (run: ImportRunDto) => importUndoOffer(run, can);
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, pb: 2 }}>
@@ -294,7 +290,6 @@ export function ImportHistoryView() {
                             byName={runByName(run, userNames)}
                             canOpenAuditLog={canOpenAuditLog}
                             onDetails={() => setDetailsId(run.id)}
-                            undoOffer={offerFor(run)}
                             onUndo={() => setUndoId(run.id)}
                         />
                     ))}
@@ -322,7 +317,6 @@ export function ImportHistoryView() {
                                     byName={runByName(run, userNames)}
                                     canOpenAuditLog={canOpenAuditLog}
                                     onDetails={() => setDetailsId(run.id)}
-                                    undoOffer={offerFor(run)}
                                     onUndo={() => setUndoId(run.id)}
                                 />
                             ))}
@@ -345,7 +339,6 @@ export function ImportHistoryView() {
                 <ImportRunDetailsDialog
                     id={detailsId}
                     onClose={() => setDetailsId(null)}
-                    undoOffer={offerFor}
                     onUndo={(id) => {
                         setDetailsId(null);
                         setUndoId(id);
@@ -388,11 +381,11 @@ interface RunProps {
     run: ImportRunDto;
     canOpenAuditLog: boolean;
     onDetails: () => void;
-    undoOffer: ImportUndoOffer;
     onUndo: () => void;
 }
 
-function RunActions({ run, canOpenAuditLog, onDetails, undoOffer, onUndo }: RunProps) {
+function RunActions({ run, canOpenAuditLog, onDetails, onUndo }: RunProps) {
+    const undoOffer = useImportUndoOffer(run);
     return (
         <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
             <Button size="small" variant="outlined" sx={actionButtonSx} onClick={onDetails}>

@@ -1,13 +1,14 @@
 'use client';
 
 import React from 'react';
-import { Box, TextField } from '@mui/material';
+import { Box } from '@mui/material';
 import { useController, type FieldPath, type FieldValues } from 'react-hook-form';
 import { FormField, fieldSx } from '../FormField';
+import { FromNowTextField } from '../FromNowTextField';
 import { useFormMode } from '@/context/FormModeContext';
 import type { FieldSize } from '../fieldSizing';
 import { DATE_TIME_COLUMNS, TimePicker, useDateThenTime } from '../TimePicker';
-import { localNow, localToday } from '@/utils/pastDates';
+import { businessNow, businessToday } from '@/utils/businessClock';
 import { fmtDay, fmtTime, fmtWallClock, getDisplayFormats, useDisplayFormats } from '@/utils/formats';
 import { FieldErrorOrNote } from '../DuplicateNotices';
 
@@ -15,7 +16,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Time filled in when only a date is picked: 09:00, or (today) the next quarter hour from now. */
 function defaultTimeFor(day: string): string {
-    const now = localNow();
+    const now = businessNow();
     if (day !== now.slice(0, 10)) return '09:00';
     const mins = Math.min(23 * 60 + 45, Math.ceil((Number(now.slice(11, 13)) * 60 + Number(now.slice(14, 16)) + 1) / 15) * 15);
     return `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`;
@@ -72,11 +73,11 @@ export function RhfDateTimeField<T extends FieldValues>({
         const datePart = /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : '';
         const timePart = /^\d{2}:\d{2}$/.test(raw.slice(11, 16)) ? raw.slice(11, 16) : '';
         const setDate = (d: string) => date.field.onChange(d ? `${d}T${timePart || defaultTimeFor(d)}` : '');
-        const setTime = (t: string) => date.field.onChange(t ? `${datePart || localToday()}T${t}` : datePart);
+        const setTime = (t: string) => date.field.onChange(t ? `${datePart || businessToday()}T${t}` : datePart);
         return (
             <FormField name={dateName} label={label} required={required} hint={hint} size={size}>
                 <Box sx={{ display: 'grid', gridTemplateColumns: DATE_TIME_COLUMNS, gap: 1 }}>
-                    <TextField
+                    <FromNowTextField
                         name={date.field.name}
                         inputRef={date.field.ref}
                         onBlur={date.field.onBlur}
@@ -90,10 +91,7 @@ export function RhfDateTimeField<T extends FieldValues>({
                         fullWidth
                         size="small"
                         error={Boolean(date.fieldState.error)}
-                        slotProps={{
-                            // Past days are greyed out in the picker (the form also rejects a past date-time).
-                            htmlInput: { min: localToday(), 'aria-label': `${label} date` },
-                        }}
+                        slotProps={{ htmlInput: { 'aria-label': `${label} date` } }}
                         sx={fieldSx}
                     />
                     <TimePicker
@@ -124,7 +122,7 @@ export function RhfDateTimeField<T extends FieldValues>({
     return (
         <FormField name={dateName} label={label} required={required} hint={hint} size={size}>
             <Box sx={{ display: 'grid', gridTemplateColumns: timeName ? DATE_TIME_COLUMNS : '1fr', gap: 1 }}>
-                <TextField
+                <FromNowTextField
                     {...date.field}
                     value={date.field.value ?? ''}
                     onChange={(e) => {
@@ -137,10 +135,6 @@ export function RhfDateTimeField<T extends FieldValues>({
                     size="small"
                     disabled={disabled}
                     error={Boolean(date.fieldState.error)}
-                    slotProps={{
-                        // Past days are greyed out in the picker (the form also rejects a typed past date).
-                        htmlInput: { min: localToday() },
-                    }}
                     sx={fieldSx}
                 />
                 {timeName && (

@@ -13,14 +13,14 @@ import { personHref } from '@/components/pulse/tabs';
 import { usePulseMe } from '@/hooks/queries/usePulse';
 import { useAcknowledgeAlert, useResolveAlert, useSecurityAlert } from '@/hooks/queries/useSecurityAlerts';
 import { ADMIN_GRANT_VIA_LABELS, securityAlertRuleLabel, type AdminGrantVia, type SecurityAlertDetail } from '@/types/securityAlert.types';
-import { fmtCount, fmtInstant } from '@/utils/formats';
+import { businessWallClock, fmtCount, fmtInstant } from '@/utils/formats';
 import { displayUser } from './auditLogUi';
 import { AlertStatusPill, SeverityPill } from './SecurityAlertsPanel';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const localYmd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** The business-calendar day of an instant, as the log's Date filter reads it. */
+const dayOf = (iso: string) => (businessWallClock(iso) ?? iso).slice(0, 10);
 
 /** The user an alert is about: from its details, else from its subject (`asha`, or `ravi:leads` for an export). */
 function alertUser(alert: SecurityAlertDetail): string | null {
@@ -36,7 +36,7 @@ function alertUser(alert: SecurityAlertDetail): string | null {
  * null when the alert has nothing to filter by.
  */
 export function matchingConditions(alert: SecurityAlertDetail): Record<string, FilterCondition> | null {
-    const time: FilterCondition = { op: 'between', value: localYmd(new Date(alert.windowStart)), value2: localYmd(new Date(alert.windowEnd)) };
+    const time: FilterCondition = { op: 'between', value: dayOf(alert.windowStart), value2: dayOf(alert.windowEnd) };
     const user = alertUser(alert);
     const byUser: Record<string, FilterCondition> = user && user !== 'system' ? { user: { op: 'in', values: [user] } } : {};
     switch (alert.rule) {

@@ -13,7 +13,7 @@ import { ApiClientError } from '@/services/apiClient';
 import type { SessionDto } from '@/types/profile.types';
 import { formatDateTime } from '@/utils/date';
 import type { Notify } from './ProfileView';
-import { ProfileCard, relativeInSentence } from './profileUi';
+import { AgoInSentence, ProfileCard } from './profileUi';
 
 function DeviceIcon({ device }: { device: string }) {
     const sx = { fontSize: 20 };
@@ -78,10 +78,14 @@ function SessionRow({ session, onSignOut, busy, readOnly }: { session: SessionDt
                 </Box>
                 <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, overflowWrap: 'anywhere' }}>
                     {/* The last request from the session (kept at most once a minute, SEC-02); absent on older sessions. */}
-                    {session.lastSeenAt && `Active ${relativeInSentence(session.lastSeenAt)} · `}
+                    {session.lastSeenAt && (
+                        <>
+                            Active <AgoInSentence iso={session.lastSeenAt} />{' · '}
+                        </>
+                    )}
                     {session.createdAt ? (
                         <>
-                            {session.lastSeenAt ? 'signed in' : 'Signed in'} {relativeInSentence(session.createdAt)}
+                            {session.lastSeenAt ? 'signed in' : 'Signed in'} <AgoInSentence iso={session.createdAt} />
                             <Box component="span" sx={{ color: 'var(--mui-palette-text-muted)' }}>
                                 {' '}
                                 ({formatDateTime(session.createdAt)})

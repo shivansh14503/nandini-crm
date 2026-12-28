@@ -6,6 +6,7 @@ import { surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { TONES, type Tone } from '@/components/settings/audit-log/auditLogUi';
 import { CopyField } from '@/components/settings/integrations/integrationUi';
 import type { SectionUnavailableReason, StorageLimitSource, StorageStatus, SystemHealthWarningDto } from '@/types/systemHealth.types';
+import { useNow } from '@/hooks/useNow';
 import { fmtCount, fmtInstant, fmtNumber } from '@/utils/formats';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 
@@ -58,8 +59,8 @@ export function hoursLabel(hours: number): string {
     return `${fmtCount(days)} days`;
 }
 
-/** How long ago an instant was: `12 minutes ago`, `5 hours ago`, `3 days ago`. */
-export function agoLabel(iso: string | null | undefined, now = Date.now()): string {
+/** How long ago an instant was at `now` (`useNow`): `12 minutes ago`, `5 hours ago`, `3 days ago`. `<Ago>` keeps counting. */
+export function agoLabel(iso: string | null | undefined, now: number): string {
     if (!iso) return '';
     const ms = now - new Date(iso).getTime();
     if (!Number.isFinite(ms)) return '';
@@ -67,6 +68,11 @@ export function agoLabel(iso: string | null | undefined, now = Date.now()): stri
     if (minutes < 1) return 'just now';
     if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
     return `${hoursLabel(minutes / 60)} ago`;
+}
+
+/** `agoLabel` that keeps counting on a page left open. */
+export function Ago({ iso }: { iso: string | null | undefined }) {
+    return <>{agoLabel(iso, useNow().getTime())}</>;
 }
 
 /** A duration in minutes: `45 min`, `2 h 10 min`. */

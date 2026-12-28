@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { formatDayLabel, useBusinessClock } from '@/components/activities/activityTime';
 import type { CrmUser } from '@/types/user.types';
 import { isOutOfOfficeOn } from './notificationPreferences';
@@ -74,4 +74,23 @@ export function useBusinessToday(): string {
     );
     const today = () => zonedDayOf(clock.now(), clock.timeZone);
     return useSyncExternalStore(subscribe, today, today);
+}
+
+/**
+ * Runs `onNewDay` when the business day changes on a page left open (or shown again on a later day): to ask the server
+ * again for what it counts by the day, or to move a date the form filled in with today.
+ */
+export function useNewBusinessDay(onNewDay: (today: string, before: string) => void): void {
+    const today = useBusinessToday();
+    const known = useRef(today);
+    const latest = useRef(onNewDay);
+    useEffect(() => {
+        latest.current = onNewDay;
+    });
+    useEffect(() => {
+        const before = known.current;
+        if (before === today) return;
+        known.current = today;
+        latest.current(today, before);
+    }, [today]);
 }

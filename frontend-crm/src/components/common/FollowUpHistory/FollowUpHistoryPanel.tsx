@@ -7,6 +7,7 @@ import EventRepeatOutlinedIcon from '@mui/icons-material/EventRepeatOutlined';
 import { useEntityAuditEntries, type AuditEntityType } from '@/hooks/queries/useAuditLogs';
 import { glassSurfaceSx, GLASS_SHADOW, GLASS_RADIUS, FLOAT_INSET } from '@/theme/glass';
 import { DOCK } from '@/components/common/Drawer/RelatedModulesSidebar';
+import { useBusinessToday } from '@/utils/userAvailability';
 import { buildFollowUpEvents, formatEventTime, type FollowUpEvent } from './followUpEvents';
 import { useDisplayFormats } from '@/utils/formats';
 import { ClampedText } from '../ClampedText';
@@ -128,6 +129,7 @@ function RatingChange({ from, to, reason }: { from: string; to: string; reason?:
 }
 
 function TimelineItem({ event, recordLabel, latest, last }: { event: FollowUpEvent; recordLabel: string; latest: boolean; last: boolean }) {
+    const today = useBusinessToday();
     const fallbackTitle =
         event.kind === 'created'
             ? `${recordLabel} created`
@@ -227,7 +229,7 @@ function TimelineItem({ event, recordLabel, latest, last }: { event: FollowUpEve
 
             <Typography sx={{ mt: 0.75, fontSize: '0.68rem', color: 'var(--mui-palette-text-muted)' }}>
                 {markCreated && `${recordLabel} created · `}
-                {formatEventTime(event.at)} · {event.author}
+                {formatEventTime(event.at, today)} · {event.author}
             </Typography>
         </Box>
     );

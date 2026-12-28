@@ -5,6 +5,7 @@ import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogCont
 import { errorMessage, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useCreateHoliday, useUpdateHoliday } from '@/hooks/queries/useHolidays';
 import { HOLIDAY_STATUSES, OCCASION_MAX_LENGTH, type Holiday, type HolidayFormData } from '@/types/holiday.types';
+import { businessToday } from '@/utils/businessClock';
 import { MONTH_NAMES, daysInMonth, formatHolidayDate, holidayWeekday } from './holidayDisplay';
 
 const EMPTY: HolidayFormData = { occasion: '', holidayDate: '', repeatsYearly: false, status: 'Active' };
@@ -14,7 +15,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 function switchRepeat(values: HolidayFormData, repeatsYearly: boolean): HolidayFormData {
     const { holidayDate } = values;
     if (repeatsYearly) return { ...values, repeatsYearly, holidayDate: /^\d{4}-\d{2}-\d{2}$/.test(holidayDate) ? holidayDate.slice(5) : holidayDate };
-    const full = /^\d{2}-\d{2}$/.test(holidayDate) ? `${new Date().getFullYear()}-${holidayDate}` : holidayDate;
+    const full = /^\d{2}-\d{2}$/.test(holidayDate) ? `${businessToday().slice(0, 4)}-${holidayDate}` : holidayDate;
     // 29 Feb has no place in a year without it: leave the date for the admin to pick.
     const valid = /^\d{4}-\d{2}-\d{2}$/.test(full) && new Date(`${full}T12:00:00Z`).toISOString().slice(0, 10) === full;
     return { ...values, repeatsYearly, holidayDate: valid ? full : '' };

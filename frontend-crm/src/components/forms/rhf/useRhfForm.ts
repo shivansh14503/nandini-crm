@@ -19,6 +19,7 @@ import { useAuth } from '@/context/AuthContext';
 import type { CrmModuleKey } from '@/types/formConfig.types';
 import { applyConfiguredCase, moduleFields, validateConfiguredFields, type ConfigValidationIssue } from '@/utils/formConfig';
 import { pastDateIssues, type PastDateField } from '@/utils/pastDates';
+import { useNewBusinessDay } from '@/utils/userAvailability';
 import { useDropdownDefaults, withDropdownDefaults, type DropdownDefaultsOptions } from './useDropdownDefaults';
 import type { FormStepwise } from '../formStepwise';
 
@@ -152,6 +153,19 @@ export function useRhfForm<T extends FieldValues>({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isNewRecord]);
 
+    // A new record left open past midnight (or shown again the next day): the dates still on the day that ended, which
+    // only a "today" default can have put there, move on to the new day. The API refuses them otherwise.
+    useNewBusinessDay((today, before) => {
+        if (!isNewRecord) return;
+        for (const { name, kind } of notInPastFields(getFormConfigs(), module, noPastDates ?? [])) {
+            const path = name as Path<T>;
+            if (kind !== 'date' || methods.getValues(path) !== before) continue;
+            methods.resetField(path, { defaultValue: today as never });
+            // A field on a tab that hasn't been opened yet isn't registered: resetField leaves it alone.
+            if (methods.getValues(path) !== today) methods.setValue(path, today as never);
+        }
+    });
+
     const [toast, setToast] = useState<FormToastState>(CLOSED_TOAST);
 
     const showToast = useCallback<UseRhfFormReturn<T>['showToast']>(
@@ -206,6 +220,15 @@ function setNestedError(errors: Record<string, unknown>, path: string, message: 
     if (!node[leaf]) node[leaf] = { type: 'custom', message };
 }
 
+/** The dates of a form that can't be in the past: its own (`fields`) and the module's admin-defined date fields. */
+function notInPastFields(configs: ReturnType<typeof getFormConfigs>, module: CrmModuleKey | undefined, fields: PastDateField[]): PastDateField[] {
+    if (!module) return fields;
+    const custom = moduleFields(configs, module)
+        .filter((f) => !f.isSystem && f.isActive && f.fieldType === 'date')
+        .map((f) => ({ name: `customFields.${f.fieldKey}`, label: f.label, kind: 'date' as const }));
+    return [...fields, ...custom];
+}
+
 /**
  * The admin's field rules for `module` (required / formats), the form's extra rules and its no-past-date fields.
  * The configuration is read at call time, so forms opened before it loaded still use the latest rules.
@@ -218,17 +241,11 @@ function configuredIssues<T extends FieldValues>(
     relaxedFields?: (values: T) => readonly string[],
 ): ConfigValidationIssue[] {
     const configs = getFormConfigs();
-    // Admin-defined date fields of the module can't be set in the past either.
-    const customDates: PastDateField[] = module
-        ? moduleFields(configs, module)
-              .filter((f) => !f.isSystem && f.isActive && f.fieldType === 'date')
-              .map((f) => ({ name: `customFields.${f.fieldKey}`, label: f.label, kind: 'date' as const }))
-        : [];
     const relaxed = new Set(relaxedFields?.(values) ?? []);
     return [
         ...(module ? validateConfiguredFields(configs, module, values, pastDates.initial()).filter((issue) => !relaxed.has(issue.path)) : []),
         ...(extraRules?.(values) ?? []),
-        ...pastDateIssues([...pastDates.fields, ...customDates], values, pastDates.initial()),
+        ...pastDateIssues(notInPastFields(configs, module, pastDates.fields), values, pastDates.initial()),
     ];
 }
 

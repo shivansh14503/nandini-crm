@@ -5,6 +5,7 @@ import { Box, Typography } from '@mui/material';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { primaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { relativeTime } from '@/components/settings/audit-log/auditLogUi';
+import { useNow } from '@/hooks/useNow';
 import { SaveActions } from '@/components/common/SaveActions';
 import { fmtInstantDay } from '@/utils/formats';
 
@@ -172,9 +173,9 @@ export function formatLongDate(iso?: string | null): string {
     return fmtInstantDay(iso, { legacy: 'D MMM YYYY' });
 }
 
-/** Relative time that reads inside a sentence: "5 min ago", "just now", "yesterday", "on 14 Mar". */
-export function relativeInSentence(iso: string): string {
-    const text = relativeTime(iso);
-    if (text === 'Just now' || text === 'Yesterday') return text.toLowerCase();
-    return /ago$/.test(text) ? text : `on ${text}`;
+/** Relative time that reads inside a sentence, and keeps counting: "5 min ago", "just now", "yesterday", "on 14 Mar". */
+export function AgoInSentence({ iso }: { iso: string }) {
+    const text = relativeTime(iso, useNow().getTime());
+    if (text === 'Just now' || text === 'Yesterday') return <>{text.toLowerCase()}</>;
+    return <>{/ago$/.test(text) ? text : `on ${text}`}</>;
 }

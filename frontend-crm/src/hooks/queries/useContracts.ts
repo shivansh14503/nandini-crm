@@ -17,7 +17,7 @@ export const useBulkDeleteContracts = contractHooks.useBulkDelete;
  * previous page on screen while the next one loads. Under `contracts › list`, so every contract write refreshes it.
  */
 export function useContractListPage(body: ContractListQuery, options: { enabled?: boolean } = {}) {
-    return useServerListPage(queryKeys.contracts.lists(), contractService, body, options);
+    return useServerListPage(queryKeys.contracts.lists(), contractService, body, { ...options, byDay: true });
 }
 
 /** Pill and card counts of the Contracts list. */

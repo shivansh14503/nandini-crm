@@ -3,10 +3,9 @@
 import React from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { ImportStatusPill } from '@/components/settings/import-history/ImportStatusPill';
-import { actionButtonSx, countsSummary, formatWhen, hintSx, importUndoOffer, modeLabel } from '@/components/settings/import-history/importHistoryUi';
+import { actionButtonSx, countsSummary, formatWhen, hintSx, modeLabel, useImportUndoOffer } from '@/components/settings/import-history/importHistoryUi';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { useOwnImports } from '@/hooks/queries/useImportHistory';
-import { usePermissions } from '@/hooks/usePermissions';
 import { IMPORT_UNDO_DAYS, type ImportRunDto } from '@/types/importHistory.types';
 import { canUndoImportOf, type ImportEntityType } from './types';
 import { ImportUndoAction } from './ImportUndoAction';
@@ -27,7 +26,6 @@ export interface OwnImportsDialogProps {
 export function OwnImportsDialog({ open, entity, plural, onClose }: OwnImportsDialogProps) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
-    const { can } = usePermissions();
     const list = useOwnImports(entity, open);
     const runs = list.data?.pages.flatMap((p) => p.items) ?? [];
 
@@ -91,7 +89,7 @@ export function OwnImportsDialog({ open, entity, plural, onClose }: OwnImportsDi
                         You haven&apos;t imported any {plural.toLowerCase()} yet.
                     </Typography>
                 ) : (
-                    runs.map((run) => <OwnImportRow key={run.id} run={run} offer={importUndoOffer(run, can)} />)
+                    runs.map((run) => <OwnImportRow key={run.id} run={run} />)
                 )}
                 {list.hasNextPage && (
                     <Box sx={{ display: 'flex', justifyContent: 'center' }}>
@@ -116,7 +114,8 @@ export function OwnImportsDialog({ open, entity, plural, onClose }: OwnImportsDi
     );
 }
 
-function OwnImportRow({ run, offer }: { run: ImportRunDto; offer: ReturnType<typeof importUndoOffer> }) {
+function OwnImportRow({ run }: { run: ImportRunDto }) {
+    const offer = useImportUndoOffer(run);
     const mode = modeLabel(run);
     return (
         <Box

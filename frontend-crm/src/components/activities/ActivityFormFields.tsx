@@ -30,6 +30,7 @@ import { activityResponseCategory, CUSTOMER_RESPONSES } from '@/components/forms
 import { useDropdownOptionMeta, useFormConfigs, useModuleFormConfig } from '@/hooks/queries/useFormConfigs';
 import { isActivityOnlyFollowupType } from '@/utils/followupTypes';
 import { useMyPreferences } from '@/hooks/queries/useProfile';
+import { useBusinessNow } from '@/hooks/useNow';
 import { activityService } from '@/services/activity.service';
 import { useActivity } from '@/hooks/queries/useActivities';
 import { KEEP_USER_EDITS, useRecordFormSync } from '@/components/forms/rhf/useRecordFormSync';
@@ -386,7 +387,7 @@ export function ActivityFormFields({
     };
 
     const tz = clock.timeZone;
-    const nowWall = instantToZonedWallClock(clock.now(), tz);
+    const nowWall = useBusinessNow();
     const allowPast = status !== PLANNED_STATUS;
     const touch = { shouldDirty: true, shouldValidate: true } as const;
     const dirty = { shouldDirty: true } as const;

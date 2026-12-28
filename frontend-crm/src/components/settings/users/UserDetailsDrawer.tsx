@@ -16,7 +16,7 @@ import { Bone } from '@/components/common/skeletons';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { EmptyState, errorMessage, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { StatusChip } from '@/components/settings/integrations/integrationUi';
-import { ActionPill, RecordCell, displayUser, relativeTime } from '@/components/settings/audit-log/auditLogUi';
+import { ActionPill, RecordCell, TimeAgo, displayUser } from '@/components/settings/audit-log/auditLogUi';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import { useMasterData } from '@/hooks/queries/useMasterData';
@@ -26,7 +26,8 @@ import type { AdminUserDto, UserDetailsDto, UserDetailsRef } from '@/types/userA
 import { hasAdminArea } from '@/utils/adminRoles';
 import { formatDateTime } from '@/utils/date';
 import { fmtCount } from '@/utils/formats';
-import { RoleAccessBadges, UserStatusChips, userLabel } from './userAdminUi';
+import { useNow } from '@/hooks/useNow';
+import { LastSignIn, RoleAccessBadges, UserStatusChips, isLockedAt, linkWorks, userLabel } from './userAdminUi';
 
 const sectionBodySx = { display: 'flex', flexDirection: 'column', gap: 1.5 } as const;
 /** Two columns from tablet up, one on phones; values wrap instead of overflowing. */
@@ -42,7 +43,7 @@ function when(iso: string | null | undefined): React.ReactNode {
         <>
             {formatDateTime(iso)}{' '}
             <Box component="span" sx={mutedSx}>
-                ({relativeTime(iso)})
+                (<TimeAgo iso={iso} />)
             </Box>
         </>
     );
@@ -113,23 +114,23 @@ function EntryRow({ item, showActor, names }: { item: AuditListItem; showActor: 
             </Box>
             <Tooltip title={formatDateTime(item.createdAt)}>
                 <Typography component="span" sx={{ ...smallSx, whiteSpace: 'nowrap', ml: 'auto' }}>
-                    {relativeTime(item.createdAt)}
+                    <TimeAgo iso={item.createdAt} />
                 </Typography>
             </Tooltip>
         </Box>
     );
 }
 
-function inviteText(user: AdminUserDto): React.ReactNode {
+function inviteText(user: AdminUserDto, now: number): string {
     const link = user.invite;
     if (user.invitePending) {
         if (!link) return 'Invited: no working invite link (use Resend invite)';
-        return link.expired
+        return !linkWorks(link, now)
             ? `Invite emailed ${formatDateTime(link.sentAt)}; the link expired ${formatDateTime(link.expiresAt)}`
             : `Invite emailed ${formatDateTime(link.sentAt)}; works until ${formatDateTime(link.expiresAt)}`;
     }
     if (link && link.purpose === 'reset') {
-        return link.expired
+        return !linkWorks(link, now)
             ? `Password reset link emailed ${formatDateTime(link.sentAt)}; expired ${formatDateTime(link.expiresAt)}`
             : `Password reset link emailed ${formatDateTime(link.sentAt)}; works until ${formatDateTime(link.expiresAt)}`;
     }
@@ -162,14 +163,15 @@ function DetailsBody({ data, roleAdminAreas, roleFullAdmin }: { data: UserDetail
     const user = data.user;
     const canOpenAuditLog = hasAdminArea(me, 'monitoring');
     const ooo = user.outOfOffice;
+    const now = useNow().getTime();
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {/* Headline numbers */}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' }, gap: 1.25 }}>
                 <Stat label="Records owned" value={fmtCount(data.records.total)} hint={`${fmtCount(data.records.open)} open`} />
-                <Stat label="Last sign-in" value={user.lastLoginAt ? relativeTime(user.lastLoginAt) : 'Never'} hint={user.lastLoginAt ? formatDateTime(user.lastLoginAt) : undefined} />
-                <Stat label="Last active" value={data.lastActivity ? relativeTime(data.lastActivity.at) : 'Never'} hint={data.lastActivity?.label} />
+                <Stat label="Last sign-in" value={<LastSignIn iso={user.lastLoginAt} />} hint={user.lastLoginAt ? formatDateTime(user.lastLoginAt) : undefined} />
+                <Stat label="Last active" value={data.lastActivity ? <TimeAgo iso={data.lastActivity.at} /> : 'Never'} hint={data.lastActivity?.label} />
                 <Stat
                     label={`Sign-ins (${data.signIns.days} days)`}
                     value={fmtCount(data.signIns.succeeded)}
@@ -293,7 +295,7 @@ function DetailsBody({ data, roleAdminAreas, roleFullAdmin }: { data: UserDetail
                             )
                         }
                     />
-                    <ReadOnlyField label="Invite / password link" clamp={false} sx={fullSx} value={inviteText(user)} />
+                    <ReadOnlyField label="Invite / password link" clamp={false} sx={fullSx} value={inviteText(user, now)} />
                     <ReadOnlyField label="Password last set" clamp={false} value={user.passwordChangedAt ? when(user.passwordChangedAt) : 'Not set yet'} />
                     <ReadOnlyField
                         label="Signed-in sessions"
@@ -303,7 +305,7 @@ function DetailsBody({ data, roleAdminAreas, roleFullAdmin }: { data: UserDetail
                         label="Wrong passwords in a row"
                         value={fmtCount(user.failedLoginCount)}
                     />
-                    <ReadOnlyField label="Locked until" clamp={false} value={user.lockedUntil ? formatDateTime(user.lockedUntil) : 'Not locked'} />
+                    <ReadOnlyField label="Locked until" clamp={false} value={isLockedAt(user, now) ? formatDateTime(user.lockedUntil) : 'Not locked'} />
                 </Box>
             </Section>
 
