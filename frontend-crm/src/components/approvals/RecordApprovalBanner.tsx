@@ -8,7 +8,7 @@ import { errorMessage, primaryButtonSx, secondaryButtonSx } from '@/components/s
 import { recordNounOf } from '@/components/settings/workflows/workflowUi';
 import { useApprovalActions, useRecordApproval } from '@/hooks/queries/useApprovals';
 import { isApprovalModule, type ApprovalModule, type HoldAction, type RecordApproval } from '@/types/approval.types';
-import { ApprovalRequestActions, ApprovalRequestSteps, RequestStatusChip } from './ApprovalRequestDetail';
+import { ApprovalRequestPanes, RequestStatusChip } from './ApprovalRequestDetail';
 
 type Tone = 'warning' | 'error' | 'success' | 'neutral';
 
@@ -132,9 +132,8 @@ export function RecordApprovalBanner({ module, entityId, page = false }: RecordA
             )}
             {request && (
                 <Collapse in={open} unmountOnExit>
-                    <Box sx={{ mt: 1.25, display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
-                        <ApprovalRequestSteps request={request} />
-                        <ApprovalRequestActions request={request} />
+                    <Box sx={{ mt: 1.25, borderRadius: '10px', border: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-paper)', overflow: 'hidden', minWidth: 0 }}>
+                        <ApprovalRequestPanes request={request} stacked={!page} />
                     </Box>
                 </Collapse>
             )}

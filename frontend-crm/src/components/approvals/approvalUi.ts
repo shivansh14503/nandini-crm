@@ -61,5 +61,5 @@ export function stepSummary(step: ApprovalStep, names: Names): string {
     return `${step.mode === 'all' ? 'All of' : 'Any one of'}: ${parts.join('; ')}`;
 }
 
-/** The step's any / all choice in words, for the request's steps. */
-export const STEP_MODE_NOTE: Record<ApprovalStep['mode'], string> = { any: 'One approval is enough', all: 'Everyone must approve' };
+/** The any / all choice of a step that asks several people, in words. */
+export const stepModeNote = (mode: ApprovalStep['mode'], people: number): string => (mode === 'all' ? 'Everyone must approve' : people === 2 ? 'Either one is enough' : 'Any one of them is enough');

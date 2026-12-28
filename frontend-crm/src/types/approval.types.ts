@@ -140,6 +140,23 @@ export interface ApprovalStepState {
     tasks: ApprovalTask[];
 }
 
+/** A discount over the policy, as figures (CRM-736); amounts in rupees. */
+export interface DiscountOver {
+    kind: 'product' | 'combined';
+    /** Empty for the combined benefit. */
+    productName: string;
+    asked: number;
+    permissible: number;
+    overBy: number;
+    /** Null for the combined benefit. */
+    askedPercent: number | null;
+    permissiblePercent: number | null;
+    /** What the combined benefit is made of; null for a product. */
+    parts: { productDiscount: number; commission: number; lumpSumDiscount: number } | null;
+    /** Its sentence in the request's `reasons`. */
+    reason: string;
+}
+
 export interface ApprovalRequest {
     id: string;
     module: ApprovalModule;
@@ -152,6 +169,8 @@ export interface ApprovalRequest {
     step: number;
     steps: ApprovalStepState[];
     reasons: string[];
+    /** The reasons that are discounts over the policy; empty for a request made before they were kept. */
+    discounts: DiscountOver[];
     submittedBy: string;
     submittedByName: string;
     submittedAt: string;

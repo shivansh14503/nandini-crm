@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { DiscountOver } from '../discount-policy/discountPolicy.core.js';
 import { evaluateConditions, validateConditions, type ConditionField, type ConditionGroup } from '../conditions/core/conditions.js';
 import {
     approvalFields,
@@ -10,6 +11,8 @@ import {
     gateOfStatus,
     gateState,
     heldText,
+    mayRecall,
+    policyFigures,
     matchedReasons,
     parseHolds,
     statusOfGate,
@@ -124,10 +127,12 @@ describe('conditions of a process', () => {
 describe('withPolicyReasons (CRM-696)', () => {
     const fields = approvalFields('opportunities', []);
     const over = (field: string, value = 'yes'): ConditionGroup => ({ match: 'any', conditions: [{ field, op: 'is', value }, { field: 'grandTotalInr', op: 'gt', value: '100' }] });
+    const gold: DiscountOver = { kind: 'product', productName: 'Gold', asked: 1_500, permissible: 1_000, overBy: 500, askedPercent: 15, permissiblePercent: 10, parts: null, reason: 'Gold: discount 15% is over' };
+    const combined: DiscountOver = { ...gold, kind: 'combined', productName: '', askedPercent: null, permissiblePercent: null, parts: { productDiscount: 1_500, commission: 0, lumpSumDiscount: 0 }, reason: 'Combined benefit is over' };
     const breaches = {
-        discountProductBreach: { reasons: ['Gold: discount 15% is over'], figures: 'a' },
-        discountBenefitBreach: { reasons: ['Combined benefit is over'], figures: 'b' },
-        discountPolicyBreach: { reasons: ['Gold: discount 15% is over', 'Combined benefit is over'], figures: 'a||b' },
+        discountProductBreach: { reasons: [gold.reason], over: [gold], figures: 'a' },
+        discountBenefitBreach: { reasons: [combined.reason], over: [combined], figures: 'b' },
+        discountPolicyBreach: { reasons: [gold.reason, combined.reason], over: [gold, combined], figures: 'a||b' },
     };
     const reasonsOf = (root: ConditionGroup, found: typeof breaches | object) => {
         const record = { grandTotalInr: 500, ...Object.fromEntries(['discountPolicyBreach', 'discountProductBreach', 'discountBenefitBreach'].map((key) => [key, key in found])) };
@@ -141,6 +146,14 @@ describe('withPolicyReasons (CRM-696)', () => {
     it('names only the check the process tests', () => {
         assert.deepEqual(reasonsOf(over('discountBenefitBreach'), breaches).slice(1), ['Combined benefit is over']);
         assert.deepEqual(reasonsOf(over('discountProductBreach'), breaches).slice(1), ['Gold: discount 15% is over']);
+    });
+
+    it('gives the figures of the checks the process tests, each once (CRM-736)', () => {
+        assert.deepEqual(policyFigures(over('discountPolicyBreach'), breaches), [gold, combined]);
+        assert.deepEqual(policyFigures(over('discountBenefitBreach'), breaches), [combined]);
+        assert.deepEqual(policyFigures({ match: 'any', conditions: [over('discountPolicyBreach'), over('discountProductBreach')] }, breaches), [gold, combined]);
+        assert.deepEqual(policyFigures(over('grandTotalInr'), breaches), []);
+        assert.deepEqual(policyFigures(over('discountPolicyBreach', 'no'), {}), []);
     });
 
     it('leaves the reasons of a deal within the policy alone', () => {
@@ -242,5 +255,20 @@ describe('Approval Status and holds (CRM-652, CRM-653)', () => {
         assert.equal(heldText('pending', 'lead', 'convert'), "This lead is waiting for approval, so it can't be converted yet.");
         assert.equal(heldText('needed', 'opportunity', 'closedWon'), 'This opportunity needs approval before it can be closed as won.');
         assert.match(heldText('rejected', 'contact', 'email'), /was rejected, so it can't be emailed to the customer\. Change it/);
+    });
+});
+
+describe('mayRecall (CRM-736)', () => {
+    const recalls = (username: string, automationAdmin: boolean) => mayRecall({ username, automationAdmin }, 'guleshwar', ['admin', 'Shivansh']);
+
+    it('lets the requester and an admin who is not asked take a request back', () => {
+        assert.equal(recalls('Guleshwar', false), true);
+        assert.equal(recalls('anshul', true), true);
+    });
+
+    it('leaves an approver, admin or not, with approve and reject', () => {
+        assert.equal(recalls('admin', true), false);
+        assert.equal(recalls('shivansh', true), false);
+        assert.equal(recalls('mittal', false), false);
     });
 });

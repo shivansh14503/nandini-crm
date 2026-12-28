@@ -1,5 +1,5 @@
 import { describeRule, isConditionGroup, type ConditionField, type ConditionGroup, type ConditionNode, type RuleResult } from '../conditions/core/conditions.js';
-import { DISCOUNT_BREACH_FIELDS, DISCOUNT_BREACH_LABELS, isDiscountBreachField, type DiscountBreaches } from '../discount-policy/discountPolicy.core.js';
+import { DISCOUNT_BREACH_FIELDS, DISCOUNT_BREACH_LABELS, isDiscountBreachField, type DiscountBreaches, type DiscountOver } from '../discount-policy/discountPolicy.core.js';
 import { MODULE_HOLDS, type ApprovalModule, type ApprovalStatusValue, type HoldAction, type RequestStatus, type StepMode, type TaskSource, type TaskStatus, type WhenNobody } from './approval.constants.js';
 
 /**
@@ -164,6 +164,24 @@ export function matchedReasons(root: ConditionGroup, results: readonly RuleResul
         if (node && !isConditionGroup(node)) out.push(describeRule(node, fields));
     }
     return [...new Set(out)];
+}
+
+/** What is over the discount policy, as figures, by the checks the entry conditions test (CRM-736). */
+export function policyFigures(root: ConditionGroup, breaches: DiscountBreaches): DiscountOver[] {
+    const over = conditionFieldKeys(root)
+        .filter(isDiscountBreachField)
+        .flatMap((key) => breaches[key]?.over ?? []);
+    // The general field holds both checks: a process that tests it beside one of them names each thing once.
+    return [...new Map(over.map((o) => [o.reason, o])).values()];
+}
+
+/**
+ * Whether a person may take a pending request back: its requester, or an Automation admin who isn't one of its
+ * approvers. An approver approves or rejects (CRM-736).
+ */
+export function mayRecall(user: { username: string; automationAdmin: boolean }, submittedBy: string, approvers: readonly string[]): boolean {
+    const isUser = (username: string) => username.trim().toLowerCase() === user.username.trim().toLowerCase();
+    return isUser(submittedBy) || (user.automationAdmin && !approvers.some(isUser));
 }
 
 /** `matchedReasons` with what is over the discount policy in the policy's own words, which say more than "Over the Discount Policy is Yes". */
