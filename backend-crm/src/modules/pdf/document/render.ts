@@ -6,7 +6,7 @@ import { HEADING_STYLE, textStyleOf, TITLE_SIZES, type TextStyle } from './textS
 import { formatFieldValue, type FieldFormat, type RawFieldValue } from './fieldFormat.js';
 import { blocksIn, columnHidesWhenEmpty, tableZoneGrid, TABLE_ROW_NO_KEY } from './schema.js';
 import { formattedTextHtml, formattedTextToPlain, isFormattedText } from './formattedText.js';
-import { code128Svg, fillCodeFields, qrSvg } from './codes.js';
+import { code128Svg, fillCodeValue, qrSvg } from './codes.js';
 
 /**
  * PdfDocument + record context → HTML. The server feeds the result to Chromium; the builder canvas renders each
@@ -80,13 +80,13 @@ export function getFieldText(ctx: RenderContext, path: string, format: FieldForm
 
 /**
  * The text a QR code / barcode holds (CRM-425): its value with each `{path}` filled in, as data rather than as printed:
- * numbers plain (322081.5), dates YYYY-MM-DD, other fields as printed.
+ * numbers plain (322081.5), dates YYYY-MM-DD, other fields as printed. In a link they are percent-encoded (CRM-748).
  */
 export function codeText(value: string, ctx: RenderContext): string {
-    return fillCodeFields(value, (path) => {
+    return fillCodeValue(value, (path) => {
         const raw = isRecord(ctx.raw) ? (ctx.raw[path] as RawFieldValue | undefined) : undefined;
         return raw ? String(raw.value) : getValue(ctx, path);
-    }).trim();
+    });
 }
 
 /** A QR code or barcode with its text under it when asked; in the builder, a note where nothing can be drawn. */
