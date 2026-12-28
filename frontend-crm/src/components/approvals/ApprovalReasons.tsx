@@ -3,24 +3,7 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
 import type { ApprovalNeed, DiscountOver } from '@/types/approval.types';
-import { fmtMoney, fmtNumber } from '@/utils/formats';
-
-const money = (amount: number): string => fmtMoney(amount, { minDecimals: Number.isInteger(amount) ? 0 : 2 });
-const percent = (value: number): string => `${fmtNumber(value)}%`;
-
-/** How much the deal is over: by its products' own limits together, or by the combined limit, whichever is more. */
-function overBy(discounts: readonly DiscountOver[]): number {
-    const total = (kind: DiscountOver['kind']) => discounts.filter((d) => d.kind === kind).reduce((sum, d) => sum + d.overBy, 0);
-    return Math.max(total('product'), total('combined'));
-}
-
-/** What a combined benefit is made of, leaving out what is 0. */
-const partsOf = (parts: NonNullable<DiscountOver['parts']>) =>
-    [
-        { label: 'Product discounts', amount: parts.productDiscount },
-        { label: 'Commission', amount: parts.commission },
-        { label: 'Lump Sum Discount', amount: parts.lumpSumDiscount },
-    ].filter((part) => part.amount > 0);
+import { benefitParts, dealOver, money, overPolicyText, percent } from './approvalFigures';
 
 const headCellSx = {
     px: { xs: 1, sm: 1.75 },
@@ -39,7 +22,7 @@ const underSx = { fontSize: '0.8rem', lineHeight: 1.4, fontWeight: 400, color: '
 const firstColumnSx = { textAlign: 'left', whiteSpace: 'normal', overflowWrap: 'anywhere' } as const;
 
 function DiscountRow({ discount, last }: { discount: DiscountOver; last: boolean }) {
-    const parts = discount.parts ? partsOf(discount.parts) : [];
+    const parts = discount.parts ? benefitParts(discount.parts) : [];
     // One part is the whole amount: nothing to split.
     const split = parts.length > 1 ? parts : [];
     const line = '1px solid var(--mui-palette-border-main)';
@@ -115,7 +98,7 @@ function DiscountTable({ discounts }: { discounts: readonly DiscountOver[] }) {
  */
 export function ApprovalReasons({ need, title }: { need: ApprovalNeed; title?: string }) {
     const { discounts } = need;
-    const heading = discounts.length > 0 ? `${money(overBy(discounts))} over the discount policy` : title;
+    const heading = discounts.length > 0 ? overPolicyText(dealOver(discounts)) : title;
     const inTable = new Set(discounts.map((d) => d.reason));
     const others = need.reasons.filter((reason) => !inTable.has(reason));
     return (

@@ -3,52 +3,11 @@
 import React, { useId } from 'react';
 import { Alert, Box, Dialog, DialogContent, IconButton, Skeleton, Typography } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import { RecordLink } from '@/components/common/RecordLink';
 import { phoneDialogPaperSx } from '@/components/profile/profileUi';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { useApprovalRequest } from '@/hooks/queries/useApprovals';
-import { getModuleColor, moduleForPath } from '@/theme/moduleColors';
-import type { ApprovalRequest } from '@/types/approval.types';
+import { ApprovalRecordHeading, recordHeadingSx } from './ApprovalRecordHeading';
 import { ApprovalRequestPanes, RequestStatusChip } from './ApprovalRequestDetail';
-
-const titleSx = { fontSize: '1.2rem', lineHeight: 1.35, fontWeight: 700, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' } as const;
-
-/** The record a request is about: its name large, with its type and its number, which opens it in a new tab. */
-function RecordHeading({ request, titleId }: { request: ApprovalRequest; titleId: string }) {
-    // "NIPL/OP/26-27/0022 · KOLNS ENTERPRISES"; a record without a number is its name alone.
-    const [code, ...rest] = request.recordLabel.split(' · ');
-    const name = rest.join(' · ');
-    const moduleKey = moduleForPath(request.recordHref);
-    const color = moduleKey ? getModuleColor(moduleKey) : null;
-    return (
-        <Box sx={{ minWidth: 0 }}>
-            <Typography id={titleId} component="h2" sx={titleSx}>
-                {name || code}
-            </Typography>
-            <Box sx={{ mt: 0.5, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', minWidth: 0 }}>
-                <Box
-                    component="span"
-                    sx={{
-                        px: 1,
-                        py: '1px',
-                        borderRadius: '6px',
-                        border: '1px solid',
-                        borderColor: color?.border ?? 'var(--mui-palette-border-main)',
-                        backgroundColor: color?.soft ?? 'var(--mui-palette-background-subtle)',
-                        color: color?.text ?? 'var(--mui-palette-text-secondary)',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                    }}
-                >
-                    {request.recordType}
-                </Box>
-                <RecordLink href={request.recordHref} newTab sx={{ fontSize: '0.82rem', fontWeight: 600, overflowWrap: 'anywhere' }}>
-                    {name ? code : `Open ${request.recordType.toLowerCase()}`}
-                </RecordLink>
-            </Box>
-        </Box>
-    );
-}
 
 /**
  * One approval request (AUT-03, redesigned in CRM-736): the record and where it stands, who asked and why with the
@@ -66,11 +25,11 @@ export function ApprovalRequestDialog({ requestId, onClose, onDone }: { requestI
                 <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', columnGap: 2, rowGap: 1 }}>
                     {data ? (
                         <>
-                            <RecordHeading request={data} titleId={titleId} />
+                            <ApprovalRecordHeading request={data} titleId={titleId} />
                             <RequestStatusChip request={data} large />
                         </>
                     ) : (
-                        <Typography id={titleId} component="h2" sx={titleSx}>
+                        <Typography id={titleId} component="h2" sx={recordHeadingSx}>
                             Approval request
                         </Typography>
                     )}

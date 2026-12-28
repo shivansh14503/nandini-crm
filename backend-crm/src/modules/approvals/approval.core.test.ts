@@ -7,7 +7,7 @@ import {
     approvalRecord,
     conditionFieldKeys,
     describeStep,
-    fingerprintOf,
+    figuresOfReasons, fingerprintOf,
     gateOfStatus,
     gateState,
     heldText,
@@ -141,6 +141,13 @@ describe('withPolicyReasons (CRM-696)', () => {
 
     it("puts the policy's words in place of the Yes / No condition, keeping the others", () => {
         assert.deepEqual(reasonsOf(over('discountPolicyBreach'), breaches), ['Grand Total (₹) is more than 100', 'Gold: discount 15% is over', 'Combined benefit is over']);
+    });
+
+    it('finds the figures behind the sentences of an older request (CRM-740)', () => {
+        assert.deepEqual(figuresOfReasons(['OPP-1-S1 is about to be marked as Closed Won', gold.reason, combined.reason], breaches), [gold, combined]);
+        assert.deepEqual(figuresOfReasons([combined.reason], breaches), [combined]);
+        assert.deepEqual(figuresOfReasons(['Gold: discount 12% is over'], breaches), []);
+        assert.deepEqual(figuresOfReasons([gold.reason], {}), []);
     });
 
     it('names only the check the process tests', () => {

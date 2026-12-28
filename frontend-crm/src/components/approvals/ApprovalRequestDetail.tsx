@@ -23,17 +23,17 @@ export function RequestStatusChip({ request, large = false }: { request: Pick<Ap
     );
 }
 
-/** Who asked for the approval, and when. */
-function Requester({ request }: { request: ApprovalRequest }) {
+/** Who asked for the approval, and when. `compact`: in a request's card, with the date under the name. */
+export function Requester({ request, compact = false }: { request: ApprovalRequest; compact?: boolean }) {
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75, minWidth: 0 }}>
-            <UserAvatar name={request.submittedByName} size={46} />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: compact ? 1.25 : 1.75, minWidth: 0 }}>
+            <UserAvatar name={request.submittedByName} size={compact ? 38 : 46} />
             <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 2 }}>
                 <Box sx={{ flex: '1 1 auto', minWidth: 0 }}>
                     <Typography sx={{ fontSize: '0.8rem', lineHeight: 1.4, color: 'var(--mui-palette-text-secondary)' }}>Asked by</Typography>
-                    <Typography sx={{ fontSize: '1.125rem', lineHeight: 1.4, fontWeight: 700, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{request.submittedByName}</Typography>
+                    <Typography sx={{ fontSize: compact ? '0.94rem' : '1.125rem', lineHeight: 1.4, fontWeight: 700, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{request.submittedByName}</Typography>
                 </Box>
-                <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>{fmtInstant(request.submittedAt)}</Typography>
+                <Typography sx={{ ...(compact ? { flexBasis: '100%' } : {}), fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>{fmtInstant(request.submittedAt)}</Typography>
             </Box>
         </Box>
     );

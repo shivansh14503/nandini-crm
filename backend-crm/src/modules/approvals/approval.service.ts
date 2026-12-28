@@ -11,7 +11,7 @@ import { canAccessRecord, hasAdminArea } from '../shared/accessControl.js';
 import { canEditRecord, VIEW_ONLY_RECORD_MESSAGE, type EditableRow } from '../shared/recordEditAccess.js';
 import { APPROVAL_USER, type ApprovalModule, type HoldAction, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
 import { describeStep, mayRecall, type GateState } from './approval.core.js';
-import { approvalStanding, holdsOf } from './approval.engine.js';
+import { approvalStanding, fillFigures, holdsOf } from './approval.engine.js';
 import { approvalConditionFields, parseSteps } from './approval.processes.js';
 import { loadApprovals } from './approval.setting.js';
 import type { adminRequestListSchema, myRequestListSchema } from './approval.validator.js';
@@ -57,7 +57,7 @@ export interface ApprovalRequestDto {
     steps: ApprovalStepDto[];
     /** The entry conditions that held. */
     reasons: string[];
-    /** The reasons that are discounts over the policy, as figures (CRM-736); empty for a request made before they were kept. */
+    /** The reasons that are discounts over the policy, as figures (CRM-736); empty for a request that ended before they were kept. */
     discounts: DiscountOver[];
     submittedBy: string;
     submittedByName: string;
@@ -203,8 +203,11 @@ function toRequestDto(request: RequestWithTasks, names: Names, user: AuthUser): 
 
 async function toDtos(requests: RequestWithTasks[], user: AuthUser): Promise<ApprovalRequestDto[]> {
     if (requests.length === 0) return [];
-    const names = await namesFor(requests);
-    return requests.map((r) => toRequestDto(r, names, user));
+    const [names, shown] = await Promise.all([
+        namesFor(requests),
+        Promise.all(requests.map(async (r) => (r.discountsJson === null && r.status === 'pending' && r.module === 'opportunities' ? { ...r, discountsJson: await fillFigures(r) } : r))),
+    ]);
+    return shown.map((r) => toRequestDto(r, names, user));
 }
 
 export interface RequestPage {
