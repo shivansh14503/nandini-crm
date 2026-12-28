@@ -69,7 +69,7 @@ function buildQuotationCsvColumns(showQuoteNumber: boolean, showOpportunityNumbe
         { header: 'Organization', value: (q) => q.organizationName },
         { header: 'Grand Total', value: (q) => exportMoney(q.grandTotal) },
         { header: 'Valid Until', value: (q) => exportDate(q.validUntil) },
-        { header: 'User', value: (q) => exportAssignees(q.assignedTo) },
+        { header: 'Assigned to', value: (q) => exportAssignees(q.assignedTo) },
         // Export cells keep one fixed format whatever the company display formats.
         { header: 'Date Created', value: (q) => exportDateTime(q.createdAt) },
         { header: 'Quotation Date', value: (q) => exportDate(q.quotationDate || q.quoteDate) },

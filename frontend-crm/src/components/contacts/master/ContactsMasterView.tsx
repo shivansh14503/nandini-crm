@@ -46,7 +46,7 @@ function contactCsvColumns(locationOf: (c: Contact) => string): CsvColumn<Contac
     return [
         { header: 'Contact No.', value: (c) => c.contactCode },
         { header: 'Name', value: (c) => c.name },
-        { header: 'Job Title', value: (c) => c.designation },
+        { header: 'Designation', value: (c) => c.designation },
         { header: 'Organization Name', value: (c) => c.organizationName },
         { header: 'Mobile', value: (c) => contactPhoneText(c.mobile) },
         { header: 'Office Phone', value: (c) => contactPhoneText(c.officePhone) },
