@@ -86,7 +86,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     // The role as Admin › Users holds it now (a renamed role, or a role changed since sign-in), not the token's copy.
     await ensureFresh();
     req.user = { id: verified.id, username: verified.username, role: currentRoleOf(verified.id, verified.role) };
-    req.auth = { jti: verified.jti, tracked: verified.tracked, ...(verified.impersonator ? { impersonator: verified.impersonator } : {}) };
+    req.auth = { jti: verified.jti, tracked: verified.tracked, ...(verified.firstSignIn ? { firstSignIn: true } : {}), ...(verified.impersonator ? { impersonator: verified.impersonator } : {}) };
     next();
 }
 

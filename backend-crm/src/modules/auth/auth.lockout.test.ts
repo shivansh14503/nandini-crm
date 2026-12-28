@@ -8,6 +8,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { authService, type LoginResult } from './auth.service.js';
 import { defaultPasswordPolicy, type PasswordPolicy } from './passwordPolicy.js';
 import { sessionService } from './session.service.js';
+import { tokenService } from './token.service.js';
 
 /** Sign-in with account lockout, on a User double over the real Prisma client (restored after each test). */
 interface Row {
@@ -132,9 +133,12 @@ describe('sign-in with account lockout', () => {
         Object.assign(row, { lockedUntil: new Date(Date.now() - 1000), failedLoginCount: 3, lastFailedLoginAt: new Date() });
         const result = (await signIn('Right2026')) as LoginResult;
         assert.equal(result.user.username, 'asha.k');
+        assert.equal(tokenService.verifyToken(result.token).firstSignIn, true);
         assert.equal(row.failedLoginCount, 0);
         assert.equal(row.lockedUntil, null);
         assert.equal(row.lastFailedLoginAt, null);
+        const again = (await signIn('Right2026')) as LoginResult;
+        assert.equal(tokenService.verifyToken(again.token).firstSignIn, undefined);
     });
 });
 
