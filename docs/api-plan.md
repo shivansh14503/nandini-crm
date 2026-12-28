@@ -2149,8 +2149,8 @@ escalateHours, escalateTo, fallbackApprover, whenNobody, exemptAdmins, holds, cr
 step | fallback | admins | escalation, comment, decidedAt }] }], reasons, discounts, submittedBy, submittedByName, submittedAt, closedAt, closedByName, closeComment,
 canDecide, canRecall }`. `discounts` (CRM-736): the reasons that are discounts over the policy, as figures in rupees: `[{ kind:
 'product' | 'combined', productName, asked, permissible, overBy, askedPercent, permissiblePercent, parts: { productDiscount,
-commission, lumpSumDiscount } | null, reason }]` (`reason` is its sentence in `reasons`; empty for a request made before
-they were kept). `canRecall`: the requester, or an Automation admin who isn't one of the request's approvers.
+commission, lumpSumDiscount } | null, reason }]` (`reason` is its sentence in `reasons`; empty for a request that
+ended before they were kept). `canRecall`: the requester, or an Automation admin who isn't one of the request's approvers.
 
 | Method | Path | Notes |
 | --- | --- | --- |

@@ -25,7 +25,7 @@ import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { APPROVALS_ENTITY_MODULE, APPROVAL_USER, isApprovalModule, MAX_STEP_APPROVERS, MODULE_HOLDS, SWEEP_BATCH, type ApprovalModule, type HoldAction, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
 import { DISCOUNT_BREACH_FIELDS, isDiscountBreachField, type DiscountBreaches, type DiscountOver } from '../discount-policy/discountPolicy.core.js';
 import { dealDiscountBreaches } from '../discount-policy/discountPolicy.service.js';
-import { approvalRecord, fingerprintOf, gateState, heldText, matchedReasons, mayRecall, parseHolds, policyFigures, statusOfGate, stepOutcome, withPolicyReasons, type ApprovalNeed, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
+import { approvalRecord, figuresOfReasons, fingerprintOf, gateState, heldText, matchedReasons, mayRecall, parseHolds, policyFigures, statusOfGate, stepOutcome, withPolicyReasons, type ApprovalNeed, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
 import { setApprovalStatus, syncApprovalStatus } from './approval.status.js';
 import { openKeyOf } from './approval.lock.js';
 import { activeProcesses, approvalConditionFields, parseSteps, toProcessDef, type ApprovalProcessRow } from './approval.processes.js';
@@ -146,6 +146,18 @@ async function assess(module: ApprovalModule, entityId: string | null, raw: Reco
         return { process, state, fingerprint, reasons, discounts: policyFigures(process.conditions, read.breaches), last };
     }
     return null;
+}
+
+/**
+ * The figures of a waiting request sent before they were kept (CRM-736), worked out from its deal, which is locked while
+ * it waits: only those that read as the reasons it was sent with. Stored, so each request is looked at once.
+ */
+export async function fillFigures(request: ApprovalRequest): Promise<string> {
+    const deal = await loadRecord('opportunities', request.entityId);
+    const breaches = deal ? await dealDiscountBreaches(deal) : {};
+    const discountsJson = JSON.stringify(figuresOfReasons(reasonsOf(request), breaches));
+    await prisma.approvalRequest.updateMany({ where: { id: request.id, discountsJson: null }, data: { discountsJson } });
+    return discountsJson;
 }
 
 async function standingOf(module: ApprovalModule, entityId: string, sendBy: string | undefined): Promise<ApprovalStanding> {
@@ -385,7 +397,7 @@ async function openRequest(tx: TransactionClient, input: NewRequest, notices: No
             stepStartedAt: now,
             fingerprint: input.fingerprint,
             reasonsJson: JSON.stringify(input.reasons),
-            discountsJson: input.discounts.length > 0 ? JSON.stringify(input.discounts) : null,
+            discountsJson: JSON.stringify(input.discounts),
             returnStage: input.returnStage ?? null,
             submittedBy: input.submitter,
             submittedAt: now,

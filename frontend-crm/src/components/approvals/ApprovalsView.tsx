@@ -68,7 +68,7 @@ export function ApprovalsView() {
                     <EmptyState icon={<FactCheckOutlinedIcon sx={{ fontSize: 36 }} />} title={EMPTY[tab].title} description={EMPTY[tab].description} />
                 ) : (
                     <>
-                        <Box component="ul" sx={{ m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        <Box component="ul" sx={{ m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                             {items.map((request) => (
                                 <ApprovalRequestRow key={request.id} request={request} onOpen={() => open(request.id)} />
                             ))}

@@ -181,6 +181,12 @@ export function policyFigures(root: ConditionGroup, breaches: DiscountBreaches):
     return [...new Map(over.map((o) => [o.reason, o])).values()];
 }
 
+/** The figures behind the reasons of a request sent before they were kept: those over the policy that read exactly as one of them. */
+export function figuresOfReasons(reasons: readonly string[], breaches: DiscountBreaches): DiscountOver[] {
+    const over = DISCOUNT_BREACH_FIELDS.flatMap((key) => breaches[key]?.over ?? []);
+    return [...new Map(over.map((o) => [o.reason, o])).values()].filter((o) => reasons.includes(o.reason));
+}
+
 /**
  * Whether a person may take a pending request back: its requester, or an Automation admin who isn't one of its
  * approvers. An approver approves or rejects (CRM-736).

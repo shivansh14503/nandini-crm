@@ -55,7 +55,7 @@ export function ApprovalRequestLog({ module, processes, onDone }: ApprovalReques
                 <EmptyState icon={<HistoryRoundedIcon sx={{ fontSize: 36 }} />} title="Nothing here yet" description="When a record needs approval, its request shows up here." />
             ) : (
                 <>
-                    <Box component="ul" sx={{ m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <Box component="ul" sx={{ m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                         {items.map((request) => (
                             <ApprovalRequestRow key={request.id} request={request} onOpen={() => setOpenId(request.id)} />
                         ))}

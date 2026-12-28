@@ -6742,7 +6742,10 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   much it is over the discount policy, and a table of asked for / permissible / over by from the request's `discounts`,
   kept in `discountsJson` when it is made; other reasons as a list), who can approve and the reader's decision in a panel
   on the right (`ApprovalPeople`, `ApprovalDecision`), below on phones, tablets and in a drawer. `SendForApprovalDialog`
-  shows the same `ApprovalReasons` to the person about to send it (CRM-737).
+  shows the same `ApprovalReasons` to the person about to send it (CRM-737). In lists (`/approvals`, the admin's log) a
+  request is a card in the same look (`ApprovalRequestRow`, CRM-740): record and status, who asked, the discounts in
+  short with asked for / permissible / over by, and who it waits for. A request that was already waiting when the figures
+  came gets them from its deal, locked meanwhile, the first time it is read (`fillFigures`).
 
 ### 8.44 Discount policy (CRM-696; first built as SAL-03, CRM-424)
 
