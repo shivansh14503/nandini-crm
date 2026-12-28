@@ -29,7 +29,7 @@ export const ADMIN_AREA_LABELS: Record<AdminAreaKey, string> = {
     channels: 'Channels and integrations',
     data: 'Data',
     monitoring: 'Monitoring',
-    pulse: 'Pulse settings',
+    pulse: 'Pulse',
 };
 
 /**
