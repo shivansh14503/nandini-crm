@@ -86,7 +86,7 @@ pulseRouter.use((_req, res, next) => {
 });
 
 pulseRouter.get('/me', async (req: Request, res: Response) => {
-    sendSuccess(res, await pulseMe(requireUser(req), { impersonated: Boolean(req.auth?.impersonator) }));
+    sendSuccess(res, await pulseMe(requireUser(req), { impersonated: Boolean(req.auth?.impersonator), firstSignIn: req.auth?.firstSignIn }));
 });
 
 pulseRouter.post('/beat', limit('beat'), async (req: Request, res: Response) => {

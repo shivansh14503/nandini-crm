@@ -12,7 +12,8 @@ const PulseNoticeDialog = dynamic(() => import('../PulseNoticeDialog').then((m) 
 
 /**
  * Tells the server what the signed-in person has open, once a minute and when it changes (Pulse, CRM-686), and asks them
- * to accept the notice to staff before anything is told (CRM-687). Mounted once in the root layout.
+ * to accept the notice to staff before anything is told (CRM-687), but not the first time they are signed in (CRM-720).
+ * Mounted once in the root layout.
  */
 export function PulseTracker() {
     const { user } = useAuth();
@@ -38,6 +39,6 @@ export function PulseTracker() {
         beats.current?.moved();
     }, [pathname]);
 
-    if (!user || !me?.notice?.toAccept || later || !pathname || isPublic(pathname)) return null;
+    if (!user || !me?.notice?.ask || later || !pathname || isPublic(pathname)) return null;
     return <PulseNoticeDialog text={me.notice.text} onLater={() => setLater(true)} />;
 }

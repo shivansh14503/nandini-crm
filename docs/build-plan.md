@@ -1917,6 +1917,7 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 - [x] Daily goals for calls, meetings and follow-ups, on Right now, Team, a person's day and My day (CRM-713).
 - [x] CRM usage: who hardly signs in, which modules nobody uses (CRM-714).
 - [x] Neglected records: open leads and opportunities nobody has touched (CRM-715).
+- [x] The notice to staff stays away during a person's very first session and comes at their next sign-in (CRM-720, 2026-12-28).
 
 ### Phase 34 — Combined discount policy (epic CRM-696, 2026-12-24)
 

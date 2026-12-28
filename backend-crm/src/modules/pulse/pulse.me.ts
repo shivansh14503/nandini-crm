@@ -12,8 +12,11 @@ export interface PulseMeDto {
     enabled: boolean;
     /** Their activity is recorded: the web app sends beats. */
     recording: boolean;
-    /** What the CRM records about them; `toAccept` = nothing is recorded before they accept it. Null while Pulse is off. */
-    notice: { text: string; toAccept: boolean } | null;
+    /**
+     * What the CRM records about them; `toAccept` = nothing is recorded before they accept it. `ask` = the web app asks them
+     * by itself: not the first time they are signed in (CRM-720). Null while Pulse is off.
+     */
+    notice: { text: string; toAccept: boolean; ask: boolean } | null;
     /** Whose activity they may see on the Pulse page. */
     sees: Sight['kind'];
     /** They may export it. */
@@ -26,13 +29,13 @@ export interface PulseMeDto {
     ownDay: boolean;
 }
 
-export async function pulseMe(user: AuthUser, { impersonated = false } = {}): Promise<PulseMeDto> {
+export async function pulseMe(user: AuthUser, { impersonated = false, firstSignIn = false } = {}): Promise<PulseMeDto> {
     const { enabled, notice, access } = await loadPulse();
     const toAccept = enabled && !impersonated && !(await hasAccepted(user.id, notice.text));
     return {
         enabled,
         recording: enabled && !impersonated && !toAccept,
-        notice: enabled ? { text: notice.text, toAccept } : null,
+        notice: enabled ? { text: notice.text, toAccept, ask: toAccept && !firstSignIn } : null,
         sees: sightOf(user).kind,
         canExport: mayExport(user),
         setsGoals: setsDailyGoals(user),
