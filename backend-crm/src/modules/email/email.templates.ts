@@ -18,6 +18,7 @@ export const EMAIL_TEMPLATE_KEYS = [
     'account_locked',
     'morning_summary',
     'security_alert',
+    'new_sign_in',
     'system_health',
     'web_form_thank_you',
     'dev_project_update',
@@ -176,7 +177,7 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
         key: 'security_alert',
         name: 'Security alert',
         description:
-            'Sent to every admin of the Monitoring area when a security alert rule fires (failed sign-ins, many deletes, a large export, admin access granted), if Email admins is on in the alert rules.',
+            'Sent to every admin of the Monitoring area when a security alert rule fires (failed sign-ins, many deletes, a large export, many records opened, a sign-in from a new device, admin access granted), if Email admins is on in the alert rules.',
         status: 'active',
         // The link to the alert is plain text in the body: it is no credential (only Monitoring admins can open it).
         hasLink: false,
@@ -195,6 +196,29 @@ export const EMAIL_TEMPLATES: Readonly<Record<EmailTemplateKey, EmailTemplateDef
             buttonLabel: null,
             afterButton: null,
             footer: 'You get this email because you are an admin of the Monitoring area of {{appName}}. The alert rules are on Admin › Audit Log › Alerts.',
+        },
+    },
+    new_sign_in: {
+        key: 'new_sign_in',
+        name: 'New sign-in',
+        description: 'Sent to a user when somebody signs in to their account from a browser it wasn’t used with before.',
+        status: 'active',
+        // The link to My Profile is plain text in the body: it is no credential.
+        hasLink: false,
+        mergeFields: [
+            ...COMMON,
+            { key: 'device', label: 'Device', sample: 'Chrome on Windows' },
+            { key: 'time', label: 'Signed in at', sample: 'Sat, 26 Dec 2026, 12:40 pm IST' },
+            { key: 'ip', label: 'IP address', sample: '203.0.113.5' },
+            { key: 'securityUrl', label: 'Security page link', sample: 'https://crm.nandiniinfosys.com/profile?tab=security' },
+        ],
+        defaults: {
+            subject: 'New sign-in to your {{appName}} account',
+            heading: 'New sign-in to your account',
+            body: 'Hi {{firstName}},\n\nYour {{appName}} account ({{username}}) was signed in to from a browser we haven’t seen you use before.\n\nDevice: {{device}}\nTime: {{time}}\nIP address: {{ip}}\n\nIf this was you, there is nothing to do.\n\nIf it wasn’t, change your password and sign out your other sessions straight away: {{securityUrl}}',
+            buttonLabel: null,
+            afterButton: null,
+            footer: 'If you can’t sign in, tell your administrator.',
         },
     },
     system_health: {

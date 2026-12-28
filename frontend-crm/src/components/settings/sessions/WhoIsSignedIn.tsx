@@ -15,7 +15,7 @@ import { useAdminRevokeAllSessions, useAdminRevokeSession, useAdminSessions } fr
 import { useAdminUsersMeta } from '@/hooks/queries/useUserAdmin';
 import type { AdminSessionDto } from '@/types/sessionsAdmin.types';
 import { formatDateTime } from '@/utils/date';
-import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
+import { adminGrantOf, mayManageRole } from '@/utils/adminRoles';
 import { isSuperAdminRole, normalizeRole } from '@/utils/roleAccess';
 import { groupByPerson, type SignedInPerson as Person } from './sessionPeople';
 
@@ -210,7 +210,7 @@ export function WhoIsSignedIn({ notify }: { notify: Notify }) {
                     // role signs them out (as in Admin › Users).
                     const superLocked = isSuperAdminRole(person.role) && !isSuperAdminRole(me?.role);
                     const role = (meta.data?.roles ?? []).find((r) => normalizeRole(r.name) === normalizeRole(person.role ?? ''));
-                    const locked = superLocked || !mayManageRoleAreas(adminGrantOf(me), role);
+                    const locked = superLocked || !mayManageRole(adminGrantOf(me), role);
                     return (
                         <Box key={person.userId} component="section" aria-label={person.name} sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>
                             <Box sx={{ ...panelHeaderSx, display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>

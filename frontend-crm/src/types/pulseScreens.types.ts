@@ -34,6 +34,24 @@ export interface PulseDue {
     late: number;
 }
 
+/** What a daily goal is set for. Meetings count visits too; follow-ups are those made on leads and opportunities. */
+export type PulseGoalKey = 'calls' | 'meetings' | 'followUps';
+
+/** What was asked for on a day, or on the days of a period, and what was done on them. */
+export interface PulseGoal {
+    key: PulseGoalKey;
+    target: number;
+    done: number;
+}
+
+/** Somebody's daily goals. */
+export interface PulseGoals {
+    /** How much of them is reached, in %: the average, none counting for more than all of it. */
+    share: number;
+    /** At least one. */
+    goals: PulseGoal[];
+}
+
 /** Why somebody needs attention: not signed in, idle for long, a lot late, or often not done on time. */
 export type PulseFlag = 'missing' | 'idle' | 'late' | 'slipping';
 
@@ -92,6 +110,8 @@ export interface PulseNowRow {
     day: PulseStretch[];
     activeSeconds: number;
     due: PulseDue;
+    /** Today's goals so far; null without any, or away. */
+    goals: PulseGoals | null;
     /** The share done on time over the last working days, in %, when that is why they need attention. */
     onTime: number | null;
     /** Somebody reminded them a short while ago. */
@@ -143,6 +163,12 @@ export interface PulseFigure {
     usual: number | null;
 }
 
+/** One a daily goal can be set for. */
+export interface PulseGoalFigure extends PulseFigure {
+    /** The day's goal; null without one. */
+    goal: number | null;
+}
+
 /** Something still to do today. */
 export interface PulseTask {
     record: PulseRecord;
@@ -174,8 +200,10 @@ export interface PulsePersonDay {
     /** The newest first. */
     moments: PulseMoment[];
     /** Usual = by this time of day, for today. Meetings count visits too; both null when Pulse leaves them out (a setting). */
-    calls: PulseFigure | null;
-    meetings: PulseFigure | null;
+    calls: PulseGoalFigure | null;
+    meetings: PulseGoalFigure | null;
+    /** Made on leads and opportunities. */
+    followUps: PulseGoalFigure;
     emails: PulseFigure;
     changes: PulseFigure;
     activeSeconds: PulseFigure;
@@ -215,6 +243,8 @@ export interface PulseWork {
     /** The share done by its date, in %, of what was due before today; null when nothing was. */
     onTime: number | null;
     followUps: number;
+    /** The daily goals of the days before today, added up; null without any. */
+    goals: PulseGoals | null;
     /** Null when Pulse leaves them out (a setting). Meetings count visits too. */
     calls: number | null;
     meetings: number | null;
@@ -251,4 +281,100 @@ export interface PulseTeamWork {
     /** From how much done on time (in %) somebody doesn't need attention; null = that rule is off. */
     onTimeBelow: number | null;
     teams: PulseTeam[];
+}
+
+// ── CRM usage ────────────────────────────────────────────────────────────────
+
+/** How often somebody uses the CRM: on no day, on fewer than a quarter of the days, fewer than 60%, or more. */
+export type PulseUsageLevel = 'never' | 'hardly' | 'sometimes' | 'regularly';
+
+export interface PulseUsageRow {
+    person: PulsePerson;
+    /** Null when it can't be told: on leave, the notice isn't accepted, or no day is over yet. */
+    level: PulseUsageLevel | null;
+    /** The days they used the CRM (opened it, signed in or changed something), out of the working days they were there. */
+    days: number;
+    of: number;
+    /** Average active time on the days they were active. */
+    activeSeconds: number;
+    /** Things they created, changed or deleted. */
+    changes: number;
+    /** Whenever that was; null = never. */
+    lastSeen: string | null;
+    onLeave: boolean;
+    /** The pages they open are recorded: they accepted the notice. Else only sign-ins and changes are known. */
+    recorded: boolean;
+    /** They haven't set a password yet. */
+    invited: boolean;
+    /** Modules they used, and those their role opens that they didn't. */
+    modules: string[];
+    unused: string[];
+}
+
+export interface PulseUsage {
+    asOf: string;
+    today: string;
+    /** Up to today. */
+    period: PulseDays;
+    /** The first day Pulse recorded anything, when that is later than the period begins: nothing counts from before it. */
+    since: string | null;
+    /** Who uses it least first. */
+    people: PulseUsageRow[];
+    /** How many of the people who can open a module used it, the least used first; null while Pulse doesn't record pages (a setting). */
+    modules: { module: string; people: number; of: number }[] | null;
+    teams: PulseTeam[];
+}
+
+// ── Neglected records ────────────────────────────────────────────────────────
+
+/** What the list can be narrowed to: a module, those whose last follow-up went by, and those with none planned. */
+export type PulseNeglectedKind = 'leads' | 'opportunities' | 'missed' | 'unplanned';
+
+export interface PulseNeglectedOwner {
+    username: string;
+    name: string;
+    photoUrl: string | null;
+    /** False: they no longer sign in. */
+    active: boolean;
+}
+
+/** An open lead or opportunity nothing has happened on for days. */
+export interface PulseNeglectedRow {
+    record: PulseRecord;
+    /** Whose it is. */
+    owners: PulseNeglectedOwner[];
+    /** Its Status or Sales Stage, and what an opportunity is worth; null when the viewer may not open it. */
+    stage: string | null;
+    amount: number | null;
+    /** The day of the last that happened on it, or of its last follow-up when that is later. */
+    since: string;
+    /** The day that follow-up was due; null = none was planned. */
+    missed: string | null;
+    remindedAt: string | null;
+}
+
+export interface PulseNeglected {
+    asOf: string;
+    today: string;
+    /** Untouched for at least so many days. */
+    days: number;
+    /** How many of each kind, of the owner asked for. */
+    counts: Record<PulseNeglectedKind, number>;
+    /** Who has how many of the kind asked for, the most first. */
+    owners: (PulseNeglectedOwner & { count: number })[];
+    /** One page of those asked for, neglected longest first. */
+    records: PulseNeglectedRow[];
+    /** How many were asked for in all. */
+    total: number;
+    /** Where the next page begins; null on the last. */
+    next: number | null;
+    teams: PulseTeam[];
+}
+
+// ── Daily goals ──────────────────────────────────────────────────────────────
+
+/** The people whose daily goals the viewer sets, by name, with the goals they have today (null = none), one per metric. */
+export interface PulseDailyGoals {
+    metrics: { key: PulseGoalKey; label: string; money: boolean; max: number }[];
+    people: { username: string; name: string; photoUrl: string | null; targets: (number | null)[] }[];
 }

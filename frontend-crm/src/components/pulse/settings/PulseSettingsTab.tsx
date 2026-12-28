@@ -1,13 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, Box, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
+import Link from 'next/link';
+import { Alert, Box, Button, Skeleton, Typography } from '@mui/material';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import { useQueryClient } from '@tanstack/react-query';
 import { SaveActions } from '@/components/common/SaveActions';
 import { LongTextInput } from '@/components/forms/LongTextInput';
 import { TimePicker } from '@/components/forms/TimePicker';
-import { errorMessage, inputSx, LabeledSwitch } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, LabeledSwitch, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { ROUTES } from '@/config/constants';
+import { useAuth } from '@/context/AuthContext';
 import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { pulseKeys } from '@/hooks/queries/usePulse';
@@ -21,9 +24,10 @@ import {
     PULSE_SETTING_KEY,
     type PulseSettings,
 } from '@/types/pulse.types';
+import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtInstant } from '@/utils/formats';
 import { PulseFrame } from '../PulseFrame';
-import type { PulseTab } from '../tabs';
+import { pulseHref, type PulseTab } from '../tabs';
 import { NoticeStatus } from './NoticeStatus';
 import { ChoiceField, FIELD_WIDTH, SettingCard, SettingRow } from './SettingRows';
 
@@ -31,11 +35,12 @@ const NOT_SIGNED_IN_DEFAULT = '11:00';
 const minutes = (n: number) => `${n} minutes`;
 
 /**
- * Pulse › Settings (CRM-687): whether activity is recorded, what counts as needing attention, what is recorded, who sees
- * it, the notice staff accept first and how long it is kept. Saves the `monitoring.pulse` setting as a whole.
+ * Pulse › Settings (CRM-687): whether activity is recorded, what counts as needing attention, what is recorded,
+ * the notice staff accept first and how long it is kept. Saves the `monitoring.pulse` setting as a whole.
  */
 export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
     useMasterData();
+    const { user } = useAuth();
     const queryClient = useQueryClient();
     const { query, save, reset } = useAdminSetting<PulseSettings>(PULSE_SETTING_KEY);
     const setting = query.data;
@@ -157,14 +162,20 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
                 </Box>
                 <Box sx={columnSx}>
                     <SettingCard title="Who can see Pulse">
-                        <SettingRow label="Admins" hint="With the Monitoring area">
-                            <Typography sx={fixedSx}>Everyone</Typography>
+                        <SettingRow label="The activity of others" hint="Set for each role, with the right to export">
+                            {hasAdminArea(user, 'users') && (
+                                <Button component={Link} href={ROUTES.ADMIN_ROLES} variant="outlined" size="small" sx={{ ...secondaryButtonSx, minHeight: 36 }}>
+                                    Open Roles
+                                </Button>
+                            )}
                         </SettingRow>
-                        <SettingRow label="Managers" hint="Anyone with people reporting to them">
-                            <SightField label="Managers" on={access.managers} yes="People who report to them" no="Nobody" onChange={(managers) => set('access', { managers })} />
+                        <SettingRow label="Their own day" hint="Everyone, in My Profile">
+                            <LabeledSwitch label="Their own day" checked={access.ownDay} onChange={(ownDay) => set('access', { ownDay })} />
                         </SettingRow>
-                        <SettingRow label="Everyone else" hint="In My Profile">
-                            <SightField label="Everyone else" on={access.ownDay} yes="Only their own day" no="Nothing" onChange={(ownDay) => set('access', { ownDay })} />
+                        <SettingRow label="Who looked" hint="Every view and export is kept in the audit log">
+                            <Button component={Link} href={pulseHref('views')} variant="outlined" size="small" sx={{ ...secondaryButtonSx, minHeight: 36 }}>
+                                Open view log
+                            </Button>
                         </SettingRow>
                     </SettingCard>
                     <SettingCard title="Notice to staff">
@@ -178,13 +189,10 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
                                 onChange={(text) => set('notice', { text })}
                                 htmlInputProps={{ id: 'pulse-notice' }}
                                 error={blankNotice ? 'Write the notice staff see.' : undefined}
-                                helperText={newNotice && notice.ask ? 'A new text asks everyone again.' : undefined}
+                                helperText={newNotice ? 'A new text asks everyone again.' : 'Nothing is recorded about anyone before they accept it.'}
                             />
                         </Box>
-                        <SettingRow label="Ask everyone to accept it" hint="Nothing is recorded about them before">
-                            <LabeledSwitch label="Ask everyone to accept it" checked={notice.ask} onChange={(ask) => set('notice', { ask })} />
-                        </SettingRow>
-                        {setting.value.enabled && setting.value.notice.ask && <NoticeStatus />}
+                        {setting.value.enabled && <NoticeStatus />}
                     </SettingCard>
                     <SettingCard title="Daily summary">
                         <SettingRow label="Email to each manager" hint="Their people’s day: late work, who needs attention, what got done">
@@ -212,18 +220,7 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
     );
 }
 
-/** Whom a kind of person sees. */
-function SightField({ label, on, yes, no, onChange }: { label: string; on: boolean; yes: string; no: string; onChange: (on: boolean) => void }) {
-    return (
-        <TextField select size="small" value={on ? 'yes' : 'no'} onChange={(event) => onChange(event.target.value === 'yes')} slotProps={{ htmlInput: { 'aria-label': `${label} see` } }} sx={{ ...inputSx, width: 230 }}>
-            <MenuItem value="yes">{yes}</MenuItem>
-            <MenuItem value="no">{no}</MenuItem>
-        </TextField>
-    );
-}
-
 const columnSx = { display: 'flex', flexDirection: 'column', gap: { xs: '12px', md: '14px' }, minWidth: 0 } as const;
-const fixedSx = { fontSize: '0.86rem', color: 'var(--mui-palette-text-primary)' } as const;
 const neverSx = {
     display: 'flex',
     alignItems: 'center',

@@ -1,6 +1,6 @@
 # Nandini CRM — System Design
 
-> **Status:** living document. Describes the system as built (code as of 2026-12-24: a clear (×) button in every dropdown, CRM-704 (§8.66); the combined discount policy, one rule for everyone (§8.44); real numbers in Excel exports, CRM-695 (§8.19); Pulse, who is using what in the CRM (§8.65); how a change to a dashboard is kept when it is open twice, and what a dashlet's own time means (§8.33); as of 2026-12-23: dashlets that everybody sets up for themselves, and a tab for each saved dashboard (§8.33); as of 2026-12-22: the redesigned Dashboard page (§8.33); as of 2026-12-16: record PDF Preview in the browser's own viewer, titled by the file name, CRM-578 (§8.61); Admin › Global Search settings, CRM-574, fields users can search by, CRM-583 / CRM-584 (§8.60); document file names, CRM-572 (§8.58); picker fills taken back with the pick, CRM-568 (§8.57); as of 2026-12-08: Development Projects from a won opportunity, CRM-315; Close Project, Reopen and Timeline, CRM-311; emails, bell alerts and reminders, CRM-310; version loop, CRM-309, screens, CRM-308, and backend foundation, CRM-307 (§8.31); company profile, logo, financial year start and time zone, ORG-01 (§8.30); currencies and exchange rates on quotations, ORG-04 (§8.29); as of 2026-12-07: jobs monitor and worker heartbeat, SYS-02 (§3.6c); web-to-lead forms, SAL-05 (§8.28); IndiaMART enquiries into leads, INT-01 (§8.25); one Admin › Integrations page with All integrations, Calendar & email and People tabs, INT-07 + CRM-275 (§8.25, §8.5); as of 2026-12-05: auto-assignment engine and rule run log, AUT-02 + F-05: engine, admin page, "Why was this assigned?" and the blank Assigned To on the lead form (§8.22); business hours and the business time core, ORG-02 (§8.21); recycle bin and purge after N days, DAT-06 (§8.20); server-built CSV / Excel list exports and export field sets, DAT-05 PR B (§8.19); export limit per role and Export history, DAT-05 PR A (§8.19); saved column mappings, DAT-04 PR E (§8.18); import preview, DAT-04 PR C (§5 Import flow); update existing records by import, DAT-04 PR B / CRM-261 (§5 Import flow); "Undo this import", DAT-04 PR D / CRM-261 (§5.11, the `crm-import-undo` queue, resume in the §5.10 sweep); import runs and read-only Import history, DAT-04 PR A / CRM-261 (§5 Import flow, §5.10 interrupted import sweep, §8.18); as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
+> **Status:** living document. Describes the system as built (code as of 2026-12-26: business and support by year and products not bought yet, on the 360 tab, CRM-719 (§8.67); customer health, who needs us and why, CRM-718 (§8.67); Customer 360, everything about a customer on the 360 tab of the organization, CRM-717 (§8.67); neglected records in Pulse, open leads and opportunities nothing has happened on, CRM-715 (§8.65); CRM usage in Pulse, who hardly uses the CRM and which modules nobody opens, CRM-714 (§8.65); daily goals for calls, meetings and follow-ups in Pulse, CRM-713 (§8.65); security alerts for unusual use, many records opened and a sign-in from a new device, CRM-712 (§3.6); Pulse has rights per role, a log of who looked and request limits, CRM-711 (§8.65); the Pulse screens read faster and share their readings, CRM-710 (§8.65); as of 2026-12-25: a sub-opportunity is marked Closed Won without its invoice details, CRM-707 (§8.51); as of 2026-12-24: a clear (×) button in every dropdown, CRM-704 (§8.66); the combined discount policy, one rule for everyone (§8.44); real numbers in Excel exports, CRM-695 (§8.19); Pulse, who is using what in the CRM (§8.65); how a change to a dashboard is kept when it is open twice, and what a dashlet's own time means (§8.33); as of 2026-12-23: dashlets that everybody sets up for themselves, and a tab for each saved dashboard (§8.33); as of 2026-12-22: the redesigned Dashboard page (§8.33); as of 2026-12-16: record PDF Preview in the browser's own viewer, titled by the file name, CRM-578 (§8.61); Admin › Global Search settings, CRM-574, fields users can search by, CRM-583 / CRM-584 (§8.60); document file names, CRM-572 (§8.58); picker fills taken back with the pick, CRM-568 (§8.57); as of 2026-12-08: Development Projects from a won opportunity, CRM-315; Close Project, Reopen and Timeline, CRM-311; emails, bell alerts and reminders, CRM-310; version loop, CRM-309, screens, CRM-308, and backend foundation, CRM-307 (§8.31); company profile, logo, financial year start and time zone, ORG-01 (§8.30); currencies and exchange rates on quotations, ORG-04 (§8.29); as of 2026-12-07: jobs monitor and worker heartbeat, SYS-02 (§3.6c); web-to-lead forms, SAL-05 (§8.28); IndiaMART enquiries into leads, INT-01 (§8.25); one Admin › Integrations page with All integrations, Calendar & email and People tabs, INT-07 + CRM-275 (§8.25, §8.5); as of 2026-12-05: auto-assignment engine and rule run log, AUT-02 + F-05: engine, admin page, "Why was this assigned?" and the blank Assigned To on the lead form (§8.22); business hours and the business time core, ORG-02 (§8.21); recycle bin and purge after N days, DAT-06 (§8.20); server-built CSV / Excel list exports and export field sets, DAT-05 PR B (§8.19); export limit per role and Export history, DAT-05 PR A (§8.19); saved column mappings, DAT-04 PR E (§8.18); import preview, DAT-04 PR C (§5 Import flow); update existing records by import, DAT-04 PR B / CRM-261 (§5 Import flow); "Undo this import", DAT-04 PR D / CRM-261 (§5.11, the `crm-import-undo` queue, resume in the §5.10 sweep); import runs and read-only Import history, DAT-04 PR A / CRM-261 (§5 Import flow, §5.10 interrupted import sweep, §8.18); as of 2026-12-04: record merge and undo backend, DAT-02 PR 2 (§3.12, §5.6, §5.9); duplicate finder, DAT-02 PR 1, Admin › Data › Duplicates only (§3.11, §8.17); duplicate rules, DAT-01 PR A (§3.11, §8.17) and PR B: import skip / create-anyway outcomes, bulk saves on the rules, phone backfill (§3.11, §5, §8.17); as of 2026-12-02: mass update, `crm-mass-action` worker and quiet notifications (§5.7); as of 2026-12-01: admin home sections and search (§8.16), company settings registry (§3.8), condition engine (§3.9), merge fields (§3.10), record events outbox and `crm-events` worker (§5.6); earlier, as of 2026-11-27: audit context + ledger audit table, admin audit query API and screen, Users tab; Contracts module; Referrals module; Documents module; Activities data model and API, Calendar Phase 1 PR1; Activities screens and Calendar, PR2; notifications, reminders and mail workers, navbar bell and the morning summary email, PR3, with its review fixes; guarded cache reads for lookups, form configs and search, with its review fixes; Calendar Phase 2 P2-1, Admin › Integrations foundation: encrypted provider credentials, connection tests, calendar sync settings, company emails, with its review fixes; My Profile (Profile Phase 1): profile, photo, change password, signed-in sessions; Admin › Users (Profile Phase 2, 2026-11-26): user management, sessions revoked on deactivation / role change; Admin › Roles (2026-11-27): roles with per-module View / Create / Edit / Delete / Export / Import at All, Own or None and an admin panel switch, enforced on every module route and record; emailed set-password links for new users and admin-sent resets, replacing temporary passwords (2026-11-27); Calendar Phase 2 P2-2, employees connect / disconnect Google or Microsoft 365 calendars (replaced by P2-2b); Calendar Phase 2 P2-2b, admin-managed calendar connections: a Google service account with domain-wide delegation and a Microsoft Entra app with application permissions, automatic enrolment of everyone with a company email, in-memory tokens only, admin problem notifications; My Profile › Notifications (Profile Phase 3): bell kinds a user can turn off, the morning summary opt-out, a personal default reminder and out-of-office dates; Calendar Phase 2 P2-3a: one activity write path (system writes, write hook, lock seam, shared post-commit step), no behaviour change; Admin › Company formats (Profile Phase 5, PR5a): one company-wide date / time / number display setting, a shared formatter core, legacy styles kept until an admin saves; PR5b: the remaining ad-hoc format sites and the audit log's Before / After values follow it too; Calendar Phase 2 P2-4: lead / opportunity follow-ups create activities, locked follow-up fields, the nightly follow-up backfill; Calendar Phase 2 P2-3b: the CRM → calendar push engine (outbox, `crm-calendar-sync` queue and worker, Google / Graph event writes for enrolled people); Calendar Phase 2 P2-6: colleagues' busy times when picking a time, `GET /api/activities/busy`; Calendar Phase 2 P2-3c: the first-sync backfill, Send invitations / Retry / Add again and the sync status in the activity drawer; Calendar Phase 4: booking links, public scheduling pages `/book/<slug>` on free/busy; Calendar Phase 2 P2-5: calendar → CRM pull (Google sync tokens, Graph delta), office-hours polling, Sync now; Calendar Phase 2 P2-7: calendar webhooks (Google push channels, Graph subscriptions, `/api/webhooks/*`), the slower safety-net poll and the HTTPS go-live checklist; Calendar Phase 3 P3-1: Google Meet and Microsoft Teams links on activities from the owner's company calendar; Calendar Phase 4: recurring activities, CRM-authored series stored as one row per occurrence over a rolling 90-day horizon; Calendar Phase 2 P2-8: customer meetings imported from the calendar, two colleagues on one meeting, outside-organizer locks (the video meeting included; the organizer's join link shown read only), replies both ways (`rsvp` job), nightly auto-complete; Calendar Phase 4: email logging from Gmail / Outlook on contacts, leads and opportunities (§5.5, §8.10), with its review fixes (2026-11-27: no catch-up after switching off and on, purge vs running runs, Bcc never shown, sender-bound dedupe, capped times, snippets cleared when off, job ids / priority); booking links' default video meeting and on-demand pulls never absorbed by a finished job; as of 2026-11-27).
 > Update it in the same change that alters architecture, infrastructure, Redis usage, queues or security.
 > Related: [Database design](database-design.md) · [API plan](api-plan.md) · [Build plan](build-plan.md)
 
@@ -264,6 +264,8 @@ SQL Server is the only source of truth; Redis only ever holds derived or disposa
 - On success the API signs a **JWT** (HS256, `JWT_SECRET`, expiry = `SESSION_TTL_SECONDS`, default 8 h) with
   `{ id, username, role, tracked, jti }` (plus `imp` on a "Sign in as" session, below) and sets it as an **httpOnly cookie** named `token`
   (`secure` in production, `SameSite=Lax` unless `COOKIE_SAME_SITE` says otherwise). A `Bearer` header is accepted as a fallback.
+- **The browser's own cookie** (`token_device`, httpOnly, 400 days, CRM-712): a random value given at the first sign-in and
+  kept after signing out. It signs nobody in; it only tells one browser from another (**New devices**, below).
 - **Cross-site request guard** (CSRF, code review S2; `middlewares/requestOrigin.ts`, mounted right after the cookie
   parser): a POST, PUT, PATCH or DELETE that carries the sign-in cookie must come from the CRM's own pages:
   `Sec-Fetch-Site: same-origin`, or an `Origin` (else the `Referer`'s origin) that is CLIENT_ORIGIN, an address CORS
@@ -514,7 +516,7 @@ A user's role is the name in `Users.role`; what it allows is the matching row of
 - **Admin areas** (SEC-10, CRM-220; `Roles.adminPanel` + `Roles.adminAreasJson`, `roles/adminAreas.ts`): a role holds
   no admin access, **full admin** (every area, including areas added later; every role that had the admin panel before
   SEC-10 reads this way, and Super Admin always does) or **some areas** of the admin home (§8.16: users, company,
-  customization, automation, sales, service, channels, data, monitoring), so HR can hold Users and security alone.
+  customization, automation, sales, service, channels, data, monitoring, pulse), so HR can hold Users and security alone.
   Each admin route checks its area with `requireAdminArea(area)` (`403` "You don't have access to this part of
   Admin."): users = Users, Roles, Security Groups, Sessions; company = company details, company formats, document
   series, holidays; customization = form configs, drawer layouts, scorecards, PDF templates / assets / saved items,
@@ -685,7 +687,11 @@ users hold with no row are added; deleted roles are not brought back.
 The frontend reads the same rules from `user.access` (`/api/auth/me`): `usePermissions()` hides New, Import, Edit,
 Export, Convert and Quick Create items, `navGroupsFor(user)` drops modules without View, and `isAdminUser(user)` shows
 the Admin Panel link. `frontend-crm/src/utils/permissions.ts` and `utils/roleAccess.ts` mirror the backend and are
-contract-tested.
+contract-tested. An open tab re-reads the role's rights every minute and when it comes back into view (`AppFreshness` →
+`refreshAccess`), so a change saved in Admin › Roles, Users or Security Groups reaches people already signed in without
+a reload (CRM-706). Every option that creates a record asks the module's Create right: Quick Create, New buttons and
+empty states, Create Contact / Create Referral Contact in the pickers, New Activity in the calendar (with selecting or
+tapping empty time) and Create Quote.
 
 **Other protections**
 
@@ -919,6 +925,8 @@ are the company setting `security.alertRules` (§3.8, area Monitoring; `alertRul
 | `failed_sign_ins` | **5** failed sign-ins from one IP in **10** minutes (threshold 2 … `LOGIN_RATE_LIMIT_MAX`, past which the sign-in limiter answers 429 and nothing counts, checked on save; a stored threshold above a since-lowered `LOGIN_RATE_LIMIT_MAX` reads clamped to it, so the rest of the setting is kept; window 1–1440 min) | the IP (`normalizeIp`) | at once, from the Redis counter `secalert:login-failed:{ip}` that every failure the sign-in limiter counts adds to (unknown usernames too, which the audit log leaves out); and by the sweep from LOGIN_FAILED entries whose `reason` is `Wrong password` or `Account locked` (deactivated, invited, expired and session-limit refusals are no attacks) |
 | `mass_deletes` | **50** or more CRM records deleted by one person in **10** minutes (5–10,000) | the username | the sweep, from DELETE entries of category DATA (bulk deletes and Mass Update write one per record). The occurrences a recurring series' delete or edit removes are left out (they share the request id of the series' own `ActivitySeries` DELETE / UPDATE entry, which counts one): "Delete all" on a daily series removes ~91 occurrences in one click |
 | `large_export` | one export of **1,000** rows or more (100–1,000,000) | `<username>:<module>` (`audit-log` for the Audit Log's own export) | after a list export (`listEngine.ts` `/export`) and after an Audit Log export finished (`auditExport.service.ts` `runExport`) |
+| `many_records` (CRM-712) | one person opened **100** or more records in a day (20–100,000) **and 3 times** (2–50) what they open on a usual day | the username | the sweep, from the day's `RecordOpen` rows (below) |
+| `new_device` (CRM-712) | a sign-in from a browser **and** an IP address the person hasn't used before | the username | after the sign-in (`signInDevice.ts`, below) |
 | `admin_granted` | someone gains admin areas (or full admin) they didn't hold | the person (or `<via>:<event id>` for several) | after the commit of Admin › Users (role change of an active user, Add user, Bulk add: one alert per request listing the new users, re-activation) and Admin › Roles (a role edit that gives its active people more areas, a deleted role whose people move to a role with more) |
 
 - **One alert per rule, subject and cooldown** (`cooldownMinutes`, built-in 60, 5–1440): a raise is skipped while
@@ -929,7 +937,23 @@ are the company setting `security.alertRules` (§3.8, area Monitoring; `alertRul
   lower-cased>:<floor(now / cooldown)>` (`alertDedupeKey`) only absorbs two raises at the same moment (the sweep and
   the sign-in counter, or several processes sweeping without Redis): the second hits the unique index (P2002) and does
   nothing. `admin_granted` has no cooldown and uses its own event id (`admin_granted:<uuid>`): every grant alerts.
-  Severity: `admin_granted` CRITICAL, the others WARNING.
+  Neither have `virus_found` and `new_device` (its event is the device). `many_records` counts a whole day, so it alerts
+  once a person and day (`onceSince`: no alert since midnight). Severity: `admin_granted` and `virus_found` CRITICAL, the
+  others WARNING.
+- **Many records opened** (`recordOpens.ts`, CRM-712): copying out customers one by one leaves no export and no delete.
+  Wherever a record is opened (`GET /api/<module>/:id` of the modules of `OPENED_RECORD_MODULES`, through
+  `recentViewsService.record`) one `RecordOpen` row a person, record and day is written, without holding the answer up; a
+  record only picked in a form doesn't count. While an admin is signed in as somebody else, the admin opened it. A usual
+  day = the average of the days with something opened among the 14 before, from 3 such days on; until then the rule's own
+  number stands for it (so a newcomer alerts at 3 × 100). Kept 30 days. The alert says how many of which module; who sees
+  everyone in Pulse can open the person's day from it.
+- **New devices** (`signInDevice.ts`, CRM-712): `UserDevice` keeps, per person, the hash of each browser's cookie
+  (`token_device`, above) with its last address. A sign-in from one that isn't there tells the **person** at once, bell and
+  email (`new_sign_in`, essential, whatever the rules say): only they know whether it was them. The Monitoring admins get
+  the `new_device` alert only when the address is new too (no device or sign-in of theirs had it in 90 days; a loopback
+  address tells nothing and counts as new), so a new PC in the office is no alert. Silent: the first sign-in ever, and, for
+  somebody without any device yet, a browser, system and address found in their sign-ins of the last 90 days. A cleared
+  cookie makes the browser a new one. Devices unused for 180 days are forgotten.
 - **Raise** (`securityAlertService.raise`, best effort, never throws): skips a rule that is off, inserts the row, then,
   **outside any transaction** (`runInTransaction` retries a deadlocked transaction, and a bell must never go out for a
   rolled-back change): audits SECURITY_ALERT (entity `SecurityAlert`, category Security, `changedBy` the person whose
@@ -951,7 +975,8 @@ are the company setting `security.alertRules` (§3.8, area Monitoring; `alertRul
   usernames }` (only accounts that exist: what an attacker typed as a username is never stored), deletes `{ username,
   windowMinutes, threshold, modules: [{ module, label, count }] }`, exports `{ username, module, moduleLabel, rows,
   total, truncated, threshold, source: list | audit-log }`, grants `{ actor, role, users: [{ username, name, role,
-  areas }] (at most 20), userCount, via }`; plus `sampleAuditIds` for the counted rules. The drawer's "Show matching
+  areas }] (at most 20), userCount, via }`, records opened `{ username, day, threshold, timesUsual, usual, modules }`, new
+  devices `{ username, device, ip }`; plus `sampleAuditIds` for the counted rules. The drawer's "Show matching
   entries" applies the Audit Log filters for that IP / user / action and the window.
 - **Handling** (`/api/admin/audit-logs/alerts…`, Monitoring area only): open → acknowledged → resolved (open →
   resolved too), each a conditional update (`WHERE status = …`) with its audit entry in one transaction
@@ -1198,7 +1223,8 @@ test). The declaring file is imported from `settings.catalog.ts`, so the API kno
   the built-in values when it can't be read).
 - **Security alert rules** (`security.alertRules`, area Monitoring, SEC-12, §3.6): `{ failedSignIns: { enabled,
   threshold, windowMinutes }, deletes: { enabled, threshold, windowMinutes }, largeExport: { enabled, rows },
-  adminGranted: { enabled }, cooldownMinutes, emailAdmins }`; edited from the Alerts tab of Admin › Audit Log. Its
+  recordsOpened: { enabled, records, timesUsual }, newDevice: { enabled }, adminGranted: { enabled }, virusFound: { enabled },
+  cooldownMinutes, emailAdmins }`; edited from the Alerts tab of Admin › Audit Log. Its
   `saveSchema` caps the failed sign-ins threshold at `LOGIN_RATE_LIMIT_MAX`; the read schema clamps a stored one above
   it.
 - **Duplicate rules** (`data.duplicateRules`, area Data, DAT-01, §3.11): `{ version: 1, modules: { <module>:
@@ -1630,6 +1656,8 @@ commands fail immediately instead of hanging, and reconnects in the background (
 | `jobs:workers:down-since` / `jobs:workers:alerted` | string (ISO instant) | 30 days | the workers watch, `SET NX` each minute while no worker beats (SYS-02) | Start of the outage, and the one bell alert per outage (§3.6c) |
 | `ratelimit:pdf:{module}:user:{id}` | counter | 60 s | `GET /:id/pdf` | 30 PDF renders / min / user |
 | `ratelimit:pdf-preview:user:{id}` | counter | 60 s | `POST /api/pdf-templates/preview` | 20 previews / min / user |
+| `ratelimit:pulse-beat:{id}` / `-read` / `-export` / `-goals` / `-remind` | counter | 60 s / 60 s / 10 min / 10 min / 10 min | `/api/pulse/*` (CRM-711, §8.65) | 120 beats / min, 120 screens read / min, 10 exports / 10 min, 60 saves of goals / 10 min, 60 reminders / 10 min, each per user (in-memory per process whenever Redis can't count; never fails open) |
+| `pulse:view:[viewer id, signed in by, screen, …]` | string `1` | 30 min, longer at each reading | `noteView` (CRM-711, §8.65) | An open visit to a Pulse screen: only its first reading is written to the audit log (in-memory per process while Redis is down) |
 | `ratelimit:activity-busy:user:{id}` | counter | 60 s | `GET /api/activities/busy` | 60 busy-time checks / min / user (in-memory per process whenever Redis can't count; never fails open) |
 | `ratelimit:activity-busy-calls:user:{id}` | counter | 60 s | `GET /api/activities/busy` (P2-6) | 120 Google / Microsoft free/busy calls / min / user, whatever the number of requests; past it the calendar part is `unavailable` (in-memory per process whenever Redis can't count; never fails open) |
 | `ratelimit:booking-view:ip:{ip}` | counter | 60 s | `GET /api/public/booking/:slug` | 60 page views / min / IP (in-memory per process whenever Redis can't count; never fails open) |
@@ -1939,7 +1967,8 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
 | `workflow_alert` (AUT-01) | a workflow rule's "Notify people" action ran on a record (§8.37); entityModule the record's module, entityId the record: opens `/<module>/<id>` | the people the rule names: the record's owner, the owner's manager, picked users, members of picked roles (active, non-group) | `workflow:<ruleId>:<recordId>:<run>:<action>:<username lower-cased>` |
 | `approval_request` / `approval_decision` (AUT-03) | a record waits for the person's approval (also each reminder and the escalation); the requester's request was approved, rejected or recalled by someone else (§8.43); a request opens `/approvals?request=<id>` (entityModule `approvals`), a decision the record's drawer, `/<module>?record=<id>` (entityModule the record's, CRM-681) | the people asked on the step; the requester | `approval:<requestId>:s<step>[:r<time> \| :esc]:<username lower-cased>`; `approval:<requestId>:<status>` |
 | `workers_down` (SYS-02) | no background worker has beaten for 3 minutes while Redis is up (§3.6c), once per outage; entityModule `jobs`, no entityId: opens `/admin/jobs` | every active, non-group user whose role holds the Monitoring admin area | `workers_down:<outage start ISO>:<username lower-cased>` |
-| `pulse_reminder` (CRM-688) | somebody presses Remind on a Pulse screen (§8.65): about the person's work in general (entityModule `dashboard`, no entityId: opens `/dashboard?id=today`) or one open record of theirs (entityModule its module, entityId the record). At most one of each in 2 hours, by whomever | the person reminded | `pulse_reminder:<username lower-cased>:<entityModule>:<entityId>:<ISO minute>` |
+| `pulse_reminder` (CRM-688) | somebody presses Remind on a Pulse screen (§8.65): about the person's work in general (entityModule `dashboard`, no entityId: opens `/dashboard?id=today`) or one open or neglected record of theirs (entityModule its module, entityId the record); or on an organization's 360 tab (§8.67), about a record with something pending there. At most one of each in 2 hours, by whomever | the person reminded | `pulse_reminder:<username lower-cased>:<entityModule>:<entityId>:<ISO minute>` |
+| `new_sign_in` (CRM-712) | somebody signs in to a person's account from a browser it wasn't used with before (§3.6); entityModule `profile`, no entityId: opens `/profile?tab=security`. Also emailed | the owner of the account | `new_sign_in:<device id>` |
 | `dev_project_update` (CRM-310) | a committed development project step (`announceDevProject`, devProject.notify.ts): created; question / answer in the Discussion; Customization Requirement Checklist changed; developer changed; version sent; test result; On Hold / Resume / Cancel; Close / Reopen (CRM-311). entityModule `development-projects`: opens `/development-projects/<id>` | created → creator and developer; question → creator; answer → who asked; requirements → developer; developer changed → new and old developer; version sent → creator; test result, hold / resume / cancel / close / reopen → developer; never the person who did it (except on create) | `dev_project:<projectId>:<event>:<comment / version id or time>:<username lower-cased>` |
 | `dev_project_reminder` (CRM-310) | the reminder sweep on a business day (`sweepDevProjectReminders`, built-in workflow rules `devProject.testingReminder` / `devProject.overdueReminder`): a version Waiting for its test ≥ 2 working days (the rule's setting), or a running project past its Expected Close Date | creator (testing); creator and developer (overdue) | `dev_project_testing:<versionId>:<username>` / `dev_project_overdue:<projectId>:<business date>:<username>` |
 
@@ -1996,7 +2025,8 @@ one per event and recipient, made unique by `dedupeKey`, never audited.
   the series keeps going. A series that still fails is logged (error) and its `updatedAt` touched, so it goes to the
   back of the queue and never blocks the others. It logs and never fails the job's other steps. Occurrences are written
   by the system writer (audit actor = the series' last writer, no notifications); reminders arm per occurrence. Then Pulse's daily totals and
-  retention (`runPulseNightly`, §8.65).
+  retention (`runPulseNightly`, §8.65), the retention of opened records and sign-in devices (§3.6), and how every customer
+  stands this month (`rememberHealth`, §8.67).
 - **Start-up and Redis recovery:** `src/jobs/worker.ts` doesn't wait for Redis, so the worker never decides degraded
   mode once at boot. On every `ready` of the shared Redis client it upserts the schedulers, re-arms pending
   reminders and runs one sweep; without Redis the one-minute fallback tick of §4.3 runs the sweep instead.
@@ -2115,7 +2145,8 @@ template first). Admin › Email has three tabs, modelled on SuiteCRM's Email ad
 - **Templates** (`EmailTemplate`, a row only when an admin changed the wording): `user_invite`, `password_reset`
   (sent by an admin), `password_reset_self` (Forgot password), `security_alert` (SEC-12: to the Monitoring admins when
   a security alert rule fires; merge fields `{{title}}`, `{{ruleLabel}}`, `{{details}}`, `{{time}}`, `{{alertUrl}}`;
-  no button: the alert's link is plain text in the body, as it is no credential), `system_health` (DAT-07 / DAT-08: to
+  no button: the alert's link is plain text in the body, as it is no credential), `new_sign_in` (CRM-712: to a person whose
+  account was signed in to from a new browser; `{{device}}`, `{{time}}`, `{{ip}}`, `{{securityUrl}}`), `system_health` (DAT-07 / DAT-08: to
   the Monitoring admins when a storage or backup warning is raised and `emailAdmins` is on; merge fields `{{title}}`,
   `{{meaning}}`, `{{action}}`, `{{time}}`, `{{pageUrl}}`; no button), and reserved for later
   `account_locked` and `morning_summary` (the morning email keeps its built-in layout for now). A template is plain text in parts
@@ -2820,7 +2851,8 @@ occurrences removed in the same request as an `ActivitySeries` DELETE / UPDATE: 
 index), each `HAVING COUNT(*) >= threshold`; for every subject found it reads up to 20 sample ids (deletes: also the
 count per module), with the same filters as the count, and raises the alert. The raise skips a subject alerted within
 the cooldown (or the rule's window, when longer), so recounting the same window each minute never alerts twice for
-the same events. **Database cost:** two indexed range queries a minute (at most the rules' window, built-in 10 minutes, of
+the same events. The records opened rule (CRM-712) reads the day's `RecordOpen` rows by their clustered key, and the two
+weeks before only for who is over its number. **Database cost:** three indexed range queries a minute (at most the rules' window, built-in 10 minutes, of
 audit entries), plus a few small reads only when a subject is over a threshold; a tick never overlaps the previous
 one. Errors are logged and the next tick tries again.
 
@@ -4393,7 +4425,7 @@ Rule for new work: `.claude/rules/dropdown-keyboard.md`.
 ### 8.16 Admin home and admin areas (`/admin`, admin plan F-06, CRM-210)
 
 `frontend-crm/src/config/adminPages.tsx` is the one list of admin pages. Each page has a key, an **admin area**
-(`ADMIN_AREAS`: users, company, customization, automation, sales, service, channels, data, monitoring), title,
+(`ADMIN_AREAS`: users, company, customization, automation, sales, service, channels, data, monitoring, pulse), title,
 description, icon, href, highlights, search keywords and optional `settings` (tabs or settings inside the page that
 search can open directly, e.g. `/admin/email?tab=queue`). The admin home shows one section per area that has pages
 (no "Coming soon" cards), a search over titles, descriptions, keywords and settings (every typed word must start a
@@ -4887,6 +4919,9 @@ flowchart TB
   `PDF renderer failed to launch Chromium` with the real error, the path, every path tried and a `fix`, and the 503
   `PDF_RENDERER_UNAVAILABLE` message names the cause.
 - Health probe: `GET /api/health` (excluded from request logs).
+- The server runs Windows, where file names ignore capitals: no two files or folders of a folder may differ only in
+  capitals, extension left out (`ReportChart.tsx` / `reportChart.ts`), or `npm run build` fails there while it passes on
+  Linux (CRM-705). `backend-crm/src/validators/fileNames.test.ts` checks both apps.
 - **Caching and updates (CRM-554)**: page HTML goes out `Cache-Control: no-cache` (next.config.ts `headers()`; Next's
   own `s-maxage=31536000` on prerendered pages would let a caching proxy serve an old deploy's page), the hashed files
   under `/_next/static` keep Next's `public, max-age=31536000, immutable`, and every API answer defaults to
@@ -5315,7 +5350,7 @@ is hidden. Edits go into the Form Builder draft and are saved with Save Changes,
   Member Of links to this one (`parentOrganizationId`; `GET /api/related/organization/:id/member_organizations`),
   shown with the Organizations list's columns; a row opens that organization. Its **Contacts** and **Opportunities**
   tables have a **Create Contact** / **Create Opportunity** button for a role that may create one: it opens
-  `/contacts/new?organizationId=` / `/opportunities/new?organizationId=`, whose form starts with the organization
+  `/contacts/new?organizationId=` / `/opportunities/new?organizationId=` (with `&productCategory=` from the 360 tab, §8.67), whose form starts with the organization
   filled in (the contact's link too; the opportunity links by the name on save, as a typed name does).
 - **Customers** (CRM-659, built-in on organizations only, after Member Organizations): the customers a partner gave
   us. It lists the organizations whose own **Partner Company** (organization form, CRM-657) is this organization, and,
@@ -5612,7 +5647,7 @@ and the role's export limit apply exactly as on the list screen.
   - *Builder.* A "Related Totals" card lists the report's totals; its dialog (`ReportTotals.tsx`) picks the linked
     records (the catalog's `children`), what to work out, a label, and "Only count records where" (the condition
     builder over the child module's fields). The page adds the totals to the pickers itself
-    (`reportTotals.ts` `catalogWithTotals`, the server's rules again), as columns, totals and, in Conditions, number
+    (`reportTotalRules.ts` `catalogWithTotals`, the server's rules again), as columns, totals and, in Conditions, number
     fields under "Related totals". A new total becomes the table's last column; removing one also removes its column,
     sort, totals and the conditions on it. A shared report opened by a role without View on the child module loses
     that total's column, and its conditions on it keep no record (the builder says so).
@@ -5620,7 +5655,7 @@ and the role's export limit apply exactly as on the list screen.
 - **Views and chart types** (RPT-07, CRM-400). Every definition carries `view` (Table / Chart / Both) and `chart`
   (Bar, Column, Stacked column, Line, Area, Pie, Donut, Funnel, Number); a table report also `chartBy` and
   `chartMeasure`. What is drawn is worked out by a few pure rules, the same on the server (`reports/report.chart.ts`)
-  and the page (`components/reports/reportChart.ts`):
+  and the page (`components/reports/reportChartRules.ts`):
   - `chartSummary(definition)` is the summary a chart plots: a summary report itself, or for a table report its
     records counted (or `chartMeasure` totalled) per value of `chartBy` under the same conditions, so a table
     report's chart is an ordinary `aggregate` run and the table stays one line per record. No `chartBy` = no chart
@@ -6150,7 +6185,7 @@ actions, webhook), the `crm-events` worker (§5.6). Tables: database-design §4.
   emails, but there is no "Owner changed" trigger or "Change the owner" action (`ownerFromParent`). "Deleted" and
   "Restored" work as for every module since they can be deleted (CRM-693). No activities or notes (activities can't link to them) and no customer
   email (not a customer email module). Run workflow is in their drawer (their list's Bulk action only deletes);
-  template "Alert when an invoice is raised" (Status changed to Closed Won).
+  template "Alert when a sub-opportunity is Closed Won" (Status changed to Closed Won).
 - **Triggers.** Created; updated; created or updated (`saved`); a field changed (any of the picked Form Builder fields,
   custom fields included: the custom field bag's diff is opened up); the owner changed (`ownerChanged`: an update that
   moved `assignedTo`; modules with an owner); a lead converted (`converted`, leads only); deleted (moved to the recycle
@@ -6576,7 +6611,8 @@ refused because a form has no previous value) and one or more **actions**:
   2026-12-17), a ticket's owner (Assigned to or a Helpdesk Team), status changes with a reason dialog, line item Tally
   Serial checks, address copy, value formats (GST, PIN, PAN, IFSC), GST Number duplicate checks only for GST
   registration types, Closed Won / Lost taking no Customer Response (Response Rules tab; a
-  lost deal keeps its last one, or the one picked in the edit form as what it was lost on).
+  lost deal keeps its last one, or the one picked in the edit form as what it was lost on, among the responses ticked in the tab's
+  Closed Lost column, CRM-708).
 - Starting rules (migration `20270225090000_field_rules_advance_amount`, CRM-387 / CRM-388): Opportunities "Advance
   Amount" shown at Advance Received and Closed Won, required at Advance Received, can't be more than Actual (Before Tax).
 - Products (migration `20270321090000_show_tally_serial`, CRM-537, `PRODUCT_TALLY_SERIAL_RULES`): Show Tally Serial No
@@ -6955,7 +6991,7 @@ Builder / record links CRM-474.
   process that holds Closed Won applies to it (the discount policy, §8.44, or any other): `dealHeldFromBilling`
   (`subOpportunity.dealApproval.ts`), while the built-in rule `subOpportunity.askDealApproval` (Admin › Workflows ›
   Sub-opportunities) is on and its conditions on the sub-opportunity hold. The parent is measured, never the part. The
-  dialog shows the reasons and sends the parent; the part keeps its typed Invoice No / Date and stays In Process, the
+  dialog shows the reasons and sends the parent; the part stays In Process, the
   parent keeps its Sales Stage (its next stage would stop the billing) and is locked while it waits. Someone marks the
   part as Closed Won once the parent is approved. The approval is remembered, so later parts and the parent's own move
   to Closed Won pass, until a figure it covers changes.
@@ -6980,7 +7016,8 @@ Builder / record links CRM-474.
   Discount, and its Round Off the paisa rounding left (≤ ₹1), so the parts add up to the parent's Grand Total exactly;
   no part may go over what is left (`409 OVER_BILLED`).
 - **Status (CRM-619):** In Process (lines, Invoice No, Invoice Date editable; the parent's details shown live) →
-  Closed Won (Invoice No and Date needed; lines and totals worked out once more, the parent's details frozen in
+  Closed Won (one click, with no popup: Invoice No and Date are the invoicing API's to fill in, not built yet, so they
+  may be empty, CRM-707; what was typed while In Process is kept; lines and totals worked out once more, the parent's details frozen in
   `frozenDetailsJson`; `closedWonAt` / `closedWonBy`). There is **no Cancel** (CRM-624, the
   Cancelled status and its Cancellation Reason / Cancelled On / By went; migration
   `20270406090000_remove_sub_opportunity_cancel` soft-deleted the rows that were Cancelled, each with a DELETE audit
@@ -7048,7 +7085,7 @@ Builder / record links CRM-474.
   it always comes from the opportunity's line, locked and empty while that has none), with amounts and the Summary Breakdown from
   `POST /opportunities/:id/sub-opportunities/preview` (the server's own math, so the editor shows what the save
   stores; nothing is saved or locked). The record page has
-  Delete, Mark as Closed Won (asks for Invoice No / Date) and View Opportunity; no Changes tab (CRM-620), no print.
+  Delete, Mark as Closed Won (one click, CRM-707) and View Opportunity; no Changes tab (CRM-620), no print.
   The parent's Line Items tab (view) shows a **Billing** card (Billing Status, deal value / Closed Won / In Process /
   left, per line ordered / Closed Won / In Process / left, in rupees for a line split by amount, its
   sub-opportunities with their Invoice No and Date). The list is `/sub-opportunities`, under Opportunities in the menu, built on the
@@ -7592,7 +7629,7 @@ Each user may connect their own Gmail (or Google Workspace) mailbox, so the cust
 ### 8.65 Pulse: who is using what (epic CRM-685)
 
 Managers see what their people have open, how active they are and what they get done. **Off until an admin switches it
-on** (Pulse › Settings, `/pulse?tab=settings`, also Admin › Monitoring › Pulse).
+on** (Pulse › Settings, `/pulse?tab=settings`, also Admin › Pulse settings).
 
 - **What is recorded.** Which page and record a person has open, and whether they are using it. Never screenshots, what
   they type, their location or anything outside the CRM. Calls, meetings, emails and changes aren't recorded again: they
@@ -7606,14 +7643,29 @@ on** (Pulse › Settings, `/pulse?tab=settings`, also Admin › Monitoring › P
   `PulseSpan` longer or starts the next one: a day is a few hundred rows a person at most. Idle counts from the last
   click, not from the moment it is noticed. More than 3 minutes without a beat = the CRM was closed: that time is nobody's.
 - **Business hours only** (setting, on): beats outside Admin › Business Hours are dropped.
-- **Notice to staff** (setting, on): each person sees the notice in a dialog and accepts it once (`PulseNoticeDialog`);
-  nothing is recorded about them before. **Not now** closes it until the next visit and blocks nothing. Changing the text
+- **Notice to staff**: each person sees the notice in a dialog and accepts it once (`PulseNoticeDialog`); nothing is
+  recorded about them before. An admin writes its text but can't switch it off (CRM-711). **Not now** closes it until the next visit and blocks nothing. Changing the text
   asks everybody again. The Settings tab lists who hasn't accepted. An admin signed in as somebody else neither records nor
   accepts for them.
-- **Who sees whom** (`pulse.access.ts`): the Monitoring admin area everybody; a manager the people below them in Reports to,
-  at any depth (setting, on); everybody else only their own day in My Profile (setting, on).
+- **Rights** (CRM-711; `roles/pulseRights.ts`, `pulse.access.ts`; Admin › Roles › *Pulse*): each role says whose activity
+  it sees (everyone; the people below them in Reports to, at any depth; nobody) and whether it may **export** it. Changing
+  the settings and reading the view log is the admin area **Pulse settings** (`pulse`), apart from both, so whoever runs
+  Pulse needn't see anybody and whoever sees everybody can't change what is recorded. A role that sees everyone is guarded
+  like an admin area (`GUARDED_RIGHT_KEYS`, `seesEveryone`): only who sees everyone can give, edit, assign or remove it
+  (`403 ADMIN_AREA_NOT_HELD`), and gaining it raises the `admin_granted` alert. New roles see the people who report to
+  them and don't export. Everybody has their own day in My Profile (setting, on).
+- **View log** (CRM-711; `pulse.views.ts`, Pulse › **View log**): who looked at whose activity and when, for the Pulse
+  settings area. One entry a visit (`VIEW` on `PulseView` in the audit log, SECURITY): Right now, the Team numbers,
+  the CRM usage, the neglected records or somebody's day, with the team, the days and how many people it showed. Going on
+  looking (the screen reads again every 30 seconds) keeps the visit open; 30 minutes without a reading end it (Redis
+  `pulse:view:*`, else the process's memory).
+  Reading one's own day isn't noted. Exports stand in the same list. An entry of somebody signed in as another person
+  names both, as everywhere in the audit log.
+- **Request limits** (CRM-711; `pulse.routes.ts` `LIMITS`): a person may send 120 beats and read 120 Pulse screens a
+  minute, export 10 times and remind 60 times in 10 minutes; then 429. Counted in Redis, else in the process.
 - **Settings** (`monitoring.pulse`, `pulse.setting.ts`): recording, what is recorded, idle after 2 / 5 / 10 / 15 minutes,
-  the "Needs attention" rules (each can be off), the daily summary email, access, the notice, days kept.
+  the "Needs attention" rules (each can be off), the daily summary email, everybody's own day, the notice's text, days
+  kept.
 - **Kept**: details 90 days (setting), daily totals (`PulseDay`) a year. The 00:20 nightly job (`runPulseNightly`) writes
   the totals of finished days and deletes what is past its time, also while Pulse is off. A screen asking for a day the job
   missed writes its totals itself, so nothing depends on Redis.
@@ -7651,8 +7703,55 @@ on** (Pulse › Settings, `/pulse?tab=settings`, also Admin › Monitoring › P
   days. A row is marked, with a reminder, by the "late" and "on time" limits of the settings.
 - **Reading many records**: calls and logged emails are read with a join (`pulse.busy.ts`, `pulse.emails.ts`), not as a
   Prisma relation: that names every parent record in a parameter, and a month of a team passes SQL Server's 2,100.
-- **Export**: the Team tab's numbers as an Excel file, a row a person or a row a person and day, audited as `EXPORT` on
-  `ListExport:pulse` (Export history, large export alert). `writeXlsx` writes a cell given as a number as a number.
+- **Speed** (CRM-710). *One reading for everybody who looks*: `sharedRead` (`utils/sharedRead.ts`, in the API process's
+  memory) gives those who see the same people one reading of the facts for 15 s (Right now) or 30 s (Team); whoever asks
+  while it is under way waits for it. Its key names the people, so a viewer only ever shares with somebody who sees exactly
+  the same ones, and names of records and reminders are never in it: they are read for each viewer. `asOf` is when the
+  facts were read. *Counted by the database*: calls, meetings, follow-ups and work come grouped by person and day. For more
+  than 10 people the queries don't compare owners with names (that took longer than counting everybody); the caller keeps
+  its own. "Last seen" is one step into the index a person, and the totals of finished days are checked once a day a
+  process. Measured with 128 people, 1.2 million stretches and 55,000 activities, before and after: Right now 1.1 s and
+  0.2 s (0.04 s when shared), 20 people opening it at once 7.9 s and 0.8 s, Team 7 days 1.2 s and 0.5 s, 90 days 2.6 s and
+  0.8 s. Finished days' work is not stored in the night, as its count follows the records (an item done late, moved or
+  handed over).
+- **Daily goals** (CRM-713; `pulse.goals.ts`, table `DailyGoal`): how many calls, meetings (visits too) and follow-ups
+  made on leads and opportunities a person is to get done on a working day. *A goal stands until it is changed*, like the
+  Dashboard's monthly ones (§8.33): it is saved with the day it applies from, and earlier days keep theirs. A day has
+  goals when it is a working day and the person isn't away, or worked on it anyway. *Who sets them*: who sets the person's
+  monthly goals (their managers; admins with Users & roles), as far as their role shows them the person's activity;
+  nobody else their own. **Set goals** on Team opens the same dialog as the monthly goals (`GoalsDialog`; `GET` / `PUT
+  /api/pulse/goals`). *Where they show*: a bar under Calls, Meetings and Follow-ups of a person's day and of their own **My
+  day**; a **Goals** column in Right now (today so far) and on Team (the days before today, as for *on time*), a tile
+  there, a column in the export, and `6 of 10 calls` in the daily summary. The share is the average of the figures, none
+  counting for more than all of it (`goalsReached`): twice the calls don't make up for a meeting that didn't happen.
+  Several people or days are added up by figure first. Missing a goal is no "Needs attention". Goals aren't part of the
+  shared readings, so a changed one shows at once. Without calls and meetings (the setting) only follow-ups have goals.
+- **CRM usage** (CRM-714, `/pulse?tab=usage&team=&period=&from=&to=`; `pulse.usage.ts`): who hardly uses the CRM, and which
+  modules nobody opens, over at most 92 days (the last 30 by default). *A day is used* when the person was active in the
+  CRM, signed in or changed something on it (audit log, so work outside business hours counts too). *Out of* the working
+  days before today on which Pulse recorded anybody: not days off, days away, days before their account or while Pulse was
+  off. Not at all, **hardly** (under 25%), **sometimes** (under 60%) or **regularly** (`levelOf`): each is a tile that
+  narrows the list, which begins with who uses it least. Not told of somebody on leave, or of somebody who was there and
+  hasn't accepted the notice: only their sign-ins and changes are known. When the period begins before Pulse recorded
+  anything, it counts from the first recorded day and says so. *Modules*: how many of the people whose role opens a
+  module's list (Calendar goes by Activities, Reports are everybody's) opened it or changed something in it, the least used
+  first; pressing one lists who could and didn't. Left out while Pulse doesn't record pages (the setting). One reading is
+  shared for 60 seconds. With 135 people and 300,000 changes in the audit log: 30 days about 1 s, 7 days 0.3 s, 92 days
+  2.5 s; 0.03 s when shared.
+- **Neglected** (CRM-715, `/pulse?tab=neglected&team=&days=`; `pulse.untouched.ts` finds them, `pulse.neglected.ts` is the
+  screen): the open leads and opportunities nothing has happened on for 7, 14 (default), 30, 60 or 90 days, longest first,
+  with their stage, value, owner and last follow-up. *What counts* is a change by a person (audit log, without what a job
+  changed, such as a Rating that ages overnight), an activity, an email sent from the record or logged from a mailbox and,
+  for an opportunity, a quotation. A follow-up that is planned, or was due within those days, keeps a record off the list:
+  until then it is only late. Tiles narrow it to leads, opportunities, those whose **follow-up was missed** and those with
+  **nothing planned**; **By person** counts them per owner and narrows it to one. The counts of the one follow the pick of
+  the other. **Remind** sends the owner a notification about that record. A manager sees the records of their people; who
+  sees everyone also sees those of people who left and those nobody owns. A record the viewer may not open shows only its
+  module, without a stage or value. One reading of everybody's records is shared for 60 seconds (`sharedRead`); who sees
+  which is told apart afterwards. 11,000 neglected leads take about 1 s, 0.06 s when shared. The dashboards' *quiet
+  deals* (`sales.screen.ts`) stay apart: opportunities in the viewer's own list, two weeks, nothing planned.
+- **Export** (for roles that may): the Team tab's numbers as an Excel file, a row a person or a row a person and day,
+  audited as `EXPORT` on `ListExport:pulse` (Export history, large export alert). `writeXlsx` writes a cell given as a number as a number.
 - **Own day** (CRM-691, My Profile › **My day**, `/profile?tab=my-day`, `MyDayPanel`): the same day as a manager sees,
   without reminders, under the notice that says what is recorded, with **I accept** while it isn't accepted. The tab shows
   while Pulse is on and the setting gives everybody their own day. `/pulse` sends who sees nobody there.
@@ -7662,3 +7761,99 @@ on** (Pulse › Settings, `/pulse?tab=settings`, also Admin › Monitoring › P
   whether it is time, so a new time counts at once and a worker that was down makes it up before midnight. Once per
   manager and day (`EmailLog.dedupeKey` `pulse_summary:<day>:<username>`); sending and retries are the email queue's. None
   to a manager who is away, has no email address or may not see their people, and none on a day nothing was recorded.
+
+### 8.67 Customer 360 (epic CRM-716)
+
+Everything about one customer on one page: how much they buy, what runs, what is pending on both sides, what happened, and
+whom we know there. It is the first tab of the organization's record page, **360**, and the one that opens
+(`/organizations/:id`); the form's own tabs follow it. Backend `modules/customer-360/`, frontend
+`components/customer-360/`. It is read from the records each time; only what a customer's health was in a month is stored.
+
+- **Who sees what.** Whoever may open the organization opens its 360 (`openCustomer`: 404 / 403 as its page). Each part is
+  of the records the viewer's role opens (`customer360.scope.ts`), and `null` for a module it doesn't, which the page then
+  leaves out: a support role without opportunities sees no amount anywhere, that of a contract included. When a role opens
+  only some of the records of a module, the page says that the numbers are of those (`partial`). *Facts about the
+  customer* are judged by all records whoever looks: since when they are one (the first deal won, or the first contract's
+  start), the last talk, whether a contract was renewed or quoted, and its visits. Such a fact never comes with the
+  contents of a record the viewer can't open.
+- **Numbers.** Business (Grand Total of the deals won, and in the company's financial year), contracts that run and what
+  they bring in a year, open deals, open tickets and the late ones, the last talk. *A talk* (`customer360.talk.ts`) is a
+  completed activity in which somebody was reached, or a ticket they called or came in about; tasks, notes, emails and
+  tickets from Email or the Web Portal are none. Which Followup Type is a visit, a call or an email goes by the **icon** the
+  admin gave the option, so a renamed one stays what it is; a Customer Response with the rating rule for unanswered calls
+  says that nobody was reached.
+- **Contracts** (`customer360.contracts.ts`, `judgeContracts` pure). Judged by their dates; one set to Expired is left out,
+  and one that ended stays for 90 days unless it was renewed. *Renewed* = another with the same title, on the same serial,
+  that ends later. *Quoted* = a quotation made from 90 days before the end on, for a product with that Contract Title. The
+  amount of one that runs for over 13 months is that of twelve. *Visits used* = completed activities of a visit type, linked
+  to the contract, or else in its time (the one that ends first when they fall in several).
+- **Pending on both sides** (`customer360.pending.ts`). *We owe*: renewals to quote (due as many days before the End Date
+  as the Renewal Rules say, listed from 30 days ahead), agreed visits left (once one is behind an even spread, or 60 days
+  before the end), tickets that don't wait for the customer, planned activities and follow-ups of open deals due within 30
+  days, running development projects (with the tester while a version waits for its test), and quotations of the last 90
+  days that weren't sent. *They owe*: quotations sent and not answered, projects with unanswered questions, tickets that
+  wait for them (the SLA clock is stopped, or the status stops one). Each thing stands on one side only, the late first.
+- **The button of a row** (`actionOf`). The viewer's own work, or nobody's: **Open**. Somebody else's: **Remind**, a
+  `pulse_reminder` notification (§5.1), once in two hours for a record whoever asks. A renewal: **Create quote**, only for
+  who may make a quotation from that deal. Visits: **Plan visit**. On their side **Email** writes from the record itself, or
+  from the contact when the viewer may not edit the record (CRM-489); **Email the list** puts all of it in one email to
+  one person.
+- **Timeline** (`customer360.timeline.ts`). Activities, emails (sent from the CRM, logged from mailboxes, on tickets),
+  tickets, deals, quotations, contracts and projects, the latest first, narrowed by a pill, with what was said. Every event
+  is found first as a line of a few columns (one `UNION ALL`, at most the latest 5,000), put in order and counted; only
+  those of the page asked for are read in full. An email logged for several records, or sent from the CRM and found again in the
+  mailbox, stands once. A restricted email shows to the same people as in the record's Emails tab, and a hidden recipient
+  to nobody else. Three quiet weeks or more are drawn as a gap.
+- **Tally serials** with the contracts on each and how many development projects were made for it; **People** with the last
+  talk and with whom, who left the job last, and a warning when nobody talked with the main contact for 30 days.
+- **The page.** `useCustomer360` and `useCustomerTimeline` hold it (`['customer-360', …]`); every module write refreshes it
+  (`crmSyncInvalidation.ts`). The wording is in `words.ts`: the server sends what happened, never sentences. A tab of
+  `CommonRecordDetailView` / `CommonFormLayout` can be marked `cards`: its content then stands on the page below the tab
+  bar as cards of its own, instead of inside the record's card.
+- **Health** (CRM-718; `customer360.health.ts`, pure). A customer is *At risk*, *Watch* or *Good*, always with the reasons,
+  by fixed rules; one serious reason makes it At risk, any other one Watch:
+
+  | Reason | Watch | Serious |
+  | --- | --- | --- |
+  | A contract ended within 90 days, neither renewed nor quoted | | always |
+  | A contract ends, not quoted | within 30 days | within 7 days |
+  | Tickets late (not the ones that wait for the customer) | 1 | 2 or more |
+  | Nobody talked with them | for 30 days | for 60 days |
+  | Nobody talked with the main contact, though with others there | for 30 days | |
+  | A quotation without an answer | for 14 days | |
+
+  Without any talk in the CRM the days count from when the organization was added, and that is never serious. *A customer*
+  is an Active organization that has bought something (a deal won, or a contract begun) and has a contract that runs, starts
+  later or ended within 90 days, or a deal won within a year; any other organization has no health. For its first 30 days as
+  a customer it is *New*. The verdict goes by all records, so it is the same for everybody; a contract or a person is named
+  in a reason only to who may open them. On the tab a reason leads to the card that says more about it.
+- **One reading for the tab and the list** (`customer360.facts.ts`). `loadFacts` reads what the rule needs for one
+  organization or for all of them with the same queries: contracts judged by `judgeContracts`, tickets against their SLA
+  clocks, last talks, main contacts and open quotations. Whole tables are joined in memory, so no query names more than the
+  2,100 parameters SQL Server takes. For all of them it is shared by everybody for 30 seconds (`sharedRead`).
+- **Customer health** (`/organizations/health`, Sales › Organizations; `customer360.healthList.ts`,
+  `components/customer-360/health/`). The customers of the viewer's organization *list* (its View right), who needs us most
+  first: At risk before Watch, then by the number of serious reasons and by what their contracts are worth in a year. The
+  tiles count all of them, or one owner's; Why and By owner count those that need attention, and a press narrows the list.
+  Amounts, contract ends and tickets are left out for a role that doesn't open them. What it is narrowed to stands in the
+  address. **Export** makes an Excel file of the list as narrowed: the right to export organizations and the role's export
+  limit, noted in Export history as an export of organizations.
+- **What it was last month** (`customer360.history.ts`, table `CustomerHealthMonth`). The nightly job (§5.1) writes each
+  customer's level of the current month, and only what changed, so a month that is over keeps the one of its last day. The
+  tab says "was Good in Nov" when it is another now. There is nothing to say for the months before this was built.
+- **Business and support, by year** (CRM-719; `customer360.years.ts`). Grand Totals of the deals won (by Closed Won Date) and
+  tickets opened, in the company's last five financial years (§8.30), from the first with anything
+  in it. *Tickets per ₹1 lakh* is this year's tickets over this year's business, beside last year's; it is left out for a role
+  that opens only some of the deals or tickets, which would compare the one's part with the other's whole. A New customer has
+  no card. A role without opportunities sees *Support, by year*.
+- **Not bought yet** (CRM-719; `customer360.notBought.ts`, for roles that open opportunities). What similar customers bought
+  and this one didn't, the most bought first. *A purchase* is a Product Category (TallyPrime Silver isn't missing for who has
+  TallyPrime Gold): one of a deal won, or that of a product the customer has a contract for, by the product's Contract Title,
+  name or category. *Similar* = the same Nature of Business; with fewer than 5 such customers who bought anything it is all
+  customers, and the card says so. Left out: what only one of them bought, categories without an Active product, archived
+  options. What is on an open quotation or deal says *Quoted* / *In a deal*, whoever's it is, with a link for who may open
+  it; the rest have **Create**, which opens a new opportunity with the organization and the category filled in. The counts are
+  of all records, the same for everybody, and name nobody; they are kept for 5 minutes (`sharedRead`).
+- **Where the cards stand.** From tablets up the timeline has the others beside it. From four cards on, two of them stand
+  below (`placesOf` in `Customer360.tsx`): by year and not bought yet, or, for a role or customer without one of them, people
+  with the other or with the serials. On a phone they follow each other: contracts and people before the timeline, the rest after.

@@ -1,4 +1,5 @@
 import { FULL_ADMIN_AREAS, NO_ADMIN_AREAS, type AdminAreaGrant, type AdminAreaKey } from './adminAreas.js';
+import { FULL_PULSE, TEAM_PULSE, type PulseRights } from './pulseRights.js';
 import { FULL_PERMISSIONS, OWN_RECORDS_PERMISSIONS, type RolePermissions } from './permissions.js';
 
 /**
@@ -56,10 +57,12 @@ export interface ResolvedRole {
     permissions: RolePermissions;
     /** Most rows one export may hold (DAT-05); null = only the system limit (always for Super Admin). */
     exportRowLimit: number | null;
+    /** Whose activity the role sees in Pulse, and whether it may export it (roles/pulseRights.ts). */
+    pulse: PulseRights;
 }
 
 /** The admin areas of a resolved role, as roles/adminAreas.ts reads them. */
-export const adminGrantOf = (role: Pick<ResolvedRole, 'fullAdmin' | 'adminAreas'>): AdminAreaGrant => ({ fullAdmin: role.fullAdmin, areas: role.adminAreas });
+export const adminGrantOf = (role: Pick<ResolvedRole, 'fullAdmin' | 'adminAreas' | 'pulse'>): AdminAreaGrant => ({ fullAdmin: role.fullAdmin, areas: role.adminAreas, seesEveryone: role.pulse.view === 'all' });
 
 /** The access a role name gave before Admin › Roles. */
 export function legacyRole(name: string): ResolvedRole {
@@ -76,5 +79,6 @@ export function legacyRole(name: string): ResolvedRole {
         superAdmin,
         permissions: superAdmin || GLOBAL_ROLE_KEYS.has(key) ? FULL_PERMISSIONS : OWN_RECORDS_PERMISSIONS,
         exportRowLimit: null,
+        pulse: admin ? FULL_PULSE : TEAM_PULSE,
     };
 }

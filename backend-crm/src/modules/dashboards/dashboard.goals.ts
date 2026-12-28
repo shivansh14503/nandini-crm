@@ -79,32 +79,41 @@ export function goalMonth(today: string): GoalMonth {
 
 // ── Goals ────────────────────────────────────────────────────────────────────
 
-interface GoalRow {
+/** A goal that stands `from` a month (or, for Pulse's daily goals, a day) on, until a later one of the same person and figure. */
+export interface StandingRow {
     userId: number;
     metric: string;
-    month: string;
+    from: string;
+    /** null ends the goal. */
     target: number | null;
 }
 
-/** Each person's goals in `month` (pure): per figure, the newest row at or before it, unless that row ends the goal. */
-export function standingGoals(rows: readonly GoalRow[], month: string): Map<number, Map<GoalMetricKey, number>> {
-    const newest = new Map<string, GoalRow>();
+/** Each person's goals `at` a month or day (pure): per figure, the newest row at or before it, unless that row ends the goal. */
+export function standingAt<K extends string>(rows: readonly StandingRow[], keys: readonly K[], at: string): Map<number, Map<K, number>> {
+    const newest = new Map<string, StandingRow>();
     for (const row of rows) {
-        if (row.month > month) continue;
+        if (row.from > at) continue;
         const key = `${row.userId}|${row.metric}`;
         const held = newest.get(key);
-        if (!held || row.month > held.month) newest.set(key, row);
+        if (!held || row.from > held.from) newest.set(key, row);
     }
-    const goals = new Map<number, Map<GoalMetricKey, number>>();
+    const goals = new Map<number, Map<K, number>>();
     for (const row of newest.values()) {
-        const metric = METRIC_KEYS.find((key) => key === row.metric);
+        const metric = keys.find((key) => key === row.metric);
         if (!metric || !row.target || row.target <= 0) continue;
-        const own = goals.get(row.userId) ?? new Map<GoalMetricKey, number>();
+        const own = goals.get(row.userId) ?? new Map<K, number>();
         own.set(metric, row.target);
         goals.set(row.userId, own);
     }
     return goals;
 }
+
+interface GoalRow extends Omit<StandingRow, 'from'> {
+    month: string;
+}
+
+/** Each person's goals in `month`. Pure. */
+export const standingGoals = (rows: readonly GoalRow[], month: string): Map<number, Map<GoalMetricKey, number>> => standingAt(rows.map(({ month: from, ...row }) => ({ ...row, from })), METRIC_KEYS, month);
 
 // ── What was brought in ──────────────────────────────────────────────────────
 
@@ -188,27 +197,47 @@ export interface GoalTargetsDto {
 
 const NOT_YOURS = 'Goals are set by a person’s manager, or by an admin who manages users.';
 
-/** The people whose goals the user may set, with the goals they have this month. 403 for someone who sets nobody's. */
-export async function loadGoalTargets(user: AuthUser): Promise<GoalTargetsDto> {
+/** The active people whose goals the user may set, by name. 403 for someone who sets nobody's. */
+export async function settablePeople(user: AuthUser): Promise<{ id: number; username: string; name: string; photoUrl: string | null }[]> {
     const scope = settable(user);
     if (!scope) throw HttpError.forbidden(NOT_YOURS);
+    const users = await prisma.user.findMany({
+        where: { isActive: true, ...(scope.everyone ? {} : { username: { in: scope.reports } }) },
+        select: { id: true, username: true, fullName: true, photo: { select: { id: true } } },
+        orderBy: [{ fullName: 'asc' }, { username: 'asc' }],
+    });
+    return users.map((u) => ({ id: u.id, username: u.username, name: nameOf(u), photoUrl: photoUrlOf(u.photo?.id) }));
+}
+
+/** The ids of the people whose goals are being set, by username in lower case. 403 for one whose goals the user may not set, 400 for one who is no longer active. */
+export async function idsToSet(usernames: readonly string[], user: AuthUser): Promise<Map<string, number>> {
+    const scope = settable(user);
+    if (!scope) throw HttpError.forbidden(NOT_YOURS);
+    const mine = new Set(scope.reports.map((r) => r.toLowerCase()));
+    const asked = [...new Set(usernames.map((username) => username.toLowerCase()))];
+    if (!scope.everyone && asked.some((username) => !mine.has(username))) throw HttpError.forbidden('You can set the goals of the people who report to you only.');
+    const users = await prisma.user.findMany({ where: { isActive: true, username: { in: asked } }, select: { id: true, username: true } });
+    const idOf = new Map(users.map((u) => [u.username.toLowerCase(), u.id]));
+    if (asked.some((username) => !idOf.has(username))) throw HttpError.badRequest('One of these people is no longer an active user. Reload and try again.');
+    return idOf;
+}
+
+/** The people whose goals the user may set, with the goals they have this month. 403 for someone who sets nobody's. */
+export async function loadGoalTargets(user: AuthUser): Promise<GoalTargetsDto> {
+    const people = await settablePeople(user);
     const month = goalMonth(businessToday());
-    const whose = { isActive: true, ...(scope.everyone ? {} : { username: { in: scope.reports } }) };
-    const [users, rows] = await Promise.all([
-        prisma.user.findMany({ where: whose, select: { id: true, username: true, fullName: true, photo: { select: { id: true } } }, orderBy: [{ fullName: 'asc' }, { username: 'asc' }] }),
-        prisma.userGoal.findMany({ where: { month: { lte: month.key }, user: whose }, select: { userId: true, metric: true, month: true, target: true } }),
-    ]);
+    const rows = await prisma.userGoal.findMany({ where: { month: { lte: month.key }, user: { isActive: true } }, select: { userId: true, metric: true, month: true, target: true } });
     const goals = standingGoals(rows.map(toGoalRow), month.key);
     return {
         month,
         metrics: GOAL_METRICS.map((metric) => ({ ...metric, money: metric.key === MONEY_METRIC })),
-        people: users.map((u) => ({ username: u.username, name: nameOf(u), photoUrl: photoUrlOf(u.photo?.id), targets: METRIC_KEYS.map((key) => goals.get(u.id)?.get(key) ?? null) })),
+        people: people.map(({ id, ...person }) => ({ ...person, targets: METRIC_KEYS.map((key) => goals.get(id)?.get(key) ?? null) })),
     };
 }
 
-interface GoalChange {
+interface GoalChange<K extends string> {
     userId: number;
-    metric: GoalMetricKey;
+    metric: K;
     target: number | null;
 }
 
@@ -216,7 +245,7 @@ interface GoalChange {
  * What a save changes (pure): each asked goal that differs from the one standing now, once (the last one asked wins).
  * 0 is no goal; a rupee goal keeps two decimals.
  */
-export function goalChanges(asked: readonly { userId: number; metric: GoalMetricKey; target: number | null }[], standing: ReadonlyMap<number, ReadonlyMap<GoalMetricKey, number>>): GoalChange[] {
+export function goalChanges<K extends string>(asked: readonly GoalChange<K>[], standing: ReadonlyMap<number, ReadonlyMap<K, number>>): GoalChange<K>[] {
     const last = new Map(asked.map((goal) => [`${goal.userId}|${goal.metric}`, goal]));
     return [...last.values()].flatMap((goal) => {
         const target = goal.target ? Math.round(goal.target * 100) / 100 : null;
@@ -227,17 +256,9 @@ export function goalChanges(asked: readonly { userId: number; metric: GoalMetric
 /** Sets goals from the running month on, and answers them as they stand. 403 for a person whose goals the user may not set. */
 export async function saveGoalTargets(body: unknown, user: AuthUser): Promise<GoalTargetsDto> {
     const { goals } = goalTargetsSchema.parse(body);
-    const scope = settable(user);
-    if (!scope) throw HttpError.forbidden(NOT_YOURS);
-    const mine = new Set(scope.reports.map((r) => r.toLowerCase()));
-    const asked = [...new Set(goals.map((goal) => goal.username.toLowerCase()))];
-    if (!scope.everyone && asked.some((username) => !mine.has(username))) throw HttpError.forbidden('You can set the goals of the people who report to you only.');
-    const users = await prisma.user.findMany({ where: { isActive: true, username: { in: asked } }, select: { id: true, username: true } });
-    const idOf = new Map(users.map((u) => [u.username.toLowerCase(), u.id]));
-    if (asked.some((username) => !idOf.has(username))) throw HttpError.badRequest('One of these people is no longer an active user. Reload and try again.');
-
+    const idOf = await idsToSet(goals.map((goal) => goal.username), user);
     const month = goalMonth(businessToday()).key;
-    const rows = await prisma.userGoal.findMany({ where: { userId: { in: users.map((u) => u.id) }, month: { lte: month } }, select: { userId: true, metric: true, month: true, target: true } });
+    const rows = await prisma.userGoal.findMany({ where: { userId: { in: [...idOf.values()] }, month: { lte: month } }, select: { userId: true, metric: true, month: true, target: true } });
     const changes = goalChanges(
         goals.map((goal) => ({ userId: idOf.get(goal.username.toLowerCase())!, metric: goal.metric, target: goal.target })),
         standingGoals(rows.map(toGoalRow), month),

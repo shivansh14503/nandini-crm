@@ -1,6 +1,13 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270503090000_customer_health_months` (Jira CRM-718: the new `CustomerHealthMonth`, §4.63), as of 2026-12-26. Before it
+> `20270502090000_daily_goals` (Jira CRM-713: the new `DailyGoal`, §4.61). Before it
+> `20270501090000_unusual_use_alerts` (Jira CRM-712: the new `RecordOpen` and `UserDevice`, §4.62). Before it
+> `20270430090000_pulse_rights` (Jira CRM-711: `Roles.pulseView`, `Roles.pulseExport` and the admin area `pulse`, §4.1c).
+> Before it `20270429090000_activity_status_start_index` (Jira CRM-710: hand-written index
+> `IX_Activity_status_startAt`, §5). Before it `20270428090000_closed_lost_responses` (Jira CRM-708: data only, `Closed Lost` added to every Customer Response's
+> `opportunityStages`, Option `metaJson` keys), as of 2026-12-25. Before it
 > `20270427090000_lost_customer_response` (data only: lost deals get the Customer Response they were lost on back from the audit log), before it
 > `20270426090000_combined_discount_policy` (Jira CRM-696: `ApprovalProcess.exemptAdmins`, §4.55; the `sales.discountPolicy`
 > setting in its new shape; `Product.maxDiscount` `No limit` renamed `Exempted`; approval processes of quotations that
@@ -176,6 +183,7 @@ erDiagram
     Organization ||--o{ Ticket : has
     Organization ||--o{ Contract : has
     Organization ||--o{ Activity : "concerned by"
+    Organization ||--o{ CustomerHealthMonth : "health of a month"
     Contact ||--o{ EntityEmail : emailAddress
     Contact ||--o{ Opportunity : "contact for"
     Contact ||--o{ Quotation : "contact for"
@@ -227,9 +235,12 @@ erDiagram
     Users ||--o{ Users : "reports to (reportsToId)"
     Dashboard ||--o{ DashboardPersonalLayout : "arranged by a user as"
     Users ||--o{ UserGoal : "monthly goals"
+    Users ||--o{ DailyGoal : "daily goals"
     Users ||--o{ PulseSpan : "active and idle time"
     Users ||--o{ PulseDay : "daily totals"
     Users ||--o{ PulseNoticeAcceptance : "accepted notice"
+    Users ||--o{ RecordOpen : "opened on a day"
+    Users ||--o{ UserDevice : "signs in with"
 ```
 
 Not drawn (no foreign keys, linked by convention):
@@ -317,9 +328,11 @@ role a user can hold; `Users.Role` stores the role's `name`.
 | `name` | NVARCHAR(50) UNIQUE | Shown everywhere a role is shown. Unique also by `normalizeRole` (checked in code: `Sales-Executive` clashes with `Sales Executive`) |
 | `description` | NVARCHAR(MAX) NULL | Shown on the role card (2 lines); long text, no limit |
 | `adminPanel` | BIT NOT NULL, default 0 | Holds at least one admin area (opens the admin panel). Off = no admin access, whatever `adminAreasJson` holds |
-| `adminAreasJson` | NVARCHAR(MAX) NULL | Admin areas (SEC-10, migration `20270110090000_role_admin_areas`): NULL with `adminPanel` on = **full admin** (every area, including areas added later: every role that had the admin panel before reads this way); a JSON array of area keys (`users`, `company`, `customization`, `automation`, `sales`, `service`, `channels`, `data`, `monitoring`) = only those. Writes store every area ticked as NULL and none as `adminPanel` 0 |
+| `adminAreasJson` | NVARCHAR(MAX) NULL | Admin areas (SEC-10, migration `20270110090000_role_admin_areas`): NULL with `adminPanel` on = **full admin** (every area, including areas added later: every role that had the admin panel before reads this way); a JSON array of area keys (`users`, `company`, `customization`, `automation`, `sales`, `service`, `channels`, `data`, `monitoring`, `pulse`) = only those. Writes store every area ticked as NULL and none as `adminPanel` 0 |
 | `permissionsJson` | NVARCHAR(MAX) NOT NULL | `{ "<module>": { "<action>": "all" \| "group" \| "own" \| "none" } }` (`group` since migration `20261230090000_security_groups`; offered wherever `own` is) for the 13 modules of `PERMISSION_MODULES` (leads, contacts, organizations, opportunities, sub-opportunities, quotations, contracts, tickets, development projects, referrals, activities, documents, products) and the actions each offers (view, create, edit, delete, export, import, bulk: every module has them (sub-opportunities since CRM-639, `20270410090000_sub_opportunity_permissions`, and in full with documents since CRM-693, `20270425090000_sub_opportunity_document_rights`) except development projects, which has no import but `develop` / `test`; opportunities also has `editParent`, Edit after sub-opportunity, CRM-694, `none` while Edit is `none`, given to admin and manager roles by `20270424090000_edit_after_sub_opportunity`; `bulk` since `20270315090000_role_bulk_action`, CRM-490; as of 2026-11-28 a stored role that predates a module's export / import reads it as `none` until an admin turns it on). Read through `normalizePermissions`: a missing or unknown value is `none`, Create / Export / Import / Bulk are only `all` or `none`, the module without an owner (products) only `all` or `none`, and (CRM-480) View is the list only: the other actions don't follow it, except Export, which is `none` while View is `none` |
 | `exportRowLimit` | INT NULL | Most rows one list export may hold for the role's users (DAT-05, migration `20270127090000_role_export_limit`); NULL = only the system limit (10,000). Ignored for Super Admin |
+| `pulseView` | NVARCHAR(10) NOT NULL, default `team` | Whose activity the role sees in Pulse: `all`, `team` (the people below them in Reports to) or `none` (CRM-711, migration `20270430090000_pulse_rights`: `all` for full admins and roles with the Monitoring area, which also got the area `pulse`; `none` for the others where the old Pulse setting kept managers out). Super Admin always sees everyone |
+| `pulseExport` | BIT NOT NULL, default 0 | May export it. Set by the migration only for the roles that see everyone; 0 while `pulseView` is `none` |
 | `isSystem` | BIT NOT NULL, default 0 | Super Admin: always full access and the admin panel whatever the row says; can't be edited, renamed or deleted |
 | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | | |
 
@@ -875,7 +888,7 @@ Per the project's rules, deletes in the form builder are permanent (no reset/res
 
 Option `metaJson` keys the app reads: `ratingRule` on the options of the list the leads Customer Response field
 uses (`{ rule: followUpGap | daysSinceResponse | unansweredCalls, hot, warm }` or `{ rule: always, rating }`),
-`opportunityStages` (Sales Stage values; absent = every open stage) and `noFollowUp: true` on the options of the list
+`opportunityStages` (Sales Stage values, Closed Lost included, never Closed Won; absent = every open stage and Closed Lost) and `noFollowUp: true` on the options of the list
 the opportunities Customer Response field uses (`opportunity_customer_response`; the leads use their own `lead_customer_response`;
 the opportunity edit form offers only the options that fit the picked Sales Stage: `RhfSelect keepOptions`, CRM-192),
 `closesLead: true` on lead Status options (all validated by the API), and `durationMinutes` / `icon` on
@@ -1238,7 +1251,8 @@ like `TableFilter`: **not audited**, hard-deleted by the nightly retention job (
 `records_transferred` (SEC-11 leaver record transfer: "<n> records from <leaver> were moved to you" to each new owner when
 the run ends, no record link, dedupe `records_transferred:<runId>:<username>`, always delivered) | `security_alert`
 (SEC-12: a security alert rule fired, to every active non-group Monitoring admin, entityModule `audit-log` + the alert
-id, dedupe `security_alert:<alertId>:<username>`, always delivered), NVARCHAR(40)), `title`
+id, dedupe `security_alert:<alertId>:<username>`, always delivered) | `new_sign_in` (CRM-712: a sign-in from a new browser, to
+the owner of the account, entityModule `profile`), NVARCHAR(40)), `title`
 (≤ 200), `body` (≤ 500, nullable), `entityModule` (`activities` | `contracts` | `admin-integrations` | `audit-log`) + `entityId` (the record it is about),
 `dueAt` (UTC instant it is about: the activity's start, the renewal reminder), `actor` (username who caused it, or
 `system`), `dedupeKey` (**UNIQUE**, ≤ 200: one row per event and recipient, e.g.
@@ -1285,7 +1299,7 @@ the environment.
 
 `EmailTemplate`: an admin's wording of a system email; no row = the built-in wording (`email.templates.ts`). `key`
 (PK, ≤ 40: `user_invite` | `password_reset` | `password_reset_self` | `account_locked` | `morning_summary` |
-`security_alert` (SEC-12)),
+`security_alert` (SEC-12) | `new_sign_in` (CRM-712)),
 `subject` (≤ 200), `heading` (≤ 200), `body`, `afterButton`, `footer` (NVARCHAR(MAX), long text: no limit),
 `buttonLabel` (≤ 80), `updatedBy`, `createdAt`, `updatedAt`. Plain text with `{{mergeField}}` tags, escaped when
 rendered.
@@ -1654,7 +1668,7 @@ One security alert a rule of the company setting `security.alertRules` raised (m
 §3.6). Columns:
 
 - `id` INT IDENTITY (clustered).
-- `rule` NVARCHAR(40): `failed_sign_ins` | `mass_deletes` | `large_export` | `admin_granted` | `virus_found` (CRM-344, CRITICAL, one per detection).
+- `rule` NVARCHAR(40): `failed_sign_ins` | `mass_deletes` | `large_export` | `many_records` | `new_device` (CRM-712) | `admin_granted` | `virus_found` (CRM-344, CRITICAL, one per detection).
 - `subjectKey` NVARCHAR(200): what the rule counted by: the IP, the username, `<username>:<module>` (exports; `audit-log`
   for the Audit Log's own export), the person (one admin grant) or `<via>:<event id>` (a grant to several people).
 - `dedupeKey` NVARCHAR(300) **UNIQUE**: `<rule>:<subject lower-cased>:<floor(now / cooldown)>`, or
@@ -2553,7 +2567,7 @@ existing record (about 11 trigrams per lead name; 1.09 million rows for 100,000 
 migration's last block (the `DELETE` and the `INSERT … CROSS APPLY dbo.searchGrams` statements).
 
 
-### 4.61 `PulseSpan`, `PulseDay`, `PulseNoticeAcceptance` (Pulse, epic CRM-685, CRM-686)
+### 4.61 `PulseSpan`, `PulseDay`, `PulseNoticeAcceptance`, `DailyGoal` (Pulse, epic CRM-685, CRM-686)
 
 What people have open in the CRM and for how long (system design §8.65). Tables of their own, never the audit log, which
 is kept for ever: nothing is written before an admin switches Pulse on. Migration `20270423090000_pulse`. FK `userId` →
@@ -2579,6 +2593,32 @@ Written at night, or by the first read that finds a day without them. Kept 366 d
 **`PulseNoticeAcceptance`** (PK `(userId, noticeHash)`): who accepted the notice to staff, `noticeHash` = sha256 of its
 text, and when (`acceptedAt`). A changed text has another hash, so everybody is asked again.
 
+**`DailyGoal`** (PK `(userId, metric, day)`, migration `20270502090000_daily_goals`, CRM-713; `pulse.goals.ts`): a person's
+goal for a working day. `metric` NVARCHAR(20) `calls` \| `meetings` \| `followUps`, `day` DATE the first day it applies to,
+`target` INT NULL (null = no goal from then on), `setBy` the username, `updatedAt`. As in `UserGoal`, a day's goal is the
+newest row at or before it. FK `userId` → `Users`, cascade.
+
+### 4.62 `RecordOpen`, `UserDevice` (security alerts for unusual use, CRM-712)
+
+Migration `20270501090000_unusual_use_alerts`. FK `userId` → `Users`, cascade (both). System design §3.6.
+
+**`RecordOpen`** (clustered PK `(day, userId, module, recordId)`, index `(userId)`): a record a person opened on a day of the
+business calendar, once each. `module` NVARCHAR(40) and `recordId` NVARCHAR(64) as in `RecentView`, `openedAt` the first time
+that day. The day comes first in the key: the sweep reads today's rows as one range, the nightly job deletes days older than
+30.
+
+**`UserDevice`** (`id` INT IDENTITY, unique `(userId, tokenHash)`): a browser a person signed in with. `tokenHash` = sha256
+of the browser's cookie, `label` NVARCHAR(60) ("Chrome on Windows") and `ipAddress` as of the last sign-in, `firstSeenAt`,
+`lastSeenAt`. Deleted 180 days after the last sign-in.
+
+### 4.63 `CustomerHealthMonth` (Customer 360, CRM-718)
+
+Migration `20270503090000_customer_health_months`. PK `(organizationId, month)`, index `(month)`. How a customer's health
+stood in a month: `month` CHAR(7) `YYYY-MM` of the business calendar, `level` NVARCHAR(10) `risk` \| `watch` \| `good` \|
+`new`. The nightly job writes the rows of the current month, so a month that is over keeps the level of its last day (system
+design §8.67). An organization that is no customer has no row. FK `organizationId` → `Organization`, cascade: it goes when the
+organization is purged. Rows are kept: one small row a customer and month.
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
@@ -2597,6 +2637,10 @@ text, and when (`acceptedAt`). A changed text has another hash, so everybody is 
 - **Activity ranges** are always bounded on both sides: a calendar or list window `[from, to)` reads
   `startAt >= from − 31 days AND startAt < to` (31 days = the longest an activity may last) and then keeps the ones
   that end after `from`, so `(isDeleted, startAt)` / `(isDeleted, assignedTo, startAt)` seek instead of scanning.
+- **Pulse** (CRM-710) counts everybody's planned and completed activities over some days from an index alone:
+  `IX_Activity_status_startAt (isDeleted, status, startAt) INCLUDE (assignedTo, endAt, completedAt, completedBy,
+  followupType, allDay, origin, relatedModule)`, hand-written (Prisma can't model INCLUDE columns). About 12 MB for 55,000
+  activities.
 - **Reminder sweep** `(reminderSentAt, remindAt)`: the equality column (`reminderSentAt IS NULL`) comes first, then the
   range on `remindAt`.
 - **Security alerts** (SEC-12): the sweep's two queries a minute read `AuditLog` by `(action, createdAt)` (an equality
@@ -2684,8 +2728,11 @@ text, and when (`acceptedAt`). A changed text has another hash, so everybody is 
 | User deactivated (Admin › Users) | App lock on the user → `isActive = 0, deactivatedAt = now`, outstanding `UserInvites` revoked → `AuditLog` STATUS_CHANGE; after commit every Redis session of the user is deleted |
 | Set-password link sent (Admin › Users) | INSERT `UserInvites` → email sent → older links of the user revoked + `AuditLog` INVITE_SENT (a failed send deletes the new row instead) |
 | Set-password link used | App lock on the user → `UserInvites.usedAt` (conditional) + the user's other links revoked + the replaced hash into `PasswordHistory` (not for an invite) + `passwordHash`, `passwordChangedAt`, `invitePending = 0` → `AuditLog` PASSWORD_SET; after commit every Redis session of the user is deleted and a new one opened (`LOGIN`) |
-| Nightly retention (00:20) | Hard delete of old `Notification` and `EmailLog` rows (see §4.26); `PulseDay` rows of finished days written, old `PulseSpan` (2,000 a time) and `PulseDay` rows deleted (§4.61) |
+| Nightly retention (00:20) | Hard delete of old `Notification` and `EmailLog` rows (see §4.26); `PulseDay` rows of finished days written, old `PulseSpan` (2,000 a time) and `PulseDay` rows deleted (§4.61); old `RecordOpen` (5,000 a time) and `UserDevice` rows deleted (§4.62) |
 | Pulse beat (CRM-686) | One transaction: app lock `pulse:<userId>` → the day's last `PulseSpan` read → its `endedAt` / `state` UPDATEd and / or the next one INSERTed. Not audited |
+| Daily goals saved (CRM-713) | One transaction: the changed `DailyGoal` rows of today UPSERTed. Not audited, as `UserGoal`: the row says who set it |
+| Record opened (CRM-712) | No transaction: `RecentView` upserted and `RecordOpen` INSERTed unless it is there. Not audited |
+| Sign-in from a browser (CRM-712) | No transaction, after the session exists: `UserDevice` UPDATEd by its hash; none → the person's devices and `LOGIN` entries of 90 days read, `UserDevice` INSERTed, then `Notification` + `EmailLog`, and `SecurityAlert` when the address is new too |
 | Security alert raised (SEC-12) | No transaction: INSERT `SecurityAlert` (unique `dedupeKey`; a P2002 = already raised, nothing more) → `AuditLog` SECURITY_ALERT (queued) → `Notification` rows for the Monitoring admins → `EmailLog` rows (queued emails) when the rules say so |
 | Security alert acknowledged / resolved (SEC-12) | One transaction: UPDATE `SecurityAlert` … `WHERE id = … AND status IN (…)` (0 rows = changed meanwhile: 409) → `AuditLog` SECURITY_ALERT_ACK / SECURITY_ALERT_RESOLVE |
 | List export (SEC-12) | No change to records: `AuditLog` EXPORT on `ListExport` (queued) after the rows are read |

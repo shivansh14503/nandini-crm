@@ -14,6 +14,7 @@ export const ROUTES = {
     DASHBOARD: '/dashboard',
     ORGANIZATIONS: '/organizations',
     ORGANIZATION_NEW: '/organizations/new',
+    CUSTOMER_HEALTH: '/organizations/health',
     ORGANIZATION_DETAIL: (id: string | number) => `/organizations/${id}`,
     ORGANIZATION_EDIT: (id: string | number) => `/organizations/${id}/edit`,
     CONTACTS: '/contacts',
@@ -82,6 +83,7 @@ export const ROUTES = {
     /** Pulse (CRM-685): who is using what, one person's day, the team's work, and its settings (`?tab=now|team|settings`). */
     PULSE: '/pulse',
     PULSE_SETTINGS: '/pulse?tab=settings',
+    PULSE_VIEWS: '/pulse?tab=views',
     /** My Profile (any signed-in user); `?tab=notifications` / `?tab=connected-accounts` / `?tab=security` open those tabs. */
     PROFILE: '/profile',
     PROFILE_SECURITY: '/profile?tab=security',

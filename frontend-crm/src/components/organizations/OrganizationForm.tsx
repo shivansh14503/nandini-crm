@@ -13,6 +13,7 @@ import ApartmentIcon from '@mui/icons-material/Apartment';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
+import DonutLargeOutlinedIcon from '@mui/icons-material/DonutLargeOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
@@ -35,6 +36,9 @@ import {
     AddressTab,
     TaxBankTab,
 } from './tabs';
+import { Customer360 } from '@/components/customer-360/Customer360';
+import { monthTitle } from '@/components/dashboards/kit/numbers';
+import { MainContactActions } from '@/components/customer-360/MainContactActions';
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { getFormConfigs } from '@/services/masterData.store';
@@ -47,13 +51,14 @@ import { useDuplicateFieldCheck } from '@/components/forms/rhf/useDuplicateField
 import { useDuplicateConfirm } from '@/components/forms/useDuplicateConfirm';
 import { withDefaultAssignee } from '@/components/forms/rhf/useRhfForm';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync } from '@/components/forms/rhf/useRecordFormSync';
+import { useCustomer360 } from '@/hooks/queries/useCustomer360';
 import { useOrganization } from '@/hooks/queries/useOrganizations';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
 
 // ─── Single Source of Truth for Organization Form Tabs ──────────────────────────
-export const ORGANIZATION_FORM_TABS: (FormTabDefinition & { id: TabKey })[] = [
+export const ORGANIZATION_FORM_TABS: (FormTabDefinition & { id: FormTabKey })[] = [
     {
         id: 'overview',
         label: 'Overview',
@@ -141,10 +146,12 @@ const DEFAULT_FORM: OrganizationFormData = {
 
 };
 
-type TabKey = 'overview' | 'address' | 'tax_bank';
+type FormTabKey = 'overview' | 'address' | 'tax_bank';
+/** The page of a saved organization begins with everything about the customer (Customer 360, CRM-717). */
+type TabKey = FormTabKey | '360';
 
 // Maps a validation field key to the tab that renders it (unmapped keys stay on the current tab).
-const FIELD_TAB_MAP: Record<string, TabKey> = {
+const FIELD_TAB_MAP: Record<string, FormTabKey> = {
     organizationName: 'overview',
     mailingName: 'overview',
     natureOfBusiness: 'overview',
@@ -238,7 +245,7 @@ export interface OrganizationFormProps {
     organizationId?: string;
     breadcrumbItems?: BreadcrumbItem[];
     /** Tab shown first (this form mounts only the active tab). */
-    initialTab?: TabKey;
+    initialTab?: FormTabKey;
 }
 
 export default function OrganizationForm({
@@ -269,7 +276,9 @@ export default function OrganizationForm({
     const [recordCode, setRecordCode] = useState('');
     const showNumber = useShowRecordNumber();
     const [persistedStatus, setPersistedStatus] = useState(initialData?.accountStatus ?? 'Active');
-    const [activeTab, setActiveTab] = useResetTab<TabKey>(initialTab);
+    const customerPage = mode === 'view' && Boolean(organizationId);
+    const { data: customer } = useCustomer360(organizationId ?? '', customerPage);
+    const [activeTab, setActiveTab] = useResetTab<TabKey>(customerPage ? '360' : initialTab);
     const [audit, setAudit] = useState<{ createdAt?: string; createdBy?: string; updatedAt?: string; updatedBy?: string; assignedTo?: string | null }>({});
     const pendingFocusField = useRef<string | null>(null);
     // Values "Discard" resets to: blank for create, the last loaded record for edit.
@@ -553,6 +562,7 @@ export default function OrganizationForm({
     // While dirty, CommonFormLayout asks "Keep Editing" / "Discard & Leave" before this runs.
     const handleDiscard = () => recordReturn.leave(ROUTES.ORGANIZATIONS, organizationId);
     const saveGate = recordSaveGate(mode, load);
+    const tabs = customerPage ? [{ id: '360', label: '360', icon: <DonutLargeOutlinedIcon sx={{ fontSize: 18 }} />, cards: <Customer360 organizationId={organizationId!} /> }, ...ORGANIZATION_FORM_TABS] : ORGANIZATION_FORM_TABS;
 
     return (
         <FormProvider {...methods}>
@@ -564,7 +574,7 @@ export default function OrganizationForm({
                         isDirty={isDirty || methods.formState.isDirty}
                         onDiscard={handleGuardDiscard}
                         breadcrumbItems={breadcrumbItems || defaultBreadcrumbs}
-                        tabs={ORGANIZATION_FORM_TABS}
+                        tabs={tabs}
                         activeTab={activeTab}
                         onTabChange={(tabId) => setActiveTab(tabId as TabKey)}
                         onCancel={handleDiscard}
@@ -573,7 +583,11 @@ export default function OrganizationForm({
                         recordView={{
                             title: form.organizationName,
                             code: showNumber('organization') ? recordCode : undefined,
-                            subtitle: [form.tradeName, [form.billingCity, form.billingState].filter(Boolean).join(', ')]
+                            subtitle: [
+                                form.tradeName !== form.organizationName && form.tradeName,
+                                [form.billingCity, form.billingState].filter(Boolean).join(', '),
+                                ...(customer ? [form.natureOfBusiness, customer.since && `Customer since ${monthTitle(customer.since)}`, customer.owner && `Owner ${customer.owner.name}`] : []),
+                            ]
                                 .filter(Boolean)
                                 .join(' • '),
                             avatarIcon: <ApartmentIcon sx={{ fontSize: 28 }} />,
@@ -609,7 +623,14 @@ export default function OrganizationForm({
                         submitting={submitting}
                         saveLabel={effectiveMode === 'view' ? 'Edit Organization' : mode === 'edit' ? 'Update Organization' : 'Save Organization'}
                         cancelLabel={effectiveMode === 'view' ? 'Back' : 'Cancel'}
-                        headerExtra={effectiveMode === 'view' && organizationId ? <PdfActionsButton module="ORGANIZATION" recordId={organizationId} /> : undefined}
+                        headerExtra={
+                            effectiveMode === 'view' && organizationId ? (
+                                <>
+                                    {customerPage && <MainContactActions people={customer?.people} />}
+                                    <PdfActionsButton module="ORGANIZATION" recordId={organizationId} />
+                                </>
+                            ) : undefined
+                        }
                         mode={effectiveMode}
                         disableContentPadding
                         toast={

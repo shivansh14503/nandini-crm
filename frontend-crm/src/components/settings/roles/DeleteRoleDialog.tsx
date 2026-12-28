@@ -4,8 +4,7 @@ import React, { useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material';
 import { errorMessage, inputSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useAuth } from '@/context/AuthContext';
-import { adminAreasNotHeld, adminAreasOf, isFullAdmin } from '@/utils/adminRoles';
-import { roleAdminAreas } from './adminAccess';
+import { adminGrantOf, mayManageRole } from '@/utils/adminRoles';
 import { useDeleteRole } from '@/hooks/queries/useRoles';
 import type { DeleteRoleResult, RoleDto } from '@/types/role.types';
 
@@ -40,12 +39,8 @@ function DeleteRole({ role, roles, onClose, onDeleted }: DeleteRoleDialogProps &
     const holders = role.userCount + role.inactiveUserCount;
     // Only a Super Admin may hand out the Super Admin role, and only an admin holding a role's admin areas may move
     // people into it (SEC-10, the API's ADMIN_AREA_NOT_HELD).
-    const actor = { fullAdmin: isFullAdmin(user), areas: adminAreasOf(user) };
-    const grantable = (r: RoleDto) => {
-        const missing = adminAreasNotHeld(actor, roleAdminAreas(r));
-        return missing !== 'full' && missing.length === 0;
-    };
-    const targets = roles.filter((r) => r.id !== role.id && (!r.isSystem || user?.access?.superAdmin) && grantable(r));
+    const actor = adminGrantOf(user);
+    const targets = roles.filter((r) => r.id !== role.id && (!r.isSystem || user?.access?.superAdmin) && mayManageRole(actor, { ...r, superAdmin: r.isSystem }));
     const needsTarget = holders > 0;
 
     const confirm = async () => {

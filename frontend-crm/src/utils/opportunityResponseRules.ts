@@ -9,7 +9,7 @@ import { findCategory, moduleFields } from '@/utils/formConfig';
  * Form Builder › Opportunities › Response Rules.
  */
 
-/** Response option meta: the Sales Stages it may be picked at (absent = every open stage). */
+/** Response option meta: the Sales Stages it may be picked at (absent = every open stage and Closed Lost). */
 export const OPPORTUNITY_STAGES_META_KEY = 'opportunityStages';
 /** Response option meta: picking it clears the next follow-up (Do Not Contact). */
 export const NO_FOLLOW_UP_META_KEY = 'noFollowUp';
@@ -29,7 +29,10 @@ export const isClosedStage = (stage: string | null | undefined): boolean => {
     return [...CLOSED_STAGES].some((closed) => same(closed, value));
 };
 
-/** Stages a response may be picked at; null = every open stage. */
+/** Whether a Customer Response can be picked at the stage: every one but Closed Won. */
+export const takesResponse = (stage: string): boolean => stage === CLOSED_LOST_STAGE || !CLOSED_STAGES.has(stage);
+
+/** Stages a response may be picked at; null = every open stage and Closed Lost. */
 export function allowedStagesFromMeta(meta: Record<string, unknown> | null | undefined): string[] | null {
     const value = meta?.[OPPORTUNITY_STAGES_META_KEY];
     return Array.isArray(value) && value.every((v) => typeof v === 'string') ? (value as string[]) : null;
@@ -38,7 +41,7 @@ export function allowedStagesFromMeta(meta: Record<string, unknown> | null | und
 export const noFollowUpFromMeta = (meta: Record<string, unknown> | null | undefined): boolean => meta?.[NO_FOLLOW_UP_META_KEY] === true;
 
 export function isStageAllowed(option: Pick<DropdownOptionDto, 'meta'>, stage: string): boolean {
-    if (CLOSED_STAGES.has(stage)) return false;
+    if (!takesResponse(stage)) return false;
     const stages = allowedStagesFromMeta(option.meta);
     return stages === null || stages.some((s) => same(s, stage));
 }

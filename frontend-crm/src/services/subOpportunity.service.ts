@@ -25,7 +25,7 @@ const opportunityPath = (opportunityId: string, path: string) => `${OPPORTUNITY_
  * opportunity that needs approval first refuses it (409 APPROVAL_REQUIRED, with the reasons); `sendForApproval` then
  * sends the opportunity, and the sub-opportunity waits In Process (`parentSentForApproval`, CRM-700).
  */
-async function markClosedWon(id: string, body: { invoiceNo?: string; invoiceDate?: string; sendForApproval?: boolean }): Promise<ClosedWonResult> {
+async function markClosedWon(id: string, body: { sendForApproval?: boolean } = {}): Promise<ClosedWonResult> {
     const { parentClosedWon, parentSentForApproval, ...saved } = (await apiClient.post<ApiResponse<ClosedWonResult>>(`${SUB_OPPORTUNITY_ENDPOINT}/${encodeURIComponent(id)}/close-won`, body)).data;
     notifyCrmUpdate(SUB_OPPORTUNITY_ENDPOINT, id, saved);
     if (parentClosedWon?.closed || parentSentForApproval) notifyCrmUpdate(OPPORTUNITY_ENDPOINT, saved.opportunityId);
@@ -42,7 +42,7 @@ export const subOpportunityService = {
     /** To the recycle bin, In Process or Closed Won: what it billed can be billed again on its opportunity. */
     delete: base.delete,
     deleteSelected: (ids: string[]) => bulkDelete(SUB_OPPORTUNITY_ENDPOINT, ids),
-    /** In Process → Closed Won (Invoice No and Date needed by then); the parent's details are frozen. */
+    /** In Process → Closed Won (Invoice No and Date may still be empty, CRM-707); the parent's details are frozen. */
     markClosedWon,
 
     /** A new In Process one billing part of opportunity `opportunityId` (POST /api/opportunities/:id/sub-opportunities). */

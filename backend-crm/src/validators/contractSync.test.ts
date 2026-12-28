@@ -101,6 +101,7 @@ import { HEALTH_WARNING_LIMITS, HEALTH_WARNINGS_SETTING } from '../modules/syste
 import { PURGE_AFTER_DAYS, RECYCLE_BIN_SETTING } from '../modules/recycle-bin/recycleBin.setting.js';
 import { BUSINESS_HOURS_SETTING, MAX_WINDOWS_PER_DAY, WEEKDAYS, defaultBusinessHours } from '../modules/business-hours/businessHours.setting.js';
 import * as pulseSetting from '../modules/pulse/pulse.setting.js';
+import { PULSE_VIEWS } from '../modules/roles/pulseRights.js';
 import { CURRENCIES_SETTING, RATE_SOURCES, REFRESH_HOURS, defaultCurrencySettings } from '../modules/currencies/currencies.setting.js';
 import { BASE_CURRENCY, CURRENCY_CATALOG, EXCHANGE_RATE_DECIMALS, MAX_EXCHANGE_RATE, roundRate, SMALL_RATE_DECIMALS } from '../modules/currencies/currency.catalog.js';
 import { RATE_SOURCE_LABELS } from '../modules/currencies/rateSources.js';
@@ -1007,6 +1008,10 @@ describe('backend ↔ frontend contract', { skip }, () => {
             assert.deepEqual(frontend[choices], pulseSetting[choices], choices);
         }
     });
+    it('frontend types/role.types.ts has the Pulse rights of a role (CRM-711)', async () => {
+        const frontend = await loadFrontend<{ PULSE_VIEWS: readonly string[] }>('types/role.types.ts');
+        assert.deepEqual([...frontend.PULSE_VIEWS], [...PULSE_VIEWS]);
+    });
 
     it('frontend types/currency.types.ts matches the currencies setting and rate sources (ORG-04)', async () => {
         const frontend = await loadFrontend<{
@@ -1115,6 +1120,10 @@ describe('backend ↔ frontend contract', { skip }, () => {
     it('frontend types/pulseScreens.types.ts is the text of the Pulse screens contract (CRM-688)', () => {
         const text = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
         assert.equal(text(path.join(FRONTEND_SRC, 'types/pulseScreens.types.ts')), text(path.resolve(import.meta.dirname, '../modules/pulse/pulse.types.ts')));
+    });
+    it('frontend types/customer360.types.ts is the text of the Customer 360 contract (CRM-717)', () => {
+        const text = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+        assert.equal(text(path.join(FRONTEND_SRC, 'types/customer360.types.ts')), text(path.resolve(import.meta.dirname, '../modules/customer-360/customer360.types.ts')));
     });
     it('frontend types/integration.types.ts matches the connector catalog (INT-07)', async () => {
         const frontend = await loadFrontend<{

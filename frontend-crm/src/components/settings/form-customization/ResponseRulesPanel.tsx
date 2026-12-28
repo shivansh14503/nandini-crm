@@ -7,12 +7,12 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import type { DropdownOptionDto, FormConfigsPayload } from '@/types/formConfig.types';
 import {
     allowedStagesFromMeta,
-    CLOSED_STAGES,
     isStageAllowed,
     NO_FOLLOW_UP_META_KEY,
     noFollowUpFromMeta,
     OPPORTUNITY_STAGES_META_KEY,
     opportunityResponseConfig,
+    takesResponse,
 } from '@/utils/opportunityResponseRules';
 import { Badge, EmptyState, errorMessage, LabeledSwitch, panelHeaderSx, secondaryButtonSx, surfaceSx } from './builderUi';
 import { useConfigDraftActions, useHasUnsavedChanges } from './useConfigDraft';
@@ -30,8 +30,8 @@ export interface ResponseRulesPanelProps {
 }
 
 /**
- * Form Builder › Opportunities › Response Rules: which Customer Responses each open Sales Stage offers, and which
- * responses take no further follow-up. Stored on the response options' meta (`opportunityStages`, `noFollowUp`); a
+ * Form Builder › Opportunities › Response Rules: which Customer Responses each open Sales Stage and Closed Lost
+ * offer (Closed Won takes none), and which responses take no further follow-up. Stored on the response options' meta (`opportunityStages`, `noFollowUp`); a
  * response ticked at every stage stores none, so stages added later offer it too. Edits go into the page's draft
  * and are saved with "Save changes". The server applies the same rules (opportunity.followUp.ts).
  */
@@ -40,7 +40,7 @@ export function ResponseRulesPanel({ configs, canEdit, notify, onManageOptions }
     const rules = useMemo(() => opportunityResponseConfig(configs), [configs]);
     const responses = (rules.responseCategory?.options ?? []).filter((o) => o.isActive).sort((a, b) => a.sortOrder - b.sortOrder);
     const stages = (rules.stageCategory?.options ?? [])
-        .filter((o) => o.isActive && !CLOSED_STAGES.has(o.value))
+        .filter((o) => o.isActive && takesResponse(o.value))
         .sort((a, b) => a.sortOrder - b.sortOrder);
     const grid = `minmax(170px, 1.6fr) repeat(${stages.length}, minmax(76px, 1fr)) minmax(96px, 0.8fr)`;
     const minWidth = 200 + stages.length * 84 + 110;
@@ -58,7 +58,7 @@ export function ResponseRulesPanel({ configs, canEdit, notify, onManageOptions }
     const toggleStage = (option: DropdownOptionDto, stage: string, on: boolean) => {
         const current = stages.filter((s) => isStageAllowed(option, s.value)).map((s) => s.value);
         const next = on ? [...current, stage] : current.filter((s) => s !== stage);
-        // Every open stage: no list, so stages added later offer the response too.
+        // Every stage: no list, so stages added later offer the response too.
         setMeta(option, OPPORTUNITY_STAGES_META_KEY, next.length === stages.length ? undefined : stages.map((s) => s.value).filter((s) => next.includes(s)));
     };
 
@@ -68,8 +68,9 @@ export function ResponseRulesPanel({ configs, canEdit, notify, onManageOptions }
                 <InfoOutlinedIcon sx={{ fontSize: 18, mt: 0.15, color: 'var(--mui-palette-text-muted)' }} />
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)' }}>
                     On an opportunity edit, the <strong>Sales Stage</strong> decides which <strong>Customer Responses</strong> can be picked; changing the
-                    stage clears a response that doesn&apos;t fit. <strong>Closed Won</strong> and <strong>Closed Lost</strong> take no response and no next
-                    follow-up; a lost deal keeps its last response, which the report &ldquo;Lost reasons&rdquo; counts by. The same list is used on Leads, where each option sets the Rating.
+                    stage clears a response that doesn&apos;t fit. At <strong>Closed Lost</strong> the response says what the deal was lost on, which the report
+                    &ldquo;Lost reasons&rdquo; counts by; a deal lost without picking one keeps its last response. <strong>Closed Won</strong> takes no
+                    response, and neither closed stage takes a next follow-up.
                 </Typography>
             </Box>
 
@@ -88,7 +89,7 @@ export function ResponseRulesPanel({ configs, canEdit, notify, onManageOptions }
 
                 {responses.length === 0 || stages.length === 0 ? (
                     <EmptyState
-                        title={responses.length === 0 ? 'No Customer Response options' : 'No open Sales Stages'}
+                        title={responses.length === 0 ? 'No Customer Response options' : 'No Sales Stages'}
                         description="Add the options in Dropdowns."
                     />
                 ) : (
@@ -157,7 +158,7 @@ function ResponseRow({
         >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, flexWrap: 'wrap' }}>
                 <Typography sx={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{option.label}</Typography>
-                {everyStage && <Badge tone="neutral" title="Offered at every open stage, including stages added later">Every stage</Badge>}
+                {everyStage && <Badge tone="neutral" title="Offered at every stage but Closed Won, including stages added later">Every stage</Badge>}
                 {unsaved && <Badge tone="unsaved">Unsaved</Badge>}
             </Box>
             {stages.map((stage) => (

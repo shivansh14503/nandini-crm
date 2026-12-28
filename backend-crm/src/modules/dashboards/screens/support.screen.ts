@@ -6,7 +6,7 @@ import { businessCalendar } from '../../business-hours/businessHours.service.js'
 import { openIntervalsOn, SEARCH_DAYS, type BusinessCalendar } from '../../business-hours/businessTime.js';
 import { ticketScopeSql } from '../../helpdesk-teams/helpdeskTeam.access.js';
 import { holidayService } from '../../holidays/holiday.service.js';
-import { col, safeJson } from '../../shared/listQuery/criteriaSql.js';
+import { col } from '../../shared/listQuery/criteriaSql.js';
 import { clockState } from '../../sla/sla.core.js';
 import { TICKET_CLOSED_STATUSES } from '../../tickets/ticket.validator.js';
 import { splitOwners } from '../dashboard.filters.js';
@@ -34,7 +34,7 @@ import { figureOf, seriesOf, type ScreenPeriod } from './screen.period.js';
 import { presentRows, withState } from './screen.rows.js';
 import { findRows, type RecordSet, type SetAsked } from './screen.sets.js';
 import { partedSql, rankRows, spanOf, tally } from './screen.tally.js';
-import { standingOf, type TicketStanding, type TicketTimer, type TicketTimes } from './screen.tickets.js';
+import { CLOSED_AT, standingOf, type TicketStanding, type TicketTimer, type TicketTimes } from './screen.tickets.js';
 import type { BucketDto, DaysDto, MedianDto, RankRowDto, RecordField, RecordRowDto, SeriesDto, SupportScreenDto, TicketLoadDto } from './screen.types.js';
 
 /**
@@ -154,30 +154,14 @@ function openedRows(asked: Asked, days: DaysDto | null): Prisma.Sql {
         WHERE ${seenTickets(asked)} AND ${days ? onDaysSql(at, days, asked.clock) : Prisma.sql`1 = 1`}`;
 }
 
-/** One side of an audited change of the Ticket Status. */
-const statusSql = (side: 'from' | 'to'): Prisma.Sql => Prisma.sql`ISNULL(LTRIM(RTRIM(JSON_VALUE(${safeJson(col('a', 'changesJson'))}, ${Prisma.raw(`'$.ticketStatus.${side}'`)}))), '')`;
-
-/**
- * Tickets that are closed now, by the moment they last became so on `days`. The SLA clock knows that moment when it ran
- * until then. One that was started on a closed ticket (saved again once a policy covered it) only knows when that was,
- * so the audit log is asked, as for a ticket without a clock. A ticket that was imported closed has neither: it goes by
- * its creation.
- */
+/** Tickets that are closed now, by the moment they last became so on `days`. */
 function closedRows(asked: Asked, days: DaysDto): Prisma.Sql {
     const at = col('closed', 'at');
     // Closing a ticket always moves updatedAt, so one untouched since before the days can't have closed on them.
     return Prisma.sql`
         SELECT ${setColumns(at, asked.clock)}
         FROM [dbo].[Ticket] AS [t]
-        LEFT JOIN [dbo].[TicketSla] AS [s] ON [s].[ticketId] = [t].[id] AND [s].[resolvedAt] > [s].[startedAt]
-        OUTER APPLY (
-            SELECT TOP 1 [a].[createdAt] AS [at]
-            FROM [dbo].[AuditLog] AS [a]
-            WHERE [s].[ticketId] IS NULL AND [a].[entityType] = 'Ticket' AND [a].[entityId] = [t].[id] AND [a].[changedFields] LIKE '%|ticketStatus|%'
-                AND ${statusSql('to')} IN (${CLOSED}) AND ${statusSql('from')} NOT IN (${CLOSED})
-            ORDER BY [a].[id] DESC
-        ) AS [moved]
-        CROSS APPLY (SELECT COALESCE([s].[resolvedAt], [moved].[at], [t].[createdAt]) AS [at]) AS [closed]
+        ${CLOSED_AT}
         WHERE ${seenTickets(asked)} AND [t].[ticketStatus] IN (${CLOSED}) AND [t].[updatedAt] >= ${zonedStartOfDay(days.from, asked.clock.timeZone)}
             AND ${onDaysSql(at, days, asked.clock)}`;
 }

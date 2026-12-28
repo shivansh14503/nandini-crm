@@ -47,9 +47,9 @@ export function useActivityTypeIcon(): (followupType: string | null | undefined)
     return useCallback((followupType) => TYPE_ICONS[keyOf(followupType)] ?? EventOutlinedIcon, [keyOf]);
 }
 
-/** Renders the icon of a TYPE_ICONS key (a static lookup, so the component isn't created during render). */
-function TypeIconGlyph({ iconKey, sx }: { iconKey: string; sx?: SxProps<Theme> }) {
-    const Icon = TYPE_ICONS[iconKey] ?? EventOutlinedIcon;
+/** Renders the icon of a TYPE_ICONS key, or a generic calendar icon (a static lookup, so the component isn't created during render). */
+export function TypeIconGlyph({ iconKey, sx }: { iconKey: string | null; sx?: SxProps<Theme> }) {
+    const Icon = TYPE_ICONS[iconKey ?? ''] ?? EventOutlinedIcon;
     return <Icon sx={sx} />;
 }
 

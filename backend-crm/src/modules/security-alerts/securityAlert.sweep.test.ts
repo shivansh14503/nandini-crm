@@ -84,6 +84,29 @@ describe('security alert sweep', () => {
         assert.deepEqual(deletes.details.sampleAuditIds, ['42']);
     });
 
+    it('raises one alert a person and day for far more records opened than usual (CRM-712)', async () => {
+        const { deps, raised } = setup();
+        const opened = (username: string, count: number, pastCount: number, pastDays: number) => ({ userId: 7, username, count, pastCount, pastDays, first: NOW, last: NOW });
+        await sweepOnce({
+            ...deps,
+            queryRaw: async <T>(query: Prisma.Sql): Promise<T[]> => {
+                if (query.sql.includes('GROUP BY o.[module]')) return [{ module: 'organizations', count: 240 }] as T[];
+                if (query.sql.includes('[RecordOpen]')) return [opened('asha', 240, 480, 10), opened('telecaller', 240, 1000, 10), opened('newcomer', 120, 0, 0)] as T[];
+                return [];
+            },
+        });
+        assert.deepEqual(raised.map((r) => r.title), ['240 records opened by asha in a day, usually 48']);
+        assert.deepEqual(raised[0].onceSince, new Date('2026-12-03T18:30:00.000Z'), 'since midnight in India');
+        assert.deepEqual(raised[0].details, {
+            username: 'asha',
+            threshold: 100,
+            timesUsual: 3,
+            usual: 48,
+            day: '2026-12-04',
+            modules: [{ module: 'organizations', label: 'Organizations', count: 240 }],
+        });
+    });
+
     it('the per-module breakdown and samples of deletes count the same entries as the total; sign-in samples filter by reason', async () => {
         const { deps, queries } = setup();
         await sweepOnce(deps);

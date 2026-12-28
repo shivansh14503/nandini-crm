@@ -29,6 +29,8 @@ export interface FormTabItem {
     label: string;
     icon?: React.ReactNode;
     badge?: React.ReactNode;
+    /** Only in the read-only record view: cards of its own instead of fields (CommonRecordDetailView). */
+    cards?: React.ReactNode;
 }
 
 export interface CommonFormLayoutProps {

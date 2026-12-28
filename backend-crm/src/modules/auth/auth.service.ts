@@ -17,6 +17,7 @@ import { sessionService, type SessionMetadata } from './session.service.js';
 import { tokenService } from './token.service.js';
 import { recordUnknownUserFailure } from './unknownUserLockout.js';
 import { noteFailedSignIn } from '../security-alerts/securityAlert.signals.js';
+import { noteSignInDevice } from '../security-alerts/signInDevice.js';
 import type { ChangePasswordInput, LoginInput } from './auth.validator.js';
 import type { AuthSession, AuthUser, Impersonator } from '../../types/user.types.js';
 
@@ -142,7 +143,8 @@ async function recordWrongPassword(user: { id: number; username: string; role: s
 }
 
 export const authService = {
-    async loginUser(credentials: LoginInput, context: SessionMetadata = {}): Promise<LoginResult | PasswordExpiredResult> {
+    /** `device`: the browser's own cookie value, to tell the user when it is one they haven't used (CRM-712). */
+    async loginUser(credentials: LoginInput, context: SessionMetadata = {}, device?: string): Promise<LoginResult | PasswordExpiredResult> {
         const user = await prisma.user.findUnique({ where: { username: credentials.username }, include: { photo: { select: { id: true } } } });
 
         const now = new Date();
@@ -282,6 +284,7 @@ export const authService = {
             actor: { id: user.id, role: user.role, sessionId: jti },
             changes: { ip: context.ip, ...(signedOut ? { signedOutOldest: signedOut } : {}) },
         });
+        if (device) void noteSignInDevice({ user, device, ip: context.ip, userAgent: context.userAgent, at: now });
 
         // The token carries only { id, username, role }; the response user also has the name and photo (as /me).
         return { user: toAuthMeDto(user), token: tokenService.generateToken(authUser, { jti, tracked }, ttlSeconds), maxAgeMs: ttlSeconds * 1000 };

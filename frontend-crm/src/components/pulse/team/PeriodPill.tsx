@@ -10,7 +10,7 @@ import { dash } from '@/components/dashboards/kit/dash';
 import { daysText } from '@/components/dashboards/kit/numbers';
 import { TEAM_PERIODS, type TeamPeriod, type TeamPeriodPick } from '../tabs';
 
-/** The days the Team tab is about: a week, a month, or two days picked in a calendar. */
+/** The days a tab is about: a week, a month, or two days picked in a calendar. */
 export function PeriodPill({ value, today, onChange }: { value: TeamPeriodPick; today: string; onChange: (pick: TeamPeriodPick) => void }) {
     const field = useRef<HTMLDivElement>(null);
     const [picking, setPicking] = useState(false);

@@ -18,6 +18,8 @@ interface Draft {
     failedSignIns: { enabled: boolean; threshold: string; windowMinutes: string };
     deletes: { enabled: boolean; threshold: string; windowMinutes: string };
     largeExport: { enabled: boolean; rows: string };
+    recordsOpened: { enabled: boolean; records: string; timesUsual: string };
+    newDevice: { enabled: boolean };
     adminGranted: { enabled: boolean };
     virusFound: { enabled: boolean };
     cooldownMinutes: string;
@@ -30,6 +32,8 @@ const draftFrom = (r: AlertRules): Draft => ({
     failedSignIns: { enabled: r.failedSignIns.enabled, threshold: String(r.failedSignIns.threshold), windowMinutes: String(r.failedSignIns.windowMinutes) },
     deletes: { enabled: r.deletes.enabled, threshold: String(r.deletes.threshold), windowMinutes: String(r.deletes.windowMinutes) },
     largeExport: { enabled: r.largeExport.enabled, rows: String(r.largeExport.rows) },
+    recordsOpened: { enabled: r.recordsOpened.enabled, records: String(r.recordsOpened.records), timesUsual: String(r.recordsOpened.timesUsual) },
+    newDevice: { enabled: r.newDevice.enabled },
     adminGranted: { enabled: r.adminGranted.enabled },
     virusFound: { enabled: r.virusFound?.enabled ?? true },
     cooldownMinutes: String(r.cooldownMinutes),
@@ -39,6 +43,8 @@ const rulesFrom = (d: Draft): AlertRules => ({
     failedSignIns: { enabled: d.failedSignIns.enabled, threshold: Number(d.failedSignIns.threshold), windowMinutes: Number(d.failedSignIns.windowMinutes) },
     deletes: { enabled: d.deletes.enabled, threshold: Number(d.deletes.threshold), windowMinutes: Number(d.deletes.windowMinutes) },
     largeExport: { enabled: d.largeExport.enabled, rows: Number(d.largeExport.rows) },
+    recordsOpened: { enabled: d.recordsOpened.enabled, records: Number(d.recordsOpened.records), timesUsual: Number(d.recordsOpened.timesUsual) },
+    newDevice: { enabled: d.newDevice.enabled },
     adminGranted: { enabled: d.adminGranted.enabled },
     virusFound: { enabled: d.virusFound.enabled },
     cooldownMinutes: Number(d.cooldownMinutes),
@@ -56,7 +62,7 @@ interface NumberSpec {
     set: (d: Draft, value: string) => Draft;
 }
 
-const NUMBERS: Record<'signInThreshold' | 'signInWindow' | 'deleteThreshold' | 'deleteWindow' | 'exportRows' | 'cooldown', NumberSpec> = {
+const NUMBERS: Record<'signInThreshold' | 'signInWindow' | 'deleteThreshold' | 'deleteWindow' | 'exportRows' | 'recordsOpened' | 'timesUsual' | 'cooldown', NumberSpec> = {
     signInThreshold: {
         path: 'failedSignIns.threshold',
         label: 'Failed sign-ins',
@@ -102,12 +108,30 @@ const NUMBERS: Record<'signInThreshold' | 'signInWindow' | 'deleteThreshold' | '
         get: (d) => d.largeExport.rows,
         set: (d, v) => ({ ...d, largeExport: { ...d.largeExport, rows: v } }),
     },
+    recordsOpened: {
+        path: 'recordsOpened.records',
+        label: 'Records opened in a day',
+        unit: 'records',
+        range: L.recordsOpened,
+        hint: 'By one user, this many or more. The same record counts once.',
+        get: (d) => d.recordsOpened.records,
+        set: (d, v) => ({ ...d, recordsOpened: { ...d.recordsOpened, records: v } }),
+    },
+    timesUsual: {
+        path: 'recordsOpened.timesUsual',
+        label: 'And more than usual',
+        unit: 'times',
+        range: L.timesUsual,
+        hint: 'So many times what they open on a usual day of the last two weeks.',
+        get: (d) => d.recordsOpened.timesUsual,
+        set: (d, v) => ({ ...d, recordsOpened: { ...d.recordsOpened, timesUsual: v } }),
+    },
     cooldown: {
         path: 'cooldownMinutes',
         label: 'Quiet period',
         unit: 'minutes',
         range: L.cooldownMinutes,
-        hint: 'At most one alert per rule and IP address or user in this time, or in the rule’s window when that is longer. Admin grants always alert.',
+        hint: 'At most one alert per rule and IP address or user in this time, or in the rule’s window when that is longer. Admin grants, viruses and new devices always alert.',
         get: (d) => d.cooldownMinutes,
         set: (d, v) => ({ ...d, cooldownMinutes: v }),
     },
@@ -354,6 +378,23 @@ export function AlertRulesDialog({ open, onClose, notify }: { open: boolean; onC
                         >
                             {field('exportRows')}
                         </RuleSection>
+                        <RuleSection
+                            title="Many records opened"
+                            description="One user opens far more records in a day than they usually do, one by one, without exporting them."
+                            enabled={draft.recordsOpened.enabled}
+                            disabled={pending}
+                            onToggle={(enabled) => edit({ ...draft, recordsOpened: { ...draft.recordsOpened, enabled } })}
+                        >
+                            {field('recordsOpened')}
+                            {field('timesUsual')}
+                        </RuleSection>
+                        <RuleSection
+                            title="Sign-in from a new device"
+                            description="A browser and an IP address the user hasn’t signed in from before. The user is told about every new browser, whatever is set here."
+                            enabled={draft.newDevice.enabled}
+                            disabled={pending}
+                            onToggle={(enabled) => edit({ ...draft, newDevice: { enabled } })}
+                        />
                         <RuleSection
                             title="Admin access granted"
                             description="Someone gains admin areas or full admin: a role change, a new, bulk-added or reactivated user, a role edit, or a deleted role whose people moved. Critical."

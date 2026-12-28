@@ -48,7 +48,6 @@ import {
 import {
     SUB_OPPORTUNITY_SORT_FIELDS,
     subOpportunityCreateSchema,
-    subOpportunityCloseWonSchema,
     subOpportunityListQuerySchema,
     subOpportunityPreviewSchema,
     subOpportunityUpdateSchema,
@@ -59,8 +58,9 @@ import {
  * role's own Sub-opportunities permissions (CRM-639), at the parent's owner and creator (a sub-opportunity has no owner of
  * its own), so Own / Group look at the parent; the parent's details are shown, never
  * edited; only the lines (trimmed), Invoice No and Invoice Date are the user's, and only while In Process. Status:
- * In Process → Closed Won (invoice raised). Deleting one (CRM-693, either status) moves it to the recycle bin and frees
- * what it billed on its opportunity; it comes back only while the opportunity can still take it (`restore`).
+ * In Process → Closed Won (billed; Invoice No and Date may still be empty, CRM-707). Deleting one (CRM-693, either status)
+ * moves it to the recycle bin and frees what it billed on its opportunity; it comes back only while the opportunity can
+ * still take it (`restore`).
  */
 
 const notFound = () => HttpError.notFound('Sub-opportunity not found');
@@ -356,17 +356,16 @@ export const subOpportunityService = {
     },
 
     /**
-     * POST /sub-opportunities/:id/close-won: In Process → Closed Won (its invoice is raised). Needs Invoice No and Invoice
-     * Date (sent, or already saved). The lines and totals are worked out once more against the parent as it is now, and
-     * the parent's details are frozen as they are. Once that leaves nothing of the parent to bill, the built-in rule
+     * POST /sub-opportunities/:id/close-won: In Process → Closed Won. Its Invoice No and Invoice Date are kept as saved and
+     * may be empty: they are the invoicing API's to fill in, so nobody is asked for them (CRM-707). The lines and totals
+     * are worked out once more against the parent as it is now, and the parent's details are frozen as they are. Once that leaves nothing of the parent to bill, the built-in rule
      * `subOpportunity.closeParentWhenBilled` moves the parent to Closed Won (CRM-661): `parentClosedWon` says how it went.
      *
      * A parent that needs approval to be Closed Won needs it first (CRM-700, subOpportunity.dealApproval.ts): 409
      * APPROVAL_REQUIRED with the reasons. With `sendForApproval` the parent is sent instead, and this one stays In Process
-     * with the Invoice No and Date sent (`parentSentForApproval`).
+     * (`parentSentForApproval`).
      */
     async markClosedWon(id: string, body: Record<string, unknown>, user: AuthUser): Promise<ClosedWonResult> {
-        const input = subOpportunityCloseWonSchema.parse(body ?? {});
         // Not approved: closed as won only once it is, when its approval process holds that (CRM-653).
         await assertActionApproved('sub-opportunities', id, 'closedWon');
         const sent = await runInTransaction(async (tx) => {
@@ -374,24 +373,8 @@ export const subOpportunityService = {
             assertInProcess(row.status);
             await assertNotAwaitingApproval(tx, 'sub-opportunities', [id]);
             const before = await toDto(tx, id);
-            const invoiceNo = 'invoiceNo' in body ? input.invoiceNo : (row.invoiceNo ?? undefined);
-            const invoiceDate = 'invoiceDate' in body ? input.invoiceDate : before.invoiceDate || undefined;
-            const issues = [
-                ...(invoiceNo ? [] : [{ path: ['invoiceNo'], message: 'Invoice No is required to mark it as Closed Won.' }]),
-                ...(invoiceDate ? [] : [{ path: ['invoiceDate'], message: 'Invoice Date is required to mark it as Closed Won.' }]),
-            ];
-            if (issues.length > 0) throw HttpError.badRequest(issues[0].message, issues);
-            const invoice = { invoiceNo: invoiceNo ?? null, invoiceDate: fromOptionalDateOnly(invoiceDate) };
-            const auditChanges = async () => {
-                const changes = diffRecords(auditSnapshot(before), auditSnapshot(await toDto(tx, id)));
-                if (Object.keys(changes).length > 0) await auditService.record(tx, { entityType: 'SubOpportunity', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
-            };
-            const held = await dealHeldFromBilling(tx, toOpportunityDto(parent), before, user, body?.sendForApproval === true);
-            if (held) {
-                await tx.subOpportunity.update({ where: { id }, data: { ...invoice, updatedBy: user.username } });
-                await auditChanges();
-                return held.send();
-            }
+            const held = await dealHeldFromBilling(tx, toOpportunityDto(parent), before, user, body.sendForApproval === true);
+            if (held) return held.send();
             const billingParent = await loadBillingParent(tx, parent);
             const computed = await computeSubOpportunity(tx, billingParent, await loadSiblings(tx, parent.id, id), asRequested(row.lineItems));
             await tx.subOpportunity.update({
@@ -401,7 +384,6 @@ export const subOpportunityService = {
                     roundOff: billingParent.roundOff,
                     gstType: billingParent.gstType,
                     status: CLOSED_WON,
-                    ...invoice,
                     closedWonAt: new Date(),
                     closedWonBy: user.username,
                     frozenDetailsJson: JSON.stringify(detailsOf(toOpportunityDto(parent))),
@@ -409,7 +391,8 @@ export const subOpportunityService = {
                 },
             });
             await writeSubLines(tx, id, computed.lines);
-            await auditChanges();
+            const changes = diffRecords(auditSnapshot(before), auditSnapshot(await toDto(tx, id)));
+            await auditService.record(tx, { entityType: 'SubOpportunity', entityId: id, action: 'UPDATE', changedBy: user.username, changes });
             return null;
         });
         await cacheService.invalidateEntityCaches('opportunities');

@@ -35,6 +35,7 @@ import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import ViewColumnOutlinedIcon from '@mui/icons-material/ViewColumnOutlined';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import RestoreFromTrashOutlinedIcon from '@mui/icons-material/RestoreFromTrashOutlined';
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
@@ -56,6 +57,7 @@ export const ADMIN_AREAS = [
     { key: 'channels', title: 'Channels and integrations', description: 'Email, calendars and the services the CRM connects to.' },
     { key: 'data', title: 'Data', description: 'Data quality and tools that work across modules.' },
     { key: 'monitoring', title: 'Monitoring', description: 'Who changed what, and how the system is running.' },
+    { key: 'pulse', title: 'Pulse settings', description: 'What is recorded about people’s activity, and who looked at it.' },
 ] as const;
 
 export type AdminAreaKey = (typeof ADMIN_AREAS)[number]['key'];
@@ -502,17 +504,6 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         ],
     },
     {
-        key: 'pulse',
-        area: 'monitoring',
-        title: 'Pulse',
-        description: 'Who is using what in the CRM, how active they are and what they got done. Set what is recorded, who sees it, the notice staff accept first and when somebody needs attention.',
-        icon: <PulseIcon />,
-        href: ROUTES.PULSE,
-        highlights: ['Active and idle', 'Records opened', 'Needs attention', 'Notice to staff'],
-        keywords: ['pulse', 'user activity', 'employee activity', 'who is online', 'active time', 'idle time', 'monitoring', 'productivity', 'time spent'],
-        settings: [{ label: 'Pulse settings', href: ROUTES.PULSE_SETTINGS, keywords: ['record activity', 'idle after', 'needs attention', 'notice', 'privacy', 'daily summary', 'keep history'] }],
-    },
-    {
         key: 'system-health',
         area: 'monitoring',
         title: 'System Health',
@@ -539,6 +530,27 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         settings: [
             { label: 'Job schedules', href: `${ROUTES.ADMIN_JOBS}?tab=schedules`, keywords: ['schedule', 'morning summary', 'reminder checks', 'calendar sync hours', 'night jobs', 'cron', 'timing'] },
         ],
+    },
+    // Pulse
+    {
+        key: 'pulse-settings',
+        area: 'pulse',
+        title: 'Settings',
+        description: 'Switch recording on or off, choose what is recorded and for how long it is kept, write the notice staff accept first, and say when somebody needs attention.',
+        icon: <PulseIcon />,
+        href: ROUTES.PULSE_SETTINGS,
+        highlights: ['Record activity', 'Notice to staff', 'Needs attention', 'Daily summary'],
+        keywords: ['pulse', 'user activity', 'employee activity', 'active time', 'idle time', 'monitoring', 'productivity', 'time spent', 'privacy', 'keep history'],
+    },
+    {
+        key: 'pulse-views',
+        area: 'pulse',
+        title: 'View log',
+        description: 'Who looked at whose activity in Pulse, and when: every day opened, every team screen and every export.',
+        icon: <VisibilityOutlinedIcon />,
+        href: ROUTES.PULSE_VIEWS,
+        highlights: ['Who looked', 'Whose day', 'Exports'],
+        keywords: ['pulse', 'who viewed', 'access log', 'privacy', 'user activity', 'employee activity'],
     },
 ];
 

@@ -6,7 +6,7 @@ import { CountUp } from '@/components/common/motion/CountUp';
 import { chartMotionSx, useMotion } from '@/components/common/motion/motion';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
 import type { ReportChart as ReportChartType } from '@/types/report.types';
-import { MAX_CHART_SERIES, OTHER_SERIES_KEY, type StackedSeries } from './reportChart';
+import { MAX_CHART_SERIES, OTHER_SERIES_KEY, type StackedSeries } from './reportChartRules';
 import { CHART_OTHER, CHART_SERIES, compactNumber, hintSx, niceTicks } from './reportUi';
 
 /**
@@ -570,7 +570,7 @@ function Pie({ points, valueLabel, formatValue, ring, onSelect }: { points: Char
 }
 
 export interface ReportChartProps {
-    /** The type to draw: one the data fits (reportChart.ts `chartDrawn`). */
+    /** The type to draw: one the data fits (reportChartRules.ts `chartDrawn`). */
     chart: ReportChartType;
     /** One per first-level group; for a Number, the one figure. */
     points: ChartPoint[];

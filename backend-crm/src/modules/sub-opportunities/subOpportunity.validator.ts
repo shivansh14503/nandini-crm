@@ -56,12 +56,6 @@ export const subOpportunityPreviewSchema = z.object({
     subOpportunityId: z.string().trim().max(50).optional(),
 });
 
-/** POST /sub-opportunities/:id/close-won: Invoice No and Date may come with it; both are needed by then. */
-export const subOpportunityCloseWonSchema = z.object({
-    invoiceNo: optionalText('Invoice No', L.shortCode),
-    invoiceDate: optionalDate('Invoice Date'),
-});
-
 export const SUB_OPPORTUNITY_SORT_FIELDS = ['createdAt', 'updatedAt', 'subOpportunityCode', 'status', 'invoiceNo', 'invoiceDate', 'grandTotal'] as const;
 
 const csv = (value: unknown) => (typeof value === 'string' ? value.split(',').map((s) => s.trim()).filter(Boolean) : value);

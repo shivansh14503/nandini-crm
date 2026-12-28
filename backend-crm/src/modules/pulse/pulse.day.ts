@@ -7,10 +7,11 @@ import type { AuditRowLike } from '../audit/auditAdmin.present.js';
 import { isBusinessDay } from '../business-hours/businessTime.js';
 import { daySchema } from '../dashboards/dashboard.filters.js';
 import { clockAt } from '../dashboards/screens/screen.context.js';
-import { assertSeesDayOf } from './pulse.access.js';
+import { assertSeesDayOf, sameName } from './pulse.access.js';
 import { busyBetween, tookPlace, type Busy } from './pulse.busy.js';
 import { emailsBetween } from './pulse.emails.js';
 import { onePerRequest, ownChanges, presentEvents } from './pulse.events.js';
+import { loadGoalBook } from './pulse.goals.js';
 import { totalsBetween } from './pulse.history.js';
 import { calendarBack, hoursOf, nowRows, stretchesOf, workdaysBefore } from './pulse.now.js';
 import { oneself, peopleOf } from './pulse.people.js';
@@ -19,8 +20,9 @@ import { recordNames, type RecordNames } from './pulse.records.js';
 import { recordReminders } from './pulse.remind.js';
 import { loadPulse, TOTALS_KEPT_DAYS } from './pulse.setting.js';
 import { GAP_MS, secondsOf, type Span } from './pulse.spans.js';
-import type { PulseFigure, PulseMoment, PulsePersonDay, PulseTask } from './pulse.types.js';
-import { openWorkOf, workOf } from './pulse.work.js';
+import { noteView } from './pulse.views.js';
+import type { PulseFigure, PulseGoalFigure, PulseGoalKey, PulseMoment, PulsePersonDay, PulseTask } from './pulse.types.js';
+import { followUpMoments, openWorkOf, workOf } from './pulse.work.js';
 
 /**
  * One person's day (Pulse, CRM-689): when they were active, what they opened and changed, their calls, meetings and emails,
@@ -135,6 +137,7 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
     const [user] = await peopleOf(oneself({ username }), username);
     if (!user) throw HttpError.notFound('This person is no longer active in the CRM.');
     const name = user.person.username;
+    if (!sameName(name, viewer.username)) await noteView(viewer, { screen: 'day', person: user.person, day });
 
     const back = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000) + USUAL_DAYS * 3;
     const calendar = await calendarBack(now, back);
@@ -146,11 +149,13 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
 
     const isToday = day === today;
     const withBusy = settings.record.meetings;
-    const [spans, totals, busyAll, emailsAll, changesBefore, changeRows, logins, work, tasks, nowRow] = await Promise.all([
+    const [spans, totals, busyAll, followUpsAll, emailsAll, goals, changesBefore, changeRows, logins, work, tasks, nowRow] = await Promise.all([
         spansOf([user.id], day),
         totalsBetween([user.id], since, day, now),
         withBusy ? busyBetween([name], usualFrom, end) : [],
+        followUpMoments(name, usualFrom, end),
         emailsBetween([name], usualFrom, end),
+        loadGoalBook(settings, calendar, day, user.id),
         changeMoments(name, usualFrom, start),
         dayChanges(name, start, end),
         signIns(name, start, end),
@@ -175,6 +180,7 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
     const was = {
         calls: counted(busy.filter((one) => one.kind === 'call').map((one) => one.from)),
         meetings: counted(busy.filter((one) => one.kind !== 'call').map((one) => one.from)),
+        followUps: counted(followUpsAll),
         emails: counted(emailsAll.map((one) => one.at)),
         changes: counted(changesBefore),
     };
@@ -183,6 +189,8 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
     const known = before.filter((one) => totalsOn.has(one) || Object.values(was).some((counts) => counts.has(one)));
     const figure = (value: number, counts: Map<string, number>): PulseFigure => ({ value, usual: usualOf(known.map((one) => counts.get(one) ?? 0)) });
     const activeOn = (one: string) => totalsOn.get(one)?.activeSeconds ?? 0;
+    const asked = goals(user, day, activeOn(day) > 0);
+    const withGoal = (key: PulseGoalKey, value: number): PulseGoalFigure => ({ ...figure(value, was[key]), goal: asked.get(key) ?? null });
     const theirs = totalsOn.get(day);
     const due = work.get(name.trim().toLowerCase());
     const on = due?.days.get(day);
@@ -215,8 +223,9 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
         now: nowRow,
         stretches,
         moments,
-        calls: withBusy ? figure(busyToday.filter((one) => one.kind === 'call').length, was.calls) : null,
-        meetings: withBusy ? figure(busyToday.filter((one) => one.kind !== 'call').length, was.meetings) : null,
+        calls: withBusy ? withGoal('calls', busyToday.filter((one) => one.kind === 'call').length) : null,
+        meetings: withBusy ? withGoal('meetings', busyToday.filter((one) => one.kind !== 'call').length) : null,
+        followUps: withGoal('followUps', followUpsAll.filter((at) => at >= start).length),
         emails: figure(emails.length, was.emails),
         changes: figure(changes.length, was.changes),
         activeSeconds: {

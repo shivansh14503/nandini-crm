@@ -1,15 +1,15 @@
-import type { GoalMetricKey, GoalTargetInput, GoalTargetsDto } from '@/types/dashboard.types';
+import type { GoalTargetInput, GoalTargets } from '@/types/dashboard.types';
 import { fmtNumber } from '@/utils/formats';
 
 /** What is typed into the goal boxes, and what it means. Nothing here draws or saves. */
 
-export type GoalMetric = GoalTargetsDto['metrics'][number];
-export type GoalPerson = GoalTargetsDto['people'][number];
+export type GoalMetric = GoalTargets['metrics'][number];
+export type GoalPerson = GoalTargets['people'][number];
 
 /** What was typed for one person (or for everyone), by figure. A figure that isn't in it wasn't touched. */
-export type TypedGoals = Partial<Record<GoalMetricKey, string>>;
+export type TypedGoals = Partial<Record<string, string>>;
 
-/** The largest goal the server takes. */
+/** The largest goal the server takes, unless the metric says so itself. */
 const MAX_GOAL = 999_999_999_999;
 
 /** Amounts as people say them, and as the dashboards write them: `12.5L`, `1.2 Cr`, `50k`. */
@@ -35,18 +35,18 @@ function numberIn(text: string): number | undefined {
 const cleaned = (text: string) => text.toLowerCase().replace(/^\s*(rs\.?|inr)(?=[\s\d])/, '').replace(/[₹\s]/g, '');
 
 /** A box's text as a goal: null for an empty box (or 0), undefined when it doesn't read as one. */
-export function readGoal(text: string, money: boolean): number | null | undefined {
+export function readGoal(text: string, { money, max = MAX_GOAL }: Pick<GoalMetric, 'money' | 'max'>): number | null | undefined {
     const clean = cleaned(text);
     if (!clean) return null;
     const value = numberIn(clean);
-    if (value === undefined || value > MAX_GOAL || !Number.isInteger(Number((money ? value * 100 : value).toFixed(2)))) return undefined;
+    if (value === undefined || value > max || !Number.isInteger(Number((money ? value * 100 : value).toFixed(2)))) return undefined;
     return value || null;
 }
 
 /** Why a box can't be saved, in a word or two. */
-export function goalProblem(text: string, money: boolean): string {
+export function goalProblem(text: string, { money, max = MAX_GOAL }: Pick<GoalMetric, 'money' | 'max'>): string {
     const value = numberIn(cleaned(text));
-    if (value !== undefined && value > MAX_GOAL) return 'Too large';
+    if (value !== undefined && value > max) return max === MAX_GOAL ? 'Too large' : `At most ${fmtNumber(max, { minDecimals: 0, maxDecimals: 0 })}`;
     return money ? (value === undefined ? 'Not an amount' : 'At most 2 decimals') : value === undefined ? 'Not a number' : 'A whole number';
 }
 
@@ -57,7 +57,7 @@ export const groupedGoal = (goal: number | null) => (goal === null ? '' : fmtNum
 
 /** What "Same for everyone" puts into the empty boxes, by figure; null where it says nothing that can be used. */
 export type Fill = Readonly<Record<string, number | null>>;
-export const fillOf = (metrics: readonly GoalMetric[], everyone: TypedGoals): Fill => Object.fromEntries(metrics.map((metric) => [metric.key, readGoal(everyone[metric.key] ?? '', metric.money) ?? null]));
+export const fillOf = (metrics: readonly GoalMetric[], everyone: TypedGoals): Fill => Object.fromEntries(metrics.map((metric) => [metric.key, readGoal(everyone[metric.key] ?? '', metric) ?? null]));
 
 /** The text of a person's box: what was typed, else the saved goal, else what everyone gets. A box somebody emptied stays empty. */
 export const boxText = (saved: number | null, typed: string | undefined, fill: number | null) => typed ?? plainGoal(saved ?? fill);
@@ -69,16 +69,17 @@ export interface GoalPlace {
 }
 
 /** All goals as the boxes say: what changed, the first box that can't be read, what each figure comes to, and how many have none. */
-export function goalsNow({ metrics, people }: GoalTargetsDto, typed: Readonly<Record<string, TypedGoals | undefined>>, fill: Fill) {
-    const changes: GoalTargetInput[] = [];
+export function goalsNow<K extends string>({ metrics, people }: GoalTargets<K>, typed: Readonly<Record<string, TypedGoals | undefined>>, fill: Fill) {
+    const changes: GoalTargetInput<K>[] = [];
     const totals = metrics.map(() => 0);
     const empty = metrics.map(() => 0);
     let unread: GoalPlace | null = null;
     for (const { username, targets } of people) {
-        for (const [column, { key, money }] of metrics.entries()) {
+        for (const [column, metric] of metrics.entries()) {
+            const { key } = metric;
             const saved = targets[column] ?? null;
             const own = typed[username]?.[key];
-            const goal = readGoal(boxText(saved, own, fill[key]), money);
+            const goal = readGoal(boxText(saved, own, fill[key]), metric);
             if (saved === null && own === undefined) empty[column] += 1;
             if (goal === undefined) {
                 unread ??= { username, column };

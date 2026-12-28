@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from '@mui/material';
+import { Button, CircularProgress } from '@mui/material';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 
@@ -26,19 +26,6 @@ const outlinedSx = {
     '&:hover': { borderColor: 'var(--crm-blue-300)', backgroundColor: 'var(--mui-palette-primary-soft)', color: 'var(--crm-text-blue-700)' },
 } as const;
 
-const primarySx = {
-    fontSize: '0.82rem',
-    textTransform: 'none',
-    fontWeight: 700,
-    height: 36,
-    px: 1.8,
-    borderRadius: '8px',
-    boxShadow: 'none',
-    color: '#ffffff',
-    background: 'linear-gradient(135deg, var(--crm-fill-blue-700) 0%, var(--crm-fill-blue-600) 100%)',
-    '&:hover': { background: 'linear-gradient(135deg, var(--crm-fill-blue-800) 0%, var(--crm-fill-blue-700) 100%)', boxShadow: 'none' },
-} as const;
-
 /** Mark as Closed Won: a soft green step-forward action (like View Quote), so Edit stays the row's one primary button. */
 const closeWonSx = {
     ...outlinedSx,
@@ -57,7 +44,8 @@ type Notify = (message: string, severity?: 'success' | 'error') => void;
 
 /** Asks, then moves one to the recycle bin (list row, drawer and record page); true once it is deleted. */
 export async function deleteSubOpportunity(record: Pick<SubOpportunity, 'id' | 'subOpportunityCode' | 'opportunityCode' | 'invoiceNo' | 'status'>, notify: Notify): Promise<boolean> {
-    const raised = record.status === IN_PROCESS ? '' : ` Its invoice${record.invoiceNo ? ` ${record.invoiceNo}` : ''} was already raised.`;
+    const closed = record.invoiceNo ? ` Its invoice ${record.invoiceNo} was already raised.` : ' It is already Closed Won.';
+    const raised = record.status === IN_PROCESS ? '' : closed;
     if (!window.confirm(`Delete ${record.subOpportunityCode}?${raised} What it bills can be billed again on ${record.opportunityCode}.`)) return false;
     try {
         await subOpportunityService.delete(record.id);
@@ -70,26 +58,18 @@ export async function deleteSubOpportunity(record: Pick<SubOpportunity, 'id' | '
 }
 
 /**
- * Mark as Closed Won: Invoice No and Invoice Date are needed by then (filled from the sub-opportunity, editable here).
- * An opportunity that needs approval first is sent for it from here, in the same dialog (CRM-700).
+ * Mark as Closed Won, in one click: Invoice No and Invoice Date are the invoicing API's to fill in, so nothing is asked
+ * (CRM-707). An opportunity that needs approval first opens the dialog that sends it (CRM-700).
  */
-function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpportunity; open: boolean; onClose: () => void; notify: Notify }) {
-    const [invoiceNo, setInvoiceNo] = useState(record.invoiceNo);
-    const [invoiceDate, setInvoiceDate] = useState(record.invoiceDate);
-    const [submitted, setSubmitted] = useState(false);
+function MarkClosedWonButton({ record, notify }: { record: SubOpportunity; notify: Notify }) {
     const [busy, setBusy] = useState(false);
-    const [invoiceNoError, setInvoiceNoError] = useState('');
-    /** Why the opportunity needs approval before this one can be marked: the dialog that offers to send it. */
+    /** Why the opportunity needs approval before this one can be marked. */
     const [approval, setApproval] = useState<{ message: string; reasons: string[] } | null>(null);
-    const missingNo = !invoiceNo.trim();
-    const missingDate = !invoiceDate;
 
-    const confirm = async (sendForApproval = false) => {
-        setSubmitted(true);
-        if (missingNo || missingDate) return;
+    const mark = async (sendForApproval = false) => {
         setBusy(true);
         try {
-            const saved = await subOpportunityService.markClosedWon(record.id, { invoiceNo: invoiceNo.trim(), invoiceDate, ...(sendForApproval && { sendForApproval }) });
+            const saved = await subOpportunityService.markClosedWon(record.id, sendForApproval ? { sendForApproval } : {});
             // Billing the last of the opportunity moves it to Closed Won (built-in workflow rule, CRM-661).
             const parent = saved.parentClosedWon;
             if (saved.parentSentForApproval) {
@@ -104,76 +84,41 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
                     'success',
                 );
             }
-            onClose();
+            setApproval(null);
         } catch (err) {
             if (err instanceof ApiClientError && err.details?.code === 'APPROVAL_REQUIRED' && err.details.approval) {
                 setApproval({ message: err.message, reasons: err.details.approval.reasons });
                 return;
             }
             setApproval(null);
-            const invoiceError = err instanceof ApiClientError ? (err.details?.errors ?? []).find((e) => e.path?.[0] === 'invoiceNo') : undefined;
-            if (invoiceError) setInvoiceNoError(invoiceError.message);
             notify(err instanceof Error ? err.message : 'It could not be marked as Closed Won.');
         } finally {
             setBusy(false);
         }
     };
 
-    if (approval) {
-        return (
-            <SendForApprovalDialog
-                open={open}
-                message={approval.message}
-                reasons={approval.reasons}
-                sending={busy}
-                error={null}
-                onSend={() => void confirm(true)}
-                onChange={onClose}
-            />
-        );
-    }
     return (
-        <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth slotProps={{ paper: { sx: { borderRadius: '12px', m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } } }}>
-            <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>Mark as Closed Won</DialogTitle>
-            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
-                <Typography sx={{ fontSize: '0.84rem', color: 'var(--mui-palette-text-secondary)' }}>
-                    Its lines and totals are fixed from now on, and the opportunity&apos;s details are kept as they are today. A Closed Won
-                    sub-opportunity can&apos;t be changed any more, only deleted.
-                </Typography>
-                <TextField
-                    size="small"
-                    label="Invoice No"
-                    required
-                    value={invoiceNo}
-                    onChange={(e) => {
-                        setInvoiceNo(e.target.value);
-                        setInvoiceNoError('');
-                    }}
-                    error={(submitted && missingNo) || Boolean(invoiceNoError)}
-                    helperText={submitted && missingNo ? 'Invoice No is required.' : invoiceNoError || undefined}
-                    autoFocus
+        <>
+            <Button
+                startIcon={busy ? <CircularProgress size={14} color="inherit" /> : <TaskAltOutlinedIcon sx={{ fontSize: 16 }} />}
+                onClick={() => void mark()}
+                disabled={busy}
+                sx={closeWonSx}
+            >
+                Mark as Closed Won
+            </Button>
+            {approval && (
+                <SendForApprovalDialog
+                    open
+                    message={approval.message}
+                    reasons={approval.reasons}
+                    sending={busy}
+                    error={null}
+                    onSend={() => void mark(true)}
+                    onChange={() => setApproval(null)}
                 />
-                <TextField
-                    size="small"
-                    type="date"
-                    label="Invoice Date"
-                    required
-                    value={invoiceDate}
-                    onChange={(e) => setInvoiceDate(e.target.value)}
-                    error={submitted && missingDate}
-                    helperText={submitted && missingDate ? 'Invoice Date is required.' : undefined}
-                    slotProps={{ inputLabel: { shrink: true } }}
-                />
-            </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
-                <Button onClick={onClose} disabled={busy} sx={outlinedSx}>
-                    Cancel
-                </Button>
-                <Button onClick={() => void confirm()} disabled={busy} startIcon={busy ? <CircularProgress size={14} color="inherit" /> : undefined} sx={primarySx}>
-                    Mark as Closed Won
-                </Button>
-            </DialogActions>
-        </Dialog>
+            )}
+        </>
     );
 }
 
@@ -184,7 +129,6 @@ function MarkClosedWonDialog({ record, open, onClose, notify }: { record: SubOpp
  */
 export function SubOpportunityActions({ record, notify, onDeleted }: { record: SubOpportunity; notify: Notify; onDeleted: () => void }) {
     const { canRecord } = usePermissions();
-    const [open, setOpen] = useState(false);
     const canEdit = canRecord('sub-opportunities', 'edit', subOpportunityOwner(record));
 
     const canDelete = canRecord('sub-opportunities', 'delete', subOpportunityOwner(record));
@@ -198,12 +142,7 @@ export function SubOpportunityActions({ record, notify, onDeleted }: { record: S
                     Delete
                 </Button>
             )}
-            {canCloseWon && (
-                <Button startIcon={<TaskAltOutlinedIcon sx={{ fontSize: 16 }} />} onClick={() => setOpen(true)} sx={closeWonSx}>
-                    Mark as Closed Won
-                </Button>
-            )}
-            {open && <MarkClosedWonDialog record={record} open onClose={() => setOpen(false)} notify={notify} />}
+            {canCloseWon && <MarkClosedWonButton record={record} notify={notify} />}
         </>
     );
 }

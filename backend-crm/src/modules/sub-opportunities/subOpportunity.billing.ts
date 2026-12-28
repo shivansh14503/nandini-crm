@@ -22,8 +22,8 @@ import { lineItemTotals, roundMoney, type GstType, type LineItemDiscountType, ty
  */
 
 /**
- * A sub-opportunity's Status (CRM-619): In Process while its lines and invoice are being settled, Closed Won once its
- * invoice is raised (lines and details fixed); no Cancelled (CRM-624). Fixed values, not the Sales Stage dropdown: a
+ * A sub-opportunity's Status (CRM-619): In Process while its lines and invoice are being settled, Closed Won once it
+ * is billed (lines and details fixed); no Cancelled (CRM-624). Fixed values, not the Sales Stage dropdown: a
  * sub-opportunity never counts in the pipeline or the opportunity totals.
  */
 export const SUB_OPPORTUNITY_STATUSES = ['In Process', 'Closed Won'] as const;

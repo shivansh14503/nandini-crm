@@ -9,6 +9,7 @@ import { dash, ellipsis, focusRing, HOVER, plainButton, srOnly, stillSx, tint, t
 import { daysText } from '@/components/dashboards/kit/numbers';
 import type { PulseCell, PulseDays, PulseTeamRow, PulseTeamWork, PulseWork } from '@/types/pulseScreens.types';
 import { fmtShortDay } from '@/utils/formats';
+import { goalLines } from '../kit/goals';
 import { PersonName } from '../kit/PersonName';
 import { PulseCard } from '../kit/PulseCard';
 import { lengthText } from '../kit/time';
@@ -64,7 +65,7 @@ const cellSx: Sx = { display: 'flex', alignItems: 'center', justifyContent: 'cen
 // ── Sorting ──────────────────────────────────────────────────────────────────
 
 type SortKey = 'name' | keyof PulseWork;
-const valueOf = (row: PulseTeamRow, key: Exclude<SortKey, 'name'>) => row[key] ?? -1;
+const valueOf = (row: PulseTeamRow, key: Exclude<SortKey, 'name'>) => (key === 'goals' ? row.goals?.share : row[key]) ?? -1;
 
 function sorted(rows: readonly PulseTeamRow[], { key, down }: { key: SortKey; down: boolean }): PulseTeamRow[] {
     const byName = (a: PulseTeamRow, b: PulseTeamRow) => a.person.name.localeCompare(b.person.name);
@@ -96,6 +97,7 @@ export function TeamGrid({ data, stale, back, self, sending, onRemind }: TeamGri
     const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({ key: 'name', down: false });
     const look = { today, onTimeBelow, longest: Math.max(1, ...people.flatMap((row) => row.cells.map((one) => one.activeSeconds))) };
     const withBusy = total.calls !== null;
+    const withGoals = total.goals !== null;
     const single = columns.every(({ from, to }) => from === to);
 
     const head = (key: SortKey, label: string, sx: Sx = {}) => {
@@ -121,6 +123,11 @@ export function TeamGrid({ data, stale, back, self, sending, onRemind }: TeamGri
             <Box component="td" sx={{ ...number, fontWeight: 600, color: dash.ink, ...sx }}>
                 {row.onTime === null ? '–' : `${row.onTime}%`}
             </Box>
+            {withGoals && (
+                <Box component="td" data-tip={row.goals ? `${goalLines(row.goals)}\nOn the working days before today` : undefined} sx={{ ...number, ...sx }}>
+                    {row.goals ? `${row.goals.share}%` : '–'}
+                </Box>
+            )}
             <Box component="td" sx={{ ...number, ...sx }}>
                 {row.followUps}
             </Box>
@@ -168,6 +175,7 @@ export function TeamGrid({ data, stale, back, self, sending, onRemind }: TeamGri
                                 </Box>
                             ))}
                             {head('onTime', 'On time')}
+                            {withGoals && head('goals', 'Goals')}
                             {head('followUps', 'Follow-ups')}
                             {withBusy && head('calls', 'Calls')}
                             {withBusy && head('meetings', 'Meetings')}

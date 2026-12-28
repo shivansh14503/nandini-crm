@@ -1,12 +1,12 @@
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
 import {
     areasNotHeld,
-    cleanAdminAreas,
+    GUARDED_RIGHT_KEYS,
     losesAdminAreas,
     NO_ADMIN_AREAS,
     type AdminAreaGrant,
-    type AdminAreaKey,
     type AdminRosterIssue,
+    type GuardedRight,
 } from '../roles/adminAreas.js';
 import { isSuperAdminRole } from './roles.js';
 
@@ -90,15 +90,15 @@ export const ADMIN_GUARD_MESSAGES: Record<AdminGuardIssue, string> = {
  * full admin and the actor isn't; else the missing areas; null when the actor holds everything involved (full admins
  * always do). Refused as 403 ADMIN_AREA_NOT_HELD alongside SUPER_ADMIN_ONLY.
  */
-export function adminAreasNotHeldIssue(actor: AdminAreaGrant, target: AdminAreaGrant | null, next: AdminAreaGrant | null): AdminAreaKey[] | 'full' | null {
-    let missing: AdminAreaKey[] = [];
+export function adminAreasNotHeldIssue(actor: AdminAreaGrant, target: AdminAreaGrant | null, next: AdminAreaGrant | null): GuardedRight[] | 'full' | null {
+    let missing: GuardedRight[] = [];
     for (const grant of [target, next]) {
         if (!grant) continue;
         const lacks = areasNotHeld(actor, grant);
         if (lacks === 'full') return 'full';
         missing = [...missing, ...lacks.filter((a) => !missing.includes(a))];
     }
-    return missing.length ? cleanAdminAreas(missing) : null;
+    return missing.length ? GUARDED_RIGHT_KEYS.filter((right) => missing.includes(right)) : null;
 }
 
 // ── Super Admin ──────────────────────────────────────────────────────────────

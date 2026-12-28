@@ -29,7 +29,7 @@ const user = (over: Partial<PulseUser> = {}): PulseUser => ({
     outUntil: null,
     ...over,
 });
-const facts = (over: Partial<NowFacts> = {}): NowFacts => ({ user: user(), recorded: true, spans: [], seenBefore: null, busy: [], work: undefined, remindedAt: null, ...over });
+const facts = (over: Partial<NowFacts> = {}): NowFacts => ({ user: user(), recorded: true, spans: [], seenBefore: null, busy: [], work: undefined, followUps: 0, goals: new Map(), remindedAt: null, ...over });
 const context = (now: string, over: Partial<NowContext> = {}): NowContext => ({
     clock: { now: at(now), timeZone: TZ, day: DAY },
     workday: true,
@@ -37,6 +37,15 @@ const context = (now: string, over: Partial<NowContext> = {}): NowContext => ({
     settings: defaultPulse(),
     names: (module, id) => ({ module, id, name: id && `Record ${id}` }),
     ...over,
+});
+
+describe('nowRow: the goals of the day', () => {
+    it('counts what took place today towards them: a call that is still to come or began yesterday does not', () => {
+        const busy = [call('10:00', '10:10', { done: true }), call('10:20', '10:30'), call('10:50', '11:20'), call('15:00', '15:10'), call('11:00', '11:30', { kind: 'visit', from: at('18:00', '2026-12-23') }), call('09:30', '10:00', { kind: 'visit', done: true })];
+        const goals = new Map([['calls', 4], ['meetings', 1], ['followUps', 5]] as const);
+        assert.deepEqual(nowRow(facts({ busy, goals, followUps: 2 }), context('11:00')).goals, { share: 63, goals: [{ key: 'calls', target: 4, done: 2 }, { key: 'meetings', target: 1, done: 1 }, { key: 'followUps', target: 5, done: 2 }] });
+        assert.equal(nowRow(facts({ busy }), context('11:00')).goals, null);
+    });
 });
 
 describe('nowRow: what a person is doing', () => {

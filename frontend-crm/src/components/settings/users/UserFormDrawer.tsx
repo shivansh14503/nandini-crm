@@ -49,7 +49,7 @@ import {
     type UpdateAdminUserPayload,
 } from '@/types/userAdmin.types';
 import { isSuperAdminRole, normalizeRole } from '@/utils/roleAccess';
-import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
+import { adminGrantOf, mayManageRole } from '@/utils/adminRoles';
 import { firstFreeUsername, normalizeUsername, suggestUsername, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from '@/utils/username';
 import { needsOtherDomain, userFormSchema, type UserFormData, type UserFormOutput } from '@/validations/userAdmin.schema';
 import { getFirstErrorMessage } from '@/validations/common';
@@ -333,7 +333,7 @@ export function UserFormDrawer({
     const roleOptions = useMemo(
         () =>
             (meta?.roles ?? [])
-                .filter((r) => (mayGrantSuperAdmin || !isSuperAdminRole(r.name)) && (mayManageRoleAreas(actorGrant, r) || (currentRole !== null && normalizeRole(r.name) === normalizeRole(currentRole))))
+                .filter((r) => (mayGrantSuperAdmin || !isSuperAdminRole(r.name)) && (mayManageRole(actorGrant, r) || (currentRole !== null && normalizeRole(r.name) === normalizeRole(currentRole))))
                 .map((r) => r.name),
         [meta?.roles, mayGrantSuperAdmin, actorGrant, currentRole],
     );
@@ -344,7 +344,7 @@ export function UserFormDrawer({
         if (!user) return null;
         if (isSuperAdminRole(user.role) && !isSuperAdminRole(me?.role)) return 'Only a Super Admin can manage this user';
         const targetRole = (meta?.roles ?? []).find((r) => normalizeRole(r.name) === normalizeRole(user.role));
-        return mayManageRoleAreas(actorGrant, targetRole) ? null : 'Their role holds admin areas you don’t hold';
+        return mayManageRole(actorGrant, targetRole) ? null : 'Their role holds admin access you don’t hold';
     }, [user, me?.role, meta?.roles, actorGrant]);
     const pickedRole = role ? (meta?.roles ?? []).find((r) => normalizeRole(r.name) === normalizeRole(role)) : undefined;
     const departmentOptions = useMemo(() => (meta?.departments ?? []).map((d) => d.name), [meta?.departments]);

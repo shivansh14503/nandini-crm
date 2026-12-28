@@ -4,7 +4,7 @@ import { NO_PAST_DATES } from '@/utils/pastDates';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useResetTab } from '@/hooks/useResetTab';
 import { followUpEditIssues } from '../forms/FollowUpDecision';
-import { CLOSED_LOST_STAGE, CLOSED_STAGES, useOpportunityResponseConfig, type OpportunityResponseConfig } from '@/utils/opportunityResponseRules';
+import { CLOSED_LOST_STAGE, CLOSED_STAGES, takesResponse, useOpportunityResponseConfig, type OpportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch, type Path } from 'react-hook-form';
 import { ApiClientError } from '@/services/apiClient';
@@ -219,11 +219,11 @@ export default function OpportunityForm({
             noPastDates: NO_PAST_DATES.opportunity,
             extraRules: (values) => {
                 const kind = followUpKind(values, responseRulesRef.current);
-                const { closed, response, noFollowUp } = kind;
+                const { response, noFollowUp } = kind;
                 const needed = responseNeeded(kind);
                 const stage = values.salesStage ?? '';
                 const misfit =
-                    mode === 'edit' && !closed && response && !responseRulesRef.current.allows(response, stage)
+                    mode === 'edit' && takesResponse(stage) && response && !responseRulesRef.current.allows(response, stage)
                         ? [{ path: 'customerResponse', message: `Pick a Customer Response for Sales Stage ${stage}.` }]
                         : [];
                 return [

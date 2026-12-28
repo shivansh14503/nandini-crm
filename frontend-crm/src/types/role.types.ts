@@ -6,6 +6,16 @@ import type { AdminAreaKey } from '../config/adminPages';
 import type { RoleAccess } from '../utils/roleAccess';
 import type { RolePermissions } from '../utils/permissions';
 
+/** Whose activity a role sees in Pulse: everyone's, that of the people who report to them, or nobody's. */
+export const PULSE_VIEWS = ['all', 'team', 'none'] as const;
+export type PulseView = (typeof PULSE_VIEWS)[number];
+
+export interface PulseRights {
+    view: PulseView;
+    /** May export what it sees. */
+    export: boolean;
+}
+
 export interface RoleDto {
     id: number;
     name: string;
@@ -21,6 +31,7 @@ export interface RoleDto {
     permissions: RolePermissions;
     /** Most rows one list export may hold for the role (DAT-05); null = only the system limit (10,000). */
     exportRowLimit?: number | null;
+    pulse: PulseRights;
     access: RoleAccess;
     /** Active users with the role. */
     userCount: number;
@@ -39,6 +50,7 @@ export interface RolePayload {
     permissions: RolePermissions;
     /** Most rows one list export may hold (DAT-05); null = only the system limit. */
     exportRowLimit?: number | null;
+    pulse: PulseRights;
 }
 
 export interface DeleteRoleResult {

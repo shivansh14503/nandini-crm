@@ -158,7 +158,12 @@ export type AuditEntityType =
      * `{ module, kind: 'value', ruleId, valueHash }` (an ignored value only as the first 12 hex characters of the sha256
      * of its key, never the phone or email), DUPLICATE_UNDISMISS the same for one row. Filed under `changes.module`.
      */
-    | 'DuplicateDismissal';
+    | 'DuplicateDismissal'
+    /**
+     * Somebody looked at the activity of others in Pulse (CRM-711), id = the username whose day it was, `*` for a screen
+     * about several people: one VIEW per visit, `{ screen: 'now' | 'team' | 'day', people?, team?, from?, to?, day?, name? }`.
+     */
+    | 'PulseView';
 
 export type AuditAction =
     | 'CREATE'
@@ -290,7 +295,9 @@ export type AuditAction =
      * This record was merged into another and hidden (DAT-02; on the loser): `_merge: { mergeId, role: 'loser', label,
      * code, survivor: { id, code, label } }`. Never restorable on its own (the merge's undo writes its RESTORE). NOTICE.
      */
-    | 'MERGED_INTO';
+    | 'MERGED_INTO'
+    /** Something was looked at that may not go unnoticed: the activity of others in Pulse (entity `PulseView`). SECURITY, INFO. */
+    | 'VIEW';
 
 /** DATA = a CRM record changed; CONFIG = an admin setting changed; SECURITY = sign-ins and refused access. */
 export type AuditCategory = 'DATA' | 'CONFIG' | 'SECURITY';
@@ -363,6 +370,7 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     SystemMaintenance: 'system-health',
     // Filed under the module its records belong to (`changes.module`, moduleFor); this is the fallback.
     DuplicateDismissal: 'duplicates',
+    PulseView: 'pulse',
 };
 
 const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
@@ -434,6 +442,7 @@ const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
     'SECURITY_ALERT_ACK',
     'SECURITY_ALERT_RESOLVE',
     'VIRUS_FOUND',
+    'VIEW',
 ]);
 
 /** Actions whose `changes` are a `{ field: { from, to } }` diff. */
@@ -670,6 +679,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('title');
         case 'VirusScan':
             return pick('fileName') ?? entityId;
+        case 'PulseView':
+            return pick('name') ?? 'Several people';
         case 'RestoreDrill': {
             const day = text(c.performedOn);
             const result = text(c.result);

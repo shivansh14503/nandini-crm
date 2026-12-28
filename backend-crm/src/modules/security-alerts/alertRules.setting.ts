@@ -18,6 +18,10 @@ export interface AlertRules {
     deletes: { enabled: boolean; threshold: number; windowMinutes: number };
     /** One export (a list screen's Export, or the Audit Log's) of `rows` rows or more. */
     largeExport: { enabled: boolean; rows: number };
+    /** One person opened `records` or more in a day, and `timesUsual` times what they usually open (CRM-712). */
+    recordsOpened: { enabled: boolean; records: number; timesUsual: number };
+    /** A sign-in from a device and an address the person hasn't used before (CRM-712). The person is told whatever this says. */
+    newDevice: { enabled: boolean };
     /** Someone gained admin areas (or full admin) they didn't hold. */
     adminGranted: { enabled: boolean };
     /** The virus scanner found a virus in an upload or a stored file (CRM-344). */
@@ -42,6 +46,8 @@ export const ALERT_RULE_LIMITS = {
     deletesThreshold: { min: 5, max: 10_000 },
     windowMinutes: { min: 1, max: 1440 },
     exportRows: { min: 100, max: 1_000_000 },
+    recordsOpened: { min: 20, max: 100_000 },
+    timesUsual: { min: 2, max: 50 },
     cooldownMinutes: { min: 5, max: 1440 },
 } as const;
 
@@ -57,6 +63,8 @@ const L = ALERT_RULE_LIMITS;
 /** What a stored failed sign-ins threshold may hold whatever the limiter allows today (then clamped to its max). */
 const STORED_SIGN_IN_THRESHOLD = { min: L.failedSignInsThreshold.min, max: 10_000 };
 
+const RECORDS_OPENED: AlertRules['recordsOpened'] = { enabled: true, records: 100, timesUsual: 3 };
+
 const rulesSchema = (signInThreshold: z.ZodType<number>) =>
     z.object({
         failedSignIns: z.object({
@@ -70,6 +78,11 @@ const rulesSchema = (signInThreshold: z.ZodType<number>) =>
             windowMinutes: int('Deletes window', L.windowMinutes),
         }),
         largeExport: z.object({ enabled: z.boolean(), rows: int('Export rows', L.exportRows) }),
+        // Rules saved before CRM-712 have neither of these two: as built in.
+        recordsOpened: z
+            .object({ enabled: z.boolean(), records: int('Records opened', L.recordsOpened), timesUsual: int('Times the usual', L.timesUsual) })
+            .default(RECORDS_OPENED),
+        newDevice: z.object({ enabled: z.boolean() }).default({ enabled: true }),
         adminGranted: z.object({ enabled: z.boolean() }),
         // Rules saved before CRM-344 have no virusFound: on.
         virusFound: z.object({ enabled: z.boolean() }).default({ enabled: true }),
@@ -94,6 +107,8 @@ export function defaultAlertRules(): AlertRules {
         failedSignIns: { enabled: true, threshold: Math.min(5, L.failedSignInsThreshold.max), windowMinutes: 10 },
         deletes: { enabled: true, threshold: 50, windowMinutes: 10 },
         largeExport: { enabled: true, rows: 1000 },
+        recordsOpened: { ...RECORDS_OPENED },
+        newDevice: { enabled: true },
         adminGranted: { enabled: true },
         virusFound: { enabled: true },
         cooldownMinutes: 60,

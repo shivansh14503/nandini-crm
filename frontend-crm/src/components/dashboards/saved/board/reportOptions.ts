@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { chartSummary } from '@/components/reports/reportChart';
+import { chartSummary } from '@/components/reports/reportChartRules';
 import { useReports, useStandardReports } from '@/hooks/queries/useReports';
 import { PLAIN_WIDGET, sourceKey, type ReportWidgetSource, type WidgetDto, type WidgetReport, type WidgetView } from '@/types/dashboard.types';
 import { reportModuleLabel, type ReportChart, type ReportDefinition, type ReportKind, type ReportModule } from '@/types/report.types';

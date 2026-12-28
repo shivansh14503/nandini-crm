@@ -22,10 +22,13 @@ import { isPersistedQueryKey } from '@/lib/queryPersistence';
  *    (GET /api/config-version), which changes whenever an admin saves Form Builder or settings configuration. When it
  *    changed, the configuration queries (`PERSISTED_QUERY_KEYS`: form configs, drawer layouts, scorecards, company
  *    formats and details…) are fetched again, so a change made by someone else shows within about a minute.
+ * 3. **Role.** Every minute, and on coming back into view, it re-reads what the user's role allows (CRM-706), so menus
+ *    and buttons follow a change in Admin › Roles, Users or Security Groups made by someone else.
  */
 
 const BUILD_CHECK_MS = 5 * 60 * 1000;
 const CONFIG_CHECK_MS = 60 * 1000;
+const ACCESS_CHECK_MS = 60 * 1000;
 /** Focus and visibility events come in bursts: one check per this gap at most. */
 const MIN_CHECK_GAP_MS = 10 * 1000;
 const LOADED_BUILD_ID = process.env.NEXT_PUBLIC_CRM_BUILD_ID || 'dev';
@@ -69,7 +72,7 @@ function useVisibleCheck(enabled: boolean, intervalMs: number, check: () => Prom
 }
 
 export function AppFreshness() {
-    const { user } = useAuth();
+    const { user, refreshAccess } = useAuth();
     const queryClient = useQueryClient();
     const signedIn = Boolean(user);
     const [serverBuild, setServerBuild] = useState<string | null>(null);
@@ -92,6 +95,8 @@ export function AppFreshness() {
         // 'all': also the configuration queries nothing on screen observes now (e.g. company formats, read through a store).
         void queryClient.invalidateQueries({ predicate: (query) => isPersistedQueryKey(query.queryKey), refetchType: 'all' });
     });
+
+    useVisibleCheck(signedIn, ACCESS_CHECK_MS, refreshAccess);
 
     if (!signedIn || !serverBuild || serverBuild === dismissedBuild) return null;
     const impersonating = Boolean(user?.impersonator);

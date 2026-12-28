@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ACTIVITY_REMINDERS, ACTIVITY_STATUSES } from '../activities/activity.schedule.js';
 import { ratingRuleFromMeta } from '../leads/lead.rating.js';
-import { allowedStagesFromMeta, CLOSED_STAGES, noFollowUpFromMeta } from '../opportunities/opportunity.followUp.js';
+import { allowedStagesFromMeta, noFollowUpFromMeta } from '../opportunities/opportunity.followUp.js';
 import {
     ACTIVITY_ONLY_FOLLOWUP_TYPES,
     APP_REQUIRED_CATEGORY_KEYS,
@@ -238,13 +238,13 @@ describe('Customer Response lists', () => {
         assert.equal(rule('No Response')?.rule, 'unansweredCalls');
     });
 
-    it('lists only open Sales Stages, and offers every open stage at least one response', () => {
-        const open = stages.filter((s) => !CLOSED_STAGES.has(s));
+    it('lists only Sales Stages that take a response (all but Closed Won), and offers each of them at least one', () => {
+        const taking = stages.filter((s) => s !== 'Closed Won');
         for (const option of options) {
             const allowed = allowedStagesFromMeta(option.meta);
-            for (const stage of allowed ?? []) assert.ok(open.includes(stage), `${option.value}: ${stage} is an open stage`);
+            for (const stage of allowed ?? []) assert.ok(taking.includes(stage), `${option.value}: ${stage} takes a response`);
         }
-        for (const stage of open) {
+        for (const stage of taking) {
             assert.ok(options.some((o) => { const a = allowedStagesFromMeta(o.meta); return a === null || a.includes(stage); }), `${stage} has responses`);
         }
     });

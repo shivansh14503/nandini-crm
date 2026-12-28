@@ -52,7 +52,7 @@ import {
     type UserImportRowResult,
     type UserImportRowValues,
 } from '@/types/userAdmin.types';
-import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
+import { adminGrantOf, mayManageRole } from '@/utils/adminRoles';
 import { isSuperAdminRole } from '@/utils/roleAccess';
 import { needsOtherDomain } from '@/validations/userAdmin.schema';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
@@ -420,7 +420,7 @@ function UserImportWizard({ open, onClose }: UserImportDialogProps) {
     const actorGrant = useMemo(() => adminGrantOf(me), [me]);
     const mayGrantSuperAdmin = isSuperAdminRole(me?.role);
     const roleOptions = useMemo(
-        () => (meta.data?.roles ?? []).filter((r) => (mayGrantSuperAdmin || !isSuperAdminRole(r.name)) && mayManageRoleAreas(actorGrant, r)).map((r) => r.name),
+        () => (meta.data?.roles ?? []).filter((r) => (mayGrantSuperAdmin || !isSuperAdminRole(r.name)) && mayManageRole(actorGrant, r)).map((r) => r.name),
         [meta.data?.roles, mayGrantSuperAdmin, actorGrant],
     );
     const companyDomains = useMemo(() => meta.data?.companyDomains ?? [], [meta.data?.companyDomains]);

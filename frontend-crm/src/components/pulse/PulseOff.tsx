@@ -12,7 +12,7 @@ export function PulseOff({ me }: { me: PulseMe }) {
     return (
         <Box sx={{ ...surface, display: 'flex', minHeight: 320 }}>
             <EmptyNote Icon={PulseIcon} title="Pulse is off. Once it is on, this shows who is using the CRM, and on what.">
-                {me.sees === 'everyone' && (
+                {me.manages && (
                     <Button component={Link} href={ROUTES.PULSE_SETTINGS} variant="contained" sx={primaryButtonSx}>
                         Open settings
                     </Button>

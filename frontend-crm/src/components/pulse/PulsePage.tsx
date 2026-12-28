@@ -10,24 +10,29 @@ import { secondaryButtonSx } from '@/components/settings/form-customization/buil
 import { ROUTES } from '@/config/constants';
 import { usePulseMe } from '@/hooks/queries/usePulse';
 import { PulseIcon } from './PulseIcon';
+import { NeglectedTab } from './neglected/NeglectedTab';
 import { RightNowTab } from './now/RightNowTab';
 import { PulseSettingsTab } from './settings/PulseSettingsTab';
 import { TeamTab } from './team/TeamTab';
-import { tabsFor, type TeamPeriodPick } from './tabs';
+import { tabsFor, USUAL_PERIOD, type NeglectedDays, type TeamPeriodPick } from './tabs';
+import { UsageTab } from './usage/UsageTab';
+import { ViewLogTab } from './views/ViewLogTab';
 
 export interface PulsePageProps {
     tab: string | null;
     /** The manager whose people are shown. */
     team: string | null;
-    /** The days of the Team tab. */
-    period: TeamPeriodPick;
+    /** The days of the Team and CRM usage tabs; null = the usual ones of the tab. */
+    period: TeamPeriodPick | null;
+    /** Untouched for how many days: the Neglected tab. */
+    days: NeglectedDays;
 }
 
 /**
- * The Pulse page (CRM-685): who is using what right now, one person's day, the team's work over days, and the settings.
- * Admins with the Monitoring area see everyone, managers the people who report to them.
+ * The Pulse page (CRM-685): who is using what right now, one person's day, the team's work over days, how often everybody uses the CRM, the records nobody touches, who looked at it, and the settings.
+ * Whose activity somebody sees is up to their role (Admin › Roles); the view log and the settings are the admin area Pulse.
  */
-export function PulsePage({ tab, team, period }: PulsePageProps) {
+export function PulsePage({ tab, team, period, days }: PulsePageProps) {
     const { data: me, isError, refetch } = usePulseMe();
     if (!me && !isError) return <PendingPage variant="page" label="Loading Pulse..." />;
 
@@ -56,5 +61,8 @@ export function PulsePage({ tab, team, period }: PulsePageProps) {
         );
     }
     if (open === 'settings') return <PulseSettingsTab tabs={tabs} />;
-    return open === 'team' ? <TeamTab tabs={tabs} me={me} team={team} period={period} /> : <RightNowTab tabs={tabs} me={me} team={team} />;
+    if (open === 'views') return <ViewLogTab tabs={tabs} />;
+    if (open === 'neglected') return <NeglectedTab tabs={tabs} me={me} team={team} days={days} />;
+    if (open === 'usage') return <UsageTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD.usage} />;
+    return open === 'team' ? <TeamTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD.team} /> : <RightNowTab tabs={tabs} me={me} team={team} />;
 }

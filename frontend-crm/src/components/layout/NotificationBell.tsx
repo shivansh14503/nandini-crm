@@ -28,6 +28,7 @@ import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined';
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import MarkEmailUnreadOutlinedIcon from '@mui/icons-material/MarkEmailUnreadOutlined';
+import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import UnsubscribeOutlinedIcon from '@mui/icons-material/UnsubscribeOutlined';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
@@ -98,6 +99,7 @@ const KIND_ICONS: Record<string, SvgIconComponent> = {
     ticket_email: MarkEmailUnreadOutlinedIcon,
     helpdesk_mailbox_issue: UnsubscribeOutlinedIcon,
     pulse_reminder: NotificationsActiveOutlinedIcon,
+    new_sign_in: DevicesOutlinedIcon,
 };
 
 /** Modules whose notifications' icon tile takes the module's tint; others stay neutral. */

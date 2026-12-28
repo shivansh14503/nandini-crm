@@ -385,17 +385,22 @@ export interface GoalMonth {
     day: number;
 }
 
-/** The people whose goals the viewer may set, with the goals they have this month. */
-export interface GoalTargetsDto {
-    month: GoalMonth;
-    metrics: { key: GoalMetricKey; label: string; money: boolean }[];
+/** The people whose goals the viewer may set, each with one target per metric (null = none). Pulse's daily goals have the same shape. */
+export interface GoalTargets<K extends string = string> {
+    /** `max` = the largest goal the server takes. */
+    metrics: { key: K; label: string; money: boolean; max?: number }[];
     people: { username: string; name: string; photoUrl: string | null; targets: (number | null)[] }[];
 }
 
-/** A goal to set from this month on; null ends it. */
-export interface GoalTargetInput {
+/** With the goals they have this month. */
+export interface GoalTargetsDto extends GoalTargets<GoalMetricKey> {
+    month: GoalMonth;
+}
+
+/** A goal to set from now on; null ends it. */
+export interface GoalTargetInput<K extends string = GoalMetricKey> {
     username: string;
-    metric: GoalMetricKey;
+    metric: K;
     target: number | null;
 }
 

@@ -49,7 +49,7 @@ import { EmptyState, errorMessage, inputSx, panelHeaderSx, primaryButtonSx, seco
 import { formatDateTime } from '@/utils/date';
 import { fmtCount } from '@/utils/formats';
 import { isSuperAdminRole, normalizeRole } from '@/utils/roleAccess';
-import { adminGrantOf, mayManageRoleAreas } from '@/utils/adminRoles';
+import { adminGrantOf, mayManageRole } from '@/utils/adminRoles';
 import { useAuth } from '@/context/AuthContext';
 import { useAdminUsers, useAdminUsersMeta, useDeactivateAdminUser, useUnlockAdminUser } from '@/hooks/queries/useUserAdmin';
 import type { AdminUserDto, AdminUserListParams, SendInviteResult, UserStatusFilter } from '@/types/userAdmin.types';
@@ -185,7 +185,7 @@ export function UsersView() {
     /** Why this admin may not manage the user (the server's SUPER_ADMIN_ONLY / ADMIN_AREA_NOT_HELD), or null. */
     const lockReasonOf = (u: AdminUserDto): string | null => {
         if (isSuperAdminRole(u.role) && !isSuperAdminRole(me?.role)) return 'Only a Super Admin can manage this user';
-        return mayManageRoleAreas(adminGrantOf(me), roleOfUser(u)) ? null : 'Their role holds admin areas you don’t hold';
+        return mayManageRole(adminGrantOf(me), roleOfUser(u)) ? null : 'Their role holds admin access you don’t hold';
     };
     const rows = useMemo(() => list.data?.data ?? [], [list.data]);
     const total = list.data?.meta.total ?? 0;

@@ -11,6 +11,9 @@ const dotColor = (module: string) => {
     return key ? getModuleColor(key).main : dash.muted;
 };
 
+/** A module by its colour; grey for a part of the CRM that has none of its own. */
+export const ModuleDot = ({ module }: { module: string }) => <Box component="span" aria-hidden data-ink sx={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, backgroundColor: dotColor(module) }} />;
+
 export interface Bar {
     key: string;
     /** Whose colour its dot has. */
@@ -35,7 +38,7 @@ export function Bars({ rows, text, total, empty }: BarsProps) {
         <Box component="ul" sx={{ listStyle: 'none', m: 0, p: '8px 16px 14px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
             {rows.map(({ key, module, label, value }) => (
                 <Box component="li" key={key} sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '9px', minHeight: 30, pb: '4px', fontSize: '0.8125rem', ...tnum }}>
-                    <Box aria-hidden data-ink sx={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, backgroundColor: dotColor(module) }} />
+                    <ModuleDot module={module} />
                     <Box component="span" sx={{ flex: 1, color: dash.ink2, ...ellipsis }}>
                         {label}
                     </Box>

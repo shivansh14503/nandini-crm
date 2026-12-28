@@ -4,6 +4,7 @@ import React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys, useResolvedLookupRecord, useServerLookupModal } from '@/hooks/queries';
 import { useMasterData } from '@/hooks/queries/useMasterData';
+import { usePermissions } from '@/hooks/usePermissions';
 import { isListedUser } from '@/services/masterData.store';
 import { ROUTES } from '@/config/constants';
 import type { Contact } from '@/types/contact.types';
@@ -21,6 +22,7 @@ const toLookupRow = (c: ContactListRow): ContactLookupRow => ({ ...c, customerTy
 export function ContactLookupModal({ open, onClose, onSelect, selectedValue, initialFilterValues, lockedFilterValues }: EntityLookupModalProps<Contact>) {
     const queryClient = useQueryClient();
     const { users } = useMasterData();
+    const { can } = usePermissions();
 
     // A form tied to an organization (quotation, opportunity, contract, ticket) locks the Organization Name filter to
     // it: only that organization's contacts are listed (exact name, CRM-244). Left Job stays fixed at No.
@@ -89,7 +91,11 @@ export function ContactLookupModal({ open, onClose, onSelect, selectedValue, ini
             initialFilterValues={initialFilterValues}
             // Contacts still in their job only: Left Job is fixed at No (and the organization, when the form has one).
             lockedFilterValues={lockedFilters}
-            createAction={{ label: 'Create Contact', onClick: () => window.open(ROUTES.CONTACT_NEW, '_blank', 'noopener') }}
+            createAction={
+                can('contacts', 'create')
+                    ? { label: 'Create Contact', onClick: () => window.open(ROUTES.CONTACT_NEW, '_blank', 'noopener') }
+                    : undefined
+            }
         />
     );
 }

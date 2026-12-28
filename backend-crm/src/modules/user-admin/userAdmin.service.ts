@@ -55,6 +55,7 @@ import { adminAreaNotHeldMessage, NO_ADMIN_AREAS, type AdminAreaGrant } from '..
 import { noteAdminGrants } from '../security-alerts/securityAlert.signals.js';
 import { normalizePermissions } from '../roles/permissions.js';
 import { ADMIN_ROSTER_LOCK, grantIn, roleGrantsIn } from '../roles/role.service.js';
+import { GRANT_COLUMNS } from '../roles/roleGrants.js';
 import { assertMayManageUser, userLockKey, type RoleGrants } from './manageGuard.js';
 
 /**
@@ -400,7 +401,7 @@ export const userAdminService = {
 
     async meta(): Promise<AdminUsersMeta> {
         const [roleRows, roleCounts, departmentCounts, managers, settings] = await Promise.all([
-            prisma.role.findMany({ select: { id: true, name: true, adminPanel: true, adminAreasJson: true, permissionsJson: true } }),
+            prisma.role.findMany({ select: { id: true, ...GRANT_COLUMNS, permissionsJson: true } }),
             prisma.user.groupBy({ by: ['role', 'isActive'], _count: { _all: true } }),
             prisma.user.groupBy({ by: ['department', 'isActive'], _count: { _all: true } }),
             prisma.user.findMany({
@@ -412,13 +413,7 @@ export const userAdminService = {
         ]);
         return {
             roles: roleOptionsFrom(
-                roleRows.map((r) => ({
-                    id: r.id,
-                    name: r.name,
-                    adminPanel: r.adminPanel,
-                    adminAreasJson: r.adminAreasJson,
-                    permissions: normalizePermissions(safeJson(r.permissionsJson)),
-                })),
+                roleRows.map(({ permissionsJson, ...role }) => ({ ...role, permissions: normalizePermissions(safeJson(permissionsJson)) })),
                 roleCounts.map((r) => ({ role: r.role, count: r.isActive ? r._count._all : 0, inactiveCount: r.isActive ? 0 : r._count._all })),
             ),
             departments: departmentOptionsFrom(departmentCounts.map((d) => ({ department: d.department, count: d.isActive ? d._count._all : 0 }))),

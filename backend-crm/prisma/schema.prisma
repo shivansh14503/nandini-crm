@@ -88,6 +88,7 @@ model User {
   preference    UserPreference?
   mailbox       UserMailbox?
   goals         UserGoal[]
+  dailyGoals    DailyGoal[]
   pushSubscriptions PushSubscription[]
   invites       UserInvite[]
   passwordHistory PasswordHistory[]
@@ -97,6 +98,8 @@ model User {
   pulseSpans    PulseSpan[]
   pulseDays     PulseDay[]
   pulseNotices  PulseNoticeAcceptance[]
+  recordOpens   RecordOpen[]
+  devices       UserDevice[]
   reportsTo     User?           @relation("UserReportsTo", fields: [reportsToId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   directReports User[]          @relation("UserReportsTo")
 
@@ -123,6 +126,11 @@ model Role {
   permissionsJson String   @db.NVarChar(Max)
   /// Most rows one export may hold for this role (DAT-05); NULL = only the system limit. Ignored for Super Admin.
   exportRowLimit  Int?
+  /// Whose activity the role sees in Pulse (CRM-711, roles/pulseRights.ts): 'all' = everyone, 'team' = the people who
+  /// report to them, 'none' = nobody. Super Admin always sees everyone and exports.
+  pulseView       String   @default("team", map: "Roles_pulseView_df") @db.NVarChar(10)
+  /// The role may export what it sees in Pulse.
+  pulseExport     Boolean  @default(false, map: "Roles_pulseExport_df")
   /// Super Admin: full access, can't be edited, renamed or deleted.
   isSystem        Boolean  @default(false)
   createdAt       DateTime @default(now())
@@ -591,6 +599,7 @@ model Organization {
   tallySerials        OrganizationTallySerial[]
   activities         Activity[]
   convertedLeads     Lead[]         @relation("LeadConvertedOrganization")
+  healthMonths       CustomerHealthMonth[]
   billingCityRef     City?          @relation("OrganizationBillingCity", fields: [billingCityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   shippingCityRef    City?          @relation("OrganizationShippingCity", fields: [shippingCityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   referredByRecord   Referral?      @relation(fields: [referredById], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1134,8 +1143,8 @@ model OpportunityLineItem {
 /// finished half of a product. It shows the parent's details read-only and keeps its own copy of the parent's lines,
 /// which can only be removed or billed in part: a lower quantity, or for a Service line a part of its amount (CRM-614),
 /// never above what is left to bill on the parent line. The parent stays the whole deal: sub-opportunities never count
-/// in opportunity totals, scorecards or the pipeline. Status In Process → Closed Won (Invoice No + Date, everything
-/// frozen); never cancelled (CRM-624). Deleting one (CRM-693, soft: it goes to the Recycle Bin) frees what it billed. See
+/// in opportunity totals, scorecards or the pipeline. Status In Process → Closed Won (everything frozen; Invoice
+/// No + Date may still be empty, CRM-707); never cancelled (CRM-624). Deleting one (CRM-693, soft: it goes to the Recycle Bin) frees what it billed. See
 /// sub-opportunities/subOpportunity.billing.ts and docs/system-design.md "Sub-opportunities".
 model SubOpportunity {
   id                 String    @id @default(uuid()) @db.NVarChar(50)
@@ -1148,7 +1157,7 @@ model SubOpportunity {
   status             String    @default("In Process") @db.NVarChar(20)
   invoiceNo          String?   @db.NVarChar(30)
   invoiceDate        DateTime? @db.Date
-  /// When and by whom it was marked as Closed Won (its invoice raised).
+  /// When and by whom it was marked as Closed Won.
   closedWonAt        DateTime?
   closedWonBy        String?   @db.NVarChar(50)
   /// string[] as JSON: the parent's Product Category values its lines still hold (CRM-177 rule).
@@ -1671,6 +1680,10 @@ model DevelopmentProjectComment {
 /// Hand-written filtered unique index in migration 20261128100000_activity_calendar_sync (Prisma can't model
 /// filtered indexes; keep it out of this file and re-check `prisma migrate diff` output after future migrations):
 ///   UX_Activity_syncKey (syncKey) WHERE syncKey IS NOT NULL   (soft-deleted rows included)
+/// Also hand-written, in migration 20270429090000_activity_status_start_index (Prisma can't model INCLUDE columns; keep
+/// it out of this file and expect it in `prisma migrate diff` output): Pulse counts everybody's activities from it alone:
+///   IX_Activity_status_startAt (isDeleted, status, startAt) INCLUDE (assignedTo, endAt, completedAt, completedBy,
+///   followupType, allDay, origin, relatedModule)
 model Activity {
   id String @id @default(uuid()) @db.NVarChar(50)
 
@@ -4168,6 +4181,39 @@ model UserGoal {
   @@id([userId, metric, month])
 }
 
+/// A person's goal for a working day, for one figure of Pulse (Jira CRM-713). A goal stands from its `day` on, until a
+/// later row of the same person and figure: a day's goal is the newest row at or before it. Goes with the user.
+model DailyGoal {
+  userId    Int
+  /// calls | meetings (visits too) | followUps
+  metric    String   @db.NVarChar(20)
+  /// The first day it applies to, in the business time zone.
+  day       DateTime @db.Date
+  /// How many on a working day; null = no goal from that day on.
+  target    Int?
+  /// Who set it (`Users.username`).
+  setBy     String   @db.NVarChar(50)
+  updatedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([userId, metric, day])
+}
+
+/// How a customer's health stood in a month (Customer 360, CRM-718): written every night, so a month that is over keeps the
+/// one of its last day. The 360 tab says with it what a customer was last month (customer-360/customer360.history.ts).
+model CustomerHealthMonth {
+  organizationId String       @db.NVarChar(50)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  /// `YYYY-MM` of the business calendar.
+  month          String       @db.Char(7)
+  /// risk | watch | good | new
+  level          String       @db.NVarChar(10)
+
+  @@id([organizationId, month])
+  @@index([month])
+}
+
 /// A customer email template (COM-01): subject and plain-text body with {{merge fields}}, for one module's records or
 /// any (`general`). Personal (only the owner sees and changes it) or shared (everyone picks it; Channels admins change
 /// it). `folder` is a free label that groups templates in the picker.
@@ -4453,6 +4499,39 @@ model PulseDay {
 
   @@id([userId, day])
   @@index([day])
+}
+
+/// Which records a user opened on which day of the business calendar, once each (CRM-712): the security alert "Many records
+/// opened" counts a day and compares it with the days before. Kept 30 days (security-alerts/recordOpens.ts).
+model RecordOpen {
+  day      DateTime @db.Date
+  userId   Int
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  /// Module key, as RecentView's.
+  module   String   @db.NVarChar(40)
+  recordId String   @db.NVarChar(64)
+  /// The first time that day.
+  openedAt DateTime
+
+  @@id([day, userId, module, recordId])
+  @@index([userId])
+}
+
+/// A browser a user signed in with (CRM-712): the security alert "Sign-in from a new device" and the note to the user
+/// (security-alerts/signInDevice.ts). `tokenHash` is the SHA-256 of the browser's own cookie. Deleted once unused for 180 days.
+model UserDevice {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tokenHash   String   @db.NVarChar(64)
+  /// "Chrome on Windows", as of the last sign-in.
+  label       String   @db.NVarChar(60)
+  /// Address of the last sign-in.
+  ipAddress   String?  @db.NVarChar(45)
+  firstSeenAt DateTime
+  lastSeenAt  DateTime
+
+  @@unique([userId, tokenHash])
 }
 
 /// Pulse: who accepted the notice to staff and when. `noticeHash` is the SHA-256 of the text they accepted, so a changed

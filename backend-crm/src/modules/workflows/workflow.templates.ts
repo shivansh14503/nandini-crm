@@ -175,10 +175,10 @@ export function workflowTemplates(ctx: TemplateContext): WorkflowTemplate[] {
         add(
             'invoice-raised-alert',
             'When a sub-opportunity is marked Closed Won, alert the opportunity\'s owner and their manager.',
-            draft('Alert when an invoice is raised', {
+            draft('Alert when a sub-opportunity is Closed Won', {
                 trigger: { type: 'fieldChanged', fields: ['status'] },
                 conditions: { match: 'all', conditions: [{ field: 'status', op: 'equals', value: CLOSED_WON }] },
-                actions: [notifyOwner('A sub-opportunity was marked Closed Won', `${it}: invoice {{subOpportunity.invoiceNo}} is raised.`, true)],
+                actions: [notifyOwner('A sub-opportunity was marked Closed Won', `${it} is billed.`, true)],
             }),
         );
     }

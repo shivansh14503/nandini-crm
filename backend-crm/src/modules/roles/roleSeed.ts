@@ -18,6 +18,9 @@ export interface SeedRole {
     /** Always null: a seeded admin role is a full admin (every area, SEC-10), as the admin roles of old were. */
     adminAreasJson: null;
     permissionsJson: string;
+    /** Whose activity it sees in Pulse (roles/pulseRights.ts). */
+    pulseView: string;
+    pulseExport: boolean;
     isSystem: boolean;
     description: string | null;
 }
@@ -42,6 +45,8 @@ export function rolesToSeed(existing: readonly string[], held: readonly string[]
             adminPanel: role.adminPanel,
             adminAreasJson: null,
             permissionsJson: JSON.stringify(role.permissions),
+            pulseView: role.pulse.view,
+            pulseExport: role.pulse.export,
             isSystem: role.superAdmin,
             description: DESCRIPTIONS[key] ?? null,
         });

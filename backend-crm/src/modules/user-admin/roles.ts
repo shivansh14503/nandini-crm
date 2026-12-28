@@ -1,6 +1,8 @@
-import { FULL_ADMIN_AREAS, parseAdminAreas, type AdminAreaKey } from '../roles/adminAreas.js';
+import type { AdminAreaKey } from '../roles/adminAreas.js';
 import { accessSummary, PERMISSION_MODULES, type RoleAccessSummary, type RolePermissions } from '../roles/permissions.js';
 import { isSuperAdminRole, normalizeRole, SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
+import { FULL_PULSE, pulseRightsOf, type PulseRights } from '../roles/pulseRights.js';
+import { grantOfRow } from '../roles/roleGrants.js';
 import { resolveRole } from '../roles/roleRegistry.js';
 
 /**
@@ -47,6 +49,8 @@ export interface RoleOption {
     adminAreas: AdminAreaKey[];
     /** Full admin: every area, including areas added later (Super Admin always). */
     fullAdmin: boolean;
+    /** Whose activity it sees in Pulse: only somebody who sees everyone may give a role that does (as an admin area). */
+    pulse: PulseRights;
     /** Sees every record. */
     allRecords: boolean;
     /** Active users with this role. */
@@ -60,7 +64,7 @@ export interface RoleOption {
  * Super Admin first, then by name. Pure.
  */
 export function roleOptionsFrom(
-    roles: readonly { id: number; name: string; adminPanel: boolean; adminAreasJson?: string | null; permissions: RolePermissions }[],
+    roles: readonly { id: number; name: string; adminPanel: boolean; adminAreasJson: string | null; pulseView: string; pulseExport: boolean; permissions: RolePermissions }[],
     counts: readonly { role: string; count: number; inactiveCount?: number }[],
 ): RoleOption[] {
     const byKey = new Map<string, { active: number; inactive: number }>();
@@ -73,7 +77,7 @@ export function roleOptionsFrom(
     }
     return roles
         .map((role) => {
-            const grant = isSuperAdminRole(role.name) ? FULL_ADMIN_AREAS : parseAdminAreas(role.adminPanel, role.adminAreasJson);
+            const grant = grantOfRow(role);
             const adminPanel = grant.fullAdmin || grant.areas.length > 0;
             const entry = byKey.get(normalizeRole(role.name)) ?? { active: 0, inactive: 0 };
             return {
@@ -83,6 +87,7 @@ export function roleOptionsFrom(
                 adminPanel,
                 adminAreas: [...grant.areas],
                 fullAdmin: grant.fullAdmin,
+                pulse: isSuperAdminRole(role.name) ? FULL_PULSE : pulseRightsOf(role),
                 allRecords: PERMISSION_MODULES.every((m) => role.permissions[m.key].view === 'all'),
                 userCount: entry.active,
                 inactiveUserCount: entry.inactive,

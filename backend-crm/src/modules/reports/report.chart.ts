@@ -3,7 +3,7 @@ import type { ReportChart, ReportDefinition, SummaryDefinition } from './report.
 import { pathsShown } from './report.paths.js';
 
 /**
- * What a report's chart draws (RPT-07, Jira CRM-400). Pure; the page has the same rules in its own reportChart.ts, and
+ * What a report's chart draws (RPT-07, Jira CRM-400). Pure; the page has the same rules in its own reportChartRules.ts, and
  * report.chart.test.ts keeps the two lists of types alike.
  */
 

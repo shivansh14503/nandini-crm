@@ -46,12 +46,13 @@ describe('role access classification (from Admin › Roles)', () => {
 });
 
 describe('roleOptionsFrom', () => {
+    const TEAM = { adminAreasJson: null, pulseView: 'team', pulseExport: false };
     const roles = [
-        { id: 1, name: 'Sales Executive', adminPanel: false, permissions: OWN_RECORDS_PERMISSIONS },
-        { id: 2, name: 'Director – Operations', adminPanel: false, permissions: FULL_PERMISSIONS },
-        { id: 3, name: 'Admin', adminPanel: true, permissions: FULL_PERMISSIONS },
-        { id: 4, name: 'Super Admin', adminPanel: true, permissions: FULL_PERMISSIONS },
-        { id: 5, name: 'Intern', adminPanel: false, permissions: normalizePermissions({}) },
+        { id: 1, name: 'Sales Executive', adminPanel: false, ...TEAM, permissions: OWN_RECORDS_PERMISSIONS },
+        { id: 2, name: 'Director – Operations', adminPanel: false, ...TEAM, pulseView: 'all', permissions: FULL_PERMISSIONS },
+        { id: 3, name: 'Admin', adminPanel: true, ...TEAM, permissions: FULL_PERMISSIONS },
+        { id: 4, name: 'Super Admin', adminPanel: true, ...TEAM, permissions: FULL_PERMISSIONS },
+        { id: 5, name: 'Intern', adminPanel: false, ...TEAM, permissions: normalizePermissions({}) },
     ];
 
     it('lists every role with its users, matched by normalizeRole, Super Admin first', () => {
@@ -75,10 +76,12 @@ describe('roleOptionsFrom', () => {
             adminPanel: true,
             adminAreas: [...ADMIN_AREA_KEYS],
             fullAdmin: true,
+            pulse: { view: 'team', export: false },
             allRecords: true,
             userCount: 1,
             inactiveUserCount: 0,
         });
+        assert.deepEqual([byName['Director – Operations']?.pulse.view, byName['Super Admin']?.pulse.view], ['all', 'all']);
         assert.equal(byName.Intern?.inactiveUserCount, 2);
         assert.equal(byName.Intern?.access, 'custom');
         assert.equal(options.length, roles.length);
@@ -87,9 +90,9 @@ describe('roleOptionsFrom', () => {
     it('carries each role’s admin areas: a list, full admin, or none (SEC-10)', () => {
         const options = roleOptionsFrom(
             [
-                { id: 6, name: 'HR', adminPanel: true, adminAreasJson: JSON.stringify(['users', 'nowhere']), permissions: OWN_RECORDS_PERMISSIONS },
-                { id: 7, name: 'Off', adminPanel: false, adminAreasJson: JSON.stringify(['users']), permissions: OWN_RECORDS_PERMISSIONS },
-                { id: 4, name: 'Super Admin', adminPanel: false, adminAreasJson: JSON.stringify(['data']), permissions: FULL_PERMISSIONS },
+                { id: 6, name: 'HR', adminPanel: true, ...TEAM, adminAreasJson: JSON.stringify(['users', 'nowhere']), permissions: OWN_RECORDS_PERMISSIONS },
+                { id: 7, name: 'Off', adminPanel: false, ...TEAM, adminAreasJson: JSON.stringify(['users']), permissions: OWN_RECORDS_PERMISSIONS },
+                { id: 4, name: 'Super Admin', adminPanel: false, ...TEAM, adminAreasJson: JSON.stringify(['data']), permissions: FULL_PERMISSIONS },
             ],
             [],
         );

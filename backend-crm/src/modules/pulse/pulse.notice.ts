@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import { prisma } from '../../config/prisma.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
-import type { PulseSettings } from './pulse.setting.js';
 
 /**
- * The notice to staff (Pulse, CRM-687): while the setting asks for it, nothing is recorded about a person before they
+ * The notice to staff (Pulse, CRM-687): nothing is recorded about a person before they
  * accepted the text as it stands now. An acceptance is kept by the hash of its text, so changing the notice asks everyone
  * again, and changing it back asks nobody twice.
  */
@@ -22,9 +21,6 @@ export async function hasAccepted(userId: number, text: string): Promise<boolean
     if (row) accepted.set(userId, hash);
     return row !== null;
 }
-
-/** Whether anything may be recorded about the user now, as far as the notice goes. */
-export const mayRecord = async (userId: number, notice: PulseSettings['notice']): Promise<boolean> => !notice.ask || hasAccepted(userId, notice.text);
 
 export async function acceptNotice(userId: number, text: string): Promise<void> {
     const hash = noticeHash(text);

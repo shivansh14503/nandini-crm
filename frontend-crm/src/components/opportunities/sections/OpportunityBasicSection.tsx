@@ -66,7 +66,7 @@ import { LINE_ITEM_TOTAL_LABELS } from '@/lib/line-items';
 import { fmtDayOrRaw, fmtMoney } from '@/utils/formats';
 import { LINE_ITEM_CARD_AMOUNTS } from '@/components/common/scorecard/stageScorecard';
 import { CUSTOMER_RESPONSES, FieldGlow, useFollowUpDecision } from '@/components/forms/FollowUpDecision';
-import { CLOSED_LOST_STAGE, CLOSED_STAGES, useOpportunityResponseConfig } from '@/utils/opportunityResponseRules';
+import { CLOSED_LOST_STAGE, CLOSED_STAGES, takesResponse, useOpportunityResponseConfig } from '@/utils/opportunityResponseRules';
 import { FOLLOW_UP_ACTIVITY_HINT, FOLLOW_UP_ACTIVITY_SHORT_HINT, useFollowUpActivitiesOn } from '@/utils/followUpActivities';
 
 type F = OpportunityFormData;
@@ -194,8 +194,8 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
     const billedInParts = partInvoices.length > 0;
 
     // Sales Stage → the Customer Responses that fit it → keep or reschedule the next follow-up (FollowUpDecision).
-    // Closed Won / Lost take no follow-up; Closed Won no response either, Closed Lost any of them, as what the deal was
-    // lost on. A "no follow-up" response (Do Not Contact) clears the follow-up. Same rules on the server (opportunity.followUp.ts); admins set them in Form Builder › Response Rules.
+    // Closed Won / Lost take no follow-up; Closed Won no response either, Closed Lost one ticked for it, as what the deal
+    // was lost on. A "no follow-up" response (Do Not Contact) clears the follow-up. Same rules on the server (opportunity.followUp.ts); admins set them in Form Builder › Response Rules.
     const responseRules = useOpportunityResponseConfig();
     const stage = useWatch({ control, name: 'salesStage' }) ?? '';
     const response = useWatch({ control, name: 'customerResponse' }) ?? '';
@@ -217,7 +217,7 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
         responseOptional: true,
         suspended: closed,
     });
-    const stageResponses = responseRules.responseCategory ? responseRules.responsesFor(lost ? '' : stage) : CUSTOMER_RESPONSES;
+    const stageResponses = responseRules.responseCategory ? responseRules.responsesFor(stage) : CUSTOMER_RESPONSES;
     // A stored response from an older list still reads in view mode.
     const customerResponseOptions = !isEdit && response && !stageResponses.includes(response) ? [...stageResponses, response] : stageResponses;
     const onPickResponse = (next: string, previous: string) => {
@@ -228,15 +228,15 @@ export function OpportunityBasicSection({ notify, onDecisionPendingChange, saved
     const onStageChange = (next: string, previous: string) => {
         if (!isEdit) return;
         const current = getValues('customerResponse') ?? '';
-        if (CLOSED_STAGES.has(next)) {
-            if (current && next !== CLOSED_LOST_STAGE) setValue('customerResponse', '', { shouldDirty: true });
-            onSuspendChange(true);
-            return;
-        }
+        const closing = CLOSED_STAGES.has(next);
         if (current && !responseRules.allows(current, next)) {
             setValue('customerResponse', '', { shouldDirty: true });
-            onResponseChange('', current);
-            notify?.(`"${current}" doesn't fit Sales Stage ${next}. Pick a Customer Response for this stage.`, 'info');
+            if (!closing) onResponseChange('', current);
+            if (takesResponse(next)) notify?.(`"${current}" doesn't fit Sales Stage ${next}. Pick a Customer Response for this stage.`, 'info');
+        }
+        if (closing) {
+            onSuspendChange(true);
+            return;
         }
         // Reopened with a response picked meanwhile: keep or reschedule, unless it takes no follow-up.
         if (CLOSED_STAGES.has(previous) && !responseRules.noFollowUp(getValues('customerResponse') ?? '')) onSuspendChange(false);

@@ -60,6 +60,32 @@ export function TeamPill({ teams, value, onChange }: { teams: readonly PulseTeam
     );
 }
 
+export interface PersonChoice {
+    username: string;
+    name: string;
+}
+
+/** One person out of a list, or anybody. */
+export function PersonPill({ label, people, value, onChange }: { label: string; people: readonly PersonChoice[]; value: string | null; onChange: (username: string | null) => void }) {
+    return (
+        <Autocomplete
+            size="small"
+            options={people}
+            value={people.find(({ username }) => username === value) ?? null}
+            getOptionLabel={({ name }) => name}
+            getOptionKey={({ username }) => username}
+            isOptionEqualToValue={(a, b) => a.username === b.username}
+            onChange={(_event, person) => onChange(person?.username ?? null)}
+            slotProps={{
+                popper: { placement: 'bottom-end', style: { width: 'max-content', minWidth: 220, maxWidth: 'calc(100vw - 16px)' } },
+                paper: { sx: { mt: '6px', borderRadius: '12px', boxShadow: dash.shadowPop, fontSize: '0.8125rem' } },
+            }}
+            renderInput={(params) => <TextField {...params} placeholder={label} sx={{ ...pillFieldSx, '& input::placeholder': { color: dash.ink2, opacity: 1 } }} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': label } }} />}
+            sx={{ flex: { xs: '1 1 0', sm: '0 0 auto' }, width: { sm: 200 }, minWidth: 0 }}
+        />
+    );
+}
+
 export interface LivePillProps {
     /** When the numbers were read. */
     asOf: string | undefined;

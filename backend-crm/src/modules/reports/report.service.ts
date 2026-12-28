@@ -12,7 +12,7 @@ import { excelColumn, exportColumnCatalog, formatExportCell, readColumnValue, ty
 import {
     cellBatches,
     EXPORT_FILE_FORMATS,
-    EXPORT_HEADERS,
+    exportHeaders,
     exportFileName,
     listExportTabular,
     loadCellContext,
@@ -699,9 +699,7 @@ export const reportService = {
 
         if (format === 'pdf') {
             const pdf = await buildReportFile(module, definition, input.name ?? null, 'pdf', user, narrow);
-            res.setHeader(EXPORT_HEADERS.rows, String(pdf.rows));
-            res.setHeader(EXPORT_HEADERS.total, String(pdf.total));
-            if (pdf.limitedBy) res.setHeader(EXPORT_HEADERS.limitedBy, pdf.limitedBy);
+            for (const [name, value] of Object.entries(exportHeaders(pdf)(pdf.rows))) res.setHeader(name, value);
             res.setHeader('Cache-Control', 'no-store');
             res.attachment(pdf.fileName);
             res.type(pdf.mimeType).send(pdf.data);
@@ -712,11 +710,7 @@ export const reportService = {
         const tabular = await reportTabular(module, definition, await formConfigService.getAllConfigs(true), user, format, stem, narrow);
         const rows = await sendTabularFile(res, {
             ...tabular.file,
-            headers: (written) => ({
-                [EXPORT_HEADERS.rows]: String(written),
-                [EXPORT_HEADERS.total]: String(tabular.total ?? written),
-                ...(tabular.limitedBy ? { [EXPORT_HEADERS.limitedBy]: tabular.limitedBy } : {}),
-            }),
+            headers: exportHeaders(tabular),
         });
         note(rows, tabular.total ?? rows, tabular.limitedBy, tabular.truncated);
     },

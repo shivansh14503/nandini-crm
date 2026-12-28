@@ -186,6 +186,7 @@ const ACTION_LABELS: Record<string, string> = {
     SECURITY_ALERT_ACK: 'Alert acknowledged',
     SECURITY_ALERT_RESOLVE: 'Alert resolved',
     VIRUS_FOUND: 'Virus found',
+    VIEW: 'Viewed',
     DUPLICATE_DISMISS: 'Marked not duplicates',
     DUPLICATE_UNDISMISS: 'Not duplicates removed',
     MERGE: 'Merged',
@@ -637,6 +638,11 @@ export function summarize(action: string, module: string, changes: unknown, labe
             const what = text(c.fileName) ?? 'a file';
             const sig = text(c.signature) ?? 'a virus';
             return c.stored ? `Virus found in stored file ${what} (${sig}): downloads blocked` : `Upload refused: ${what} contains ${sig}`;
+        }
+        case 'VIEW': {
+            const people = count(c.people);
+            const what = c.screen === 'day' ? `the day of ${text(c.name) ?? 'a person'}${text(c.day) ? ` (${text(c.day)})` : ''}` : `${c.screen === 'team' ? 'the team’s work' : 'what everyone is doing'}${people === undefined ? '' : ` (${people} ${people === 1 ? 'person' : 'people'})`}`;
+            return `Viewed ${what} in Pulse`;
         }
         case 'SECURITY_ALERT_ACK':
             return text(c.title) ? `Acknowledged alert: ${text(c.title)}` : 'Acknowledged a security alert';

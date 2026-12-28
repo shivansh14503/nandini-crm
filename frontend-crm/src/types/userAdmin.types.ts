@@ -7,6 +7,7 @@ import type { SetPasswordLinkPurpose } from './auth.types';
 import type { RoleAccess } from '../utils/roleAccess';
 import type { UserEmailIssue } from './integration.types';
 import type { AdminAreaKey } from '../config/adminPages';
+import type { PulseRights } from './role.types';
 import type { MassActionDto } from './massActions.types';
 import type { AuditListItem } from '../services/auditAdmin.service';
 
@@ -107,6 +108,8 @@ export interface AdminRoleOption {
     adminAreas?: AdminAreaKey[];
     /** Full admin: every admin area, including areas added later. */
     fullAdmin?: boolean;
+    /** Whose activity it sees in Pulse. */
+    pulse?: PulseRights;
     /** Sees every record. */
     allRecords?: boolean;
     /** Active users with this role. */

@@ -22,6 +22,8 @@ import {
 export const TICKET_PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'] as const;
 export const TICKET_STATUSES = ['New', 'Assigned', 'In Progress', 'Pending Customer', 'Escalated', 'Resolved', 'Closed'] as const;
 export const TICKET_CLOSED_STATUSES: readonly string[] = ['Resolved', 'Closed'];
+/** The built-in status of a ticket that waits for the customer. Not a system option: an admin may rename or remove it. */
+export const TICKET_WAITING_STATUS = 'Pending Customer';
 export const TICKET_SOURCES = ['Call', 'Email', 'Web Portal', 'Chat', 'In-Person', 'WhatsApp'] as const;
 export const SUPPORT_TYPES = ['Free', 'Paid', 'AMC', 'Warranty'] as const;
 export const SUPPORT_MODES = ['Offsite Support', 'Onsite Support', 'Remote Support (AnyDesk/TeamViewer)', 'Phone Consultation'] as const;

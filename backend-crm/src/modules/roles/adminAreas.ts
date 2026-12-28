@@ -15,7 +15,7 @@
  * The area keys, in the admin home's order: the same keys as frontend `config/adminPages.tsx` ADMIN_AREAS
  * (settings.registry.test.ts checks). Roles store them: never rename one.
  */
-export const ADMIN_AREA_KEYS = ['users', 'company', 'customization', 'automation', 'sales', 'service', 'channels', 'data', 'monitoring'] as const;
+export const ADMIN_AREA_KEYS = ['users', 'company', 'customization', 'automation', 'sales', 'service', 'channels', 'data', 'monitoring', 'pulse'] as const;
 export type AdminAreaKey = (typeof ADMIN_AREA_KEYS)[number];
 
 /** What error messages and the audit log call each area (the admin home's section titles). */
@@ -29,7 +29,17 @@ export const ADMIN_AREA_LABELS: Record<AdminAreaKey, string> = {
     channels: 'Channels and integrations',
     data: 'Data',
     monitoring: 'Monitoring',
+    pulse: 'Pulse settings',
 };
+
+/**
+ * What only somebody who holds it may give or manage: an admin area, or `seesEveryone`, a role that sees everybody's
+ * activity in Pulse (roles/pulseRights.ts). That one opens no page of Admin, but is as much to be careful with.
+ */
+export const GUARDED_RIGHT_KEYS = [...ADMIN_AREA_KEYS, 'seesEveryone'] as const;
+export type GuardedRight = (typeof GUARDED_RIGHT_KEYS)[number];
+
+export const GUARDED_RIGHT_LABELS: Record<GuardedRight, string> = { ...ADMIN_AREA_LABELS, seesEveryone: 'Everyone’s activity in Pulse' };
 
 /** The 403 message of an admin route or setting whose area the role doesn't hold. */
 export const ADMIN_AREA_DENIED_MESSAGE = "You don't have access to this part of Admin.";
@@ -45,6 +55,8 @@ export interface AdminAreaGrant {
     /** Every area, including areas added later (the role's areas are not a list). */
     fullAdmin: boolean;
     areas: readonly AdminAreaKey[];
+    /** The role sees everybody's activity in Pulse; guarded like an area (GUARDED_RIGHT_KEYS). */
+    seesEveryone?: boolean;
 }
 
 export const NO_ADMIN_AREAS: AdminAreaGrant = Object.freeze({ fullAdmin: false, areas: Object.freeze([]) as readonly AdminAreaKey[] });
@@ -88,10 +100,6 @@ export function storedAdminAreas(input: readonly AdminAreaKey[] | null): { admin
     return { adminPanel: true, adminAreasJson: JSON.stringify(areas) };
 }
 
-/** The grant the stored columns give (what a role reads as after `storedAdminAreas`). */
-export const grantOfStored = (stored: { adminPanel: boolean; adminAreasJson: string | null }): AdminAreaGrant =>
-    parseAdminAreas(stored.adminPanel, stored.adminAreasJson);
-
 /** Whether the grant holds `area` (a full admin holds every area). */
 export function holdsAdminArea(grant: AdminAreaGrant, area: AdminAreaKey): boolean {
     return grant.fullAdmin || grant.areas.includes(area);
@@ -102,31 +110,34 @@ export const holdsAnyAdminArea = (grant: AdminAreaGrant): boolean => grant.fullA
 
 /**
  * What `wanted` holds that `actor` doesn't: `'full'` when `wanted` is a full admin and the actor isn't (a non-full
- * admin never holds "every area, including later ones"), else the missing areas (empty = nothing missing). A full
- * admin holds everything.
+ * admin never holds "every area, including later ones"), else the missing areas and rights (empty = nothing missing). A
+ * full admin holds everything: one whose own role doesn't see everyone in Pulse can still give that right.
  */
-export function areasNotHeld(actor: AdminAreaGrant, wanted: AdminAreaGrant): AdminAreaKey[] | 'full' {
+export function areasNotHeld(actor: AdminAreaGrant, wanted: AdminAreaGrant): GuardedRight[] | 'full' {
     if (actor.fullAdmin) return [];
     if (wanted.fullAdmin) return 'full';
-    return wanted.areas.filter((area) => !actor.areas.includes(area));
+    return [...wanted.areas.filter((area) => !actor.areas.includes(area)), ...(wanted.seesEveryone && !actor.seesEveryone ? (['seesEveryone'] as const) : [])];
 }
 
 /** Whether `areasNotHeld` found anything. */
-export const lacksAny = (missing: AdminAreaKey[] | 'full'): boolean => missing === 'full' || missing.length > 0;
+export const lacksAny = (missing: GuardedRight[] | 'full'): boolean => missing === 'full' || missing.length > 0;
 
-/** Whether going from `before` to `after` takes away any area (or full admin) `before` held. */
-export const losesAdminAreas = (before: AdminAreaGrant, after: AdminAreaGrant): boolean => lacksAny(areasNotHeld(after, before));
+/** Whether going from `before` to `after` takes away any area (or full admin) `before` held. Seeing everyone in Pulse is no admin access. */
+export function losesAdminAreas(before: AdminAreaGrant, after: AdminAreaGrant): boolean {
+    const missing = areasNotHeld(after, before);
+    return missing === 'full' || missing.some(isAdminAreaKey);
+}
 
 /** "Users and security, Data" / "full admin access" for messages. */
-export function describeAdminAreas(missing: readonly AdminAreaKey[] | 'full'): string {
+export function describeAdminAreas(missing: readonly GuardedRight[] | 'full'): string {
     if (missing === 'full') return 'full admin access';
-    return missing.map((area) => ADMIN_AREA_LABELS[area]).join(', ');
+    return missing.map((right) => GUARDED_RIGHT_LABELS[right]).join(', ');
 }
 
 /** The 403 ADMIN_AREA_NOT_HELD message: an admin may only give or manage admin access they hold themselves. */
-export function adminAreaNotHeldMessage(missing: readonly AdminAreaKey[] | 'full'): string {
+export function adminAreaNotHeldMessage(missing: readonly GuardedRight[] | 'full'): string {
     if (missing === 'full') return 'Only a full admin can give or manage full admin access.';
-    return `You can only give or manage admin areas you hold yourself. You don't hold: ${describeAdminAreas(missing)}.`;
+    return `You can only give or manage admin access you hold yourself. You don't hold: ${describeAdminAreas(missing)}.`;
 }
 
 /** The audit log's value for a grant: 'all' for a full admin, else the area keys (empty = no admin access). */
