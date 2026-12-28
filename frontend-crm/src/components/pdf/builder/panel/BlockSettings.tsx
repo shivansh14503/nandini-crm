@@ -938,7 +938,7 @@ function CodeSettings({ block, set, disabled, fields, accent }: Props<'code'>) {
             </Field>
             <Field
                 label="Holds"
-                hint={`Text with fields in braces, such as {${factory.recordFields?.number.path ?? 'quotation.code'}}. Fields go in as data: numbers without commas or currency, dates as YYYY-MM-DD.${qr ? '' : ' A barcode takes plain letters, digits and symbols only.'}`}
+                hint={`Text with fields in braces, such as {${factory.recordFields?.number.path ?? 'quotation.code'}}. Fields go in as data: numbers without commas or currency, dates as YYYY-MM-DD. In a link (https://…, upi://…), spaces and symbols in them are encoded (a space becomes %20).${qr ? '' : ' A barcode takes plain letters, digits and symbols only.'}`}
             >
                 <TextInput value={p.value} onChange={(v) => set((pp) => void (pp.value = v), 'code-value')} disabled={disabled} ariaLabel="What the code holds" maxLength={500} multiline />
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>

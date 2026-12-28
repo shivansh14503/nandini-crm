@@ -19,6 +19,38 @@ export const codeFieldPaths = (value: string): string[] => [...new Set([...value
 /** The value with each `{path}` replaced by `read(path)`. */
 export const fillCodeFields = (value: string, read: (path: string) => string): string => value.replace(FIELD_PATTERN, (_whole, path: string) => read(path));
 
+/** Text that is a link: `https://…`, `upi://…` (any `scheme://`) or `mailto:…`. "Quote: 12" is not one. */
+const LINK_PATTERN = /^(?:[a-z][a-z\d+.-]*:\/\/|mailto:)/i;
+/** The start of a link up to its host, where a field gives the address itself (`https://{company.website}/pay`). */
+const LINK_HOST_PATTERN = /^[a-z][a-z\d+.-]*:\/\/[^/?#]*$/i;
+
+/** Percent-encoding as UTF-8; half a character (a cut emoji), which can't be encoded, becomes the replacement character. */
+const percentEncode = (text: string, encode: (text: string) => string): string => encode(text.replace(/\p{Surrogate}/gu, '\uFFFD'));
+
+/** A field's value inside a link: spaces, `&`, `#`, `/`… encoded. `@` stays, as UPI links write their UPI ID. */
+const linkValue = (value: string): string => percentEncode(value.trim(), encodeURIComponent).replace(/%40/g, '@');
+
+/** The typed part of a link: what it is made of (`?`, `&`, `=`, `%20`) stays; line breaks go, spaces and accents are encoded. */
+const linkTyped = (text: string): string => text.replace(/[\r\n\t]+/g, '').replace(/[^\x21-\x7e]+/g, (part) => percentEncode(part, encodeURIComponent));
+
+/**
+ * What a code holds: its value with each `{path}` replaced by `read(path)`. When the value is a link, what the fields
+ * fill in is percent-encoded (CRM-748), so a company name or a number can't break the link; other text stays as it is.
+ */
+export function fillCodeValue(value: string, read: (path: string) => string): string {
+    const text = value.trim();
+    if (!LINK_PATTERN.test(text)) return fillCodeFields(text, read).trim();
+    let link = '';
+    let from = 0;
+    for (const match of text.matchAll(FIELD_PATTERN)) {
+        link += linkTyped(text.slice(from, match.index));
+        const filled = read(match[1]);
+        link += LINK_HOST_PATTERN.test(link) ? linkTyped(filled.trim()) : linkValue(filled);
+        from = match.index + match[0].length;
+    }
+    return link + linkTyped(text.slice(from));
+}
+
 const svgColor = (color: string) => color.replace(/[^#\w(),.%\s-]/g, '');
 
 // ─── QR code ────────────────────────────────────────────────────────────────────

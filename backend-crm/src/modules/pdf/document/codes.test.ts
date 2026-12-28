@@ -38,6 +38,26 @@ describe('QR codes and barcodes (CRM-425)', () => {
         assert.match(renderBlock(block, ctx, DEFAULT_THEME, { ...pdf, mode: 'editor' }), /use a QR code/);
     });
 
+    it('encodes what the fields fill into a link, and spaces typed in it (CRM-748)', () => {
+        const ctx = {
+            company: { companyName: 'Rao & Sons / #1 Pvt. Ltd.', website: 'www.rao.in/shop', bank: { upiId: 'rao.143@okbank' } },
+            quotation: { code: 'QT/26-27/042 ' },
+            customer: { name: 'श्री ₹ 50%', cut: 'A\uD83D', email: 'a+b@rao.in' },
+            totals: { grandTotalFormatted: '₹1,20,000.50' },
+            raw: { 'totals.grandTotalFormatted': { kind: 'amount', value: 120000.5 } },
+        };
+        const upi = codeText('upi://pay?pa={company.bank.upiId}&pn={company.companyName}&am={totals.grandTotalFormatted}&cu=INR&tn=Advance for {quotation.code}', ctx);
+        assert.equal(upi, 'upi://pay?pa=rao.143@okbank&pn=Rao%20%26%20Sons%20%2F%20%231%20Pvt.%20Ltd.&am=120000.5&cu=INR&tn=Advance%20for%20QT%2F26-27%2F042');
+        assert.deepEqual(Object.fromEntries(new URL(upi).searchParams), { pa: 'rao.143@okbank', pn: 'Rao & Sons / #1 Pvt. Ltd.', am: '120000.5', cu: 'INR', tn: 'Advance for QT/26-27/042' });
+        // Typed encoding is kept, a line break is dropped, and a field giving the address keeps its slashes.
+        assert.equal(codeText(' https://{company.website}/q/{quotation.code}?a=x%20y\n&n={customer.name} ', ctx), 'https://www.rao.in/shop/q/QT%2F26-27%2F042?a=x%20y&n=%E0%A4%B6%E0%A5%8D%E0%A4%B0%E0%A5%80%20%E2%82%B9%2050%25');
+        assert.equal(codeText('mailto:{customer.email}?subject={quotation.code}', ctx), 'mailto:a%2Bb@rao.in?subject=QT%2F26-27%2F042');
+        assert.equal(codeText('https://rao.in/{customer.cut}', ctx), 'https://rao.in/A%EF%BF%BD');
+        // Not links: as they are.
+        assert.equal(codeText('Quote: {quotation.code}| {company.companyName}', ctx), 'Quote: QT/26-27/042 | Rao & Sons / #1 Pvt. Ltd.');
+        assert.equal(codeText('{company.website}', ctx), 'www.rao.in/shop');
+    });
+
     it('checks the fields it names and warns about text a barcode cannot hold', () => {
         const block = createBlock('code', QUOTATION_FACTORY);
         const doc = blankDocument(QUOTATION_FACTORY);
