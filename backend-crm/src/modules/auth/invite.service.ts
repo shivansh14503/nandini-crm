@@ -36,7 +36,7 @@ import { normalizeUserEmail } from '../users/userEmail.service.js';
 import { loadSessionRules } from './sessionPolicy.js';
 import { noteSignInDevice } from '../security-alerts/signInDevice.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
-import { openSession } from './sessionStart.js';
+import { firstSignInOf, openSession } from './sessionStart.js';
 import { tokenService } from './token.service.js';
 
 /**
@@ -118,7 +118,7 @@ async function findUsable(token: unknown, now: Date) {
             revokedAt: true,
             createdAt: true,
             user: {
-                select: { id: true, username: true, email: true, firstName: true, fullName: true, role: true, isActive: true, passwordHash: true, invitePending: true, passwordChangedAt: true },
+                select: { id: true, username: true, email: true, firstName: true, fullName: true, role: true, isActive: true, passwordHash: true, invitePending: true, passwordChangedAt: true, lastLoginAt: true },
             },
         },
     });
@@ -416,7 +416,7 @@ export const inviteService = {
         if (device) void noteSignInDevice({ user, device, ip: context.ip, userAgent: context.userAgent, at: now });
         return {
             user: toAuthMeDto(me),
-            token: tokenService.generateToken({ id: me.id, username: me.username, role: me.role }, { jti, tracked }, ttlSeconds),
+            token: tokenService.generateToken({ id: me.id, username: me.username, role: me.role }, { jti, tracked, ...firstSignInOf(user) }, ttlSeconds),
             maxAgeMs: ttlSeconds * 1000,
         };
     },

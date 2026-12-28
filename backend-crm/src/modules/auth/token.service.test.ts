@@ -32,6 +32,12 @@ describe('session tokens', () => {
         assert.deepEqual(tokenService.verifyToken(token), { ...user, jti: 'j-4', tracked: true, impersonator });
     });
 
+    it('tells a person’s first session from the later ones', () => {
+        const first = tokenService.generateToken(user, { jti: 'j-6', tracked: true, firstSignIn: true });
+        assert.deepEqual(tokenService.verifyToken(first), { ...user, jti: 'j-6', tracked: true, firstSignIn: true });
+        assert.equal('first' in (jwt.decode(tokenService.generateToken(user, { jti: 'j-7', tracked: true })) as Record<string, unknown>), false);
+    });
+
     it('refuses a malformed imp claim, and an untracked one', () => {
         const sign = (claims: Record<string, unknown>) => jwt.sign({ ...user, tracked: true, ...claims }, ENV.JWT_SECRET, { algorithm: 'HS256', expiresIn: 60, jwtid: 'j-5' });
         for (const imp of [null, 'meera', [], { id: '2', username: 'meera', jti: 'a' }, { id: 0, username: 'meera', jti: 'a' }, { id: 2, username: '', jti: 'a' }, { id: 2, username: 'meera' }]) {

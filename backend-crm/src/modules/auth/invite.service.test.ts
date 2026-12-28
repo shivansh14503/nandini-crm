@@ -8,6 +8,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { decoyResetHint, INVALID_INVITE_MESSAGE, INVITE_USED_MESSAGE, inviteMail, inviteService, maskEmail } from './invite.service.js';
 import { hashInviteToken } from './invite.token.js';
 import { defaultPasswordPolicy, type PasswordPolicy } from './passwordPolicy.js';
+import { tokenService } from './token.service.js';
 
 /** UserInvite / User doubles on the real Prisma client (restored after each test). */
 interface InviteRow {
@@ -280,7 +281,7 @@ describe('inviteService.verify / accept', () => {
 
         const result = await inviteService.accept(token, 'Welcome2026', { ip: '10.0.0.5' });
         assert.equal(result.user.username, 'asha.k');
-        assert.ok(result.token.split('.').length === 3);
+        assert.equal(tokenService.verifyToken(result.token).firstSignIn, true);
         assert.notEqual(invites[0].usedAt, null);
         assert.equal(users[1].invitePending, false);
         assert.ok(users[1].passwordChangedAt);

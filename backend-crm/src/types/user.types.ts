@@ -24,6 +24,8 @@ export interface AuthSession {
     jti: string;
     /** False when Redis was down at login, so the session could not be recorded (and can't be revoked early). */
     tracked: boolean;
+    /** The person had never signed in before this session. */
+    firstSignIn?: true;
     /** Set while an admin is signed in as this user (Admin › Users › Sign in as); absent otherwise. */
     impersonator?: Impersonator;
 }

@@ -27,6 +27,9 @@ export async function assertSessionAllowed(userId: number, rules: SessionRules):
     if (live && planSessionLimit(live.filter(countsTowardSessionLimit), '', rules).refuse) throw sessionLimitReached(rules.maxSessions);
 }
 
+/** For the token of a sign-in: whether it is the person's first. `user` as read before `lastLoginAt` is written. */
+export const firstSignInOf = ({ lastLoginAt }: { lastLoginAt: Date | null }): { firstSignIn?: true } => (lastLoginAt === null ? { firstSignIn: true } : {});
+
 export interface OpenedSession {
     jti: string;
     tracked: boolean;
