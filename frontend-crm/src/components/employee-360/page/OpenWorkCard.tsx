@@ -21,8 +21,8 @@ import { telHref } from '@/utils/contactLinks';
 import { fmtCount } from '@/utils/formats';
 import { firstName, workText } from '../words';
 
-/** Rows before "Show all". */
-const FIRST = 6;
+/** Rows before "Show all": as high as the card of the days away beside it. */
+const FIRST = 8;
 
 export type WorkView = keyof WorkCounts;
 const VIEWS = [

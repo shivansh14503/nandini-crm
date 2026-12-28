@@ -1,6 +1,7 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270507090000_hand_over` (Jira CRM-747: the new `HandOver`, §4.65), as of 2026-12-28. Before it
 > `20270505090000_employee_location` (Jira CRM-728: the new `LocationPoint` and `LocationState`, §4.64, and
 > `Roles.pulseLocation`, §4.1c), as of 2026-12-28. Before it
 > `20270504090000_pulse_no_notice` (Jira CRM-721: drops `PulseNoticeAcceptance`; Pulse recording is auto-on for everyone,
@@ -2637,6 +2638,25 @@ delete): where somebody's device was. `at` DATETIME2 by the server's clock, `lat
 **`LocationState`** (PK `userId`): `noticeAt` when they went on from the message (null = not yet), `signal` NVARCHAR(12) what
 their browser said last (`granted` \| `denied` \| `prompt` \| `insecure` \| `unavailable`), `seenAt` and `inFront` when the
 CRM was last heard and whether it was in front, `pingedAt` the last ping.
+
+### 4.65 `HandOver` (Employee 360, CRM-747)
+
+Migration `20270507090000_hand_over`. One row for each record that somebody else does while its owner is away (system design
+§8.69, §5.12). The record itself carries the deputy in `assignedTo`; the row knows whose it is.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INT IDENTITY | PK |
+| `module`, `recordId` | NVARCHAR(30), NVARCHAR(50) | the record: `leads` \| `opportunities` \| `contracts` \| `tickets` \| `activities` \| `development-projects` |
+| `owner`, `deputy` | NVARCHAR(50) | usernames: whose it is, and who does it |
+| `fromDay`, `toDay` | DATE | the days away |
+| `ownDays` | BIT | they are the owner's days out of office, and follow those when they change |
+| `partOf` | INT NULL | the hand-over it goes with: the open deal of a renewal |
+| `createdBy`, `createdAt` | NVARCHAR(50), DATETIME2 | who handed it over |
+| `endedAt`, `ending`, `endedBy` | DATETIME2, NVARCHAR(10), NVARCHAR(50), all NULL while it lasts | `returned` by itself \| `undone` \| `passed` on to another deputy \| `kept` by who has it now |
+
+Indexes: `(endedAt, owner)`; filtered unique `UX_HandOver_open (module, recordId) WHERE endedAt IS NULL` (hand-written: Prisma has
+no filtered index), so a record is with one deputy at a time. No foreign keys: usernames and records of six tables. Rows are kept.
 
 ## 5. Index strategy
 

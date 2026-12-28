@@ -26,6 +26,7 @@ export const NOTIFICATION_KINDS = [
     'ticket_email',
     'helpdesk_mailbox_issue',
     'pulse_reminder',
+    'work_handed_over',
     'new_sign_in',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -48,7 +49,8 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * entity id is the team; opens Admin › Service setup › Helpdesk Teams. pulse_reminder (Pulse, CRM-688, a manager asks the
  * user to look at their work) is about one late record, or `dashboard`; opens the record or the Dashboard's Today tab.
  * new_sign_in (CRM-712, a sign-in to the user's account from a browser it wasn't used with before) is about `profile`;
- * opens My Profile › Security.
+ * opens My Profile › Security. work_handed_over (CRM-747, somebody's work is with others while they are away) is about
+ * `my-360`; opens the user's own 360 page.
  */
 export type NotificationEntityModule =
     | 'activities'
@@ -70,6 +72,7 @@ export type NotificationEntityModule =
     | 'helpdesk-teams'
     | 'dashboard'
     | 'profile'
+    | 'my-360'
     | '';
 
 /** One notification of the bell (named so it doesn't shadow the browser's own `Notification` type). */

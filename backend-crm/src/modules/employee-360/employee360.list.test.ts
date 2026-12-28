@@ -69,7 +69,7 @@ describe('the exported file', () => {
     it('has a cell under every heading, numbers as numbers', () => {
         const { columns, cells } = employeeTable({
             rows: [
-                row('Amit', { load: { ...open(19), level: 'heavy', others: 11 }, late: 1, reasons: [{ kind: 'late', count: 1 }, { kind: 'risk', count: 2 }, { kind: 'onTime', count: 60 }], customers: { need: 2, total: 9 }, goals: 71, onTime: 60, away: { from: '2027-01-04', to: '2027-01-09', due: 6 } }),
+                row('Amit', { load: { ...open(19), level: 'heavy', others: 11 }, late: 1, reasons: [{ kind: 'late', count: 1 }, { kind: 'risk', count: 2 }, { kind: 'onTime', count: 60 }], customers: { need: 2, total: 9 }, goals: 71, onTime: 60, away: { from: '2027-01-04', to: '2027-01-09', due: 6, handed: 0 } }),
                 row('Neha', { load: { ...open(0), level: null, others: null } }),
             ],
         });

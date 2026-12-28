@@ -81,6 +81,16 @@ export async function everyEmployee({ day, timeZone }: Clock): Promise<Employee[
     });
 }
 
+/** Who somebody reports to, and who those report to (names in lower case). */
+export function bossesOf(employee: Pick<Employee, 'reportsTo'>, everybody: readonly Employee[]): Set<string> {
+    const above = new Set<string>();
+    for (let boss = employee.reportsTo; boss !== null && !above.has(lower(boss)); ) {
+        above.add(lower(boss));
+        boss = everybody.find((one) => lower(one.username) === lower(boss!))?.reportsTo ?? null;
+    }
+    return above;
+}
+
 /** Whose page `viewer` may open besides their own. */
 export function seesEmployees(viewer: Pick<AuthUser, 'role' | 'username'>): (username: string) => boolean {
     // While nobody knows who is above whom, only a Super Admin has nobody above them.

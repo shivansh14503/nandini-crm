@@ -84,6 +84,9 @@
  * work, or at one late record; or somebody on an organization's 360 tab (CRM-717, customer-360/customer360.remind.ts) asks for
  * one thing pending there. entityModule `dashboard` (opens the Dashboard's Today tab), or the record's module and id.
  * Dedupe key per person and minute; no second one within two hours. A system kind: no preference switch.
+ * `work_handed_over` (CRM-747, employee-360/employee360.handOverNotes.ts): somebody's work is with others while they are away:
+ * to who takes it on, to its owner when somebody else handed it over and when it is back. entityModule `my-360` (opens their
+ * own 360 page); dedupe key per hand-over and person. A system kind: no preference switch.
  * `new_sign_in` (CRM-712, security-alerts/signInDevice.ts): somebody signed in to the person's account from a browser it
  * wasn't used with before. entityModule `profile` (opens My Profile › Security); dedupe key per device. A system kind.
  */
@@ -110,6 +113,7 @@ export const NOTIFICATION_KINDS = [
     'ticket_email',
     'helpdesk_mailbox_issue',
     'pulse_reminder',
+    'work_handed_over',
     'new_sign_in',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];

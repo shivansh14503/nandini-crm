@@ -43,14 +43,16 @@ export function loadOf(employee: Employee, everybody: readonly Employee[], openO
     return { level: open > 0 || works ? levelOf(open, others) : null, open, others, team: employee.team };
 }
 
-/** What asks for a look, the most pressing first. `alone`: customers only this person talks with. */
-export function reasonsOf({ late, atRisk, onTime, alone }: { late: number; atRisk: number; onTime: Punctual; alone: number }): LoadReason[] {
+/** What asks for a look, the most pressing first. `alone`: customers only this person talks with; `away`: due on their days away, and nobody has it yet. */
+export function reasonsOf({ late, atRisk, onTime, alone, away }: { late: number; atRisk: number; onTime: Punctual; alone: number; away: number }): LoadReason[] {
     const reasons: LoadReason[] = [
         { kind: 'late', count: late },
         { kind: 'risk', count: atRisk },
         { kind: 'alone', count: alone },
+        ...(isSlow(onTime) ? [{ kind: 'onTime', count: onTime.now! } as const] : []),
+        { kind: 'away', count: away },
     ];
-    return [...reasons.filter(({ count }) => count > 0), ...(isSlow(onTime) ? [{ kind: 'onTime', count: onTime.now! } as const] : [])];
+    return reasons.filter(({ kind, count }) => kind === 'onTime' || count > 0);
 }
 
 export const needsHelp = (level: LoadLevel | null, late: number, onTime: Punctual): boolean => level === 'heavy' || late >= MANY_LATE || isSlow(onTime);

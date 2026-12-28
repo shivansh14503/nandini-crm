@@ -86,6 +86,8 @@ export const ROUTES = {
     /** Employee 360 (CRM-744): the people whose work the user looks after, one of them on a page, and the user's own. */
     EMPLOYEES: '/employees',
     EMPLOYEE: (username: string) => `/employees/${encodeURIComponent(username)}`,
+    /** Their page, at the card that hands their work over while they are away. */
+    EMPLOYEE_AWAY: (username: string) => `/employees/${encodeURIComponent(username)}#away`,
     MY_360: '/my-360',
     /** My Profile (any signed-in user); `?tab=notifications` / `?tab=connected-accounts` / `?tab=security` open those tabs. */
     PROFILE: '/profile',

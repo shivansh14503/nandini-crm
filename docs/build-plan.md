@@ -1978,7 +1978,7 @@ design §8.69).
 - [x] The page of one employee, and everybody's own as My 360: workload, open work, customers, goals, deals or tickets, what was
       done (CRM-745).
 - [x] The Employees list: who needs help and why, who has room, who is away soon, with its Excel export (CRM-746).
-- [ ] Hand work over while somebody is away, with a person suggested for each thing, and give it back by itself (CRM-747).
+- [x] Hand work over while somebody is away, with a person suggested for each thing, and give it back by itself (CRM-747).
 
 ## Part 3 — Keeping these documents current
 

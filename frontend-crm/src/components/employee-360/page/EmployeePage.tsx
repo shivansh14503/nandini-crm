@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SvgIconComponent } from '@mui/icons-material';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { Box } from '@mui/material';
@@ -17,6 +17,7 @@ import { useEmployee360, useRemindEmployee } from '@/hooks/queries/useEmployee36
 import { ApiClientError } from '@/services/apiClient';
 import type { Employee360Dto, LoadReasonKind } from '@/types/employee360.types';
 import { firstName } from '../words';
+import { AwayCard } from './AwayCard';
 import { CustomersCard } from './CustomersCard';
 import { DealsCard } from './DealsCard';
 import { ActivityCard, DoneCard } from './DoneCards';
@@ -29,8 +30,12 @@ import { ProductsCard, TopicsCard } from './SkillCards';
 const GAP = { xs: '12px', md: '14px' } as const;
 /** Cards side by side, as high as each other; on a narrow screen one under the other. */
 const rowSx: Sx = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, gap: GAP };
+/** The same with two thirds for the first. */
+const wideRowSx: Sx = { ...rowSx, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 2fr) minmax(0, 1fr)' } };
 /** Two to four cards: as many side by side as there is room for. */
 const cardsSx: Sx = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(auto-fit, minmax(330px, 1fr))' }, gap: GAP };
+/** Where `ROUTES.EMPLOYEE_AWAY` leads. */
+const AWAY = 'away';
 /** Scrolled to from a reason: clear of the menu bar. */
 const spotSx: Sx = { scrollMarginTop: '90px' };
 
@@ -62,7 +67,7 @@ export function EmployeePage({ username }: { username: string | null }) {
         return (
             <>
                 {error && <FailNote onRetry={() => void refetch()}>Couldn’t refresh. These are the numbers from before.</FailNote>}
-                <Loaded data={data} hasList={hasList} />
+                <Loaded key={data.person.username} data={data} hasList={hasList} />
             </>
         );
     };
@@ -82,17 +87,25 @@ function Loaded({ data, hasList }: { data: Employee360Dto; hasList: boolean }) {
     const remind = useRemindEmployee(person.username);
     const work = useRef<HTMLDivElement>(null);
     const theirs = useRef<HTMLDivElement>(null);
+    const away = useRef<HTMLDivElement>(null);
     const still = useReducedMotion();
 
+    // A link to it (#away) comes before there is anything to scroll to.
+    useEffect(() => {
+        if (window.location.hash === `#${AWAY}`) away.current?.scrollIntoView();
+    }, []);
+
     const onReason = (kind: LoadReasonKind) => {
-        const customers = kind === 'risk' || kind === 'alone';
-        if (!customers) setView(kind === 'late' ? 'late' : 'all');
-        (customers ? theirs : work).current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' });
+        const spot = kind === 'away' ? away : kind === 'risk' || kind === 'alone' ? theirs : work;
+        if (spot === work) setView(kind === 'late' ? 'late' : 'all');
+        spot.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' });
     };
 
-    // Without goals there is nothing between the open work and what was done.
-    const goals = hasGoals(data);
     const done = !self && activity ? <ActivityCard data={data} /> : <DoneCard data={data} />;
+    const goals = hasGoals(data);
+    // Beside the customers; without any it is the first of the smaller cards.
+    const next = goals ? <GoalsCard data={data} /> : done;
+    const hasCustomers = customers !== null && customers.rows.length > 0;
     return (
         <>
             <PersonHeader data={data} hasList={hasList} onSaid={setSaid} />
@@ -107,14 +120,18 @@ function Loaded({ data, hasList }: { data: Employee360Dto; hasList: boolean }) {
                         onRemind={({ module, id }) => remind.mutate({ module, id }, { onSuccess: () => setSaid(`Reminded ${firstName(person.name)}`) })}
                     />
                 </Box>
-                {goals ? <GoalsCard data={data} /> : done}
+                <Box ref={away} id={AWAY} sx={{ display: 'flex', minWidth: 0, ...spotSx }}>
+                    <AwayCard data={data} />
+                </Box>
             </Box>
-            {customers && customers.rows.length > 0 && (
-                <Box ref={theirs} sx={spotSx}>
+            {hasCustomers && (
+                <Box ref={theirs} sx={{ ...(customers.by === 'owner' ? wideRowSx : rowSx), ...spotSx }}>
                     <CustomersCard data={data} />
+                    {next}
                 </Box>
             )}
             <Box sx={cardsSx}>
+                {!hasCustomers && next}
                 {deals && <DealsCard deals={deals} />}
                 {products && products.length > 0 && <ProductsCard products={products} />}
                 {solved && solved.topics.length > 0 && <TopicsCard topics={solved.topics} />}

@@ -4615,3 +4615,32 @@ model SearchGram {
   @@id([entity, recordId, source, gram])
   @@index([entity, gram])
 }
+
+/// A record that somebody else does while its owner is away (CRM-747, Employee 360): its Assigned To names the deputy
+/// until the owner is back, then it names the owner again (employee360.giveBack.ts).
+model HandOver {
+  id        Int       @id @default(autoincrement())
+  /// leads | opportunities | contracts | tickets | activities | development-projects, and the record's id.
+  module    String    @db.NVarChar(30)
+  recordId  String    @db.NVarChar(50)
+  /// Whose it is, and who does it meanwhile (usernames).
+  owner     String    @db.NVarChar(50)
+  deputy    String    @db.NVarChar(50)
+  /// The days the owner is away, both included (UTC midnight, like UserPreference.outOfOfficeFrom).
+  fromDay   DateTime  @db.Date
+  toDay     DateTime  @db.Date
+  /// They are the owner's days out of office: when those change, these follow.
+  ownDays   Boolean
+  /// The hand-over this one goes with: the open deal of a contract whose renewal is to be quoted.
+  partOf    Int?
+  createdBy String    @db.NVarChar(50)
+  createdAt DateTime  @default(now())
+  /// Null while the deputy has it. One open row for each record: unique index UX_HandOver_open, in the migration only.
+  endedAt   DateTime?
+  /// returned (by itself) | undone (by a person) | passed (on to another deputy) | kept (done, closed or given to somebody meanwhile)
+  ending    String?   @db.NVarChar(10)
+  /// Username, or 'system'.
+  endedBy   String?   @db.NVarChar(50)
+
+  @@index([endedAt, owner])
+}
