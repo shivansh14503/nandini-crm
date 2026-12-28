@@ -141,6 +141,9 @@ function NavSubmenu({ item, showDot, onNavigate }: { item: NavLinkItem; showDot:
                     }}
                     sx={{
                         ml: 1,
+                        // Taller than the label: the negative margin keeps it from stretching the row, so this row is
+                        // as tall as every other one and its label lines up with the flyout's first item.
+                        my: '-6px',
                         width: 32,
                         height: 28,
                         display: 'inline-flex',
