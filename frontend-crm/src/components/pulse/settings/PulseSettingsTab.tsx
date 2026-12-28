@@ -6,7 +6,6 @@ import { Alert, Box, Button, Skeleton, Typography } from '@mui/material';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import { useQueryClient } from '@tanstack/react-query';
 import { SaveActions } from '@/components/common/SaveActions';
-import { LongTextInput } from '@/components/forms/LongTextInput';
 import { TimePicker } from '@/components/forms/TimePicker';
 import { errorMessage, LabeledSwitch, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
@@ -28,15 +27,14 @@ import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtInstant } from '@/utils/formats';
 import { PulseFrame } from '../PulseFrame';
 import { pulseHref, type PulseTab } from '../tabs';
-import { NoticeStatus } from './NoticeStatus';
 import { ChoiceField, FIELD_WIDTH, SettingCard, SettingRow } from './SettingRows';
 
 const NOT_SIGNED_IN_DEFAULT = '11:00';
 const minutes = (n: number) => `${n} minutes`;
 
 /**
- * Pulse › Settings (CRM-687): whether activity is recorded, what counts as needing attention, what is recorded,
- * the notice staff accept first and how long it is kept. Saves the `monitoring.pulse` setting as a whole.
+ * Pulse › Settings (CRM-687): whether activity is recorded, what counts as needing attention, what is recorded
+ * and how long it is kept. Saves the `monitoring.pulse` setting as a whole.
  */
 export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
     useMasterData();
@@ -64,9 +62,7 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
 
     const busy = save.isPending || reset.isPending;
     const unsaved = JSON.stringify(setting.value) !== JSON.stringify(draft);
-    const blankNotice = !draft.notice.text.trim();
-    const newNotice = draft.notice.text.trim() !== setting.value.notice.text;
-    const set = <K extends 'record' | 'attention' | 'summary' | 'access' | 'notice' | 'keep'>(key: K, patch: Partial<PulseSettings[K]>) =>
+    const set = <K extends 'record' | 'attention' | 'summary' | 'access' | 'keep'>(key: K, patch: Partial<PulseSettings[K]>) =>
         setDraft((now) => (now ? { ...now, [key]: { ...now[key], ...patch } } : now));
 
     const run = async (change: () => Promise<unknown>, done: string) => {
@@ -81,7 +77,7 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
         }
     };
     const changedBy = setting.updatedBy ? findCrmUser(setting.updatedBy)?.name || setting.updatedBy : null;
-    const { attention, record, access, notice, summary, keep } = draft;
+    const { attention, record, access, summary, keep } = draft;
 
     return (
         <PulseFrame
@@ -95,7 +91,6 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
                     onSave={() => void run(() => save.mutateAsync(draft), 'Pulse settings saved.')}
                     saving={save.isPending}
                     saveDisabled={!unsaved || busy}
-                    saveDisabledReason={blankNotice ? 'Write the notice to staff first.' : null}
                 />
             }
         >
@@ -107,7 +102,7 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, alignItems: 'start', gap: { xs: '12px', md: '14px' } }}>
                 <Box sx={columnSx}>
                     <SettingCard title="Recording">
-                        <SettingRow label="Record activity" hint={draft.enabled ? 'From everyone who accepted the notice' : 'Off: nothing is recorded or shown'}>
+                        <SettingRow label="Record activity" hint={draft.enabled ? 'On: everyone’s activity is recorded' : 'Off: nothing is recorded or shown'}>
                             <LabeledSwitch label="Record activity" checked={draft.enabled} disabled={busy} onChange={(enabled) => setDraft({ ...draft, enabled })} />
                         </SettingRow>
                     </SettingCard>
@@ -177,22 +172,6 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
                                 Open view log
                             </Button>
                         </SettingRow>
-                    </SettingCard>
-                    <SettingCard title="Notice to staff">
-                        <Box sx={{ px: 2, pt: 1.5, pb: 1 }}>
-                            <Typography component="label" htmlFor="pulse-notice" sx={{ display: 'block', mb: 0.75, fontSize: '0.79rem', fontWeight: 600, color: 'var(--crm-slate-700)' }}>
-                                Shown when they next open the CRM, and in My Profile
-                            </Typography>
-                            <LongTextInput
-                                label="Notice to staff"
-                                value={notice.text}
-                                onChange={(text) => set('notice', { text })}
-                                htmlInputProps={{ id: 'pulse-notice' }}
-                                error={blankNotice ? 'Write the notice staff see.' : undefined}
-                                helperText={newNotice ? 'A new text asks everyone again.' : 'Nothing is recorded about anyone before they accept it.'}
-                            />
-                        </Box>
-                        {setting.value.enabled && <NoticeStatus />}
                     </SettingCard>
                     <SettingCard title="Daily summary">
                         <SettingRow label="Email to each manager" hint="Their people’s day: late work, who needs attention, what got done">

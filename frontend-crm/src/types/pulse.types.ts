@@ -10,7 +10,6 @@ export interface PulseSettings {
     attention: { notSignedInBy: string | null; idleMinutes: number | null; lateItems: number | null; onTimeBelow: number | null };
     summary: { enabled: boolean; time: string };
     access: { ownDay: boolean };
-    notice: { text: string };
     keep: { detailDays: number };
 }
 
@@ -25,11 +24,6 @@ export interface PulseMe {
     enabled: boolean;
     /** The user's activity is recorded: the app sends beats. */
     recording: boolean;
-    /**
-     * What the CRM records about the user; `toAccept` = nothing is recorded before they accept it. `ask` = the app asks them
-     * by itself: not the first time they are signed in. Null while Pulse is off.
-     */
-    notice: { text: string; toAccept: boolean; ask: boolean } | null;
     /** Whose activity the user may see on the Pulse page. */
     sees: 'everyone' | 'people' | 'nobody';
     /** They may export it. */
@@ -78,12 +72,4 @@ export interface PulseViewEntry {
     from: string | null;
     to: string | null;
     ipAddress: string | null;
-}
-
-/** GET /api/pulse/notice/people. */
-export interface NoticePerson {
-    username: string;
-    name: string;
-    photoUrl: string | null;
-    acceptedAt: string | null;
 }

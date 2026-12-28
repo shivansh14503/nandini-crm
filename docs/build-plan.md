@@ -1900,7 +1900,7 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 
 - [x] What people have open is recorded, with active and idle time: tables of its own, one row a stretch, kept 90 days and
       as daily totals a year (CRM-686).
-- [x] Pulse › Settings: recording, what counts as needing attention, who sees whom, the notice staff accept before
+- [x] Pulse › Settings: recording, what counts as needing attention, who sees whom
       anything is recorded, how long it is kept (CRM-687).
 - [x] Right now: everyone at a glance, who needs attention first, with a reminder button (CRM-688).
 - [x] One person's day: what they opened, their calls, meetings, emails and changes on one timeline (CRM-689).
@@ -1917,7 +1917,9 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 - [x] Daily goals for calls, meetings and follow-ups, on Right now, Team, a person's day and My day (CRM-713).
 - [x] CRM usage: who hardly signs in, which modules nobody uses (CRM-714).
 - [x] Neglected records: open leads and opportunities nobody has touched (CRM-715).
-- [x] The notice to staff stays away during a person's very first session and comes at their next sign-in (CRM-720, 2026-12-28).
+- [x] Recording is silently auto-on for everyone while Pulse is on, with no staff notice and no accept step (CRM-721,
+      2026-12-28, the owner's decision; superseded CRM-720, which had only kept the old pop-up away at a first sign-in,
+      and CRM-721's earlier "notice moves to My day" reading). The `PulseNoticeAcceptance` table was dropped.
 
 ### Phase 34 — Combined discount policy (epic CRM-696, 2026-12-24)
 

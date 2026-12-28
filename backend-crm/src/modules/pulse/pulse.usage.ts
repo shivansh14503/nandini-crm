@@ -11,7 +11,6 @@ import { PERMISSION_MODULE_KEYS, type PermissionModule } from '../roles/permissi
 import { resolveRole } from '../roles/roleRegistry.js';
 import { assertSeesPeople, sightOf } from './pulse.access.js';
 import { totalsBetween } from './pulse.history.js';
-import { acceptances } from './pulse.notice.js';
 import { calendarBack } from './pulse.now.js';
 import { inTeam, peopleOf, teamsOf, type PulseUser } from './pulse.people.js';
 import { loadPulse, type PulseSettings } from './pulse.setting.js';
@@ -24,7 +23,7 @@ import { businessDaySql, dayText } from './pulse.work.js';
 /**
  * Pulse › CRM usage (CRM-714): who hardly uses the CRM, and which modules nobody opens. A day counts as used when the person
  * was active in the CRM, signed in or changed something on it; the last two are in the audit log, whether or not Pulse
- * recorded them (outside business hours, before they accepted the notice).
+ * recorded them (outside business hours).
  */
 
 const usageQuerySchema = daysQuerySchema('last_30_days');
@@ -73,8 +72,6 @@ export interface UsageFacts {
     traces: Map<string, Trace[]>;
     /** The days Pulse recorded anybody's activity on. */
     recordedDays: ReadonlySet<string>;
-    /** Who accepted the notice. */
-    accepted: { has: (userId: number) => boolean };
     accounts: Map<number, Account>;
     seen: Map<number, Date>;
 }
@@ -101,10 +98,7 @@ export function usageRow(user: PulseUser, facts: UsageFacts, calendar: BusinessC
     // Today isn't over, and nobody is missed on a day off, a day of leave, before they had an account or while Pulse was off.
     const there = days.filter((day) => day < today && facts.recordedDays.has(day) && isBusinessDay(calendar, day) && !user.awayOn(day) && account !== undefined && day >= account.since);
     const of = new Set([...used, ...there]).size;
-    const recorded = facts.accepted.has(user.id);
-    // Somebody whose pages aren't recorded may read a lot without a trace of it.
-    const known = recorded || active.length > 0 || used.size === 0;
-    const judged = !user.onLeave && known && of > 0;
+    const judged = !user.onLeave && of > 0;
     const opened = new Set([...active.flatMap((day) => Object.keys(day.modules).filter((module) => day.modules[module] > 0)), ...traces.map(({ module }) => module)]);
     const seen = [account?.lastLoginAt, facts.seen.get(user.id), ...traces.map(({ at }) => at)].filter((at): at is Date => Boolean(at)).map((at) => at.getTime());
     return {
@@ -116,7 +110,6 @@ export function usageRow(user: PulseUser, facts: UsageFacts, calendar: BusinessC
         changes: traces.reduce((sum, { day, count }) => sum + (day ? count : 0), 0),
         lastSeen: seen.length ? new Date(Math.max(...seen)).toISOString() : null,
         onLeave: user.onLeave,
-        recorded,
         invited: account?.invited ?? false,
         modules: USAGE_MODULES.filter(({ key }) => opened.has(key)).map(({ key }) => key),
         unused: judged ? modulesOf(user.person.role).filter((key) => !opened.has(key)) : [],
@@ -184,16 +177,15 @@ async function lastSeen(userIds: readonly number[]): Promise<Map<number, Date>> 
     return new Map(rows.flatMap(({ userId, at }) => (at ? [[userId, at] as const] : [])));
 }
 
-async function factsOf(users: readonly PulseUser[], period: PulseDays, clock: Clock, notice: string): Promise<UsageFacts> {
+async function factsOf(users: readonly PulseUser[], period: PulseDays, clock: Clock): Promise<UsageFacts> {
     const ids = users.map(({ id }) => id);
     const between = { gte: fromDateOnly(period.from), lte: fromDateOnly(period.to) };
     // Writes the totals of days that have none yet: what was recorded is asked for after it.
     const totals = await totalsBetween(ids, period.from, period.to, clock.now);
     const recordedDays = new Set((await prisma.pulseDay.groupBy({ by: ['day'], where: { day: between } })).map(({ day }) => toDateOnly(day)));
     const days = daysCounted(period, recordedDays, clock.day);
-    const [traces, accepted, accounts, seen] = await Promise.all([
+    const [traces, accounts, seen] = await Promise.all([
         days.length ? tracesBetween(zonedStartOfDay(days[0], clock.timeZone), zonedStartOfDay(addDays(period.to, 1), clock.timeZone), clock.timeZone) : [],
-        acceptances(notice),
         prisma.user.findMany({ where: { isActive: true, isGroupUser: false }, select: { id: true, createdAt: true, lastLoginAt: true, invitePending: true } }),
         lastSeen(ids),
     ]);
@@ -202,7 +194,6 @@ async function factsOf(users: readonly PulseUser[], period: PulseDays, clock: Cl
         totals: new Map([...Map.groupBy(totals, (row) => row.userId)].map(([id, rows]) => [id, new Map(rows.map((row) => [row.day, row]))])),
         traces: Map.groupBy(traces, ({ username }) => lower(username)),
         recordedDays,
-        accepted,
         accounts: new Map(accounts.map(({ id, createdAt, lastLoginAt, invitePending }) => [id, { since: zonedDayOf(createdAt, clock.timeZone), lastLoginAt, invited: invitePending }])),
         seen,
     };
@@ -224,7 +215,7 @@ export async function crmUsage(query: unknown, viewer: AuthUser, now = new Date(
     const [everyone, calendar] = await Promise.all([peopleOf(sight), calendarBack(now, daysBetween(period.from, clock.day) + 1)]);
     const users = inTeam(everyone, team ?? null);
     await noteView(viewer, { screen: 'usage', team: team ?? null, people: users.length, ...period });
-    const { facts, at } = await shared(JSON.stringify([users.map(({ id }) => id), period, clock.day, settings.notice.text]), async () => ({ facts: await factsOf(users, period, clock, settings.notice.text), at: clock.now }));
+    const { facts, at } = await shared(JSON.stringify([users.map(({ id }) => id), period, clock.day]), async () => ({ facts: await factsOf(users, period, clock), at: clock.now }));
     const people = users.map((user) => usageRow(user, facts, calendar, clock.day)).sort(leastFirst);
     const [first] = facts.days;
     const missed = daysOf(period).filter((day) => first && day < first && isBusinessDay(calendar, day));

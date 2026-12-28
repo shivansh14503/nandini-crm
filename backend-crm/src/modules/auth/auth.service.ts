@@ -12,7 +12,7 @@ import { accountLocked, afterFailedLogin, getLockoutPolicy, isLocked, LOCKOUT_CL
 import { isPasswordExpired, loadPasswordPolicy, passwordPolicyIssue, reusedPasswordMessage } from './passwordPolicy.js';
 import { matchesAnyHash, recentPasswordHashes, rememberReplacedPassword } from './passwordHistory.js';
 import { loadSessionRules } from './sessionPolicy.js';
-import { assertSessionAllowed, firstSignInOf, openSession } from './sessionStart.js';
+import { assertSessionAllowed, openSession } from './sessionStart.js';
 import { sessionService, type SessionMetadata } from './session.service.js';
 import { tokenService } from './token.service.js';
 import { recordUnknownUserFailure } from './unknownUserLockout.js';
@@ -287,7 +287,7 @@ export const authService = {
         if (device) void noteSignInDevice({ user, device, ip: context.ip, userAgent: context.userAgent, at: now });
 
         // The token carries only { id, username, role }; the response user also has the name and photo (as /me).
-        return { user: toAuthMeDto(user), token: tokenService.generateToken(authUser, { jti, tracked, ...firstSignInOf(user) }, ttlSeconds), maxAgeMs: ttlSeconds * 1000 };
+        return { user: toAuthMeDto(user), token: tokenService.generateToken(authUser, { jti, tracked }, ttlSeconds), maxAgeMs: ttlSeconds * 1000 };
     },
 
     /**

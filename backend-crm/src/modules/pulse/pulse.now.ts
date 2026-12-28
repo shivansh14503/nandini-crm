@@ -11,7 +11,6 @@ import { assertSeesPeople, sightOf } from './pulse.access.js';
 import { busyBetween, runningAt, tookPlace, type Busy } from './pulse.busy.js';
 import { latestChanges } from './pulse.events.js';
 import { loadGoalBook, reachedOn, type DayGoals } from './pulse.goals.js';
-import { acceptances } from './pulse.notice.js';
 import { inTeam, peopleOf, teamsOf, type PulseUser } from './pulse.people.js';
 import { spansOf } from './pulse.record.js';
 import { recordNames, type RecordNames } from './pulse.records.js';
@@ -44,8 +43,6 @@ const HOUR_MS = 3_600_000;
 /** What a row is made of. */
 export interface NowFacts {
     user: PulseUser;
-    /** They accepted the notice. */
-    recorded: boolean;
     /** Today's stretches, in order. */
     spans: readonly Span[];
     /** When they were last seen before today; null when that isn't known. */
@@ -117,7 +114,7 @@ export function nowRow(facts: NowFacts, { clock, workday, workdays, settings: { 
     const flags: PulseFlag[] = [];
     if (!away) {
         const expected = attention.notSignedInBy !== null && instantToZonedWallClock(now, timeZone).slice(11, 16) >= attention.notSignedInBy;
-        if (workday && expected && facts.recorded && !last && !busy.some((one) => one.from <= now)) flags.push('missing');
+        if (workday && expected && !last && !busy.some((one) => one.from <= now)) flags.push('missing');
         if (state === 'idle' && !running && attention.idleMinutes !== null && since && now.getTime() - since.getTime() >= attention.idleMinutes * 60_000) flags.push('idle');
         if (attention.lateItems !== null && late >= attention.lateItems) flags.push('late');
         if (onTime !== null) flags.push('slipping');
@@ -135,7 +132,6 @@ export function nowRow(facts: NowFacts, { clock, workday, workdays, settings: { 
         person: user.person,
         state,
         flags,
-        recorded: facts.recorded,
         place: online ? { module: last.module, record: last.recordId ? names(last.module, last.recordId) : null } : null,
         since: since?.toISOString() ?? null,
         busy: running && { kind: running.kind, title: names('activities', running.activityId).id ? running.title : null, until: running.to.toISOString() },
@@ -213,7 +209,6 @@ interface NowReading {
     work: Map<string, PersonWork>;
     /** Follow-ups made today, by username in lower case. */
     followUps: Map<string, number>;
-    accepted: Map<number, Date>;
     seenBefore: Map<number, Date>;
 }
 
@@ -223,21 +218,20 @@ async function readNow(users: readonly PulseUser[], settings: PulseSettings, clo
     const usernames = users.map(({ person }) => person.username);
     const workdays = workdaysBefore(calendar, day, SLIPPING_DAYS);
     const [start, end] = [zonedStartOfDay(day, timeZone), zonedStartOfDay(addDays(day, 1), timeZone)];
-    const [spans, busy, work, followUps, accepted] = await Promise.all([
+    const [spans, busy, work, followUps] = await Promise.all([
         spansOf(ids, day),
         settings.record.meetings ? busyBetween(usernames, start, end) : [],
         workOf(usernames, workdays[0] ?? day, day, clock),
         followUpCounts(start, end, timeZone),
-        acceptances(settings.notice.text),
     ]);
     const spansBy = Map.groupBy(spans, (span) => span.userId);
     const absent = ids.filter((id) => !spansBy.has(id));
-    return { clock, workdays, spans: spansBy, busy: Map.groupBy(busy, (one) => one.username), work, followUps: new Map(followUps.map(({ username, count }) => [username.trim().toLowerCase(), count])), accepted, seenBefore: await seenBefore(absent, day) };
+    return { clock, workdays, spans: spansBy, busy: Map.groupBy(busy, (one) => one.username), work, followUps: new Map(followUps.map(({ username, count }) => [username.trim().toLowerCase(), count])), seenBefore: await seenBefore(absent, day) };
 }
 
 /** The rows of `users` as `viewer` may see them: the names of records are theirs, the rest is the same for everybody. */
 export async function nowRows(users: readonly PulseUser[], viewer: AuthUser, settings: PulseSettings, clock: Clock, calendar: BusinessCalendar, reading = readNow(users, settings, clock, calendar)): Promise<PulseNowRow[]> {
-    const { spans, busy, work, followUps, accepted, seenBefore: before, workdays, clock: readAt } = await reading;
+    const { spans, busy, work, followUps, seenBefore: before, workdays, clock: readAt } = await reading;
     const open = [...spans.values()].flatMap((theirs) => {
         const last = theirs.at(-1);
         return last?.recordId ? [{ module: last.module, id: last.recordId }] : [];
@@ -255,7 +249,6 @@ export async function nowRows(users: readonly PulseUser[], viewer: AuthUser, set
         nowRow(
             {
                 user,
-                recorded: accepted.has(user.id),
                 spans: spans.get(user.id) ?? [],
                 seenBefore: before.get(user.id) ?? null,
                 busy: busy.get(user.person.username) ?? [],
@@ -283,7 +276,7 @@ export async function pulseNow(query: unknown, viewer: AuthUser, now = new Date(
     const [everyone, calendar] = await Promise.all([peopleOf(sight), calendarBack(now, LOOK_BACK)]);
     const users = settings.enabled ? inTeam(everyone, team ?? null) : [];
     await noteView(viewer, { screen: 'now', team: team ?? null, people: users.length });
-    const reading = shared(JSON.stringify([users.map(({ id }) => id), clock.day, settings.record.meetings, settings.notice.text]), () => readNow(users, settings, clock, calendar));
+    const reading = shared(JSON.stringify([users.map(({ id }) => id), clock.day, settings.record.meetings]), () => readNow(users, settings, clock, calendar));
     const [{ clock: readAt }, rows, latest] = await Promise.all([
         reading,
         nowRows(users, viewer, settings, clock, calendar, reading),

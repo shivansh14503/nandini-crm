@@ -20,10 +20,9 @@ export const isInUsage = (filter: UsageFilter | null) => (row: PulseUsageRow) =>
 export const filterLabel = (filter: UsageFilter): string => ('level' in filter ? LEVELS.find(({ key }) => key === filter.level)!.label : `Didn’t open ${placeName(filter.module)}`);
 
 /** Why it can't be told how often somebody uses the CRM; null when it can. */
-export function unknownText({ level, onLeave, recorded, of }: PulseUsageRow): { text: string; tip?: string } | null {
+export function unknownText({ level, onLeave }: PulseUsageRow): { text: string; tip?: string } | null {
     if (level !== null) return null;
     if (onLeave) return { text: 'On leave' };
-    if (!recorded && of > 0) return { text: 'Notice not accepted', tip: 'Only sign-ins and changes are known\nbefore they accept the Pulse notice' };
     return { text: 'No full day yet' };
 }
 

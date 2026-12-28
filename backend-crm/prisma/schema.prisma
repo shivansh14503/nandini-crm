@@ -97,7 +97,6 @@ model User {
   recentViews   RecentView[]
   pulseSpans    PulseSpan[]
   pulseDays     PulseDay[]
-  pulseNotices  PulseNoticeAcceptance[]
   recordOpens   RecordOpen[]
   devices       UserDevice[]
   reportsTo     User?           @relation("UserReportsTo", fields: [reportsToId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -4536,14 +4535,6 @@ model UserDevice {
 
 /// Pulse: who accepted the notice to staff and when. `noticeHash` is the SHA-256 of the text they accepted, so a changed
 /// notice is asked again.
-model PulseNoticeAcceptance {
-  userId     Int
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  noticeHash String   @db.NVarChar(64)
-  acceptedAt DateTime @default(now())
-
-  @@id([userId, noticeHash])
-}
 
 /// Indexed copy of the custom field values in each record's customDataJson (code review P2, Jira CRM-524), so list
 /// filters and sorts on a custom field don't parse the JSON of every row. Written only by the AFTER INSERT / UPDATE /

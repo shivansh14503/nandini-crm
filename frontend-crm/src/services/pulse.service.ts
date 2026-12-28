@@ -1,5 +1,5 @@
 import type { ApiResponse } from '@/types/api.types';
-import type { NoticePerson, PulseBeat, PulseMe, PulseViewEntry } from '@/types/pulse.types';
+import type { PulseBeat, PulseMe, PulseViewEntry } from '@/types/pulse.types';
 import type { GoalTargetInput } from '@/types/dashboard.types';
 import type { PulseDailyGoals, PulseGoalKey, PulseNeglected, PulseNeglectedKind, PulseNow, PulsePersonDay, PulseTeamWork, PulseUsage } from '@/types/pulseScreens.types';
 import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
@@ -40,12 +40,6 @@ export const pulseService = {
     },
     async beat(beat: PulseBeat): Promise<{ recording: boolean }> {
         return (await apiClient.post<ApiResponse<{ recording: boolean }>>(`${BASE}/beat`, beat)).data;
-    },
-    async acceptNotice(): Promise<PulseMe> {
-        return (await apiClient.post<ApiResponse<PulseMe>>(`${BASE}/notice/accept`, {})).data;
-    },
-    async noticePeople(): Promise<NoticePerson[]> {
-        return (await apiClient.get<ApiResponse<NoticePerson[]>>(`${BASE}/notice/people`)).data;
     },
     /** Who looked at whose activity, the newest first. */
     async views({ viewer, person }: PulseViewsFilter, cursor: string | null): Promise<PulseViewsPage> {

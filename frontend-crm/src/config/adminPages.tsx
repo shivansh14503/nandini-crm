@@ -536,10 +536,10 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'pulse-settings',
         area: 'pulse',
         title: 'Settings',
-        description: 'Switch recording on or off, choose what is recorded and for how long it is kept, write the notice staff accept first, and say when somebody needs attention.',
+        description: 'Switch recording on or off, choose what is recorded and for how long it is kept, and say when somebody needs attention.',
         icon: <PulseIcon />,
         href: ROUTES.PULSE_SETTINGS,
-        highlights: ['Record activity', 'Notice to staff', 'Needs attention', 'Daily summary'],
+        highlights: ['Record activity', 'Needs attention', 'Daily summary'],
         keywords: ['pulse', 'user activity', 'employee activity', 'active time', 'idle time', 'monitoring', 'productivity', 'time spent', 'privacy', 'keep history'],
     },
     {

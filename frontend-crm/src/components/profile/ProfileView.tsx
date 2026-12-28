@@ -115,7 +115,7 @@ export function ProfileView() {
                     </Box>
                 );
             case 'my-day':
-                return <MyDayPanel username={data.username} readOnly={impersonating} />;
+                return <MyDayPanel username={data.username} />;
             default:
                 return (
                     <Box role="tabpanel" aria-label="Profile" sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>

@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270504090000_pulse_no_notice` (Jira CRM-721: drops `PulseNoticeAcceptance`; Pulse recording is auto-on for everyone,
+> with no staff notice to accept, §4.61), as of 2026-12-28. Before it
 > `20270503090000_customer_health_months` (Jira CRM-718: the new `CustomerHealthMonth`, §4.63), as of 2026-12-26. Before it
 > `20270502090000_daily_goals` (Jira CRM-713: the new `DailyGoal`, §4.61). Before it
 > `20270501090000_unusual_use_alerts` (Jira CRM-712: the new `RecordOpen` and `UserDevice`, §4.62). Before it
@@ -17,7 +19,8 @@
 > Opportunities rights and the module's own View go, §4.1c), as of 2026-12-24. Before it
 > `20270424090000_edit_after_sub_opportunity` (Jira CRM-694: data only, `editParent` on the Opportunities entry of
 > `Roles.permissionsJson` for admin and manager roles, §4.1c), as of 2026-12-24. Before it
-> `20270423090000_pulse` (Jira CRM-686: the new `PulseSpan`, `PulseDay` and `PulseNoticeAcceptance`, who is using what in
+> `20270423090000_pulse` (Jira CRM-686: the new `PulseSpan`, `PulseDay` and `PulseNoticeAcceptance` (the last dropped by
+> CRM-721), who is using what in
 > the CRM, §4.61), as of 2026-12-24. Before it
 > `20270422090000_opportunity_needs_approval` (Jira CRM-684: data only, drops the `Needs Approval` status rows of
 > opportunities, §4.55), as of 2026-12-23. Before it `20270420090000_updated_at_milliseconds` (Jira CRM-676: data only, §7), as of 2026-12-22. Before it
@@ -238,7 +241,6 @@ erDiagram
     Users ||--o{ DailyGoal : "daily goals"
     Users ||--o{ PulseSpan : "active and idle time"
     Users ||--o{ PulseDay : "daily totals"
-    Users ||--o{ PulseNoticeAcceptance : "accepted notice"
     Users ||--o{ RecordOpen : "opened on a day"
     Users ||--o{ UserDevice : "signs in with"
 ```
@@ -2567,11 +2569,11 @@ existing record (about 11 trigrams per lead name; 1.09 million rows for 100,000 
 migration's last block (the `DELETE` and the `INSERT … CROSS APPLY dbo.searchGrams` statements).
 
 
-### 4.61 `PulseSpan`, `PulseDay`, `PulseNoticeAcceptance`, `DailyGoal` (Pulse, epic CRM-685, CRM-686)
+### 4.61 `PulseSpan`, `PulseDay`, `DailyGoal` (Pulse, epic CRM-685, CRM-686)
 
 What people have open in the CRM and for how long (system design §8.65). Tables of their own, never the audit log, which
 is kept for ever: nothing is written before an admin switches Pulse on. Migration `20270423090000_pulse`. FK `userId` →
-`Users` (cascade: a deleted user's rows go) on all three.
+`Users` (cascade: a deleted user's rows go) on `PulseSpan`, `PulseDay` and `DailyGoal`.
 
 **`PulseSpan`**: one stretch of time on one page or record. Beats of the open web app make the last one longer; another
 page, another record or a change between active and idle starts a new one. Kept `keep.detailDays` (90 by default).
@@ -2589,9 +2591,6 @@ page, another record or a change between active and idle starts a new one. Kept 
 **`PulseDay`** (PK `(userId, day)`): the totals of a finished day: `activeSeconds`, `idleSeconds`, `recordsOpened`
 (different ones), `firstAt`, `lastAt`, and the active seconds per clock hour (`hoursJson`) and per module (`modulesJson`).
 Written at night, or by the first read that finds a day without them. Kept 366 days, longer when the details are.
-
-**`PulseNoticeAcceptance`** (PK `(userId, noticeHash)`): who accepted the notice to staff, `noticeHash` = sha256 of its
-text, and when (`acceptedAt`). A changed text has another hash, so everybody is asked again.
 
 **`DailyGoal`** (PK `(userId, metric, day)`, migration `20270502090000_daily_goals`, CRM-713; `pulse.goals.ts`): a person's
 goal for a working day. `metric` NVARCHAR(20) `calls` \| `meetings` \| `followUps`, `day` DATE the first day it applies to,

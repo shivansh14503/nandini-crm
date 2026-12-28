@@ -7,7 +7,6 @@ import { zonedDayOf } from '../../utils/zonedTime.js';
 import { businessCalendar } from '../business-hours/businessHours.service.js';
 import { isOpenAt, type BusinessCalendar } from '../business-hours/businessTime.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
-import { hasAccepted } from './pulse.notice.js';
 import { placeOf } from './pulse.places.js';
 import { loadPulse, type PulseSettings } from './pulse.setting.js';
 import { applyBeat, type Beat, type Span, type SpanState } from './pulse.spans.js';
@@ -40,8 +39,8 @@ const calendars = sharedRead<BusinessCalendar>(CALENDAR_MS);
 
 export const calendarNow = (now: Date): Promise<BusinessCalendar> => calendars(zonedDayOf(now, ENV.BUSINESS_TIMEZONE), () => businessCalendar(now));
 
-/** Whether the person's activity is recorded at all now: Pulse is on, and they accepted the notice. */
-export const isRecorded = async (userId: number, settings: PulseSettings): Promise<boolean> => settings.enabled && hasAccepted(userId, settings.notice.text);
+/** Whether the person's activity is recorded at all now: Pulse is on. */
+export const isRecorded = (settings: PulseSettings): boolean => settings.enabled;
 
 async function write(tx: TransactionClient, userId: number, beat: Beat, idleAfterMinutes: number): Promise<void> {
     const day = fromDateOnly(zonedDayOf(beat.at, ENV.BUSINESS_TIMEZONE));
@@ -59,7 +58,7 @@ async function write(tx: TransactionClient, userId: number, beat: Beat, idleAfte
 /** POST /api/pulse/beat. */
 export async function recordBeat(userId: number, body: z.infer<typeof beatSchema>, now = new Date()): Promise<BeatDto> {
     const settings = await loadPulse();
-    if (!(await isRecorded(userId, settings))) return { recording: false };
+    if (!isRecorded(settings)) return { recording: false };
     if (settings.record.businessHoursOnly && !isOpenAt(await calendarNow(now), now)) return { recording: true };
     const beat: Beat = { ...placeOf(body.page, body.record, settings.record.pages), at: now, idleSeconds: body.idleSeconds };
     await runInTransaction((tx) => write(tx, userId, beat, settings.record.idleAfterMinutes));

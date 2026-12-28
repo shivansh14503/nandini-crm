@@ -198,7 +198,7 @@ export function NowBlocks({ data, rows, back, ...remind }: NowListProps) {
                         </Box>
                         <Remind row={row} {...remind} />
                     </Box>
-                    {row.state !== 'leave' && row.recorded && (
+                    {row.state !== 'leave' && (
                         <Box sx={{ mt: '9px' }}>
                             <DayStrip {...stripOf(row, data)} height={10} />
                         </Box>

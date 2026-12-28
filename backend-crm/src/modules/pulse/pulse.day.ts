@@ -217,7 +217,6 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
         workday: isBusinessDay(calendar, day),
         hours: hoursOf(calendar, day, [...stretches, ...moments.map(({ at, to }) => ({ from: at, to: to ?? at }))]),
         person: user.person,
-        recorded: nowRow?.recorded ?? true,
         detailsFrom: addDays(today, -settings.keep.detailDays),
         firstDay,
         now: nowRow,

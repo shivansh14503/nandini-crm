@@ -12,7 +12,6 @@ const row = (username: string, over: Partial<PulseNowRow> = {}): PulseNowRow => 
     person: { username, name: username, photoUrl: null, role: 'Sales' },
     state: 'offline',
     flags: [],
-    recorded: true,
     place: null,
     since: null,
     busy: null,

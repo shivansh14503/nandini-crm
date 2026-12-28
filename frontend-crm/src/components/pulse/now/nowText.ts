@@ -50,7 +50,6 @@ export function nowWords(row: PulseNowRow, { asOf, day }: Pick<PulseNow, 'asOf' 
         return words({ kind: flags.includes('idle') ? 'idle' : 'plain', main: ago ? `Idle ${ago}` : 'Idle', sub: where, tip: since ? `Idle since ${clockOf(since)}` : '' });
     }
     if (state === 'leave') return words({ main: 'On leave', sub: row.back ? `back ${fmtShortDay(row.back)}` : '', tip: seen });
-    if (!row.recorded) return words({ main: 'Notice not accepted', tip: 'Nothing is recorded before they accept the notice' });
     const today = since !== null && row.day.some((one) => one.kind !== 'busy');
     return words({ main: today ? 'Offline' : 'Not signed in yet', sub: today ? `left ${clockOf(since)}` : '', tip: seen });
 }

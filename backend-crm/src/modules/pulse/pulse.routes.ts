@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
-import { authenticate, forbidWhileImpersonating, requireAdminArea } from '../../middlewares/authMiddleware.js';
+import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
 import { createRateLimiter, localHit } from '../../middlewares/rateLimiter.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -8,7 +8,7 @@ import { requireUser } from '../../utils/requestContext.js';
 import { PULSE_AREA } from './pulse.access.js';
 import { personDay } from './pulse.day.js';
 import { dailyGoals, saveDailyGoals } from './pulse.goals.js';
-import { acceptPulseNotice, noticeStatus, pulseMe } from './pulse.me.js';
+import { pulseMe } from './pulse.me.js';
 import { neglectedRecords } from './pulse.neglected.js';
 import { pulseNow } from './pulse.now.js';
 import { beatSchema, recordBeat } from './pulse.record.js';
@@ -21,10 +21,8 @@ import { pulseViews } from './pulse.views.js';
  * /api/pulse (epic CRM-685): who is using what in the CRM. The settings are the company setting `monitoring.pulse`
  * (/api/admin/settings, admin area Pulse). Whose activity somebody sees and whether they may export it is up to their role
  * (roles/pulseRights.ts), and every view of it is written to the audit log (pulse.views.ts).
- *   GET  /me             → PulseMeDto: whether my activity is recorded, the notice I have to accept, whose activity I may see
+ *   GET  /me             → PulseMeDto: whether my activity is recorded, whose activity I may see
  *   POST /beat           { page, record?, idleSeconds } → { recording }: what I have open now; each minute from the web app
- *   POST /notice/accept  → PulseMeDto: I accept the notice as it stands now
- *   GET  /notice/people  → who accepted the notice and who hasn't yet (admin area Pulse)
  *   GET  /views?viewer=&person=&cursor=&limit=  → { items: PulseViewDto[], nextCursor }: who looked at whose activity, the
  *                          newest first (admin area Pulse)
  *   GET  /now?team=      → PulseNow: everybody I see with what they have open, their day so far, what is due and who needs
@@ -45,8 +43,8 @@ import { pulseViews } from './pulse.views.js';
  *   POST /people/:username/remind  { record? } → { remindedAt }: a notification asking them to look at their work, or at one
  *                          open record of theirs; at most one in two hours, then `remindedAt` is that of the last
  *
- * An admin signed in as somebody else records nothing: a beat from such a session is ignored, and accepting the notice
- * for the person is refused (403 IMPERSONATION_FORBIDDEN). Each person may ask only so often (429 RATE_LIMITED, LIMITS).
+ * An admin signed in as somebody else records nothing: a beat from such a session is ignored. Each person may ask only so
+ * often (429 RATE_LIMITED, LIMITS).
  */
 /** How often one person may ask, in how many seconds: well above what the web app does with a dozen tabs open. */
 export const LIMITS = {
@@ -86,20 +84,12 @@ pulseRouter.use((_req, res, next) => {
 });
 
 pulseRouter.get('/me', async (req: Request, res: Response) => {
-    sendSuccess(res, await pulseMe(requireUser(req), { impersonated: Boolean(req.auth?.impersonator), firstSignIn: req.auth?.firstSignIn }));
+    sendSuccess(res, await pulseMe(requireUser(req), { impersonated: Boolean(req.auth?.impersonator) }));
 });
 
 pulseRouter.post('/beat', limit('beat'), async (req: Request, res: Response) => {
     const body = beatSchema.parse(req.body ?? {});
     sendSuccess(res, req.auth?.impersonator ? { recording: false } : await recordBeat(requireUser(req).id, body));
-});
-
-pulseRouter.post('/notice/accept', forbidWhileImpersonating, async (req: Request, res: Response) => {
-    sendSuccess(res, await acceptPulseNotice(requireUser(req)));
-});
-
-pulseRouter.get('/notice/people', requireAdminArea(PULSE_AREA), async (_req: Request, res: Response) => {
-    sendSuccess(res, await noticeStatus());
 });
 
 pulseRouter.get('/views', reading, requireAdminArea(PULSE_AREA), async (req: Request, res: Response) => {
